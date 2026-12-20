@@ -1,6 +1,7 @@
 // /new on the seeded instance (desktop and 375 px): one screen with the project name (the first dataset under Advanced)
 // and "Let an agent create it" (the master token link, the MCP config and a prompt); creating opens the new, empty
-// project's dashboard, whose checklist starts with the content model. The token link opens Account → Connections.
+// project's dashboard, whose checklist starts with the content model and lists the person's part of each step (TES-905).
+// The token link opens Account → Connections.
 import { test, expect, uid } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -49,6 +50,16 @@ test('new project: a name, then the empty project\'s dashboard; the agent card e
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
   await expect(page.getByTestId('next-step-title')).toHaveText('Define your content model')
   await expect(page.getByTestId('checklist-forms')).toHaveCount(0) // TES-652: the empty Submissions screen guides forms, not the checklist
+  // TES-905: an open step lists the person's part (the agent boundaries), each step labelled, with the step's screen.
+  const website = page.getByTestId('checklist-person-website')
+  await expect(website.locator('li[data-tier="studio"]')).toContainText('Only a person')
+  await expect(website.locator('li[data-tier="approval"]')).toContainText('Agent asks, you approve')
+  await expect(website.locator('a')).toHaveAttribute('href', /\/settings\/websites$/)
+  const agent = page.getByTestId('checklist-person-agent')
+  await expect(agent.locator('li').first()).toContainText('with your account') // a person connects with their account, not a token
+  await expect(agent.locator('a')).toHaveText('Settings › API › Connections')
+  await expect(agent.locator('a')).toHaveAttribute('href', /\/settings\/api\/connections$/)
+  await expect(page.getByTestId('checklist-person-first_publish')).toHaveCount(0) // agent work has no person part
   await noHorizontalScroll(page)
 
   // 0.55: an empty project never dead-ends. Content names the first step and links to Schema; Schema shows that step

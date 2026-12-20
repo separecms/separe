@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Automations: testing, runs and security
@@ -297,7 +297,9 @@ The webhook receives:
 Every automation runs under an **agent credential**. That is `runAs.credential`, or one created on first enable with the saver's permissions, narrowed to what the steps need (`needs`). An automation never gets more than the person or agent who set it up, and there is no implicit admin.
 
 - **Scopes apply.** Private types, dataset scopes and type scopes apply as for any token. A step outside them fails with `403`.
-  - Triggers and `waitFor` steps skip events on documents the run-as credential cannot read: a change to a private type, such as a form submission, starts no run of an automation whose credential has no grant for it.
+  - Triggers and `waitFor` steps skip events on documents the run-as credential cannot read: a change to a private type starts no run of an automation whose credential has no grant for it.
+  - Form triggers, and a `waitFor` on a form event, never skip a submission without a record. When the credential cannot read it, the [run-as check](#paused-automations) runs at once and the event is evaluated again. The check gives the credential the permission, or pauses the automation with the reason. A credential that still cannot read the submission fails the run with `form_submissions_forbidden`.
+- **A chosen `runAs.credential` holds what the steps need.** Enabling refuses a token that lacks a permission the steps need in the trigger's dataset (`422 run_as_forbidden`, with `details.required`, `details.dataset` and `details.credential`). Form triggers, a `waitFor` on one and `submission.update` need `content:private-fields`. Saving the definition warns about it first. Grant the permission to the token, or omit `runAs.credential` and Separe creates the run-as credential on enable.
 - **A chosen `runAs.credential` is no wider than you.** It may not reach datasets, document types or private types that the person or agent who enables the automation cannot (`403 run_as_scope_wider`).
 - **Approval to enable.** Enabling an automation with external or destructive steps from an agent credential can require a person's approval, as a request in Tasks.
   - The automation then shows `approval.state: "pending"`.
@@ -329,12 +331,16 @@ See [Permissions](../../reference/permissions.md).
 
 The run-as credential is limited to the permissions of the person who enabled the automation. When that person leaves, Separe pauses the automation instead of letting the credential keep working.
 
-Separe checks every minute, and again before each run. It pauses an automation when the person who enabled it:
+Separe checks every minute, before each run, and when a form trigger or a wait meets a submission its credential cannot read. It pauses an automation when the person who enabled it:
 
 - is no longer a member of the project, or their account is disabled (`run_as_owner_removed`);
 - lost a permission the steps need, for example after a change from admin to viewer (`run_as_owner_demoted`).
 
+It also pauses an automation whose chosen `runAs.credential` lost a permission the steps need in the trigger's dataset (`run_as_credential_lacks_permission`). Separe never changes a token it did not create: grant the permission to the token, or let Separe create the run-as credential by removing `runAs.credential`, then enable the automation again.
+
 The same check gives a credential Separe created a permission the steps need that it lacks, when the person who enabled the automation holds it: `content:private-fields` for a credential of an older release with a form trigger. It records `automation.enabled` with `runAsAdded` in the activity log.
+
+When that person does not hold `content:private-fields`, the check pauses the automation instead (`run_as_owner_demoted`). The message says that reading form submissions needs it. Without the pause, a form trigger would start no runs and the other runs would fail with `form_submissions_forbidden`. A submission that arrives before the first check after a server start runs the check itself, so it is never dropped without a record.
 
 A paused automation:
 
@@ -346,7 +352,7 @@ A paused automation:
 
 To resume it, a project admin opens the automation, reviews its steps and enables it. The new run-as credential is bound to that admin. Anyone else gets `403 automation_paused`.
 
-Automations enabled by a project token (not by a person) have nobody to check, and are never paused this way.
+Automations enabled by a project token (not by a person) have nobody to check, and are paused only when their chosen credential lacks a permission (`run_as_credential_lacks_permission`).
 
 ## Secrets
 

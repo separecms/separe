@@ -132,6 +132,7 @@ The submissions of a [form](../guides/forms.md) hold visitors' personal data. Re
 - **Refusal:** a caller with `content:read` that asks for a form or its submissions gets `403 form_submissions_forbidden`. `details.required` is `content:private-fields`, and the `hint` says who has it. A caller without `content:read` gets `404`, as before.
 - **Writes:** a new document of a form type from such a writer is refused with the same code. A submission it cannot read does not exist for it (`404`).
 - **Intake:** visitors' submissions through the form endpoint and write-only form tokens (`content:create`) are unchanged.
+- **Schedules:** a scheduled release or single-document schedule that holds a submission publishes it while the person or token who scheduled it still has `content:private-fields`. Otherwise it fails with `form_submissions_forbidden`, and the person who scheduled it gets the failure notice.
 
 ## Built-in roles
 

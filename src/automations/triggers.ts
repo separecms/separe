@@ -29,6 +29,8 @@ import { baseOf, isDraftId } from '../lib/names.ts'
 const EVENT_TRIGGERS = ['content.changed', 'content.matches', 'date.relative', 'form.submitted', 'submission.status', 'submission.assigned', 'asset.uploaded']
 /** Event types of waitFor steps that come from content commits. */
 const COMMIT_WAITS = ['content.changed', 'content.matches', 'form.submitted', 'submission.status']
+/** TES-865: triggers and waitFor events that read form submissions (content:private-fields). */
+export const SUBMISSION_EVENTS = new Set(['form.submitted', 'submission.status', 'submission.assigned'])
 
 interface Change { id: string; type: string; beforePub: Doc | null; afterPub: Doc | null; beforeDraft: Doc | null; afterDraft: Doc | null; kind: string | undefined }
 interface Origin { automation: string | null; depth: number; actor: { id: string; agent: string | null; automation?: string } }
@@ -46,6 +48,11 @@ export class TriggerDispatcher {
   app: App
   store: AutomationStore
   engine: AutomationEngine
+  /**
+   * TES-912 (set by the service): the run-as check of one automation, for a submission its credential cannot read.
+   * Returns the row after the check (its credential topped up), or null when the automation is off or was paused.
+   */
+  runAsRecheck?: (project: Project, row: AutomationRow) => AutomationRow | null
 
   constructor(app: App, store: AutomationStore, engine: AutomationEngine) {
     this.app = app
@@ -98,12 +105,29 @@ export class TriggerDispatcher {
     return evaluateCondition(def.trigger.filter, triggerScope(scope, def), { view, identity: null, delta, defaultLocale: project.settings.i18n.defaultLanguage, now: new Date(this.engine.now()).toISOString() }, scope)
   }
 
+  #input(a: { row: AutomationRow; def: AutomationDefinition }, project: Project, ds: Dataset | null, scope: Record<string, unknown>, o: { summary: string; documentId?: string | null; depth?: number; dedupeKey?: string; startedBy?: string | null }) {
+    return { project, automation: a.row, def: a.def, version: a.row.activeVersion!, dataset: ds?.name ?? (a.def.trigger.dataset ?? project.settings.defaultDataset), triggerType: a.def.trigger.type, summary: o.summary, documentId: o.documentId ?? null, scope, depth: o.depth ?? 0, dedupeKey: o.dedupeKey ?? null, startedBy: o.startedBy ?? null }
+  }
+
   /** Enqueue unless the filter is false; a failing filter becomes a failed run (visible, not silent). */
   #fire(a: { row: AutomationRow; def: AutomationDefinition }, project: Project, ds: Dataset | null, scope: Record<string, unknown>, o: { summary: string; documentId?: string | null; depth?: number; dedupeKey?: string; delta?: DeltaContext; startedBy?: string | null }) {
-    const input = { project, automation: a.row, def: a.def, version: a.row.activeVersion!, dataset: ds?.name ?? (a.def.trigger.dataset ?? project.settings.defaultDataset), triggerType: a.def.trigger.type, summary: o.summary, documentId: o.documentId ?? null, scope, depth: o.depth ?? 0, dedupeKey: o.dedupeKey ?? null, startedBy: o.startedBy ?? null }
     // A run only sees documents its run-as credential may read: events on other types (private types such as form
     // submissions, types outside a type scope) start no run, as webhooks skip private documents.
-    if (!this.#mayRead(project, ds, a.row, scope)) return
+    if (!this.#mayRead(project, ds, a.row, scope)) {
+      // TES-912: a form trigger exists to read submissions, so a credential that cannot is a problem, never a skip: the
+      // run-as check runs now (it tops the credential up, or pauses the automation with the reason), and the event is
+      // evaluated again. A credential that still cannot read it fails the run visibly.
+      if (!SUBMISSION_EVENTS.has(a.def.trigger.type)) return
+      const row = this.runAsRecheck?.(project, a.row)
+      if (!row) return
+      a = { row, def: a.def }
+      if (!this.#mayRead(project, ds, a.row, scope)) {
+        this.engine.recordFailure(this.#input(a, project, ds, scope, o), { code: 'form_submissions_forbidden', message: 'The run-as credential of this automation cannot read the submission that triggered it',
+          hint: 'Give the run-as token content:private-fields and the form\'s type in its type scope, or enable the automation without runAs.credential to have Separe create the credential' })
+        return
+      }
+    }
+    const input = this.#input(a, project, ds, scope, o)
     let pass: boolean
     try { pass = this.#filter(a.def, scope, project, ds, o.delta) } catch (e) {
       this.engine.recordFailure(input, { code: 'trigger_filter_error', message: `The trigger filter failed: ${(e as Error).message}`, hint: 'Fix trigger.filter (GROQ over $trigger, or @ for the trigger scope)' })
@@ -187,9 +211,16 @@ export class TriggerDispatcher {
       const row = this.store.wait(wait.id) // the scope, and whether an event already matched
       if (!row || row.event !== null) continue
       const view = ds ? this.app.content.publicView(ds, project.id) : { all: () => [], byType: () => [], byId: () => undefined }
-      const owner = this.store.automation(project.id, wait.automationId)
+      let owner: AutomationRow | null | undefined = this.store.automation(project.id, wait.automationId)
       for (const ev of events) {
-        if (owner && !this.#mayRead(project, ds, owner, ev.scope)) continue
+        if (owner && !this.#mayRead(project, ds, owner, ev.scope)) {
+          // TES-912: a wait for a submission its credential cannot read runs the run-as check (top-up or pause, which
+          // cancels the waiting run with the reason) and evaluates the event again.
+          if (!SUBMISSION_EVENTS.has(String(spec.type))) continue
+          owner = this.runAsRecheck?.(project, owner) ?? null
+          if (!owner) break
+          if (!this.#mayRead(project, ds, owner, ev.scope)) { console.warn(`[separe] automation wait ${wait.id} (run ${wait.runId}): its run-as credential cannot read ${ev.summary}`); continue }
+        }
         let pass = true
         if (wait.spec.filter) {
           const sc = (row.scope ?? {}) as Record<string, unknown>

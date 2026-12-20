@@ -717,7 +717,7 @@ export class SharingService {
       const base = baseOf(id)
       const doc = raw.get(`drafts.${base}`) ?? raw.get(base)
       if (!doc || !this.listsOf(ctx.ds, doc).length) continue
-      who ??= this.#accessOf(ctx.project.id, by)
+      who ??= this.accessOf(ctx.project.id, by)
       const as: Access = who ?? { principal: { kind: 'anonymous' }, projectId: ctx.project.id, perms: new Set(), datasets: null, types: ctx.access.types, author: by ?? 'anonymous' }
       const no = this.refusal({ ...ctx, access: as }, doc, 'edit')
       if (no) throw no
@@ -725,7 +725,7 @@ export class SharingService {
   }
 
   /** The access of the person or token an author id names (who made a schedule), or null when it is gone or disabled. */
-  #accessOf(projectId: string, author: string | null | undefined): Access | null {
+  accessOf(projectId: string, author: string | null | undefined): Access | null {
     if (!author) return null
     const u = this.app.admin.userById(author)
     if (u) return u.status === 'disabled' ? null : this.app.identity.access({ kind: 'user', user: u }, projectId)

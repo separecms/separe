@@ -673,6 +673,11 @@ describe('instance doctor route, MCP tools, setup and the checklist', () => {
     assert.match(item('team').person!.url, /\/settings\/members$/)
     assert.ok(!item('email').tools.includes('update_settings') && item('email').person!.steps[0].tier === 'studio', 'the email transport is the Studio\'s')
     assert.equal(item('agent').person!.steps[0].tier, 'studio')
+    // TES-905: a person connects with their account (the consent screen); the project token is the robots' step, second.
+    assert.deepEqual(item('agent').person!.steps.map((s) => s.tier), ['studio', 'studio'])
+    assert.match(item('agent').person!.steps[0].what, /with your account/)
+    assert.match(item('agent').person!.steps[1].what, /CI, builds or a shared bot/)
+    assert.match(item('agent').person!.url, /\/settings\/api\/connections$/)
     assert.equal(item('content_model').person, undefined, 'agent work has no person part')
     assert.equal(item('first_publish').person, undefined)
     const summary = JSON.parse((await rpc(tok.json.secret, 'tools/call', { name: 'get_project_context', arguments: {} })).result.content[0].text)

@@ -195,6 +195,7 @@ test('releases: add documents from the release page', async ({ page, api }) => {
   await expect(list.locator(`[data-doc="${published}"]`)).toBeVisible()
   await expect(list.locator(`[data-doc="${draft}"] [data-testid="status-dot"]`)).toHaveAttribute('data-status', 'draft')
   await expect(list.locator(`[data-doc="${published}"] [data-testid="status-dot"]`)).toHaveAttribute('data-status', 'published')
+  await expect(list).not.toHaveAttribute('aria-busy', 'true') // the rows of the answer, not the previous list's (TES-868)
   // Pick one with the mouse, then one with the keyboard; the list stays open, and a click again unpicks.
   await list.locator(`[data-doc="${inside}"]`).click()
   await list.locator(`[data-doc="${published}"]`).click()

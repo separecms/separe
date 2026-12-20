@@ -272,6 +272,12 @@ test('OAuth: a one-project grant stops where personal agent access is off; conse
   const one = await connect(free.opts, { projectId: PB, permissions: [] })
   assert.ok(one.access, one.approve.text)
   assert.ok((await tool(one.access!, 'query', { query: 'count(*)' })).ok)
+  // TES-900: a tool outside the project says to connect again with "All my projects" (and admin to create projects).
+  const create = JSON.stringify((await tool(one.access!, 'create_project', { name: 'Elsewhere site' })).raw)
+  assert.match(create, /tool_not_granted/)
+  assert.match(create, /create_project exists, but not for a connection to one project/)
+  assert.match(create, /All my projects/)
+  assert.match(create, /Manage the project/)
   await call('PATCH', `/v1/organizations/${B}`, { ...bAdmin.opts, body: { settings: { personalAgentAccess: false } } })
   const r = await rpc(one.access!, 'tools/list')
   assert.equal(r.status, 403)
