@@ -168,12 +168,15 @@ async function sweepWrites(secret: string) {
     ids: ['p1'], url: 'https://example.com/a.png', queries: [{ query: '*' }], schema: { types: SCHEMA }, settings: {}, dismissed: true, lang: 'en' }
   const ok: string[] = []
   const stats: Record<number, number> = {}
+  let refused = 0
   for (const r of routes) {
     const path = fill(r.path)
     if (PUBLIC.some((re) => re.test(path))) continue
     let res = await call(r.method, path, { token: secret, body: {} })
     if (res.status === 400) res = await call(r.method, path, { token: secret, body: BODY })
     stats[res.status] = (stats[res.status] ?? 0) + 1
+    // TES-902: a credential that reaches no project (ops) is outside it: its refusals there are the 404 of an unknown project.
+    if (res.status === 403 || (res.status === 404 && /^Project .+ not found$/.test(String(res.json?.error?.message)))) refused++
     if (process.env.DEBUG_ROUTES && (res.status === 400 || res.status === 404)) console.log('R', res.status, r.method, path, res.text.slice(0, 100))
     if (res.status < 400 || res.status >= 500) ok.push(`${r.method} ${r.path} → ${res.status} ${res.text.slice(0, 120)}`)
   }
@@ -182,7 +185,7 @@ async function sweepWrites(secret: string) {
   assert.ok(bulk.status >= 400 || bulk.json.results.every((x: any) => !x.ok), bulk.text)
   if (process.env.DEBUG_ROUTES) console.log(routes.length, JSON.stringify(stats))
   assert.deepEqual(ok, [], `routes that did not refuse an instance token: ${JSON.stringify(stats)}`)
-  assert.ok(routes.length > 200 && (stats[403] ?? 0) > 150, `the sweep reached the routes: ${JSON.stringify(stats)}`)
+  assert.ok(routes.length > 200 && refused > 150, `the sweep reached the routes: ${JSON.stringify(stats)}`)
 }
 
 test('read: every write and settings route is refused, on projects and on the instance', async () => {

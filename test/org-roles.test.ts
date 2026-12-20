@@ -584,7 +584,7 @@ test('TES-555: GET /members?role= filters on the server, by a built-in role or a
   // The denials of the list stand with the filter: a token without admin, someone outside the project, anonymous.
   const reader = await h.token(['content:read'])
   assert.equal((await call('GET', `/v1/projects/${PA}/members?role=viewer`, { token: reader })).status, 403)
-  assert.equal((await call('GET', `/v1/projects/${PA}/members?role=viewer`, as(outsider))).status, 403)
+  assert.equal((await call('GET', `/v1/projects/${PA}/members?role=viewer`, as(outsider))).status, 404) // TES-902
   assert.equal((await call('GET', `/v1/projects/${PA}/members?role=viewer`, { anonymous: true })).status, 401)
   // MCP list_members: the same filter for agents.
   const admin = await h.token(['admin'])

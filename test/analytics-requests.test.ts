@@ -241,7 +241,7 @@ test('detail: prev/next within the filter, related requests, and denials', async
   assert.equal((await call('GET', `${base}/requests/${mid.id}`)).status, 401)
   assert.equal((await call('GET', `${base}/requests/${mid.id}`, { token: tokens.reader })).status, 403)
   const outsider = await login('outsider@k1.test', 'password1234')
-  assert.equal((await call('GET', `${base}/requests/${mid.id}`, { session: outsider })).status, 403) // a member of the organization keeps the precise answer (TES-743)
+  assert.equal((await call('GET', `${base}/requests/${mid.id}`, { session: outsider })).status, 404) // TES-902: a member of the organization outside the project: as for an unknown project
   assert.equal((await call('GET', `/v1/projects/${other}/analytics/requests/${mid.id}`, { session: outsider })).status, 404)
   assert.equal((await call('GET', `/v1/instance/analytics/requests/${mid.id}`, { session: outsider })).status, 403)
   assert.equal((await call('GET', `${base}/requests/abc`, { session: owner })).status, 404)
