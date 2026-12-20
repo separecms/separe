@@ -126,6 +126,15 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
   const isPicked = (id: string) => (multiple ? multiple.selected.has(id) : id === value)
   const showSpecial = special && (!text.trim() || `${special.label} ${special.hint ?? ''}`.toLowerCase().includes(text.trim().toLowerCase()))
   const changeText = (t: string) => { heldEnter.current = false; setText(t) }
+  // TES-868: the active row is ours, not cmdk's. cmdk keeps the active item by value and picks the first one only when
+  // the search text changes, so after an answer that no longer has the active row nothing was active and Enter did
+  // nothing. Each answer makes its first row that can be picked active (or keeps the active row when it is still there).
+  const [active, setActive] = useState('')
+  const firstPickable = showSpecial ? special.value : rows.find((d) => !marked?.has(d.id))?.id ?? ''
+  const selectable = (v: string) => (showSpecial && v === special.value) || rows.some((d) => d.id === v && !marked?.has(d.id))
+  useEffect(() => {
+    if (!selectable(active)) setActive(firstPickable)
+  }, [found.data, showSpecial]) // eslint-disable-line react-hooks/exhaustive-deps
   // Enter while searching would pick from the previous results (cmdk acts on the active item of the list on screen):
   // hold it until the answer is in.
   const onKeyDown = (e: KeyboardEvent) => {
@@ -143,7 +152,7 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
   })
 
   const list = (
-    <Command shouldFilter={false} label={label} onKeyDown={onKeyDown} className={cn(inline && 'rounded-md border', inline && className)}>
+    <Command shouldFilter={false} label={label} onKeyDown={onKeyDown} value={active} onValueChange={setActive} className={cn(inline && 'rounded-md border', inline && className)}>
       <div className="relative">
         <CommandInput placeholder={placeholder ?? 'Search documents…'} value={text} onValueChange={changeText} />
         {searching && !found.error && <Loader2 className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />}
@@ -164,8 +173,7 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
               const note = marked?.get(d.id)
               const on = isPicked(d.id)
               return (
-                // Keyed by the answer's text too: a new answer mounts new items, and cmdk makes the first one active
-                // (it keeps an active item that stays in the list, which after a search is a row of the previous one).
+                // Keyed by the answer's text too: a new answer mounts new items (the active row is set above).
                 <CommandItem key={`${found.data?.q}\n${d.id}`} value={d.id} onSelect={() => pick(d.id, d)} disabled={!!note} data-doc={d.id} data-testid="document-picker-option"
                   aria-checked={multiple ? on : undefined} data-picked={on || undefined}>
                   {multiple
