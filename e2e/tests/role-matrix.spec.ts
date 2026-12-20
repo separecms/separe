@@ -65,7 +65,7 @@ for (const p of PEOPLE.filter((x) => x.nav)) {
   })
 }
 
-test('an organization administrator without a project role opens the Acme website, not the Demo site', async ({ browser }) => {
+test('an organization administrator without a project role opens the Acme website; the Demo site is not found for him', async ({ browser }) => {
   const context = await signIn(browser, person('daniel'))
   const page = await context.newPage()
   const acme = seeded.organizations!.acme!
@@ -73,7 +73,10 @@ test('an organization administrator without a project role opens the Acme websit
   await expect(page.getByRole('heading', { name: 'Acme website', level: 1 })).toBeVisible()
   const tools = await sidebarTools(page)
   expect(tools).toContain('activity') // admin of the project through the organization role
+  // TES-902: a project the person is not in is a project that does not exist for them: the not-found state, not "no access".
   await page.goto(studio('/dashboard'))
+  await expect(page.getByTestId('full-page-state')).toHaveAttribute('data-state', 'not_found')
+  await expect(page.getByRole('heading', { name: 'Project not found' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Demo site', level: 1 })).toHaveCount(0)
   await context.close()
 })

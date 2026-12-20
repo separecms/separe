@@ -172,8 +172,9 @@ export const LISTED = {
 
 /**
  * The checks over HTTP, each with the permission it needs in the Demo site (`perm`), or who may do it (`who`). A
- * person without it gets 403 or 404 with a machine-readable error and a hint. `{pid}` is the project, `{oid}` its
- * organization.
+ * person without it gets a machine-readable error and a hint: 403 forbidden in the project (or organization) they are
+ * in, 404 for one they are outside of, the same answer as for an unknown id (TES-902). `{pid}` is the project, `{oid}`
+ * its organization.
  */
 export interface Area { id: string; label: string; method: 'GET' | 'POST' | 'PATCH'; path: string; body?: unknown; perm?: Perm; who?: 'instance-admin' | 'org-administrator' }
 export const AREAS: readonly Area[] = [

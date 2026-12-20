@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # HTTP API: projects, members and tokens
@@ -56,6 +56,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - The `email` item follows the project's email settings and its last email. It carries `email`, the [delivery status](../../self-hosting/email.md#delivery-status).
 - **PUT `/v1/projects/:projectId/onboarding`**: Returns the checklist. A token without a user gets `400 onboarding_needs_user`.
 - **GET `/v1/projects/:projectId`**:
+  - A project the caller is not in answers `404 not_found` "Project <id> not found", the same body as an unknown id. This holds for every route of the project, `/v1/projects/:projectId/…` and `/p/:projectId/…` alike ([Projects a caller cannot see](../../self-hosting/security.md#projects-a-caller-cannot-see)).
   - `role` is only there for sessions.
   - `customRole` is `{ id, name }` when the caller has a custom role.
   - `organization` is `{ id, name, slug, suspended? }`.

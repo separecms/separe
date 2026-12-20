@@ -79,7 +79,9 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
    */
   const recordDenied = (c: Context<Env>) => {
     const status = c.res.status
-    if ((status !== 403 && status !== 401) || !/^(POST|PUT|PATCH|DELETE)$/.test(c.req.method) || c.req.path === '/mcp') return
+    // TES-902: a write of a caller outside the project is refused with the 404 of an unknown project; it is recorded too.
+    const refused = c.get('refusedAs') ?? status
+    if ((refused !== 403 && refused !== 401) || !/^(POST|PUT|PATCH|DELETE)$/.test(c.req.method) || c.req.path === '/mcp') return
     const principal = c.get('principal')
     if (!principal || principal.kind === 'anonymous') return
     const route = c.req.routePath && !c.req.routePath.endsWith('*') ? c.req.routePath : c.req.path
