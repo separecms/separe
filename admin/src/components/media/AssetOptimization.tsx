@@ -9,7 +9,7 @@ import { useProject } from '@/lib/project'
 import { describeError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { confirmDialog } from '@/components/app/confirm'
 import { mediaApi, useInvalidateMedia, type AssetDetail, type ImageSize, type ReplaceResult } from './api'
 import { toastError } from '@/lib/toast'
 import { formatBytes } from '@/lib/format'
@@ -69,44 +69,29 @@ function OptimizeButton({ detail, onReplaced }: { detail: AssetDetail; onReplace
   const p = useProject()
   const invalidate = useInvalidateMedia()
   const m = mediaApi(p.papi.base, p.ds)
-  const [open, setOpen] = useState(false)
-  const [plan, setPlan] = useState<ReplaceResult | null>(null)
   const [busy, setBusy] = useState(false)
   const id = detail.asset._id
   const start = async () => {
+    let plan: ReplaceResult
     setBusy(true)
-    try { setPlan(await m.optimize(id, { dryRun: true })); setOpen(true) } catch (e) { toastError(e) } finally { setBusy(false) }
+    try { plan = await m.optimize(id, { dryRun: true }) } catch (e) { toastError(e); return } finally { setBusy(false) }
+    let newId = ''
+    const done = await confirmDialog({
+      title: 'Optimize this image?', confirmLabel: 'Optimize', confirmTestId: 'asset-optimize-confirm',
+      description: (
+        <div className="space-y-2 text-sm">
+          {plan.optimized ? <p>{resizedText(plan.optimized)}.</p> : <p>The image is stored again at the upload limit.</p>}
+          <p>The stored original is replaced by the smaller file.{plan.documents.length ? ` ${plan.documents.length} document version(s) are updated to use it.` : ''} Alt text, credit, focal point and crop are kept.</p>
+        </div>
+      ),
+      run: async () => {
+        const r = await m.optimize(id)
+        toast.success(r.optimized ? resizedText(r.optimized) : 'Image optimized')
+        newId = r.newId
+        invalidate()
+      },
+    })
+    if (done) onReplaced?.(newId)
   }
-  const run = async () => {
-    setBusy(true)
-    try {
-      const r = await m.optimize(id)
-      toast.success(r.optimized ? resizedText(r.optimized) : 'Image optimized')
-      setOpen(false)
-      invalidate()
-      onReplaced?.(r.newId)
-    } catch (e) { toastError(e) } finally { setBusy(false) }
-  }
-  return (
-    <>
-      <Button type="button" size="sm" variant="outline" onClick={start} disabled={busy} data-testid="asset-optimize">{busy && !open ? <Loader2 className="animate-spin" /> : <Sparkles />}Optimize</Button>
-      <AlertDialog open={open} onOpenChange={(v) => { if (!busy) setOpen(v) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Optimize this image?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm">
-                {plan?.optimized ? <p>{resizedText(plan.optimized)}.</p> : <p>The image is stored again at the upload limit.</p>}
-                <p>The stored original is replaced by the smaller file.{plan?.documents.length ? ` ${plan.documents.length} document version(s) are updated to use it.` : ''} Alt text, credit, focal point and crop are kept.</p>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={(e) => { e.preventDefault(); run() }} disabled={busy} data-testid="asset-optimize-confirm">{busy && <Loader2 className="animate-spin" />}Optimize</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
-  )
+  return <Button type="button" size="sm" variant="outline" onClick={() => void start()} disabled={busy} data-testid="asset-optimize">{busy ? <Loader2 className="animate-spin" /> : <Sparkles />}Optimize</Button>
 }

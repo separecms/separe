@@ -5,7 +5,7 @@
 // projects and people first). Administrators edit; everyone else in the organization reads the roles.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Loader2, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } from 'lucide-react'
+import { Building2, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { orgApi, orgKeys } from '@/lib/organizations'
@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/app/confirm'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState, ErrorState } from '@/components/app/common'
@@ -141,42 +141,33 @@ function DeleteRoleDialog({ oid, role, roles, onClose, onDeleted }: { oid: strin
     } finally { setBusy(false) }
   }
   return (
-    <AlertDialog open={!!role} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-      <AlertDialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg" data-testid="org-role-delete">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete the role “{role?.name}”?</AlertDialogTitle>
-          <AlertDialogDescription asChild><div>{needsReplacement ? 'It is assigned. Pick the role its members and pending invitations get instead; they move first, then the role is deleted.' : 'No member and no pending invitation uses it. It disappears from every project.'}</div></AlertDialogDescription>
-        </AlertDialogHeader>
-        {detail.error ? <ErrorState size="compact" error={detail.error} onRetry={() => detail.refetch()} />
-          : detail.isLoading && !conflict ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /></div>
-          : needsReplacement && inUse && (
-            <div className="min-w-0 space-y-4">
-              <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border text-sm" data-testid="org-role-in-use">
-                {inUse.projects.map((p) => (
-                  <li key={p.id} className="px-3 py-2"><div className="font-medium [overflow-wrap:anywhere]">{p.name}</div><div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.members.map((m) => m.email).join(', ')}</div></li>
-                ))}
-                {inUse.invitations > 0 && <li className="px-3 py-2 text-xs text-muted-foreground">{inUse.invitations} pending invitation{inUse.invitations === 1 ? '' : 's'}</li>}
-              </ul>
-              <div className="space-y-2">
-                <Label htmlFor="org-role-replacement">Replacement role</Label>
-                <Select value={to} onValueChange={setTo}>
-                  <SelectTrigger id="org-role-replacement" className="w-full"><SelectValue placeholder="Choose a role" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup><SelectLabel>Built-in</SelectLabel>{['admin', 'developer', 'editor', 'contributor', 'viewer'].map((r) => <SelectItem key={r} value={r}>{roleTitle(r)}</SelectItem>)}</SelectGroup>
-                    {others.length > 0 && <><SelectSeparator /><SelectGroup><SelectLabel>Organization roles</SelectLabel>{others.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectGroup></>}
-                  </SelectContent>
-                </Select>
-              </div>
+    <ConfirmDialog open={!!role} onOpenChange={(o) => { if (!o) onClose() }} className="max-h-[90svh] overflow-y-auto sm:max-w-lg" testId="org-role-delete" title={<>Delete the role “{role?.name}”?</>}
+      description={needsReplacement ? 'It is assigned. Pick the role its members and pending invitations get instead; they move first, then the role is deleted.' : 'No member and no pending invitation uses it. It disappears from every project.'}
+      destructive confirmLabel={needsReplacement ? 'Move members and delete' : 'Delete role'} confirmTestId="org-role-delete-confirm"
+      busy={busy} disabled={(detail.isLoading && !conflict) || (needsReplacement && !to)} onConfirm={() => void remove()}>
+      {detail.error ? <ErrorState size="compact" error={detail.error} onRetry={() => detail.refetch()} />
+        : detail.isLoading && !conflict ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /></div>
+        : needsReplacement && inUse && (
+          <div className="min-w-0 space-y-4">
+            <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border text-sm" data-testid="org-role-in-use">
+              {inUse.projects.map((p) => (
+                <li key={p.id} className="px-3 py-2"><div className="font-medium [overflow-wrap:anywhere]">{p.name}</div><div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{p.members.map((m) => m.email).join(', ')}</div></li>
+              ))}
+              {inUse.invitations > 0 && <li className="px-3 py-2 text-xs text-muted-foreground">{inUse.invitations} pending invitation{inUse.invitations === 1 ? '' : 's'}</li>}
+            </ul>
+            <div className="space-y-2">
+              <Label htmlFor="org-role-replacement">Replacement role</Label>
+              <Select value={to} onValueChange={setTo}>
+                <SelectTrigger id="org-role-replacement" className="w-full"><SelectValue placeholder="Choose a role" /></SelectTrigger>
+                <SelectContent>
+                  <SelectGroup><SelectLabel>Built-in</SelectLabel>{['admin', 'developer', 'editor', 'contributor', 'viewer'].map((r) => <SelectItem key={r} value={r}>{roleTitle(r)}</SelectItem>)}</SelectGroup>
+                  {others.length > 0 && <><SelectSeparator /><SelectGroup><SelectLabel>Organization roles</SelectLabel>{others.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectGroup></>}
+                </SelectContent>
+              </Select>
             </div>
-          )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <Button variant="destructive" onClick={remove} disabled={busy || (detail.isLoading && !conflict) || (needsReplacement && !to)} data-testid="org-role-delete-confirm">
-            {busy && <Loader2 className="animate-spin" />}{needsReplacement ? 'Move members and delete' : 'Delete role'}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          </div>
+        )}
+    </ConfirmDialog>
   )
 }
 
