@@ -9,7 +9,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeF
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
 import { Repo, parseSource } from '../scripts/gates-deps.mjs'
+import { REAL_DATABASE } from '../scripts/test-database.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
 
@@ -237,4 +239,52 @@ test('a test file that never ends is stopped at the time limit and says what kep
   const r = spawnSync(process.execPath, [join(ROOT, 'scripts/run-tests.mjs'), file], { encoding: 'utf8', timeout: 60_000, env: { ...env, SEPARE_TEST_DB: 'sqlite', SEPARE_TEST_FILE_TIMEOUT: '2' } })
   assert.equal(r.status, 1, r.stdout + r.stderr)
   assert.match(r.stdout + r.stderr, /open\.test\.mjs still runs after 2s; what keeps it open: .*TCPServerWrap/)
+})
+
+test('the runner\'s preloads do not hide modules from the tracer: a module loaded by a computed name is recorded, with what it imports', () => {
+  // The order in which scripts/run-tests.mjs preloads them: scripts/test-resolve.mjs ends the resolution of src/ files.
+  const runner = readFileSync(join(ROOT, 'scripts/run-tests.mjs'), 'utf8')
+  assert.ok(runner.includes('NODE_OPTIONS: `${env.NODE_OPTIONS ?? \'\'} --import=${tracer}`'), 'the tracer comes last')
+  const traces = mkdtempSync(join(tmpdir(), 'separe-gates-trace-'))
+  mkdirSync(join(traces, 'out'))
+  const main = join(traces, 'main.mjs')
+  writeFileSync(main, `await import(process.argv[2])\nawait import(${JSON.stringify(pathToFileURL(join(ROOT, 'src/nope.ts')).href)}).catch((e) => console.log(e.code))\n`)
+  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', main, pathToFileURL(join(ROOT, 'src/store/sqlite/db.ts')).href], {
+    encoding: 'utf8',
+    env: { ...process.env, NODE_OPTIONS: ['test-resolve.mjs', 'test-trace.mjs'].map((f) => `--import=${pathToFileURL(join(ROOT, 'scripts', f)).href}`).join(' '), GATES_TRACE_DIR: join(traces, 'out'), GATES_TRACE_ROOT: ROOT, GATES_TRACE_FOR: join(ROOT, 'test/x.test.ts') },
+  })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'ERR_MODULE_NOT_FOUND\n', 'a missing file is Node\'s own error')
+  const lines = readdirSync(join(traces, 'out')).flatMap((f) => readFileSync(join(traces, 'out', f), 'utf8').split('\n'))
+  for (const l of ['rsrc/store/sqlite/db.ts', 'rsrc/store/migrations.ts', 'rsrc/lib/errors.ts']) assert.ok(lines.includes(l), `${l} in ${lines.join(', ')}`)
+})
+
+test('a new database starts from the runner\'s migrated template; a test file about migrations runs them itself, and so do its processes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'separe-template-'))
+  // A template with a table of its own tells where a database came from.
+  const template = join(dir, 'template.db')
+  const env: NodeJS.ProcessEnv = { ...process.env, SEPARE_TEST_DATABASE_TEMPLATE: template, SEPARE_DATABASE_URL: 'sqlite:', NODE_TEST_CONTEXT: undefined, NODE_OPTIONS: `--import=${pathToFileURL(join(ROOT, 'scripts/test-database.mjs')).href}` }
+  const node = (args: string[]) => {
+    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ...args], { encoding: 'utf8', env, timeout: 60_000 })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim()
+  }
+  spawnSync(process.execPath, [join(ROOT, 'scripts/test-database.mjs'), template], { env: { ...env, NODE_OPTIONS: '' } })
+  const marked = new DatabaseSync(template)
+  marked.exec('CREATE TABLE from_template (x)')
+  marked.close()
+  const db = pathToFileURL(join(ROOT, 'src/store/backends.ts')).href, config = pathToFileURL(join(ROOT, 'src/config.ts')).href
+  const open = (name: string) => `const { openMainDatabase } = await import(${JSON.stringify(db)})
+const { loadConfig } = await import(${JSON.stringify(config)})
+const { db } = openMainDatabase(loadConfig({ dataDir: ${JSON.stringify(join(dir, name))} }))
+console.log(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'from_template'").get().n, db.prepare('PRAGMA journal_mode').get().journal_mode)\n`
+  writeFileSync(join(dir, 'plain.test.mjs'), open('plain'))
+  assert.equal(node([join(dir, 'plain.test.mjs')]), '1 wal')
+  assert.equal(node([join(dir, 'plain.test.mjs')]), '1 wal', 'an existing database is opened as it is')
+  writeFileSync(join(dir, 'child.mjs'), open('child'))
+  writeFileSync(join(dir, 'about.test.mjs'), `// reads _migrations_applied\n${open('about')}
+const { spawnSync } = await import('node:child_process')
+console.log(spawnSync(process.execPath, [${JSON.stringify(join(dir, 'child.mjs'))}], { encoding: 'utf8' }).stdout.trim())\n`)
+  assert.equal(node([join(dir, 'about.test.mjs')]), '0 wal\n0 wal')
+  for (const f of ['migrations', 'side-migrations', 'sqlite-migrate', 'upgrade']) assert.match(readFileSync(join(ROOT, `test/${f}.test.ts`), 'utf8'), REAL_DATABASE, f)
 })

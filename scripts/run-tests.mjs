@@ -33,7 +33,7 @@
 // test processes and removes its folder and its Postgres container.
 //
 // SEPARE_GATES_CACHE=0 turns the cache off; SEPARE_GATES_CACHE_DIR moves it (default /tmp/separe-gates-cache).
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -77,8 +77,20 @@ env.TMPDIR = env.TMP = env.TEMP = dir
 env.SEPARE_TEST_SEED_CACHE = join(dir, 'seed-cache')
 // Nearly every file loads the whole server; compiled once per run, the others start in half the time.
 env.NODE_COMPILE_CACHE = join(dir, 'compile-cache')
+delete env.SEPARE_TEST_DATABASE_TEMPLATE
 env.SEPARE_TEST_FILE_TIMEOUT ||= '300'
-env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(join(ROOT, 'scripts/test-watchdog.mjs')).href}`.trim()
+const preload = (...scripts) => { env.NODE_OPTIONS = [env.NODE_OPTIONS ?? '', ...scripts.map((f) => `--import=${pathToFileURL(join(ROOT, 'scripts', f)).href}`)].join(' ').trim() }
+preload('test-watchdog.mjs', 'test-resolve.mjs')
+/**
+ * Work every file would otherwise do again, done once before `count` files run: the migrated database new SQLite databases
+ * start from (scripts/test-database.mjs) and, for more than a few files, the server compiled into the compile cache.
+ */
+function prepare(count) {
+  const template = join(dir, 'database-template', 'separe.db')
+  const made = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'scripts/test-database.mjs'), template, ...(count > 3 ? ['warm'] : [])], { stdio: ['ignore', 'ignore', 'inherit'], env })
+  // Migrations that fail say so in every file that opens a database: the run goes on without the template.
+  if (engine === 'sqlite' && made.status === 0) { env.SEPARE_TEST_DATABASE_TEMPLATE = template; preload('test-database.mjs') }
+}
 let running = null
 const stopTests = () => { if (running?.pid) { try { process.kill(-running.pid, 'SIGKILL') } catch { /* already gone */ } } running = null }
 const cleanup = () => {
@@ -101,6 +113,7 @@ function nodeTest(testArgs, testEnv) {
 const concurrency = process.env.SEPARE_TEST_CONCURRENCY ? [`--test-concurrency=${process.env.SEPARE_TEST_CONCURRENCY}`] : []
 const caching = process.env.SEPARE_TEST_CACHE === '1' && process.env.SEPARE_GATES_CACHE !== '0' && args.length === 0
 if (!caching) {
+  prepare(files.length || args.filter((a) => !a.startsWith('-')).length)
   const code = await nodeTest([...concurrency, ...args, ...files], env)
   cleanup()
   process.exit(code)
@@ -133,6 +146,7 @@ if (process.env.SEPARE_TEST_CACHE_PLAN === '1') { for (const f of toRun) console
 delete env.SEPARE_TEST_CACHE; delete env.SEPARE_TEST_CACHE_STATS
 let status = 0, slowest = []
 if (toRun.length) {
+  prepare(toRun.length)
   const traceDir = join(dir, 'trace'), results = join(dir, 'passed.jsonl')
   mkdirSync(traceDir)
   const tracer = pathToFileURL(join(ROOT, 'scripts/test-trace.mjs')).href

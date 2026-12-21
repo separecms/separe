@@ -1,4 +1,7 @@
-// WS-L test helpers: an in-memory project with a schema, and a one-call "write and validate".
+// WS-L test helpers: a project with a schema, and a one-call "write and validate".
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { openDatabase } from '../src/store/sqlite/db.ts'
 import { AdminStore } from '../src/store/sqlite/admin-store.ts'
 import { SqliteContentStore } from '../src/store/sqlite/content-store.ts'
@@ -9,7 +12,8 @@ import type { SchemaDefinition } from '../src/schema/types.ts'
 import type { ValidationIssue } from '../src/schema/types.ts'
 
 export function setup(schema: SchemaDefinition, opts: { locales?: string[]; members?: Record<string, string> } = {}) {
-  const db = openDatabase(':memory:')
+  // A file, not ':memory:': the runner puts a migrated database there (scripts/test-database.mjs), memory runs every migration.
+  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'separe-fields-')), 'separe.db'))
   const admin = new AdminStore(db)
   const user = admin.createUser({ email: 'a@b.c', passwordHash: 'x', isInstanceAdmin: true })
   const locales = (opts.locales ?? ['en']).map((id) => ({ id, title: id }))

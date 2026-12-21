@@ -179,10 +179,16 @@ const res = await http.request('http://cms.test/healthz')
 
 See `test/http.test.ts` for login, CSRF and token helpers. Put new tests in `test/<area>.test.ts`.
 
-Two helpers keep the suite fast:
+What keeps the suite fast:
 
 - **The demo:** a test that runs against the seeded demo calls `seededDemo()` from `test/demo-seed.ts` instead of `seed()`. `npm test` seeds each variant (public URL, second organization) once per run and gives every file its own copy: the data directory's files and, on Postgres, the template schema's rows. A test about the seed itself (what it fetches, what it prints) still calls `seed()`.
 - **The CLI:** a test of a refusal, a help text or an exit code calls the command's entry function with `inProcess()` from `test/cli-helpers.ts` instead of spawning `separe-server` (about a second per process). Keep one spawned run per command group for the wiring, and spawn where the behaviour is about processes: locks, recovery, a second process on the same data.
+
+- **The database:** on SQLite, `npm test` migrates one empty database per run, and every new data directory starts from a copy of it (`scripts/test-database.mjs`). Tests about migrations or the database file itself run the real migrations, and so do the processes they start. The runner recognizes them by the names they use (`openDatabase`, `DatabaseSync`, `_migrations_applied`; the full list is `REAL_DATABASE` in that file).
+- **Loading the server:** the runner compiles the server once before the files start and resolves the imports of `src/`, `sdk/` and `test/` itself (`scripts/test-resolve.mjs`). A test that starts a CLI with an environment of its own passes `NODE_COMPILE_CACHE`, `NODE_OPTIONS` and `SEPARE_TEST_DATABASE_TEMPLATE` on.
+- **Accounts:** a user whose password is not what the test is about gets `quickPasswordHash()` from `test/password-helpers.ts`, a stored hash with the smallest cost.
+- **Stand-in commands:** `writeStub()` from `test/stub-helpers.ts` writes an executable script once per run and links it where a test needs it. macOS checks each new executable the first time it runs (0.1 to 0.3 s).
+- **Waiting for processes:** a test file that mostly waits for processes it starts runs its tests a few at a time: `describe(name, { concurrency: 4 }, …)`, with a folder per test and nothing that replaces the process's console or environment.
 
 **Temporary files.** Tests create their data directories under the system temp folder and most do not delete them. So each run gets its own temp folder, removed at the end whatever the result:
 
