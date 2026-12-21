@@ -107,6 +107,8 @@ export async function mcpTool(base: string, token: string, name: string, args: R
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Milliseconds to wait before asking for a run again: soon at first (the stand-in model answers at once), then every second. */
+const pollDelay = (tries: number) => Math.min(1000, 50 * 2 ** tries)
 const TERMINAL = ['succeeded', 'failed', 'cancelled', 'timed_out']
 
 /**
@@ -115,11 +117,11 @@ const TERMINAL = ['succeeded', 'failed', 'cancelled', 'timed_out']
  */
 export async function waitRun(s: Session, pid: string, runId: string, timeoutMs = 240_000): Promise<any> {
   const until = Date.now() + timeoutMs
-  for (;;) {
+  for (let tries = 0; ; tries++) {
     const r = ok(await s.call('GET', `/v1/projects/${pid}/ai/runs/${runId}`), `run ${runId}`)
     const run = r.run ?? r
     if (TERMINAL.includes(run.status) || (run.status === 'waiting' && run.waiting?.kind !== 'child_run') || Date.now() > until) return r
-    await sleep(1000)
+    await sleep(pollDelay(tries))
   }
 }
 
@@ -144,11 +146,11 @@ export async function waitRunApproving(s: Session, pid: string, runId: string, a
 /** Wait until an automation run ends (or the time is up). */
 export async function waitAutomationRun(s: Session, pid: string, runId: string, timeoutMs = 180_000): Promise<any> {
   const until = Date.now() + timeoutMs
-  for (;;) {
+  for (let tries = 0; ; tries++) {
     const r = ok(await s.call('GET', `/v1/projects/${pid}/automation-runs/${runId}`), `automation run ${runId}`)
     const run = r.run ?? r
     if (!['queued', 'running', 'pending'].includes(run.status) || Date.now() > until) return run
-    await sleep(1000)
+    await sleep(pollDelay(tries))
   }
 }
 

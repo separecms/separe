@@ -3,9 +3,9 @@
 // reading commands work with what a website has (no token for a public dataset, or only SEPARE_READ_TOKEN).
 // The CLIs run as separate processes from the TypeScript sources, as a user runs them.
 import '../src/cli/local-server.ts' // TES-818: the data commands (sdk/cli/dataops.ts) run locally through it
-import { test, after } from 'node:test'
+import { describe, test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { mkdtempSync, rmSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,9 +34,52 @@ const run = (file: string, args: string[], env: Record<string, string> = {}) => 
   return { code: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr }
 }
 const server = (args: string[], env?: Record<string, string>) => run('src/cli.ts', args, env)
+const serverAsync = (args: string[], env: Record<string, string>) => new Promise<{ code: number | string | null; out: string; err: string; all: string }>((done) => {
+  execFile(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'src/cli.ts'), ...args], { cwd: tmp, env: { ...baseEnv, ...env }, encoding: 'utf8', timeout: 170_000 },
+    (e, out, err) => done({ code: e ? (e.code ?? null) : 0, out, err, all: out + err }))
+})
 const client = (args: string[], env?: Record<string, string>) => run('sdk/cli/client.ts', args, { SEPARE_CLIENT_ONLY: '1', ...env })
 const noStack = (text: string) => assert.doesNotMatch(text, /\n\s+at .+\(?(file:|node:)/, `no stack trace in:\n${text}`)
 
+// The one full seed takes about as long as everything else here: it runs beside the other tests, which go one at a time
+// (some of them replace the console of this process).
+describe('the CLIs at a terminal', { concurrency: 2 }, () => {
+test('demo twice: the second run says another Demo site was added, and keeps the existing admin', { timeout: 180_000 }, async () => {
+  // The note looks for a project named Demo site, and the seed reuses an existing instance admin: the first "seed" is
+  // that admin and that project alone (a full seed costs seconds; the seed itself: demo-docs, demo-showcase). The run
+  // below is the one spawned seed of the suite (the wiring).
+  const dir = join(tmp, 'seed-data')
+  let app = new App(loadConfig({ dataDir: dir }))
+  const owner = app.admin.createUser({ email: 'owner@seed.test', name: 'Owner', isInstanceAdmin: true })
+  const id = app.admin.createProject({ name: 'Demo site', ownerId: owner.id }).id
+  app.admin.db.close()
+  // TES-811: --json, the shape scripts and agents read (fields are only added); the text summary is the same data.
+  // SEPARE_IMAGE_CACHE_MB: a small image cache ends the WebP step after the first sizes; all of them are 50 s of CPU.
+  const second = await serverAsync(['demo', '--json'], { SEPARE_DATA_DIR: dir, SEPARE_IMAGE_CACHE_MB: '2', XDG_CACHE_HOME: join(tmp, 'no-cache') }) // TES-550: never this machine's demo media cache
+  assert.equal(second.code, 0, second.all)
+  const j = JSON.parse(second.out)
+  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'useCases', 'tokens', 'urls', 'images', 'earlier'])
+  assert.equal(j.project.name, 'Demo site')
+  assert.match(j.project.id, /^\w+$/)
+  assert.ok(['sqlite', 'postgres'].includes(j.database), j.database)
+  assert.equal(j.organization, null)
+  assert.deepEqual(Object.keys(j.tokens), ['agent', 'read', 'browser', 'forms', 'export'])
+  for (const t of Object.values(j.tokens)) assert.match(t as string, /^tsk_/)
+  assert.deepEqual(Object.keys(j.urls), ['studio', 'api'])
+  assert.ok(j.urls.api.endsWith(`/p/${j.project.id}/v1`))
+  assert.deepEqual(Object.keys(j.images), ['webp', 'avifPending', 'seconds'])
+  assert.ok(j.images.webp > 0, 'the first WebP sizes are made')
+  // The earlier Demo site of this data directory (the text output's "Note: … already had a Demo site").
+  assert.deepEqual(j.earlier, [id])
+  // A second seed creates no demo admin and prints no login (was demo-docs "a second seed keeps the existing admin").
+  assert.equal(j.admin, null)
+  assert.doesNotMatch(second.err, /Seeding|✓/, 'no progress lines in piped output')
+  app = new App(loadConfig({ dataDir: dir }))
+  assert.deepEqual(app.admin.listUsers().filter((u) => u.isInstanceAdmin).map((u) => u.email), ['owner@seed.test'])
+  app.admin.db.close()
+})
+
+describe('everything but the seed', { concurrency: 1 }, () => {
 test('suggestCommands: typos, names from other tools, and a subcommand without its group', () => {
   assert.deepEqual(suggestCommands('demi'), ['demo'])
   assert.deepEqual(suggestCommands('schem'), ['schema'])
@@ -321,39 +364,6 @@ test('documents query and get: a public dataset needs no token; a private one an
   assert.equal(calls.at(-1)!.auth, 'Bearer tsk_x')
 })
 
-test('demo twice: the second run says another Demo site was added, and keeps the existing admin', { timeout: 180_000 }, () => {
-  // The note looks for a project named Demo site, and the seed reuses an existing instance admin: the first "seed" is
-  // that admin and that project alone (a full seed costs seconds; the seed itself: demo-docs, demo-showcase). The run
-  // below is the one spawned seed of the suite (the wiring).
-  const dir = join(tmp, 'seed-data')
-  let app = new App(loadConfig({ dataDir: dir }))
-  const owner = app.admin.createUser({ email: 'owner@seed.test', name: 'Owner', isInstanceAdmin: true })
-  const id = app.admin.createProject({ name: 'Demo site', ownerId: owner.id }).id
-  app.admin.db.close()
-  // TES-811: --json, the shape scripts and agents read (fields are only added); the text summary is the same data.
-  const second = server(['demo', '--json'], { SEPARE_DATA_DIR: dir, XDG_CACHE_HOME: join(tmp, 'no-cache') }) // TES-550: never this machine's demo media cache
-  assert.equal(second.code, 0, second.all)
-  const j = JSON.parse(second.out)
-  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'useCases', 'tokens', 'urls', 'images', 'earlier'])
-  assert.equal(j.project.name, 'Demo site')
-  assert.match(j.project.id, /^\w+$/)
-  assert.ok(['sqlite', 'postgres'].includes(j.database), j.database)
-  assert.equal(j.organization, null)
-  assert.deepEqual(Object.keys(j.tokens), ['agent', 'read', 'browser', 'forms', 'export'])
-  for (const t of Object.values(j.tokens)) assert.match(t as string, /^tsk_/)
-  assert.deepEqual(Object.keys(j.urls), ['studio', 'api'])
-  assert.ok(j.urls.api.endsWith(`/p/${j.project.id}/v1`))
-  assert.deepEqual(Object.keys(j.images), ['webp', 'avifPending', 'seconds'])
-  // The earlier Demo site of this data directory (the text output's "Note: … already had a Demo site").
-  assert.deepEqual(j.earlier, [id])
-  // A second seed creates no demo admin and prints no login (was demo-docs "a second seed keeps the existing admin").
-  assert.equal(j.admin, null)
-  assert.doesNotMatch(second.err, /Seeding|✓/, 'no progress lines in piped output')
-  app = new App(loadConfig({ dataDir: dir }))
-  assert.deepEqual(app.admin.listUsers().filter((u) => u.isInstanceAdmin).map((u) => u.email), ['owner@seed.test'])
-  app.admin.db.close()
-})
-
 test('init without a terminal and without answers: cancelled with the way to run it unattended', () => {
   const dir = join(tmp, 'init')
   const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'src/cli.ts'), 'init', '--dir', dir], { cwd: tmp, env: baseEnv, encoding: 'utf8', input: '', timeout: 60_000 })
@@ -457,4 +467,6 @@ test('TES-746: both CLIs read ./.env.local then ./.env for client commands; serv
   loadSiteEnvFiles({}, dir)
   const again = await remoteFetch({ url: 'http://cms.test', tokenFrom: '--token or SEPARE_TOKEN, or run separe login', fetch: async () => Response.json({ error: { code: 'unauthorized', message: 'Authentication required' } }, { status: 401 }) }, 'GET', '/v1/x').then(() => null, (e) => e)
   assert.match(again.hint, /variables are read from the environment, \.\/\.env\.local and \.\/\.env/)
+})
+})
 })

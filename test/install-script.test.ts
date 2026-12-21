@@ -13,6 +13,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { writeStub } from './stub-helpers.ts'
 
 const root = join(import.meta.dirname, '..')
 const script = join(root, 'scripts/install.sh')
@@ -20,9 +21,23 @@ const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).ver
 const tmp = mkdtempSync(join(tmpdir(), 'separe-install-'))
 test.after(() => rmSync(tmp, { recursive: true, force: true }))
 
+// This machine with a Docker Engine that answers at once: the plans do not depend on the Docker here, and the real one
+// takes 0.3 s of each dry run. The first dry run with a domain runs against the machine as it is (installHere).
+const withDocker = mkdtempSync(join(tmp, 'bin-engine-'))
+writeStub(join(withDocker, 'docker'), `#!/bin/sh
+case "$*" in
+  --version) echo "Docker version 29.0.1, build a5c7197" ;;
+  "version --format {{.Server.Version}}") echo 29.0.1 ;;
+  "compose version --short") echo 2.40.0 ;;
+  "info --format {{.OperatingSystem}}") echo "Ubuntu 24.04.3 LTS" ;;
+esac
+`)
+const engineEnv = { ...process.env, PATH: `${withDocker}:${process.env.PATH}`, NO_COLOR: '1' }
 /** Runs the installer without a terminal (stdin closed, stdout a pipe), as cloud-init does. */
-function install(...args: string[]) {
-  const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' }, timeout: 60_000 })
+function install(...args: string[]) { return installWith(engineEnv, ...args) }
+const installHere = (...args: string[]) => installWith({ ...process.env, NO_COLOR: '1' }, ...args)
+function installWith(env: NodeJS.ProcessEnv, ...args: string[]) {
+  const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env, timeout: 60_000 })
   return { code: r.status, out: r.stdout + r.stderr }
 }
 const dryRun = (...args: string[]) => install('--dry-run', '--skip-dns-check', ...args)
@@ -48,24 +63,25 @@ test('--help lists every option and the exit codes', () => {
 })
 
 test('TES-720: a build step that hangs is stopped after the time limit, with everything it started, and the hint to run again', () => {
-  // The installer's functions without its last line (main), driven with a limit of 3 seconds.
+  // The installer's functions without its last line (main), driven with a limit of 1 second and shorter pauses between
+  // its looks at the process (it looks every 2 seconds).
   const lib = join(tmp, 'install-lib.sh')
   writeFileSync(lib, readFileSync(script, 'utf8').trimEnd().split('\n').slice(0, -1).join('\n') + '\n')
   const pidFile = join(tmp, 'hung.pid')
   const log = join(tmp, 'hung.log')
-  const driver = `source "$1"; init_settings; init_colors; LOG_FILE="$2"; LOG_READY=1
-run_long --limit 3 "Run the installer again." "Building the image" bash -c 'sleep 120 & echo $! > "$1"; wait' _ "$3"`
+  const driver = `source "$1"; init_settings; init_colors; LOG_FILE="$2"; LOG_READY=1; sleep() { command sleep 0.2; }
+run_long --limit 1 "Run the installer again." "Building the image" bash -c 'sleep 120 & echo $! > "$1"; wait' _ "$3"`
   const t0 = Date.now()
   const r = spawnSync('bash', ['-c', driver, 'driver', lib, log, pidFile], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' }, timeout: 60_000 })
   assert.equal(r.status, 1, r.stdout + r.stderr)
-  assert.match(r.stderr, /Building the image did not finish within 0m03s and was stopped\./)
+  assert.match(r.stderr, /Building the image did not finish within 0m01s and was stopped\./)
   assert.match(r.stderr, /Run the installer again\./)
   assert.ok(Date.now() - t0 < 30_000, 'stopped long before the command would end')
   const hung = Number(readFileSync(pidFile, 'utf8').trim())
   let alive = true
   try { process.kill(hung, 0) } catch { alive = false }
   assert.equal(alive, false, 'the process the command started is gone too')
-  assert.match(readFileSync(log, 'utf8'), /stopped after 0m03s/)
+  assert.match(readFileSync(log, 'utf8'), /stopped after 0m01s/)
 })
 
 test('--build-timeout: minutes from 5 to 240, shown in the plan', () => {
@@ -184,7 +200,7 @@ test('TES-750: the install folder in .env: a new install writes it, an upgrade a
 
 test('dry run with a domain: the reachability round-trip, the .env without SEPARE_PUBLIC_URL, nothing written', () => {
   const dir = join(tmp, 'fresh')
-  const r = dryRun('--domain', 'cms.example.com', '--email', 'you@example.com', '--source', root, '--dir', dir)
+  const r = installHere('--dry-run', '--skip-dns-check', '--domain', 'cms.example.com', '--email', 'you@example.com', '--source', root, '--dir', dir)
   assert.equal(r.code, 0, r.out)
   assert.match(r.out, /dry run, nothing is changed/)
   assert.match(r.out, /Checking the server/)
@@ -232,7 +248,7 @@ test('dry run without a domain: IP mode with an IP certificate and the sslip.io 
 // `docker` come first in PATH.
 function stubbedHost(o: { kernel: string; release?: string; ip6?: string; ip4OnInterface?: boolean; docker?: 'engine' | 'desktop' | 'rootless' | 'none' }) {
   const bin = mkdtempSync(join(tmp, 'bin-'))
-  const write = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }) }
+  const write = (name: string, body: string) => writeStub(join(bin, name), `#!/bin/sh\n${body}\n`)
   write('uname', `[ "$1" = "-s" ] && { echo ${o.kernel}; exit 0; }; [ "$1" = "-m" ] && { echo x86_64; exit 0; }; [ "$1" = "-r" ] && { echo ${o.release ?? '6.8.0-49-generic'}; exit 0; }; echo ${o.kernel}`)
   write('ip', [
     'case "$*" in',
@@ -343,7 +359,7 @@ test('docker-compose.host-tls.yml merges with docker-compose.yml: Caddy on the h
 
 test('--json: the result alone on stdout, progress on stderr; --staging writes SEPARE_ACME_CA', () => {
   const r = spawnSync('bash', [script, '--dry-run', '--skip-dns-check', '--json', '--staging', '--domain', 'cms.example.com', '--source', root, '--dir', join(tmp, 'json')],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' }, timeout: 60_000 })
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: engineEnv, timeout: 60_000 })
   assert.equal(r.status, 0, r.stderr)
   const j = JSON.parse(r.stdout)
   assert.equal(j.ok, true)
@@ -368,7 +384,7 @@ test('dry run with --with storage and --firewall: ufw where it is, firewalld and
   assert.doesNotMatch(r.out, /SEPARE_ACME_EMAIL/)
   const firewall = (tools: Record<string, string>) => {
     const bin = mkdtempSync(join(tmp, 'bin-fw-'))
-    for (const [name, body] of Object.entries(tools)) writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+    for (const [name, body] of Object.entries(tools)) writeStub(join(bin, name), `#!/bin/sh\n${body}\n`)
     return installOn(bin, '--domain', 'cms.example.com', '--source', root, '--dir', join(tmp, 'fw'), '--firewall')
   }
   const ufw = firewall({ ufw: 'exit 0' })
@@ -488,24 +504,25 @@ test('--uninstall keeps the data and .env; --purge deletes everything; both need
 // never changes the web server or the firewall. `ss` is stubbed to say which ports are taken.
 function proxyHost(listening: number[], who = 'nginx') {
   const bin = mkdtempSync(join(tmp, 'bin-proxy-'))
-  writeFileSync(join(bin, 'ss'), [
+  writeFileSync(join(bin, 'listening'), listening.join(' '))
+  writeStub(join(bin, 'ss'), [
     '#!/bin/sh',
     '# ss -Hltn[p] "sport = :<port>": one listening line for a taken port',
     'for a in "$@"; do case "$a" in "sport = :"*) port="${a#sport = :}" ;; esac; done',
-    `for p in ${listening.join(' ')}; do`,
+    'for p in $(cat "${0%/*}/listening"); do',
     `  if [ "$p" = "$port" ]; then echo "LISTEN 0 511 0.0.0.0:$p 0.0.0.0:* users:((\\"${who}\\",pid=1,fd=6))"; fi`,
     'done',
     'exit 0',
-  ].join('\n') + '\n', { mode: 0o755 })
+  ].join('\n') + '\n')
   // Docker Engine is installed (a dry run on macOS cannot plan its installation: no /etc/os-release).
-  writeFileSync(join(bin, 'docker'), [
+  writeStub(join(bin, 'docker'), [
     '#!/bin/sh',
     'case "$*" in',
     '  "version --format {{.Server.Version}}") echo 29.0.1 ;;',
     '  "compose version --short") echo 2.40.0 ;;',
     '  *) true ;;',
     'esac',
-  ].join('\n') + '\n', { mode: 0o755 })
+  ].join('\n') + '\n')
   return bin
 }
 
@@ -708,18 +725,17 @@ test('Ctrl-C while waiting for the web server stops the wait, not the installer 
     'on_exit() { local rc=$?; trap - EXIT; echo "on_exit rc=$rc"; exit "$rc"; }',
     'trap on_exit EXIT',
     'DIM="" RESET="" PROXY_RETRY=1 HTTPS_CAUSE=""',
-    'info() { :; }',
+    'info() { echo "waiting"; }', // proxy_wait says so after each check, right before it sleeps
     'proxy_check() { HTTPS_CAUSE="proxy_tls"; return 1; }',
     scriptFunction('proxy_wait'),
-    'echo ready',
     'if proxy_wait cms.example.com; then echo "wait=ok"; else echo "wait=stopped"; fi',
     'echo "after the wait"',
   ].join('\n') + '\n')
   const child = spawn('bash', [harness], { stdio: ['ignore', 'pipe', 'pipe'] })
-  let out = ''
+  let out = '', interrupted = false
   child.stdout.on('data', (d) => {
     out += d
-    if (out.includes('ready')) setTimeout(() => child.kill('SIGINT'), 1500)
+    if (out.includes('waiting') && !interrupted) { interrupted = true; child.kill('SIGINT') }
   })
   const code = await new Promise<number | null>((resolve) => child.on('close', (c) => resolve(c)))
   assert.equal(code, 0, out)
@@ -765,7 +781,7 @@ test('without --source, a repository that is not public (yet) stops the run befo
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const repo = `http://127.0.0.1:${(server.address() as AddressInfo).port}/separecms/separe`
   const run = (...args: string[]) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
-    const child = spawn('bash', [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1', SEPARE_INSTALL_REPO: repo } })
+    const child = spawn('bash', [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...engineEnv, SEPARE_INSTALL_REPO: repo } })
     let stdout = '', stderr = ''
     child.stdout.on('data', (d) => { stdout += d })
     child.stderr.on('data', (d) => { stderr += d })
@@ -851,7 +867,8 @@ type FakeHost = {
 }
 function fakeHost(o: FakeHost = {}) {
   const bin = mkdtempSync(join(tmp, 'bin-host-'))
-  const write = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }) }
+  const write = (name: string, body: string) => writeStub(join(bin, name), `#!/bin/sh\n${body}\n`)
+  writeFileSync(join(bin, 'listening'), (o.listening ?? []).join(' '))
   const kernel = o.kernel ?? 'Darwin'
   write('uname', `case "$1" in -s) echo ${kernel} ;; -m) echo arm64 ;; -r) echo ${o.release ?? (kernel === 'Darwin' ? '25.6.0' : '6.8.0-49-generic')} ;; *) echo ${kernel} ;; esac`)
   write('id', `[ "$1" = "-u" ] && { echo ${o.uid ?? 501}; exit 0; }; /usr/bin/id "$@"`)
@@ -859,7 +876,7 @@ function fakeHost(o: FakeHost = {}) {
   write('ss', [
     'port=""',
     'for a in "$@"; do case "$a" in "sport = :"*) port="${a#sport = :}" ;; esac; done',
-    `for p in ${(o.listening ?? []).join(' ')}; do`,
+    'for p in $(cat "${0%/*}/listening"); do',
     '  if [ "$p" = "$port" ]; then echo "LISTEN 0 511 127.0.0.1:$p 0.0.0.0:* users:((\\"node\\",pid=1,fd=6))"; fi',
     'done',
     'exit 0',
@@ -1177,13 +1194,13 @@ test('every install has its own state: the plan names it, and --purge deletes on
 
 test('the end screen of an upgrade names the backup, the way back, the database stamp and doctor; the local texts fit a computer', () => {
   const bin = fakeHost()
-  writeFileSync(join(bin, 'docker'), [
+  writeStub(join(bin, 'docker'), [
     '#!/bin/sh',
     'case "$*" in',
     '  "compose logs --no-color --no-log-prefix --since "*) echo "[separe] listening on 0.0.0.0:4400"; echo "[separe] The database /data/separe.db: recognized the database of an earlier release (latest migration 042_ai_agent_templates.sql) and stamped it to the baseline of 0.140.0; nothing changed in the data" ;;',
     '  *) true ;;',
     'esac',
-  ].join('\n') + '\n', { mode: 0o755 })
+  ].join('\n') + '\n')
   const dir = mkdtempSync(join(tmp, 'screen-'))
   const screen = (vars: string) => withLib(`LOCAL=1; MODE=local; DRY_RUN=0; HOST_PORT=1; INSTALL_DIR="$1"; SITE_URL=http://localhost:4400; PREVIOUS_IMAGE=separe:previous; ${vars}; migration_note >/dev/null; summary`, bin, { HOME: '/home/sam' }, dir)
   let out = screen('EXISTING=1; UPGRADING=1; FROM_VERSION=0.139.0; RUNNING_VERSION=0.140.0; UP_SINCE=2026-12-08T12:00:00Z; ARCHIVE_BACKUP=/data/backups/upgrade/separe-20261208-120000-abcdef.tar')
@@ -1450,13 +1467,13 @@ test('TES-775: the host command never replaces another separe-server (npm\'s), n
 /** A fake `docker` that logs every call (with SEPARE_IMAGE and the folder) to <bin>/docker.log, prints its arguments and exits with $DOCKER_EXIT. */
 function loggingDocker() {
   const bin = mkdtempSync(join(tmp, 'bin-docker-'))
-  writeFileSync(join(bin, 'docker'), [
+  writeStub(join(bin, 'docker'), [
     '#!/bin/bash',
-    `log="${join(bin, 'docker.log')}"`,
+    'log="${0%/*}/docker.log"',
     'printf "%s|%s|" "${SEPARE_IMAGE:-}" "$PWD" >>"$log"; for a in "$@"; do printf "[%s]" "$a" >>"$log"; done; echo >>"$log"',
     'for a in "$@"; do printf "arg=[%s]\\n" "$a"; done',
     'exit "${DOCKER_EXIT:-0}"',
-  ].join('\n') + '\n', { mode: 0o755 })
+  ].join('\n') + '\n')
   return bin
 }
 
@@ -1505,12 +1522,12 @@ test('TES-775: upgrade runs the installer of the latest release for this install
   const installer = '#!/usr/bin/env bash\necho "installer: $*"\nexit 3\n'
   const sum = createHash('sha256').update(installer).digest('hex')
   writeFileSync(join(bin, 'installer.sh'), installer)
-  writeFileSync(join(bin, 'curl'), [
+  writeStub(join(bin, 'curl'), [
     '#!/bin/bash',
     'out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; --retry) shift ;; -*) ;; *) url="$1" ;; esac; shift; done',
-    `echo "$url" >>"${join(bin, 'curl.log')}"`,
-    `case "$url" in *.sha256) echo "\${FAKE_SUM:-${sum}}  install.sh" >"$out" ;; *) cp "${join(bin, 'installer.sh')}" "$out" ;; esac`,
-  ].join('\n') + '\n', { mode: 0o755 })
+    'echo "$url" >>"${0%/*}/curl.log"',
+    `case "$url" in *.sha256) echo "\${FAKE_SUM:-${sum}}  install.sh" >"$out" ;; *) cp "\${0%/*}/installer.sh" "$out" ;; esac`,
+  ].join('\n') + '\n')
   const run = (args: string[], env: Record<string, string> = {}) => {
     const r = spawnSync('bash', [file, 'upgrade', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'), ...env }, timeout: 30_000 })
     return { code: r.status, out: r.stdout + r.stderr }
@@ -1599,20 +1616,19 @@ function rollbackHost(result: Record<string, unknown> | null, env = '# separe-in
   if (result) writeFileSync(join(state, 'separe', 'install.json'), JSON.stringify(result) + '\n')
   const bin = fakeHost()
   // docker logs every call; `compose up` marks that the previous image runs, and curl's /healthz then answers its version.
-  const up = join(bin, 'up')
   const log = join(bin, 'docker.log')
-  writeFileSync(join(bin, 'docker'), [
+  writeStub(join(bin, 'docker'), [
     '#!/bin/bash',
-    `printf "%s|" "\${SEPARE_IMAGE:-}" >>"${log}"; printf "[%s]" "$@" >>"${log}"; echo >>"${log}"`,
+    'log="${0%/*}/docker.log"; printf "%s|" "${SEPARE_IMAGE:-}" >>"$log"; printf "[%s]" "$@" >>"$log"; echo >>"$log"',
     'case "$*" in',
     '  "version --format {{.Server.Version}}") echo 29.2.1 ;;',
     '  "compose version --short") echo 2.40.0 ;;',
     '  "compose ps -aq separe") echo 0123456789ab ;;',
-    `  "compose up -d --no-build separe") touch "${up}" ;;`,
+    '  "compose up -d --no-build separe") touch "${0%/*}/up" ;;',
     '  *) true ;;',
     'esac',
-  ].join('\n') + '\n', { mode: 0o755 })
-  writeFileSync(join(bin, 'curl'), `#!/bin/sh\nif [ -e "${up}" ]; then echo '{"ok":true,"version":"0.139.0"}'; else echo '{"ok":true,"version":"0.140.0"}'; fi\n`, { mode: 0o755 })
+  ].join('\n') + '\n')
+  writeStub(join(bin, 'curl'), `#!/bin/sh\nif [ -e "\${0%/*}/up" ]; then echo '{"ok":true,"version":"0.139.0"}'; else echo '{"ok":true,"version":"0.140.0"}'; fi\n`)
   const run = (...args: string[]) => runOn(bin, { HOME: home, XDG_STATE_HOME: state }, '--rollback', ...args)
   return { run, log: () => (existsSync(log) ? readFileSync(log, 'utf8') : '') }
 }
@@ -1723,11 +1739,11 @@ test('TES-775 (step 2): the host command passes --with on, and runs only the ins
   const installer = '#!/usr/bin/env bash\necho "installer: $*"\n'
   const sum = createHash('sha256').update(installer).digest('hex')
   writeFileSync(join(bin, 'installer.sh'), installer)
-  writeFileSync(join(bin, 'curl'), [
+  writeStub(join(bin, 'curl'), [
     '#!/bin/bash',
     'out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; --retry) shift ;; -*) ;; *) url="$1" ;; esac; shift; done',
-    `case "$url" in *.sha256) echo "${sum}  install.sh" >"$out" ;; *) cp "${join(bin, 'installer.sh')}" "$out" ;; esac`,
-  ].join('\n') + '\n', { mode: 0o755 })
+    `case "$url" in *.sha256) echo "${sum}  install.sh" >"$out" ;; *) cp "\${0%/*}/installer.sh" "$out" ;; esac`,
+  ].join('\n') + '\n')
   const run = (args: string[]) => {
     const r = spawnSync('bash', [file, 'upgrade', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':') }, timeout: 30_000 })
     return { code: r.status, out: r.stdout + r.stderr }
