@@ -4,6 +4,27 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.212.0] - 2026-12-21
+
+### Changed
+- The account menu shows your roles as rows with where each one holds ("Owner · this project", "Server admin").
+- The demo pins a few sidebar tools for the person who opens the Studio, a different few in every demo project.
+- The Studio uses the width of the window on every tool page: a discussion, a release, an activity event, a deleted item, an email and a note open as wide as their lists, with the side column at the right edge.
+- Forms keep a readable width from the same left edge, so a page's title no longer jumps sideways or sits in a centred column; Server admin's lists (Users, Organizations, Modules & plugins, Approvals) are wide too.
+- Every page header has one way back: the breadcrumb, or on an item's page the link to its list, never both; Account has its breadcrumb.
+
+### Fixed
+- Studio notices (toasts) show at the top centre, so they no longer cover form buttons or the editor footer.
+
+### Plugins
+- **AI visibility** (`geo`) 2.17.0 → 2.18.0 ([changelog](https://github.com/separecms/separe/blob/v0.212.0/plugins/geo/CHANGELOG.md))
+- **Menus** (`menus`) 1.1.0 → 1.2.0 ([changelog](https://github.com/separecms/separe/blob/v0.212.0/plugins/menus/CHANGELOG.md))
+- **Share images** (`og`) 2.15.0 → 2.16.0 ([changelog](https://github.com/separecms/separe/blob/v0.212.0/plugins/og/CHANGELOG.md))
+- **SEO** (`seo`) 3.29.0 → 3.30.0 ([changelog](https://github.com/separecms/separe/blob/v0.212.0/plugins/seo/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.19.0 → 2.20.0 ([changelog](https://github.com/separecms/separe/blob/v0.212.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.212.0](docs/releases/0.212.0.md)
+
 ## [0.211.0] - 2026-12-21
 
 ### Added

@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-21
+
+### Changed
+- **The Search insights page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column.
+
 ## [2.19.0] - 2026-12-19
 
 ### Changed

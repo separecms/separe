@@ -1,7 +1,7 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.211.0",
+  "version": "0.212.0",
   "date": "2026-12-21",
   "plugins": [
     {
@@ -358,7 +358,7 @@
       "name": "geo",
       "title": "AI visibility",
       "description": "AI visibility (GEO): get found and cited by AI answer engines: the website's llms.txt and Markdown pages, robots rules that split AI training from AI search crawlers, FAQ, how-to and author structured data, citation-readiness checks and AI crawler hits.",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0yMSAxNGEyIDIgMCAwIDEtMiAySDhsLTUgNFY1YTIgMiAwIDAgMSAyLTJoMTRhMiAyIDAgMCAxIDIgMnoiLz4KICA8cGF0aCBkPSJNMTIgNS41UTEyIDkuNSAxNiA5LjVRMTIgOS41IDEyIDEzLjVRMTIgOS41IDggOS41UTEyIDkuNSAxMiA1LjVaIi8+Cjwvc3ZnPg==",
       "category": "seo",
@@ -595,6 +595,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "2.18.0",
+          "date": "2026-12-21",
+          "markdown": "### Changed\n- **The AI visibility page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column."
+        },
+        {
           "version": "2.17.0",
           "date": "2026-12-17",
           "markdown": "### Changed\n- **`geo_llms_txt_update` always waits for a person.** Its dry run still runs at once. The real write waits in the project's Tasks, whatever the agent policy says ([Agent boundaries](../../docs/reference/permissions.md#agent-boundaries)).\n- **The `geo` skill asks the person to change the firewall.** When `geo_robots` reports `firewall_blocks_search`, the agent asks the person to turn off the `ai-search` preset in the Studio. Agents cannot change the firewall."
@@ -755,7 +760,7 @@
       "name": "menus",
       "title": "Menus",
       "description": "Navigation menus: menu documents with nested items (a page, a URL, an email, a phone number or a file), named locations the website declares (header, footer, …) with a menu per site, a tree editor with drag between levels and keyboard moves, notices for items whose page is gone, and a helper that returns a location's menu with resolved URLs.",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjMiIHk9IjMiIHdpZHRoPSIxOCIgaGVpZ2h0PSI1IiByeD0iMS41Ii8+CiAgPHBhdGggZD0iTTcgMTJoMTAiLz4KICA8cGF0aCBkPSJNMTAgMTZoNyIvPgogIDxwYXRoIGQ9Ik0xMCAyMGg3Ii8+CiAgPHBhdGggZD0iTTcgMTJ2OGgxIi8+Cjwvc3ZnPg==",
       "category": "content",
@@ -893,6 +898,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "1.2.0",
+          "date": "2026-12-21",
+          "markdown": "### Changed\n- **The Menus page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column."
+        },
+        {
           "version": "1.1.0",
           "date": "2026-12-18",
           "markdown": "### Changed\n- **The menu editor's tree is the Studio's shared tree.** The taxonomy manager and the page tree now use the same `SortableTree`, so dragging, Alt+↑↓, Alt+←→ and Enter work alike in all three. The menu editor itself is unchanged; `CORE-NEEDS.md` says the follow-up is done."
@@ -908,7 +918,7 @@
       "name": "og",
       "title": "Share images",
       "description": "Generated share images (og:image) for documents: branded 1200 × 630 cards from templates, configured in code with the schema and in the Studio, used by the SEO plugin and the Next.js helpers when a page has no share image.",
-      "version": "2.15.0",
+      "version": "2.16.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjIuNSIgeT0iNSIgd2lkdGg9IjE5IiBoZWlnaHQ9IjE0IiByeD0iMiIvPgogIDxwYXRoIGQ9Ik02IDEwaDYiLz4KICA8cGF0aCBkPSJNNiAxNGg0Ii8+CiAgPHBhdGggZD0ibTE0IDE5IDMuNS00LjVMMjEuNSAxOSIvPgo8L3N2Zz4=",
       "category": "seo",
@@ -1080,6 +1090,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "2.16.0",
+          "date": "2026-12-21",
+          "markdown": "### Changed\n- **The Share images page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column."
+        },
+        {
           "version": "2.15.0",
           "date": "2026-12-17",
           "markdown": "### Changed\n- **`og_configure` and `og_install_font` always wait for a person.** An agent's change to the plugin's settings (`update_plugin_settings`) waits too. Dry runs still run at once. The real call waits in the project's Tasks, whatever the agent policy says ([Agent boundaries](../../docs/reference/permissions.md#agent-boundaries)). The `og` skill says so."
@@ -1200,7 +1215,7 @@
       "name": "seo",
       "title": "SEO",
       "description": "Meta fields, site defaults for titles and sharing, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD and SEO audits for agents.",
-      "version": "3.29.0",
+      "version": "3.30.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxjaXJjbGUgY3g9IjEwLjUiIGN5PSIxMC41IiByPSI3LjUiLz4KICA8cGF0aCBkPSJtMjEgMjEtNS4yLTUuMiIvPgogIDxwYXRoIGQ9Ik03LjUgMTMuNXYtMSIvPgogIDxwYXRoIGQ9Ik0xMC41IDEzLjV2LTMiLz4KICA8cGF0aCBkPSJNMTMuNSAxMy41di01Ii8+Cjwvc3ZnPg==",
       "category": "seo",
@@ -1433,6 +1448,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "3.30.0",
+          "date": "2026-12-21",
+          "markdown": "### Changed\n- **The SEO page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column."
+        },
+        {
           "version": "3.29.0",
           "date": "2026-12-17",
           "markdown": "### Changed\n- **`seo_configure` always waits for a person.** An agent's change to the plugin's settings (`update_plugin_settings`) waits too. Dry runs still run at once. The real call waits in the project's Tasks, whatever the agent policy says ([Agent boundaries](../../docs/reference/permissions.md#agent-boundaries)). The `seo` skill says so."
@@ -1628,7 +1648,7 @@
       "name": "seo-insights",
       "title": "SEO insights",
       "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
-      "version": "2.19.0",
+      "version": "2.20.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0zIDE3YTkgOSAwIDAgMSAxOCAwIi8+CiAgPHBhdGggZD0ibTEyIDE3IDQtNSIvPgogIDxwYXRoIGQ9Ik0xMiA4djEuNSIvPgogIDxwYXRoIGQ9Ik02IDExbDEgMSIvPgogIDxwYXRoIGQ9Ik0xOCAxMWwtMSAxIi8+CiAgPHBhdGggZD0iTTMgMjFoMTgiLz4KPC9zdmc+",
       "category": "seo",
@@ -1833,6 +1853,11 @@
       "source": "plugins/seo-insights",
       "readme": true,
       "changelog": [
+        {
+          "version": "2.20.0",
+          "date": "2026-12-21",
+          "markdown": "### Changed\n- **The Search insights page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column."
+        },
         {
           "version": "2.19.0",
           "date": "2026-12-19",

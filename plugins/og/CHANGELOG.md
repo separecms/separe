@@ -4,6 +4,11 @@ All notable changes to the `og` plugin. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-21
+
+### Changed
+- **The Share images page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column.
+
 ## [2.15.0] - 2026-12-17
 
 ### Changed
