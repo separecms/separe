@@ -58,7 +58,11 @@ test('an instance admin sees the Studio as the translator, read-only, and exits'
     // The bar: who, and their role in the project on screen.
     const bar = page.getByTestId('see-as-bar')
     await expect(bar).toBeVisible()
-    await expect(page).toHaveURL(new RegExp(`/admin/p/${PID}/`))
+    // Lena works in several projects of the demo organization (the use-case projects), so her landing is the
+    // organization's home; the bar stays when she opens the Demo site.
+    await expect(page).toHaveURL(/\/admin\/(organizations\/|p\/)/)
+    await page.goto(`/admin/p/${PID}/`)
+    await expect(bar).toBeVisible()
     await expect(bar.getByTestId('see-as-who')).toContainText('Lena Brandt')
     await expect(bar.getByTestId('see-as-role')).toHaveText('Translator')
     await expect(bar.getByTestId('see-as-role')).toBeInViewport() // the name and the role are never cut off, at 375 px too
