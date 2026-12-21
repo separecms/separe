@@ -14,6 +14,7 @@ import { decideCall, type Autonomy, type FloorReason } from '../autonomy.ts'
 import { argsSummary } from '../assistant/tools.ts'
 import type { RunStore } from './store.ts'
 import { shapeToolResult, type ArtifactTarget } from './results.ts'
+import { runInAiCall } from './scope.ts'
 import { publishes, recordTaint, sendsOut, taintMark, taintOf, type TaintSource } from './taint.ts'
 import { ToolOutput } from './output.ts'
 import { trackReads } from '../../lib/read-tracker.ts'
@@ -270,7 +271,8 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           }
           if (i.hold && args.dryRun === true && !supportsDryRun(tool)) out = fail('dry_run_unsupported', `${tool.name} has no dry run; call it without dryRun`, 'Not run: no dry run')
           else if (i.hold && egress && !tool.proposes) out = await hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
-          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set()))
+          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runInAiCall({ runId: i.runId, projectId: i.ctx!.project.id, agentId: i.env.agent.id, floorApproved: false, writes: 0, tainted, seq: step.seq }, // as the call itself runs, so it refuses the same
+            () => runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())))
           else if (d.kind !== 'run' && i.hold) out = await hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
           else if (d.kind === 'approval') out = fail('approval_required', `${tool.name} needs a person's approval${d.floor ? ` (${d.floor.replace(/_/g, ' ')})` : ''}; this agent cannot ask for it here. Tell the person what to do instead.`, `Held: ${d.floor ?? 'approval'}`)
           else if (d.kind === 'propose') out = fail('proposal_only', `This agent proposes changes and does not run ${tool.name}; propose the change instead.`, 'Not run: proposals only')

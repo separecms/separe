@@ -762,8 +762,10 @@ export class AssistantService {
       const publishes = publishTargets(c.tool.name, c.args).filter((t) => (t.dataset ?? scope.dataset) === scope.dataset)
       const after = blockingProposals(this.app.admin.db, { conversationId: convId }, scope.dataset, publishes, run.id).pending.length > 0
       // TES-933: Separe makes the dry run itself, as the person, and the card shows its result: one card, one click. Not
-      // while a proposed change is applied first: what would be checked is not what would run.
-      const check = after || !actx ? null : await checkCall(c.tool, c.args, (args) => c.tool.run(args, actx, { ...idle, runId: run.id, seq: c.seq, idempotencyKey: `${run.id}:s${c.seq}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag }))
+      // while a proposed change is applied first: what would be checked is not what would run. In an AI call scope as Run is,
+      // so the check refuses what Run refuses (a field the schema does not have).
+      const check = after || !actx ? null : await checkCall(c.tool, c.args, (args) => runInAiCall({ runId: run.id, projectId: actx.project.id, agentId: agent.id, floorApproved: false, writes: 0, tainted: this.runs.threadTainted(convId) },
+        () => c.tool.run(args, actx, { ...idle, runId: run.id, seq: c.seq, idempotencyKey: `${run.id}:s${c.seq}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag })))
       const view: HeldCall = { approvalId: a.id, tool: c.tool.name, title: c.tool.title ?? c.tool.name, reason: c.reason, args: cardArgs(c.tool, c.args),
         destructive: dangerous(c), ...(publishes.length ? { publishes: publishes.map((t) => t.id) } : {}), ...(dry ? { dryRun: true as const } : {}), ...(check ? { check } : {}), status: 'pending', expiresAt: a.expiresAt }
       held.set(a.id, { view, hash, tool: c.tool.name })

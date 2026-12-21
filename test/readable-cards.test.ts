@@ -184,6 +184,18 @@ test('the chat: a problem is on the card; the model learns its code only', async
   assert.equal(told().includes('The linking page'), false)
 })
 
+test('the chat: the check refuses what Run refuses (a field the schema does not have)', async () => {
+  const edit = { name: 'edit_document', args: { id: 'target', set: { nope: 'x' } } }
+  const { conv, cards, steps } = await ask([edit, { ...edit, args: { ...edit.args, dryRun: true } }])
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].preview.check.ok, false)
+  assert.match(cards[0].preview.check.problems[0], /nope/)
+  assert.deepEqual(steps.slice(1).map((s) => s.status), ['held', 'error'])
+  assert.match(steps[2].summary, /field_not_in_schema/)
+  const r = await call('POST', `${CHAT}/production/calls/${cards[0].approvalId}/run`, { body: { conversationId: conv }, cookie: editor.cookie, csrf: editor.csrf })
+  assert.equal(r.json.error.code, 'field_not_in_schema')
+})
+
 test('the chat: a dry run on the list needs no click, one with an effect does', async () => {
   const { cards, steps } = await ask([{ name: 'delete_document', args: { ids: ['target'], dryRun: true } }, { name: 'restore_deleted_document', args: { ids: ['nothing'], dryRun: true } }])
   assert.deepEqual(steps.slice(1).map((s) => [s.name, s.status]), [['delete_document', 'error'], ['restore_deleted_document', 'held']])
@@ -266,7 +278,7 @@ test('values read as words; what is cut, unknown or left out is said', () => {
   const p = describe('edit_document', { id: 'two', set: { title: 'New headline', slug: { _type: 'slug', current: 'new-address' }, related: { _type: 'reference', _ref: 'target' }, summary: 's'.repeat(900) }, unset: ['related'] })
   assert.equal(p.headline, 'Change the draft of 1 post')
   assert.deepEqual(p.facts.map((f) => [f.label, f.value.slice(0, 20)]), [['Headline', 'New headline'], ['Address', 'new-address'], ['Read next', 'Linked page'], ['Short summary', 's'.repeat(20)], ['Read next', 'Cleared']])
-  assert.deepEqual(p.notes, ['Some values are shortened here. Open the whole call to read them in full.'])
+  assert.deepEqual(p.notes, ['Some values are shortened or left out here. Open the whole call to read all of it.'])
   const odd = describe('publish', { ids: ['two'], silently: 'yes', alsoDelete: ['target'] })
   assert.ok(odd.notes!.some((n) => n === 'The call also sends “silently”, “alsoDelete”, which this tool does not describe.'), JSON.stringify(odd.notes))
   assert.deepEqual(odd.facts.map((f) => [f.label, f.value]), [['Silently', 'yes'], ['Also delete', 'target']])

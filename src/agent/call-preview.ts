@@ -165,7 +165,7 @@ export function describeCall(i: DescribeInput): CallPreview {
   if (facts.length > MAX_FACTS) notes.push(`${plural(facts.length - MAX_FACTS, 'more value')} not listed here.`)
   const unknown = names.filter((k) => !props.includes(k))
   if (unknown.length) notes.push(`The call also sends ${unknown.slice(0, 3).map((k) => quoted(k, 40)).join(', ')}${unknown.length > 3 ? ` and ${unknown.length - 3} more` : ''}, which this tool does not describe.`)
-  if (cut) notes.push('Some values are shortened here. Open the whole call to read them in full.')
+  if (cut) notes.push('Some values are shortened or left out here. Open the whole call to read all of it.')
   if (notes.length) base.notes = notes
   if (i.check) base.check = checkWords(i.check.result, { own: i.check.own || readsAll(app, i.reader, dataset, i.check.result), read, label: (id, path) => { const ty = schema?.get(read(id ?? '')?.type ?? created ?? ''); return ty && schema ? pathTitle(schema, ty.fields, path) : path } })
   return base

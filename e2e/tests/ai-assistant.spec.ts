@@ -261,6 +261,11 @@ test('assistant: a change waits as a card; Run makes it once, Cancel never', asy
     const card = panel.getByTestId('assistant-call').first() // not inside answer.last(): the continuation adds an answer
     await expect(card).toHaveAttribute('data-status', 'pending')
     await expect(card).toContainText('Create release')
+    // TES-933: the values read as words; the whole call is behind a toggle that works with the keyboard.
+    await expect(card.getByTestId('approval-facts')).toContainText(name)
+    await expect(card.getByTestId('call-args')).toHaveCount(0)
+    await card.getByTestId('call-args-toggle').focus()
+    await page.keyboard.press('Enter')
     await expect(card.getByTestId('call-args')).toContainText(name)
     await expect(card.getByTestId('call-expires')).toContainText('Run by')
     expect(await titles()).not.toContain(name)

@@ -989,7 +989,7 @@ export class AgentRunner {
   #check(run: Run, agent: AgentProfile, ctx: Ctx, tool: Tool, args: Record<string, unknown>, seq: number, callKey: string) {
     const env = { surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: `${callKey}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [], canPropose: false, cite: () => {}, dryRun: true,
       propose: () => { throw badRequest('A check makes no proposals') } }
-    return checkCall(tool, args, (dry) => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved: false, writes: 0, seq }, () => tool.run(dry, this.#ctxOf(ctx, dry), env as never)))
+    return checkCall(tool, args, (dry) => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved: false, writes: 0, tainted: !!this.runs.get(run.id)?.tainted, seq }, () => tool.run(dry, this.#ctxOf(ctx, dry), env as never)))
   }
 
   /** Run one registry tool as the agent, inside the run's AI call scope; its result shaped and wrapped as data. */
