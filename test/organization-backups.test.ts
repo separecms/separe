@@ -316,8 +316,8 @@ test('a failing target: the others still run, the run fails with its name, and a
   assert.equal(run.ok, true)
   assert.equal((await row(one)).status, 'ok')
   await ok(call('DELETE', `${B}/targets/${broken.id}`, boss.opts))
-  assert.ok((await ok(call('GET', `${B}/history?projectId=${one}`, boss.opts))).items.some((r: any) => r.status === 'error'))
-  await refused(call('GET', `${B}/history?projectId=${foreign}`, boss.opts), 404, 'not_found')
+  assert.ok((await ok(call('GET', `${B}/history?project=${one}`, boss.opts))).items.some((r: any) => r.status === 'error'))
+  await refused(call('GET', `${B}/history?project=${foreign}`, boss.opts), 404, 'not_found')
   await refused(call('POST', `${B}/run`, { ...boss.opts, body: { projectId: foreign } }), 404, 'not_found')
 })
 

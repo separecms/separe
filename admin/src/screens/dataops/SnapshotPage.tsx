@@ -62,7 +62,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
   const navigate = useNavigate()
   const loc = useLocation()
   const targets = useQuery({ queryKey: dkeys.targets(p.pid), queryFn: d.targets })
-  const ref = useMemo(() => ({ id: s.id, targetId: s.targetId, createdAt: s.createdAt, label: s.label, summary: { datasets: s.datasets } }), [s])
+  const ref = useMemo(() => ({ id: s.id, targetId: s.targetId, createdAt: s.createdAt, label: s.label, scheduleId: s.scheduleId, summary: { datasets: s.datasets } }), [s])
   const actions = useSnapshotActions({ targets: targets.data?.targets ?? [], onChanged: () => {}, onDeleted: () => navigate(list) })
   const Icon = kindIcon(s.kind)
   const who = creatorWords(s.createdBy)
@@ -89,8 +89,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><a href={actions.downloadUrl(ref)} download><Download />Download .tar.gz</a></DropdownMenuItem>
               {others.length > 0 && <DropdownMenuItem onSelect={() => actions.copy(ref)}><Copy />Copy to another target…</DropdownMenuItem>}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(ref)}><Trash2 />Delete…</DropdownMenuItem>
+              {actions.canRemove(ref) && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => actions.remove(ref)}><Trash2 />Delete…</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
         </>} />

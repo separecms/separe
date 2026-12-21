@@ -7,13 +7,26 @@ export interface FieldSpec {
   options?: string[]; optionLabels?: Record<string, string>; default?: string | number | boolean
   showIf?: { field: string; in: string[] }; warn?: { in: string[]; message: string }; operatorOnly?: boolean
 }
-export interface KindSpec { kind: string; label: string; description: string; fields: FieldSpec[]; scopes: ('project' | 'server')[]; operatorOnly: boolean; network: boolean }
+export interface KindSpec { kind: string; label: string; description: string; fields: FieldSpec[]; scopes: ('project' | 'organization' | 'server')[]; operatorOnly: boolean; network: boolean }
 /** A connection test: a failure names its cause (`code`) and the next step (`hint`). SFTP asks to confirm the host key (code host_key_unconfirmed, details.hostKey). */
 export interface TargetTestResult { ok: boolean; message: string; ms?: number; code?: string; hint?: string; details?: Record<string, unknown> }
 export interface SecretInfo { set: boolean; source?: 'env' | 'encrypted'; env?: string }
 export interface BackupTarget {
   id: string; name: string; kind: string; config: Record<string, unknown>; secrets: Record<string, SecretInfo>; encrypt: boolean; builtin: boolean
   createdAt: string; updatedAt: string; lastTest: { ok: boolean; message: string; at: string } | null
+  /** TES-925: a target of the organization, seen from a project: its name only. */
+  organization?: boolean
+}
+/** TES-925: what a project sees of the organization's backup policy (src/backups/organization.ts, planOf). */
+export interface OrganizationPlan {
+  organization: { id: string; name: string }; status: 'failing' | 'late' | 'off' | 'waiting' | 'ok'; cron: string; schedule: string; retention: Retention
+  targets: { id: string; name: string; kind: string; encrypt: boolean }[]
+  lastRunAt: string | null; lastStatus: string | null; lastSuccessAt: string | null; nextRunAt: string | null
+}
+export interface BackupPolicyView {
+  enabled: boolean; policy: { reason: string | null; at: string } | null; hint: string | null
+  /** The organization's policy covers the project: its own schedules and targets wait. */ organization: OrganizationPlan | null
+  /** You administer the organization (you may delete what its policy keeps). */ organizationAdmin: boolean
 }
 export interface Retention { keepLast?: number; keepHourly?: number; keepDaily?: number; keepWeekly?: number; keepMonthly?: number }
 export interface Schedule {
@@ -77,7 +90,7 @@ export function dataopsApi(papi: ProjectApi) {
   return {
     kinds: () => papi.get<{ kinds: KindSpec[]; secretKeyConfigured: boolean }>('/backup/kinds'),
     /** TES-430: whether an instance admin turned this project's backups off, and why. */
-    policy: () => papi.get<{ enabled: boolean; policy: { reason: string | null; at: string } | null; hint: string | null }>('/backup/policy'),
+    policy: () => papi.get<BackupPolicyView>('/backup/policy'),
     targets: () => papi.get<{ targets: BackupTarget[]; secretKeyConfigured: boolean }>('/backup/targets'),
     createTarget: (body: unknown) => papi.send<{ target: BackupTarget }>('/backup/targets', { method: 'POST', body }),
     updateTarget: (id: string, body: unknown) => papi.send<{ target: BackupTarget }>(`/backup/targets/${id}`, { method: 'PATCH', body }),

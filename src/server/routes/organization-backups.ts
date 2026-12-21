@@ -11,10 +11,8 @@ import { dataops } from '../../dataops/service.ts'
 import { organizationBackups, type PolicyInput } from '../../backups/organization.ts'
 import { projectBackupsDisabled, projectPolicy } from '../../backups/policy.ts'
 import { serverBackups } from '../../backups/service.ts'
-import { historyPaging, type RunStatus } from '../../backups/store.ts'
+import { historyFilter } from './backups.ts'
 import { callerProjectIds, type OrgCaller } from '../../organizations/access.ts'
-
-const STATUSES = ['ok', 'error', 'skipped']
 
 export function registerOrganizationBackups(http: Http, app: App, h: Helpers) {
   const B = '/v1/organizations/:oid/backups'
@@ -96,9 +94,8 @@ export function registerOrganizationBackups(http: Http, app: App, h: Helpers) {
   http.get(`${B}/history`, (c) => {
     const o = caller(c)
     const q = c.req.query()
-    if (q.status && !STATUSES.includes(q.status)) throw new SepareError(400, 'bad_request', `status must be one of ${STATUSES.join(', ')}`)
     const ids = callerProjectIds(app, o)
-    if (q.projectId && !ids.includes(q.projectId)) throw notFound(`Project ${q.projectId} in this organization`)
-    return c.json(serverBackups(app).history({ kind: 'project', projectIds: q.projectId ? [q.projectId] : ids, status: (q.status || undefined) as RunStatus | undefined, source: q.source || undefined, paging: historyPaging(q) }))
+    if (q.project && !ids.includes(q.project)) throw notFound(`Project ${q.project} in this organization`)
+    return c.json(serverBackups(app).history({ ...historyFilter(q), kind: 'project', projectIds: ids }))
   })
 }

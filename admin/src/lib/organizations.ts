@@ -3,7 +3,7 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing, Newspaper } from 'lucide-react'
+import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing, Newspaper } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
@@ -246,7 +246,7 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications' | 'digests'
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'backups' | 'notifications' | 'digests'
 /**
  * TES-881: the Server admin page that is the same thing at the server level (Email, API, AI…). While the server has one
  * organization the two are one page there: the server's part, then the organization's (single-organization mode).
@@ -287,6 +287,8 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', allowed: (a) => a.admin },
   { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin, server: { item: 'modules' } },
   { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin, server: { item: 'email' } }, // 0.22 (TES-333)
+  // TES-925: one backup policy for every project. No `server` pair: Server admin › Backups is the whole server's archives.
+  { id: 'backups', label: 'Backups', icon: DatabaseBackup, group: 'Resources', hint: 'Back up every project of the organization by one policy, and see how it goes', allowed: (a) => a.admin },
   // TES-823: the client details settings, and the IP policy of every log, for the organization's projects.
   { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin, server: { item: 'client-details' } }, // TES-838: the IP policy of every log; TES-888: the areas are its switches
   // The notifications module: the organization's channels and rules (while the module is on for it).
