@@ -206,19 +206,20 @@ const WIDGETS: DashboardWidgetDef[] = [
     data: async (ctx) => {
       const base = `/v1/projects/${pid(ctx)}`
       const [policy, sch, snaps] = await Promise.all([
-        ctx.call<{ enabled: boolean; policy: unknown; hint: string | null }>({ method: 'GET', path: `${base}/backup/policy` }),
+        ctx.call<{ enabled: boolean; policy: unknown; hint: string | null; organization: { nextRunAt: string | null; status: string } | null }>({ method: 'GET', path: `${base}/backup/policy` }),
         ctx.call<{ schedules?: Record<string, any>[] }>({ method: 'GET', path: `${base}/backup/schedules` }),
         ctx.call<{ snapshots?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `${base}/snapshots`, query: { pageSize: 1, sort: 'created', order: 'desc' } }),
       ])
-      const schedules = (sch.schedules ?? []).map((x) => ({ id: x.id, name: x.name, cron: x.cron, enabled: !!x.enabled, lastRunAt: x.lastRunAt ?? null, lastStatus: x.lastStatus ?? null, lastError: x.lastError ?? null, nextRunAt: x.nextRunAt ?? null }))
+      const plan = policy.organization // TES-925: the organization's policy; the project's own schedules wait meanwhile
+      const schedules = (plan ? [] : sch.schedules ?? []).map((x) => ({ id: x.id, name: x.name, cron: x.cron, enabled: !!x.enabled, lastRunAt: x.lastRunAt ?? null, lastStatus: x.lastStatus ?? null, lastError: x.lastError ?? null, nextRunAt: x.nextRunAt ?? null }))
       const last = snaps.snapshots?.[0]
       const next = schedules.filter((x) => x.enabled && x.nextRunAt).map((x) => x.nextRunAt as string).sort()[0] ?? null
       return {
         enabled: policy.enabled, policy: policy.policy ?? null, hint: policy.hint ?? null,
         snapshots: snaps.total ?? (snaps.snapshots?.length ?? 0),
         last: last ? { id: last.id, createdAt: last.createdAt, kind: last.kind, label: last.label ?? null, target: last.targetId ?? null, bytes: last.summary?.bytes ?? null } : null,
-        nextRunAt: policy.enabled ? next : null,
-        failing: schedules.filter((x) => x.enabled && x.lastStatus === 'error').length,
+        nextRunAt: policy.enabled ? plan?.nextRunAt ?? next : null, byOrganization: !!plan,
+        failing: schedules.filter((x) => x.enabled && x.lastStatus === 'error').length + (plan?.status === 'failing' || plan?.status === 'late' ? 1 : 0),
         schedules,
       }
     },

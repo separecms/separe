@@ -827,12 +827,20 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     if (!db || users === null) add('backups', 'skip', 'No database yet')
     else {
       try {
-        const projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL ORDER BY created_at')
-        const schedules = db.all('SELECT project_id, enabled, last_status, last_error FROM backup_schedules')
+        const d = db
+        const list = (v: unknown): any[] => { try { const x = JSON.parse(String(v)); return Array.isArray(x) ? x : [] } catch { return [] } }
+        const projects = d.all('SELECT id, name, organization_id FROM projects WHERE archived_at IS NULL ORDER BY created_at')
+        // TES-925: an organization's backup policy covers its projects (but those left out); their own schedules wait meanwhile.
+        const policies = (() => { try { return d.all('SELECT p.organization_id, o.name, p.targets, p.left_out FROM organization_backup_policies p JOIN organizations o ON o.id = p.organization_id WHERE p.enabled = 1') } catch { return [] } })() // older database
+          .map((p) => ({ id: String(p.organization_id), name: String(p.name), local: list(p.targets).every((t) => t === 'local'), leftOut: new Set(list(p.left_out).map((x) => String(x?.projectId))) }))
+        const byPolicy = new Set(projects.filter((p) => policies.some((o) => o.id === String(p.organization_id) && !o.leftOut.has(String(p.id)))).map((p) => String(p.id)))
+        const policyFailures = byPolicy.size ? d.all("SELECT project_id, last_error FROM organization_backup_state WHERE last_status = 'error'").filter((s) => byPolicy.has(String(s.project_id))) : []
+        const onDiskOnly = policies.filter((p) => p.local && projects.some((x) => byPolicy.has(String(x.id)) && String(x.organization_id) === p.id))
+        const schedules = d.all('SELECT project_id, enabled, last_status, last_error FROM backup_schedules').filter((s) => !byPolicy.has(String(s.project_id)))
         if (!projects.length) add('backups', 'skip', 'No projects yet')
         else {
           const on = (s: Record<string, unknown>) => Number(s.enabled) === 1 || s.enabled === true
-          const covered = new Set(schedules.filter(on).map((s) => String(s.project_id)))
+          const covered = new Set([...byPolicy, ...schedules.filter(on).map((s) => String(s.project_id))])
           const missing = projects.filter((p) => !covered.has(String(p.id)))
           // TES-820: the words of Server admin › Backups › Projects. A project whose schedules are all turned off is paused,
           // not unscheduled, and a turned-off schedule's old failure is not a failure now.
@@ -842,13 +850,15 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
           const failing = schedules.filter((s) => on(s) && s.last_status && !['ok', 'success', 'succeeded', 'running'].includes(String(s.last_status)))
           // TES-791: the hint names the screen the Studio's button opens (backupsScreenLabel): one project's or Server admin's.
           const failedIn = [...new Set(failing.map((s) => String(s.project_id)))]
-          if (failing.length) add('backups', 'warn', `${count(failing.length, 'snapshot schedule')} failed on the last run: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: `Check ${failedIn.length === 1 ? 'the schedule in' : 'the schedules in'} ${backupsScreenLabel(failedIn.length)}, or \`separe backup schedule list --project <id>\``, details: { projects: failedIn } })
+          if (policyFailures.length) add('backups', 'warn', `The organization's backup policy failed for ${count(policyFailures.length, 'project')} on the last run: ${String(policyFailures[0].last_error ?? '').slice(0, 120)}`, { hint: 'Check the targets in Organization › Settings › Backups, then choose Run now for the project' })
+          else if (failing.length) add('backups', 'warn', `${count(failing.length, 'snapshot schedule')} failed on the last run: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: `Check ${failedIn.length === 1 ? 'the schedule in' : 'the schedules in'} ${backupsScreenLabel(failedIn.length)}, or \`separe backup schedule list --project <id>\``, details: { projects: failedIn } })
           else if (missing.length) {
             const names = (list: typeof missing) => `${list.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`
             const message = [none.length ? `No snapshot schedule for ${names(none)}` : '', paused.length ? `${none.length ? 'schedules paused' : 'Snapshot schedules paused'} for ${names(paused)}` : ''].filter(Boolean).join('; ')
             add('backups', 'warn', message, { hint: `${paused.length && !none.length ? `Turn ${paused.length === 1 ? 'a schedule' : 'the schedules'} on again` : missing.length === 1 ? 'Add one' : 'Add one per project'} in ${backupsScreenLabel(missing.length)}, or \`separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>\` (docs/self-hosting/backups-and-migration.md)`, details: { projects: missing.map((p) => String(p.id)), paused: paused.map((p) => String(p.id)), names: Object.fromEntries(missing.map((p) => [String(p.id), String(p.name)])) } })
           }
-          else add('backups', 'ok', `Every project has a snapshot schedule (${schedules.length})`)
+          else if (onDiskOnly.length) add('backups', 'warn', `The backups of ${onDiskOnly.map((p) => `"${p.name}"`).slice(0, 4).join(', ')} are only on the server disk: a lost server or disk loses them too`, { hint: 'Add a target on another machine in Organization › Settings › Backups' })
+          else add('backups', 'ok', byPolicy.size ? `Every project is backed up on a schedule (${byPolicy.size} by an organization's policy${schedules.length ? `, ${count(schedules.length, 'own schedule')}` : ''})` : `Every project has a snapshot schedule (${schedules.length})`)
         }
       } catch (e) { add('backups', 'skip', `Cannot read schedules: ${(e as Error).message}`) }
     }
@@ -901,6 +911,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       if (db && users !== null) {
         try {
           used = db.all(`SELECT DISTINCT kind FROM backup_targets WHERE kind IN (${rcloneKinds.map(() => '?').join(', ')})`, rcloneKinds).map((r) => String(r.kind))
+          try { for (const r of db.all('SELECT DISTINCT kind FROM organization_backup_targets')) if (rcloneKinds.includes(String(r.kind) as typeof rcloneKinds[number]) && !used.includes(String(r.kind))) used.push(String(r.kind)) } catch { /* TES-925: older database */ }
           for (const t of setting<{ targets?: { kind?: string }[] }>('instance.backups')?.targets ?? []) if (t.kind && rcloneKinds.includes(t.kind) && !used.includes(t.kind)) used.push(t.kind)
         } catch { /* older database */ }
       }

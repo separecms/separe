@@ -14,7 +14,7 @@ import { RcloneTarget } from './rclone.ts'
 import { SepareTarget } from './separe.ts'
 import { TypedRcloneTarget, checkTypedConfig, isTypedKind, literalPrivateHost, privateHost, endpoint } from './remotes.ts'
 import type { FetchFn } from './http-util.ts'
-import { writeFileAtomic, type BackupTarget, type PutSource } from './types.ts'
+import { checkKey, writeFileAtomic, type BackupTarget, type PutSource } from './types.ts'
 
 export type { BackupTarget } from './types.ts'
 export { SepareTarget } from './separe.ts'
@@ -29,8 +29,8 @@ export interface FieldSpec {
   options?: string[]; optionLabels?: Record<string, string>; default?: string | number | boolean
   showIf?: { field: string; in: string[] }; warn?: { in: string[]; message: string }; operatorOnly?: boolean
 }
-/** Where a kind can be used: project snapshots, server backups or both. */
-export type TargetScope = 'project' | 'server'
+/** Where a kind can be used: project snapshots, an organization's backup policy (TES-925) or server backups. */
+export type TargetScope = 'project' | 'organization' | 'server'
 export interface KindSpec {
   kind: string; label: string; description: string; fields: FieldSpec[]
   scopes: TargetScope[]
@@ -40,16 +40,16 @@ export interface KindSpec {
   network: boolean
 }
 
-const prefixField: FieldSpec = { name: 'prefix', label: 'Prefix', type: 'string', placeholder: 'separe/my-site', help: 'Folder inside the bucket/container. Use one prefix per project.' }
+const prefixField: FieldSpec = { name: 'prefix', label: 'Prefix', type: 'string', placeholder: 'separe/my-site', help: 'Folder inside the bucket/container. Use one prefix per project; a target of an organization adds one for each project itself.' }
 const folderField = (placeholder: string, help: string): FieldSpec => ({ name: 'path', label: 'Folder', type: 'string', placeholder, help })
 const passwordField = (required: boolean, help = 'Stored encrypted with SEPARE_SECRET_KEY; handed to rclone in its environment, never on a command line.'): FieldSpec =>
   ({ name: 'password', label: 'Password', type: 'string', secret: true, required, help })
-const BOTH: TargetScope[] = ['project', 'server']
+const ALL: TargetScope[] = ['project', 'organization', 'server']
 
 export const TARGET_KINDS: KindSpec[] = [
-  { kind: 'local', label: 'Local directory', description: 'A directory on the server (e.g. a mounted NAS or second disk).', scopes: BOTH, operatorOnly: true, network: false, fields: [
+  { kind: 'local', label: 'Local directory', description: 'A directory on the server (e.g. a mounted NAS or second disk).', scopes: ALL, operatorOnly: true, network: false, fields: [
     { name: 'path', label: 'Directory', type: 'string', required: true, placeholder: '/mnt/backups/separe', help: 'Absolute path on the server.' }] },
-  { kind: 's3', label: 'S3-compatible', description: 'AWS S3, Cloudflare R2, Backblaze B2, MinIO, DigitalOcean Spaces, Wasabi, Hetzner Object Storage, Google Cloud Storage (HMAC interop).', scopes: BOTH, operatorOnly: false, network: true, fields: [
+  { kind: 's3', label: 'S3-compatible', description: 'AWS S3, Cloudflare R2, Backblaze B2, MinIO, DigitalOcean Spaces, Wasabi, Hetzner Object Storage, Google Cloud Storage (HMAC interop).', scopes: ALL, operatorOnly: false, network: true, fields: [
     { name: 'endpoint', label: 'Endpoint', type: 'string', placeholder: 'https://s3.eu-central-1.amazonaws.com', help: 'Leave empty for AWS (derived from region). R2: https://<account>.r2.cloudflarestorage.com' },
     { name: 'region', label: 'Region', type: 'string', placeholder: 'us-east-1', help: 'R2 and GCS: "auto".' },
     { name: 'bucket', label: 'Bucket', type: 'string', required: true },
@@ -60,7 +60,7 @@ export const TARGET_KINDS: KindSpec[] = [
     { name: 'forcePathStyle', label: 'Path-style addressing', type: 'boolean', help: 'Needed by MinIO and most self-hosted servers.' }] },
   // TES-442: SFTP and FTP/FTPS are rclone remotes built from these fields for each call (remotes.ts). WebDAV, SMB and
   // everything else go through the rclone kind (recipes in docs/reference/backup-targets.md).
-  { kind: 'sftp', label: 'SFTP', description: 'An SSH server: Hetzner Storage Box, a Synology or QNAP NAS, any Linux server. Password or private key; the server\'s host key is pinned.', scopes: BOTH, operatorOnly: false, network: true, fields: [
+  { kind: 'sftp', label: 'SFTP', description: 'An SSH server: Hetzner Storage Box, a Synology or QNAP NAS, any Linux server. Password or private key; the server\'s host key is pinned.', scopes: ALL, operatorOnly: false, network: true, fields: [
     { name: 'host', label: 'Host', type: 'string', required: true, placeholder: 'u12345.your-storagebox.de', help: 'Hetzner Storage Box: uXXXXX.your-storagebox.de. Synology: the NAS address (turn on SFTP in Control Panel › File Services › FTP › SFTP).' },
     { name: 'port', label: 'Port', type: 'number', placeholder: '22', help: '22 by default. Hetzner Storage Box: 23.' },
     { name: 'user', label: 'User', type: 'string', required: true, placeholder: 'u12345' },
@@ -71,8 +71,8 @@ export const TARGET_KINDS: KindSpec[] = [
     { name: 'keyPassphrase', label: 'Key passphrase', type: 'string', secret: true, showIf: { field: 'auth', in: ['key'] }, help: 'Only for an encrypted key in PEM format (ssh-keygen -m PEM).' },
     { name: 'keyFile', label: 'Key file on the server', type: 'string', showIf: { field: 'auth', in: ['key'] }, operatorOnly: true, placeholder: '/home/separe/.ssh/id_ed25519', help: 'Instead of a pasted key: a key file the Separe process can read (instance admins only).' },
     { name: 'hostKey', label: 'Host key', type: 'string', placeholder: 'Empty: confirm it at the first test', help: 'Leave empty: Test shows the fingerprint the server presents, and you confirm it. Or paste the public key line (ssh-keyscan -p 23 u12345.your-storagebox.de) or its SHA256 fingerprint.' },
-    folderField('backups/separe', 'Relative to the login directory, or absolute with a leading "/". Created when missing. Use one folder per project.')] },
-  { kind: 'ftp', label: 'FTP / FTPS', description: 'An FTP server, encrypted with TLS (FTPS) by default: a NAS, web hosting space, Hetzner Storage Box.', scopes: BOTH, operatorOnly: false, network: true, fields: [
+    folderField('backups/separe', 'Relative to the login directory, or absolute with a leading "/". Created when missing. Use one folder per project; a target of an organization adds one for each project itself.')] },
+  { kind: 'ftp', label: 'FTP / FTPS', description: 'An FTP server, encrypted with TLS (FTPS) by default: a NAS, web hosting space, Hetzner Storage Box.', scopes: ALL, operatorOnly: false, network: true, fields: [
     { name: 'host', label: 'Host', type: 'string', required: true, placeholder: 'ftp.example.com' },
     { name: 'tls', label: 'Encryption', type: 'select', options: ['explicit', 'implicit', 'none'], default: 'explicit',
       optionLabels: { explicit: 'Explicit TLS (FTPS, port 21)', implicit: 'Implicit TLS (FTPS, port 990)', none: 'Plain FTP (insecure)' },
@@ -82,7 +82,7 @@ export const TARGET_KINDS: KindSpec[] = [
     passwordField(true),
     { name: 'selfSigned', label: 'Accept a self-signed certificate', type: 'boolean', showIf: { field: 'tls', in: ['explicit', 'implicit'] }, help: 'NAS devices often have one. The connection stays encrypted, but the server is not verified.' },
     folderField('backups/separe', 'Relative to the FTP login directory. Created when missing.')] },
-  { kind: 'rclone', label: 'rclone (advanced)', description: 'Any of rclone\'s 70+ backends (WebDAV, SMB, Azure Blob, Google Drive, Dropbox, OneDrive, …) through a remote configured with `rclone config` on the server.', scopes: BOTH, operatorOnly: true, network: false, fields: [
+  { kind: 'rclone', label: 'rclone (advanced)', description: 'Any of rclone\'s 70+ backends (WebDAV, SMB, Azure Blob, Google Drive, Dropbox, OneDrive, …) through a remote configured with `rclone config` on the server.', scopes: ALL, operatorOnly: true, network: false, fields: [
     { name: 'remote', label: 'Remote', type: 'string', required: true, placeholder: 'nas:backups/separe', help: 'Configured with `rclone config` on the server (recipes in docs/reference/backup-targets.md).' },
     { name: 'configFile', label: 'rclone config file', type: 'string' }] },
   { kind: 'separe', label: 'Separe instance', description: 'Another Separe server. Push = deploy (e.g. local → production).', scopes: ['project'], operatorOnly: false, network: true, fields: [
@@ -98,6 +98,7 @@ const COMMON_SECRET = 'passphrase'
 
 export interface TargetRecord {
   id: string
+  /** The project; an organization target (TES-925) has its organization's id here, a server target '_instance'. */
   projectId: string
   name: string
   kind: string
@@ -108,6 +109,8 @@ export interface TargetRecord {
   /** Encrypt snapshot objects on this target (AES-256-GCM). */
   encrypt: boolean
   builtin?: boolean
+  /** TES-925: a target of the project's organization. A project reaches it only behind its own prefix (PrefixedTarget). */
+  organization?: boolean
   createdAt: string
   updatedAt: string
   lastTest?: { ok: boolean; message: string; at: string } | null
@@ -200,7 +203,7 @@ export function checkLocalPath(path: string, projectId: string, actor: TargetAct
   }
   const roots = backupRoots()
   if (!actor.instanceAdmin) {
-    if (!roots.length) throw operatorOnly('Local directory targets', 'Ask the operator to set SEPARE_BACKUP_ROOTS; project admins may then use <root>/<projectId>/…')
+    if (!roots.length) throw operatorOnly('Local directory targets', 'Ask the operator to set SEPARE_BACKUP_ROOTS; administrators may then use <root>/<project or organization id>/…')
     if (!roots.some((r) => inside(real, join(r, projectId)))) throw new SepareError(403, 'path_not_allowed', `path must be inside ${roots.map((r) => join(r, projectId)).join(' or ')}`)
   } else if (roots.length && !roots.some((r) => inside(real, r))) {
     throw new SepareError(403, 'path_not_allowed', `path must be inside SEPARE_BACKUP_ROOTS (${roots.join(', ')})`)
@@ -233,7 +236,7 @@ export function checkTargetName(raw: unknown): string {
 /** Where and by whom a target is saved: the one policy for project targets and server backup targets. */
 export interface SaveContext {
   scope: TargetScope
-  /** '_instance' for server backups. */
+  /** The project, the organization (TES-925), or '_instance' for server backups. */
   projectId: string
   actor: TargetActor
   /** Directories a custom local target may never use (the instance's own data). */
@@ -250,7 +253,7 @@ export function prepareTarget(kind: string, input: Record<string, unknown>, ctx:
   const spec = kindSpec(kind)
   if (!spec.scopes.includes(ctx.scope)) {
     const offered = kindsFor(ctx.scope).map((k) => k.kind)
-    throw new SepareError(400, 'bad_request', `${spec.label} targets cannot be used for ${ctx.scope === 'server' ? 'server backups' : 'project snapshots'}`, { hint: `Kinds: ${offered.join(', ')}` })
+    throw new SepareError(400, 'bad_request', `${spec.label} targets cannot be used for ${{ server: 'server backups', organization: 'the backups of an organization', project: 'project snapshots' }[ctx.scope]}`, { hint: `Kinds: ${offered.join(', ')}` })
   }
   checkTargetPrivilege(kind, input, ctx.actor) // TES-213
   const { config, secrets } = prepareTargetInput(kind, prev ? { ...prev.config, ...input } : input, prev)
@@ -300,6 +303,29 @@ export function buildTarget(r: TargetRecord, opts: BuildOptions = {}): BackupTar
     t = new EncryptedTarget(t, pass)
   }
   return t
+}
+
+/**
+ * TES-925: one project's part of a target that several projects share: every key lives under `prefix` (with its slash,
+ * so "ab" never reaches "abc"). Keys are checked before the prefix is added, so no key can leave it.
+ */
+export class PrefixedTarget implements BackupTarget {
+  #of: BackupTarget
+  #prefix: string
+  constructor(of: BackupTarget, prefix: string) { this.#of = of; checkKey(prefix); this.#prefix = `${prefix}/` }
+  get kind() { return this.#of.kind }
+  get listable() { return this.#of.listable }
+  #key(key: string) { return this.#prefix + checkKey(key) }
+  put(key: string, src: PutSource, meta?: { contentType?: string }) { return this.#of.put(this.#key(key), src, meta) }
+  get(key: string) { return this.#of.get(this.#key(key)) }
+  getFile(key: string, dest: string) { return this.#of.getFile(this.#key(key), dest) }
+  async list(prefix: string) {
+    if (prefix.split('/').some((s) => s === '.' || s === '..')) throw new SepareError(400, 'invalid_key', `Invalid prefix ${JSON.stringify(prefix)}`)
+    return (await this.#of.list(this.#prefix + prefix)).filter((i) => i.key.startsWith(this.#prefix)).map((i) => ({ ...i, key: i.key.slice(this.#prefix.length) }))
+  }
+  delete(key: string) { return this.#of.delete(this.#key(key)) }
+  exists(key: string) { return this.#of.exists(this.#key(key)) }
+  test() { return this.#of.test() }
 }
 
 /** Encrypts every object (AES-256-GCM) before it leaves the server; listing/existence are passed through. */

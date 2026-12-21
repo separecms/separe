@@ -292,6 +292,10 @@ const SUMMARIES = {
   'organization.plugins': (d) => `Changed the plugins of the organization${switched(d.changes)}`,
   'organization.email_updated': (d) => `Changed the organization's email settings${fields(d.fields)}`,
   'organization.email_reset': () => 'Reset the organization\'s email settings',
+  // TES-925: the organization backup policy
+  'organization.backup.policy': (d) => d.enabled === false ? 'Turned the organization\'s backup policy off' : d.turnedOn ? 'Turned the organization\'s backup policy on' : `Changed the organization's backup policy${fields(d.fields)}`,
+  'organization.backup.failed': (d) => `Backups of ${count(d.projects, 'project')} failed or are late`,
+  ...family('organization.backup.target', { created: 'Added', updated: 'Changed', deleted: 'Deleted' }, (d) => the('organization backup target', d.name, 'an')),
   'organization.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the organization's ${brandSlot(d.slot)}`, // TES-830
   'organization.invite.created': (d, l) => `Invited ${d.email ?? l} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.invite.resent': (d, l) => `Sent the organization invitation to ${d.email ?? l} again`,
