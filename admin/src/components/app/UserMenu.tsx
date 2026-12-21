@@ -3,7 +3,7 @@
 // TES-779: Appearance (theme, Classic or Calm, high contrast). TES-822: the bar keeps only search, Ask, the bell and
 // this menu, so the theme, Help and Server admin are here.
 import { useLocation, useNavigate } from 'react-router'
-import { ChevronDown, CircleHelp, Contrast, LogOut, Monitor, Moon, Palette, Settings, ShieldCheck, Sparkles, Sun, UserRound } from 'lucide-react'
+import { Building2, ChevronDown, CircleHelp, Contrast, FolderOpen, LogOut, Monitor, Moon, Palette, Settings, ShieldCheck, Sparkles, Sun, UserRound } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { seeAsRoleLabel } from '@/lib/seeAs'
 import type { Me } from '@/lib/types'
@@ -15,7 +15,6 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { useTheme, type Look } from '@/components/app/theme'
 import { useUpdateBadge } from '@/lib/updates'
 import { UserAvatar } from '@/components/app/UserAvatar'
-import { Badge } from '@/components/ui/badge'
 
 
 function WhatsNewVersion() {
@@ -27,15 +26,19 @@ function WhatsNewVersion() {
  * The roles to show under the name: the role on this screen (in the project of a project page, in the organization of
  * an organization page), and "Server admin" for a superadmin. A superadmin who is not a member here shows only that.
  */
-export function accountRoles(me: Me, pathname: string): { label: string; where: string }[] {
+export function accountRoles(me: Me, pathname: string): { label: string; where: string; scope: 'project' | 'organization' | 'server' }[] {
   const here = seeAsRoleLabel(me, pathname)
   const member = !!here && !here.startsWith('Not ') && here !== 'Instance admin'
-  const where = pathname.startsWith('/p/') ? 'Your role in this project' : 'Your role in this organization'
+  const scope = pathname.startsWith('/p/') ? 'project' as const : 'organization' as const
+  const where = scope === 'project' ? 'Your role in this project' : 'Your role in this organization'
   return [
-    ...(here && (member || !me.user.isInstanceAdmin) && here !== 'Instance admin' ? [{ label: here, where }] : []),
-    ...(me.user.isInstanceAdmin ? [{ label: SERVER_ADMIN_LABEL, where: 'You administer this server' }] : []),
+    ...(here && (member || !me.user.isInstanceAdmin) && here !== 'Instance admin' ? [{ label: here, where, scope }] : []),
+    ...(me.user.isInstanceAdmin ? [{ label: SERVER_ADMIN_LABEL, where: 'You administer this server', scope: 'server' as const }] : []),
   ]
 }
+
+const ROLE_ICON = { project: FolderOpen, organization: Building2, server: ShieldCheck }
+const ROLE_PLACE = { project: 'this project', organization: 'this organization', server: '' }
 
 /**
  * TES-779: Appearance in the account menu: the theme (Light, Dark, System), the look (Classic or Calm) and high contrast
@@ -95,17 +98,29 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="flex items-start gap-3 py-2">
-          <UserAvatar name={user.name} email={user.email} className="size-9" fallbackClassName="bg-brand text-xs font-semibold text-brand-foreground" />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{user.name?.trim() || 'No name set'}</div>
-            <div className="truncate text-xs font-normal text-muted-foreground">{user.email}</div>
-            {roles.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1" data-testid="account-roles">
-                {roles.map((r) => <Badge key={r.label} variant="secondary" className="max-w-full font-normal" title={r.where}><span className="truncate">{r.label}</span></Badge>)}
-              </div>
-            )}
+        <DropdownMenuLabel className="py-2">
+          <div className="flex items-center gap-3">
+            <UserAvatar name={user.name} email={user.email} className="size-9" fallbackClassName="bg-brand text-xs font-semibold text-brand-foreground" />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{user.name?.trim() || 'No name set'}</div>
+              <div className="truncate text-xs font-normal text-muted-foreground">{user.email}</div>
+            </div>
           </div>
+          {/* The roles as rows across the menu, each with where it holds: two chips without a place read as tags. */}
+          {roles.length > 0 && (
+            <ul className="mt-2.5 space-y-1 rounded-md bg-muted/60 px-2.5 py-2" data-testid="account-roles">
+              {roles.map((r) => {
+                const Icon = ROLE_ICON[r.scope]
+                return (
+                  <li key={r.label} className="flex min-w-0 items-center gap-2 text-xs font-normal" title={r.where} data-role-scope={r.scope}>
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="truncate font-medium text-foreground">{r.label}</span>
+                    {ROLE_PLACE[r.scope] && <span className="truncate text-muted-foreground">· {ROLE_PLACE[r.scope]}</span>}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
