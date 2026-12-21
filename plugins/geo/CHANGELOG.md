@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-21
+
+### Changed
+- **The AI visibility page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column.
+
 ## [2.17.0] - 2026-12-17
 
 ### Changed

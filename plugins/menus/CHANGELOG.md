@@ -4,6 +4,11 @@ All notable changes to the `menus` plugin. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
+### Changed
+- **The Menus page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column.
+
 ## [1.1.0] - 2026-12-18
 
 ### Changed

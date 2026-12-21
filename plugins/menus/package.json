@@ -1,6 +1,6 @@
 {
   "name": "separe-plugin-menus",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Navigation menus for Separe: menu documents with nested items, named locations per site, a tree editor, notices for broken items and a Next.js helper that returns a location's menu with resolved URLs.",
   "type": "module",
   "private": true,
