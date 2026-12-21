@@ -30,6 +30,8 @@ import { translation } from '../src/i18n/translation/index.ts'
 import { firewall } from '../src/firewall/index.ts'
 import { analytics } from '../src/analytics/index.ts' // TES-766, TES-764
 import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
+import { AnalyticsStore } from '../src/analytics/store.ts' // TES-919
+import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
@@ -175,7 +177,12 @@ test('TES-830: the Demo organization and the Demo site have a brand: the site it
   assert.equal(view.effective.from.name, 'organization')
   assert.equal(view.effective.from.mark, 'project')
   const org = organizationBrand(app, app.identity.orgs.get(seeded.organizations.demo!.id)!)
-  assert.ok(org.logo && org.mark)
+  for (const slot of ['logo', 'logoDark', 'mark'] as const) assert.ok(org[slot], `the Demo organization has a ${slot}`)
+  // TES-930: a use-case project shows the organization's logos, one for each theme.
+  const useCase = projectBrand(app, app.project(seeded.useCases[0].projectId))
+  assert.equal(useCase.logoDark, null)
+  assert.deepEqual([useCase.effective.logo?.url, useCase.effective.logoDark?.url], [org.logo?.url, org.logoDark?.url])
+  assert.notEqual(org.logoDark?.url, org.logo?.url)
   assert.match(view.mark!.icon32 ?? '', /-32\.png$/)
   assert.ok(app.privateBlobs.exists(`private/_brand/${view.mark!.url.split('/').pop()}`))
 })
@@ -706,6 +713,19 @@ test('TES-766, TES-764: Analytics has slow requests for the Slow chip and scanne
   assert.ok(count("source = 'scanner' AND status IN (403, 404)") >= 10, 'scanner probes, blocked or not found')
   assert.equal(count("source = 'scanner' AND route != '(unmatched)'"), 0, 'only probes of addresses Separe never serves')
   assert.ok(count("source = 'scanner' AND path = '/.env'") > 0)
+})
+
+test('TES-919: the demo traffic has slow requests whatever the time of the seed', () => {
+  // Every three hours of a Monday: the request log covers the last two days, so these are the quiet weekend ones. The
+  // history is the same on every run for a given time, so twice what the test above asks for is a safe margin.
+  for (let h = 1; h < 24; h += 3) {
+    const store = new AnalyticsStore(':memory:')
+    try {
+      generateDemoHistory(store, { projectId: 'demo', days: 3, now: Date.UTC(2026, 11, 21, h, h * 2), tokens: { read: { id: 'tok_r', label: 'Website' } } })
+      const { n } = store.db.prepare('SELECT count(*) AS n FROM requests WHERE ms >= ?').get(ANALYTICS_DEFAULTS.slowQueryMs) as { n: number }
+      assert.ok(n >= 20, `${n} slow requests for a seed at ${h}:00 UTC`)
+    } finally { store.close() }
+  }
 })
 
 test('media library: every generated file has a title, a description and tags', () => {

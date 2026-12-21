@@ -139,6 +139,11 @@ export class PluginRuntime implements PluginStepHost {
   /** 0.18 (TES-323): ctx.cache entries of every plugin and project (in memory). */
   cache = new PluginCache()
   configFile?: string
+  /**
+   * TES-928: false: `onPublish` and `onAssetUpload` do not run. For an App nobody visits, whose content is only copied
+   * out of it (the throwaway instance of the demo refresh, src/cli/seed-refresh.ts).
+   */
+  detachedHooks = true
   #pending = new Set<Promise<unknown>>()
   /**
    * The plugins whose writes are in progress in this call chain (their onPublish hooks are skipped for
@@ -1012,7 +1017,7 @@ export class PluginRuntime implements PluginStepHost {
 
   /** `onPublish` of every enabled plugin, for the documents a commit wrote under their published ids. */
   #onPublish(ctx: Ctx, transactionId: string, published: Doc[], previous: (id: string) => Doc | null) {
-    if (!published.length) return
+    if (!published.length || !this.detachedHooks) return
     const plugins = this.enabledFor(ctx.project).filter((lp) => lp.def.hooks?.onPublish)
     if (!plugins.length) return
     const origin = new Set(this.#chain())
@@ -1036,6 +1041,7 @@ export class PluginRuntime implements PluginStepHost {
    * own uploads (ctx.assets.upload) do not trigger it.
    */
   #onAssetUpload(ctx: Ctx, transactionId: string, assets: Doc[]) {
+    if (!this.detachedHooks) return
     const plugins = this.enabledFor(ctx.project).filter((lp) => lp.def.hooks?.onAssetUpload)
     if (!plugins.length) return
     const origin = new Set(this.#chain())

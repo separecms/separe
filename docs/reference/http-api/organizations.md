@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # HTTP API: organizations and dashboards
@@ -119,7 +119,7 @@ The organization object of `GET`, `POST` and `PATCH`:
     "plugins": {}, "personalAgentAccess": true
   },
   "projectCount": 1, "memberCount": 1,
-  "brand": { "name": "Demo", "logo": { "url": "…", "png": "…" }, "logoDark": null, "mark": { "url": "…", "png": "…", "icon32": "…", "icon180": "…" }, "effective": { "…": "…" } }
+  "brand": { "name": "Demo", "logo": { "url": "…", "png": "…" }, "logoDark": { "url": "…", "png": "…" }, "mark": { "url": "…", "png": "…", "icon32": "…", "icon180": "…" }, "effective": { "…": "…" } }
 }
 ```
 

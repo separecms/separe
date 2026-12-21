@@ -60,6 +60,16 @@ export interface DemoRefreshOptions {
   /** The demo media cache, as for the seed (TES-550). */
   mediaCache?: string
   mediaManifest?: DemoMediaManifest
+  /** The current seed, made with demoSource() before (several refreshes from one seed); default: made for this refresh. */
+  source?: DemoSource
+}
+
+/** The current demo in a throwaway instance, which a refresh copies from. */
+export interface DemoSource {
+  app: App
+  seeded: Awaited<ReturnType<typeof seed>>
+  /** Removes its files. */
+  close(): void
 }
 
 export interface DemoRefreshResult {
@@ -175,25 +185,28 @@ function folderPaths(folders: PortableFolder[]): Map<string, string> {
   return new Map(folders.map((f) => [f.id, path(f.id)]))
 }
 
-/**
- * Brings the Demo site of the organization to the current seed (see the top of this file for the rules). With
- * `dryRun` it only reports what would change. Throws 404 not_found without such an organization.
- */
-export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<DemoRefreshResult> {
-  const name = opts.organization?.trim()
-  if (!name) throw new SepareError(400, 'bad_request', 'The organization needs a name', { hint: 'separe-server demo --organization "Demo" --refresh' })
-  const { org, project } = findDemo(app, name)
+/** The admin who owns the demo. */
+function demoOwner(app: App): User {
   const owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)
   if (!owner) throw new SepareError(409, 'conflict', 'This instance has no admin', { hint: 'Set the instance up first (the setup link, or separe-server init)' })
-  if (!app.plugins.plugins.size) await app.plugins.loadFromEnv()
+  return owner
+}
 
-  // The current seed in a throwaway instance: SQLite and local files in a temporary directory, nothing shared.
+/**
+ * Runs the current seed in a throwaway instance: SQLite and local files in a temporary directory, nothing shared, with
+ * the modules and plugins the Demo site of the organization has here.
+ */
+export async function demoSource(app: App, opts: Pick<DemoRefreshOptions, 'organization' | 'mediaCache' | 'mediaManifest'>): Promise<DemoSource> {
+  const { org, project } = findDemo(app, opts.organization)
+  const owner = demoOwner(app)
+  if (!app.plugins.plugins.size) await app.plugins.loadFromEnv()
   const dir = mkdtempSync(join(tmpdir(), 'separe-demo-refresh-'))
-  const scratch = new App({ ...app.config, dataDir: dir, databaseUrl: undefined, databaseSchema: undefined, s3: undefined, mediaUrl: undefined })
-  const mail = emailService(app)
-  const wasQuiet = mail.quiet
-  mail.quiet = true
+  const close = () => rmSync(dir, { recursive: true, force: true })
   try {
+    const scratch = new App({ ...app.config, dataDir: dir, databaseUrl: undefined, databaseSchema: undefined, s3: undefined, mediaUrl: undefined })
+    // Its content is only copied out: no mail, no plugin work on published documents (share cards, tags) (TES-928).
+    emailService(scratch).quiet = true
+    scratch.plugins.detachedHooks = false
     // The modules and plugins as the Demo site has them, so the seed writes what this Demo site can show.
     setInstanceModules(scratch, Object.fromEntries(MODULES.map((m) => [m, moduleEnabled(app, m, project.id)])), { replace: true })
     await scratch.plugins.loadFromEnv()
@@ -202,6 +215,25 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
     // Active, as the real admin is: an account without a password would be "invited", and nobody may mention it.
     scratch.admin.createUser({ email: owner.email, name: owner.name, isInstanceAdmin: true, status: 'active' })
     const seeded = await seed(scratch, { quiet: true, organization: org.name, ...(opts.mediaCache ? { mediaCache: opts.mediaCache } : {}), ...(opts.mediaManifest ? { mediaManifest: opts.mediaManifest } : {}) })
+    return { app: scratch, seeded, close }
+  } catch (e) { close(); throw e }
+}
+
+/**
+ * Brings the Demo site of the organization to the current seed (see the top of this file for the rules). With
+ * `dryRun` it only reports what would change. Throws 404 not_found without such an organization.
+ */
+export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<DemoRefreshResult> {
+  const name = opts.organization?.trim()
+  if (!name) throw new SepareError(400, 'bad_request', 'The organization needs a name', { hint: 'separe-server demo --organization "Demo" --refresh' })
+  const { org, project } = findDemo(app, name)
+  const owner = demoOwner(app)
+  const source = opts.source ?? await demoSource(app, { ...opts, organization: name })
+  const { app: scratch, seeded } = source
+  const mail = emailService(app)
+  const wasQuiet = mail.quiet
+  mail.quiet = true
+  try {
     const from = scratch.project(seeded.project.id)
 
     // Accounts: the seed's people by email. One with no account here is created (not in a dry run).
@@ -254,7 +286,7 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
     return { dryRun: false, ...base, brand, ...done, useCases, dashboard, organizationDashboard: refreshOrgDashboard(app, project, owner), pins }
   } finally {
     mail.quiet = wasQuiet
-    rmSync(dir, { recursive: true, force: true })
+    if (!opts.source) source.close()
   }
 }
 

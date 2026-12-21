@@ -401,7 +401,7 @@ The use-case projects are found by their names (**Company website**, **Team wiki
 - A document the demo does not have stays, and so do form submissions.
 - A file the site has stays as it is. A file the demo adds is put in the folder of the same path, or at the top level.
 - The schema gets the demo's types, and keeps the types added by hand.
-- The [brand](../../guides/branding.md) of the Demo site and of its organization (logos, marks, the brand name) gets the demo's images where one is missing. One set or changed by hand stays.
+- The [brand](../../guides/branding.md) of the Demo site and of its organization (logos, dark logos, marks, the brand name) gets the demo's images where one is missing. One set or changed by hand stays.
 - The [dashboards](../../guides/dashboards.md): each project's dashboard is deployed again from the demo's code (the report's `Dashboard:` line). A project dashboard someone arranged in the Studio stays. The organization's home gets the demo's dashboard while it has no [Intro](../../guides/dashboards.md#intro); a home with one stays as it is.
 - The [pins](../../guides/studio.md#pins): the tools the demo pins to your sidebar in each project are pinned again where you lack them (the report's `Pins:` line). Your own pins, and the label and place of every pin, stay as they are. Nothing is pinned past the limit of 7.
 

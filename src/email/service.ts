@@ -97,7 +97,7 @@ export class EmailService {
   store: EmailStore
   /** The clock (ms); tests move it. */
   now: () => number = () => Date.now()
-  /** The demo seed sets it: while true, nothing is handed to a transport that delivers. Messages are logged as not sent. */
+  /** The demo seed sets it: while true, nothing is handed to a transport that delivers or to the server log (only the dev inbox gets the messages). They are logged as not sent. */
   quiet = false
   #lastPrune = 0
   #busy = false
@@ -275,8 +275,9 @@ export class EmailService {
     // not sent. The capture and memory transports keep them (development, tests), and the sandbox redirects them.
     // A sender in such a domain is a test setup itself (a fake provider), and sends as before.
     let reserved: string[] = []
-    if (this.quiet && resolved.transport && deliversVia(resolved.transport.name)) {
-      // The demo seed writes content the way people do, which notifies them: none of it leaves the server.
+    if (this.quiet && resolved.transport && (deliversVia(resolved.transport.name) || resolved.transport.name === 'log')) {
+      // The demo seed writes content the way people do, which notifies them: none of it leaves the server, and none of
+      // it is reported in the server log as mail that waits for a transport (TES-928).
       reserved = allowed
       allowed = []
     } else if (!sandbox && resolved.transport && deliversVia(resolved.transport.name) && !reservedAddress(senderAddress(resolved.from))) {

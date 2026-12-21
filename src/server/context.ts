@@ -176,7 +176,7 @@ export class App {
     installHashCleanup(this) // TES-548: deleted images drop their perceptual hash
     installLiveHooks(this) // TES-008: live content events
     fileFollow(this) // TES-477: files follow the visibility of their documents
-    installForms(this) // WS-I: form emails via the WS-B mailer, erasures into the audit log
+    installForms() // WS-I: form emails via the WS-B mailer, erasures into the audit log
     installProfiles(this) // TES-483: -> on user references in GROQ, the query cache stamp
     installComments(this) // TES-521: comments go with documents deleted for good
     installBranding(this) // TES-830: brand files go with the project or organization deleted
