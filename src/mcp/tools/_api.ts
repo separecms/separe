@@ -35,8 +35,8 @@ interface ApiToolDef {
   out?: (r: any, a: any) => unknown
 }
 
-/** Does the request carry the dry run (or change nothing anyway)? */
-const saysDryRun = (c: ApiCall) => c.method === 'GET' || [c.body, c.query].some((x) => { const v = (x as { dryRun?: unknown } | null | undefined)?.dryRun; return v === true || v === 'true' || v === '1' || v === 1 })
+/** Does the request carry the dry run, go to a route that is one (…/dry-run), or change nothing anyway? */
+const saysDryRun = (c: ApiCall) => c.method === 'GET' || c.path.endsWith('/dry-run') || [c.body, c.query].some((x) => { const v = (x as { dryRun?: unknown } | null | undefined)?.dryRun; return v === true || v === 'true' || v === '1' || v === 1 })
 
 export function apiTool(tc: ToolContext, d: ApiToolDef): Tool {
   const ann = typeof d.ann === 'string' ? ANN[d.ann] : d.ann

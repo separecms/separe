@@ -1,6 +1,6 @@
 ## A dry run never stands in for an approval
 
-Module: mcp, agents
+Module: ai, agents
 
 Summary:
 - Security: an agent whose changes need approval could restore deleted comments, notes and discussions without it, by adding `dryRun: true`.
