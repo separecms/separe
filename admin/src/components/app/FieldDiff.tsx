@@ -8,6 +8,7 @@
 // text area the person changes before approving (`editing`). Used by the review inbox (Tasks › AI proposals) too.
 // TES-843: references and images are edited too: the chips get a remove button, and the person picks another document
 // (the document picker, of the field's types) or another image (the media library) before approving.
+import { valueText } from '@/lib/value-text'
 import { useState, type ReactNode } from 'react'
 import { diffWords, type WordOp } from '@separecms/pt-diff'
 import { FileText, ImageIcon, Plus, Replace, RotateCcw, X } from 'lucide-react'
@@ -56,7 +57,6 @@ export function asText(v: unknown): string | null {
   }
   return null
 }
-const json = (v: unknown) => (v === null || v === undefined || v === '' ? '' : typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
 type Ref = { kind: 'ref' | 'image'; id: string }
 const refOf = (v: unknown): Ref | null => {
@@ -116,7 +116,9 @@ export function FieldDiff({ before, after, refs, className }: { before: unknown;
       </div>
     )
   }
-  const jb = json(before), ja = json(after)
+  let jb = valueText(before), ja = valueText(after)
+  // Only a system field or the formatting differs: the words would look the same, so the stored values are shown.
+  if (jb === ja) { jb = JSON.stringify(before, null, 2) ?? ''; ja = JSON.stringify(after, null, 2) ?? '' }
   return (
     <div className={cn('grid gap-1.5', className)} data-testid="field-diff" data-kind="value">
       {jb && <div className="max-h-32 overflow-y-auto rounded-md border border-red-500/20 bg-red-500/5 p-2 text-xs whitespace-pre-wrap"><span className="sr-only">Current: </span><del className="text-muted-foreground decoration-red-500/40">{jb}</del></div>}

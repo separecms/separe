@@ -58,7 +58,8 @@ import { AnswerFeedback, type FeedbackValue } from '../AnswerFeedback'
 import { useMemberNames } from './RunsView'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
-import { ApprovalBadge } from '@/components/agent/ApprovalQueue'
+import { ApprovalBadge, CallArgs } from '@/components/agent/ApprovalQueue'
+import { CallPreview, EffectBadges, callHeadline } from '@/components/agent/CallPreview'
 import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 export function RunPage({ id, listPath }: { id: string; listPath: string }) {
@@ -288,12 +289,15 @@ function ApprovalRow({ a, members }: { a: RunApprovalRow; members?: Map<string, 
     <li className="flex min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:px-5" data-testid="run-approval" data-status={a.status}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <code className="font-mono text-sm font-medium">{a.tool}</code>
+          <span className="min-w-0 text-sm font-medium break-words" data-testid="approval-headline">{a.reason === 'escalation' ? 'Asked a person a question' : callHeadline(a.preview, a.tool)}</span>
+          {a.preview && <EffectBadges preview={a.preview} />}
           <ApprovalBadge status={a.status} />
         </div>
         <p className="text-xs text-muted-foreground">{HOLD_REASON[a.reason] ?? a.reason}.</p>
+        {a.preview && <CallPreview preview={a.preview} to={p.to} dataset={p.ds} />}
         {a.decidedBy && <p className="text-xs text-muted-foreground">{a.status === 'rejected' ? 'Rejected' : 'Decided'} by {starterLabel(a.decidedBy, members)}{a.decidedAt && <> <TimeAgo date={a.decidedAt} /></>}{a.comment && <>: “{a.comment}”</>}</p>}
         {a.status === 'pending' && <p className="text-xs text-muted-foreground">Expires <TimeAgo date={a.expiresAt} /></p>}
+        <CallArgs label="The whole call" values={[a.args]} />
       </div>
       {a.status === 'pending' && <Button size="sm" variant="outline" asChild><Link to={tasksTo(p.to, 'review')}>Decide in All tasks</Link></Button>}
     </li>
