@@ -338,7 +338,8 @@ test('check: denials. Anonymous, no content:read, type scopes, private types and
   // A token without the private grant never sees private types or private documents, nor their values.
   const reader = await h.token(['content:read'], { types: { read: ['*'] } })
   const r = ok(await h.call('GET', `${I}?values=true`, { token: reader }))
-  assert.deepEqual(r.documents.map((d: any) => d.id), ['o1', 'drafts.p1', 'p1', 'p2', 'drafts.p4', 'pg1', 't1'])
+  // TES-914: o1's type left the schema, so its documents are private: the reader without the grant does not see it.
+  assert.deepEqual(r.documents.map((d: any) => d.id), ['drafts.p1', 'p1', 'p2', 'drafts.p4', 'pg1', 't1'])
   const text = JSON.stringify(r)
   assert.ok(!text.includes('the-secret-value') && !text.includes('hidden-value') && text.includes('open-value'))
   assert.equal(r.referencesChecked, false)
