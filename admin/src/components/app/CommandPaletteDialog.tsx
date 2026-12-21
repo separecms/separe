@@ -53,7 +53,7 @@ import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar' // TES-779
 import { paletteStore, runAutomationStore, shortcutsSheetStore } from './CommandPalette'
 import { paletteAutomations, useAutomations } from '@/lib/automations' // TES-491
 import { openItemsImport } from '@/components/items/store' // TT
-import { INSTANCE_SCOPE, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
+import { INSTANCE_SCOPE, assistantShown, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
 import { adminDestinations, useAdminNav } from '@/screens/instance/nav' // 0.37 (TES-376)
 import { instanceSettingsPath, useInstancePluginSettings, useProjectPluginSettings } from '@/lib/plugin-settings' // 2026-11-17
 import { adminOrgPath, orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations' // TES-416
@@ -208,7 +208,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
 
   const structure = useStructureDestinations(open)
   const assist = useAssistantStatus(useAssistantScope(), open) // 0.37 (TES-373): "Ask <assistant>" when this person may use it
-  const assistName = assist.data?.available ? assist.data.name : null
+  const assistName = assistantShown(assist.data) ? assist.data.name : null
+  const canAsk = !!assist.data?.available // TES-934: a paused assistant opens (its conversations), but takes no question
   const pluginSettings = useProjectPluginSettings(open ? p.pid : undefined).data?.plugins // the settings of the plugins that are on (Configure in Settings › Modules & plugins)
   const pluginTools = usePluginTools()
   // TES-491: manual automations this person may run, started from here with their inputs.
@@ -332,7 +333,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     pages: [...rows.tools, rows.allTasks, rows.help, ...rows.forms, ...rows.desk, ...rows.settings, ...rows.helpLinks.slice(1)],
     actions: [...rows.common, ...rows.automations, ...rows.create, ...rows.more],
     // 0.37 (TES-373): typing a question offers it to the assistant.
-    ask: assistName && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${assistName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : [],
+    ask: assistName && canAsk && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${assistName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : [],
     empty: [
       { heading: 'Recent', rows: recentRows }, { heading: 'Go to', rows: rows.goEmpty }, { heading: 'Create', rows: rows.create.filter((r) => r.value.startsWith('new:')) },
       { heading: 'Actions', rows: rows.common }, { heading: 'Settings', rows: rows.sections }, { heading: 'Help', rows: rows.helpLinks },
@@ -435,9 +436,9 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const instanceHelp: Row[] = project ? [] : [{ value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go('/help') }]
   // TES-781: outside a project, "Ask <assistant>" opens the assistant of the server (when this person may use it).
   const outsideAssist = useAssistantStatus(INSTANCE_SCOPE, open && !project)
-  const outsideName = !project && outsideAssist.data?.available ? outsideAssist.data.name : null
+  const outsideName = !project && assistantShown(outsideAssist.data) ? outsideAssist.data.name : null
   const instanceAsk: Row[] = outsideName ? [{ value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', shortcut: 'assistant' as const, kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
-  const instanceAskDraft: Row[] = outsideName && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${outsideName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : []
+  const instanceAskDraft: Row[] = outsideName && outsideAssist.data?.available && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${outsideName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : []
   // Search: static destinations are ranked here; documents and Help docs come from the server.
   const found = typing ? {
     context: contextGroups.map((g) => ({ ...g, rows: pick(g.rows, q, CONTEXT_LIMIT) })),

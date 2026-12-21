@@ -15,8 +15,8 @@
 // for the screen and the person's role (assistant-suggestions.ts); the conversation list searches; "Remember this?"
 // cards save only on the person's click, with the options their role allows (RememberCard); citations are numbered;
 // files attach by the paperclip, paste or drop (Attachments).
-import { fullDate } from '@/lib/time'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
+import { fullDate, shortDate } from '@/lib/time'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys } from '@/lib/instructions'
 import { aiAgentKeys, aiRunsApi } from '@/lib/ai-agents' // TES-772: the run timeline reads the run
@@ -37,6 +37,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirmDialog } from '@/components/app/confirm'
 import { CopyButton, EmptyState, Kbd, NoMatches } from '@/components/app/common'
+import { Notice } from '@/components/app/Notice'
 import { SearchField } from '@/components/app/SearchField'
 import { cn } from '@/lib/utils'
 import { assistantLocationStore, currentLocation } from '@/lib/assistant-location'
@@ -50,7 +51,7 @@ import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
 import { PersonaPicker } from './PersonaPicker'
-import { StepCards, duration } from '@/components/ai/StepCards'
+import { StepCards, duration, stepLabel } from '@/components/ai/StepCards'
 import { RememberCard } from './RememberCard'
 import { AttachButton, AttachmentChips, MessageAttachments, attachRules, useAttachments } from './Attachments'
 import { CiteNumber, keepChat } from './AssistantMarkdown'
@@ -60,11 +61,13 @@ import { preferencesKey } from '@/lib/ai-memory'
 import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 import { SaveAsActionDialog } from './SaveAsAction'
 import { ActionError, ErrorState } from '@/components/app/StateScreen' // TES-808, TES-809
-import { isAbort, STOPPED_CODES, turnErrorNext, type TurnError, type TurnErrorWho } from '@/lib/assistant-errors'
+import { isAbort, pauseWords, STOPPED_CODES, turnErrorNext, type AssistantPause, type TurnError, type TurnErrorWho } from '@/lib/assistant-errors'
 
 interface Turn {
   key: string; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
-  error?: TurnError | null; usage?: Totals; streaming?: boolean; context?: ContextNote | null
+  error?: TurnError | null; usage?: Totals; streaming?: boolean;
+  /** TES-934: the last thing the stream brought was text: the answer is being written (no live line then). */
+  writing?: boolean; context?: ContextNote | null
   /** TES-770: the person stopped the reply (Stop): what came so far stays, without an error. */
   stopped?: boolean
   /** TES-770: a failed turn the person sent again (its Send again is gone). */
@@ -128,6 +131,10 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   // TES-770: the chat read outside content (a file, a submission): "Remember" then saves for you, or suggests.
   const [tainted, setTainted] = useState(false)
   const files = useAttachments(aapi, status.attachments)
+  // TES-934: no answers now (the AI budget, no model): the chat stays to read, a note takes the composer's place. A
+  // reply that is still coming keeps its Stop button.
+  const paused = !streaming && !status.available ? status.paused ?? null : null
+  const pausedNote = useRef<HTMLDivElement>(null)
   const rules = attachRules(status.attachments)
   const [dragging, setDragging] = useState(false)
   const project = useOptionalProject()
@@ -179,6 +186,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     return () => cancelAnimationFrame(frame)
   }, [turns, chatVisible])
   useEffect(() => () => abort.current?.abort(), [])
+  // The focus goes to the note when the composer it was in goes away (else the keyboard would fall out of the chat).
+  useEffect(() => { if (paused && chatVisible && document.activeElement === document.body) pausedNote.current?.focus() }, [!paused, chatVisible]) // eslint-disable-line react-hooks/exhaustive-deps
   useRunEnds(streaming) // 2026-12-10: the spinner and the unread badge outside the panel
 
   // Minimize keeps the chat (and a reply that is still streaming) in a floating pill, which can be docked further
@@ -219,7 +228,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   /** Send a message; or (2026-11-24) continue after a decided call, without a message of the person. */
   const send = async (text: string, o: { continueAfter?: string } = {}) => {
     const message = text.trim()
-    if ((!message && !o.continueAfter) || streaming || (!o.continueAfter && files.uploading)) return
+    if (!status.available || (!message && !o.continueAfter) || streaming || (!o.continueAfter && files.uploading)) return
     const sentFiles = o.continueAfter ? [] : files.ready
     if (!o.continueAfter) { setInput(''); files.clear() }
     follow.current = true
@@ -236,11 +245,11 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id }))
           if (e.persona) { setLive(e.persona.id); setPicked(null) } // the persona this answer uses
         }
-        else if (e.type === 'text') patchAssistant((t) => ({ ...t, content: t.content + e.text }))
+        else if (e.type === 'text') patchAssistant((t) => ({ ...t, content: t.content + e.text, writing: true }))
         else if (e.type === 'tool') patchAssistant((t) => {
           const exists = t.steps.some((s) => s.id === e.id)
-          const step: Step = { id: e.id, tool: e.name, title: e.title, args: e.args, status: e.status, summary: e.summary, target: e.target, read: e.read, ms: e.ms, input: e.input, output: e.output, ...(e.memory ? { memory: e.memory } : {}) }
-          return { ...t, steps: exists ? t.steps.map((s) => (s.id === e.id ? { ...s, ...step } : s)) : [...t.steps, step] }
+          const step: Step = { id: e.id, tool: e.name, title: e.title, args: e.args, status: e.status, summary: e.summary, target: e.target, read: e.read, ms: e.ms, input: e.input, output: e.output, doing: e.doing, ...(e.memory ? { memory: e.memory } : {}) }
+          return { ...t, writing: false, steps: exists ? t.steps.map((s) => (s.id === e.id ? { ...s, ...step } : s)) : [...t.steps, step] }
         })
         else if (e.type === 'call') patchAssistant((t) => ({ ...t, steps: t.steps.map((s) => (s.id === e.stepId ? { ...s, held: e.call } : s)) }))
         else if (e.type === 'proposal') {
@@ -427,10 +436,11 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   }
   const title = convId ? (conv.data?.conversation.title ?? '') : ''
   // TES-770: a persona's starters win; else questions for this screen that the person may act on.
+  // TES-934: which those are follows the tools the server says the assistant has for them.
   const ideas = persona?.starters.length ? persona.starters : suggestionsFor(here, {
-    scope: scope.kind, role: status.role ?? null, docType: ctxDoc && !removed.has('document') ? ctxDoc.typeTitle : null,
-    can: (perm) => (project ? project.can(perm) : perm === 'content:write' && status.canPropose),
+    scope: scope.kind, role: status.role ?? null, tools: status.tools ?? [], docType: ctxDoc && !removed.has('document') ? ctxDoc.typeTitle : null,
   })
+  const doingNow = streaming ? liveLine(turns.at(-1)) : null
   const onPaste = (e: React.ClipboardEvent) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); files.add(f) } }
   const onDrop = (e: React.DragEvent) => { e.preventDefault(); setDragging(false); const f = [...e.dataTransfer.files]; if (f.length) files.add(f) }
   const pathOf = (pr: Proposal) => (pr.kind === 'schema' ? `/p/${pid}/${pr.dataset}/schema/${pr.type}?edit=1` : `/p/${pid}/${pr.dataset}/content/${pr.type}/${pr.documentId}`)
@@ -447,7 +457,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           : cn('sm:top-auto! sm:bottom-[calc(var(--assistant-lift)+1rem)]! sm:h-[min(42rem,calc(100dvh-5rem-var(--assistant-lift)))]! sm:w-[26rem]! sm:max-w-[calc(100vw-2rem)]!',
             'sm:overflow-hidden sm:rounded-xl sm:border sm:shadow-2xl data-open:slide-in-from-bottom-4 data-closed:slide-out-to-bottom-4', side === 'left' ? 'sm:left-4!' : 'sm:right-4!'))}
         onInteractOutside={(e) => e.preventDefault()}
-        onOpenAutoFocus={(e) => { e.preventDefault(); textarea.current?.focus() }}
+        onOpenAutoFocus={(e) => { e.preventDefault(); (textarea.current ?? pausedNote.current ?? (e.currentTarget as HTMLElement | null))?.focus() }}
         // TES-770: focus follows the assistant: to the minimized pill, else to the button that opens it again.
         onCloseAutoFocus={(e) => { e.preventDefault(); focusAssistantEntry() }}>
         <header className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
@@ -471,7 +481,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
             <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Conversations" aria-pressed={view === 'list'} onClick={() => setView(view === 'list' ? 'chat' : 'list')} data-testid="assistant-history"><History /></Button>
           </TooltipTrigger><TooltipContent>Conversations</TooltipContent></Tooltip>
           <Tooltip><TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={newChat} disabled={streaming} data-testid="assistant-new"><MessageSquarePlus /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={newChat} disabled={streaming || !!paused} data-testid="assistant-new"><MessageSquarePlus /></Button>
           </TooltipTrigger><TooltipContent>New conversation</TooltipContent></Tooltip>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More" data-testid="assistant-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -488,13 +498,15 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           </TooltipTrigger><TooltipContent>Close</TooltipContent></Tooltip>
         </header>
 
-        {!status.available ? <SetUp status={status} /> : view === 'list' ? <ConversationList scope={scope} current={convId} onPick={pick} onNew={newChat} /> : (
+        {/* TES-934: what the assistant is doing, for screen readers: outside the messages, calm (never each step of a quick row). */}
+        <LiveStatus text={doingNow} />
+        {view === 'list' ? <ConversationList scope={scope} current={convId} onPick={pick} onNew={newChat} /> : (
           <>
             <div className="relative flex min-h-0 flex-1 flex-col">
             <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" aria-busy={streaming} data-testid="assistant-messages">
               {convId && conv.isLoading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
                 : convId && conv.error && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={conv.error} onRetry={() => conv.refetch()} />
-                : !turns.length ? (instance
+                : !turns.length ? (paused ? (paused.reason === 'model' && paused.canChange ? <SetUp instance={instance} /> : <PausedEmpty name={name} onList={() => setView('list')} />) : instance
                   ? <Welcome name={name} ideas={ideas} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
                   : <Welcome name={name} ideas={ideas} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
                       note={me?.user.isInstanceAdmin ? <>For server settings, open the assistant in <Link to="/instance" className="text-brand underline-offset-2 hover:underline">Server admin</Link>.</> : null} />)
@@ -515,7 +527,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                           ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
                           : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} appliesFirst={appliesFirst} secrets={secrets} memory={memory}
                               rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)}
-                              errorWho={errorWho} onRetry={!streaming && i === turns.length - 1 ? () => retry(t) : undefined} />}
+                              errorWho={errorWho} onRetry={!streaming && !paused && i === turns.length - 1 ? () => retry(t) : undefined} />}
                       </li>
                     )})}
                   </ol>
@@ -528,7 +540,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
             )}
             </div>
 
-            <form onSubmit={onSubmit} className={cn('relative shrink-0 border-t p-3', dragging && 'bg-brand/5')}
+            {paused ? (paused.reason === 'model' && paused.canChange && !turns.length ? null : <PausedNote ref={pausedNote} pause={paused} name={name} pid={pid || null} />) : <form onSubmit={onSubmit} className={cn('relative shrink-0 border-t p-3', dragging && 'bg-brand/5')}
               onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDragging(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
               {dragging && <div className="pointer-events-none absolute inset-1 z-10 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-brand/60 bg-background/90 text-xs font-medium text-brand" data-testid="assistant-drop"><Upload className="size-4" aria-hidden />Drop {rules.words} to attach</div>}
               <AttachmentChips items={files.items} onRemove={files.remove} />
@@ -572,7 +584,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                   : !(totals && totals.inputTokens + totals.outputTokens > 0) && <span className="truncate" title={instance ? 'Every change waits for your click on Run.' : 'Edits come as proposals to apply; other changes wait for your click on Run.'}>{instance ? 'Changes wait for you' : 'Nothing changes without you'}</span>}
                 {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title={`This conversation: ${fmtTokens(totals.inputTokens)} tokens in, ${fmtTokens(totals.outputTokens)} out, ${fmtUsd(totals.costUsd)}`}>{totalsLabel(totals)}</span>}
               </div>
-            </form>
+            </form>}
           </>
         )}
       </SheetContent>
@@ -618,17 +630,55 @@ function Welcome({ name, ideas, text, note, onPick }: { name: string; ideas: str
   )
 }
 
+/** TES-934: what the assistant is doing in a reply that is still coming; nothing while the answer itself is being written. */
+function liveLine(t: Turn | undefined): string | null {
+  if (!t?.streaming || t.role !== 'assistant') return null
+  const step = t.steps.findLast((s) => s.status === 'running')
+  return step ? step.doing ?? stepLabel(step) : t.writing ? null : 'Thinking'
+}
+
 /**
- * TES-781: outside projects an instance admin sees the assistant before the server has a model: how to set one up
- * (Server admin › AI). Everyone else sees no assistant until then.
+ * TES-934: the live line for screen readers. Steps can change several times a second: a new text is said after the last one
+ * had time to be read, and only the newest one; nothing is said for a reply that comes at once.
  */
-function SetUp({ status }: { status: AssistantStatus }) {
+function LiveStatus({ text }: { text: string | null }) {
+  const [said, setSaid] = useState('')
+  const at = useRef(0)
+  useEffect(() => {
+    if (!text) { setSaid(''); return }
+    const t = setTimeout(() => { at.current = Date.now(); setSaid(text) }, Math.max(1000, at.current + 5000 - Date.now()))
+    return () => clearTimeout(t)
+  }, [text])
+  return <div role="status" aria-live="polite" className="sr-only" data-testid="assistant-live">{said}</div>
+}
+
+/** TES-934: in the composer's place while the assistant cannot answer: what happened, until when, who can change it. */
+function PausedNote({ ref, pause, name, pid }: { ref: Ref<HTMLDivElement>; pause: AssistantPause; name: string; pid: string | null }) {
+  const w = pauseWords(pause, { name, pid, date: (iso) => shortDate(iso, { time: true }) })
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center" data-testid="assistant-setup">
+    <Notice ref={ref} tabIndex={-1} tone="info" bar="bottom" title={w.title} className="outline-none" data-testid="assistant-paused" data-reason={pause.reason}
+      actions={w.link && <Button asChild size="sm" variant="outline"><Link to={w.link.to} onClick={keepChat} data-testid="assistant-paused-link">{w.link.label}</Link></Button>}>{w.text}</Notice>
+  )
+}
+
+/** TES-934: an empty chat while it is paused has no questions to pick: the way to the conversations. */
+function PausedEmpty({ name, onList }: { name: string; onList: () => void }) {
+  return (
+    <EmptyState icon={Sparkles} size="compact" title={`${name} cannot answer now`} className="h-full p-2" data-testid="assistant-paused-empty"
+      action={<Button type="button" size="xs" variant="outline" onClick={onList}><History />Your conversations</Button>}>
+      You can read what you asked before.
+    </EmptyState>
+  )
+}
+
+/** TES-781: an instance admin sees the assistant before the server has a model: how to set one up (Server admin › AI). */
+function SetUp({ instance }: { instance: boolean }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-8 text-center" data-testid="assistant-setup">
       <div className="flex size-10 items-center justify-center rounded-full bg-brand/10"><Sparkles className="size-5 text-brand" /></div>
       <div>
         <p className="text-sm font-medium">Set up a model for the assistant</p>
-        <p className="mt-1 text-xs text-muted-foreground">{(status.reason?.message ?? 'This server has no language model yet').replace(/\.?$/, '.')} Add a provider and its key in Server admin › AI; the assistant then helps everyone with the server, their organizations and Separe.</p>
+        <p className="mt-1 text-xs text-muted-foreground">This server has no AI model yet. Add a provider and its key in Server admin › AI; the assistant then helps {instance ? 'everyone with the server, their organizations and Separe' : 'everyone who may use AI in this project'}.</p>
       </div>
       <Button asChild size="sm"><Link to="/instance/ai/providers" onClick={() => assistantStore.set((s) => ({ ...s, minimized: true }))}>Open Server admin › AI</Link></Button>
     </div>
@@ -643,7 +693,7 @@ function TurnErrorView({ error, who, onRetry }: { error: TurnError; who: TurnErr
   const next = turnErrorNext(error, who)
   const err = useMemo(() => new ApiError(next.status, { code: error.code, message: error.message, hint: error.hint }), [next.status, error.code, error.message, error.hint])
   return (
-    <ErrorState size="compact" error={err} title={error.message} description={next.description} className="text-left"
+    <ErrorState size="compact" error={err} title={next.title ?? error.message} description={next.description} className="text-left"
       action={<>
         {next.retry && onRetry && <Button type="button" size="xs" variant="outline" onClick={onRetry} data-testid="assistant-retry"><RotateCcw />Send again</Button>}
         {next.link && <Button asChild size="xs" variant="outline"><Link to={next.link.to} onClick={keepChat} data-testid="assistant-error-link">{next.link.label}</Link></Button>}
@@ -657,7 +707,7 @@ function CopyAnswer({ text }: { text: string }) {
 }
 
 function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, appliesFirst, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; appliesFirst: (c: HeldCall) => Proposal[]; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
-  const running = t.steps.some((s) => s.status === 'running')
+  const line = liveLine(t)
   const card = (stepId: string | null, c: MemoryCard, editable = false) => (
     <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
       onSave={(target, text) => void memory.save(t, stepId, target, text)} onDismiss={() => void memory.save(t, stepId, 'dismiss')} onUndo={() => void memory.undo(t, stepId, c)} />
@@ -667,9 +717,10 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
     <div className="space-y-2" data-testid="assistant-answer">
       {t.context && <ContextMarker note={t.context} />}
       {/* TES-770: one compact line per tool step; reads in a row fold into one; a click shows the input and output. */}
-      <StepCards steps={t.steps} extra={(s) => (s.memory ? <div className="mt-1.5">{card(s.id, s.memory)}</div> : null)} />
-      {t.content ? <div className={cn(t.streaming && 'assistant-streaming')} data-streaming={t.streaming || undefined}><AssistantMarkdown text={t.content} pid={pid} ds={ds} citations={t.citations} /></div>
-        : t.streaming && !running ? <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" />Thinking…</div> : null}
+      <StepCards steps={t.streaming ? t.steps.filter((s) => s.status !== 'running') : t.steps} extra={(s) => (s.memory ? <div className="mt-1.5">{card(s.id, s.memory)}</div> : null)} />
+      {t.content && <div className={cn(t.streaming && 'assistant-streaming')} data-streaming={t.streaming || undefined}><AssistantMarkdown text={t.content} pid={pid} ds={ds} citations={t.citations} /></div>}
+      {/* TES-934: one line that says what it is doing now; the finished steps are above it. LiveStatus reads it out. */}
+      {line && <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="assistant-doing"><Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /><span className="min-w-0 truncate" title={line}>{line}…</span></div>}
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
         ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} />
         : <ProposalCard key={pr.id} proposal={pr} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => onDecide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => onDecide(pr, 'discard')} />)}
@@ -679,7 +730,8 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
       ))}
       {t.citations.length > 0 && <Sources citations={t.citations} />}
       {t.error && <div data-testid="assistant-error" data-code={t.error.code}><TurnErrorView error={t.error} who={errorWho} onRetry={t.retried ? undefined : onRetry} /></div>}
-      {t.stopped && !t.error && <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" role="status" data-testid="assistant-stopped"><Square className="size-2.5 fill-current" aria-hidden />Stopped{t.content ? '' : ' before an answer'}</p>}
+      {t.stopped && !t.error && <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" role="status" data-testid="assistant-stopped"><Square className="size-2.5 fill-current" aria-hidden />Stopped{t.content ? '' : ' before an answer'}
+        {onRetry && !t.retried && <Button type="button" size="xs" variant="ghost" onClick={onRetry} data-testid="assistant-ask-again"><RotateCcw />Ask again</Button>}</p>}
       {t.remember && card(null, t.remember, t.remember.status === 'pending')}
       {!t.streaming && ((t.messageId && t.content) || used || t.runId) && (
         <RunLine runId={t.runId ?? null} summary={t.runSummary ?? null} usage={used ? t.usage! : null} model={t.model ?? null} pid={pid} ds={ds}

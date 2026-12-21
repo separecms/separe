@@ -142,3 +142,27 @@ const zone = (z: unknown): string => { try { new Intl.DateTimeFormat('en', { tim
 
 /** The words of a call, or undefined for a tool without any here. */
 export const callWords = (tool: string, args: Record<string, unknown>, w: Words): CallWords | undefined => (Object.hasOwn(WORDS, tool) ? WORDS[tool](args, w) : undefined)
+
+// ---------------------------------------------------------------- what the assistant is doing now
+
+/** The words a search looks for, in quotes: `for “pricing”`. */
+const searched = (a: Record<string, unknown>) => { const q = a.q ?? a.query ?? a.text; return typeof q === 'string' && q.trim() ? ` for ${quoted(readable(q, { max: 60 }).text, 60)}` : '' }
+const DOING: Record<string, (a: Record<string, unknown>) => string> = {
+  get_schema: () => 'Reading the content model', query: () => 'Looking through the content', load_tools: () => 'Getting the tools it needs', read_result: () => 'Reading a long result',
+  get_documents: (a) => (list(a.ids).length > 1 ? `Reading ${many(list(a.ids).length, 'document')}` : 'Reading a document'), get_document: () => 'Reading a document',
+  search_documents: (a) => `Searching the content${searched(a)}`, search_knowledge: (a) => `Searching the knowledge base${searched(a)}`, search_docs: (a) => `Searching the Separe documentation${searched(a)}`,
+  read_docs: () => 'Reading the Separe documentation', read_page: () => 'Reading a page', list_child_pages: () => 'Looking at the pages below', read_instruction: () => 'Reading an instruction',
+  propose_edit: () => 'Writing a change for you to check', propose_create: () => 'Writing a new document for you to check', propose_schema_change: () => 'Preparing a schema change for you to check',
+  propose_instruction: () => 'Offering to remember something', delegate_to_agent: () => 'Asking another agent',
+}
+/**
+ * TES-934: what a call does while it runs, as one line a person reads in the chat: "Searching the content for “pricing”".
+ * A call with a card's headline (WORDS) is being prepared: the assistant holds it for the person. Any other tool is named
+ * by its title, never by its id.
+ */
+export function doingWords(t: { name: string; title?: string }, args: Record<string, unknown>): string {
+  if (Object.hasOwn(DOING, t.name)) return DOING[t.name](args)
+  const count = Math.max(1, callDocuments(t.name, args).ids.length)
+  const headline = callWords(t.name, args, { count, unpublished: 0, n: (n) => many(n, 'document') })?.headline
+  return headline ? `Preparing: ${headline}` : `Using ${quoted(t.title ?? argLabel(t.name), 60)}`
+}

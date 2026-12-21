@@ -7,24 +7,35 @@ import { isAbort, STOPPED_CODES, turnErrorNext } from '../admin/src/lib/assistan
 const admin = { pid: 'p1', ds: 'production', projectAdmin: true, instanceAdmin: false }
 const editor = { ...admin, projectAdmin: false }
 
-test('a provider failure: Send again; the project admin also gets the AI settings', () => {
-  const e = { code: 'agent_provider_error', message: 'LLM provider returned HTTP 500' }
-  const a = turnErrorNext(e, admin)
-  assert.equal(a.retry, true)
-  assert.equal(a.status, 502)
-  assert.deepEqual(a.link, { label: 'Test the models', to: '/p/p1/production/settings/ai' })
-  const b = turnErrorNext(e, editor)
-  assert.equal(b.retry, true)
-  assert.equal(b.link, undefined)
-  assert.match(b.description, /tell a project admin/)
+const boss = { ...admin, projectAdmin: false, instanceAdmin: true }
+
+test('a provider failure that passes: Send again with the server\'s next step; the instance admin can test the connection', () => {
+  for (const code of ['agent_provider_error', 'agent_provider_rate_limited', 'agent_provider_timeout', 'agent_provider_unreachable']) {
+    const e = { code, message: 'The AI service did not answer in time', hint: 'Send the message again in a few minutes' }
+    const a = turnErrorNext(e, editor)
+    assert.deepEqual([a.retry, a.status, a.link, a.description], [true, 502, undefined, e.hint])
+    assert.equal(turnErrorNext(e, admin).link, undefined, 'a project admin has no provider to test')
+    assert.equal(turnErrorNext(e, boss).link?.to, '/instance/ai/providers')
+  }
 })
 
-test('the budget: no Send again; the admin is linked to Settings › AI, everyone else is told who can raise it', () => {
-  const e = { code: 'ai_budget_exceeded', message: 'The AI budget is spent' }
-  assert.equal(turnErrorNext(e, admin).retry, false)
-  assert.equal(turnErrorNext(e, admin).link?.to, '/p/p1/production/settings/ai')
-  assert.equal(turnErrorNext(e, editor).link, undefined)
-  assert.match(turnErrorNext(e, editor).description, /project admin can raise it/)
+test('a provider failure an administrator has to fix: no Send again, a link only for instance admins', () => {
+  for (const code of ['agent_provider_setup', 'agent_provider_auth', 'agent_provider_no_credit', 'agent_provider_model_unknown']) {
+    assert.equal(turnErrorNext({ code, message: 'x' }, editor).retry, false)
+    assert.equal(turnErrorNext({ code, message: 'x' }, admin).link, undefined)
+    assert.equal(turnErrorNext({ code, message: 'x' }, boss).link?.to, '/instance/ai/providers')
+  }
+})
+
+test('the budget: no Send again; only an instance admin is linked to it, everyone else is told who can raise it', () => {
+  const e = { code: 'ai_budget_exceeded', message: 'The AI budget is spent (5.00 of 5.00 USD)' }
+  for (const who of [admin, editor]) {
+    const n = turnErrorNext(e, who)
+    assert.deepEqual([n.retry, n.link], [false, undefined])
+    assert.match(n.description, /administrator of this server can raise/)
+    assert.doesNotMatch(n.title!, /USD/)
+  }
+  assert.equal(turnErrorNext(e, boss).link?.to, '/instance/ai/projects/p1')
 })
 
 test('access and setup errors are not retried; the server model is linked for instance admins only', () => {
@@ -33,8 +44,6 @@ test('access and setup errors are not retried; the server model is linked for in
   assert.equal(turnErrorNext(none, admin).link, undefined)
   assert.equal(turnErrorNext(none, { ...admin, instanceAdmin: true }).link?.to, '/instance/ai/providers')
   assert.equal(turnErrorNext({ code: 'rate_limited', message: 'Slow down' }, editor).retry, true)
-  // Outside projects there is no project settings link.
-  assert.equal(turnErrorNext({ code: 'agent_provider_error', message: 'x' }, { pid: null, ds: null, projectAdmin: false, instanceAdmin: true }).link, undefined)
 })
 
 test('a stopped reply is not an error', () => {

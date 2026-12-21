@@ -16,8 +16,8 @@ import type { Tool } from '../../mcp/registry.ts'
 import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
 import { RateLimiter, perMinute } from '../../lib/rate-limit.ts'
 import { SepareError, clientError } from '../../lib/errors.ts'
-import { aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, recordAiUsage, GovernedProvider, type ProjectAiSettings } from '../access.ts'
-import { overBudget } from '../budget.ts'
+import { aiAllowed, aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, recordAiUsage, GovernedProvider, type ProjectAiSettings } from '../access.ts'
+import { budgetState, overBudget } from '../budget.ts'
 import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
 import { knowledgeSources } from '../knowledge.ts'
@@ -95,6 +95,8 @@ export type AssistantEvent =
   | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string } }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
+    /** TES-934: while it runs, what it does in words. */
+    doing?: string
     /** TES-770: the step's card details and a "Remember this?" card. */
     target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'proposal'; proposal: ProposalView }
@@ -141,12 +143,31 @@ export function assistantGate(app: App, access: Access): { provider: LlmProvider
   return { provider, settings, agent }
 }
 
+/**
+ * TES-934: the assistant is this person's, but it cannot answer now: the project's AI budget is spent (`until`: when the
+ * next period starts) or no model is set up. Their conversations stay readable; `canChange`: they may raise the budget or
+ * set up a model (instance admins, Server admin › AI).
+ */
+export interface AssistantPause { reason: 'budget' | 'model'; until: string | null; period: 'day' | 'week' | 'month' | null; canChange: boolean }
+function assistantPause(app: App, access: Access, code: string | null): AssistantPause | null {
+  if (code !== 'ai_budget_exceeded' && code !== 'llm_not_configured') return null
+  const settings = projectAiSettings(app, access.projectId)
+  const admin = isInstanceAdmin(access)
+  if (!settings.enabled && code === 'llm_not_configured') return null // AI was never meant for this project
+  if (!aiAllowed(app, access) || !(admin || builtinAgent(app, access.projectId, 'assistant').enabled)) return null
+  const b = code === 'ai_budget_exceeded' ? budgetState(app, access.projectId, settings.budget) : null
+  return { reason: b ? 'budget' : 'model', until: b?.resetsAt ?? null, period: b?.period ?? null, canChange: admin }
+}
+
 /** Like assistantGate, for status routes: never throws and logs nothing (the AI log records only real attempts). */
-export function assistantStatus(app: App, access: Access): { available: true; model: string | null } | { available: false; reason: { code: string; message: string; hint?: string } } {
+export function assistantStatus(app: App, access: Access): { available: true; model: string | null } | { available: false; reason: { code: string; message: string; hint?: string }; paused?: AssistantPause } {
   if (!assistantPerson(app, access)) return { available: false, reason: { code: 'forbidden', ...NOT_A_PERSON } }
   if (!access.perms.has('content:read')) return { available: false, reason: { code: 'forbidden', message: 'Missing permission: content:read' } }
   const st = aiStatus(app, access, 'assistant')
-  if (!st.canUse) return { available: false, reason: { code: st.reason ?? 'ai_disabled', message: st.message ?? 'AI is not available', ...(st.hint ? { hint: st.hint } : {}) } }
+  if (!st.canUse) {
+    const paused = assistantPause(app, access, st.reason)
+    return { available: false, reason: { code: st.reason ?? 'ai_disabled', message: st.message ?? 'AI is not available', ...(st.hint ? { hint: st.hint } : {}) }, ...(paused ? { paused } : {}) }
+  }
   if (!isInstanceAdmin(access) && !builtinAgent(app, access.projectId, 'assistant').enabled) {
     return { available: false, reason: { code: 'ai_assistant_disabled', message: 'The AI assistant is turned off for this project', hint: 'A project admin turns it on in Settings › AI (the assistant agent: PUT /v1/projects/<project>/ai/agents/assistant { "enabled": true })' } }
   }
@@ -454,6 +475,15 @@ export class AssistantService {
       platform: { text: assistantPlatform({ name: agent.name, projectName: ctx.project.name, dataset: ctx.ds.name, canPropose, person: personOf(ctx.access, assistantPerson(this.app, ctx.access)), knowledge: knowledge.map((k) => k.dataset), catalog: hasCatalog,
         loadTools: tools.some((t) => t.name === 'load_tools') }) } })
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose, knowledge }
+  }
+
+  /**
+   * TES-934: the names of every tool the assistant can use for this person here (offered or loadable): their permissions,
+   * a read-only role and the modules that are on decide it. The Studio suggests only questions these tools answer.
+   */
+  toolNames(ctx: Ctx): string[] {
+    const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
+    return [...own, ...toolbox(this.app, ctx, own).mcp].map((t) => t.name)
   }
 
   /** 2026-11-24: the tools one model call is offered, load_tools describing the toolsets the person can still load. */

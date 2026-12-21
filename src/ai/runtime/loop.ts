@@ -27,6 +27,7 @@ import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import type { App } from '../../server/context.ts'
 import { isObj } from '../../lib/json.ts'
 import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, leftOf, limitError, noTries, roundsLeftNote, type RunLimit } from './turn-end.ts' // TES-932
+import { doingWords } from '../../agent/call-words.ts' // TES-934
 import { stepInput, stepOutput, stepTarget } from './step-detail.ts'
 
 import type { HeldCall, StepView, Totals } from '../assistant/store.ts'
@@ -51,6 +52,8 @@ export function addUsage(a: Totals, u: LlmUsage | undefined) {
 export type LoopEvent<E> =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
+    /** TES-934: while it runs, what it does in words (src/agent/call-words.ts doingWords). */
+    doing?: string
     /** TES-770: the step's card details (src/ai/runtime/step-detail.ts) and a "Remember this?" card. */
     target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'extra'; event: E }
@@ -243,7 +246,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         const stepEnv = { ...i.env, cite: (c: Parameters<NonNullable<ToolRunEnv['cite']>>[0]) => { cited.push(c.title); i.env.cite?.(c) },
           suggestMemory: i.env.suggestMemory ? (m: Parameters<NonNullable<ToolRunEnv['suggestMemory']>>[0]) => { const card = i.env.suggestMemory!(m); view.memory = card; return card } : undefined }
         const step = i.runs.startStep(i.runId, 'tool', tc.name, view.args)
-        yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: 'running' }
+        yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: 'running', doing: doingWords({ name: tc.name, title: view.title }, isObj(tc.arguments) ? tc.arguments : {}) }
         let out: { content: string; summary: string; isError?: boolean; chars: number; held?: boolean; ref?: string; data?: unknown; taint?: TaintSource | null }
         let taint: TaintSource | null = null
         let refused: SepareError | null = null

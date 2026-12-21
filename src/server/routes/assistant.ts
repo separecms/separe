@@ -35,8 +35,8 @@ import type { Ctx } from '../../content/service.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import { can, isSuperadmin, personOf as userBehind } from '../../auth/permissions.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
-import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent, type TurnRequest } from '../../ai/assistant/service.ts'
-import { instanceStatus, personOf } from '../../ai/assistant/instance.ts'
+import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent, type AssistantPause, type TurnRequest } from '../../ai/assistant/service.ts'
+import { instanceRole, instanceStatus, instanceToolbox, personOf } from '../../ai/assistant/instance.ts'
 import { CONVERSATION_SORTS, type Conversation } from '../../ai/assistant/store.ts'
 import { parseLocation } from '../../ai/assistant/location.ts'
 import { parseRunRef } from '../../ai/assistant/run-context.ts' // TES-770
@@ -170,7 +170,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const st = assistantStatus(app, a)
     // TES-770: what "Remember this?" may do here (before a chat reads untrusted input) and what the model can read.
     const extra = { memory: { options: memoryOptions({ kind: 'project', projectId: a.projectId, principal: a.principal, access: a }, false) }, attachments: attachmentsInfo(st.available ? () => assistantGate(app, a).provider : null) }
-    return c.json(st.available ? { available: true, ...base, ...extra, model: st.model } : { available: false, ...base, ...extra, reason: st.reason })
+    return c.json(st.available ? { available: true, ...base, ...extra, tools: svc.toolNames(ctx), model: st.model } : { available: false, ...base, ...extra, reason: st.reason, ...(st.paused ? { paused: st.paused } : {}) })
   })
 
   // ---------------------------------------------------------------------------------------------- conversations
@@ -401,8 +401,13 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const p = c.get('principal')
     if (p.kind === 'anonymous') throw unauthorized()
     const st = instanceStatus(app, p)
+    // TES-934: without a model an instance admin can set one up here, and everyone keeps reading what they asked before.
+    const user = p.kind === 'user' && !p.agent ? p : null
+    const paused = user && !st.available && st.reason.code === 'llm_not_configured' && (isSuperadmin(p) || svc.store.list({ projectId: null, userId: user.user.id }, readPaging({ pageSize: '1' }, { sorts: CONVERSATION_SORTS, maxPageSize: 200 })).total > 0)
+      ? { reason: 'model', until: null, period: null, canChange: isSuperadmin(p) } satisfies AssistantPause : null
+    const tools = user && st.available ? instanceToolbox(app, user, instanceRole(app, user)) : null
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ ...st, ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit },
+    return c.json({ ...st, ...(paused ? { paused } : {}), ...(tools ? { tools: [...tools.own, ...tools.mcp].map((t) => t.name) } : {}), ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit },
       memory: { options: memoryOptions({ kind: 'instance', projectId: null, principal: p, access: null }, false) }, attachments: attachmentsInfo(st.available ? () => instanceGate(app, p).provider : null) })
   })
   http.get('/v1/ai/assistant/conversations', (c) => {

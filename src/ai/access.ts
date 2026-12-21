@@ -11,7 +11,7 @@
 // latency, status and the request and response bodies; refused and over-budget attempts are logged too.
 import type { App } from '../server/context.ts'
 import type { Access, AiAccessContext } from '../auth/permissions.ts'
-import { can, isSuperadmin } from '../auth/permissions.ts'
+import { can, isSuperadmin, resolveAccess } from '../auth/permissions.ts'
 import { agents } from '../agent/index.ts'
 import { ChainProvider, LLM_HINT, transcriptionPerMinute, transcriptionUnavailable, type ChatEvent, type ChatRequest, type LlmProvider, type LlmRequest, type LlmUsage, type TranscribeRequest, type TranscribeResult } from './provider.ts'
 import { chainModelKeys, providerForProjectModels, providerForPurpose, type AiPurpose } from './instance.ts'
@@ -122,6 +122,16 @@ function refusal(app: App, access: Access, feature: AiFeature, s: ProjectAiSetti
     })
   }
   return overBudget(app, pid, s.budget)
+}
+
+/**
+ * TES-934: may this caller use AI in the project, leaving out whether it can answer now (no model, a spent budget)? The
+ * same rule as the ai:use permission (src/auth/permissions.ts), which nobody holds while the project has no model.
+ */
+export function aiAllowed(app: App, access: Access): boolean {
+  if (isInstanceAdmin(access) || can(access, 'ai:use')) return true
+  const pid = access.projectId
+  return resolveAccess(access.principal, pid, (uid) => app.identity.grantFor(pid, uid, access.organizationId), { ...aiAccessContext(app, pid), provider: true }).perms.has('ai:use')
 }
 
 // TES-823: `enabled` is the server's permission to use its models (the AI module is the on/off of AI itself).
