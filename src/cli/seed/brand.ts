@@ -1,8 +1,8 @@
 // TES-830: the brand of the Demo organization and the Demo site, drawn at seed time like the demo's pictures
 // (src/cli/seed/images.ts): plain SVG shapes in the Cobalt Room palette, no text (the letters are paths, so no font
-// is needed to rasterise the PNG copies), the same bytes on every run. The organization has a logo and a mark; the
-// Demo site has its own mark and a logo for light and for dark backgrounds, and takes its display name from the
-// organization ("Demo"), so both the own images and the fallback show.
+// is needed to rasterise the PNG copies), the same bytes on every run. The organization and the Demo site each have a
+// mark and a logo for light and for dark backgrounds. The Demo site takes its display name from the organization
+// ("Demo"), and the use-case projects take everything from it, so both the own images and the fallback show.
 import type { App } from '../../server/context.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import type { Project } from '../../store/types.ts'
@@ -34,6 +34,7 @@ export const DEMO_BRAND = {
   organization: {
     name: 'Demo',
     logo: enc(svg(252, 64, orgMarkShapes() + wordmark(84, 12, 1.25, C.ink))),
+    logoDark: enc(svg(252, 64, orgMarkShapes() + wordmark(84, 12, 1.25, C.white))),
     mark: enc(svg(64, 64, orgMarkShapes())),
   },
   site: {
@@ -72,7 +73,7 @@ export async function seedDemoBrand(app: App, project: Project, actor: Principal
   const orgId = app.project(project.id).organizationId
   const org = o.organization && orgId ? app.identity.orgs.get(orgId) : undefined
   if (!org) return out
-  const { target: t, set } = await fill(app, { scope: 'organization', organization: org }, { logo: DEMO_BRAND.organization.logo, mark: DEMO_BRAND.organization.mark }, actor, dryRun)
+  const { target: t, set } = await fill(app, { scope: 'organization', organization: org }, { logo: DEMO_BRAND.organization.logo, logoDark: DEMO_BRAND.organization.logoDark, mark: DEMO_BRAND.organization.mark }, actor, dryRun)
   out.organization = set
   if (t.scope === 'organization' && !storedBrand(t.organization.settings.brand).name) {
     out.name = true

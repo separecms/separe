@@ -175,7 +175,12 @@ test('TES-830: the Demo organization and the Demo site have a brand: the site it
   assert.equal(view.effective.from.name, 'organization')
   assert.equal(view.effective.from.mark, 'project')
   const org = organizationBrand(app, app.identity.orgs.get(seeded.organizations.demo!.id)!)
-  assert.ok(org.logo && org.mark)
+  for (const slot of ['logo', 'logoDark', 'mark'] as const) assert.ok(org[slot], `the Demo organization has a ${slot}`)
+  // TES-930: a use-case project shows the organization's logos, one for each theme.
+  const useCase = projectBrand(app, app.project(seeded.useCases[0].projectId))
+  assert.equal(useCase.logoDark, null)
+  assert.deepEqual([useCase.effective.logo?.url, useCase.effective.logoDark?.url], [org.logo?.url, org.logoDark?.url])
+  assert.notEqual(org.logoDark?.url, org.logo?.url)
   assert.match(view.mark!.icon32 ?? '', /-32\.png$/)
   assert.ok(app.privateBlobs.exists(`private/_brand/${view.mark!.url.split('/').pop()}`))
 })

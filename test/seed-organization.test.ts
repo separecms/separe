@@ -191,22 +191,23 @@ test('TES-830: refresh sets the demo brand where it is missing and keeps what wa
   const actor = { kind: 'user' as const, user: owner }
   const project = () => app.project(pid)
   const org = () => app.identity.orgs.get(project().organizationId)!
-  // An organization made before the brand existed: no site mark, no organization logo, no brand name. A logo set by hand.
+  // An organization made before the brand existed: no site mark, no organization logos, no brand name. A logo set by hand.
   removeBrandImage(app, { scope: 'project', project: project() }, 'mark', { actor })
-  removeBrandImage(app, { scope: 'organization', organization: org() }, 'logo', { actor })
+  for (const slot of ['logo', 'logoDark'] as const) removeBrandImage(app, { scope: 'organization', organization: org() }, slot, { actor })
   setBrandName(app, { scope: 'organization', organization: org() }, null)
   await setBrandImage(app, { scope: 'project', project: project() }, 'logo', DEMO_BRAND.organization.logo, { actor })
   const handLogo = storedBrand(project().settings.brand).logo
   assert.ok(handLogo)
 
   const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
-  assert.deepEqual(dry.brand, { project: ['mark'], organization: ['logo'], name: true })
+  assert.deepEqual(dry.brand, { project: ['mark'], organization: ['logo', 'logoDark'], name: true })
   assert.ok(!storedBrand(project().settings.brand).mark, 'a dry run sets nothing')
 
   const r = await refreshDemo(app, { organization: 'Internal demo' })
-  assert.deepEqual(r.brand, { project: ['mark'], organization: ['logo'], name: true })
+  assert.deepEqual(r.brand, { project: ['mark'], organization: ['logo', 'logoDark'], name: true })
   assert.ok(storedBrand(project().settings.brand).mark)
   assert.ok(storedBrand(org().settings.brand).logo)
+  assert.ok(storedBrand(org().settings.brand).logoDark, 'TES-930: the use-case projects show it in the dark theme')
   assert.equal(storedBrand(org().settings.brand).name, DEMO_BRAND.organization.name)
   assert.deepEqual(storedBrand(project().settings.brand).logo, handLogo, 'the logo set by hand stays')
   // Complete now: the next refresh sets nothing.
