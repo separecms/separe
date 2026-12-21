@@ -75,8 +75,9 @@ const expiresOf = (t: Task): string | null => { const d = t.details as { expires
 
 /** "1 of 2 approvals" of a task under an approval rule (a draft review: of the decision that has some), else null. */
 const approvalsText = (t: Task): string | null => {
-  const a = t.publish?.approval?.by.length ? t.publish.approval : t.approval
-  return a ? `${a.by.length} of ${a.need} approvals${a === t.publish?.approval ? ' to publish' : ''}` : null
+  const pub = t.publish?.approval
+  const a = pub && (pub.by.length || !t.approval) ? pub : t.approval
+  return a ? `${a.by.length} of ${a.need} approvals${a === pub ? ' to publish' : ''}` : null
 }
 const mayStill = (d: { canDecide: boolean; approval?: Task['approval'] }) => d.canDecide && (!d.approval || d.approval.mayApprove)
 /**

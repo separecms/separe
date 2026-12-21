@@ -51,7 +51,7 @@ interface CallDetails {
   approvalId: string; runId: string; agent: AgentRef; tool: string; reason: string; dataset: string
   args: Record<string, unknown> | null; expiresAt: string; decidedBy: string | null; comment: string | null; runStatus: string | null; hidden?: boolean; run?: RunRef
 }
-interface Decision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string }
+interface Decision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string; /** TES-931: closed without a person */ replacedBy?: string; reverted?: true }
 interface ProposalDetails {
   proposalId: string; runId: string | null; expiresAt: string | null; run?: RunRef; agent?: AgentRef; refs?: DiffRefs; decision?: Decision | null
   view: { type?: string; typeTitle?: string; title?: string; summary?: string; created?: boolean; changes?: Change[]; kind?: 'schema'; schema?: SchemaCard }
@@ -244,7 +244,7 @@ const DONE: Record<Task['kind'], { approve: string; reject: string }> = {
   ai_call: { approve: 'Approved: the run goes on', reject: 'Rejected: the run goes on without it' },
   tool_call: { approve: 'Approved: the call ran', reject: 'Request rejected' },
   ai_instruction: { approve: 'Instruction accepted', reject: 'Proposed instruction rejected' },
-  draft_review: { approve: 'Published', reject: 'Discarded' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' },
+  draft_review: { approve: 'Kept in the draft', reject: 'The change was undone' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' },
 }
 
 /**
@@ -326,10 +326,10 @@ function Buttons({ t, busy, onApprove, onReject, approve = 'Approve', reject = '
 }
 
 /** TES-771: "1 of 2 approvals", with who approved and why the caller may not approve (a rule names other people, or they did). */
-export function ApprovalProgress({ a }: { a: NonNullable<Task['approval']> }) {
+export function ApprovalProgress({ a, publish }: { a: NonNullable<Task['approval']>; /** TES-931: the approvals to publish an agent's draft */ publish?: boolean }) {
   const why = a.reason === 'already_approved' ? 'You approved it; it waits for another person.' : a.reason === 'not_an_approver' ? `An approval rule names other approvers${a.approvers ? `: ${a.approvers}` : ''}.` : a.reason === 'not_a_person' ? 'Only people approve it.' : null
   const who = a.by.length ? `Approved by ${a.by.map((x) => x.name).join(', ')}.` : ''
-  return <ToneBadge tone={a.mayApprove ? 'info' : 'muted'} className="font-normal tabular-nums" data-testid="task-approvals" title={[who, why, a.rules.length ? `Rules: ${a.rules.join(', ')}` : ''].filter(Boolean).join(' ')}>{a.by.length} of {a.need} approvals</ToneBadge>
+  return <ToneBadge tone={a.mayApprove ? 'info' : 'muted'} className="font-normal tabular-nums" data-testid="task-approvals" title={[who, why, a.rules.length ? `Rules: ${a.rules.join(', ')}` : ''].filter(Boolean).join(' ')}>{a.by.length} of {a.need} approvals{publish ? ' to publish' : ''}</ToneBadge>
 }
 
 function Meta({ children }: { children: ReactNode }) {
@@ -347,6 +347,8 @@ function DecisionLine({ t, d }: { t: Task; d?: Decision | null }) {
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground" data-testid="review-decision">
       {parts.length > 0 && <p>{parts.join(' · ')}</p>}
+      {d.replacedBy && <p>A newer proposal for the same document replaced this one.</p>}
+      {d.reverted && <p>The run was reverted, so this closed by itself.</p>}
       {d.reason && <p>Reason: “{d.reason}”</p>}
       {d.instructionId && <p>Offered to the agent as a proposed instruction.</p>}
     </div>

@@ -194,7 +194,7 @@ export function requiresHumanReview(def: TypeDef | undefined): boolean {
   return isObj(ai) && ai.requireHumanReview === true
 }
 
-export const REVIEW_HINT = 'A person reviews it in the Studio: edits the draft, marks it reviewed (Review), or publishes it. An agent asks for review: the draft waits in the Inbox as a draft review. Agents, API tokens, automations and the scheduler cannot review'
+export const REVIEW_HINT = 'A person reviews it in the Studio: edits the draft, marks it reviewed (Review), approves the change in the Inbox, or publishes it. An agent asks for review: the draft waits in the Inbox as a draft review. Agents, API tokens, automations and the scheduler cannot review'
 
 /** TES-551 (M3): content a tainted AI run wrote goes live only after a person's review, for every type. */
 export function untrustedContent(id: string, type: string, stamp: AiStamp): SepareError {

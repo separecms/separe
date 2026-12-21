@@ -32,7 +32,9 @@ export const OUTCOME: Record<ReportOutcome, { title: string; icon: LucideIcon; c
 /** The report's heading: for a run that waits, what waits ("2 proposals wait for your review"), not only that it does. */
 function reportTitle(report: NonNullable<RunDetail['report']>): string {
   if (report.outcome !== 'review') return (OUTCOME[report.outcome] ?? OUTCOME.nothing).title
-  const { proposals, approvals } = report.waiting
+  const { drafts = 0, proposals, approvals } = report.waiting
+  if (drafts && !proposals && !approvals) return `${drafts} ${drafts === 1 ? 'draft waits' : 'drafts wait'} for your review`
+  if (drafts) { const n = drafts + proposals + approvals; return `${n} items wait for your decision` }
   if (proposals && !approvals) return `${proposals} ${proposals === 1 ? 'proposal waits' : 'proposals wait'} for your review`
   if (approvals && !proposals) return `${approvals} ${approvals === 1 ? 'call waits' : 'calls wait'} for your approval`
   const n = proposals + approvals
@@ -113,8 +115,8 @@ export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls
                     ? <button type="button" onClick={() => openAssistant({ conversationId: w.conversationId })} title={w.label} data-testid="run-report-open-chat"
                         className="min-w-0 truncate rounded-sm text-left text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">Approve in the chat: {w.label}</button>
                     : <span className="min-w-0 truncate text-xs" title={w.label}>Waits in its chat: {w.label}</span>
-                  : <Link to={w.kind === 'run' ? runPath(p.to, w.id) : tasks} className="min-w-0 truncate text-xs underline-offset-4 hover:underline" title={w.label}>
-                      {w.kind === 'proposal' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.title ? <><span className="font-medium">{w.title}</span><span className="text-muted-foreground">: {w.label}</span></> : w.label}
+                  : <Link to={w.kind === 'run' ? runPath(p.to, w.id) : w.kind === 'draft' ? tasksTo(p.to, 'drafts') : tasks} className="min-w-0 truncate text-xs underline-offset-4 hover:underline" title={w.label}>
+                      {w.kind === 'proposal' || w.kind === 'draft' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.title ? <><span className="font-medium">{w.title}</span><span className="text-muted-foreground">: {w.label}</span></> : w.label}
                     </Link>}
               </li>
             ))}

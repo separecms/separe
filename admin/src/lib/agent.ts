@@ -1,10 +1,11 @@
 // WS-D: Studio client for agent actions, the review queue, the activity feed, OAuth consent and token governance.
 import { useQuery } from '@tanstack/react-query'
-import { tasksApi } from './tasks' // 0.17 (WS-C)
+import { tasksApi, type Task } from './tasks' // 0.17 (WS-C)
 import { api, type ProjectApi } from './api'
 import { sentenceCase } from './labels'
 import { andList } from './format'
 import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
+import type { DiffRefs } from '@/components/app/FieldDiff'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
 export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo' | 'points' | 'describeImage'
@@ -53,12 +54,23 @@ export interface AgentActionRequest {
   path?: string
   dryRun?: boolean
 }
-export interface ReviewItem {
+/** A draft an AI agent changed (details of a draft_review task; src/agent/draft-review.ts reviewItem). */
+export interface ReviewDetails {
   id: string; type: string; typeTitle: string; title: string; status: 'draft' | 'changed'; changedFields: string[]
   /** TES-791: the changed fields by their schema titles, in the order of changedFields. */
   changedFieldTitles?: string[]; errors: number; warnings: number
   agent: AgentTag; proposedBy: string; edits: number; humanEdited: boolean; createdAt: string; updatedAt: string; rev: string
+  /** TES-931: only what the agent changed, against the draft before it; `edited`: somebody changed the field after it. */
+  changes: { path: string; label: string; before: unknown; after: unknown; edited?: true }[]
+  /** The agent created the document; `recorded` false: a review from before its change was recorded (changes: the whole draft). */
+  created: boolean; recorded: boolean
+  /** Fields the agent changed that the viewer may not see. */
+  hiddenFields: number
+  /** What Publish makes public (every field that differs from the published version), and what Reject does. */
+  publishes: string[]; reject: { does: 'undo' | 'discard' | 'trash' | 'delete' | 'none'; text: string }
+  problems: { path: string; label: string; message: string }[]; refs?: DiffRefs
 }
+export interface ReviewItem extends ReviewDetails { task: Task }
 export interface OAuthGrant {
   id: string; tokenId: string; client: { id: string; name: string; source: 'dcr' | 'metadata'; clientUri: string | null; logoUri: string | null }
   user: { id: string; email: string; name: string }; permissions: string[]; datasets: string[] | null; rateLimit: number | null; types: TypeScope
@@ -301,18 +313,7 @@ export function agentApi(papi: ProjectApi) {
     apply: (ds: string, proposalId: string, paths?: string[]) => api<AgentActionResult>(`${papi.base}/agent/action/${ds}`, { body: { apply: proposalId, ...(paths ? { paths } : {}) } }),
     discard: (ds: string, proposalId: string) => api(`${papi.base}/agent/action/${ds}`, { body: { discard: proposalId } }).catch(() => undefined),
     // 0.17: agent drafts are tasks of the Tasks queue (kind draft_review, ids review:<dataset>:<documentId>).
-    reviews: (ds: string) => tasksApi(papi.pid).list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((t) => t.details as unknown as ReviewItem)),
-    review: async (ds: string, body: { approve?: string[]; reject?: string[] }) => {
-      const t = tasksApi(papi.pid)
-      const results: { id: string; outcome: string; ok: boolean; error?: { message: string } }[] = []
-      for (const [ids, decision, outcome] of [[body.approve ?? [], 'approve', 'approved'], [body.reject ?? [], 'reject', 'rejected']] as const) {
-        if (!ids.length) continue
-        const r = await t.decideMany(ids.map((id) => `review:${ds}:${id}`), decision)
-        for (const x of r.results) results.push({ id: x.id.slice(`review:${ds}:`.length), outcome, ok: x.ok, ...(x.error ? { error: x.error } : {}) })
-      }
-      const items = await t.list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((x) => x.details as unknown as ReviewItem))
-      return { results, items }
-    },
+    reviews: (ds: string) => tasksApi(papi.pid).list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((t): ReviewItem => ({ ...(t.details as unknown as ReviewDetails), task: t }))),
     grants: () => papi.get<{ grants: OAuthGrant[] }>('/oauth/grants').then((r) => r.grants),
     revokeGrant: (id: string) => papi.send(`/oauth/grants/${id}`, { method: 'DELETE' }),
     tokens: () => papi.get<{ tokens: GovernedToken[]; defaults: { tokenRateLimit: number | null; oauthRateLimit: number | null; actionsPerMinute: number } }>('/tokens'),

@@ -1,5 +1,5 @@
 // TES-879: All tasks, a tab of the Inbox (?tab=tasks): the project's one queue of everything that waits for a person.
-// 0.17 (WS-C) built it as its own screen: drafts AI agents wrote (approve = publish, reject = discard), tool calls an
+// 0.17 (WS-C) built it as its own screen: drafts AI agents wrote (TES-931: approve keeps the change, reject undoes it, publish is its own step), tool calls an
 // agent's policy holds for approval (approve = run it as the agent), approval steps of automations (the automations
 // module) and (TES-528) failed single-document schedules. TES-551 (M2), TES-771, TES-849: AI proposals gathers the held
 // calls and proposals of custom agents' runs, agents' requests and proposed instructions. TES-779: All lists every
