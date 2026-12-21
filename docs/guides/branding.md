@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Branding
@@ -138,7 +138,7 @@ Every email of the project follows: comments and mentions, notifications, form e
 - **Activity:** each image change is `project.brand_updated` or `organization.brand_updated` ("Changed the project's logo"). The display name is part of the settings change.
 - **Imports and restores:** a project archive brings the display name. The images stay the project's own, and the import report says so.
 - **Settings files:** `brand` is not part of a settings file; set it in the Studio or with the tools above.
-- **Deleting a project or an organization** deletes its brand files.
+- **Deleting a project for good, or an organization,** deletes its brand files.
 
 ## Errors
 

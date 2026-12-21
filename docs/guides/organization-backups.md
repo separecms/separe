@@ -96,6 +96,7 @@ Open the project's **Settings › Data › Backups** and choose **Restore…** o
 - **You delete a target the policy uses**: refused with `409 backup_target_in_use`. Take it out of the policy first. The files on the target stay, but its snapshots are not listed any more.
 - **A project is archived**: it stays covered.
 - **A project moves to another organization**: the new organization's policy covers it from then on. Snapshots on the old organization's targets stay there, and the project cannot reach them. The transfer's preview says so. Take a snapshot on the server disk first if you need them.
+- **A project is deleted**: its backups stop, and it is in no list or alert. When it is [restored](projects.md#deleted-projects), the policy covers it again from the next run. When it is deleted for good, its backups stay in `projects/<project id>/` on the targets, unless the person has them deleted too. The policy's retention does not remove them.
 - **The organization is suspended**: backups go on. The policy cannot be changed.
 
 ## Several websites on one server

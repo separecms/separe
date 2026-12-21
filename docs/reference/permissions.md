@@ -168,6 +168,7 @@ Automation approval tasks need no `automations:*` permission. An assignee, an ow
 - A project must keep at least one owner.
 - The same rules hold for bulk changes (`PATCH …/members`, `409 last_owner`), which are all-or-nothing per project ([Bulk changes](../guides/access-control/members.md#bulk-changes)).
 - Deleting a project needs `admin` (owners, admins, administrators of its organization and instance admins), a person signed in (agents and tokens get `403 studio_only`) and `?confirm=<projectId>`.
+- Restoring a deleted project and deleting it for good need an administrator of its organization or an instance admin, signed in. How long projects are kept is the instance admin's ([Deleted projects](../guides/projects.md#deleted-projects)).
 - Who sees which members, emails and account details, and whom one may mention: [Access control: who sees whom](../guides/access-control.md#who-sees-whom).
 
 ### Custom roles
@@ -331,7 +332,7 @@ Groups, presets and the rules are in [MCP tools: agent policies](mcp-tools/polic
 - A credential cannot change its own policy, limits or type scope (`403 self_modification`).
 - Agents never create, change or revoke tokens: tokens are Studio only ([Agent boundaries](#agent-boundaries)).
 - Every token records its creator (`origin`). `GET /v1/projects/:pid/tokens/:id` and `list_tokens { id }` show a token's role, origin and approvals.
-- These are for people only: personal agent tokens, organization tokens, OAuth consent, approving and rejecting agents' tool calls, owner grants, instance-admin promotion, suspending and deleting organizations, and deleting projects or users.
+- These are for people only: personal agent tokens, organization tokens, OAuth consent, approving and rejecting agents' tool calls, owner grants, instance-admin promotion, suspending and deleting organizations, and deleting or restoring projects and deleting users.
 - OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds the project's admin changes, organization changes and instance changes for approval (reads run; the "Ask before admin changes" preset) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
 
 ## Agent boundaries
@@ -396,6 +397,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 **Irreversible operations**
 
 - Deleting a dataset, a project or an organization.
+- Restoring a [deleted project](../guides/projects.md#deleted-projects), deleting it for good, and how long deleted projects are kept. An organization administrator's agent reads the list.
 - Restoring and deleting snapshots, and pruning snapshots and revisions.
 - Deleting permanently from the Trash, deleting other files and orphaned files, erasing analytics data.
 - Restoring, deleting and downloading server backups; updating the server.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # MCP: core tools
@@ -93,7 +93,8 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - the number of pending approval requests.
   - A credential that reaches no project has no project tools: calling one answers `unknown_tool` with a hint to `create_project` first. After `create_project` the project tools answer by name at once, even when the client keeps the instructions and tool list it got before.
 - **`describe_api`** `{ filter?, route? }`: the HTTP routes for `call_api`: the policy groups with their counts, the routes that match `filter`, or one `route` with its request body and docs section ([describe_api](call-api.md#describe_api)). The agent guide (`llms.txt`) is `call_api GET /p/<project>/v1/llms.txt`.
-- **`list_projects`** `{ archived? }` (`exclude` default, `include`, `only`): credentials that may reach several projects (accounts, organization tokens, project tokens of several projects).
+- **`list_projects`** `{ archived?, deleted? }` (`archived`: `exclude` default, `include`, `only`): credentials that may reach several projects (accounts, organization tokens, project tokens of several projects).
+  - `deleted: true` adds `deletedProjects` for administrators of an organization: the [deleted projects](../../guides/projects.md#deleted-projects), until when each can be restored, and the Studio screen where a person does it.
   - The projects the credential can act in, with role, permissions, `organization` (`{ id, name, slug, suspended? }`) and the datasets it may use in each.
   - `canCreateProjects`: true when the credential can create projects in an organization.
   - Archived projects are hidden unless asked for. `archivedHidden` counts them.

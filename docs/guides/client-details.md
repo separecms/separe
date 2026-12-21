@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Client details
@@ -153,7 +153,7 @@ Sessions, personal tokens and multi-project OAuth connections belong to an accou
 
 - **Retention:** a daily job deletes client details older than the retention in effect, also after you shorten it (a change applies at once). The records themselves (the submission, the event, the session, the token) stay. The job runs while the areas are off too.
 - **Export:** the Submissions export has `client.browser`, `client.os`, `client.device`, `client.country`, `client.ip` and `client.screen` columns (CSV) or `_client` (JSON) when a submission has them. The activity export has `browser`, `os`, `device` and `country` columns.
-- **Erasure:** deleting a submission (in Submissions or by its form's retention) deletes its client details. Deleting an account deletes the details of its sessions, its personal tokens and its activity. Deleting a project or an organization deletes theirs. Revoked tokens and ended sessions lose theirs at the next daily run.
+- **Erasure:** deleting a submission (in Submissions or by its form's retention) deletes its client details. Deleting an account deletes the details of its sessions, its personal tokens and its activity. [Deleting a project for good](projects.md#delete-for-good) or deleting an organization deletes theirs. Revoked tokens and ended sessions lose theirs at the next daily run.
 - **Where they live:** the table `client_details` of the server's database, never inside the document, its history, webhooks, GROQ or the public API. Server backups include it.
 
 [Compliance](compliance.md#personal-data-gdpr) has the wider picture.

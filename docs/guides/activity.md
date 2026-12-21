@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Activity log
@@ -392,7 +392,7 @@ PATCH /v1/instance/activity/settings
 
 - **Project:** `settings.activity`. `PATCH /v1/projects/:pid` sets it too.
 - **Organization:** the organization's own events.
-- **Instance:** instance events and events of deleted projects.
+- **Instance:** instance events and events of projects deleted for good.
 
 A project's `retentionDays` changes only through [Data retention](../reference/http-api/documents.md#data-retention), or MCP `update_settings` with `section: "retention"`:
 
@@ -425,7 +425,7 @@ Content-Type: application/json
 - **Backup copies.** A project's archives are also copied to its [backup targets](../reference/backup-targets.md), under `activity/`, encrypted where the target encrypts. The result per target is in the archive list (`targets`).
 - **`archiveMonths`** (default **60**, `0` keeps them forever) deletes older archive files, here and on the targets.
 - **`archiveEnabled`** (default **true**) turns the archive off. With `false`, the job **deletes** events older than `retentionDays` instead of archiving them. It deletes in batches and records `activity.purged` with the number of events. Files archived earlier stay until `archiveMonths` removes them. In the Studio this is the **Keep an archive** switch.
-- **Organization and instance archives** stay in the data folder only. That covers the organization's own events, instance events and events of deleted projects. They have no backup targets, so keep `data/archive/` in your server backups. `GET …/activity/settings` lists where a level's archives are copied as `backupTargets`: a project's targets for its admins, empty for organizations and the instance.
+- **Organization and instance archives** stay in the data folder only. That covers the organization's own events, instance events and events of projects deleted for good. They have no backup targets, so keep `data/archive/` in your server backups. `GET …/activity/settings` lists where a level's archives are copied as `backupTargets`: a project's targets for its admins, empty for organizations and the instance.
 - **Disk space.** On SQLite the job runs an incremental vacuum after a purge, which returns the freed pages to the disk. SQLite databases use `auto_vacuum = INCREMENTAL`. Postgres relies on autovacuum.
 
 ### Use archived months

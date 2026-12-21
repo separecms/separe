@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Server backups
@@ -198,6 +198,8 @@ A restore replaces everything on the server with the archive: content, media, us
 
 Both use the same code: the archive is checked first, and the replaced files are kept in `<data>/pre-restore-<time>/`.
 
+A project somebody deleted? It can be [restored in the Studio](../guides/projects.md#deleted-projects) for 90 days, without a backup.
+
 Only one project to put back? Restore one of its [project snapshots](backups-and-migration.md#3-snapshots) instead. That replaces nothing else, and the server keeps running. **Backups › Projects** links to each project's backups.
 
 ### Restore from the Studio
@@ -217,7 +219,7 @@ Only one project to put back? Restore one of its [project snapshots](backups-and
 7. Choose **Restore and restart**.
 8. Wait. The dialog shows each step: **Verifying the archive**, **Backing up the current state**, **Preparing the restore**, **Restarting**, then **Waiting for the server to come back**.
 9. Sign in again if you are asked to. The restore replaced the sign-ins with the ones in the backup, so use the password the backup has.
-10. Check the content. Then, on the **Backups** page, choose **Keep the restored state**. To go back instead, choose **Undo: restore the safety backup…**.
+10. Check the content. Projects that were deleted when the backup was made are in **Server admin › Deleted projects**; none of them is deleted for good for 7 days. Then, on the **Backups** page, choose **Keep the restored state**. To go back instead, choose **Undo: restore the safety backup…**.
 
 What happens:
 

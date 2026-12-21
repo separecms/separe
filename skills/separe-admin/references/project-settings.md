@@ -53,7 +53,7 @@ Larger areas of Separe's core are modules; the list, with which are on by defaul
 
 ### Archive (retire a project)
 
-Archive instead of deleting; deleting a project is Studio only. `set_project_archived` with `archived: true` and `dryRun: true`, show the user the `effects`, then `confirm: true`. The project becomes read-only (every write returns `project_archived`), disappears from project lists, and keeps serving reads and the delivery API, so a website still pointing at it keeps working; its forms stop accepting submissions. Take a `create_snapshot` first if the user wants a copy. `set_project_archived` with `archived: false` brings it back; when a write fails with `project_archived`, tell the user and unarchive only when they ask. Details: [Archiving a project](../../../docs/guides/access-control.md#archiving-a-project).
+Archive instead of deleting; deleting a project is Studio only, and it can be restored there for 90 days. `set_project_archived` with `archived: true` and `dryRun: true`, show the user the `effects`, then `confirm: true`. The project becomes read-only (every write returns `project_archived`), disappears from project lists, and keeps serving reads and the delivery API, so a website still pointing at it keeps working; its forms stop accepting submissions. Take a `create_snapshot` first if the user wants a copy. `set_project_archived` with `archived: false` brings it back; when a write fails with `project_archived`, tell the user and unarchive only when they ask. Details: [Archiving a project](../../../docs/guides/access-control.md#archiving-a-project).
 
 ## Websites and preview
 

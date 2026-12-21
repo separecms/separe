@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Projects
@@ -15,6 +15,7 @@ Installing and configuring the server is on [Install and configure](../self-host
 - [The default organization](#the-default-organization)
 - [Projects home](#projects-home)
 - [Getting started checklist](#getting-started-checklist)
+- [Deleted projects](#deleted-projects)
 
 ## New projects
 
@@ -208,3 +209,90 @@ Content-Type: application/json
 ```
 
 Agents get the same list as `setup` from the MCP tool `get_project_context`.
+
+## Deleted projects
+
+A deleted project can be restored for **90 days**, exactly as it was. After that the server deletes it for good.
+
+### Delete a project
+
+1. Open **Settings › General** and choose **Delete project…**.
+2. Read what happens, type the project ID and choose **Delete project**.
+
+The project's owners and admins, administrators of its [organization](organizations.md) and instance admins can delete it. Agents and tokens cannot.
+
+At once:
+
+- **Its website and API stop.** Every address of the project answers `404`, as for a project that does not exist: content, files, project hosts, forms, incoming webhooks, calendar feeds, MCP and its tokens.
+- **Nothing runs for it.** No scheduled publishing, automations, webhooks, AI agents, digests, emails or backups, its organization's backup policy included.
+- **It is in no list.** It does not count for quotas and usage either.
+
+After the delete, the message offers **Undo** to those who can restore it.
+
+### Restore a project
+
+Administrators of the organization and instance admins restore it:
+
+- **Organization settings › Deleted projects** lists the organization's deleted projects. The organization's Projects page links to it.
+- **Server admin › Deleted projects** lists those of every organization.
+
+Each row says who deleted the project, when, how long it can be restored and how much space it takes. Choose **Restore**.
+
+Everything is back: content, drafts, history, media, members, tokens, webhooks, settings, plugins and backups. Its website and API answer at the same addresses.
+
+**What was due in the meantime does not run late.** The Studio lists it before you confirm:
+
+- **Will not run any more**: scheduled releases and documents, waiting webhook deliveries and emails, automation and agent runs, reminders. Schedule or start again what still makes sense. A release is open again, with a note.
+- **Goes on at its next time**: automations with a schedule, backups, digests and the goals of AI agents.
+
+An undo within 10 minutes of the delete goes on as if nothing had happened.
+
+What can stand in the way:
+
+- **The organization's project quota is full**: `409 quota_exceeded`. Make room or raise the quota.
+- **The storage or member quota is exceeded with it**: the restore works and says so. Uploads or invitations wait until there is room.
+- **The organization is suspended**: only an instance admin can restore.
+- **It was archived**: it comes back archived.
+- **Another project has the same name**: that is fine, names are not unique.
+
+### Delete for good
+
+Choose the bin in the project's row, **Delete for good**, and type the project's name. It cannot be undone.
+
+It removes the content, history, media, tokens, webhooks, settings and memberships. The activity log keeps its entries.
+
+**Snapshots stay unless you check the box.** The dialog says how many there are, and where:
+
+- **On the server disk**, in `snapshots/<project id>/` of the data folder.
+- **On a target of the organization**, in `projects/<project id>/` of the target.
+- **On the project's own targets**, where the target's settings put them.
+
+Snapshots that stay are not in any list of the Studio any more, and no retention removes them. The activity entry `project.deleted` names the targets and paths (`details.keptSnapshots`). The job that deletes a project after its days are over always leaves the snapshots.
+
+**An erasure request** under data protection law needs **Delete for good**, with the snapshots. [Backups of the whole server](../self-hosting/server-backups.md) still hold the project until they expire.
+
+### How long projects are kept
+
+**Server admin › Deleted projects › How long deleted projects are kept** (instance admins) sets the days, from 0 to 3650. It applies to the projects already in the list too: the Studio says how many would go, and asks.
+
+With **0**, there is no way back: a delete is for good at once, and the delete dialog says so.
+
+After a [server restore](../self-hosting/server-backups.md#restore) no project of the backup is deleted for good for 7 days. That leaves time to restore the one you came for.
+
+### For agents and the API
+
+An agent of an organization administrator sees the deleted projects:
+
+```json
+{ "tool": "list_projects", "arguments": { "deleted": true } }
+```
+
+Deleting, restoring and deleting for good are [a person's in the Studio](../reference/permissions.md#agent-boundaries). The routes are in [HTTP API: Deleted projects](../reference/http-api/projects.md#deleted-projects).
+
+On the server:
+
+```bash
+npx separe-server project list --deleted
+```
+
+The activity log has `project.trashed` (deleted, can be restored), `project.restored` and `project.deleted` (deleted for good).
