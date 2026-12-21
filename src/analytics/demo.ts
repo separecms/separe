@@ -19,6 +19,7 @@ import { AnalyticsStore, SEP, addTo, emptyRollup, newBatch, type Batch } from '.
 import { addCallerHour, addQueryError, groupOf } from './collector.ts'
 import { joinTypes, queryTypes, sourceOf } from './dims.ts' // TES-361
 import { parse } from '../query/parser.ts'
+import { ANALYTICS_DEFAULTS } from './settings.ts'
 
 interface Caller { kind: 'anonymous' | 'token' | 'agent' | 'user'; id: string | null; label: string | null; plugin?: boolean }
 /** TES-361: where a synthetic request comes from. */
@@ -177,8 +178,11 @@ export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): numb
       if (!m) b.mcp.set(k, { credKind: caller === desktop ? 'personal' : 'token', label: caller.label, n: w, msSum: ms * w })
       else { m.n += w; m.msSum += ms * w }
     }
-    if (w === 1 && rawLeft > 0 && R() < 6 / Math.max(6, n)) {
-      rawLeft--
+    const sampled = w === 1 && rawLeft > 0 && R() < 6 / Math.max(6, n)
+    if (sampled) rawLeft--
+    // TES-919: a slow request is always in the log: they are rare, so a sample of them would leave the Slow chip nearly
+    // empty for some start times.
+    if (sampled || (w === 1 && t >= rawFrom && ms >= ANALYTICS_DEFAULTS.slowQueryMs)) {
       b.raw.push({
         ts, project: o.projectId, dataset: p.dataset ? ds : null, method: p.method, route: p.route, grp: groupOf(p.route), status, ms, bytes, cache, principal: caller.kind,
         actor: caller.id, actorLabel: caller.label, tool, fwAction: fw, fwRule: fw ? rule : null, ip: caller.kind === 'anonymous' ? `203.0.113.0` : '198.51.100.0',
@@ -216,7 +220,7 @@ export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): numb
   for (let t = start; t < now; t += 60000) {
     const d = new Date(t)
     const n = poisson(rnd, rateAt(t))
-    rawLeft = t >= rawFrom ? Math.min(6, n) : 0 // ≤ 6 raw rows per minute for the last 2 days
+    rawLeft = t >= rawFrom ? Math.min(6, n) : 0 // ≤ 6 raw rows per minute for the last 2 days, and every slow request
     for (let i = 0; i < n; i++) emit(rnd, t, 60000, 1, n)
     // The website's firewall helper reports what it blocked at the edge (aggregated per hour).
     if (d.getUTCMinutes() === 0) {
