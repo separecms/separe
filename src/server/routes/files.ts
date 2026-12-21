@@ -182,7 +182,8 @@ export function registerFiles(http: Http, app: App, h: Helpers) {
       }
     }
     for (const p of app.admin.listProjects()) if (!projects.some((x) => x.id === p.id)) projects.push({ id: p.id, name: p.name, organizationId: p.organizationId, dataset: p.settings.defaultDataset, total: 0, bySource: Object.fromEntries(sources.map((s) => [s.id, 0])) })
+    const trashed = app.admin.trashedProjects() // TES-925: apart, their space is not in the totals (no quota counts it)
     projects.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
-    return c.json({ sources, total: Object.values(totals).reduce((a, b) => a + b, 0), bySource: totals, projects })
+    return c.json({ sources, total: Object.values(totals).reduce((a, b) => a + b, 0), bySource: totals, projects, deleted: { projects: trashed.length, bytes: trashed.reduce((n, p) => n + app.identity.orgs.trashedFileBytes(p.id), 0) } })
   })
 }

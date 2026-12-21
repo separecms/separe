@@ -19,6 +19,8 @@ import { ActionError, EmptyState, ErrorState, PageHeader, Toolbar } from '@/comp
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
+import { deletedProjectsApi } from '@/lib/deleted-projects'
+import { plural } from '@/lib/format'
 import { SlugField } from '@/components/app/SlugField'
 import { slugify } from '@/lib/slug'
 import { SearchField } from '@/components/app/SearchField'
@@ -71,6 +73,13 @@ export function OrganizationsPanel() {
     try { await orgApi.patch(o.id, { suspended: on }); toast.success(on ? `“${o.name}” is suspended` : `“${o.name}” is active again`); await refresh() } catch (e) { toastError(e) }
   }
   const remove = async (o: OrgSummary) => {
+    // TES-925: projects that can still be restored go first, each by a person who types its name.
+    let deleted = 0
+    try { deleted = (await deletedProjectsApi.list(o.id)).projects.length } catch (e) { toastError(e); return }
+    if (deleted) {
+      if (await confirmDialog({ title: `“${o.name}” has ${plural(deleted, 'deleted project')}`, confirmLabel: 'Open deleted projects', description: 'They can still be restored. Delete them for good first, then you can delete the organization.' })) navigate(orgSettingsPath(o.id, 'deleted-projects'))
+      return
+    }
     if (!(await confirmDialog({ title: `Delete “${o.name}”?`, destructive: true, confirmLabel: 'Delete organization', description: 'It has no projects. Its members keep their accounts; its organization tokens stop working. This cannot be undone.' }))) return
     try { await orgApi.remove(o.id); toast.success(`“${o.name}” deleted`); await refresh() } catch (e) { toastError(e) }
   }

@@ -50,6 +50,7 @@ import { search } from '../search/service.ts' // TES-432
 import { readDatasetSizes, estimateHeap, heapAdvice, heapLimitFromNodeOptions, type LimitSource } from './heap-estimate.ts' // TES-570
 
 import { AREA_TITLES, CHECKS, DOCTOR_AREAS, backupsScreenLabel, describeCheck, isCheckId, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 // The shape of a check and the list of checks live in ./doctor-checks.ts (shared with the HTTP answer, MCP and the Studio).
 export { DOCTOR_CHECKS, DOCTOR_AREAS, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
 
@@ -619,7 +620,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       if (!db || users === null) { add('project_email', 'skip', 'No database yet'); return }
       if (!mailer) { add('project_email', 'skip', 'The instance transport is not configured (see the email check)'); return }
       let projects: { id: string; name: string }[]
-      try { projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL ORDER BY created_at').map((r) => ({ id: String(r.id), name: String(r.name) })) } catch (e) {
+      try { projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL AND deleted_at IS NULL ORDER BY created_at').map((r) => ({ id: String(r.id), name: String(r.name) })) } catch (e) {
         add('project_email', 'skip', `Cannot read projects: ${(e as Error).message}`); return
       }
       if (!projects.length) { add('project_email', 'skip', 'No projects yet'); return }
@@ -829,14 +830,14 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       try {
         const d = db
         const list = (v: unknown): any[] => { try { const x = JSON.parse(String(v)); return Array.isArray(x) ? x : [] } catch { return [] } }
-        const projects = d.all('SELECT id, name, organization_id FROM projects WHERE archived_at IS NULL ORDER BY created_at')
+        const projects = d.all('SELECT id, name, organization_id FROM projects WHERE archived_at IS NULL AND deleted_at IS NULL ORDER BY created_at')
         // TES-925: an organization's backup policy covers its projects (but those left out); their own schedules wait meanwhile.
         const policies = (() => { try { return d.all('SELECT p.organization_id, o.name, p.targets, p.left_out FROM organization_backup_policies p JOIN organizations o ON o.id = p.organization_id WHERE p.enabled = 1') } catch { return [] } })() // older database
           .map((p) => ({ id: String(p.organization_id), name: String(p.name), local: list(p.targets).every((t) => t === 'local'), leftOut: new Set(list(p.left_out).map((x) => String(x?.projectId))) }))
         const byPolicy = new Set(projects.filter((p) => policies.some((o) => o.id === String(p.organization_id) && !o.leftOut.has(String(p.id)))).map((p) => String(p.id)))
-        const policyFailures = byPolicy.size ? d.all("SELECT project_id, last_error FROM organization_backup_state WHERE last_status = 'error'").filter((s) => byPolicy.has(String(s.project_id))) : []
+        const policyFailures = byPolicy.size ? d.all(`SELECT project_id, last_error FROM organization_backup_state WHERE last_status = 'error' AND ${notInTrash()}`).filter((s) => byPolicy.has(String(s.project_id))) : []
         const onDiskOnly = policies.filter((p) => p.local && projects.some((x) => byPolicy.has(String(x.id)) && String(x.organization_id) === p.id))
-        const schedules = d.all('SELECT project_id, enabled, last_status, last_error FROM backup_schedules').filter((s) => !byPolicy.has(String(s.project_id)))
+        const schedules = d.all(`SELECT project_id, enabled, last_status, last_error FROM backup_schedules WHERE ${notInTrash()}`).filter((s) => !byPolicy.has(String(s.project_id)))
         if (!projects.length) add('backups', 'skip', 'No projects yet')
         else {
           const on = (s: Record<string, unknown>) => Number(s.enabled) === 1 || s.enabled === true

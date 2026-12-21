@@ -40,10 +40,10 @@ export function erasePersonalNotes(app: App, project: Project, ds: Dataset, user
   const orphaned = [...files].filter((a) => app.content.referrers(ds, a).every((src) => ids.has(src) || src === a) && !heldElsewhere(a))
   const paths = new Map(orphaned.map((a) => [a, String(raw.get(a)?.path ?? '')]))
   const ctx: Ctx = { project, ds, access: systemAccess(project.id, 'system:account-deletion') }
-  commitPrivate(app, ctx, [], 'erase', [...live, ...orphaned], { quiet: true })
+  commitPrivate(app, ctx, [], 'erase', [...live, ...orphaned], { quiet: true, erasure: 'retention' }) // passes the write gate of a read-only project and of one in the trash
   for (const a of orphaned) {
     const path = paths.get(a)!
-    const still = app.admin.datasets(project.id).some((d) => d.id !== ds.id && app.store.load(d).has(a))
+    const still = app.admin.storedDatasets(project.id).some((d) => d.id !== ds.id && app.store.load(d).has(a))
     if (!still && path) void Promise.resolve(app.privateBlobs.delete(privateBlobKey(project.id, path.replace(/^private\//, '')))).catch(() => {})
   }
   if (trashed.length) app.store.trashRemove(ds, trashed.map((t) => t.id))
@@ -56,8 +56,8 @@ export function erasePersonalNotes(app: App, project: Project, ds: Dataset, user
 /** Every project and dataset: the personal notes of a person whose account is being deleted. */
 export function eraseAccountNotes(app: App, userId: string): number {
   let total = 0
-  for (const project of app.admin.listProjects()) {
-    for (const ds of app.admin.datasets(project.id)) {
+  for (const project of app.admin.storedProjects()) { // TES-925: a project in the trash is no hiding place for personal data
+    for (const ds of app.admin.storedDatasets(project.id)) {
       try { total += erasePersonalNotes(app, project, ds, userId) } catch (e) { console.error(`[separe] erasing the personal notes of a deleted account in ${project.id}/${ds.name}:`, (e as Error).message) }
     }
     // The activity log names no note: a count only.

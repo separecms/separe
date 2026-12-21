@@ -53,6 +53,7 @@ const AREAS = {
   'ai-resume': { label: 'Resuming paused AI agents', project: 'settings/ai/agents', organization: 'settings/ai', instance: 'ai/agents' },
   datasets: { label: 'Deleting a dataset', project: 'settings/data/datasets' },
   'project-delete': { label: 'Deleting a project', project: 'settings/general' },
+  'project-trash': { label: 'Restoring deleted projects and deleting them for good', organization: 'settings/deleted-projects', instance: 'deleted-projects' }, // TES-925
   snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups' },
   history: { label: 'Pruning revisions', project: 'settings/retention' },
   trash: { label: 'Deleting permanently from the Trash', project: 'trash' },
@@ -181,6 +182,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['*', `${I}/firewall/**`, studio('firewall')], ['*', `${I}/security/**`, studio('security-traffic')],
   [W, `${I}/approvals/:id/decide`, A], // an agent only withdraws its own request (the route refuses it the rest)
   [W, `${I}/updates/start`, studio('updates')],
+  [W, `${I}/deleted-projects`, studio('project-trash')], // TES-925: how long a deleted project can be restored
   [W, `${I}/modules`, approval('modules')], [W, `${I}/plugins`, approval('modules')],
   [W, `${I}/plugins/:name/install`, approval('plugins')], [W, `${I}/plugins/:name/uninstall`, approval('plugins')], [W, `${I}/plugins/:name/test`, A],
   [W, `${I}/plugins/:name/settings/:page`, ({ body, params, app }) => pluginSettingsBoundary(app, params.name, isObj(body) ? body.values : undefined)],
@@ -208,6 +210,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, '/v1/organizations', A], // create_organization
   ['PATCH', O, ({ body }) => organizationBoundary(body)],
   ['DELETE', O, studio('organization')],
+  [W, `${O}/deleted-projects/**`, studio('project-trash')], // TES-925
   [W, `${O}/members/**`, studio('members')], [W, `${O}/invitations/**`, studio('members')], [W, `${O}/roles/**`, studio('members')],
   [W, `${O}/tokens/**`, studio('tokens')], [W, `${O}/agent-connections/**`, studio('tokens')],
   [W, `${O}/two-factor/**`, studio('sign-in')],

@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto'
 import { getAgent, type AgentProfile, type TemplateBase } from './agents.ts'
 import { agentInstructions, createAgent, customView, updateCustomAgent, validate } from './custom-agents.ts'
 import { withTemplateWrite } from './agent-template-lock.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** The fields a template holds (an agent's, without the project's scope, models and switch). */
 export const TEMPLATE_FIELDS = ['slug', 'name', 'description', 'icon', 'role', 'tools', 'autonomy', 'requireApproval', 'budget', 'limits', 'instructions', 'instructionsLocked'] as const
@@ -65,7 +66,7 @@ export function templateView(app: App, t: AgentTemplate, o: { copies?: boolean }
 /** The custom agents copied from a template (every project). */
 export function copiesOf(app: App, templateId: string): { projectId: string; agentId: string; slug: string; version: number }[] {
   // template is JSON text; the id is unique enough to find it with LIKE, then checked exactly.
-  const rows = stmt(app.admin.db, 'SELECT id, project_id, slug, template FROM ai_agents WHERE template LIKE ?').all(`%${templateId}%`) as Row[]
+  const rows = stmt(app.admin.db, `SELECT id, project_id, slug, template FROM ai_agents WHERE template LIKE ? AND ${notInTrash()}`).all(`%${templateId}%`) as Row[]
   return rows.map((r) => ({ r, t: parseJsonColumn<{ templateId?: string; version?: number } | null>(r.template, null) }))
     .filter((x) => x.t?.templateId === templateId).map((x) => ({ projectId: String(x.r.project_id), agentId: String(x.r.id), slug: String(x.r.slug), version: Number(x.t!.version ?? 1) }))
 }

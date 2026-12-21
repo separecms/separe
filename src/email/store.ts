@@ -7,6 +7,7 @@ import { likeEscape as like, LIKE_ESCAPE } from '../store/like.ts'
 import { nowIso } from '../lib/ids.ts'
 import type { StoredSecrets } from '../lib/secrets.ts'
 import { LAST_OUTCOME_SQL, FAILED_SINCE_SQL } from './status.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 const json = <T>(s: unknown): T | null => (typeof s === 'string' && s ? JSON.parse(s) as T : null)
@@ -91,7 +92,7 @@ export class EmailStore {
   readonly queue: DurableQueue
   constructor(db: DatabaseSync) {
     this.db = db
-    this.queue = new DurableQueue(() => this.db, { table: 'email_messages', waiting: "status = 'queued'", backoffMs: seconds(BACKOFF_S), leaseMs: LEASE_MS })
+    this.queue = new DurableQueue(() => this.db, { table: 'email_messages', waiting: "status = 'queued'", backoffMs: seconds(BACKOFF_S), leaseMs: LEASE_MS, live: (a) => notInTrash(`${a}project_id`) })
   }
 
   #get(sql: string, ...p: unknown[]): Row | undefined { return stmt(this.db, sql).get(...(p as never[])) as Row | undefined }
@@ -115,9 +116,9 @@ export class EmailStore {
       ON CONFLICT (project_id) DO UPDATE SET events_token_hash = excluded.events_token_hash, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
     projectId, JSON.stringify(settings), '{}', hash, by, now)
   }
-  /** Projects with stored settings (retention). */
+  /** Live projects with stored settings (retention). */
   settingsRows(): { projectId: string; settings: unknown }[] {
-    return this.#all('SELECT project_id, settings FROM email_settings').map((r) => ({ projectId: r.project_id, settings: json(r.settings) }))
+    return this.#all(`SELECT project_id, settings FROM email_settings WHERE ${notInTrash()}`).map((r) => ({ projectId: r.project_id, settings: json(r.settings) }))
   }
 
   // ---------------------------------------------------------------- messages
@@ -283,7 +284,7 @@ export class EmailStore {
       if (scope.projectId !== null) this.#run('DELETE FROM email_events WHERE message_id IS NULL AND project_id = ? AND received_at < ?', scope.projectId, cutoff)
       return this.#run(`DELETE FROM email_messages WHERE ${cond} AND created_at < ? AND status <> 'queued'`, ...p, cutoff)
     }
-    const not = scope.otherThan.length ? ` AND project_id NOT IN (${scope.otherThan.map(() => '?').join(',')})` : ''
+    const not = `${scope.otherThan.length ? ` AND project_id NOT IN (${scope.otherThan.map(() => '?').join(',')})` : ''} AND ${notInTrash()}`
     this.#run(`DELETE FROM email_events WHERE message_id IN (SELECT id FROM email_messages WHERE project_id IS NOT NULL${not} AND created_at < ? AND status <> 'queued')`, ...scope.otherThan, cutoff)
     this.#run(`DELETE FROM email_events WHERE message_id IS NULL${not} AND received_at < ?`, ...scope.otherThan, cutoff)
     return this.#run(`DELETE FROM email_messages WHERE project_id IS NOT NULL${not} AND created_at < ? AND status <> 'queued'`, ...scope.otherThan, cutoff)

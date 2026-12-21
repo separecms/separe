@@ -18,7 +18,7 @@ import { translation } from '../src/i18n/translation/index.ts'
 
 /** Every action a route rule recorded in 0.68 (src/activity/route-rules.ts and RULES in src/server/routes/identity.ts). */
 const RULE_ACTIONS = [
-  'project.created', 'project.updated', 'project.deleted', 'token.created', 'token.deleted', 'cors.added', 'cors.removed',
+  'project.created', 'project.updated', 'project.trashed', 'project.restored', 'project.deleted', 'instance.project_trash_updated', 'token.created', 'token.deleted', 'cors.added', 'cors.removed',
   'dataset.created', 'dataset.updated', 'dataset.deleted', 'dataset.copied',
   'webhook.created', 'webhook.updated', 'webhook.secret_rotated', 'webhook.deleted', 'webhook.tested', 'webhook.delivery_retried',
   'translation.settings_updated', 'translation.job_created', 'translation.job_cancelled', 'translation.job_resumed',
@@ -80,9 +80,17 @@ test('projects, tokens, CORS, datasets', async () => {
   assert.equal(created.via, 'studio')
   const updated = await recorded('project.updated', async () => ok(await call('PATCH', `/v1/projects/${second}`, { body: { name: 'Renamed', settings: { exposeSchema: true } } })))
   assert.deepEqual(updated.details, { name: 'Renamed', settings: ['exposeSchema'] })
-  const deleted = await recorded('project.deleted', async () => ok(await call('DELETE', `/v1/projects/${second}?confirm=${second}`)))
+  // TES-925: to the trash, back, and for good
+  const drop = `/v1/projects/${second}?confirm=${second}`, inTrash = `/v1/organizations/${created.organizationId}/deleted-projects/${second}`
+  await silent('project.trashed', async () => ok(await call('DELETE', `/v1/projects/${second}?dryRun=true`)))
+  assert.equal((await recorded('project.trashed', async () => ok(await call('DELETE', drop)))).details.name, 'Renamed')
+  await silent('project.restored', async () => ok(await call('POST', `${inTrash}/restore`, { body: { dryRun: true } })))
+  await recorded('project.restored', async () => ok(await call('POST', `${inTrash}/restore`)))
+  await silent('project.deleted', async () => ok(await call('DELETE', drop)))
+  const deleted = await recorded('project.deleted', async () => ok(await call('DELETE', `${inTrash}?confirm=Renamed`)))
   assert.equal(deleted.details.name, 'Renamed')
   assert.ok(deleted.organizationId, 'the event of a deleted project keeps its organization')
+  assert.equal((await recorded('instance.project_trash_updated', async () => ok(await call('PATCH', '/v1/instance/deleted-projects', { body: { days: 30 } })))).details.days, 30)
 
   let tok: any
   const t = await recorded('token.created', async () => { tok = ok(await call('POST', `${P}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'Website', permissions: ['content:read'] } }), 201) })

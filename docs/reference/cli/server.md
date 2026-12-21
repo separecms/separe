@@ -645,6 +645,7 @@ npx separe-server project create "Acme website"
 npx separe-server project create "Acme website" --dataset live --organization org_acme
 npx separe-server project list
 npx separe-server project list --archived include --json
+npx separe-server project list --deleted
 npx separe-server project create "Acme website" --url https://cms.example.com --token $SEPARE_ORG_TOKEN
 ```
 
@@ -653,6 +654,7 @@ npx separe-server project create "Acme website" --url https://cms.example.com --
   - **`--organization <id>`**: the organization. Needed when there are several: without it the command fails with `organization_required` and lists them.
 - **`list`**: the projects with their organization, without archived ones.
   - **`--archived include|only`**: also, or only, archived projects.
+  - **`--deleted`**: the [deleted projects](../../guides/projects.md#deleted-projects) and until when each can be restored. A person restores them in the Studio.
 
 Without `--url`, both run on this machine's data directory as the instance admin. With `--url` and `--token`, they call `POST /v1/projects` and `GET /v1/projects`. The token must be one that may create projects: an organization token (`tsg_…`), or the personal token of an organization administrator or developer. A project token gets `403 forbidden` ([Create a project over the API](../../guides/projects.md#create-a-project-over-the-api)).
 

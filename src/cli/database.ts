@@ -11,6 +11,7 @@ import { unknownSubcommand } from '../../sdk/cli/commands.ts'
 import type { App } from '../server/context.ts'
 import { confirmDestructive, CANCELLED } from '../../sdk/cli/confirm.ts'
 import type { RunRecord } from '../store/maintenance/index.ts'
+import { unknownProject } from './local.ts'
 import { helpText } from './help.ts'
 
 export const DATABASE_SUBCOMMANDS = ['status', 'optimize', 'check', 'vacuum', 'reindex', 'unlock', 'rebuild-search']
@@ -171,7 +172,7 @@ function renderRun(r: RunRecord): string {
 
 function projectsOf(app: App, project?: string) {
   if (project) {
-    if (!app.admin.project(project)) throw new CliError(`Unknown project ${project}`, { code: 'not_found', hint: 'separe-server project list shows the projects' })
+    if (!app.admin.project(project)) { const u = unknownProject(app, project, 'separe-server project list shows the projects'); throw new CliError(u.message, { code: 'not_found', hint: u.hint }) }
     return [app.project(project)]
   }
   return app.admin.listProjects().map((p) => app.project(p.id))

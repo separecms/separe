@@ -2,6 +2,7 @@
 // state of each project. Portable SQL only (SQLite and the Postgres adapter). The rules are in ./organization.ts.
 import type { DatabaseSync } from 'node:sqlite'
 import { newId, nowIso } from '../lib/ids.ts'
+import { notInTrash } from '../store/live-projects.ts'
 import { tx } from '../store/sqlite/db.ts'
 import type { Retention } from '../dataops/retention.ts'
 import type { TargetRecord } from '../dataops/targets/index.ts'
@@ -110,8 +111,9 @@ export class OrganizationBackupStore {
   }
 
   // state per project
+  /** Without the projects in the trash: they keep their row for a restore, and nothing is due for them. */
   states(organizationId?: string): StateRow[] {
-    return (organizationId ? this.#all('SELECT * FROM organization_backup_state WHERE organization_id = ?', organizationId) : this.#all('SELECT * FROM organization_backup_state')).map(toState)
+    return (organizationId ? this.#all(`SELECT * FROM organization_backup_state WHERE organization_id = ? AND ${notInTrash()}`, organizationId) : this.#all(`SELECT * FROM organization_backup_state WHERE ${notInTrash()}`)).map(toState)
   }
   state(projectId: string): StateRow | undefined { const r = this.#get('SELECT * FROM organization_backup_state WHERE project_id = ?', projectId); return r && toState(r) }
   /** The project is covered from now on by this organization's policy (a row of the organization it left is replaced). */

@@ -17,6 +17,7 @@ import { InstanceShell } from '@/screens/identity/Shell'
 import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
 import { ProjectList, ProjectsSkeleton, ShowArchived, type ProjectWithStatus } from '@/screens/Projects'
 import { ServerAttentionLink } from '@/components/dashboard/InstanceDashboard'
+import { DeletedProjectsLink } from './DeletedProjects' // TES-925
 import { EntityMark } from '@/components/branding/BrandImages' // TES-830
 import { canCreateIn, orgHomePath, orgRoleLabel, orgSettingsPath, projectOrgId, useCurrentOrg, useSingleOrganization, type OrgSummary } from '@/lib/organizations'
 
@@ -37,6 +38,7 @@ export function AllOrganizationsPage() {
         description={orgs.superadmin ? 'Every organization on this server and its projects. Open one for its overview.' : 'The organizations you belong to and the projects you can open in each. Open one for its overview.'}
         actions={orgs.superadmin && <><ServerAttentionLink /><Button variant="outline" asChild><Link to="/instance/organizations"><ShieldCheck />Manage organizations</Link></Button></>} />
       {(archivedCount > 0 || showArchived) && <ShowArchived checked={showArchived} onChange={setShowArchived} count={archivedCount} className="-mt-4" />}
+      <DeletedProjectsLink className="-mt-4" />
       {orgs.error || q.error ? <ErrorState error={orgs.error ?? q.error} onRetry={() => { orgs.refetch(); q.refetch() }} />
         : orgs.isLoading || q.isLoading ? <ProjectsSkeleton />
         : !orgs.orgs.length ? <EmptyState icon={Building2} variant="card" title="No organizations yet">An organization administrator can invite you.</EmptyState>

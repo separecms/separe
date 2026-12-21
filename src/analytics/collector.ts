@@ -574,12 +574,13 @@ export class Collector {
     this.compact()
   }
 
+  /** TES-925: a project in the trash keeps its analytics (a restore finds them), with its own limit for raw requests. */
   compact() {
     if (!this.#store || this.#paused()) return
     try {
       this.#store.compact({
         now: Date.now(), minuteDays: this.opts.minuteDays, hourDays: this.opts.hourDays, minuteStatsHours: this.opts.minuteStatsHours,
-        rawDays: (pid) => (pid === '' ? 7 : this.app.admin.project(pid) ? effectiveAnalytics(this.app.admin.project(pid)!.settings.analytics, loggingLimits(this.app.admin.db)).retentionDays : null),
+        rawDays: (pid) => (pid === '' ? 7 : this.app.admin.storedProject(pid) ? effectiveAnalytics(this.app.admin.storedProject(pid)!.settings.analytics, loggingLimits(this.app.admin.db)).retentionDays : null),
       })
     } catch (e) {
       if (!this.#warned) { this.#warned = true; console.error('[separe] analytics compaction failed:', (e as Error).message) }

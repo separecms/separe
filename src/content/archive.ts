@@ -3,9 +3,12 @@
 // for imports, forms, uploads, jobs), schema saves, and the HTTP guard for the other project routes (src/server/http.ts).
 // Reads and delivery keep working.
 import { SepareError } from '../lib/errors.ts'
+import { projectNotFound } from '../auth/project-boundary.ts' // TES-925
 import { organizationSuspended } from '../organizations/access.ts' // 0.18 (WS-O1)
 
 interface ArchiveLookup {
+  /** TES-925: true while the project is in the trash: every write is refused as for an unknown project (work that was under way). */
+  inTrash?(projectId: string): boolean
   isArchived(projectId: string): boolean
   /** 0.18 (WS-O1): the project's organization while it is suspended (its projects are read-only), else null. */
   suspendedOrganization?(projectId: string): { id: string; name: string } | null
@@ -19,6 +22,7 @@ export function projectArchived(projectId: string): SepareError {
 }
 
 export function assertWritable(admin: ArchiveLookup, projectId: string): void {
+  if (admin.inTrash?.(projectId)) throw projectNotFound(projectId)
   if (admin.isArchived(projectId)) throw projectArchived(projectId)
   const suspended = admin.suspendedOrganization?.(projectId)
   if (suspended) throw organizationSuspended(suspended) // 0.18 (WS-O1): 423 organization_suspended

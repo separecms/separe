@@ -13,6 +13,7 @@ import { can } from '../auth/permissions.ts'
 import { addDays, localToday } from '../views/relative.ts'
 import { calendar, checkCalendarFilter, type CalendarEntry, type CalendarFilter } from './service.ts'
 import { toIcal } from './ical.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export interface CalendarFeed {
   id: string
@@ -49,7 +50,7 @@ export class CalendarFeeds {
   list(userId: string, projectId?: string): CalendarFeed[] {
     const rows = (projectId
       ? stmt(this.#db, 'SELECT * FROM calendar_feeds WHERE user_id = ? AND project_id = ? ORDER BY created_at, id').all(userId, projectId)
-      : stmt(this.#db, 'SELECT * FROM calendar_feeds WHERE user_id = ? ORDER BY project_id, created_at, id').all(userId)) as Row[]
+      : stmt(this.#db, `SELECT * FROM calendar_feeds WHERE user_id = ? AND ${notInTrash()} ORDER BY project_id, created_at, id`).all(userId)) as Row[]
     return rows.map(toFeed)
   }
 

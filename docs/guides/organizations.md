@@ -58,7 +58,7 @@ A new server has one organization, with the id `org_default`. It is named after 
 - **One team** (a company, a blog, a newsroom): it is your organization. Rename it in **Organization settings › General**.
 - **An agency with clients**: rename it after the agency and keep the agency's own projects in it. Create one organization per client (`POST /v1/organizations`, MCP `create_organization`), each with its own administrator.
 - **Several organizations**: `POST /v1/projects` needs `organizationId` (`400 organization_required` without it), also for a superadmin who is a member of none of them.
-- **Deleting it**: like any other organization, once it has no projects. A project created later without an organization goes into the oldest one.
+- **Deleting it**: like any other organization, once it has no projects, [deleted ones](projects.md#deleted-projects) included. A project created later without an organization goes into the oldest one.
 
 ## Organization roles
 
@@ -76,7 +76,7 @@ Instance admins are the superadmin of every organization. They:
 
 - create organizations (`POST /v1/organizations`, MCP `create_organization`) and name the first administrator;
 - set quotas and suspend or reactivate organizations, with `PATCH /v1/organizations/:oid` and `quotas` or `suspended`. Nobody else can;
-- delete empty organizations (`DELETE /v1/organizations/:oid`);
+- delete empty organizations (`DELETE /v1/organizations/:oid`), without projects and without [deleted projects](projects.md#deleted-projects);
 - see every organization, with the role `administrator` in each. `member: false` in `GET /v1/organizations` says they are not a real member;
 - transfer any project between organizations;
 - are not limited by the `apiRequestsPerMonth` quota;
@@ -848,7 +848,7 @@ Organization events are recorded with the organization, in the [activity log](ac
 - **Modules, plugins and email**: `organization.modules`, `organization.plugins`, `organization.email_updated`, `organization.email_reset`.
 - **Backups**: `organization.backup.policy`, `organization.backup.failed`, `organization.backup.target.created`, `organization.backup.target.updated`, `organization.backup.target.deleted` ([Organization backups](organization-backups.md)).
 - **Brand**: `organization.brand_updated` ([Branding](branding.md)).
-- **Projects**: `project.transferred`.
+- **Projects**: `project.transferred`, `project.trashed`, `project.restored`, `project.deleted` ([Deleted projects](projects.md#deleted-projects)).
 
 Who reads it:
 
@@ -874,6 +874,7 @@ Who reads it:
 - **`transfer_not_allowed`** (403): a transfer without the administrator role in the source, or without the administrator or developer role in the target.
 - **`slug_taken`** (409): the superadmin creates an organization, or changes its slug, with a slug another one uses. `details.suggestion` is a free one (`acme-2`). Pick another slug. Other people get `403 forbidden` for any slug change.
 - **`organization_not_empty`** (409): deleting an organization that still has projects (`details.projects`). Transfer or delete them first.
+- **`organization_has_deleted_projects`** (409): deleting an organization whose deleted projects can still be restored (`details.projects`). Restore and transfer them, or delete them for good.
 - **`organization_email_locked`** (409): setting the organization's email transport on a server whose instance admin turned organization transports off (Server admin › Email). See [Email](#email).
 - **`forbidden`** (403): the caller's organization role is too low (`details.required`: `organization:administrator`, `organization:developer` or `instance:admin`), or an agent credential without `admin` tried to change the organization.
 - **`human_required`** (403): an agent tried to suspend an organization.

@@ -2,6 +2,7 @@
 // how much every project stores, by source: the media library, comment attachments, form uploads, files of private
 // documents (GET /v1/instance/storage/usage). Each project opens on its Media › Other files. Instance admins only.
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { HardDrive } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,13 +10,14 @@ import { ErrorState } from '@/components/app/common'
 import { EmptyState, PageHeader, SectionCard } from '@/components/app/layout'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { SourceUsage } from '@/components/media/other-files/SourceUsage'
-import { formatBytes } from '@/lib/format'
+import { formatBytes, plural } from '@/lib/format'
 
 interface UsageAnswer {
   sources: { id: string; label: string }[]
   total: number
   bySource: Record<string, number>
   projects: { id: string; name: string; organizationId: string; dataset: string; total: number; bySource: Record<string, number> }[]
+  /** TES-925: projects in the trash; their files are not in the totals. */ deleted?: { projects: number; bytes: number }
 }
 interface StorageStatus { media: { kind: 'local' | 's3'; bucket?: string; prefix?: string; endpoint?: string | null; location?: string } }
 
@@ -42,6 +44,7 @@ export function StoragePanel() {
           : <div className="space-y-2">
               <p className="text-sm"><span className="font-semibold tabular-nums">{formatBytes(u.total)}</span> <span className="text-muted-foreground">in {u.projects.length} {u.projects.length === 1 ? 'project' : 'projects'}</span></p>
               <SourceUsage rows={u.sources.map((s) => ({ id: s.id, label: s.label, bytes: u.bySource[s.id] ?? 0 }))} />
+              {!!u.deleted?.projects && <p className="text-sm text-muted-foreground" data-testid="storage-deleted">{plural(u.deleted.projects, 'deleted project')} {u.deleted.projects === 1 ? 'takes' : 'take'} another {formatBytes(u.deleted.bytes)}. <Link to="/instance/deleted-projects" className="underline underline-offset-4 hover:text-foreground">Deleted projects</Link></p>}
               <p className="text-xs text-muted-foreground">Move every file to another storage with <code className="font-mono">separe-server instance move</code>; orphaned private files are listed in each project's Media › Other files.</p>
             </div>}
       </SectionCard>

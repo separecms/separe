@@ -11,6 +11,7 @@ import { CliError, printError, say, success, secretLine, printTable, labelRows, 
 import { str, list, numberFlag } from '../../sdk/cli/args.ts'
 import { organizationsOf, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import { INSTANCE_TOKEN_DEFAULT_DAYS, INSTANCE_TOKEN_MAX_DAYS, instanceTokenStatus, parseInstanceTokenInput } from '../identity/instance-tokens.ts' // TES-475
+import { unknownProject } from './local.ts'
 import { helpText } from './help.ts'
 
 export const TOKENS_SUBCOMMANDS = ['create', 'list', 'revoke']
@@ -53,7 +54,7 @@ export async function tokensCli(argv: string[]): Promise<number> {
       return 0
     }
     const pid = str(v.project)
-    if (!pid || !app.admin.project(pid)) throw new CliError(pid ? `Unknown project ${pid}` : 'Pass --project <id>', { code: 'bad_request', hint: 'separe tokens create --project <id> [--label] [--permissions content:read,content:write] [--datasets production]' })
+    if (!pid || !app.admin.project(pid)) { const u = pid ? unknownProject(app, pid, 'separe tokens create --project <id> [--label] [--permissions content:read,content:write] [--datasets production]') : { message: 'Pass --project <id>', hint: 'separe tokens create --project <id> [--label] [--permissions content:read,content:write] [--datasets production]' }; throw new CliError(u.message, { code: 'bad_request', hint: u.hint }) }
     // TES-673: the checks, the activity entry and the admin-token notice of POST /v1/projects/:pid/tokens
     // (src/auth/project-tokens.ts): a role or a permission list, existing datasets, no admin limited to datasets. Without
     // --role and --permissions the command keeps its own default: the draft-only agent token it prints the connect command for.

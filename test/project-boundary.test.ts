@@ -109,6 +109,31 @@ test('every project route answers a caller without access the same for a real an
   assert.deepEqual(OPEN.filter((o) => !used.has(o.route)).map((o) => o.route), [], 'listed as open, but answers the same: remove it from OPEN')
 })
 
+test('a deleted project (in the trash) answers everyone like an unknown one: people, tokens and its own administrators', async () => {
+  const id = await project('Deleted', 'public')
+  const member = await h.member('deleted-admin@x.test', 'admin', id)
+  const own = await h.token(['content:read', 'content:write', 'admin'], {}, id)
+  assert.equal((await call('GET', `/p/${id}/v1/data/query/production?query=1`, { anonymous: true })).status, 200)
+  const gone = await call('DELETE', `/v1/projects/${id}?confirm=${id}`)
+  assert.equal(gone.json.trashed, true, gone.text)
+  const callers: Record<string, Record<string, string>> = { ...CALLERS,
+    'its administrator': { cookie: member.cookie, 'x-csrf-token': member.csrf },
+    'an instance admin': { cookie: h.owner.cookie, 'x-csrf-token': h.owner.csrf },
+  }
+  const wrong: string[] = []
+  for (const route of routes) {
+    for (const [caller, headers] of Object.entries(callers)) for (const r of REQUESTS) {
+      if (r.write && !isWrite(route)) continue
+      const [real, unknown] = [await answer(route, id, pathOf(route, id), headers, r), await answer(route, NOPE, pathOf(route, NOPE), headers, r)]
+      if (real !== unknown) wrong.push(`${route}, ${caller}, ${r.name}:\n--- deleted\n${real.slice(0, 400)}\n--- unknown\n${unknown.slice(0, 400)}`)
+    }
+    // Its own token is a token nobody issued.
+    const [real, unknown] = [await answer(route, id, pathOf(route, id), { authorization: `Bearer ${own}` }), await answer(route, id, pathOf(route, id), { authorization: `Bearer ${own}x` })]
+    if (real !== unknown) wrong.push(`${route}, its token:\n--- deleted\n${real.slice(0, 400)}\n--- unknown token\n${unknown.slice(0, 400)}`)
+  }
+  assert.equal(wrong.length, 0, `${wrong.length} answers tell a deleted project from an unknown one:\n${wrong.slice(0, 5).join('\n\n')}`)
+})
+
 test('a private dataset of a public project answers an anonymous caller like a missing one, for a malformed request too', async () => {
   const wrong: string[] = []
   for (const route of routes.filter((r) => /:dataset\b|\/datasets\/:name\b/.test(r) && !OPEN.some((o) => o.route === r && o.in === 'any'))) for (const r of REQUESTS) {

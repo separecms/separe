@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Access control
@@ -68,7 +68,7 @@ Owners and the preview secret:
 
 - A project always keeps at least one owner.
 - Only owners can make someone an owner or change an owner's role.
-- Owners and admins can delete the project, in **Settings › General › Delete project**. Administrators of the project's [organization](#organization-roles) and instance admins can too. Deleting needs a person: agents and tokens get `403 studio_only`.
+- Owners and admins can delete the project, in **Settings › General › Delete project**. Administrators of the project's [organization](#organization-roles) and instance admins can too, and only they can [restore it](projects.md#deleted-projects). Deleting needs a person: agents and tokens get `403 studio_only`.
 - Only an instance admin can delete an organization, once it has no projects.
 - Instance admins act as owners in every project.
 - Only admins and owners see the project's preview secret (`settings.preview.secret`). **Settings › Websites** shows it masked, with **Show** and **Copy**. Other members preview through short-lived draft-mode tokens.

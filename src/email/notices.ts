@@ -539,7 +539,7 @@ async function webhookNotices(app: App, now: number, _measure: Measure): Promise
     LEFT JOIN datasets ds ON ds.id = w.dataset_id
     WHERE w.failing_span_at IS NOT NULL AND w.failing_span_at <= ? AND w.last_failed_at >= w.failing_span_at AND w.consecutive_failures >= 2
       AND (w.failing_notified IS NULL OR w.failing_notified <> w.failing_since)
-      AND (w.enabled = 1 OR w.consecutive_failures >= 50) AND p.archived_at IS NULL AND ${NOT_SUSPENDED} ORDER BY w.failing_since LIMIT 200`).all(new Date(now).toISOString()) as Record<string, any>[]
+      AND (w.enabled = 1 OR w.consecutive_failures >= 50) AND p.archived_at IS NULL AND p.deleted_at IS NULL AND ${NOT_SUSPENDED} ORDER BY w.failing_since LIMIT 200`).all(new Date(now).toISOString()) as Record<string, any>[]
   for (const w of rows) {
     const claimed = Number(stmt(db, 'UPDATE webhooks SET failing_notified = failing_since WHERE id = ? AND failing_since = ? AND (failing_notified IS NULL OR failing_notified <> failing_since)').run(w.id, w.failing_since).changes)
     if (!claimed) continue
@@ -569,7 +569,7 @@ async function approvalReminders(app: App, now: number, _measure: Measure): Prom
   const rows = stmt(db, `SELECT t.id, t.project_id, t.automation_id, t.title, t.document_id, t.assignees, t.due_at, t.created_at, r.dataset, a.title AS automation
     FROM automation_tasks t JOIN automation_runs r ON r.id = t.run_id JOIN projects p ON p.id = t.project_id
     LEFT JOIN automations a ON a.project_id = t.project_id AND a.id = t.automation_id
-    WHERE t.status = 'open' AND t.reminded_at IS NULL AND t.due_at IS NOT NULL AND t.due_at > ? AND t.due_at <= ? AND r.status = 'waiting' AND p.archived_at IS NULL AND ${NOT_SUSPENDED}
+    WHERE t.status = 'open' AND t.reminded_at IS NULL AND t.due_at IS NOT NULL AND t.due_at > ? AND t.due_at <= ? AND r.status = 'waiting' AND p.archived_at IS NULL AND p.deleted_at IS NULL AND ${NOT_SUSPENDED}
     ORDER BY t.due_at LIMIT 200`).all(new Date(now).toISOString(), new Date(now + DAY).toISOString()) as Record<string, any>[]
   for (const t of rows) {
     const at = new Date(now).toISOString()

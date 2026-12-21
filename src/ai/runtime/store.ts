@@ -9,6 +9,7 @@ import { stmt } from '../../store/sqlite/db.ts'
 import type { Autonomy } from '../autonomy.ts'
 import { parseJsonColumn, str as s, num as n } from '../../lib/json.ts'
 import { LIKE_ESCAPE, likeEscape } from '../../store/like.ts' // TES-772: runs on a document
+import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export const RUN_TRIGGERS = ['studio', 'mcp', 'api', 'automation', 'schedule', 'chat'] as const // TES-833: chat (a turn asked from a team chat)
 /** TES-779: the sorts of the runs list: newest first, or by what a run cost. */
@@ -273,7 +274,7 @@ export class RunStore {
    */
   sweepInterrupted(now = nowIso()): number {
     // TES-551 (M2): background runs (with a loop state) are resumed by the runner instead (src/ai/runtime/runner.ts).
-    const ids = (stmt(this.db, "SELECT id FROM ai_runs WHERE status = 'running' AND lease_until < ? AND state IS NULL").all(now) as Row[]).map((r) => String(r.id))
+    const ids = (stmt(this.db, `SELECT id FROM ai_runs WHERE status = 'running' AND lease_until < ? AND state IS NULL AND ${notInTrash()}`).all(now) as Row[]).map((r) => String(r.id))
     for (const id of ids) {
       stmt(this.db, "UPDATE ai_run_steps SET status = 'error', error = 'interrupted', finished_at = ? WHERE run_id = ? AND status = 'running'").run(now, id)
       this.finish(id, 'failed', { error: { code: 'interrupted', message: 'The server stopped while this run was working' } })
@@ -375,7 +376,7 @@ export class RunStore {
   }
   /** Background runs a worker may claim now, oldest first. */
   claimable(now: string, limit: number): string[] {
-    return (stmt(this.db, `SELECT id FROM ai_runs WHERE state IS NOT NULL AND ((status = 'queued' AND (due_at IS NULL OR due_at <= ?)) OR (status = 'running' AND (lease_until IS NULL OR lease_until < ?)))
+    return (stmt(this.db, `SELECT id FROM ai_runs WHERE state IS NOT NULL AND ((status = 'queued' AND (due_at IS NULL OR due_at <= ?)) OR (status = 'running' AND (lease_until IS NULL OR lease_until < ?))) AND ${notInTrash()}
       ORDER BY created_at LIMIT ?`).all(now, now, limit) as Row[]).map((r) => String(r.id))
   }
   /** Keep the lease while the holder works (the heartbeat); false when another process took the run. */
@@ -429,7 +430,7 @@ export class RunStore {
   }
   /** Waiting runs whose due_at passed (an approval that expired): back to the queue. */
   wakeDue(now: string): number {
-    return Number(stmt(this.db, "UPDATE ai_runs SET status = 'queued', due_at = NULL, updated_at = ? WHERE status = 'waiting' AND state IS NOT NULL AND due_at IS NOT NULL AND due_at <= ?").run(now, now).changes)
+    return Number(stmt(this.db, `UPDATE ai_runs SET status = 'queued', due_at = NULL, updated_at = ? WHERE status = 'waiting' AND state IS NOT NULL AND due_at IS NOT NULL AND due_at <= ? AND ${notInTrash()}`).run(now, now).changes)
   }
   /** End a background run, whoever holds it (cancel, kill switches): false when it already ended. */
   finishAny(id: string, status: Exclude<RunStatus, 'queued' | 'running' | 'waiting'>, o: { result?: unknown; error?: Run['error'] } = {}): boolean {

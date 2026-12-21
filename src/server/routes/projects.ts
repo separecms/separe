@@ -7,7 +7,8 @@ import { addedEnvRefs, envReferenceForbidden, isInstanceAdminPrincipal } from '.
 import { exportSettingsFile, pushSettingsFile } from '../../setup/settings-file.ts' // TES-535
 import { activeFreeze, datasetFrozen, endHeldFreeze, freezeBy, publicFreeze, renewHeldFreeze, setFrozen, startHeldFreeze } from '../../content/freeze.ts' // TES-536, TES-531
 import { OAUTH_RATE_LIMIT } from '../../agent/oauth.ts'
-import { dropProjectEmbedSettings } from '../../media/embed-settings.ts' // TES-388
+import { snapshotsToo } from './deleted-projects.ts'
+import { deleteProject, projectTrashSettings, snapshotPlaces } from '../../projects/trash.ts' // TES-925
 import { translateModes as translateModesOf } from '../../schema/i18n.ts' // TES-247
 import { type Context } from 'hono'
 import { analytics } from '../../analytics/index.ts' // WS-N
@@ -268,21 +269,24 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     }
     return c.json(r)
   })
-  http.delete('/v1/projects/:pid', (c) => {
+  // TES-925: into the trash (src/projects/trash.ts), or for good when the server keeps none. ?dryRun=true says which, and
+  // what the project leaves behind, for the dialog that asks.
+  http.delete('/v1/projects/:pid', async (c) => {
     const a = access(c, c.req.param('pid'))
     // The project's owners and admins, administrators of its organization and instance admins
     // (they all hold `admin`; custom roles never do). A person in the Studio or with their session, never an agent or token.
     if (!a.perms.has('admin') && a.organizationRole !== 'administrator') throw forbidden('admin')
     if (a.principal.kind !== 'user' || a.principal.agent) throw new SepareError(403, 'human_required', 'Deleting a project needs a person signed in to the Studio; agents and tokens cannot do this', { hint: 'Ask a project admin to delete it in Settings › General, or archive it instead (POST /v1/projects/<id>/archive)' })
+    const project = app.project(a.projectId)
+    // Who may bring it back (and see it in the list of deleted projects): the Studio offers Undo to them only.
+    const canRestore = a.principal.user.isInstanceAdmin || app.identity.orgs.role(project.organizationId, a.principal.user.id) === 'administrator'
+    if (bool(c.req.query('dryRun'))) {
+      const { days } = projectTrashSettings(app)
+      return c.json({ dryRun: true, id: project.id, name: project.name, organizationId: project.organizationId, trashed: days > 0, days, canRestore: canRestore && days > 0, snapshots: snapshotPlaces(app, project.id, canRestore) })
+    }
     if (c.req.query('confirm') !== a.projectId) throw badRequest('Pass ?confirm=<projectId> to delete a project')
-    for (const ds of app.admin.datasets(a.projectId)) app.store.dropDataset(ds)
-    app.redirects.dropProject(a.projectId); app.dictionary.dropProject(a.projectId) // WS-K 0.5
-    dropProjectEmbedSettings(app, a.projectId) // TES-388: the sealed Meta token
-    const name = app.admin.project(a.projectId)?.name
-    const organizationId = app.identity.orgs.ofProject(a.projectId) // the project row is gone when the event is written
-    app.admin.deleteProject(a.projectId)
-    app.activity.record({ action: 'project.deleted', projectId: a.projectId, organizationId, actor: a.principal, target: { type: 'project', id: a.projectId }, details: { name } })
-    return c.json({ ok: true })
+    const r = await deleteProject(app, a.projectId, { userId: a.principal.user.id, actor: a.principal, snapshots: snapshotsToo(c), organizationAdmin: canRestore })
+    return c.json({ ok: true, ...r, organizationId: project.organizationId, canRestore: canRestore && r.trashed })
   })
 
   // members, invitations and roles: see ./identity.ts (WS-B)

@@ -30,6 +30,7 @@ import { mediaOnlyHosts } from '../config.ts'
 import { instanceSettings, settingFromRows } from '../store/settings.ts'
 import { rewriteAssetUrls } from '../media/rewrite-urls.ts'
 import { applyBaseDomain, approvedProjectHost } from './project-hosts.ts' // TES-417 (functions only: the import cycle is safe)
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export const META_KEY = 'instance.site_address'
 const CHECKS_KEY = 'instance.site_address.checks'
@@ -460,9 +461,9 @@ export function changeAffects(app: App, from: string, to: string, graceDays: num
   const fromOrigin = new URL(from).origin
   const grace = graceDays > 0 ? `for ${graceDays} day${graceDays === 1 ? '' : 's'}` : 'not at all (grace period 0)'
   const sessions = one('SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?', now)
-  const grants = one('SELECT COUNT(*) AS n FROM oauth_grants WHERE resource LIKE ?', `${fromOrigin}/%`)
-  const cors = (db.prepare('SELECT p.name AS project, c.origin FROM cors_origins c JOIN projects p ON p.id = c.project_id WHERE c.origin = ?').all(fromOrigin) as { project: string; origin: string }[]).map((r) => `${r.project}: ${r.origin}`)
-  const hooks = (db.prepare("SELECT p.name AS project, w.name, w.url FROM webhooks w JOIN projects p ON p.id = w.project_id WHERE w.url LIKE ?").all(`${fromOrigin}%`) as { project: string; name: string; url: string }[]).map((r) => `${r.project}: ${r.name} (${r.url})`)
+  const grants = one(`SELECT COUNT(*) AS n FROM oauth_grants WHERE resource LIKE ? AND ${notInTrash()}`, `${fromOrigin}/%`)
+  const cors = (db.prepare('SELECT p.name AS project, c.origin FROM cors_origins c JOIN projects p ON p.id = c.project_id WHERE p.deleted_at IS NULL AND c.origin = ?').all(fromOrigin) as { project: string; origin: string }[]).map((r) => `${r.project}: ${r.origin}`)
+  const hooks = (db.prepare("SELECT p.name AS project, w.name, w.url FROM webhooks w JOIN projects p ON p.id = w.project_id WHERE p.deleted_at IS NULL AND w.url LIKE ?").all(`${fromOrigin}%`) as { project: string; name: string; url: string }[]).map((r) => `${r.project}: ${r.name} (${r.url})`)
   const settings = app.admin.listProjects().filter((p) => JSON.stringify(p.settings ?? {}).includes(fromOrigin)).map((p) => p.name)
   let assets = 0
   const viaMedia = !!app.config.mediaUrl

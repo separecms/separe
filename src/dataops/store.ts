@@ -5,6 +5,7 @@ import { newId, nowIso } from '../lib/ids.ts'
 import { tx } from '../store/sqlite/db.ts'
 import type { TargetRecord } from './targets/index.ts'
 import type { Retention } from './retention.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 
@@ -104,7 +105,7 @@ export class DataOpsStore {
 
   // schedules
   schedules(projectId?: string): ScheduleRow[] {
-    return (projectId ? this.#all('SELECT * FROM backup_schedules WHERE project_id = ? ORDER BY created_at', projectId) : this.#all('SELECT * FROM backup_schedules ORDER BY created_at')).map(toSched)
+    return (projectId ? this.#all('SELECT * FROM backup_schedules WHERE project_id = ? ORDER BY created_at', projectId) : this.#all(`SELECT * FROM backup_schedules WHERE ${notInTrash()} ORDER BY created_at`)).map(toSched)
   }
   schedule(projectId: string, id: string): ScheduleRow | undefined { const r = this.#get('SELECT * FROM backup_schedules WHERE project_id = ? AND id = ?', projectId, id); return r && toSched(r) }
   createSchedule(s: { projectId: string; name: string; targetId: string; cron: string; datasets: string[] | null; retention: Retention; enabled: boolean; nextRunAt: string | null }): ScheduleRow {
@@ -124,5 +125,5 @@ export class DataOpsStore {
   /** TES-430: a due slot of a project whose backups are turned off: only the next run moves. */
   skipRun(id: string, nextRunAt: string | null) { this.#run('UPDATE backup_schedules SET next_run_at = ? WHERE id = ?', nextRunAt, id) }
   deleteSchedule(projectId: string, id: string) { this.#run('DELETE FROM backup_schedules WHERE project_id = ? AND id = ?', projectId, id) }
-  dueSchedules(now: string): ScheduleRow[] { return this.#all('SELECT * FROM backup_schedules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?', now).map(toSched) }
+  dueSchedules(now: string): ScheduleRow[] { return this.#all(`SELECT * FROM backup_schedules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? AND ${notInTrash()}`, now).map(toSched) }
 }

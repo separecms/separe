@@ -140,9 +140,9 @@ export class OrganizationBackups {
 
   kinds() { return kindsFor('organization') }
 
-  /** An organization target as a project of that organization reaches it; undefined for every other project. */
+  /** An organization target as a project of that organization reaches it; undefined for every other project. In the trash too: a person may delete its snapshots with it (src/projects/trash.ts). */
   targetOf(projectId: string, idOrName: string): TargetRecord | undefined {
-    const organizationId = this.app.admin.project(projectId)?.organizationId
+    const organizationId = this.app.admin.storedProject(projectId)?.organizationId
     return organizationId ? this.store.target(organizationId, idOrName) : undefined
   }
 
@@ -251,7 +251,9 @@ export class OrganizationBackups {
       if (!Array.isArray(b.leftOut)) throw bad('leftOut must be a list of { projectId, reason }')
       const here = new Set(this.#projects(organizationId).map((p) => p.id)), before = new Set(prev.leftOut.map((x) => x.projectId))
       const seen = new Set<string>()
-      leftOut = []
+      // One in the trash is not in anybody's list; it stays left out when it comes back.
+      const trashed = new Set(this.app.admin.trashedProjects(organizationId).map((p) => p.id))
+      leftOut = prev.leftOut.filter((x) => trashed.has(x.projectId))
       for (const x of b.leftOut as unknown[]) {
         const projectId = isObj(x) ? String(x.projectId ?? '') : '', reason = isObj(x) ? String(x.reason ?? '').trim().slice(0, 300) : ''
         if (!here.has(projectId)) { if (before.has(projectId)) continue; throw notFound(`Project ${projectId} in this organization`) } // one that left since is dropped
@@ -279,7 +281,7 @@ export class OrganizationBackups {
     }
     const names = new Map(this.#projects(organizationId).map((p) => [p.id, p.name]))
     const plan = {
-      enabled: next.enabled, covered, released, leftOut: next.enabled ? next.leftOut.map((x) => ({ ...x, name: names.get(x.projectId) ?? x.projectId })) : [],
+      enabled: next.enabled, covered, released, leftOut: next.enabled ? next.leftOut.filter((x) => names.has(x.projectId)).map((x) => ({ ...x, name: names.get(x.projectId)! })) : [],
       warnings: next.enabled ? this.#warnings(organizationId, next.targets) : [],
     }
     if (dryRun) return { dryRun: true, plan, policy: this.view(organizationId) }
@@ -309,6 +311,14 @@ export class OrganizationBackups {
       else this.store.cover(project.id, p.organizationId, next.toISOString())
     }
     for (const s of states.values()) this.store.uncover(s.projectId)
+  }
+
+  /** The slot of a project in the trash that passed meanwhile, and its next one: a restore moves it there, nothing runs late. */
+  missedSlot(project: { id: string; organizationId: string }, now: Date): { dueAt: string; nextAt: string; settle: () => void } | null {
+    const p = this.store.policy(project.organizationId), s = this.store.state(project.id)
+    if (!p || !covers(p, project.id) || !s?.nextRunAt || s.nextRunAt > now.toISOString()) return null
+    const nextAt = nextSlot(p.cron, project.id, now).toISOString()
+    return { dueAt: s.nextRunAt, nextAt, settle: () => this.store.setNextRun(project.id, nextAt) }
   }
 
   /** The projects whose slot has come, the longest waiting first. */

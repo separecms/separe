@@ -7,6 +7,7 @@ import { nowIso } from '../lib/ids.ts'
 import { readCache } from '../store/read-cache.ts'
 import { acquireLease as takeLease, releaseLease as giveUpLease } from '../store/leases.ts' // the scheduler leases
 import type { AutomationDefinition, AutomationTask, RunStatus, StepStatus } from './definition/types.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 const json = <T>(s: unknown): T | null => (typeof s === 'string' && s ? JSON.parse(s) as T : null)
@@ -229,7 +230,7 @@ export const TERMINAL: RunStatus[] = ['succeeded', 'failed', 'cancelled', 'timed
 
 /** The condition of a run a worker may claim (params: now ISO, now ms): due, not leased, live project. Dry runs execute inline only. */
 const DUE_RUN = `r.status IN ('queued','running','waiting') AND r.due_at IS NOT NULL AND r.due_at <= ? AND r.dry_run = 0
-        AND (r.lease_until IS NULL OR r.lease_until < ?) AND p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL)`
+        AND (r.lease_until IS NULL OR r.lease_until < ?) AND p.archived_at IS NULL AND p.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL)`
 
 export class AutomationStore {
   db: DatabaseSync
@@ -252,7 +253,7 @@ export class AutomationStore {
   }
   /** TES-450: enabled automations with a run-as credential, in every project (the periodic run-as check). */
   enabledWithRunAs(): AutomationRow[] {
-    return this.#all('SELECT * FROM automations WHERE enabled = 1 AND run_as IS NOT NULL ORDER BY project_id, id').map(toAutomation)
+    return this.#all(`SELECT * FROM automations WHERE enabled = 1 AND run_as IS NOT NULL AND ${notInTrash()} ORDER BY project_id, id`).map(toAutomation)
   }
   /**
    * Enabled automations of a project whose trigger is one of `types` (event matching in every commit). TES-292: read
@@ -298,10 +299,10 @@ export class AutomationStore {
   /** Schedule triggers that are due (enabled, project not archived). */
   dueSchedules(now: string, limit = 50): AutomationRow[] {
     return this.#all(`SELECT a.* FROM automations a JOIN projects p ON p.id = a.project_id
-      WHERE a.enabled = 1 AND a.next_fire_at IS NOT NULL AND a.next_fire_at <= ? AND p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL) ORDER BY a.next_fire_at LIMIT ?`, now, limit).map(toAutomation)
+      WHERE a.enabled = 1 AND a.next_fire_at IS NOT NULL AND a.next_fire_at <= ? AND p.archived_at IS NULL AND p.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL) ORDER BY a.next_fire_at LIMIT ?`, now, limit).map(toAutomation)
   }
   nextScheduleAt(): string | null {
-    return (this.#get(`SELECT MIN(a.next_fire_at) AS t FROM automations a JOIN projects p ON p.id = a.project_id WHERE a.enabled = 1 AND a.next_fire_at IS NOT NULL AND p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL)`)?.t as string | null) ?? null
+    return (this.#get(`SELECT MIN(a.next_fire_at) AS t FROM automations a JOIN projects p ON p.id = a.project_id WHERE a.enabled = 1 AND a.next_fire_at IS NOT NULL AND p.archived_at IS NULL AND p.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL)`)?.t as string | null) ?? null
   }
 
   // ---------------------------------------------------------------- versions
@@ -371,7 +372,7 @@ export class AutomationStore {
   }
   nextRunDueAt(nowMs: number): string | null {
     return (this.#get(`SELECT MIN(r.due_at) AS t FROM automation_runs r JOIN projects p ON p.id = r.project_id
-      WHERE r.status IN ('queued','running','waiting') AND r.dry_run = 0 AND (r.lease_until IS NULL OR r.lease_until < ?) AND p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL)`, nowMs)?.t as string | null) ?? null
+      WHERE r.status IN ('queued','running','waiting') AND r.dry_run = 0 AND (r.lease_until IS NULL OR r.lease_until < ?) AND p.archived_at IS NULL AND p.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL)`, nowMs)?.t as string | null) ?? null
   }
   /**
    * Claim a run for `holder` (one transaction, so two processes never both win): it must be unleased (or the lease
@@ -493,13 +494,13 @@ export class AutomationStore {
   /** Dry runs: kept for a shorter time; one left running by a process that died is ended. */
   pruneDryRuns(before: string, staleBefore: string, limit = 500): number {
     this.#run(`UPDATE automation_runs SET status = 'failed', error = ?, finished_at = ?, updated_at = ?, lease_holder = NULL, lease_until = NULL
-      WHERE dry_run = 1 AND status IN ('queued','running','waiting') AND started_at < ?`, JSON.stringify({ code: 'abandoned', message: 'The dry run did not finish (the server restarted)' }), nowIso(), nowIso(), staleBefore)
-    const ids = this.#all(`SELECT id FROM automation_runs WHERE dry_run = 1 AND status IN ('succeeded','failed','cancelled','timed_out') AND COALESCE(finished_at, started_at) < ? LIMIT ?`, before, limit).map((r) => r.id as string)
+      WHERE dry_run = 1 AND status IN ('queued','running','waiting') AND started_at < ? AND ${notInTrash()}`, JSON.stringify({ code: 'abandoned', message: 'The dry run did not finish (the server restarted)' }), nowIso(), nowIso(), staleBefore)
+    const ids = this.#all(`SELECT id FROM automation_runs WHERE dry_run = 1 AND status IN ('succeeded','failed','cancelled','timed_out') AND COALESCE(finished_at, started_at) < ? AND ${notInTrash()} LIMIT ?`, before, limit).map((r) => r.id as string)
     for (const id of ids) this.#deleteRun(id)
     return ids.length
   }
   runAutomationIds(): { projectId: string; automationId: string }[] {
-    return this.#all('SELECT DISTINCT project_id, automation_id FROM automation_runs').map((r) => ({ projectId: r.project_id, automationId: r.automation_id }))
+    return this.#all(`SELECT DISTINCT project_id, automation_id FROM automation_runs WHERE ${notInTrash()}`).map((r) => ({ projectId: r.project_id, automationId: r.automation_id }))
   }
 
   // ---------------------------------------------------------------- steps
@@ -624,7 +625,7 @@ export class AutomationStore {
   dueTimers(now: string, limit = 200): { projectId: string; automationId: string; datasetId: string; documentId: string; fireAt: string }[] {
     return this.#all(`SELECT m.project_id, m.automation_id, m.dataset_id, m.document_id, m.fire_at FROM automation_match_state m
       JOIN automations a ON a.project_id = m.project_id AND a.id = m.automation_id JOIN projects p ON p.id = m.project_id
-      WHERE m.fire_at IS NOT NULL AND m.fired_at IS NULL AND m.fire_at <= ? AND a.enabled = 1 AND p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL) ORDER BY m.fire_at LIMIT ?`, now, limit)
+      WHERE m.fire_at IS NOT NULL AND m.fired_at IS NULL AND m.fire_at <= ? AND a.enabled = 1 AND p.archived_at IS NULL AND p.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations so WHERE so.id = p.organization_id AND so.suspended_at IS NOT NULL) ORDER BY m.fire_at LIMIT ?`, now, limit)
       .map((r) => ({ projectId: r.project_id, automationId: r.automation_id, datasetId: r.dataset_id, documentId: r.document_id, fireAt: r.fire_at }))
   }
   markFired(projectId: string, automationId: string, datasetId: string, documentId: string, fireAt: string): boolean {
@@ -633,7 +634,7 @@ export class AutomationStore {
   }
   nextTimerAt(): string | null {
     return (this.#get(`SELECT MIN(m.fire_at) AS t FROM automation_match_state m JOIN automations a ON a.project_id = m.project_id AND a.id = m.automation_id
-      WHERE m.fire_at IS NOT NULL AND m.fired_at IS NULL AND a.enabled = 1`)?.t as string | null) ?? null
+      WHERE m.fire_at IS NOT NULL AND m.fired_at IS NULL AND a.enabled = 1 AND ${notInTrash('m.project_id')}`)?.t as string | null) ?? null
   }
 
   // ---------------------------------------------------------------- leases (scheduler_leases, shared with the release scheduler)

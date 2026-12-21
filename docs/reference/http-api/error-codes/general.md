@@ -180,6 +180,10 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 422 | `invalid_dictionary` | Bad dictionary key, language or message (`details[]: { path, message }`). |
 | 409 | `dictionary_new_limit` | Registering more keys would leave over 1000 auto-registered keys waiting for review. |
 | 422 | `not_localized`, `not_synced`, `not_a_translation` | `copy_locale_values` on a type without localized fields; `set_translation_sync` on a type without `translationSync` or on a source document. |
+| 409 | `project_trash_busy` | Somebody restores or deletes this [deleted project](../projects.md#deleted-projects) right now. Look at the list again in a moment. |
+| 409 | `project_deleting` | Restoring a project whose final deletion has begun. A snapshot or a server backup may still hold it. |
+| 502 | `snapshots_not_deleted` | Deleting a project for good with its snapshots: a target did not answer (`details.targets`). Nothing of the project was deleted. Try again, or leave the snapshots. |
+| 502 | `project_delete_unfinished` | The final deletion began and could not finish. The server tries again every hour; nothing else to do. |
 | 409 | `project_archived` | Write to an archived project (`details.projectId`); the hint says how to unarchive. Reads and delivery are not affected. |
 | 409 | `job_finished`, `job_running`, `item_not_waiting`, `item_not_in_review` | Translation job or item in the wrong state for cancel, resume, submit or review. |
 | 409 | `glossary_term_exists` | Glossary term already exists for the source locale. |

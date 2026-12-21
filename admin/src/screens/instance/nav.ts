@@ -14,13 +14,13 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, Newspaper, UsersRound, type LucideIcon } from 'lucide-react'
+import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, Newspaper, UsersRound, type LucideIcon, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { adminOrgPath, orgAccess, orgApi, orgKeys, orgModuleOn, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
 import type { ModuleName } from '@/lib/types'
 
-export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications' | 'digests'
+export type AdminSection = 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications' | 'digests'
 
 /**
  * TES-825: pages that became part of another one. Their old addresses (/instance/<old>[/…]) redirect to the new place;
@@ -107,6 +107,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     // TES-517 (A4): one page for modules and plugins; a plugin's page (plugins/<name>) and its settings
     // (plugin-settings/<name>) belong to it.
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', wide: true, also: ['plugins', 'plugin-settings'] },
+    { id: 'deleted-projects', label: 'Deleted projects', icon: Trash2, hint: 'Projects that were deleted: restore one or delete it for good, and how long they are kept', keywords: 'trash bin recycle restore undelete recover website project space', wide: true }, // TES-925
   ] },
   { id: 'security', label: 'Security', items: [
     // TES-767: the security log. TES-825: one page with two tabs: Traffic (the firewall module) and Sign-ins (core), so the

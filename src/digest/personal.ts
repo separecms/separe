@@ -27,6 +27,7 @@ import { digestEmail } from '../email/templates.ts'
 import { optOut } from '../email/unsubscribe.ts'
 import { isEmail } from '../email/mailer.ts'
 import { lastDigestTime } from './schedule.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** What a held notice shows in the digest. `line` may name a document; `safeLine` does not (for a person who lost access). */
 export interface DigestItem {
@@ -98,9 +99,9 @@ export async function runDigests(app: App, now = Date.now()): Promise<number> {
   const db = app.admin.db
   const at = new Date(now).toISOString()
   // Housekeeping: sent rows after a week; claims of a run that died before it sent (its email key stays the same).
-  stmt(db, 'DELETE FROM notification_digest WHERE sent_at IS NOT NULL AND sent_at < ?').run(new Date(now - KEEP_SENT_MS).toISOString())
-  stmt(db, 'UPDATE notification_digest SET batch = NULL, claimed_at = NULL WHERE batch IS NOT NULL AND sent_at IS NULL AND claimed_at < ?').run(new Date(now - STALE_CLAIM_MS).toISOString())
-  const users = (stmt(db, 'SELECT DISTINCT user_id FROM notification_digest WHERE batch IS NULL').all() as { user_id: string }[]).map((r) => r.user_id)
+  stmt(db, `DELETE FROM notification_digest WHERE sent_at IS NOT NULL AND sent_at < ? AND ${notInTrash()}`).run(new Date(now - KEEP_SENT_MS).toISOString())
+  stmt(db, `UPDATE notification_digest SET batch = NULL, claimed_at = NULL WHERE batch IS NOT NULL AND sent_at IS NULL AND claimed_at < ? AND ${notInTrash()}`).run(new Date(now - STALE_CLAIM_MS).toISOString())
+  const users = (stmt(db, `SELECT DISTINCT user_id FROM notification_digest WHERE batch IS NULL AND ${notInTrash()}`).all() as { user_id: string }[]).map((r) => r.user_id)
   let sent = 0
   for (const userId of users) {
     try { if (await digestFor(app, userId, now, at)) sent++ } catch (e) { console.error(`[separe] digest for ${userId} failed: ${(e as Error).message}`) }
@@ -133,13 +134,13 @@ async function digestFor(app: App, userId: string, now: number, at: string): Pro
   const user = app.admin.userById(userId)
   if (!user || user.status !== 'active' || !isEmail(user.email) || user.email.endsWith('@separe')) {
     // Nobody to send to: the held items go (a disabled account gets nothing, now or later).
-    stmt(db, 'UPDATE notification_digest SET batch = ?, claimed_at = ?, sent_at = ? WHERE user_id = ? AND batch IS NULL').run('dropped', at, at, userId)
+    stmt(db, `UPDATE notification_digest SET batch = ?, claimed_at = ?, sent_at = ? WHERE user_id = ? AND batch IS NULL AND ${notInTrash()}`).run('dropped', at, at, userId)
     return false
   }
   const { hour, timeZone } = digestSchedule(app, user)
   const cutoff = new Date(lastDigestTime(now, hour, timeZone)).toISOString()
   const batch = `${userId}:${cutoff}`
-  const claimed = Number(stmt(db, 'UPDATE notification_digest SET batch = ?, claimed_at = ? WHERE user_id = ? AND batch IS NULL AND created_at < ?').run(batch, at, userId, cutoff).changes)
+  const claimed = Number(stmt(db, `UPDATE notification_digest SET batch = ?, claimed_at = ? WHERE user_id = ? AND batch IS NULL AND created_at < ? AND ${notInTrash()}`).run(batch, at, userId, cutoff).changes)
   if (!claimed) return false
   const items = heldNotifications(app, user, batch, now)
   const done = () => stmt(db, 'UPDATE notification_digest SET sent_at = ? WHERE batch = ?').run(at, batch)

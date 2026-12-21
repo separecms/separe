@@ -26,6 +26,11 @@ export interface QueueSpec {
   leaseMs: number
   /** Rows with no next_attempt_at are due at once (file moves); otherwise they wait until one is set (the email outbox). */
   dueWithoutTime?: boolean
+  /**
+   * TES-925: SQL condition that a row does not belong to a project in the trash (src/store/live-projects.ts); `a` is the
+   * table's alias with its dot. Such rows are neither due nor pruned until the project is restored.
+   */
+  live: (a: string) => string
   /** Prune: the condition of finished rows and the column that holds when they finished (ISO text). */
   finished?: { where: string; at: string }
 }
@@ -50,7 +55,7 @@ export class DurableQueue {
   due(nowMs: number, alias = ''): { sql: string; params: unknown[] } {
     const a = alias
     const time = this.spec.dueWithoutTime ? `(${a}next_attempt_at IS NULL OR ${a}next_attempt_at <= ?)` : `${a}next_attempt_at IS NOT NULL AND ${a}next_attempt_at <= ?`
-    return { sql: `${time} AND (${a}lease_until IS NULL OR ${a}lease_until < ?)`, params: [new Date(nowMs).toISOString(), nowMs] }
+    return { sql: `${time} AND (${a}lease_until IS NULL OR ${a}lease_until < ?) AND ${this.spec.live(a)}`, params: [new Date(nowMs).toISOString(), nowMs] }
   }
 
   /** The due rows, oldest due first (`where` narrows them further). */
@@ -83,7 +88,7 @@ export class DurableQueue {
   prune(beforeIso: string): number {
     const f = this.spec.finished
     if (!f) return 0
-    return Number(stmt(this.#db(), `DELETE FROM ${this.spec.table} WHERE (${f.where}) AND ${f.at} < ?`).run(beforeIso).changes)
+    return Number(stmt(this.#db(), `DELETE FROM ${this.spec.table} WHERE (${f.where}) AND ${f.at} < ? AND ${this.spec.live('')}`).run(beforeIso).changes)
   }
 }
 

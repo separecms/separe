@@ -40,6 +40,7 @@ import { plainText } from '../comments/format.ts'
 import { NOTE_TYPE, NOTE_LIMITS, authorOf, iconOf, isNoteDoc, isShared, studioDocPath, type NoteDoc } from './model.ts'
 import { canReadNote } from './access.ts'
 import { bodyText } from './service.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** A note must be quiet this long before the email about its changes goes out (rapid edits are one email). */
 export const QUIET_MS = 5 * 60_000
@@ -186,7 +187,7 @@ export class NotesNotify {
   runReminders(now = Date.now()): number {
     const until = new Date(now).toISOString()
     // Security review: only projects where the module is on, so reminders that wait (module off) never fill the batch.
-    const projects = (stmt(this.#db, 'SELECT DISTINCT project_id FROM note_reminders WHERE sent_at IS NULL AND at <= ?').all(until) as { project_id: string }[]).map((r) => r.project_id)
+    const projects = (stmt(this.#db, `SELECT DISTINCT project_id FROM note_reminders WHERE sent_at IS NULL AND at <= ? AND ${notInTrash()}`).all(until) as { project_id: string }[]).map((r) => r.project_id)
     const gone = projects.filter((p) => !this.app.admin.project(p))
     for (const p of gone) stmt(this.#db, 'DELETE FROM note_reminders WHERE project_id = ?').run(p)
     const open = projects.filter((p) => !gone.includes(p) && moduleEnabled(this.app, 'notes', p))
@@ -264,7 +265,7 @@ export class NotesNotify {
   /** The email job: change notices whose note has been quiet for QUIET_MS. */
   runEmails(now = Date.now()): number {
     const before = new Date(now - QUIET_MS).toISOString()
-    const rows = stmt(this.#db, `SELECT * FROM note_notifications WHERE reason = 'updated' AND emailed_at IS NULL AND read_at IS NULL AND created_at <= ? ORDER BY created_at LIMIT 200`).all(before) as NoticeRow[]
+    const rows = stmt(this.#db, `SELECT * FROM note_notifications WHERE reason = 'updated' AND emailed_at IS NULL AND read_at IS NULL AND created_at <= ? AND ${notInTrash()} ORDER BY created_at LIMIT 200`).all(before) as NoticeRow[]
     let sent = 0
     for (const r of rows) {
       const project = this.app.admin.project(r.project_id)

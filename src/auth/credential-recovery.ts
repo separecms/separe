@@ -92,7 +92,7 @@ export function tokensCreatedBy(app: App, userId: string): CreatedToken[] {
   const live = '(t.expires_at IS NULL OR t.expires_at > ?)'
   const out: CreatedToken[] = []
   const dsOf = (pid: string) => app.admin.datasets(pid)[0]?.name ?? 'production'
-  for (const r of stmt(db, `SELECT t.id, t.label, t.token_prefix, t.created_at, t.project_id, p.name FROM api_tokens t JOIN projects p ON p.id = t.project_id
+  for (const r of stmt(db, `SELECT t.id, t.label, t.token_prefix, t.created_at, t.project_id, p.name FROM api_tokens t JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
       WHERE t.created_by = ? AND t.agent_id IS NULL AND ${live} AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.api_token_id = t.id)`).all(userId, now) as Row[]) {
     out.push({ kind: 'project', id: r.id, label: r.label, prefix: r.token_prefix, where: r.name, createdAt: r.created_at, url: projectUrl(app, r.project_id, dsOf(r.project_id), 'settings/api/tokens') })
   }

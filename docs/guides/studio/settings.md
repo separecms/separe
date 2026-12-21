@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Studio: Settings and your account
@@ -97,7 +97,7 @@ The sections:
   - **Advanced** (collapsed; the defaults suit most sites): `exposeSchema`, a link to **Settings › Media**, the revision history limits with **Clean up now**, and the delivery cache times.
   - **Transfer project** (administrators of the project's organization and the instance admin): **Transfer…** moves the project to another organization, with a preview first ([Transferring a project](../organizations.md#transferring-a-project)).
   - **Archive project** (admins): makes the project read-only and hides it from the project list. A banner on every page of an archived project offers **Unarchive**. See [Archiving a project](../access-control.md#archiving-a-project).
-  - **Delete project** (project owners and admins, the organization's administrators and the instance admin): deletes the project with all datasets, documents, media, history, tokens, webhooks and memberships. Type the project ID to confirm. It cannot be undone.
+  - **Delete project** (project owners and admins, the organization's administrators and the instance admin): turns off its website and API at once and removes it for everyone. Type the project ID to confirm. It can be restored for 90 days ([Deleted projects](../projects.md#deleted-projects)).
 - **Websites**: the one place to connect a website.
   - **Connect a website** asks for the address and framework. It allows the address (CORS), sets the draft preview URL with a new secret, creates a read token, and shows the values for the site's env file.
   - **Draft preview**: the preview URL, secret and extra preview origins, with **Test preview URL** ([Visual editing](../visual-editing.md#security)).

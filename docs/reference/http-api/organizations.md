@@ -35,7 +35,7 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | POST | `/v1/organizations` | superadmin (session, or an instance-scope agent credential) | `{ name, slug?, administratorEmail?, quotas?, settings? }` → `201 { organization, administrator, invitation, inviteUrl? }`. |
 | GET | `/v1/organizations/:oid` | member | `{ organization, role, superadmin, usage, modules }`. `usage` is the organization's [usage](#usage-and-quotas); `modules` is every optional module with `enabled` and `source`. |
 | PATCH | `/v1/organizations/:oid` | developer (`name`); administrator (`settings`); superadmin (`slug`, `quotas`, `suspended`) | `{ name?, slug?, settings?, quotas?, suspended? }` → `{ organization }`. |
-| DELETE | `/v1/organizations/:oid` | superadmin (a person) | `204`. Only an organization without projects: `409 organization_not_empty` (`details.projects`). |
+| DELETE | `/v1/organizations/:oid` | superadmin (a person) | `204`. Only an organization without projects: `409 organization_not_empty` (`details.projects`), and without [deleted projects](projects.md#deleted-projects): `409 organization_has_deleted_projects`. |
 | GET | `/v1/organizations/:oid/members` | member | `{ members: [{ userId, email, name, role, joinedAt }], invitations, visibility }`; `status` for administrators. |
 | POST | `/v1/organizations/:oid/members` | administrator | `{ email, role? }` (default `member`), or `{ emails, role?, projectIds?, projectRole?, dryRun? }` for [several people](projects.md#bulk-invitations). |
 | PATCH | `/v1/organizations/:oid/members` | administrator | `{ userIds, projectIds, role \| remove, dryRun? }`: one role in some or all projects ([Bulk member changes](projects.md#bulk-member-changes)). |

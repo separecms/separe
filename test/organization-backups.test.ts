@@ -6,7 +6,7 @@ process.env.SEPARE_SECRET_KEY ??= 'test-secret-key-for-organization-backups-0123
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { securityHarness, type CallOpts } from './security-helpers.ts'
 import { tmp } from './dataops-helpers.ts'
@@ -18,6 +18,7 @@ import { nextSlot, organizationBackups, ORGANIZATION_SCHEDULE } from '../src/bac
 import { serverBackups } from '../src/backups/service.ts'
 import { projectHealth } from '../src/setup/onboarding.ts'
 import { runDoctor } from '../src/setup/doctor.ts'
+import { setProjectTrashDays } from '../src/projects/trash.ts'
 
 const h = await securityHarness()
 const { app, call } = h
@@ -383,4 +384,86 @@ test('archived, suspended and moved projects', async () => {
   assert.ok(!(await call('GET', `${P2}/snapshots`)).text.includes(held.id), 'the old organization\'s target is out of reach')
   assert.equal((await call('GET', `${P2}/snapshots/${held.id}?target=${target.id}`)).status, 404)
   assert.ok(existsSync(join(vault, 'projects', two)), 'its files stay there')
+})
+
+const filesOf = (pid: string) => { const d = join(vault, 'projects', pid); return existsSync(d) ? (readdirSync(d, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).length : 0 }
+
+test('a project in the trash is no part of the policy; a restored one is covered again and nothing runs late', async () => {
+  const pid = await newProject('Closed shop'), out = await newProject('Left out shop')
+  await ok(call('PATCH', B, { ...boss.opts, body: { leftOut: [{ projectId: out, reason: 'By the agency' }] } }))
+  await runDue()
+  assert.equal((await row(pid)).status, 'ok')
+  const before = policies.store.state(pid)!
+  policies.store.recordRun(pid, { status: 'error', error: 'closed-shop-error', nextRunAt: before.nextRunAt })
+  for (const id of [pid, out]) await ok(call('DELETE', `/v1/projects/${id}?confirm=${id}`))
+  // It is trashed for days: its slot passed, and its last run had failed.
+  app.admin.db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ?').run(new Date(Date.now() - 5 * 86400e3).toISOString(), pid)
+  policies.store.setNextRun(pid, new Date(Date.now() - 4 * 86400e3).toISOString())
+  const n = ops.snapshots.store.snapshots(pid).length
+
+  assert.ok(!(await ops.tick())!.includes(pid))
+  assert.equal(await policies.run(pid, ops.snapshots), null)
+  assert.equal(ops.snapshots.store.snapshots(pid).length, n)
+  assert.deepEqual(policies.problems(ORG).map((p) => p.id), [], 'no alert')
+  for (const path of [B, `${B}/history`]) {
+    const { text } = await call('GET', path, boss.opts)
+    assert.ok(!text.includes(pid) && !text.includes('Closed shop') && !text.includes(out), path)
+  }
+  await refused(call('GET', `${B}/history?project=${pid}`, boss.opts), 404, 'not_found')
+  await refused(call('POST', `${B}/run`, { ...boss.opts, body: { projectId: pid } }), 404, 'not_found')
+  const plan = await ok(call('PATCH', B, { ...boss.opts, body: { leftOut: [], dryRun: true } }))
+  assert.ok(!JSON.stringify(plan).includes(pid) && !JSON.stringify(plan).includes(out))
+  assert.ok(!JSON.stringify(await runDoctor({ app, only: ['backups'] } as never)).includes('closed-shop-error'))
+  // A save meanwhile, by somebody who does not see it, leaves out what was left out.
+  await ok(call('PATCH', B, { ...boss.opts, body: { leftOut: [] } }))
+
+  const T = `/v1/organizations/${ORG}/deleted-projects`
+  const back = await ok(call('POST', `${T}/${pid}/restore`, boss.opts))
+  assert.deepEqual(back.missed.items.map((x: any) => [x.kind, x.name, x.outcome]), [['backup', 'Organization backup', 'next']])
+  assert.ok(!(await ops.tick())!.includes(pid), 'not late')
+  const s = policies.store.state(pid)!
+  assert.deepEqual([s.nextRunAt! > new Date().toISOString(), s.lastSuccessAt, s.since], [true, before.lastSuccessAt, before.since])
+  assert.equal((await row(pid)).covered, true)
+  await runDue()
+  assert.equal(ops.snapshots.store.snapshots(pid).length, n + 1)
+  await ok(call('POST', `${T}/${out}/restore`, boss.opts))
+  assert.equal((await row(out)).leftOut, 'By the agency')
+})
+
+test('delete for good: the backups on the organization\'s target stay, or go when an administrator asks', async () => {
+  const keep = await newProject('Keep files'), drop = await newProject('Drop files')
+  await runDue()
+  assert.ok(filesOf(keep) > 0 && filesOf(drop) > 0)
+  const T = `/v1/organizations/${ORG}/deleted-projects`
+  for (const id of [keep, drop]) await ok(call('DELETE', `/v1/projects/${id}?confirm=${id}`))
+  const listed = (await ok(call('GET', T, boss.opts))).projects.find((p: any) => p.id === keep).snapshots
+  assert.deepEqual(listed.map((x: any) => [x.targetId, x.name, x.path, x.stays]), [[target.id, 'vault', `projects/${keep}/`, undefined]])
+  const others = filesOf(one)
+  await ok(call('DELETE', `${T}/${drop}?confirm=${encodeURIComponent('Drop files')}&snapshots=delete`, boss.opts))
+  assert.deepEqual([filesOf(drop), filesOf(one)], [0, others], 'its files only')
+  await ok(call('DELETE', `${T}/${keep}?confirm=${encodeURIComponent('Keep files')}`, boss.opts))
+  assert.ok(filesOf(keep) > 0)
+  assert.equal(policies.store.state(keep), undefined)
+  // What finds them again: the activity entry names the target and the path, and the files name their project.
+  const entry = (await ok(call('GET', `/v1/organizations/${ORG}/activity`, boss.opts))).events.find((e: any) => e.action === 'project.deleted' && e.target?.id === keep)
+  assert.deepEqual(entry.details.keptSnapshots, [{ targetId: target.id, target: 'vault', snapshots: 1, path: `projects/${keep}/` }])
+  const dir = join(vault, 'projects', keep, 'snapshots')
+  const manifest = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0], 'manifest.json'), 'utf8'))
+  assert.deepEqual([manifest.projectId, manifest.projectName], [keep, 'Keep files'])
+})
+
+test('without a trash, a project\'s own admin cannot delete the organization\'s backups with the project', async () => {
+  const pid = await newProject('No trash')
+  const admin = await h.member('admin-nt@alpha.test', 'admin', pid)
+  const as = { cookie: admin.cookie, csrf: admin.csrf }
+  await runDue()
+  const n = filesOf(pid)
+  setProjectTrashDays(app, 0)
+  try {
+    const dry = await ok(call('DELETE', `/v1/projects/${pid}?dryRun=true`, as))
+    assert.deepEqual([dry.trashed, dry.snapshots[0].stays], [false, 'organization'])
+    await ok(call('DELETE', `/v1/projects/${pid}?confirm=${pid}&snapshots=delete`, as))
+    assert.equal(app.admin.storedProject(pid), undefined)
+    assert.ok(n > 0 && filesOf(pid) === n)
+  } finally { setProjectTrashDays(app, 90) }
 })

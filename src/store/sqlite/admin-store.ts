@@ -15,6 +15,7 @@ import { seal, unseal } from '../../lib/secrets.ts' // WS-S (TES-242)
 import { readCache, type ReadCache } from '../read-cache.ts' // WS-X
 import { instanceSettings, type InstanceSettings } from '../settings.ts' // TES-517 (B4)
 import { DATASET_NAME } from '../../lib/names.ts'
+import { notInTrash, parentNotInTrash } from '../live-projects.ts' // TES-925
 import { HookList, aroundHooks, type AroundHook } from '../../lib/hooks.ts' // TES-878
 import { DEFAULT_ORGANIZATION_ID, joinOrganizationOfProject } from '../../organizations/store.ts' // 0.18 (WS-O1)
 import { DEFAULT_LIMITS, sessionClock, sessionDeadline, touchInterval, type SessionEnd, type SessionLimits, type SessionTimes } from '../../auth/sessions.ts' // TES-429
@@ -49,6 +50,9 @@ const toProject = (r: Row): Project => ({
   archivedAt: r.archived_at ?? null, archivedBy: r.archived_by ? JSON.parse(r.archived_by) : null, // WS-G (TES-209)
   organizationId: r.organization_id, // 0.18 (WS-O1)
 })
+/** TES-925: a project in the trash: who deleted it and when, and whether its final deletion began. */
+export interface TrashedProject extends Project { deletedAt: string; deletedBy: string | null; purgeStartedAt: string | null }
+const toTrashed = (r: Row): TrashedProject => ({ ...toProject(r), deletedAt: r.deleted_at, deletedBy: r.deleted_by ?? null, purgeStartedAt: r.purge_started_at ?? null })
 const toDataset = (r: Row): Dataset => ({
   id: r.id, projectId: r.project_id, name: r.name, visibility: r.visibility, contentVersion: r.content_version, createdAt: r.created_at,
   frozen: r.frozen ? JSON.parse(r.frozen) : null, // TES-536
@@ -285,12 +289,43 @@ export class AdminStore {
     this.#run('INSERT INTO organizations (id,name,slug,quotas,settings,created_at,updated_at) VALUES (?,?,?,?,?,?,?)', DEFAULT_ORGANIZATION_ID, 'Default', 'default', '{}', '{}', now, now)
     return DEFAULT_ORGANIZATION_ID
   }
+  /** A live project. TES-925: one in the trash is unknown here, in listProjects(), datasets(), membership() and to its tokens. */
   project(id: string): Project | undefined {
-    return this.#cachedPositive(`project:${id}`, () => { const r = this.#get('SELECT * FROM projects WHERE id = ?', id); return r && toProject(r) })
+    return this.#cachedPositive(`project:${id}`, () => { const r = this.#get('SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL', id); return r && toProject(r) })
   }
-  listProjects(): Project[] { return this.cache.get('projects', () => this.#all('SELECT * FROM projects ORDER BY created_at').map(toProject)) }
+  listProjects(): Project[] { return this.cache.get('projects', () => this.#all('SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at').map(toProject)) }
+  /**
+   * TES-925: every project the database holds, the trash included. Only for work on what is stored, not on what is
+   * served: erasing a person's data, deciding whether a file is still named somewhere, the size of the server.
+   */
+  storedProjects(): Project[] { return this.cache.get('projects:stored', () => this.#all('SELECT * FROM projects ORDER BY created_at').map(toProject)) }
+
+  // ---------- the trash of projects (TES-925; the rules are in src/projects/trash.ts) ----------
+  /** The projects in the trash, the last deleted first; of one organization, or of every one. */
+  trashedProjects(organizationId?: string): TrashedProject[] {
+    const all = this.cache.get('projects:trash', () => this.#all('SELECT * FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id').map(toTrashed))
+    return organizationId === undefined ? all : all.filter((p) => p.organizationId === organizationId)
+  }
+  trashedProject(id: string): TrashedProject | undefined { return this.trashedProjects().find((p) => p.id === id) }
+  inTrash(id: string): boolean { return !!this.trashedProject(id) }
+  /** Move a live project to the trash; false when it is not live (any more). */
+  trashProject(id: string, by: string | null, at = nowIso()): boolean {
+    return Number(this.#run('UPDATE projects SET deleted_at = ?, deleted_by = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', at, by, nowIso(), id).changes) === 1
+  }
+  /** Take a project out of the trash; false when it is not there, or its final deletion began. */
+  untrashProject(id: string): boolean {
+    return Number(this.#run('UPDATE projects SET deleted_at = NULL, deleted_by = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL AND purge_started_at IS NULL', nowIso(), id).changes) === 1
+  }
+  /** The point of no return: from here on the project cannot be restored. True when it is in the trash (again true for an interrupted deletion). */
+  startPurge(id: string): boolean {
+    return Number(this.#run('UPDATE projects SET purge_started_at = COALESCE(purge_started_at, ?) WHERE id = ? AND deleted_at IS NOT NULL', nowIso(), id).changes) === 1
+  }
+  /** A stored project and its datasets, in the trash or not (as storedProjects()). */
+  storedProject(id: string): Project | undefined { return this.project(id) ?? this.trashedProject(id) }
+  storedDatasets(id: string): Dataset[] { return this.inTrash(id) ? this.#all('SELECT * FROM datasets WHERE project_id = ? ORDER BY created_at', id).map(toDataset) : this.datasets(id) }
+
   projectsForUser(userId: string): (Project & { role: Role })[] {
-    return this.#all('SELECT p.*, m.role FROM projects p JOIN memberships m ON m.project_id = p.id WHERE m.user_id = ? ORDER BY p.created_at', userId)
+    return this.#all('SELECT p.*, m.role FROM projects p JOIN memberships m ON m.project_id = p.id WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.created_at', userId)
       .map((r) => ({ ...toProject(r), role: r.role }))
   }
   updateProject(id: string, patch: { name?: string; settings?: Partial<ProjectSettings> }) {
@@ -299,6 +334,7 @@ export class AdminStore {
     this.#run('UPDATE projects SET name = ?, settings = ?, updated_at = ? WHERE id = ?', patch.name ?? p.name,
       JSON.stringify(mergeSettings(p.settings, patch.settings)), nowIso(), id)
   }
+  /** For good: the row, and with it everything that hangs on it. A person's delete goes to the trash first (src/projects/trash.ts). */
   deleteProject(id: string) { aroundHooks(this.deletion.project, [id], () => this.#run('DELETE FROM projects WHERE id = ?', id)) }
   /** WS-G (TES-209): archive (by = who) or unarchive (archived = false) a project. */
   setArchived(id: string, archived: boolean, by: CredentialOrigin | null = null) {
@@ -309,7 +345,7 @@ export class AdminStore {
   /** 0.18 (WS-O1): the project's organization while it is suspended, else null (cheap: every write asks). */
   suspendedOrganization(projectId: string): { id: string; name: string } | null {
     return this.cache.get(`suspended:${projectId}`, () => {
-      const r = this.#get('SELECT o.id, o.name FROM projects p JOIN organizations o ON o.id = p.organization_id WHERE p.id = ? AND o.suspended_at IS NOT NULL', projectId)
+      const r = this.#get('SELECT o.id, o.name FROM projects p JOIN organizations o ON o.id = p.organization_id WHERE p.id = ? AND p.deleted_at IS NULL AND o.suspended_at IS NOT NULL', projectId)
       return r ? { id: r.id as string, name: r.name as string } : null
     })
   }
@@ -320,7 +356,7 @@ export class AdminStore {
       .map((r) => ({ ...toUser(r), role: r.role }))
   }
   membership(projectId: string, userId: string): Role | undefined {
-    return this.cache.get(`membership:${projectId}:${userId}`, () => this.#get('SELECT role FROM memberships WHERE project_id = ? AND user_id = ?', projectId, userId)?.role)
+    return this.cache.get(`membership:${projectId}:${userId}`, () => this.#get(`SELECT role FROM memberships WHERE project_id = ? AND user_id = ? AND ${notInTrash()}`, projectId, userId)?.role)
   }
   setMember(projectId: string, userId: string, role: Role) {
     // TES-846: role_since, when the role changes (a two-factor policy of some roles counts from then).
@@ -334,10 +370,10 @@ export class AdminStore {
   // ---------- datasets ----------
   /** WS-X: cached; `contentVersion` of the returned datasets is not kept current (use contentVersion()). */
   datasets(projectId: string): Dataset[] {
-    return this.cache.get(`datasets:${projectId}`, () => this.#all('SELECT * FROM datasets WHERE project_id = ? ORDER BY created_at', projectId).map(toDataset))
+    return this.cache.get(`datasets:${projectId}`, () => this.#all(`SELECT * FROM datasets WHERE project_id = ? AND ${notInTrash()} ORDER BY created_at`, projectId).map(toDataset))
   }
   dataset(projectId: string, name: string): Dataset | undefined {
-    return this.#cachedPositive(`dataset:${projectId}:${name}`, () => { const r = this.#get('SELECT * FROM datasets WHERE project_id = ? AND name = ?', projectId, name); return r && toDataset(r) })
+    return this.#cachedPositive(`dataset:${projectId}:${name}`, () => { const r = this.#get(`SELECT * FROM datasets WHERE project_id = ? AND name = ? AND ${notInTrash()}`, projectId, name); return r && toDataset(r) })
   }
   createDataset(projectId: string, name: string, visibility: Dataset['visibility']): Dataset {
     // WS-S (TES-215): one rule for every caller (REST, copy, MCP, imports): names are URL and path segments.
@@ -403,7 +439,7 @@ export class AdminStore {
   tokenBySecret(secret: string): ApiToken | undefined {
     const hash = sha256(secret)
     // WS-X: unknown secrets are not cached (anyone can send them).
-    const r = this.#cachedPositive(`token:${hash}`, () => { const r = this.#get('SELECT * FROM api_tokens WHERE token_hash = ?', hash); return r && { token: toToken(r), expiresAt: r.expires_at as string | null } })
+    const r = this.#cachedPositive(`token:${hash}`, () => { const r = this.#get(`SELECT * FROM api_tokens WHERE token_hash = ? AND ${notInTrash()}`, hash); return r && { token: toToken(r), expiresAt: r.expires_at as string | null } })
     if (!r || (r.expiresAt && r.expiresAt < nowIso())) return
     if (!r.token.lastUsedAt || Date.now() - Date.parse(r.token.lastUsedAt) > 60e3) {
       runDeferred(this.db, 'UPDATE api_tokens SET last_used_at = ? WHERE id = ?', nowIso(), r.token.id)
@@ -568,7 +604,7 @@ export class AdminStore {
   }
   /** C16 (TES-517): deliveries are a durable queue (due rows, claim with a lease, backoff, give up, prune). */
   readonly deliveryQueue = new DurableQueue(() => this.db, {
-    table: 'webhook_deliveries', waiting: "status = 'pending'", backoffMs: seconds(WEBHOOK_BACKOFF_S), leaseMs: WEBHOOK_LEASE_MS,
+    table: 'webhook_deliveries', waiting: "status = 'pending'", backoffMs: seconds(WEBHOOK_BACKOFF_S), leaseMs: WEBHOOK_LEASE_MS, live: (a) => parentNotInTrash(`${a}webhook_id`, 'webhooks'),
     finished: { where: "status != 'pending'", at: 'completed_at' },
   })
   /** Pending deliveries that are due and that no worker holds. A disabled webhook's deliveries wait: they go out once it is enabled again. */

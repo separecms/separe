@@ -10,6 +10,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 **On this page**
 
 - [Projects](#projects)
+- [Deleted projects](#deleted-projects)
 - [Members](#members)
 - [Tokens](#tokens)
 - [Instance tokens](#instance-tokens)
@@ -26,7 +27,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | PUT | `/v1/projects/:projectId/onboarding` | S, T | `content:read` | `{ dismissed: true \| false }`: hide or show the checklist for the signed-in user (a personal agent token acts for its user). |
 | GET | `/v1/projects/:projectId` | S, T, O | `content:read` | `{ project, role, customRole, permissions, datasets, organization, organizationRole, scope, modules, mediaLimits, api, brand }`. |
 | PATCH | `/v1/projects/:projectId` | S, T | `admin` | `{ name?, settings?, force?, dryRun? }` (`force` and `dryRun` also as query parameters). |
-| DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | `owner` or `admin` role, administrator of the project's organization, or an instance admin; a person, never an agent or token (`403 studio_only`) | Deletes the project and all its content. |
+| DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | `owner` or `admin` role, administrator of the project's organization, or an instance admin; a person, never an agent or token (`403 studio_only`) | [Deletes the project](#deleted-projects): it can be restored for 90 days. |
 | POST | `/v1/projects/:projectId/archive` | S, T | `admin` | `{ archived?: true (default) \| false, dryRun? }` → `{ dryRun, changed, project: { id, name, archivedAt, archivedBy }, effects }`. `archived: false` makes it writable and listed again; `changed: false` when nothing changes. |
 
 - **GET `/v1/projects?archived=&include=status&organizationId=`**:
@@ -180,6 +181,45 @@ An agent's or a token's `PUT` always waits for a person's approval in the projec
   - Alert webhook ids that are not the project's, and plugin image options naming an asset it does not have, are dropped with a warning each. An `env:` reference the project does not have needs an instance admin (`env_reference_forbidden` in `problems`).
   - The parts are saved through their usual routes as the caller (`PATCH /v1/projects/:projectId`, `PUT …/plugins/:name/settings/:page` per settings page, `POST`/`PATCH …/roles`, `POST`/`PATCH …/hooks`), in that order. The push is not atomic: when one fails while saving, it stops, and `details.applied` lists the parts saved before it.
   - A push that changed something is recorded as `project.settings_file_pushed`. MCP: `import_project_settings`, and `call_api` for the export. CLI: `separe pull settings|diff|push`.
+
+## Deleted projects
+
+A deleted project is off at once and can be restored until its time is over. What that means is in [Deleted projects](../../guides/projects.md#deleted-projects). Until then every route of the project answers `404 not_found`, as for an unknown id.
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | as [above](#projects) | Delete a project. `?dryRun=true` says what would happen. |
+| GET | `/v1/organizations/:oid/deleted-projects` | S, T, O | organization `administrator` | The organization's deleted projects. |
+| POST | `/v1/organizations/:oid/deleted-projects/:id/restore` | S | organization `administrator` (a person) | Restore one. `{ dryRun? }` |
+| DELETE | `/v1/organizations/:oid/deleted-projects/:id?confirm=<name>` | S | organization `administrator` (a person) | Delete it for good. |
+| GET | `/v1/instance/deleted-projects` | S | instance admin | The deleted projects of every organization, and the setting. |
+| PATCH | `/v1/instance/deleted-projects` | S | instance admin | `{ days, dryRun? }`: how long projects are kept, 0 to 3650. |
+
+- **DELETE `/v1/projects/:projectId`** answers `{ ok, id, name, trashed, deletedAt, restoreUntil, organizationId, canRestore }`.
+  - `trashed: false`: the server keeps deleted projects for 0 days, so it is gone for good. Only then `&snapshots=delete` is allowed, which deletes its snapshots too.
+  - `canRestore`: you may restore it.
+  - The dry run answers `{ dryRun, id, name, organizationId, trashed, days, canRestore, snapshots }`.
+- **GET** the list answers `{ days, projects }`:
+
+  ```text
+  { id, name, organization: { id, name }, archived, deletedAt, deletedBy: { id, name },
+    restoreUntil, daysLeft, state: "restorable" | "deleting", datasets, fileBytes,
+    snapshots: [{ targetId, name, kind, snapshots, bytes, path?, stays? }] }
+  ```
+
+  - `state: "deleting"`: its final deletion began and cannot be stopped.
+  - `path` is where the project's files are: under the data folder for the server disk, under the target's root for a target of the organization.
+  - `stays` marks snapshots that cannot be deleted with the project. `unreachable`: the target was removed, or belongs to an organization the project left. `organization`: the organization keeps them and you are not its administrator.
+- **POST `…/restore`** answers `{ id, name, organizationId, dryRun, missed: { total, items }, warnings }`.
+  - `missed.items` lists what was due in the meantime: `{ kind, name, dueAt, count, outcome, nextAt? }`. `outcome` is `next` (its schedule goes on) or `stopped` (it does not run).
+  - Errors: `409 quota_exceeded` (projects), `409 project_deleting`, `409 project_trash_busy`, `423 organization_suspended`.
+- **DELETE** for good takes the project's name in `confirm`, and `&snapshots=delete` for its snapshots too. It answers `{ ok, id, name, keptSnapshots }`.
+  - Errors: `502 snapshots_not_deleted` (nothing was deleted), `502 project_delete_unfinished` (the server goes on by itself), `409 project_trash_busy`.
+- **PATCH `/v1/instance/deleted-projects`** answers `{ settings: { days, default, projects, due } }`. `due` is how many projects the server deletes for good with the next pass of the hourly job; try it with `dryRun: true`.
+
+Agents and tokens read the lists. Everything else answers them `403 studio_only`. MCP: `list_projects` with `deleted: true`.
+
+Activity: `project.trashed`, `project.restored` and `project.deleted` (for good, with `details.keptSnapshots`), and `instance.project_trash_updated`.
 
 ## Members
 

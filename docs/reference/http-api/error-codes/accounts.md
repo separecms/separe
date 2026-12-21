@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Error codes: accounts, organizations and sessions
@@ -86,6 +86,7 @@ Errors of the [organization routes](../organizations.md#organizations), of proje
 | 403 | `transfer_not_allowed` | `POST /v1/projects/:projectId/transfer` without the administrator role in the project's organization, or without the administrator or developer role in the target. |
 | 409 | `profile_slug_taken` | Making a profile public, or changing its slug, to a slug another profile of the project uses (`details.slug`, and `details.suggestion`, a free one). Choose another slug. |
 | 409 | `slug_taken` | Creating an organization, or changing its slug, to a slug another organization uses. `details.suggestion` is a free one. Pick another slug. |
+| 409 | `organization_has_deleted_projects` | `DELETE /v1/organizations/:oid` while deleted projects of it can still be restored (`details.projects`). Restore and transfer them, or delete them for good. |
 | 409 | `organization_not_empty` | `DELETE /v1/organizations/:oid` while the organization has projects (`details.projects`). Transfer or delete them first. |
 
 - **`organization_required`**: Also a call the agent policy holds outside projects that names no organization while the credential sees several: it cannot tell where the call should wait. Pass `organizationId`.

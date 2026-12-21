@@ -37,6 +37,7 @@ import { serverBackups } from '../backups/service.ts'
 import { fileFollow } from '../media/follow.ts'
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts'
 import { heldAnywhere } from './holders.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** Blobs younger than this are never orphans (uploads, restores and file moves write the blob before its row). */
 export const ORPHAN_MIN_AGE_MS = 24 * 3600_000
@@ -240,7 +241,7 @@ function kick(app: App) {
 
 /** Run the scans that wait (oldest request first). */
 export async function runQueuedScans(app: App): Promise<number> {
-  const rows = stmt(app.admin.db, "SELECT project_id FROM file_orphan_reports WHERE status = 'queued' ORDER BY requested_at").all() as { project_id: string }[]
+  const rows = stmt(app.admin.db, `SELECT project_id FROM file_orphan_reports WHERE status = 'queued' AND ${notInTrash()} ORDER BY requested_at`).all() as { project_id: string }[]
   let k = 0
   for (const r of rows) {
     // Claim: only the process that moves it from queued to running scans it.

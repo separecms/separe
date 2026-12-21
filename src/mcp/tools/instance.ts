@@ -12,7 +12,7 @@ import { str, int, bool } from './_api.ts'
 import { NEXT_STEPS } from '../../setup/project.ts'
 import { pluginCatalog } from '../../plugins/catalog.ts' // 0.18 (TES-323)
 import { organizationRef } from '../../server/routes/organizations.ts' // 0.18 (WS-O1)
-import { canCreateIn } from './organizations.ts' // 0.18 (WS-O1)
+import { canCreateIn, deletedProjects } from './organizations.ts' // 0.18 (WS-O1)
 
 const noInstance = () => new SepareError(403, 'forbidden', 'Instance tools need a personal agent token of an instance admin (with admin permission and no organization scope)', { details: { required: 'instance:admin' }, hint: 'Create one under Account → Connections, or ask an instance admin' })
 const noOrganization = () => new SepareError(403, 'forbidden', 'Creating projects needs an organization token, or a personal agent token of an organization administrator or developer', { details: { required: 'organization:developer' }, hint: 'Create an organization token under Organization settings › API, or a personal agent token under Account → Connections' })
@@ -22,9 +22,10 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
     {
       name: 'list_projects', toolset: 'content', title: 'List my projects', group: 'context', annotations: { title: 'List my projects', ...ANN.read },
       description: 'Projects this agent credential can act in, with your role, effective permissions and the datasets you may use in each (a credential can be limited to different datasets per project). ' +
-        'Archived projects (read-only) are hidden unless archived is "include" or "only". Pass the id as "project" to other tools.',
-      inputSchema: toolHelpers.obj({ archived: str('exclude (default): active projects; include: all; only: archived projects', { enum: ['exclude', 'include', 'only'] }) }),
-      run: (a) => {
+        'Archived projects (read-only) are hidden unless archived is "include" or "only". Pass the id as "project" to other tools. ' +
+        'deleted: true adds the projects in the trash of the organizations this credential administers, with when they are deleted for good and the Studio link where a person restores them.',
+      inputSchema: toolHelpers.obj({ archived: str('exclude (default): active projects; include: all; only: archived projects', { enum: ['exclude', 'include', 'only'] }), deleted: bool('Also the projects in the trash (organization administrators)') }),
+      run: async (a) => {
         const projects = cred.projects()
         const mode = a.archived ?? 'exclude'
         const shown = projects.filter((p) => mode === 'include' || (mode === 'only') === !!p.archivedAt)
@@ -41,6 +42,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
             }
           }),
           ...(mode === 'exclude' && projects.length > shown.length ? { archivedHidden: projects.length - shown.length } : {}),
+          ...(a.deleted === true ? await deletedProjects(app, cred) : {}), // TES-925
           canCreateProjects: canCreateIn(app, cred).length > 0, // 0.18 (WS-O1): organizations where the credential may create projects
         }
       },

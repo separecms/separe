@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Compliance
@@ -51,6 +51,7 @@ What Separe does with a submission:
 - **Private storage.** Submissions are a private type. Websites, the public API, search and caches never return them. Only roles that may read the form see them in Submissions.
 - **Consent.** A field with `consent: true` must be accepted. The exact consent text and the time are stored with the submission.
 - **Retention.** With `retentionDays`, a daily job erases older submissions. Match the period to the consent text.
+- **A whole project.** A deleted project can be restored for 90 days, so its personal data is still there. An erasure request needs [Delete for good](projects.md#delete-for-good), with the project's snapshots. Backups of the whole server hold it until they expire.
 - **Real erasure.** Deleting in Submissions, or by retention, removes the document, its drafts, its revision history, the stored transaction payloads and its private files. The activity log records a count, never the content.
 - **Less in mailboxes.** `notifyIncludeData: false` sends notification emails with a link to the Submissions screen and no field values.
 - **No IP addresses.** A submission keeps a keyed hash of the sender's IP, enough to spot repeat senders. User agents are truncated. Captcha tokens and honeypot values are discarded. The IP address is never stored.

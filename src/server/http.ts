@@ -111,6 +111,7 @@ import { registerAiPersonas } from './routes/ai-personas.ts' // TES-777: the ass
 import { registerOnboarding } from './routes/onboarding.ts' // WS-O: instance doctor, getting started checklist
 import { registerFileMoves } from './routes/file-moves.ts' // TES-509: file moves that wait (files follow their documents)
 import { registerUpdates } from './routes/updates.ts' // TES-355: the update check
+import { registerDeletedProjects } from './routes/deleted-projects.ts' // TES-925
 import { registerOrganizations } from './routes/organizations.ts' // 0.18 (WS-O1)
 import { registerMembersBulk } from './routes/members-bulk.ts' // feat/org-roles
 import { registerMemberDetail } from './routes/members-detail.ts' // 2026-12-04: one member, the member export
@@ -973,6 +974,7 @@ export function createHttpApp(app: App) {
   registerSiteAddress(http, app, h) // TES-396: the site address and the first-run wizard's progress
   registerSearchEngines(http, app, h) // TES-765: GET/PATCH /v1/instance/search-engines
   registerReachProbe(http, app) // TES-399: the reachability probe for other servers (Server admin › Site address, off by default)
+  registerDeletedProjects(http, app, h) // TES-925
   registerOrganizations(http, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
   registerMembersBulk(http, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)
   registerMemberDetail(http, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
