@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Webhooks
@@ -248,7 +248,7 @@ Some changes need a switch, or never fire:
 **Schedule and profile events.** These events are not about one published document. Their body is their own, and filters and projections do not apply to them.
 
 - `schedule.failed`: a [single-document schedule](releases.md#scheduling-one-document) could not run. The body names the schedule, its document and the error (`{ _operation, schedule, document, error }`). A private document is named only to webhooks with private data. The person who scheduled it also finds it in [Tasks](ai-agents.md#tasks).
-- `ai.run.succeeded`, `ai.run.failed`, `ai.run.waiting`: a [custom agent's](custom-agents.md#notifications-and-webhooks) background run in the dataset finished, failed (also: ran out of time) or waits for a person. The body never holds the task or the agent's answer. `approval` is there only on `ai.run.waiting`:
+- `ai.run.succeeded`, `ai.run.failed`, `ai.run.waiting`: a [custom agent's](custom-agents.md#notifications-and-webhooks) background run in the dataset finished, failed (also: stopped at a limit, named in `stopped`) or waits for a person. The body never holds the task or the agent's answer. `approval` is there only on `ai.run.waiting`:
 
   ```text
   {
@@ -256,7 +256,7 @@ Some changes need a switch, or never fire:
     run: {
       id, agent: { id, slug, name }, status, trigger, dataset,
       parentRunId, rootRunId, depth, dryRun,
-      costUsd, writes, proposals, error, createdAt, finishedAt
+      costUsd, writes, proposals, error, stopped, createdAt, finishedAt
     },
     approval?: { id, tool, reason, expiresAt }
   }
