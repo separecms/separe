@@ -22,9 +22,8 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
     {
       name: 'list_projects', toolset: 'content', title: 'List my projects', group: 'context', annotations: { title: 'List my projects', ...ANN.read },
       description: 'Projects this agent credential can act in, with your role, effective permissions and the datasets you may use in each (a credential can be limited to different datasets per project). ' +
-        'Archived projects (read-only) are hidden unless archived is "include" or "only". Pass the id as "project" to other tools. ' +
-        'deleted: true adds the projects in the trash of the organizations this credential administers, with when they are deleted for good and the Studio link where a person restores them.',
-      inputSchema: toolHelpers.obj({ archived: str('exclude (default): active projects; include: all; only: archived projects', { enum: ['exclude', 'include', 'only'] }), deleted: bool('Also the projects in the trash (organization administrators)') }),
+        'Pass the id as "project" to other tools.',
+      inputSchema: toolHelpers.obj({ archived: str('Archived projects (read-only): exclude (default), include or only', { enum: ['exclude', 'include', 'only'] }), deleted: bool('Also the trash: projects a person can still restore (administrators)') }),
       run: async (a) => {
         const projects = cred.projects()
         const mode = a.archived ?? 'exclude'
