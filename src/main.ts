@@ -12,6 +12,7 @@ import { SepareError } from './lib/errors.ts'
 import { startRetentionJob } from './forms/retention.ts'
 import { startClientRetentionJob } from './client-details/record.ts' // TES-700
 import { startPreviewLinkCleanUp } from './preview-links/service.ts' // TES-561
+import { startProjectTrash } from './projects/trash.ts' // TES-925
 import { startFileHygiene } from './files/orphans.ts' // TES-587
 import { startRevisionRetentionJob } from './content/retention.ts' // WS-R (TES-014)
 import { startActivityArchiveJob } from './activity/archive.ts' // 0.34 (TES-365)
@@ -57,23 +58,11 @@ import { startTelemetryExport } from './ai/evals/otel.ts' // TES-551 (M5)
  */
 export const SERVER_OPTIONS = { maxHeaderSize: 64 * 1024 }
 
-export async function start(overrides: Partial<Config> = {}) {
-  const config = loadConfig(overrides)
-  const key = ensureSecretKey(config) // before anything reads SEPARE_SECRET_KEY: the variable, or <data>/secret.key (created on first start)
-  // TES-441: a restore from the Studio is applied here, before any store opens; then the App opens (migrations) and the result is recorded.
-  const app = await openAppWithRestore(config, (c) => new App(c), { secretFromEnv: key.source === 'env' })
-  if (app.admin.userCount() === 0) app.setupToken = firstRunSetupToken(config) // WS-O
-  // TES-570: before any dataset is loaded (each loads on its first read), warn when the datasets need more heap than
-  // this process has, with the NODE_OPTIONS to set. Row counts and stored sizes only; an error is logged, never fatal.
-  warnHeapAtStart(app.admin.db, { queryCacheMb: env.num('SEPARE_QUERY_CACHE_MAX_MB') })
-  if (app.config.s3?.createBucket && 'ensureBucket' in app.blobs) { if (await (app.blobs as { ensureBucket(): Promise<boolean> }).ensureBucket()) console.log(`  Created bucket ${app.config.s3.bucket}`) } // P
-  if (app.database === 'postgres' || app.config.s3) console.log(`  Storage: ${app.storageInfo?.database} · media ${app.storageInfo?.blobs}`) // P (TES-013)
-  await app.plugins.loadFromEnv() // WS-A: instance plugins from separe.config.* (before routes are mounted)
-  if (app.plugins.plugins.size) console.log(`  Plugins: ${[...app.plugins.plugins.values()].map((p) => `${p.name}@${p.version}`).join(', ')}`)
-  const http = createHttpApp(app)
+/** Everything that runs in the background of a server process, on a timer or after an event (the tests start it without a server). */
+export function startJobs(app: App) {
   // TES-517 (B5): every periodic job registers with app.jobs (src/lib/jobs.ts: one overlap guard, one log format,
   // the module gate); `app.jobs.stopAll()` ends them at shutdown and `app.jobs.list()` says what runs.
-  startWebhookWorker(app.jobs, app.admin, 2000, { allowPrivate: allowPrivateNetwork(config.publicUrl) }) // TES-212
+  startWebhookWorker(app.jobs, app.admin, 2000, { allowPrivate: allowPrivateNetwork(app.config.publicUrl) }) // TES-212
   startRetentionJob(app) // WS-I: daily deletion of submissions past form.retentionDays
   startClientRetentionJob(app) // TES-700: daily deletion of client details past their retention
   startPreviewLinkCleanUp(app) // TES-561: daily deletion of expired and revoked preview links past their retention
@@ -103,12 +92,30 @@ export async function start(overrides: Partial<Config> = {}) {
   startDigests(app) // TES-819: digests administrators defined, every 5 minutes (each digest's own schedule; skipped while the module is off there)
   startChat(app) // TES-833: chat events a stopped process left, and their retention (every 30 seconds)
   startNotices(app) // TES-530: hourly notices (tokens, disk, quotas, failing webhooks, approval reminders, security releases, certificate and site address) and the daily digests every 15 minutes
+  startProjectTrash(app) // TES-925: hourly, deleted projects whose time in the trash is over go for good
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
   fileFollow(app).start() // TES-477, TES-509: finish file moves a previous process left, retry failed ones (files follow their documents)
   imageWarm(app).start() // TES-707: make image sizes on upload and publish, in the background, before the first visitor asks
   app.content.resumeValidation() // TES-541: validation passes a previous process left unfinished
   app.jobs.every('image-hashes', { intervalMs: 10 * 60_000, firstMs: 30_000, run: () => backfillImageHashes(app) }) // TES-548: perceptual hashes of images stored before 0.82 or by imports
   search(app).start() // TES-432: Postgres creates pg_trgm and its trigram indexes once, before the first search
+}
+
+export async function start(overrides: Partial<Config> = {}) {
+  const config = loadConfig(overrides)
+  const key = ensureSecretKey(config) // before anything reads SEPARE_SECRET_KEY: the variable, or <data>/secret.key (created on first start)
+  // TES-441: a restore from the Studio is applied here, before any store opens; then the App opens (migrations) and the result is recorded.
+  const app = await openAppWithRestore(config, (c) => new App(c), { secretFromEnv: key.source === 'env' })
+  if (app.admin.userCount() === 0) app.setupToken = firstRunSetupToken(config) // WS-O
+  // TES-570: before any dataset is loaded (each loads on its first read), warn when the datasets need more heap than
+  // this process has, with the NODE_OPTIONS to set. Row counts and stored sizes only; an error is logged, never fatal.
+  warnHeapAtStart(app.admin.db, { queryCacheMb: env.num('SEPARE_QUERY_CACHE_MAX_MB') })
+  if (app.config.s3?.createBucket && 'ensureBucket' in app.blobs) { if (await (app.blobs as { ensureBucket(): Promise<boolean> }).ensureBucket()) console.log(`  Created bucket ${app.config.s3.bucket}`) } // P
+  if (app.database === 'postgres' || app.config.s3) console.log(`  Storage: ${app.storageInfo?.database} · media ${app.storageInfo?.blobs}`) // P (TES-013)
+  await app.plugins.loadFromEnv() // WS-A: instance plugins from separe.config.* (before routes are mounted)
+  if (app.plugins.plugins.size) console.log(`  Plugins: ${[...app.plugins.plugins.values()].map((p) => `${p.name}@${p.version}`).join(', ')}`)
+  const http = createHttpApp(app)
+  startJobs(app)
   const shared = firewall(app).sharedInfo()
   if (shared.backend === 'sqlite') console.log(`  Firewall: buckets and bans shared via ${shared.file} (sync every ${shared.intervalMs} ms)`)
   const server = serve({ fetch: http.fetch, port: config.port, hostname: config.host, serverOptions: SERVER_OPTIONS }, (info) => {

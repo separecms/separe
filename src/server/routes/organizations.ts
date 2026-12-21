@@ -285,6 +285,9 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     human(caller, 'Deleting an organization')
     const n = orgs.projectCount(caller.organization.id)
     if (n > 0) throw new SepareError(409, 'organization_not_empty', `The organization still has ${n} project(s)`, { details: { projects: n }, hint: 'Transfer its projects to another organization (POST /v1/projects/<id>/transfer) or delete them first' })
+    // TES-925: the projects in its trash would go with it, or stay without an organization: a person decides about each first.
+    const deleted = app.admin.trashedProjects(caller.organization.id)
+    if (deleted.length) throw new SepareError(409, 'organization_has_deleted_projects', `The organization still has ${deleted.length} deleted project${deleted.length === 1 ? '' : 's'} that can be restored`, { details: { projects: deleted.map((x) => ({ id: x.id, name: x.name })) }, hint: 'Delete them for good first, or restore and transfer them: Organization settings › Deleted projects' })
     orgs.delete(caller.organization.id)
     app.activity.record({ action: 'organization.deleted', organizationId: caller.organization.id, actor: p, target: { type: 'organization', id: caller.organization.id }, details: { name: caller.organization.name } })
     return c.body(null, 204)

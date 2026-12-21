@@ -307,6 +307,20 @@ export class OrganizationStore {
     return this.#all(`SELECT a.project_id AS pid, a.file AS file, MAX(a.size) AS size FROM comment_attachments a JOIN projects p ON p.id = a.project_id
       WHERE p.organization_id = ? AND p.deleted_at IS NULL AND ${where} GROUP BY a.project_id, a.file`, organizationId).map((r) => ({ projectId: String(r.pid), file: String(r.file), size: Number(r.size ?? 0) }))
   }
+  /**
+   * TES-925: the bytes the files of a project in the trash still take (each file once), which assetRows() and
+   * commentFileRows() leave out: they count in no usage and no quota.
+   */
+  trashedFileBytes(projectId: string): number {
+    const files = new Map<string, number>()
+    for (const r of this.#all(`SELECT d.id AS id, d.type AS type, d.doc AS doc FROM documents d JOIN datasets s ON s.id = d.dataset_id WHERE s.project_id = ? AND d.type LIKE 'separe.%Asset'`, projectId)) {
+      if (!String(r.type).endsWith('Asset')) continue
+      const doc = parse<Record<string, unknown>>(r.doc, {})
+      if (typeof doc.size === 'number' && Number.isFinite(doc.size)) files.set(`${doc.private === true}:${doc.assetId ?? r.id}`, doc.size)
+    }
+    for (const r of this.#all('SELECT file, MAX(size) AS size FROM comment_attachments WHERE project_id = ? GROUP BY file', projectId)) files.set(`comment:${r.file}`, Number(r.size ?? 0))
+    return [...files.values()].reduce((a, b) => a + b, 0)
+  }
   /** Bytes reserved by uploads in flight (expired reservations do not count). */
   reservedStorage(organizationId: string, now = nowIso()): number {
     return Number(this.#get('SELECT COALESCE(SUM(bytes), 0) AS n FROM organization_storage_reservations WHERE organization_id = ? AND expires_at > ?', organizationId, now)?.n ?? 0)

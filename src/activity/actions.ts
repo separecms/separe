@@ -309,7 +309,9 @@ const SUMMARIES = {
   // Projects, datasets and their settings
   'project.created': (d) => `Created the project ${quote(d.name)}`,
   'project.updated': (d) => `Changed the project${Array.isArray(d.settings) && d.settings.length ? ` settings (${d.settings.join(', ')})` : ''}`,
-  'project.deleted': (d) => `Deleted the project ${quote(d.name)}`.trim(),
+  'project.trashed': (d) => `Deleted the project ${quote(d.name)}`.trim() + (str(d.restoreUntil) ? ` (it can be restored until ${str(d.restoreUntil)!.slice(0, 10)})` : ''),
+  'project.restored': (d) => `Restored the deleted project ${quote(d.name)}`.trim(),
+  'project.deleted': (d) => `Deleted the project ${quote(d.name)} for good`.replace('  ', ' '),
   'project.archived': (d) => `Archived the project ${quote(d.name)}`.trim(),
   'project.unarchived': (d) => `Took the project ${quote(d.name)} out of the archive`.replace('  ', ' '),
   'project.transferred': (d) => `Moved the project ${quote(d.name)} to another organization`.replace('  ', ' '),
@@ -578,6 +580,7 @@ const SUMMARIES = {
   'instance.plugin_uninstalled': (_d, l) => `Uninstalled the plugin ${l}`,
   'instance.plugin_options_updated': (_d, l) => `Changed the options of the plugin ${l}`,
   'instance.sessions_updated': (d) => `Changed the session settings${fields(d.fields)}`,
+  'instance.project_trash_updated': (d) => (num(d.days) === 0 ? 'Turned the trash of projects off (a delete is for good)' : `Set how long a deleted project can be restored to ${count(d.days, 'day')}`), // TES-925
   'instance.sessions_reset': () => 'Reset the session settings',
   'instance.security_log_updated': (d) => `Changed the security log settings${fields(d.changed)}`, // TES-767
   'security.exported': (d) => `Exported ${d.view === 'traffic' ? 'Live traffic' : 'the sign-ins'} of the security log${d.format ? ` as ${String(d.format).toUpperCase()}` : ''}`,
