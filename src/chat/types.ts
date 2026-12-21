@@ -117,7 +117,8 @@ export type ChatButton =
 export interface ChatOut { text?: string; card?: ChatCard; raw?: Record<string, unknown> }
 
 /** One inbound HTTP request, as the route hands it over. */
-export interface InboundRequest { authorization?: string; raw: string; headers?: Record<string, string | undefined> }
+/** `tooLarge`: the body passed the size limit and was not kept (refused once the platform is verified). */
+export interface InboundRequest { authorization?: string; raw: string; tooLarge?: boolean; headers?: Record<string, string | undefined> }
 
 /** The calls a platform adapter makes; `allowPrivate`: a local receiver is allowed (tests, a private server). */
 export interface ChatAdapter {

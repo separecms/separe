@@ -180,7 +180,7 @@ test('denials: a member, a token without admin, anonymous and another project\'s
   assert.equal((await call('PUT', D, { anonymous: true, body })).status, 401)
   const other = await call('POST', '/v1/projects', { body: { name: 'Other' } })
   const foreign = await h.token(['admin'], {}, other.json.project.id)
-  assert.equal((await call('PUT', D, { token: foreign, body })).status, 403)
+  assert.equal((await call('PUT', D, { token: foreign, body })).status, 404) // TES-915: as for an unknown project
   assert.equal((await call('GET', P)).json.dashboard.custom, true, 'nothing changed')
   // A project admin token may.
   const admin = await h.token(['admin'])

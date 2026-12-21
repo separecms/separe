@@ -4,7 +4,7 @@ import { bodyLimit } from './body-limit.ts' // WS-Y
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { App } from './context.ts'
-import { SepareError, unauthorized, forbidden, isSqliteBusy, databaseBusy, logBusy } from '../lib/errors.ts'
+import { SepareError, badRequest, unauthorized, forbidden, isSqliteBusy, databaseBusy, logBusy } from '../lib/errors.ts'
 import { holdsNul } from '../lib/names.ts' // TES-509
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { allowedWhilePaused } from './read-only.ts' // TES-460
@@ -142,7 +142,7 @@ import { INSTANCE_TOKEN_PREFIX, instanceTokenStatus, instanceTokenView, ipAllowe
 import { clientIp, geoCountry } from '../identity/request.ts'
 import { noteTokenUse } from '../client-details/record.ts' // TES-700
 import { cookieName } from '../auth/cookie-name.ts' // TES-746: the port in the cookie name on loopback hosts
-import { boundaryAnswer } from '../auth/project-boundary.ts' // TES-743
+import { boundaryAnswer, isPublicProject, projectNotFound, reachesProject } from '../auth/project-boundary.ts' // TES-743
 /** 0.18 (WS-O1): the project id of a project route (/v1/projects/:pid/… or /p/:pid/…). */
 const PROJECT_PATH = /^\/(?:v1\/projects|p)\/([^/]+)/
 /**
@@ -296,6 +296,19 @@ async function boundaryGuard(app: App, c: Context<Env>, p: Principal, internal: 
   return c.json(out.result as object, 202)
 }
 
+/** A request that cannot be read as 400 bad_request, or null: invalid JSON, a broken percent-escape, a body nested too deeply. */
+function malformedRequest(err: unknown, c: Context<Env>): SepareError | null {
+  if (err instanceof SyntaxError) return badRequest(`Invalid JSON: ${err.message}`)
+  // A path with a broken percent-escape (/admin/%E0%A4%A) or a body nested deeper than the stack allows is the client's
+  // error: 400 without an internal-error entry in the server log (anyone can send them, signed in or not).
+  if (err instanceof URIError) return badRequest('The URL has an invalid percent-encoding', undefined, 'Encode path segments with encodeURIComponent')
+  if (err instanceof RangeError && /call stack/i.test(err.message)) {
+    console.warn(`[separe] stack overflow on ${c.req.method} ${c.req.path} (answered 400: input nested too deeply)`)
+    return badRequest('The request is nested too deeply', undefined, 'Send flatter JSON: documents hold at most 64 levels of objects and arrays')
+  }
+  return null
+}
+
 export function createHttpApp(app: App) {
   // TES-417 (0.44): project hosts. With a base domain, `<projectId>.<base>/v1/…` (or /vYYYY-MM-DD/…) is routed as
   // /p/<projectId>/v1/…, before routing: every middleware (access, CORS, rate limits, firewall, analytics, the request
@@ -329,20 +342,25 @@ export function createHttpApp(app: App) {
         return c.json({ jsonrpc: '2.0', id, error: { code: refusalCode(modern, 'unauthorized'), message: err.message, data: { code: err.code, hint: err.hint ?? MCP_UNAUTHORIZED_HINT } } }, 401)
       }
     }
-    // TES-429: "sign in" answers to a request whose session cookie ended say why, so the Studio can explain it.
-    const ended = c.get('sessionEnded')
-    if (ended && err instanceof SepareError && err.status === 401 && err.code === 'unauthorized') {
-      err = sessionEndedError(ended, app.admin.sessionLimits())
-      deleteCookie(c, cookieName(c, 'separe_session'), { path: '/' })
-    }
+    err = malformedRequest(err, c) ?? err
     if (err instanceof SepareError) {
       // TES-743 (F3): a caller without access to the project learns no more than about an unknown one.
       let ds: string | undefined
       try { ds = c.req.param('dataset') } catch { ds = undefined }
       const outside = boundaryAnswer(app, c.get('principal'), c.req.method, c.req.path, err, ds)
-      // TES-902: a refusal (401, 403) answered as an unknown project is still a refused request for the activity log.
-      if (outside && (err.status === 401 || err.status === 403)) c.set('refusedAs', err.status)
-      err = outside ?? err
+      if (outside) {
+        // TES-902: a refusal (401, 403) answered as an unknown project is still a refused request for the activity log.
+        if (err.status === 401 || err.status === 403) c.set('refusedAs', err.status)
+        // TES-915: nor by a header the route set before it refused (Cache-Control). Cookies are the session's, not the route's.
+        for (const k of [...c.res.headers.keys()]) if (k !== 'set-cookie') c.header(k, undefined)
+        err = outside
+      }
+    }
+    // TES-429: "sign in" answers to a request whose session cookie ended say why, so the Studio can explain it.
+    const ended = c.get('sessionEnded')
+    if (ended && err instanceof SepareError && err.status === 401 && err.code === 'unauthorized') {
+      err = sessionEndedError(ended, app.admin.sessionLimits())
+      deleteCookie(c, cookieName(c, 'separe_session'), { path: '/' })
     }
     if (err instanceof SepareError) {
       // TES-357: the request log keeps what the client was told (and, for 5xx, the server stack).
@@ -358,16 +376,6 @@ export function createHttpApp(app: App) {
       noteError(c, { code: e.code, message: e.message, hint: e.hint })
       for (const [k, v] of Object.entries(e.headers ?? {})) c.header(k, v)
       return c.json(e.toJSON(), e.status as any)
-    }
-    if (err instanceof SyntaxError) { noteError(c, { code: 'bad_request', message: `Invalid JSON: ${err.message}` }); return c.json({ error: { code: 'bad_request', message: `Invalid JSON: ${err.message}` } }, 400) }
-    // A path with a broken percent-escape (/admin/%E0%A4%A) or a body nested deeper than the stack allows is the client's
-    // error: 400 without an internal-error entry in the server log (anyone can send them, signed in or not).
-    const client = err instanceof URIError ? { message: 'The URL has an invalid percent-encoding', hint: 'Encode path segments with encodeURIComponent' }
-      : err instanceof RangeError && /call stack/i.test(err.message) ? { message: 'The request is nested too deeply', hint: 'Send flatter JSON: documents hold at most 64 levels of objects and arrays' } : null
-    if (client) {
-      if (err instanceof RangeError) console.warn(`[separe] stack overflow on ${c.req.method} ${c.req.path} (answered 400: input nested too deeply)`)
-      noteError(c, { code: 'bad_request', ...client })
-      return c.json({ error: { code: 'bad_request', ...client } }, 400)
     }
     // WS-S (TES-218): internal messages (paths, SQL, stack details) stay in the log; the client gets a reference.
     const errorId = randomSecret(6)
@@ -392,6 +400,9 @@ export function createHttpApp(app: App) {
     // TES-417: on a project host, name the path the client sent and where everything else lives.
     const ph = c.get('projectHost')
     const message = ph ? `No route for ${c.req.method} ${urlPath(c.req.raw)} on the project host of ${ph}` : `No route for ${c.req.method} ${c.req.path}`
+    // TES-915: a path no route has says nothing about the project either (a module or archive guard may have answered it).
+    const outside = boundaryAnswer(app, c.get('principal'), c.req.method, c.req.path, new SepareError(404, 'not_found', message))
+    if (outside) throw outside
     const hint = ph ? `This host serves the project API: /v1/<route> here is /p/${ph}/v1/<route> on the site address. The Studio, MCP, sign-in and the instance API are at ${app.config.publicUrl}` : internalPrincipal(c.env) ? undefined : nearRouteHint(c.req.method, c.req.path) // call_api adds its own (describe_api)
     noteError(c, { code: 'not_found', message, hint })
     return c.json({ error: { code: 'not_found', message, ...(hint ? { hint } : {}) } }, 404)
@@ -763,6 +774,12 @@ export function createHttpApp(app: App) {
     app.project(pid)
     return app.identity.access(c.get('principal'), pid)
   }
+  const accessInside = (c: Context<Env>, pid: string): Access => {
+    const p = c.get('principal')
+    if (p.kind === 'anonymous') throw unauthorized()
+    if (!reachesProject(app, p, pid)) { c.set('refusedAs', 403); throw projectNotFound(pid) } // recorded as a refused request (TES-902)
+    return access(c, pid)
+  }
   const need = (a: Access, perm: Permission, dataset?: string) => {
     if (a.principal.kind === 'anonymous') throw unauthorized()
     assertCan(a, perm, dataset)
@@ -801,7 +818,11 @@ export function createHttpApp(app: App) {
         const rules = app.admin.cors(pid)
         const rule = rules.find((r) => r.origin === origin) ?? rules.find((r) => r.origin === '*')
         if (!rule) {
-          if (c.req.method === 'OPTIONS') return c.body(null, 403)
+          if (c.req.method === 'OPTIONS') {
+            // TES-915: a preflight carries no credential, so it learns no more than about an unknown project.
+            if (!isPublicProject(app, pid)) throw projectNotFound(pid)
+            return c.body(null, 403)
+          }
           throw new SepareError(403, 'cors', `Origin ${origin} is not allowed`, { hint: 'Add it under Settings › API › CORS origins' })
         }
         if (rule.origin === '*' && c.req.header('authorization')) throw new SepareError(403, 'cors', 'Wildcard origins only allow anonymous reads')
@@ -877,7 +898,7 @@ export function createHttpApp(app: App) {
     if (p.kind === 'user' && (p.organizationScope || p.organizationProjects)) throw forbidden('instance:admin') // TES-717: nor one limited to some projects
     return u
   }
-  const h: Helpers = { userOf, access, need, pctx, body, bool, instanceAdmin, instanceOps, setSessionCookie, isSelfOrigin, levelCaller: levelCaller(app, { access, need, instanceAdmin }) }
+  const h: Helpers = { userOf, access, accessInside, need, pctx, body, bool, instanceAdmin, instanceOps, setSessionCookie, isSelfOrigin, levelCaller: levelCaller(app, { access, need, instanceAdmin }) }
   registerIdentity(http, app, h) // WS-B: first, so its request context + audit middleware wrap the other routes
   registerAgents(http, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
   registerAuth(http, app, h)

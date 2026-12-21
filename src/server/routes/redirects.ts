@@ -13,7 +13,7 @@ import type { App } from '../context.ts'
 import { assertDatasetWritable } from '../../content/freeze.ts' // TES-536
 import type { Access } from '../../auth/permissions.ts'
 import type { Dataset, Project } from '../../store/types.ts'
-import { SepareError, badRequest } from '../../lib/errors.ts'
+import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'
 import { checkRedirectSettings, redirectsFromCsv, redirectsToCsv, type RedirectInput, type RedirectRow } from '../../i18n/redirects.ts'
 import { redirectLoops } from '../../../sdk/i18n.js'
 import { announceChange } from '../../i18n/notify.ts'
@@ -57,6 +57,7 @@ export function registerRedirects(http: Http, app: App, h: Helpers) {
   const { access, need, body, bool } = h
   const scope = (c: Parameters<Helpers['access']>[0], perm: 'content:read' | 'content:publish') => {
     const a = access(c, c.req.param('pid')!)
+    if (a.principal.kind === 'anonymous') throw unauthorized() // before the dataset: its name may be private
     const project = app.project(a.projectId)
     const ds = app.dataset(project, c.req.param('dataset'))
     need(a, perm, ds.name)

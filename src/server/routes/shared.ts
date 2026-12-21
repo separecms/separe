@@ -69,6 +69,12 @@ export const noStore = (c: Context<Env>) => c.header('Cache-Control', 'private, 
 export interface Helpers {
   userOf(c: Context<Env>): User
   access(c: Context<Env>, pid: string): Access
+  /**
+   * `access` for a route that names the project outside its path (/v1/dashboards/project/:id, ?scope=project:<id>), where
+   * the HTTP error handler cannot apply the project boundary: 401 for anonymous callers, and for people and tokens
+   * outside the project the answer of an unknown one (src/auth/project-boundary.ts).
+   */
+  accessInside(c: Context<Env>, pid: string): Access
   need(a: Access, perm: Permission, dataset?: string): void
   /**
    * The context of a data-plane route (/p/:pid/:ver/…): the API version is checked, then the project, the dataset

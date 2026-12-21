@@ -1012,7 +1012,8 @@ export class AutomationServiceImpl implements AutomationService {
     this.engine.kick()
     return this.#task(this.store.task(t.id)!, access)
   }
-  async incoming(projectId: string, id: string, key: string, body: unknown, req?: SignedRequest): Promise<{ runId: string }> {
+  /** `payload`: the body, or a function that reads it (called once the key matched, so an unreadable body tells a wrong URL nothing). */
+  async incoming(projectId: string, id: string, key: string, payload: unknown, req?: SignedRequest): Promise<{ runId: string }> {
     const notFoundHook = () => new SepareError(404, 'not_found', 'Hook not found', { hint: 'Check the URL; a rotated key stops the old URL' })
     const row = this.store.automation(String(projectId ?? ''), String(id ?? ''))
     const given = sha256(String(key ?? ''))
@@ -1024,6 +1025,7 @@ export class AutomationServiceImpl implements AutomationService {
     if (!startsRuns && !incomingWaits(def)) throw notFoundHook()
     const project = this.app.project(row.projectId)
     assertWritable(this.app.admin, project.id)
+    const body: unknown = typeof payload === 'function' ? payload() : payload
     // TES-589: a signed hook verifies the sender's HMAC of the raw body (after the key matched, so a wrong URL learns nothing).
     const sig = def.trigger.type === 'incoming' ? (def.trigger as { signature?: SignatureConfig }).signature : undefined
     let dedupeKey: string | null = null

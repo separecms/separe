@@ -42,11 +42,11 @@ export function registerChat(http: Http, app: App, h: Helpers) {
   http.post('/p/:pid/:ver/chat/:id/events', async (c) => {
     const pid = c.req.param('pid')!
     app.project(pid)
-    const len = Number(c.req.header('content-length') ?? 0)
-    if (len > MAX_EVENT_BYTES) throw new SepareError(413, 'payload_too_large', 'The event is too large', { hint: `At most ${MAX_EVENT_BYTES} bytes` })
-    const buf = Buffer.from(await c.req.arrayBuffer())
-    if (buf.length > MAX_EVENT_BYTES) throw new SepareError(413, 'payload_too_large', 'The event is too large', { hint: `At most ${MAX_EVENT_BYTES} bytes` })
-    const answer = await svc().receive(pid, c.req.param('id')!, { authorization: c.req.header('authorization'), raw: buf.toString('utf8') })
+    // TES-915: the size is refused after the platform is verified, so the answer does not tell a real project from an unknown one.
+    let tooLarge = Number(c.req.header('content-length') ?? 0) > MAX_EVENT_BYTES
+    const buf = tooLarge ? Buffer.alloc(0) : Buffer.from(await c.req.arrayBuffer())
+    tooLarge ||= buf.length > MAX_EVENT_BYTES
+    const answer = await svc().receive(pid, c.req.param('id')!, { authorization: c.req.header('authorization'), raw: tooLarge ? '' : buf.toString('utf8'), tooLarge })
     c.header('Cache-Control', 'no-store')
     return c.json(answer ?? {})
   })

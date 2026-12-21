@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Security
@@ -326,17 +326,20 @@ The test `test/security-organizations-walk.test.ts` calls every registered route
 
 A caller without access to a project learns no more about it than about an unknown id. Without access means not in the project: anonymous callers, people who are not members (of another organization, or of the same organization but not of this project), tokens of other projects, organization tokens of other organizations, credentials whose scope leaves the project out.
 
-- **People and tokens without access get `404`.** Every refusal on the project's routes (`401`, `403`, a `404` of something in it, archived, suspended) is `404 not_found` "Project <id> not found", the same answer as for an id that does not exist. This holds on the management API (`/v1/projects/:id/…`) and the delivery API (`/p/:id/…`), for public projects too.
-- **The published content of a public dataset stays public**: anyone reads it, with or without a credential. Only the refusals change.
-- **Anonymous callers** get `404 not_found` "Project <id> not found" on a project without a public dataset. On a public project they keep the route's `401` ("Authentication required"), and a private dataset answers like a missing one (`404 not_found` "Dataset <name> not found").
+- **People and tokens without access get `404`.** Every refusal on the project's routes (`401`, `403`, a `404` of something in it, archived, suspended) is `404 not_found` "Project <id> not found", the same answer as for an id that does not exist. This holds on the management API (`/v1/projects/:id/…`) and the delivery API (`/p/:id/…`), for public projects too, and on routes that name the project elsewhere: `/v1/dashboards/project/:id` and `/v1/views/…?scope=project:<id>`.
+- **A malformed request learns no more.** Invalid JSON, a missing field or a bad parameter from a caller without access answers `404` as well, for a real and an unknown id, with the same headers. So does a cross-origin preflight to a project that does not list the origin.
+- **The published content of a public dataset stays public**: anyone reads it, with or without a credential, and a mistake in such a read (a query with a syntax error) keeps its `400`. Only the refusals change.
+- **Anonymous callers** get `404 not_found` "Project <id> not found" on a project without a public dataset. On a public project they keep the route's `401` ("Authentication required"), and a private dataset answers like a missing one (`404 not_found` "Dataset <name> not found"), for a malformed request too.
 - **Members keep the precise answer.** A member whose role is too low, a token of the project and the organization's administrators get `403` with the permission they lack and how to get it.
 - **MCP answers the same for both.** A `project` argument or `?project=` naming a project the credential cannot reach is `project_not_allowed`, word for word the answer for an unknown id.
 - **Refused writes are still recorded.** A write from outside answered with `404` is a `request.denied` event of the project, without the caller's identity ([Activity: refused requests](../guides/activity.md#refused-requests)).
 - **Writes say nothing about the content.** A delivery write from outside is refused before its body is read, so no type names come back. A create with the id of a document the caller cannot read is `403 forbidden`, the refusal of a write it may not do, not `409 document_exists`.
 - **Form intake** (`/p/:id/:ver/forms/…`) keeps its own answers: a website's visitors post there without a token.
+- **Routes with their own credential** (an incoming hook's key, the signature of an email provider or a chat platform, a calendar feed or attachment link) name a problem with the request only after the credential matched. Before, an incoming hook answers `404 not_found` "Not found" for every reason.
+- **A CORS origin is visible to that origin.** A project that lists an origin answers its preflight, because a browser sends none of your credentials with it.
 - **Deletes by id** of a token or CORS origin that is not the project's answer `404` and record nothing.
 
-`test/org-boundaries.test.ts` checks these answers byte for byte against an unknown id, for people and every kind of token.
+`test/org-boundaries.test.ts` checks these answers byte for byte against an unknown id, for people and every kind of token. `test/project-boundary.test.ts` sends well-formed and malformed requests to every registered project route and lists the routes that are public on purpose, with the reason.
 
 ## Instance tokens
 
