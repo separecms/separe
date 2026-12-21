@@ -3,11 +3,12 @@
 // retries, skipping it, its id, expressions). On the right: what the step does, the values it can use, and its result
 // in the last test. A validation issue focuses its field here.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, ChevronDown, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { automationsApi, summarizeTrigger, type Step, type Trigger, type TriggerType, type TriggerTypeMeta } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -224,7 +225,7 @@ function TriggerPicker({ current, onPick, onCancel }: { current: string; onPick:
   return (
     <div className="space-y-5" data-testid="trigger-picker">
       <div className="flex items-center gap-2">
-        {onCancel && <Button size="icon-sm" variant="ghost" onClick={onCancel} aria-label="Back"><ArrowLeft /></Button>}
+        {onCancel && <BackButton onClick={onCancel} />}
         <div><p className="font-medium">What starts this automation?</p><p className="text-xs text-muted-foreground">Pick one; you set the details next.</p></div>
       </div>
       {TRIGGER_CATEGORIES.map((c) => {

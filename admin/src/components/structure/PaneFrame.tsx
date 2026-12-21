@@ -4,9 +4,8 @@
 // (PaneStrip) when it is collapsed. Its width is the desk's list width, so the pane keeps its place when you switch
 // between Content and Media.
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react'
-import { Link } from 'react-router'
-import { ArrowLeft, PanelLeftOpen, type LucideIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { PanelLeftOpen, type LucideIcon } from 'lucide-react'
+import { BackButton } from '@/components/app/BackButton'
 import { useStoredState } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 import { PANE_STRIP } from '@/screens/desk/paneLayout'
@@ -33,7 +32,7 @@ export function PaneHeader({ title, icon: Icon, backHref, children }: {
 }) {
   return (
     <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-      {backHref && <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={backHref}><ArrowLeft /></Link></Button>}
+      {backHref && <BackButton to={backHref} className="lg:hidden" />}
       {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
       {children}

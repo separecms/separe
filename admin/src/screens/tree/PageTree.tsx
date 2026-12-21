@@ -13,13 +13,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Link, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Trash2, Workflow, X } from 'lucide-react'
+import { ArrowDown, ArrowRightLeft, ArrowUp, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Trash2, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { storage } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -284,7 +285,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
   return (
     <div className="flex h-full flex-col" data-testid="page-tree" data-variant={variant}>
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={pane.backHref ?? p.to('content')}><ArrowLeft /></Link></Button>
+        <BackButton to={pane.backHref ?? p.to('content')} className="lg:hidden" />
         {back ?? <Icon className="size-4 shrink-0 text-muted-foreground" />}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {back && <Icon className="size-4 shrink-0 text-muted-foreground" />}

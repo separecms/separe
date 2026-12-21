@@ -13,7 +13,7 @@
 // Changes are staged as before: a bar at the bottom says how many and holds Review and save.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, Code2, DatabaseZap, Eye, GitMerge, ListTree, Loader2, Lock, Redo2, RotateCcw, Save, Settings2, Sparkles, Undo2, Unlock, UsersRound } from 'lucide-react'
+import { ChevronDown, ChevronRight, Code2, DatabaseZap, Eye, GitMerge, ListTree, Loader2, Lock, Redo2, RotateCcw, Save, Settings2, Sparkles, Undo2, Unlock, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   acceptProposed, addField, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
@@ -27,6 +27,7 @@ import { qk } from '@/lib/queries'
 import { ApiError, api } from '@/lib/api'
 import type { SchemaSaveResult, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { CountPill } from '@/components/app/CountPill'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
@@ -307,7 +308,7 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
       <Tabs value={view} onValueChange={(v) => setView(v as View)} className="contents">
         <header className="flex flex-wrap items-center gap-x-4 border-b bg-background px-4 sm:px-6" data-testid="builder-header">
           <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 py-2.5">
-            <Button variant="ghost" size="icon-sm" className="-ml-1.5 shrink-0" aria-label="Back to the type" onClick={() => void close()}><ArrowLeft /></Button>
+            <BackButton label="Back to the type" className="-ml-1.5 shrink-0" onClick={() => void close()} />
             <nav aria-label="Breadcrumb" className="hidden shrink-0 items-center gap-1.5 text-sm text-muted-foreground md:flex">
               <button type="button" className="rounded outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50" onClick={() => void close()}>Schema</button>
               <ChevronRight className="size-3.5" aria-hidden />

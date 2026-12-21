@@ -2,9 +2,10 @@
 // arrow-key navigation, inline variant chips and a second step for variants and presets.
 // Focus stays in the search field (like a command palette); the grid follows with aria-activedescendant.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowLeft, Layers, Sparkles, SquareDashed } from 'lucide-react'
+import { Layers, Sparkles, SquareDashed } from 'lucide-react'
 import type { MemberDef, MemberPreset, MemberVariant, SchemaDef } from '@/lib/types'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { BackButton } from '@/components/app/BackButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -113,9 +114,7 @@ function PickerBody({ onOpenChange, members, schema, pid, ds, title = 'Add secti
       {/* Header: title, search, categories */}
       <div className="space-y-3 border-b px-5 pt-5 pb-3">
         <div className="flex min-h-7 items-center gap-2 pr-8">
-          {detail && (
-            <Button type="button" variant="ghost" size="icon-sm" onClick={back} aria-label="Back to all sections" className="-ml-1.5"><ArrowLeft /></Button>
-          )}
+          {detail && <BackButton label="Back to all sections" className="-ml-1.5" onClick={back} />}
           <DialogTitle className="truncate text-base">
             {detail ? <><span className="text-muted-foreground">{title} / </span>{detail.title}</> : title}
           </DialogTitle>

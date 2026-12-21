@@ -4,12 +4,13 @@
 // Keyboard: ↑/↓/Home/End move between rows, Enter opens, Backspace or Escape goes back.
 import { Fragment, useEffect, useRef, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
-import { ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, FileQuestion, FileText, FolderOpen, Loader2, SearchX } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, ExternalLink, FileQuestion, FileText, FolderOpen, Loader2, SearchX } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { namedType } from '@/lib/schema'
 import { typeIcon } from '@/lib/icons'
 import { ago } from '@/lib/time'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
 import { cn } from '@/lib/utils'
@@ -98,7 +99,7 @@ export function StructurePreview({ data, loading, fetching, blocked, sel, onSele
           </nav>
         )}
         <div className="flex h-11 items-center gap-1 px-2">
-          {(sel.path.length > 0 || sel.leaf) && <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={back}><ChevronLeft /></Button>}
+          {(sel.path.length > 0 || sel.leaf) && <BackButton onClick={back} />}
           <h3 className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-sm font-semibold" aria-current="location" data-testid="structure-preview-title">
             {HeaderIcon && <HeaderIcon className="size-4 shrink-0 text-muted-foreground" />}<span className="truncate">{crumbs[crumbs.length - 1].title}</span>
           </h3>

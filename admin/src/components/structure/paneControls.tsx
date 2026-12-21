@@ -1,11 +1,8 @@
 // TES-415: the desk's pane controls that live inside other components' headers. The desk provides the contexts; outside
 // the desk (or at phone width) they render nothing, so the list, tree and editor headers stay usable anywhere.
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
-import { Link } from 'react-router'
-import { ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { PanelToggle } from '@/components/app/PanelToggle'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /** One open desk pane: collapse it to a strip. */
 export interface DeskPaneControl { title: string; collapse: () => void }
@@ -48,12 +45,7 @@ export function DeskBackButton() {
   const prev = ctx?.previous
   if (!prev) return null
   if (prev.show) return <PanelToggle open={false} label={`Show ${prev.title}`} className="-ml-1" onClick={prev.show} data-testid="desk-show-previous" />
-  const label = `Back to ${prev.title}`
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Button variant="ghost" size="icon-sm" className="-ml-1 shrink-0" aria-label={label} asChild data-testid="desk-show-previous"><Link to={prev.href}><ArrowLeft /></Link></Button>
-    </TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
-  )
+  return <BackButton to={prev.href} label={`Back to ${prev.title}`} className="-ml-1 shrink-0" data-testid="desk-show-previous" />
 }
 
 /**

@@ -10,7 +10,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, Globe, Laptop, Loader2, MonitorPlay, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react'
+import { ExternalLink, Globe, Laptop, Loader2, MonitorPlay, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { api, ApiError } from '@/lib/api'
@@ -19,6 +19,7 @@ import { usePerspective, useReleases } from '@/lib/releases'
 import { isSafePath, postDraftMode, fillTemplate, previewApi, previewKeys, sendToSite, trustedSiteMessage, VIEWPORTS, type PageDoc, type PreviewConfig, type Viewport } from '@/lib/presentation'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -289,11 +290,7 @@ function Presentation({ cfg, sp, setSp }: { cfg: PreviewConfig; sp: URLSearchPar
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2 border-b bg-background px-3 py-2">
           {/* The way back: the editor of the document Presentation was opened for (from the editor's Preview menu). */}
-          {openId && openType && (
-            <Button variant="outline" size="sm" asChild>
-              <Link to={p.to('content', openType, openId)} data-testid="presentation-back"><ArrowLeft />Back to editor</Link>
-            </Button>
-          )}
+          {openId && openType && <BackButton to={p.to('content', openType, openId)} className="-ml-1" data-testid="presentation-back">Back to editor</BackButton>}
           {cfg.targets.length > 1 && (
             <Select value={target.site} onValueChange={setSite}>
               <SelectTrigger size="sm" className="w-auto min-w-28" aria-label="Site"><Globe className="size-3.5" /><SelectValue /></SelectTrigger>

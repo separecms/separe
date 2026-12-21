@@ -3,13 +3,14 @@
 import { lazy, Suspense } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, ChevronLeft, FileQuestion, MousePointerClick, X } from 'lucide-react'
+import { ArrowUpRight, FileQuestion, MousePointerClick, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { typeIcon } from '@/lib/icons'
 import { titleSelectExpr, display } from '@/lib/preview'
 import { fieldLabel, type PageDoc } from '@/lib/presentation'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
@@ -30,7 +31,7 @@ export function DocumentPanel({ open, focusRequest, pageDocs, connected, onOpen,
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-center gap-1 border-b px-2 py-1.5">
-          <Button variant="ghost" size="sm" onClick={onClose} className="text-muted-foreground"><ChevronLeft />On this page{pageDocs.length ? ` (${pageDocs.length})` : ''}</Button>
+          <BackButton onClick={onClose}>On this page{pageDocs.length ? ` (${pageDocs.length})` : ''}</BackButton>
           {focusRequest && <span className="ml-1 min-w-0 truncate rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" title={focusRequest.path}>{fieldLabel(focusRequest.path)}</span>}
           <div className="ml-auto flex items-center">
             {t && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" asChild><Link to={p.to('content', t.name, open.id)} aria-label="Open in the editor"><ArrowUpRight /></Link></Button></TooltipTrigger><TooltipContent>Open in the editor (leaves Presentation)</TooltipContent></Tooltip>}

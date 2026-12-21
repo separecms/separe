@@ -1,13 +1,14 @@
 // Document editor: schema-driven form, autosave, lifecycle footer, issues popover, history view, references.
 import { fieldGroups, inGroup } from '@separecms/groups' // TES-859
 import { TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
+import { BackButton } from '@/components/app/BackButton'
 import { EmbargoNotice, embargoReason } from '@/components/app/Embargo' // TES-559
 import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Eye, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
+import { AlertCircle, Eye, CloudOff, LayoutTemplate, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
@@ -995,7 +996,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         {/* TES-335: a container, so the toolbar can drop its text labels in a narrow desk column and stay on one line.
             TES-350: the title block keeps at least 10rem; below that the toolbar wraps to a row of its own. */}
         <header className="@container/editor-header relative flex min-h-12 shrink-0 items-center gap-x-3 gap-y-2 border-b px-3 py-1.5 sm:flex-wrap sm:px-4">
-          {(nav.crumbs || !typeDef.singleton) && <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to list"><Link to={nav.listHref}><ArrowLeft /></Link></Button>}
+          {(nav.crumbs || !typeDef.singleton) && <BackButton to={nav.listHref} label="Back to list" className="lg:hidden" />}
           <DeskBackButton />{/* TES-415: show the collapsed pane next to the editor */}
           <EditorBreadcrumb className="min-w-0 flex-1 sm:min-w-40"
             crumbs={[...(nav.crumbs ? nav.crumbs.map((c) => ({ title: c.title, href: c.href, icon: c.icon ? structureIcon(c.icon) : null }))

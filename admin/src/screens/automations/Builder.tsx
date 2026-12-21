@@ -4,11 +4,11 @@
 // in for it); the JSON is an advanced view in a sheet (⋯ › Edit as JSON). Tabs: steps (the canvas), settings, runs and
 // versions; a run opens on its own page (RunPage).
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, ArrowLeft, BellRing, Braces, CheckCircle2, ChevronUp, FlaskConical, GitCompareArrows, History, Loader2, MoreHorizontal, Play, Save, ShieldAlert, ShieldX, Trash2, TriangleAlert,
+  AlertCircle, BellRing, Braces, CheckCircle2, ChevronUp, FlaskConical, GitCompareArrows, History, Loader2, MoreHorizontal, Play, Save, ShieldAlert, ShieldX, Trash2, TriangleAlert,
   PauseCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +21,7 @@ import {
   type AutomationDefinition, type AutomationRecord, type AutomationVersion, type Run, type Step, type StepStatus,
 } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { UnsavedStatus } from '@/components/app/SaveBar'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
@@ -252,7 +253,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
       <div className="flex h-full min-h-0 flex-col" data-testid="automation-builder">
         {/* header */}
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 sm:px-4">
-          <Button variant="ghost" size="icon-sm" asChild><Link to={p.to('automations')} aria-label="All automations"><ArrowLeft /></Link></Button>
+          <BackButton to={p.to('automations')} label="All automations" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="truncate text-base font-semibold sm:text-lg">{draft.title || automation.title}</h1>
