@@ -19,9 +19,14 @@ const DUE = /^(publish_at|run_at|next_run_at|next_fire_at|next_check_at|next_att
 const sent: string[] = []
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (u: unknown) => { if (!String(u).includes('registry.npmjs.org')) sent.push(String(u)); return new Response('{}') }) as typeof fetch
-const { app, seeded, dir } = await seededDemo()
-const pid = seeded.project.id
-after(() => { app.jobs.stopAll(); globalThis.fetch = realFetch; rmSync(dir, { recursive: true, force: true }) })
+let app: App, pid: string
+if (!sqliteOnly.skip) {
+  const demo = await seededDemo()
+  app = demo.app
+  pid = demo.seeded.project.id
+  after(() => { app.jobs.stopAll(); rmSync(demo.dir, { recursive: true, force: true }) })
+}
+after(() => { globalThis.fetch = realFetch })
 
 type Row = Record<string, unknown>
 const all = (sql: string, ...p: unknown[]) => app.admin.db.prepare(sql).all(...(p as never[])) as Row[]
@@ -51,7 +56,7 @@ function tables(): Map<string, string> {
   for (const n of ['audit_log', 'activity_archives', 'presence']) out.delete(n)
   return out
 }
-const OWNED = tables()
+const OWNED = sqliteOnly.skip ? new Map<string, string>() : tables()
 const rows = () => new Map([...OWNED].map(([t, w]) => [t, all(`SELECT * FROM "${t}" WHERE ${w}`).map((r) => JSON.stringify(r)).sort()]))
 
 /** The tables whose rows differ, with the first difference. */
