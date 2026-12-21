@@ -28,9 +28,14 @@
 // unchanged. On Postgres, files whose result cannot depend on the engine (Repo.engineDependent) are not run again, and
 // the key and the traced reads count only the engine inputs (Repo.engineKey, TES-663): a change to server code without
 // SQL, the Studio or the docs is checked by the SQLite run and does not re-run a file on Postgres.
+// Time limits. A test file gets SEPARE_TEST_FILE_TIMEOUT seconds (default 300; scripts/test-watchdog.mjs ends it and says
+// what kept it open), the whole run SEPARE_TEST_RUN_TIMEOUT seconds (default 1800). A stopped or timed-out run ends its
+// test processes and removes its folder and its Postgres container.
+//
 // SEPARE_GATES_CACHE=0 turns the cache off; SEPARE_GATES_CACHE_DIR moves it (default /tmp/separe-gates-cache).
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -56,6 +61,8 @@ if (engine === 'sqlite') {
   env.SEPARE_DATABASE_URL = 'sqlite:'
   delete env.SEPARE_DATABASE_SCHEMA
 } else {
+  // Without the driver every file fails on its own, some only at their time limit.
+  try { createRequire(import.meta.url).resolve('pg') } catch { console.error('npm run test:pg: the Postgres driver "pg" is not installed. Run npm install (it is a dev dependency)'); process.exit(1) }
   if (!env.SEPARE_TEST_PG_URL) {
     try { container = startPostgres({ label: 'test' }) } catch (e) { console.error(`npm run test:pg: ${e.message}`); process.exit(1) }
     env.SEPARE_TEST_PG_URL = container.url
@@ -68,18 +75,35 @@ const dir = mkdtempSync(join(tmpdir(), 'separe-test-run-'))
 env.TMPDIR = env.TMP = env.TEMP = dir
 // The seeded demo templates of this run (test/demo-seed.ts): seeded once, copied for every file that runs against the demo.
 env.SEPARE_TEST_SEED_CACHE = join(dir, 'seed-cache')
+// Nearly every file loads the whole server; compiled once per run, the others start in half the time.
+env.NODE_COMPILE_CACHE = join(dir, 'compile-cache')
+env.SEPARE_TEST_FILE_TIMEOUT ||= '300'
+env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(join(ROOT, 'scripts/test-watchdog.mjs')).href}`.trim()
+let running = null
+const stopTests = () => { if (running?.pid) { try { process.kill(-running.pid, 'SIGKILL') } catch { /* already gone */ } } running = null }
 const cleanup = () => {
+  stopTests()
   try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort */ }
   if (container) { try { stopPostgres(container.name) } catch { /* best effort */ } container = null }
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130) })
+/** `node --test` in its own process group, so that stopping it also ends the test files and the servers they started. */
+function nodeTest(testArgs, testEnv) {
+  const limit = Number(process.env.SEPARE_TEST_RUN_TIMEOUT) || 1800
+  return new Promise((done) => {
+    running = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--test', ...testArgs], { stdio: ['ignore', 'inherit', 'inherit'], env: testEnv, detached: true })
+    const timer = setTimeout(() => { console.error(`unit tests timed out: the run is not finished after ${limit}s and was stopped`); stopTests() }, limit * 1000)
+    running.on('error', (e) => { clearTimeout(timer); console.error(e.message); done(1) })
+    running.on('exit', (code) => { clearTimeout(timer); done(code ?? 1) })
+  })
+}
 
 const concurrency = process.env.SEPARE_TEST_CONCURRENCY ? [`--test-concurrency=${process.env.SEPARE_TEST_CONCURRENCY}`] : []
 const caching = process.env.SEPARE_TEST_CACHE === '1' && process.env.SEPARE_GATES_CACHE !== '0' && args.length === 0
 if (!caching) {
-  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--test', ...concurrency, ...args, ...files], { stdio: 'inherit', env })
+  const code = await nodeTest([...concurrency, ...args, ...files], env)
   cleanup()
-  process.exit(r.status ?? 1)
+  process.exit(code)
 }
 
 // ---- the per-file pass cache ----------------------------------------------------------------------------------------
@@ -107,7 +131,7 @@ console.log(`unit test cache (${engine}): ${toRun.length} to run, ${cached} cach
 if (process.env.SEPARE_TEST_CACHE_PLAN === '1') { for (const f of toRun) console.log(`  run ${f}`); cleanup(); process.exit(0) }
 // Nested runs (a test that starts this runner) never use the cache.
 delete env.SEPARE_TEST_CACHE; delete env.SEPARE_TEST_CACHE_STATS
-let status = 0
+let status = 0, slowest = []
 if (toRun.length) {
   const traceDir = join(dir, 'trace'), results = join(dir, 'passed.jsonl')
   mkdirSync(traceDir)
@@ -116,11 +140,12 @@ if (toRun.length) {
   const reporters = ['--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${pathToFileURL(join(ROOT, 'scripts/test-reporter.mjs')).href}`, `--test-reporter-destination=${results}`]
   // A traced file changed after this moment may have been read before or after the change: such a pass is not recorded.
   const since = Date.now() - 2000
-  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--test', ...concurrency, ...reporters, ...toRun], { stdio: 'inherit', env: runEnv })
-  status = r.status ?? 1
+  status = await nodeTest([...concurrency, ...reporters, ...toRun], runEnv)
   // Record the passes. Keys are computed again from the disk: a file edited while the tests ran is not recorded.
   const after = new Repo()
-  const passed = existsSync(results) ? readFileSync(results, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).file) : []
+  const done = existsSync(results) ? readFileSync(results, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
+  const passed = done.map((d) => d.file)
+  slowest = done.sort((a, b) => b.ms - a.ms).slice(0, 10).map((d) => `  ${(d.ms / 1000).toFixed(1).padStart(6)}s ${relPath(d.file)}`)
   const traces = readdirSync(traceDir)
   let recorded = 0, touched = 0
   for (const abs of passed) {
@@ -152,6 +177,7 @@ if (toRun.length) {
 }
 prune()
 if (process.env.SEPARE_TEST_CACHE_STATS) writeFileSync(process.env.SEPARE_TEST_CACHE_STATS, stats(toRun.length))
+if (slowest.length) console.log(`slowest files:\n${slowest.join('\n')}`)
 console.log(`unit tests: ${stats(toRun.length)} in ${Math.round((Date.now() - started) / 1000)}s`)
 cleanup()
 process.exit(status)

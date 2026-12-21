@@ -46,10 +46,19 @@ export const HOLDS_SQL = /\b(?:SELECT|INSERT (?:OR \w+ )?INTO|UPDATE \w+ SET|DEL
 export const GLOBAL_INPUTS = [
   'package.json', 'package-lock.json', 'admin/package-lock.json', 'plugins/og/package-lock.json', 'tsconfig.json',
   // The runner and its cache: a change to how passes are recorded re-runs everything.
-  'scripts/run-tests.mjs', 'scripts/gates-deps.mjs', 'scripts/test-trace.mjs', 'scripts/test-reporter.mjs', 'scripts/throwaway-postgres.mjs',
-  // The schema and the demo every server under test starts from.
-  'src/store/sqlite/migrations/', 'src/store/postgres/migrations/', 'src/cli/seed.ts', 'src/cli/seed/', 'test/demo-seed.ts', 'test/demo-seed-template.ts',
+  'scripts/run-tests.mjs', 'scripts/gates-deps.mjs', 'scripts/test-trace.mjs', 'scripts/test-reporter.mjs', 'scripts/test-watchdog.mjs',
+  // The schema every server under test starts from.
+  'src/store/sqlite/migrations/', 'src/store/postgres/migrations/',
 ]
+/**
+ * The demo seed: an input of the test files that reach src/cli/seed.ts (test/demo-seed.ts, the CLI), as a whole. The
+ * template is seeded once per run by the first file that needs it, so the others never trace what the seed read. It was
+ * a global input, and every change to the demo re-ran all 590 files for the few dozen that use it.
+ */
+export const SEED_INPUTS = ['src/cli/seed.ts', 'src/cli/seed/', 'test/demo-seed.ts', 'test/demo-seed-template.ts']
+/** Inputs of every pass on Postgres only: how the throwaway server is started. */
+export const POSTGRES_INPUTS = ['scripts/throwaway-postgres.mjs']
+const names = (list, rel) => list.some((g) => (g.endsWith('/') ? rel.startsWith(g) : rel === g))
 /** Never cached: they read the repository's release tags and history in ways a key of HEAD and tags may not catch. */
 export const NEVER_CACHED = new Set([])
 
@@ -234,7 +243,10 @@ export class Repo {
         const p = this.parse(g)
         // Server-side code runs in the traced processes: scripts/test-trace.mjs records the git it really runs (the
         // doctor's version check is in the closure of almost every test, and used to re-run them all after each tag).
-        if (SERVER_SIDE.test(g)) continue
+        // package.json is a global input, not a source: its `bin` and `scripts` name src/cli.ts, which made the whole
+        // server an input of every test that reaches src/version.ts. A test that starts the CLI names it itself, and the
+        // tracer records what it loads.
+        if (SERVER_SIDE.test(g) || g === 'package.json') continue
         if (p.git) git = git === 'full' || p.git === 'full' ? 'full' : 'tags'
         if (p.dynamicImport) unsure = true
         for (const named of this.namedPaths(g)) {
@@ -245,6 +257,7 @@ export class Repo {
       }
     }
     if (unsure) for (const d of ['src', 'sdk', 'plugins']) for (const h of this.under(d)) paths.add(h)
+    if (SEED_INPUTS.some((g) => paths.has(g))) for (const g of SEED_INPUTS) for (const f of g.endsWith('/') ? this.under(g.slice(0, -1)) : [g]) paths.add(f)
     if (NEVER_CACHED.has(testFile)) unsure = true
     inp = { paths: [...paths].sort(), markers: [...markers].sort(), git, unsure }
     ;(this.inputsMemo ??= new Map()).set(testFile, inp)
@@ -311,7 +324,7 @@ export class Repo {
    * bench), and server code that holds SQL. Docs, Studio code and server code without SQL are not inputs.
    */
   engineInput(rel) {
-    if (rel.startsWith('src/store/') || rel === 'src/config.ts' || GLOBAL_INPUTS.some((g) => (g.endsWith('/') ? rel.startsWith(g) : rel === g))) return true
+    if (rel.startsWith('src/store/') || rel === 'src/config.ts' || names(GLOBAL_INPUTS, rel) || names(SEED_INPUTS, rel)) return true
     if (!SERVER_SIDE.test(rel)) return !rel.startsWith('docs/') && !/\.md$/.test(rel)
     if (rel.startsWith('admin/')) return false
     return CODE.test(rel) && HOLDS_SQL.test(this.source(rel))
@@ -335,7 +348,7 @@ export class Repo {
    */
   engineKey(testFile, extra = '') {
     const inp = this.testInputs(testFile)
-    const paths = inp.paths.filter((f) => this.engineInput(f))
+    const paths = [...new Set([...inp.paths.filter((f) => this.engineInput(f)), ...POSTGRES_INPUTS])].sort()
     const lines = [`engine-v1 ${process.version} ${extra}`, `file ${testFile}`]
     for (const f of paths) lines.push(`${f}\t${this.engineHash(f)}`)
     if (inp.git) lines.push(`git ${this.gitState(inp.git)}`)

@@ -208,3 +208,33 @@ test('the reporter lists only files that passed cleanly (a crash, a failure or a
   const passed = readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).file)
   assert.deepEqual(passed, [join(dir, 'ok.test.mjs')])
 })
+
+test('the seed is an input of the files that reach it, whole; the bin of package.json names no input', () => {
+  const dir = repoWith({
+    ...FIXTURE,
+    'package.json': JSON.stringify({ name: 'separe', version: '1.0.0', bin: { separe: 'src/cli.ts' } }),
+    'src/cli.ts': "import { seed } from './cli/seed.ts'\nseed()\n",
+    'src/cli/seed.ts': 'export const seed = () => {}\n',
+    'src/cli/seed/photo.webp': 'image',
+    'src/version.ts': "import { createRequire } from 'node:module'\nexport const version = createRequire(import.meta.url)('../package.json').version\n",
+    'scripts/throwaway-postgres.mjs': 'export const start = () => {}\n',
+    'test/version.test.ts': "import { version } from '../src/version.ts'\nversion\n",
+    'test/demo.test.ts': "import { seed } from '../src/cli/seed.ts'\nseed()\n",
+  })
+  const inputs = (f: string) => new Repo(dir).testInputs(f).paths
+  assert.ok(inputs('test/version.test.ts').includes('package.json'))
+  assert.deepEqual(inputs('test/version.test.ts').filter((f: string) => f.startsWith('src/cli')), [])
+  assert.ok(inputs('test/demo.test.ts').includes('src/cli/seed/photo.webp'), 'read by the template process, which is not traced for every file')
+  assert.ok(!inputs('test/version.test.ts').includes('scripts/throwaway-postgres.mjs'))
+  assert.ok(new Repo(dir).engineKey('test/version.test.ts').inputs.paths.includes('scripts/throwaway-postgres.mjs'))
+})
+
+test('a test file that never ends is stopped at the time limit and says what kept it open', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'separe-hang-'))
+  const file = join(dir, 'open.test.mjs')
+  writeFileSync(file, "import { createServer } from 'node:http'\nimport { test } from 'node:test'\ncreateServer().listen(0)\ntest('passes', () => {})\n")
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts/run-tests.mjs'), file], { encoding: 'utf8', timeout: 60_000, env: { ...env, SEPARE_TEST_DB: 'sqlite', SEPARE_TEST_FILE_TIMEOUT: '2' } })
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.match(r.stdout + r.stderr, /open\.test\.mjs still runs after 2s; what keeps it open: .*TCPServerWrap/)
+})

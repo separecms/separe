@@ -11,6 +11,6 @@ export default async function* reporter(source) {
   }
   for (const [file, s] of summaries) {
     const c = s.counts ?? {}
-    if (s.success === true && !failed.has(file) && c.failed === 0 && c.cancelled === 0) yield JSON.stringify({ file, tests: c.tests, skipped: c.skipped, todo: c.todo }) + '\n'
+    if (s.success === true && !failed.has(file) && c.failed === 0 && c.cancelled === 0) yield JSON.stringify({ file, ms: Math.round(s.duration_ms ?? 0), tests: c.tests, skipped: c.skipped, todo: c.todo }) + '\n'
   }
 }
