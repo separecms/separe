@@ -28,6 +28,8 @@ export const isAbort = (e: unknown) => (e as { name?: string })?.name === 'Abort
 
 /** TES-934: causes only an administrator of the server can fix (the server names them to nobody else: agent_provider_setup). */
 const SETUP = new Set(['agent_provider_auth', 'agent_provider_no_credit', 'agent_provider_model_unknown', 'agent_provider_setup'])
+/** A hint of the server (without a full stop) as a sentence. */
+const sentence = (s: string | null | undefined) => (s ? s.replace(/[.\s]*$/, '.') : undefined)
 const PROVIDERS = '/instance/ai/providers'
 /** Server admin › AI › Projects › this project: where the budget is. */
 const budgetPage = (pid: string) => `/instance/ai/projects/${encodeURIComponent(pid)}`
@@ -51,8 +53,8 @@ export function turnErrorNext(e: TurnError, who: TurnErrorWho): TurnErrorNext {
     case 'invalid_location': case 'invalid_run': case 'bad_request': case 'ai_attachment_limit':
       return { status: 400, retry: false, description: e.hint ?? 'Change the message and send it again.' }
     default:
-      if (SETUP.has(e.code)) return { status: 502, retry: false, description: e.hint ?? 'An administrator of this server has to fix it.', ...fix('Open Server admin › AI', PROVIDERS, who.instanceAdmin) }
-      if (e.code.startsWith('agent_provider_')) return { status: 502, retry: true, description: e.hint ?? 'Send the message again in a few minutes.', ...fix('Test the connection', PROVIDERS, who.instanceAdmin) }
+      if (SETUP.has(e.code)) return { status: 502, retry: false, description: sentence(e.hint) ?? 'An administrator of this server has to fix it.', ...fix('Open Server admin › AI', PROVIDERS, who.instanceAdmin) }
+      if (e.code.startsWith('agent_provider_')) return { status: 502, retry: true, description: sentence(e.hint) ?? 'Send the message again in a few minutes.', ...fix('Test the connection', PROVIDERS, who.instanceAdmin) }
       return { status: 500, retry: true, description: e.hint ?? 'Send the message again. If it keeps failing, start a new conversation.' }
   }
 }

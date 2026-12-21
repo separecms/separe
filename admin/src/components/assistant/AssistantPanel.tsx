@@ -656,8 +656,8 @@ function LiveStatus({ text }: { text: string | null }) {
 function PausedNote({ ref, pause, name, pid }: { ref: Ref<HTMLDivElement>; pause: AssistantPause; name: string; pid: string | null }) {
   const w = pauseWords(pause, { name, pid, date: (iso) => shortDate(iso, { time: true }) })
   return (
-    <Notice ref={ref} tabIndex={-1} tone="info" bar="bottom" title={w.title} className="outline-none" data-testid="assistant-paused" data-reason={pause.reason}
-      actions={w.link && <Button asChild size="sm" variant="outline"><Link to={w.link.to} onClick={keepChat} data-testid="assistant-paused-link">{w.link.label}</Link></Button>}>{w.text}</Notice>
+    <Notice ref={ref} tabIndex={-1} tone="info" size="sm" bar="bottom" title={w.title} className="outline-none" data-testid="assistant-paused" data-reason={pause.reason}
+      actions={w.link && <Button asChild size="xs" variant="outline"><Link to={w.link.to} onClick={keepChat} data-testid="assistant-paused-link">{w.link.label}</Link></Button>}>{w.text}</Notice>
   )
 }
 

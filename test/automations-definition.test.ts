@@ -275,3 +275,15 @@ test('the separe-automations skill examples: valid without warnings, unique ids,
   const kinds = new Set(list.map((d) => d.trigger.type))
   for (const k of ['form.submitted', 'content.matches', 'date.relative', 'content.changed', 'schedule', 'manual']) assert.ok(kinds.has(k as never), k)
 })
+
+test('TES-934: the input of the AI steps is a text field in the Studio; stored text, expressions and data all stay valid', () => {
+  for (const type of ['ai.classify', 'ai.extract', 'ai.agent']) {
+    const schema = (stepType(type)!.withSchema as { properties: Record<string, Record<string, unknown>> }).properties.input
+    assert.equal(schema['x-ui'], 'textarea', type)
+    assert.equal(schema.type, undefined, `${type} takes any value`)
+  }
+  for (const input of ['{{ $trigger.document.title }}', { expr: 'upper($trigger.document.title)' }, { title: '{{ $trigger.document.title }}', tags: ['a'] }, ['a', 'b'], 5]) {
+    const r = validateDefinition(def([{ id: 'sort', type: 'ai.classify', with: { input, labels: ['a', 'b'] } }]))
+    assert.deepEqual(r.issues.filter((i) => i.level === 'error'), [], JSON.stringify(input))
+  }
+})

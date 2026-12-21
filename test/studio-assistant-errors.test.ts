@@ -13,7 +13,7 @@ test('a provider failure that passes: Send again with the server\'s next step; t
   for (const code of ['agent_provider_error', 'agent_provider_rate_limited', 'agent_provider_timeout', 'agent_provider_unreachable']) {
     const e = { code, message: 'The AI service did not answer in time', hint: 'Send the message again in a few minutes' }
     const a = turnErrorNext(e, editor)
-    assert.deepEqual([a.retry, a.status, a.link, a.description], [true, 502, undefined, e.hint])
+    assert.deepEqual([a.retry, a.status, a.link, a.description], [true, 502, undefined, `${e.hint}.`])
     assert.equal(turnErrorNext(e, admin).link, undefined, 'a project admin has no provider to test')
     assert.equal(turnErrorNext(e, boss).link?.to, '/instance/ai/providers')
   }

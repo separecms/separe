@@ -5,6 +5,7 @@
 //  - a question answered from the Separe docs links its source, which opens in Help; a question no source answers says
 //    so ("not found");
 //  - context chips: removing the document chip sends the message without it;
+//  - TES-934: one live line while it works; with the AI budget spent the chat stays to read, with who can change it;
 //  - a proposal with two fields: the word diff in place, one field unticked, "Apply 1 of 2" writes only the other.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server, type ServerResponse } from 'node:http'
@@ -47,6 +48,10 @@ function mockReply(body: any, res: ServerResponse): unknown[] | null {
       res.write(`data: ${JSON.stringify(chunk({ content: `word${i++} ` }))}\n\n`)
     }, 250)
     res.on('close', () => clearInterval(timer))
+    return null
+  }
+  if (asked.endsWith('Think first')) {
+    setTimeout(() => { if (!res.destroyed) { res.setHeader('content-type', 'text/event-stream'); res.end([chunk({ content: 'Thought about it.' }, 'stop'), { choices: [], usage: { ...usage.usage, cost: 0.02 } }].map((d) => `data: ${JSON.stringify(d)}\n\n`).join('') + 'data: [DONE]\n\n') } }, 3000)
     return null
   }
   if (asked.endsWith('How do webhooks retry?')) {
@@ -104,7 +109,7 @@ test.beforeAll(async () => {
   await ok(api.patch('/v1/instance/ai', { data: { providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: llm }], models: [{ provider: 'main', model: 'e2e-chat-1' }], secrets: { main: { apiKey: 'sk-e2e-chat-0123456789' } } } }))
   await ok(api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } }))
   await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'excerpt', type: 'text', title: 'Excerpt' }] }] } }))
-  await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
+  await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true, roles: ['owner', 'admin', 'editor'] } }))
   await ok(api.put(`/v1/projects/${PID}/ai/agents/assistant`, { data: { enabled: true, name: 'Ada' } }))
   await ok(api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [
     { actionType: 'sanity.action.document.create', publishedId: DOC, attributes: { _type: 'post', title: 'Welcome to the blog', excerpt: 'Hello there' } },
@@ -145,7 +150,8 @@ test('assistant chat: a next step on errors, Stop, answers with sources or "not 
     await send('Fail once')
     const error = panel.getByTestId('assistant-error')
     await expect(error).toBeVisible()
-    await expect(error).toContainText('Send the message again')
+    await expect(error).toContainText('Try again in a few minutes')
+    await expect(error).not.toContainText('exploded')
     await shot(page, 'chat-error-1280')
     failing = false
     await error.getByTestId('assistant-retry').click()
@@ -211,5 +217,67 @@ test('assistant chat: a next step on errors, Stop, answers with sources or "not 
   } finally {
     await api.dispose()
     await context.close()
+  }
+})
+
+test('assistant chat: a live line while it works; a spent budget leaves the conversations to read', async ({ browser }) => {
+  const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+  const email = `${uid('reader-')}@chat.test`
+  expect((await api.post('/v1/instance/users', { data: { email, name: 'Reader', password: 'reader-password-1' } })).ok()).toBe(true)
+  expect((await api.post(`/v1/projects/${PID}/members`, { data: { email, role: 'editor' } })).ok()).toBe(true)
+  const open = async (cookie: { name: string; value: string } | null) => {
+    const context = await browser.newContext({ baseURL: url, viewport: { width: 1280, height: 860 } })
+    if (cookie) await context.addCookies([{ ...cookie, url }])
+    else expect((await context.request.post('/v1/auth/login', { data: { email, password: 'reader-password-1' } })).ok()).toBe(true)
+    return { context, page: await context.newPage() }
+  }
+  const [name, value] = auth.cookie.split('=')
+  const boss = await open({ name, value })
+  const reader = await open(null)
+  try {
+    for (const { page } of [boss, reader]) {
+      await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+      await expect(page.getByTestId('editor-footer')).toBeVisible()
+      await page.locator(ASSISTANT_OPEN).click()
+      const panel = page.getByTestId('assistant-panel')
+      await panel.getByTestId('assistant-input').fill('Think first')
+      await panel.getByTestId('assistant-input').press('Enter')
+      await expect(panel.getByTestId('assistant-doing')).toHaveText('Thinking…')
+      await expect(panel.getByTestId('assistant-live')).toHaveText('Thinking')
+      await expect(panel.getByTestId('assistant-answer').last()).toContainText('Thought about it.')
+      await expect(panel.getByTestId('assistant-doing')).toHaveCount(0)
+    }
+
+    const budget = async (limitUsd: number) => expect((await api.patch(`/v1/projects/${PID}/ai`, { data: { budget: { limitUsd, period: 'month' } } })).ok()).toBe(true)
+    await budget(0.01)
+    try {
+      for (const { page } of [boss, reader]) {
+        await page.reload()
+        const panel = page.getByTestId('assistant-panel')
+        if (!(await panel.isVisible())) await page.locator(ASSISTANT_OPEN).click()
+        // The conversation is there to read; a note takes the composer's place.
+        await expect(panel.getByTestId('assistant-answer').last()).toContainText('Thought about it.')
+        const note = panel.getByTestId('assistant-paused')
+        await expect(note).toContainText('Ada is paused until')
+        await expect(note).toContainText('budget of this project for this month is spent')
+        await expect(panel.getByTestId('assistant-input')).toHaveCount(0)
+        await panel.getByTestId('assistant-history').click()
+        await panel.getByTestId('assistant-conversations').getByRole('button', { name: /Think first/ }).first().click()
+        await expect(panel.getByTestId('assistant-answer').last()).toContainText('Thought about it.')
+      }
+      await shot(reader.page, 'chat-paused-reader-1280')
+      await shot(boss.page, 'chat-paused-admin-1280')
+      // Only who may raise the budget gets the way there.
+      await expect(reader.page.getByTestId('assistant-paused')).toContainText('An administrator of this server can raise it')
+      await expect(reader.page.getByTestId('assistant-paused-link')).toHaveCount(0)
+      await boss.page.getByTestId('assistant-paused-link').click()
+      await expect(boss.page).toHaveURL(new RegExp(`/instance/ai/projects/${PID}$`))
+    } finally { await budget(0) }
+    await reader.page.reload()
+    await expect(reader.page.getByTestId('assistant-input')).toBeVisible()
+  } finally {
+    await api.dispose()
+    await boss.context.close()
+    await reader.context.close()
   }
 })
