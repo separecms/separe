@@ -29,7 +29,7 @@ const Row = ({ to, title, sub, badge, at }: { to: string; title: string; sub?: s
 )
 
 // ------------------------------------------------------------------------------------------------ AI runs
-interface RunsData { period: string; total: number; succeeded: number; failed: number; waiting: number; running: number; costUsd: number; flagged: { id: string; status: string; agent: string | null; report: string | null; createdAt: string }[] }
+interface RunsData { period: string; total: number; succeeded: number; failed: number; waiting: number; running: number; costUsd: number; flagged: { id: string; status: string; stopped?: string | null; agent: string | null; report: string | null; createdAt: string }[] }
 
 export function AiRunsWidget() {
   const p = useProject()
@@ -49,7 +49,7 @@ export function AiRunsWidget() {
           {d.flagged.length ? (
             <ul className="divide-y border-t">
               {d.flagged.map((r) => <Row key={r.id} to={p.to('settings', 'ai', 'calls', r.id)} title={r.agent ?? 'Assistant'} sub={r.report} at={r.createdAt}
-                badge={<Badge variant={r.status === 'waiting' ? 'outline' : 'destructive'} className="font-normal">{r.status === 'waiting' ? 'waiting' : 'failed'}</Badge>} />)}
+                badge={<Badge variant={r.status === 'waiting' || r.stopped ? 'outline' : 'destructive'} className="font-normal">{r.status === 'waiting' ? 'waiting' : r.stopped ? 'stopped at a limit' : 'failed'}</Badge>} />)}
             </ul>
           ) : <p className="border-t px-4 py-3 text-sm text-muted-foreground sm:px-5">{d.total ? 'No run failed or waits for a person.' : 'No AI runs in the period.'}</p>}
         </div>

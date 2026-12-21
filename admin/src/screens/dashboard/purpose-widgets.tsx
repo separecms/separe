@@ -142,7 +142,7 @@ export function SiteStatusWidget() {
   )
 }
 
-interface AgentsData { period: string; total: number; done: number; failed: number; waiting: number; running: number; last: { id: string; status: string; agent: string | null; task: string | null; createdAt: string; costUsd: number }[]; budget: { period: string; spentUsd: number; limitUsd: number | null; over: boolean } | null }
+interface AgentsData { period: string; total: number; done: number; failed: number; waiting: number; running: number; last: { id: string; status: string; stopped?: string | null; agent: string | null; task: string | null; createdAt: string; costUsd: number }[]; budget: { period: string; spentUsd: number; limitUsd: number | null; over: boolean } | null }
 const RUN: Record<string, string> = { succeeded: 'done', failed: 'failed', timed_out: 'timed out', waiting: 'waiting', running: 'running', queued: 'queued', cancelled: 'cancelled' }
 
 /** The agents' background runs in the period, the last three, and the spend against the budget. */
@@ -166,7 +166,7 @@ export function AgentActivityWidget() {
               {d.last.map((r) => (
                 <li key={r.id}><Link to={p.to('settings', 'ai', 'runs', r.id)} className={widgetRowLinkClass}>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{r.agent ?? 'Agent'}</span><span className="block truncate text-xs text-muted-foreground">{r.task ?? ''}</span></span>
-                  <Badge variant={r.status === 'failed' || r.status === 'timed_out' ? 'destructive' : r.status === 'waiting' ? 'outline' : 'secondary'} className="font-normal">{RUN[r.status] ?? r.status}</Badge>
+                  <Badge variant={r.stopped ? 'outline' : r.status === 'failed' || r.status === 'timed_out' ? 'destructive' : r.status === 'waiting' ? 'outline' : 'secondary'} className="font-normal">{r.stopped ? 'stopped at a limit' : RUN[r.status] ?? r.status}</Badge>
                   <TimeAgo date={r.createdAt} className="shrink-0 text-xs text-muted-foreground" />
                 </Link></li>
               ))}

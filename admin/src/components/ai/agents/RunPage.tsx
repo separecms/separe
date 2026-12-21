@@ -89,6 +89,8 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const [revert, setRevert] = useState<false | { step?: number }>(false)
   const [replay, setReplay] = useState(false)
   const active = isActive(r.status)
+  const navigate = useNavigate()
+  const [continuing, setContinuing] = useState(false)
   const refresh = () => { void qc.invalidateQueries({ queryKey: aiAgentKeys.runs(p.pid) }) }
   const cancel = async () => {
     if (!(await confirmDialog({ title: 'Cancel this run?', description: 'It stops before its next step. What it wrote so far stays; revert it afterwards if you need to.', confirmLabel: 'Cancel run', destructive: true }))) return
@@ -100,6 +102,11 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   }
   const resume = async () => {
     try { await aiRunsApi(p.pid).resume(r.id); toast.success('Run resumed'); refresh() } catch (e) { toastError(e) }
+  }
+  // TES-932: a new run goes on with this one: open it.
+  const goOn = async () => {
+    setContinuing(true)
+    try { const x = await aiRunsApi(p.pid).continueRun(r.id); toast.success('The run goes on', { description: 'This is the run that continues it.' }); refresh(); navigate(runTo(x.id)) } catch (e) { toastError(e) } finally { setContinuing(false) }
   }
   const takeOver = async () => {
     if (!(await confirmDialog({ title: 'Take over this run?', confirmLabel: 'Take over',
@@ -141,7 +148,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
       <DetailHeader back={back}
         title={<>{r.agent?.name ?? 'A deleted agent'} <span className="font-normal text-muted-foreground">run</span></>}
         badges={<>
-          <RunStatusBadge status={r.status} waiting={r.waiting} />
+          <RunStatusBadge status={r.status} waiting={r.waiting} stopped={r.stopped} />
           {r.dryRun && <Badge variant="outline" className="font-normal">Dry run</Badge>}
           {r.tainted && <ToneBadge tone="warn" className="font-normal" title="It read untrusted input (a form submission, a fetched page); sending data out now waits for a person">Read untrusted input</ToneBadge>}
           {!r.background && <Badge variant="secondary" className="font-normal">Assistant turn</Badge>}
@@ -165,12 +172,12 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
         </>} />
 
       {/* TES-772: the report first: how it ended, what changed, what waits, what failed; while it works, its live facts and controls. */}
-      <RunReportCard d={d} onCancel={active && r.background ? cancel : undefined}
+      <RunReportCard d={d} onContinue={d.canContinue && (ownRun || p.can('admin')) ? goOn : undefined} continuing={continuing} onCancel={active && r.background ? cancel : undefined}
         onPause={controlled ? pause : undefined} onResume={controlled ? resume : undefined} onTakeOver={controlled && p.can('content:write') ? takeOver : undefined} />
       {r.result?.handover && <HandoverCard h={r.result.handover} />}
 
-      {/* TES-844: a run taken over ends with ai_run_taken_over; the Taken over card above says it, not an error box. */}
-      {r.error && r.error.code !== 'ai_run_taken_over' && (
+      {/* TES-844: a run taken over ends with ai_run_taken_over; the Taken over card above says it, not an error box; TES-932: nor one stopped at a limit. */}
+      {r.error && r.error.code !== 'ai_run_taken_over' && !r.stopped && (
         r.error.code === 'llm_not_configured' ? (
           // TES-772: a plain sentence and the next step instead of the server's message.
           <Notice tone="bad" title="The agent could not start: no AI model is set up for this project." data-testid="run-error" data-code={r.error.code}
@@ -199,7 +206,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
                 // TES-839: an assistant turn answers in its conversation; the run keeps only the link to it.
                 ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><p className="mr-auto text-sm text-muted-foreground">The answer is in the conversation{ownRun ? '' : ' of the person who asked'}.</p>
                     {ownRun && <Button variant="outline" size="sm" onClick={() => openAssistant({ conversationId: r.threadId })} data-testid="run-open-chat"><MessageSquare />Open the conversation</Button>}</div>
-                : <p className="text-sm text-muted-foreground">No answer.</p>}
+                : <p className="text-sm text-muted-foreground">{r.stopped ? 'It stopped before it wrote an answer.' : r.status === 'cancelled' ? 'It was cancelled before it wrote an answer.' : 'No answer.'}</p>}
             {(r.result?.proposals?.length ?? 0) > 0 && <p className="mt-3 text-xs text-muted-foreground">{r.result!.proposals!.length} proposal{r.result!.proposals!.length === 1 ? '' : 's'} wait{r.result!.proposals!.length === 1 ? 's' : ''} in <Link className="underline underline-offset-4" to={tasksTo(p.to, 'review')}>All tasks</Link>.</p>}
           </SectionCard>
 
@@ -217,7 +224,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
                       <Link to={runTo(x.id)} className="block truncate text-sm font-medium hover:underline">{replayLabel(x.origin)}</Link>
                       <span className="block truncate text-xs text-muted-foreground">{x.report?.line ?? ''}</span>
                     </div>
-                    <RunStatusBadge status={x.status} />
+                    <RunStatusBadge status={x.status} stopped={x.stopped} />
                     <span className="shrink-0 text-xs text-muted-foreground"><TimeAgo date={x.createdAt} /></span>
                   </li>
                 ))}
@@ -256,6 +263,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
                 <span className="block text-xs text-muted-foreground">{replayLabel(r.origin)}</span>
               </FactRow>
             )}
+            {r.continues && <FactRow label="Continues"><Link to={runTo(r.continues)} className="inline-flex items-center gap-1 underline-offset-4 hover:underline" data-testid="run-continues"><CornerLeftUp className="size-3.5" aria-hidden />The run that stopped at a limit</Link></FactRow>}
             {inTree && d.tree && <FactRow label="Tree">{fmtUsd(d.tree.treeCostUsd)} <span className="text-xs text-muted-foreground">with the runs below it</span>{treeTo && <Link to={treeTo} className="block text-xs underline-offset-4 hover:underline">{d.tree.runs} runs in the tree</Link>}</FactRow>}
             {/* TES-844: the budget is the run's cap; only an active run holds (reserves) money, so "held" shows only then. */}
             <FactRow label="Cost"><span data-testid="run-cost">{fmtUsd(r.costUsd)}</span>{r.budgetUsd !== null && r.budgetUsd > 0 && <span className="block text-xs text-muted-foreground" data-testid="run-budget">of its {fmtUsd(r.budgetUsd)} budget</span>}{active && r.reservedUsd > 0 && <span className="block text-xs text-muted-foreground" data-testid="run-held">{fmtUsd(r.reservedUsd)} held while it works</span>}</FactRow>

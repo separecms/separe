@@ -12,7 +12,7 @@
 // (lib/ai-agents.ts actionEffect, the server's order), and the other ask-first entries; then Quiet hours (automatic
 // runs wait until they end). No icon before the title.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, CheckCircle2, ChevronRight, Copy, Eye, FlaskConical, ListTree, Loader2, Lock, MoreHorizontal, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
 import { Notice } from '@/components/app/Notice'
@@ -258,7 +258,15 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const disabled = !canWrite
   const title = creating ? (d.name.trim() || 'New agent') : agent!.name
   const limitErrors = LIMIT_FIELDS.some((f) => err(`limits.${f.key}`))
-  const [limitsOpen, setLimitsOpen] = useState(false)
+  // TES-932: ?limit=<key> (from a run stopped at it) opens the limits and goes to that field; "budget" goes to the budget.
+  const asked = useSearchParams()[0].get('limit')
+  const [limitsOpen, setLimitsOpen] = useState(() => LIMIT_FIELDS.some((f) => f.key === asked))
+  useEffect(() => {
+    if (!asked) return
+    const el = document.getElementById(asked === 'budget' ? 'agent-budget-own' : `agent-limit-${asked}`)
+    el?.scrollIntoView({ block: 'center' })
+    el?.focus({ preventScroll: true })
+  }, [asked])
   const [singleOpen, setSingleOpen] = useState(() => !!(saved.allow.length || saved.deny.length))
   const limitsSummary = `${d.limits.maxSteps} model calls · ${d.limits.maxToolCalls} tool calls · ${d.limits.maxRunMinutes} min · ${Number.isFinite(Number(d.limits.maxRunUsd)) ? fmtUsd(Number(d.limits.maxRunUsd)) : d.limits.maxRunUsd} a run · ${d.limits.runsPerDay} runs a day`
   const singleSummary = d.allow.length || d.deny.length

@@ -115,7 +115,7 @@ export function RunsView({ listPath }: { listPath: string }) {
     { id: 'tokens', header: 'Tokens in / out', showFrom: 'xl', width: '8rem', align: 'right', className: 'tabular-nums whitespace-nowrap text-muted-foreground', cell: (r) => `${fmtTokens(r.tokensIn)} / ${fmtTokens(r.tokensOut)}` },
     { id: 'cost', header: 'Cost', sortable: true, showFrom: 'sm', width: '5.5rem', align: 'right', className: 'tabular-nums', cell: (r) => fmtUsd(r.costUsd) },
     { id: 'time-spent', header: 'Took', showFrom: 'lg', width: '6rem', align: 'right', className: 'tabular-nums whitespace-nowrap text-muted-foreground', cell: (r) => (r.finishedAt && r.startedAt ? fmtDuration(new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) : r.activeMs ? fmtDuration(r.activeMs) : '–') },
-    { id: 'status', header: 'Status', width: '7.5rem', cell: (r) => <RunStatusBadge status={r.status} waiting={r.waiting} /> },
+    { id: 'status', header: 'Status', width: '10rem', cell: (r) => <RunStatusBadge status={r.status} stopped={r.stopped} waiting={r.waiting} /> },
   ], [members])
   const empty = active > 0
     ? <EmptyState icon={ListTree} title="No runs match these filters" variant="card" action={<Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>}>Remove a filter to see more.</EmptyState>

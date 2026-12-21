@@ -56,7 +56,7 @@ export function AgentActivity({ agent }: { agent: AgentView }) {
             {act.successRate === null ? <span className="text-muted-foreground">–</span> : `${Math.round(act.successRate * 100)}%`}
             {finished > 0 && <span className="ml-1 text-xs font-normal text-muted-foreground">{act.succeeded} of {finished}</span>}
           </Stat>
-          <Stat label="Failed or cancelled" testId="agent-activity-failed">{act.failed + act.cancelled}</Stat>
+          <Stat label="Failed or cancelled" testId="agent-activity-failed">{act.failed + act.cancelled}{act.stopped > 0 && <span className="ml-1 text-xs font-normal text-muted-foreground">{act.stopped} stopped at a limit</span>}</Stat>
           <Stat label={`Cost, ${act.days} days`} testId="agent-activity-cost">{fmtUsd(act.costUsd)}</Stat>
         </dl>
         {act.recent.length === 0
@@ -66,7 +66,7 @@ export function AgentActivity({ agent }: { agent: AgentView }) {
               {act.recent.map((r) => (
                 <li key={r.id} data-testid="agent-activity-run" data-id={r.id} data-status={r.status}>
                   <Link to={runPath(p.to, r.id)} className="flex min-w-0 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-5">
-                    <RunStatusBadge status={r.status} className="shrink-0" />
+                    <RunStatusBadge status={r.status} stopped={r.stopped} className="shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm" title={r.task}>{r.task || 'No task text'}</span>
                       <span className="block min-w-0 text-xs text-muted-foreground"><ReportLine outcome={r.report.outcome} line={r.report.line} className="max-w-full" /></span>

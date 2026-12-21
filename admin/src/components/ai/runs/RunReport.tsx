@@ -5,7 +5,7 @@
 // holds its controls (open Needs you, open the delegated run it waits for, pause, resume, take over, cancel) in one place.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, FilePen, FilePlus2, Hand, HandHelping, Loader2, MoreHorizontal, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
+import { Ban, CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, FilePen, FilePlus2, Hand, HandHelping, Loader2, MoreHorizontal, OctagonMinus, OctagonX, SlidersHorizontal, Workflow, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { openAssistant } from '@/lib/assistant'
@@ -27,6 +27,9 @@ export const OUTCOME: Record<ReportOutcome, { title: string; icon: LucideIcon; c
   review: { title: 'Done: it waits for you', icon: Hand, cls: TONE_TEXT.warn, box: 'border-amber-500/40 bg-amber-500/5' },
   failed: { title: 'Failed', icon: CircleX, cls: TONE_TEXT.bad, box: 'border-destructive/40 bg-destructive/5' },
   nothing: { title: 'Done: nothing changed', icon: CircleDashed, cls: TONE_TEXT.muted, box: '' },
+  // TES-932: it hit a limit before the work was done, or a person ended it: neither is "Done".
+  stopped: { title: 'Stopped before it finished', icon: OctagonMinus, cls: TONE_TEXT.warn, box: 'border-amber-500/40 bg-amber-500/5' },
+  cancelled: { title: 'Cancelled', icon: Ban, cls: TONE_TEXT.muted, box: '' },
 }
 
 /** The report's heading: for a run that waits, what waits ("2 proposals wait for your review"), not only that it does. */
@@ -57,9 +60,9 @@ export function useOwnRun(starter: string) {
 }
 
 /** The controls of an active run (TES-844: pause, resume and take over beside cancel); each is left out when it does not apply. */
-export interface RunControls { onCancel?: () => void; onPause?: () => void; onResume?: () => void; onTakeOver?: () => void }
+export interface RunControls { onContinue?: () => void; /** Continue was pressed */ continuing?: boolean; onCancel?: () => void; onPause?: () => void; onResume?: () => void; onTakeOver?: () => void }
 
-export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls) {
+export function RunReportCard({ d, onContinue, continuing, ...controls }: { d: RunDetail } & RunControls) {
   const p = useProject()
   const own = useOwnRun(d.run.starter)
   const report = d.report
@@ -88,6 +91,7 @@ export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls
         </div>
         {report.outcome === 'working' && <LiveFacts d={d} {...controls} />}
       </div>
+      {r.stopped && <StoppedPart d={d} onContinue={onContinue} continuing={continuing} />}
       {anyPart && (
         <div className="grid min-w-0 gap-x-6 gap-y-3 border-t px-4 py-3 sm:px-5 md:grid-cols-3">
           <Part title="Changed" empty={r.dryRun ? 'A dry run saves nothing' : 'Nothing'} testId="run-report-changed" count={report.changed.documents + report.changed.applied}>
@@ -139,6 +143,36 @@ export function RunReportCard({ d, ...controls }: { d: RunDetail } & RunControls
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * TES-932: a run that stopped at a limit: which one, what the agent said is left, and the way on: Continue (a new run that
+ * goes on with it), the run that already does, and the agent's setting behind the limit for who may change it.
+ */
+function StoppedPart({ d, onContinue, continuing }: { d: RunDetail } & Pick<RunControls, 'onContinue' | 'continuing'>) {
+  const p = useProject()
+  const r = d.run
+  const s = r.stopped!
+  const next = d.continuation
+  const setting = p.can('admin') && r.background && r.agent?.kind === 'custom' && s.setting ? s.setting : null
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3 sm:px-5" data-testid="run-stopped" data-limit={s.limit}>
+      <div className="min-w-0 flex-1 basis-72 space-y-1 text-sm [overflow-wrap:anywhere]">
+        {r.error && <p>{r.error.message}.</p>}
+        {s.left && <p data-testid="run-stopped-left"><span className="font-medium">Left to do:</span> {s.left}</p>}
+        <p className="text-xs text-muted-foreground">
+          {next ? 'Another run goes on with it.' : onContinue ? 'Continue starts a run that goes on from here, with the same task and a fresh allowance. It does not repeat what is done.'
+            : r.parentRunId ? 'Another agent handed it this task and read this result. Continue the run at the top of the tree.'
+            : !r.background ? 'Write "continue" in the conversation and it goes on.' : 'Its starter or a project admin can continue it.'}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {setting && <Button size="sm" variant="outline" asChild><Link to={`${p.to('settings', 'ai', 'agents', r.agent!.slug)}?limit=${encodeURIComponent(setting.replace(/^limits\./, ''))}`} data-testid="run-stopped-setting"><SlidersHorizontal />{setting === 'budget' ? 'Change the budget' : 'Change this limit'}</Link></Button>}
+        {next ? <Button size="sm" variant="outline" asChild><Link to={runPath(p.to, next.id)} data-testid="run-continuation"><CirclePlay />Open that run</Link></Button>
+          : onContinue && <Button size="sm" onClick={onContinue} disabled={continuing} data-testid="run-continue">{continuing ? <Loader2 className="animate-spin" /> : <CirclePlay />}Continue</Button>}
+      </div>
+    </div>
   )
 }
 
