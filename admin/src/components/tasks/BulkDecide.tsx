@@ -96,7 +96,7 @@ export function BulkDecideDialog({ title, tasks, decision, onClose, onDone }: { 
           <div className="space-y-1.5">
             <Label htmlFor="tasks-bulk-reason">Reason <span className="font-normal text-muted-foreground">(optional)</span></Label>
             <Textarea id="tasks-bulk-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={2000} placeholder={title ? 'Why it is rejected' : 'Why these are rejected'} data-testid="tasks-bulk-reason" />
-            <p className="text-xs text-muted-foreground">Kept with each task, and shown to whoever asked.</p>
+            <p className="text-xs text-muted-foreground">{title ? 'Kept with the task' : 'Kept with each task'}, and shown to whoever asked.</p>
           </div>
         )}
         <DialogFooter>
