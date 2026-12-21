@@ -7,10 +7,10 @@
 // full width (the editor's HistoryView).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useProjectMembers } from '@/lib/queries'
@@ -36,6 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorState } from '@/components/app/common'
+import { PageCrumbs, ScreenTitle } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
 import { confirmDialog } from '@/components/app/confirm'
 import { DiscussionSection } from '@/components/comments/Discussion'
@@ -148,7 +149,7 @@ export function NotePage() {
   // The editor is built once from the type's body members: wait for the resolved type (the fallback only if it fails),
   // so the slash menu and the blocks are the note's own from the start.
   if (!note || !doc || !formCtx || typeQ.isPending) return (
-    <div className="mx-auto grid w-full max-w-6xl gap-8 p-4 sm:p-8 lg:grid-cols-[minmax(0,1fr)_18rem]" aria-busy="true" aria-label="Loading the note">
+    <div className="grid w-full gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]" aria-busy="true" aria-label="Loading the note">
       <div className="space-y-4"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-4/6" /></div>
       <div className="space-y-3"><Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-24" /></div>
     </div>
@@ -158,13 +159,14 @@ export function NotePage() {
   return (
     <FormCtx.Provider value={formCtx}>
       <div className="flex h-full min-h-0 flex-col" data-testid="note-page" data-note={note.id}>
-        <header className="flex items-center gap-2 border-b px-3 py-2 sm:px-4">
-          <Button variant="ghost" size="icon-sm" asChild><Link to={p.to('notes')} aria-label="Back to Notes" title="Back to Notes"><ArrowLeft /></Link></Button>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-muted-foreground">
-            <Link to={p.to('notes')} className="hover:text-foreground">Notes</Link>
-            {note.notebook && <><span aria-hidden>/</span><Link to={`${p.to('notes')}?notebook=${encodeURIComponent(note.notebook.id)}`} className="truncate hover:text-foreground">{note.notebook.title}</Link></>}
-            <span aria-hidden>/</span><span className="truncate text-foreground">{doc.icon && <span className="mr-1" aria-hidden>{doc.icon}</span>}{doc.title || 'Untitled note'}</span>
-          </nav>
+        {/* 2026-12-21: one way back, the Studio's breadcrumb (the arrow before it led to the same place); the title is the page's <h1> */}
+        <ScreenTitle>{doc.title || 'Untitled note'}</ScreenTitle>
+        <header className="flex min-h-12 items-center gap-2 border-b px-4 py-2 sm:px-6">
+          <PageCrumbs className="flex-1" crumbs={[
+            { label: 'Notes', to: p.to('notes') },
+            ...(note.notebook ? [{ label: note.notebook.title, to: `${p.to('notes')}?notebook=${encodeURIComponent(note.notebook.id)}` }] : []),
+            { label: `${doc.icon ? `${doc.icon} ` : ''}${doc.title || 'Untitled note'}` },
+          ]} />
           <span className="hidden text-xs text-muted-foreground sm:inline" aria-live="polite" data-testid="note-save-state">
             {autosave.state === 'error' ? 'Not saved' : autosave.state === 'offline' ? 'Offline · kept' : saving ? 'Saving…' : autosave.savedAt ? 'Saved' : `Edited ${ago(note.updatedAt)}`}
           </span>
@@ -189,7 +191,8 @@ export function NotePage() {
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             {/* With a cover the page starts with it (full width on phones, below a margin beside the side column on wide screens). */}
-            <div className={cn('mx-auto grid w-full max-w-6xl gap-x-8 gap-y-6 px-0 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:px-4', doc.cover?.asset?._ref ? 'pt-0 lg:pt-6' : 'pt-4 sm:pt-8')}>
+            {/* 2026-12-21: the full width of the page like every tool page: the page centres its own text, the details sit at the right edge. */}
+            <div className={cn('grid w-full gap-x-8 gap-y-6 px-0 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:px-6 xl:grid-cols-[minmax(0,1fr)_20rem]', doc.cover?.asset?._ref ? 'pt-0 lg:pt-6' : 'pt-4 sm:pt-8')}>
               {/* Phones: the page, the details, then the discussion; wide screens: the details in a column on the right. */}
               <div className="min-w-0 lg:col-start-1 lg:row-start-1">
                 <DocumentPage typeDef={typeDef} doc={doc} onField={onField} canWrite={canEdit} noNewProperties />

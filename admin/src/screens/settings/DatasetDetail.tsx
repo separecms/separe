@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { BackLink } from '@/components/app/detail-page'
+import { PageTrail } from '@/components/app/layout'
 import { CodeBlock, CopyButton, EmptyState, ErrorState, PageHeader, SectionCard } from '@/components/app/common'
 import { describeError } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -33,6 +34,8 @@ import { formatBytes, plural } from '@/lib/format'
 const n = (x: number) => x.toLocaleString('en')
 const pct = (x: number | null) => (x === null ? '–' : `${(x * 100).toFixed(x > 0 && x < 0.01 ? 2 : 1)} %`)
 
+const NO_TRAIL: never[] = []
+
 export function DatasetDetail({ name }: { name: string }) {
   const p = useProject()
   const q = useQuery({ queryKey: datasetKey(p.pid, name), queryFn: () => datasetsApi(p.papi).detail(name), retry: (c, e: any) => e?.status !== 404 && e?.status !== 403 && c < 2 })
@@ -41,9 +44,11 @@ export function DatasetDetail({ name }: { name: string }) {
     <div className="space-y-6" data-testid="dataset-detail">
       {/* The back link of every detail page (a member, an AI run): one way back instead of a breadcrumb and an arrow. */}
       <BackLink to={back}>Datasets</BackLink>
-      {q.isPending ? <DetailSkeleton name={name} back={back} />
-        : q.isError ? <DetailError error={q.error} name={name} back={back} onRetry={() => q.refetch()} />
-        : <DetailBody d={q.data} />}
+      <PageTrail.Provider value={NO_TRAIL}>{/* 2026-12-21: the back link replaces the Settings breadcrumb, not both (TES-880) */}
+        {q.isPending ? <DetailSkeleton name={name} back={back} />
+          : q.isError ? <DetailError error={q.error} name={name} back={back} onRetry={() => q.refetch()} />
+          : <DetailBody d={q.data} />}
+      </PageTrail.Provider>
     </div>
   )
 }

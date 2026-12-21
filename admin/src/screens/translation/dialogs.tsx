@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { pageColumn } from '@/components/app/layout'
 import { toastError } from '@/lib/toast'
 import { ErrorState, SectionCard } from '@/components/app/common'
 import { LocaleLabel } from '@/components/i18n/LocalePicker'
@@ -169,7 +170,7 @@ export function TranslationSettings() {
   }
   const s = q.data
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6" data-testid="translation-settings">
+    <div className={cn('py-6', pageColumn('narrow'))} data-testid="translation-settings">{/* a form under the tool's tabs: from their left edge */}
     <SectionCard title="Default provider" description="Who translates a job when you do not choose: the server's AI or an agent connected over MCP." className="max-w-2xl">
       {q.isLoading ? <div className="flex justify-center p-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
         : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />

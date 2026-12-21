@@ -232,7 +232,7 @@ export function InsightsTool() {
   const current = TABS.some(([k]) => k === tab) ? tab : 'overview'
   const onTab = (k, kind) => setParams((cur) => { const n = new URLSearchParams(); if (cur.get('site')) n.set('site', cur.get('site')); if (k !== 'overview') n.set('tab', k); if (kind) n.set('kind', kind); return n })
   const { can, to } = useProject()
-  return h('div', { className: 'mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8', 'data-testid': 'seo-insights-page' },
+  return h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8', 'data-testid': 'seo-insights-page' },
     h(PageHeader, {
       title: 'Search insights',
       description: 'How your pages do in Google Search, what to improve first, and which pages need links. The page itself is the SEO plugin\'s job.',

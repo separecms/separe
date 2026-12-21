@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Plugin API: Studio plugins
@@ -185,6 +185,16 @@ Plugin entries follow the section's built-in tools, in the order the plugins loa
 ```js
 tools: [{ name: 'calendar', title: 'Editorial calendar', icon: 'CalendarDays', section: 'work', component: Calendar }]
 ```
+
+The page scrolls; your component draws its column. Use the column of every tool page in the Studio, so the title starts at the same left edge as the built-in tools and the page uses the width of the window:
+
+```js
+h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8' },
+  h(PageHeader, { title: 'Editorial calendar', description: 'What goes out when.' }),
+  body)
+```
+
+A form inside the page keeps a readable width of its own (`max-w-2xl` on the form), not a narrow, centred page.
 
 #### Tabs of another tool
 

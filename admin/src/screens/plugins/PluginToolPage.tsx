@@ -15,7 +15,7 @@ import { toolKey, toolTabs } from '@/lib/nav-sections'
 import { useScrollFade } from '@/lib/hooks'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
-import { PAGE_WIDTH } from '@/components/app/layout' // TES-880
+import { pageColumn } from '@/components/app/layout' // TES-880
 
 type PluginTool = Tool & { plugin: string }
 
@@ -25,7 +25,7 @@ export function PluginToolPage() {
   const { loading, errors } = usePluginsContext()
   const t = tools.find((x) => x.plugin === plugin && x.name === tool)
   if (!t) {
-    if (loading) return <div className={cn('mx-auto space-y-4 p-8', PAGE_WIDTH)}><Skeleton className="h-6 w-48" /><Skeleton className="h-40 w-full" /></div>
+    if (loading) return <div className={cn('space-y-4 py-6 sm:py-8', pageColumn())}><Skeleton className="h-6 w-48" /><Skeleton className="h-40 w-full" /></div>
     return (
       <EmptyState className="h-full" icon={Puzzle} title="Tool not available">
         {errors[plugin] ? `The plugin “${plugin}” failed to load: ${errors[plugin]}` : `“${tool}” is not provided by an enabled plugin in this project.`}
@@ -51,7 +51,7 @@ function ToolTabs({ tabs, current }: { tabs: PluginTool[]; current: PluginTool }
   useEffect(() => { ref.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [current, ref])
   return (
     <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className={cn('mx-auto flex items-center gap-3 px-4 sm:px-6', PAGE_WIDTH)}>
+      <div className={cn('flex items-center gap-3', pageColumn())}>
         {/* No page title here: the sidebar names the page and each tab's own heading names the tab (TES-525). */}
         <nav ref={ref} aria-label={root.title} className="-mb-px min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
           <ul className="flex w-max items-stretch gap-1" data-testid="tool-tabs" data-tool={toolKey(root)}>

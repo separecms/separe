@@ -297,7 +297,7 @@ function MenusTool() {
           d.unassigned.length ? h('p', null, 'Without a location: ', d.unassigned.map((m, i) => h(Fragment, { key: m.id }, i ? ', ' : '', h(Link, { to: open(m.id), className: 'underline underline-offset-2' }, m.title || m.id)))) : null,
           d.undeclared.length ? h('p', null, `Locations no site declares: ${d.undeclared.join(', ')}.`) : null)) : null)
   }
-  return h('div', { className: 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8' }, header, body)
+  return h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8' }, header, body)
 }
 
 export default defineStudioPlugin({

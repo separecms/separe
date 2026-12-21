@@ -9,7 +9,7 @@ import { useProject } from '@/lib/project'
 import { documentTypes } from '@/lib/schema'
 import { isDocI18n } from '@/lib/sites'
 import { PageTabs, SETTINGS_TAB, type PageTab } from '@/components/app/PageTabs' // TES-824
-import { HeadingLevel, PAGE_WIDTH, PageHeader } from '@/components/app/layout'
+import { HeadingLevel, PageHeader, pageColumn } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
 import { TranslationSettings } from '@/screens/translation/dialogs'
 import { TranslationsPage } from './TranslationsPage'
@@ -48,7 +48,7 @@ export function TranslationsTool() {
   return (
     <div className="flex h-full flex-col" data-testid="translations-tool">
       {/* TES-824: the module page pattern: the title above the tabs; each tab's own header is a second-level heading. */}
-      <div className={cn('mx-auto w-full shrink-0 space-y-4 px-4 pt-6 sm:px-6 sm:pt-8', PAGE_WIDTH)}>{/* the column of the tabs' pages */}
+      <div className={cn('shrink-0 space-y-4 pt-6 sm:pt-8', pageColumn())}>{/* the column of the tabs' pages */}
         <PageHeader title="Translations" description="Which documents exist in each language, translation jobs and their review, the glossary, and the website's UI strings." />
         <PageTabs label="Translations" testIdPrefix="translations-tab-" tabs={tabs} value={current.id} onChange={(v) => navigate(p.to('translations', v))} />
       </div>

@@ -10,30 +10,40 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 /**
- * TES-880: one width rule, by what a page shows (not by who built it):
- * - PAGE_WIDTH (wide): a tool's page of many things: lists, tables, grids, boards, calendars, logs, charts and
- *   dashboards (Content lists, Media, Inbox, Tasks, Releases, Activity, Analytics, Trash, Submissions, a run's log, the
- *   project and organization dashboards). The data takes the room it needs.
- * - READING_WIDTH (narrow): one thing at a time: forms, settings and reading: every section of Settings, Organization
- *   settings, Server admin and Account (their lists included, so a hub keeps one width as you move through it), and
- *   the page of one item (a release, an event, a discussion, a deleted item). A hub's log or chart page (Activity, Live
- *   traffic, AI › Usage) is a tool page and takes PAGE_WIDTH (`wide` in its registry).
- * Pages pick one with <Page width>; nothing else sets a max-width on a page column.
+ * TES-880, 2026-12-21 (owner: "wherever full width fits, use it"): one width rule, by what a page shows:
+ * - PAGE_WIDTH (wide, the default): every page of a tool: its lists, tables, boards, calendars, logs, charts and
+ *   dashboards, and the page of one of its items (a discussion, a release, an activity event, a deleted item, an
+ *   email, a translation job, a run). Header, breadcrumb and content share one left edge; an item's side column sits at
+ *   the right edge (`lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]`).
+ * - READING_WIDTH (narrow): forms: every section of Settings and Organization settings (their lists and item pages
+ *   included, the Settings pattern), Account, and Server admin's pages of forms. Server admin's lists, logs and charts
+ *   (Users, Organizations, Modules & plugins, Approvals, Activity, Health, Live traffic, AI › Usage…) and their items'
+ *   pages take PAGE_WIDTH (`wide` in screens/instance/nav.ts), as an organization's tool pages do.
+ * - READING_MEASURE: text people read (a discussion's posts, a description) keeps a comfortable line length inside a
+ *   wide page; the page itself does not get narrower for it.
+ * A narrow column starts at the same left edge as a wide one (it only ends earlier), so a page's title never jumps
+ * sideways between a hub's pages, and no page is a centred column with empty room on both sides. Pages pick one with
+ * <Page width>, or pageColumn() for a column of their own; nothing else sets a max-width on a page column.
  */
 export const PAGE_WIDTH = 'max-w-[110rem]'
 export const READING_WIDTH = 'max-w-5xl'
+export const READING_MEASURE = 'max-w-[75ch]'
 export type PageWidth = 'wide' | 'narrow'
-export const pageWidth = (w: PageWidth = 'wide') => (w === 'narrow' ? READING_WIDTH : PAGE_WIDTH)
+/** A narrow column's left margin: where a centred PAGE_WIDTH column starts in the same room (0 until the room is wider). */
+const NARROW_COLUMN = 'mr-auto ml-[max(0px,calc((100%_-_110rem)/2))] max-w-5xl'
+/** The classes of a page column: its width and the standard gutters (`px-4 sm:px-6`). Add the vertical padding. */
+export const pageColumn = (w: PageWidth = 'wide') => cn('w-full px-4 sm:px-6', w === 'narrow' ? NARROW_COLUMN : `mx-auto ${PAGE_WIDTH}`)
 
 /**
  * A scrolling page inside the project or instance shell: the outer element scrolls (the shell's <main> does not), the
- * inner column is centred with the standard gutters. Extra props (data-testid, drag handlers) go to the outer element.
+ * inner column has the standard gutters and the width of the rule above. Extra props (data-testid, drag handlers) go to
+ * the outer element.
  */
 export function Page({ className, outerClassName, children, width, ...rest }: HTMLAttributes<HTMLDivElement> & { /** inner column */ className?: string; /** scrolling element */ outerClassName?: string; /** the scrolling element (TES-837: the media library keeps its position) */ ref?: Ref<HTMLDivElement>
-  /** TES-880: the width rule above; `wide` unless the page shows one thing (a form, a setting, one item) */ width?: PageWidth }) {
+  /** the width rule above: `wide` (every tool page, an item's page too) unless the page belongs to a hub of forms */ width?: PageWidth }) {
   return (
     <div {...rest} className={cn('h-full overflow-y-auto', outerClassName)}>
-      <div className={cn('mx-auto w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8', pageWidth(width), className)} data-page-width={width ?? 'wide'}>{children}</div>
+      <div className={cn('space-y-6 py-6 sm:py-8', pageColumn(width), className)} data-page-width={width ?? 'wide'}>{children}</div>
     </div>
   )
 }

@@ -51,11 +51,11 @@ export function VersionsView({ pid, automation, draft, canWrite, onRestore, onEn
   const readable = useMemo(() => (current ? diffDefinitions(current.definition, base) : null), [current, base])
   const baseLabel = against === 'active' && active ? `Active (v${active.version})` : 'Working draft'
 
-  if (q.error) return <div className="mx-auto w-full max-w-6xl p-3 sm:p-4"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
-  if (q.isLoading) return <div className="mx-auto grid w-full max-w-6xl gap-4 p-3 sm:p-4 md:grid-cols-[16rem_1fr]" aria-busy="true"><Skeleton className="h-64 rounded-xl" /><Skeleton className="h-96 rounded-xl" /></div>
-  if (!versions.length) return <div className="mx-auto w-full max-w-6xl p-3 sm:p-4"><EmptyState variant="card" icon={History} title="No versions yet">Save the draft to create the first version. Every save is a version, and runs record the version they used.</EmptyState></div>
+  if (q.error) return <div className="w-full p-3 sm:p-4"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
+  if (q.isLoading) return <div className="grid w-full gap-4 p-3 sm:p-4 md:grid-cols-[16rem_1fr]" aria-busy="true"><Skeleton className="h-64 rounded-xl" /><Skeleton className="h-96 rounded-xl" /></div>
+  if (!versions.length) return <div className="w-full p-3 sm:p-4"><EmptyState variant="card" icon={History} title="No versions yet">Save the draft to create the first version. Every save is a version, and runs record the version they used.</EmptyState></div>
   return (
-    <div className="mx-auto grid w-full max-w-6xl items-start gap-4 p-3 sm:p-4 md:grid-cols-[16rem_minmax(0,1fr)]" data-testid="versions-view">
+    <div className="grid w-full items-start gap-4 p-3 sm:p-4 md:grid-cols-[16rem_minmax(0,1fr)]" data-testid="versions-view">
       <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-labelledby="versions-h">
         <h2 id="versions-h" className="border-b px-3 py-2.5 text-sm font-semibold">Versions <span className="font-normal text-muted-foreground tabular-nums">{versions.length}</span></h2>
         <ul className="max-h-56 divide-y overflow-y-auto md:max-h-[70svh]" aria-label="Versions">

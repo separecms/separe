@@ -28,8 +28,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState } from '@/components/app/common'
-import { PageHeader } from '@/components/app/layout'
-import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
+import { PageHeader, type Crumb } from '@/components/app/layout'
+import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { confirmDialog } from '@/components/app/confirm'
 import { RecoveryCodes, TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup' // TES-835
 import { InstanceShell, Section } from './Shell'
@@ -116,14 +116,13 @@ export function AccountPage() {
   }
   const nav = (collapsed: boolean, onNavigate?: () => void) => <AccountNavList sections={sections} current={current.id} collapsed={collapsed} onNavigate={onNavigate} />
   return (
-    <InstanceShell sheetNav={(close) => nav(false, close)}
+    <InstanceShell sheetNav={(close) => nav(false, close)} trail={ACCOUNT_TRAIL}
       sidebar={(
         <CollapsibleSidebar storageKey="accountNav.collapsed" testId="account-sidebar"
           heading={(collapsed) => <SidebarHeading icon={UserRound} title="Account" subtitle="Your profile, security and connections" hint="Account: your profile, security and connections" back={{ ...back, testId: 'account-back' }} collapsed={collapsed} testId="account-heading" />}>
           {(collapsed) => nav(collapsed)}
         </CollapsibleSidebar>
       )}>
-      <SidebarCrumb icon={UserRound} title="Account" back={back} testId="account-crumb" />
       <div className="space-y-6" data-testid="account-page" data-section={current.id} key={current.id}>
         <PageHeader title={current.label} description={`${current.hint}.`} />
         {body()}
@@ -131,6 +130,9 @@ export function AccountPage() {
     </InstanceShell>
   )
 }
+
+/** 2026-12-21: Account has the breadcrumb of every level (TES-880), as Server admin has. */
+const ACCOUNT_TRAIL: Crumb[] = [{ label: 'Account', to: '/account', testId: 'crumb-account' }]
 
 const GROUPS: { id: string; label: string; ids: AccountSectionId[] }[] = [
   { id: 'you', label: 'You', ids: ['overview', 'profile', 'notifications'] },

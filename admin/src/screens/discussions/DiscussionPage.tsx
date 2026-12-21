@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ErrorState } from '@/components/app/common'
-import { EmptyState, Page } from '@/components/app/layout'
+import { EmptyState, Page, READING_MEASURE } from '@/components/app/layout'
 import { CommentItem } from '@/components/comments/Thread'
 import { CommentComposer } from '@/components/comments/CommentComposer'
 import { ApiError } from '@/lib/api'
@@ -36,6 +36,8 @@ import { BackLink } from '@/components/app/detail-page'
 import { ToneBadge } from '@/components/app/ToneBadge'
 
 const NONE = '__none'
+/** 2026-12-21: the page is as wide as the Discussions list; the side column sits at its right edge, the posts' text keeps READING_MEASURE. */
+const SIDE_GRID = 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]'
 
 export function DiscussionPage() {
   const p = useProject()
@@ -46,7 +48,7 @@ export function DiscussionPage() {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page width="narrow">
+      <Page>
         <BackToDiscussions to={back} />
         {missing
           ? <EmptyState variant="card" icon={MessagesSquare} title="This discussion is not here" data-testid="discussion-missing" action={<Button asChild variant="outline"><Link to={back}>All discussions</Link></Button>}>It was moved to the Trash or deleted.</EmptyState>
@@ -56,10 +58,10 @@ export function DiscussionPage() {
   }
   if (!q.data) {
     return (
-      <Page width="narrow" aria-busy="true" aria-label="Loading the discussion">
+      <Page aria-busy="true" aria-label="Loading the discussion">
         <BackToDiscussions to={back} />
         <Skeleton className="h-8 w-2/3" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]"><div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-lg" />)}</div><Skeleton className="h-48 rounded-lg" /></div>
+        <div className={SIDE_GRID}><div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-lg" />)}</div><Skeleton className="h-48 rounded-lg" /></div>
       </Page>
     )
   }
@@ -102,7 +104,7 @@ function Thread({ d }: { d: DiscussionView }) {
     } catch (e) { toastError(e) }
   }
   return (
-    <Page width="narrow" data-testid="discussion-page" data-discussion={d.id}>
+    <Page data-testid="discussion-page" data-discussion={d.id}>
       <BackToDiscussions to={p.to('discussions')} />
       <Title d={d} onChanged={refresh} />
       {d.answered && (
@@ -111,16 +113,16 @@ function Thread({ d }: { d: DiscussionView }) {
           <CheckCircle2 className="size-4 shrink-0" aria-hidden />Answered in #{d.answered.number}<span className="text-xs opacity-80">by {d.answered.by.name}, {ago(d.answered.at)}</span>
         </button>
       )}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className={SIDE_GRID}>
         <div className="min-w-0 space-y-4" ref={listRef}>
-          {first && <article className="rounded-lg border bg-card p-4 transition-shadow data-[highlight]:ring-3 data-[highlight]:ring-primary/40" data-post={first.id} data-testid="discussion-first-post" aria-label="First post"><CommentItem comment={first} onChanged={refresh} /></article>}
+          {first && <article className="rounded-lg border bg-card p-4 transition-shadow data-[highlight]:ring-3 data-[highlight]:ring-primary/40" data-post={first.id} data-testid="discussion-first-post" aria-label="First post"><CommentItem comment={first} onChanged={refresh} bodyClassName={READING_MEASURE} /></article>}
           <h2 className="text-sm font-semibold text-muted-foreground" data-testid="discussion-reply-count">{replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</h2>
           {!!replies.length && (
             <ol className="space-y-3" aria-label="Replies">
               {replies.map((r) => (
                 <li key={r.id} id={`post-${r.id}`} data-post={r.id} data-testid="discussion-reply" data-number={r.number} data-answer={r.answer ? 'true' : 'false'}
                   className={cn('rounded-lg border bg-card p-4 transition-shadow data-[highlight]:ring-3 data-[highlight]:ring-primary/40', r.answer && 'border-emerald-500/40')}>
-                  <CommentItem comment={r} onChanged={refresh}
+                  <CommentItem comment={r} onChanged={refresh} bodyClassName={READING_MEASURE}
                     label={<>
                       <a href={`#post-${r.id}`} className="text-xs font-medium text-muted-foreground tabular-nums hover:underline" data-testid="discussion-reply-number" onClick={(e) => { e.preventDefault(); flash(listRef.current, r.id) }}>#{r.number}</a>
                       {r.answer && <ToneBadge tone="ok" className="h-5 gap-1 px-1.5 text-[10px]" data-testid="discussion-answer-badge"><CheckCircle2 className="size-3" />Answer</ToneBadge>}

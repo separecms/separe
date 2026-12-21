@@ -24,7 +24,7 @@ import { EmptyState, ErrorState } from '@/components/app/common'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { SheetGroup } from '@/components/app/ServerNav'
-import { READING_WIDTH, type Crumb } from '@/components/app/layout'
+import { pageColumn, type Crumb } from '@/components/app/layout'
 import { OrgSidebar } from './OrgNav'
 import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
 import { cn } from '@/lib/utils'
@@ -95,7 +95,7 @@ export function OrgSettingsPage() {
         // Settings: the sections' list beside the page (md and up), as in a project's Settings.
         <div className="flex min-h-[calc(var(--app-h)-3rem)]">
           <aside className="sticky top-12 hidden h-[calc(var(--app-h)-3rem)] w-56 shrink-0 flex-col overflow-y-auto border-r bg-background md:flex" data-settings-nav="">{opts.settings}</aside>
-          <div className="min-w-0 flex-1"><div className={cn('mx-auto space-y-6 px-4 py-6 sm:px-6 sm:py-8', READING_WIDTH)} data-page-width="narrow">{content}</div></div>
+          <div className="min-w-0 flex-1"><div className={cn('space-y-6 py-6 sm:py-8', pageColumn('narrow'))} data-page-width="narrow">{content}</div></div>
         </div>
       ) : content}
     </InstanceShell>

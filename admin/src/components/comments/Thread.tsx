@@ -137,10 +137,11 @@ export function ThreadCard({ thread, documentId, anchorLabel, onJump, onChanged,
   )
 }
 
-export function CommentItem({ comment, onChanged, label, actions, reply }: { comment: Comment; onChanged: () => Promise<unknown>
+export function CommentItem({ comment, onChanged, label, actions, reply, bodyClassName }: { comment: Comment; onChanged: () => Promise<unknown>
   /** TES-585: shown after the time (a discussion reply's "#2", an "Answer" badge). */ label?: ReactNode
   /** TES-585: more menu items (a discussion's "Mark as answer"). */ actions?: ReactNode
-  /** A reply under a thread's first comment: a smaller avatar. */ reply?: boolean }) {
+  /** A reply under a thread's first comment: a smaller avatar. */ reply?: boolean
+  /** The text's classes: a discussion's posts cap its line length (READING_MEASURE) in a wide page. */ bodyClassName?: string }) {
   const api = useCommentsApi()
   const [editing, setEditing] = useState(false)
   const [reacting, setReacting] = useState(false)
@@ -188,7 +189,7 @@ export function CommentItem({ comment, onChanged, label, actions, reply }: { com
       {editing && editable
         ? <CommentComposer documentId={comment.documentId} autoFocus initial={editable.text} initialMentions={editable.mentions} initialAttachments={comment.attachments ?? []} placeholder="Edit your comment" submitLabel="Save" testId="comment-edit-composer" onSubmit={save} onCancel={() => setEditing(false)} />
         : <>
-            {comment.body && <CommentBody comment={comment} />}
+            {comment.body && <CommentBody comment={comment} className={bodyClassName} />}
             <AttachmentList attachments={comment.attachments ?? []} />
             <ReactionBar reactions={comment.reactions ?? []} canReact={!!comment.can.react} onToggle={react} busy={reacting} />
           </>}

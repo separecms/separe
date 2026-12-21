@@ -18,7 +18,7 @@ import { ModuleOff } from '@/components/app/ModuleOff'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import type { ProjectCtxValue } from '@/lib/project'
 import type { ModuleName } from '@/lib/types'
-import { PageTabsSlot, READING_WIDTH } from '@/components/app/layout'
+import { PageTabsSlot, pageColumn } from '@/components/app/layout'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchField } from '@/components/app/SearchField'
 import * as pluginSettings from '@/lib/plugin-settings' // 2026-11-17 (a hook, not a screen: no lazy import)
@@ -196,7 +196,7 @@ export function SettingsPage() {
         </Select>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" /* a short page and a long one keep the same width */>
-        <div className={cn('mx-auto space-y-6 px-4 py-6 sm:px-6 sm:py-8', READING_WIDTH)} data-page-width="narrow">
+        <div className={cn('space-y-6 py-6 sm:py-8', pageColumn('narrow'))} data-page-width="narrow">
           <div ref={setTabsTop} className="empty:hidden" />
           <PageTabsSlot.Provider value={tabs ? setTabsSlot : null}>
             <div key={`${current?.id ?? `plugin-settings/${sub}`}/${tab?.id ?? ''}/${item ?? ''}`}><Suspense fallback={loading}>{screen}</Suspense></div>

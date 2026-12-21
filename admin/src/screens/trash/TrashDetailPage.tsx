@@ -52,7 +52,7 @@ export function TrashDetailPage() {
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (
-      <Page width="narrow">
+      <Page>
         <DetailMissing back={<BackToTrash id={id} />} testId="trash-detail" missing={missing} icon={SearchX} title="Not in the Trash"
           backTo={p.to('trash')} backLabel="Back to the Trash" heading="Deleted item" error={q.error} onRetry={() => q.refetch()}>
           Nothing with the ID <span className="font-mono [overflow-wrap:anywhere]">{id}</span> is in the Trash of {p.ds}. It may have been restored, deleted permanently, or removed when its time in the Trash ran out.
@@ -62,9 +62,9 @@ export function TrashDetailPage() {
   }
   if (!q.data) {
     return (
-      <Page width="narrow" data-testid="trash-detail" data-state="loading" aria-busy="true" aria-label="Loading the deleted item">
+      <Page data-testid="trash-detail" data-state="loading" aria-busy="true" aria-label="Loading the deleted item">
         <Skeleton className="h-4 w-16" />
-        <div className="flex items-center gap-3"><Skeleton className="size-10 rounded-lg" /><div className="space-y-2"><Skeleton className="h-6 w-64 max-w-full" /><Skeleton className="h-4 w-40" /></div></div>
+        <div className="flex items-start gap-2"><Skeleton className="mt-1 size-5 rounded" /><div className="space-y-2"><Skeleton className="h-6 w-64 max-w-full" /><Skeleton className="h-4 w-40" /></div></div>
         <Skeleton className="h-28 rounded-xl" />
         <Skeleton className="h-64 rounded-xl" />
       </Page>
@@ -94,12 +94,12 @@ function TrashDetailBody({ it }: { it: TrashDetail }) {
   const compact = phone && restorable && [draftToo, !!doc, a.isAdmin].filter(Boolean).length > 1
 
   return (
-    <Page width="narrow" data-testid="trash-detail" data-state="ready" data-id={it.id}>
+    <Page data-testid="trash-detail" data-state="ready" data-id={it.id}>
       <header className="space-y-4">
         <BackToTrash id={it.id} />
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"><Icon className="size-5" aria-hidden /></span>
+          <div className="flex min-w-0 items-start gap-2">
+            <Icon className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden data-page-header-icon="" />{/* TES-820: the header's plain symbol, no box */}
             <div className="min-w-0 space-y-1">
               <h1 className={cn('text-xl font-semibold tracking-tight [overflow-wrap:anywhere]', !it.title && 'text-muted-foreground italic')}>{title}</h1>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">

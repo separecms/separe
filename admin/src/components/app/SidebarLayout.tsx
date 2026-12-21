@@ -121,22 +121,6 @@ export function SidebarHeading({ icon: Icon, title, subtitle, name, hint, back, 
   )
 }
 
-/** Below lg (no sidebar): the area's name and the way back, above the page. */
-export function SidebarCrumb({ icon: Icon, title, subtitle, back, actions, testId }: { icon: LucideIcon; title: string; subtitle?: ReactNode; back: { to: string; label: string }; actions?: ReactNode; testId?: string }) {
-  return (
-    <div className="-mt-2 space-y-1 lg:hidden" data-testid={testId}>
-      <div className="flex min-w-0 items-center justify-between gap-3 text-sm">
-        <span className="flex shrink-0 items-center gap-1.5 font-medium text-muted-foreground"><Icon className="size-4" aria-hidden />{title}</span>
-        <span className="flex min-w-0 items-center gap-1">
-          <Link to={back.to} aria-label={`Back to ${back.label}`} className="flex min-w-0 items-center gap-1 rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"><ArrowLeft className="size-3.5 shrink-0" /><span className="truncate">{back.label}</span></Link>
-          {actions}
-        </span>
-      </div>
-      {subtitle && <div className="text-xs text-muted-foreground">{subtitle}</div>}
-    </div>
-  )
-}
-
 /**
  * The desktop sidebar (lg and up): `heading` on top, `children` (the links) in the middle, Collapse at the bottom.
  * Collapsing shows icons only and is remembered under `storageKey`. Phones and tablets get the links in the sheet.

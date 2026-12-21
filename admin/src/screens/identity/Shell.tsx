@@ -25,7 +25,7 @@ import { TopbarSearch } from '@/components/app/TopbarSearch'
 import { SERVER_ADMIN_LABEL, SERVER_ADMIN_PATH, ServerSheetGroup } from '@/components/app/ServerNav'
 import { showOrgSwitcher, useCurrentOrg } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
-import { PageTrail, pageWidth, type Crumb } from '@/components/app/layout'
+import { PageTrail, pageColumn, type Crumb } from '@/components/app/layout'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
 import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
 import { OrgSheetNav } from '@/screens/organizations/OrgNav' // TES-881
@@ -43,7 +43,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav, 
   const [open, setOpen] = useState(false)
   const orgs = useCurrentOrg(orgId)
   const close = () => setOpen(false)
-  const page = bare ? children : <div className={cn('mx-auto space-y-8 px-4 py-8 sm:px-6 sm:py-10', !sidebar && 'lg:px-8', pageWidth(wide ? 'wide' : 'narrow'))}>{children}</div>
+  const page = bare ? children : <div className={cn('space-y-8 py-8 sm:py-10', pageColumn(wide ? 'wide' : 'narrow'), !sidebar && 'lg:px-8')}>{children}</div>
   return (
     <div className="min-h-svh bg-muted/20">
       <SkipLink />

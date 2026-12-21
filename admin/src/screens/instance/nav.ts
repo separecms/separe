@@ -62,7 +62,8 @@ export interface AdminNavItem {
   organizations?: boolean
   /** Optional module: hidden while it is off; opened by its URL, the page says the module is off. */
   module?: ModuleName
-  /** A wider page (charts, request tables). */
+  /** TES-880 (layout.tsx): a page of many things (a list, a table, a log, charts) and its items' pages take the full
+   * width (PAGE_WIDTH); a page of forms stays READING_WIDTH, from the same left edge. */
   wide?: boolean
   /** Other first segments of /instance/<segment> that belong to this item (it is the current one there). */
   also?: string[]
@@ -80,8 +81,8 @@ export interface AdminNavGroup { id: string; label: string; items: AdminNavItem[
 
 export const ADMIN_NAV: AdminNavGroup[] = [
   { id: 'people', label: 'People', items: [
-    { id: 'users', label: 'Users', icon: UsersRound, hint: 'Everyone with an account on this server', keywords: 'people accounts invite' },
-    { id: 'organizations', label: 'Organizations', icon: Building2, hint: 'Organizations, their quotas and suspension', keywords: 'org team company', organizations: true }, // 0.18 (WS-O2)
+    { id: 'users', label: 'Users', icon: UsersRound, hint: 'Everyone with an account on this server', keywords: 'people accounts invite', wide: true },
+    { id: 'organizations', label: 'Organizations', icon: Building2, hint: 'Organizations, their quotas and suspension', keywords: 'org team company', organizations: true, wide: true }, // 0.18 (WS-O2)
   ] },
   { id: 'monitoring', label: 'Monitoring', items: [
     { id: 'activity', label: 'Activity', icon: History, hint: 'Everything that happened on this server', keywords: 'audit log events', wide: true }, // 0.34 (TES-365)
@@ -105,7 +106,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { id: 'updates', label: 'Updates', icon: CircleArrowUp, hint: 'New Separe releases and how to upgrade', keywords: 'upgrade version release' }, // TES-355
     // TES-517 (A4): one page for modules and plugins; a plugin's page (plugins/<name>) and its settings
     // (plugin-settings/<name>) belong to it.
-    { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', also: ['plugins', 'plugin-settings'] },
+    { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', wide: true, also: ['plugins', 'plugin-settings'] },
   ] },
   { id: 'security', label: 'Security', items: [
     // TES-767: the security log. TES-825: one page with two tabs: Traffic (the firewall module) and Sign-ins (core), so the
@@ -121,7 +122,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ] },
     // TES-475. TES-881: "API" at every level (a project's Settings › API, an organization's API).
     { id: 'tokens', label: 'API', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tokens tsi service credential api key monitoring read ops' },
-    { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
+    { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy', wide: true }, // TES-694
     { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention' }, // TES-700; TES-888: the areas (forms, security) are its switches
   ] },
   { id: 'services', label: 'Services', items: [

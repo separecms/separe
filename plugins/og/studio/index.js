@@ -572,7 +572,7 @@ function ShareImagesTool() {
       introHidden ? h(Button, { variant: 'ghost', size: 'sm', onClick: () => hideIntro(false) }, h(icons.Info, { className: 'size-4' }), 'How it works') : null,
       h(Button, { variant: 'ghost', size: 'sm', asChild: true }, h(Link, { to: helpTo }, h(icons.BookOpen, { className: 'size-4' }), 'Guide'))),
   })
-  const shell = (...children) => h('div', { className: 'mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8', 'data-testid': 'og-tool' }, header, ...children)
+  const shell = (...children) => h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8', 'data-testid': 'og-tool' }, header, ...children)
   if (ov.isLoading || opts.isLoading) {
     return shell(h('div', { className: 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]', 'aria-busy': true },
       h('div', { className: 'space-y-6' }, h(Skeleton, { className: 'h-40 w-full' }), h(Skeleton, { className: 'h-72 w-full' })),

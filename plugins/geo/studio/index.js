@@ -208,7 +208,7 @@ function GeoTool() {
   const choose = (v) => { setTab(v); history.replaceState(history.state, '', `#${v}`) }
   const ed = useLlmsEditor({ full: tab === 'full' })
   const preview = useGeo('/llms-preview', {}, { enabled: tab === 'crawlers' })
-  return h('div', { className: 'mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8' },
+  return h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8' },
     h(PageHeader, {
       title: 'AI visibility', icon: icons.Sparkles,
       description: 'How AI answer engines see the website: its llms.txt and Markdown pages, which AI crawlers may visit, and which pages are ready to be cited.',

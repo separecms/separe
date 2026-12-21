@@ -324,7 +324,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
                 ? <Suspense fallback={<div className="flex h-full items-center justify-center text-muted-foreground"><Loader2 className="size-5 animate-spin" aria-label="Loading the canvas" /></div>}><Canvas /></Suspense>
                 : <StepsView />)}
               {view === 'settings' && <SettingsView />}
-              {view === 'runs' && <div className="mx-auto w-full max-w-6xl p-3 sm:p-4"><RunList pid={p.pid} automationId={id} automations={[automation]} /></div>}
+              {view === 'runs' && <div className="w-full p-3 sm:p-4">{/* 2026-12-21: the full width, from the tabs' left edge (a tool's list) */}<RunList pid={p.pid} automationId={id} automations={[automation]} /></div>}
               {view === 'versions' && <VersionsView pid={p.pid} automation={automation} draft={draft} canWrite={canWrite} onRestore={restore} onEnable={(v) => enable(v.version)} />}
             </div>
             {view === 'canvas' && <ProblemsBar errors={errors} total={issues.length} />}
@@ -410,7 +410,7 @@ function SettingsView() {
   const num = (v: string) => (v === '' ? undefined : Number(v))
   const general = (byNode.get('*') ?? []).filter((i) => !i.path.startsWith('settings.alerts'))
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6 p-4 sm:p-6" data-testid="settings-view">
+    <div className="w-full max-w-2xl space-y-6 p-4 sm:p-6" data-testid="settings-view">{/* a form: readable width, from the tabs' left edge */}
       {general.length > 0 && <ul className="space-y-1">{general.map((i, n) => <li key={n} className={cn('text-sm', i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')}>{issueText(i)}</li>)}</ul>}
       <section className="space-y-4">
         <div className="space-y-1.5"><Label htmlFor="af-title">Title</Label><Input id="af-title" value={def.title} onChange={(e) => edit((d) => ({ ...d, title: e.target.value }))} disabled={!canWrite} /></div>

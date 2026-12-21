@@ -805,7 +805,7 @@ function SeoTool() {
   const sites = Array.isArray(project.settings?.sites) ? project.settings.sites : []
   const [site, setSite] = useState(sites[0]?.id)
   const [tab, setTab] = useState(() => (typeof location === 'undefined' ? 'audit' : location.hash === '#site-defaults' ? 'site' : location.hash === '#sitemap' ? 'sitemap' : location.hash === '#robots' ? 'robots' : 'audit'))
-  return h('div', { className: 'mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8' },
+  return h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8' },
     h(PageHeader, {
       title: 'SEO audit', icon: icons.Search,
       description: 'How the pages score, the site defaults search engines see, and the sitemap and robots.txt your website serves. Which types get SEO, the analysis limits, the sitemap rules and verification codes are in the settings.',

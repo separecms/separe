@@ -184,7 +184,7 @@ export function SchemaPage() {
               </SheetContent>
             </Sheet>
             <div className="md:min-h-0 md:flex-1 md:overflow-y-auto">
-              <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+              <div className="w-full space-y-6 p-4 sm:p-6">{/* 2026-12-21: a type's page: the full width beside the list, from its left edge */}
                 {selected && isFormTypeDef(selected) && <FormCard key={`form-${selected.name}`} type={selected} />}
                 {selected ? <TypeView key={selected.name} type={selected} stored={stored.get(selected.name)} onEdit={() => openBuilder(true)} canEdit={canEdit && !selected.plugin} onDataCheck={p.can('content:read') ? () => openBuilder(true, 'data') : undefined} stray={stray.get(selected.name)} />
                   : typeName ? <EmptyState icon={Layers} title={`Type “${typeName}” not found`} variant="card" action={<Button variant="outline" asChild><Link to={p.to('schema')}>Show all types</Link></Button>}>It is not part of this schema version.</EmptyState>

@@ -73,7 +73,7 @@ export function ProjectActivityPage() {
     pid: p.pid, ds: p.ds, datasets: p.datasets.map((d) => d.name), to: p.to as (...s: string[]) => string,
     canManage: p.can('admin'), analytics: p.moduleOn('analytics') && p.can('analytics:read'), suspended: p.suspended,
   })
-  if (tab && !isActivityTab(tab)) return <Page width="narrow"><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
+  if (tab && !isActivityTab(tab)) return <Page><ActivitySourceProvider value={source}><EventPage key={tab} id={tab} /></ActivitySourceProvider></Page>
   return (
     <Page>
       <ActivitySourceProvider value={source}>
