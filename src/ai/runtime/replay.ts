@@ -40,7 +40,8 @@ export function replayModels(app: App, projectId: string, agent: AgentProfile | 
   return [...out.values()]
 }
 
-function readable(app: App, access: Access, runId: string): Run {
+/** A background run the caller may read and act on (its starter, or a project admin); 404 otherwise. */
+export function readableRun(app: App, access: Access, runId: string): Run {
   requireModule(app, 'agents', access.projectId)
   const run = new RunStore(app.admin.db).get(runId)
   if (!run || run.projectId !== access.projectId || !run.background) throw runNotFound(runId, access.projectId)
@@ -48,9 +49,20 @@ function readable(app: App, access: Access, runId: string): Run {
   return run
 }
 
+/** The dataset and the documents an old run was handed that are still there and readable by the caller (the rest is left out, not an error). */
+export function keptDocuments(app: App, access: Access, run: Run): { dataset: string; keep: string[]; dropped: string[] } {
+  const project = app.project(run.projectId)
+  const dataset = run.dataset ?? project.settings.defaultDataset
+  const ds = app.admin.dataset(run.projectId, dataset) ? app.dataset(project, dataset) : null
+  const docs = ds ? app.store.load(ds) : null
+  const ctx = ds ? { project, ds, access } : null
+  const keep = run.documents.filter((id) => { const d = docs?.get(`drafts.${id}`) ?? docs?.get(id); return !!d && !!ctx && app.content.canRead(ctx, d) })
+  return { dataset, keep, dropped: run.documents.filter((id) => !keep.includes(id)) }
+}
+
 /** What a replay of the run may change: the modes, the models, and the agent's current instructions. */
 export function replayOptions(app: App, access: Access, runId: string) {
-  const run = readable(app, access, runId)
+  const run = readableRun(app, access, runId)
   const agent = run.agentId ? agentOfProject(app, run.projectId, run.agentId) : null
   return {
     run: { id: run.id, status: run.status, task: run.task, dataset: run.dataset, documents: run.documents, model: (run.result as { model?: string } | null)?.model ?? null },
@@ -64,7 +76,7 @@ export function replayOptions(app: App, access: Access, runId: string) {
 
 /** Replay a run: a new run of its agent, linked to it. Returns the queued run. */
 export function replayRun(app: App, access: Access, runId: string, body: Record<string, unknown>): Run {
-  const run = readable(app, access, runId)
+  const run = readableRun(app, access, runId)
   const extra = Object.keys(body).filter((k) => !FIELDS.includes(k))
   if (extra.length) throw new SepareError(400, 'bad_request', `Unknown field ${extra[0]} (${FIELDS.join(', ')})`, { hint: '{ "mode": "dry_run" | "proposals" | "live", "model"?: "<connection>/<model>", "instructions"?: "…" }' })
   if (ACTIVE.includes(run.status)) throw new SepareError(409, 'ai_run_conflict', 'The run is still active', { details: { status: run.status }, hint: 'Wait for it to end (or cancel it), then replay it' })
@@ -87,14 +99,7 @@ export function replayRun(app: App, access: Access, runId: string, body: Record<
     if (typeof body.instructions !== 'string' || body.instructions.length > 8000) throw new SepareError(400, 'bad_request', 'instructions must be a text of at most 8,000 characters', { hint: 'The agent\'s instructions for this replay only; leave it out to keep its own' })
     if (body.instructions !== agentInstructions(app, agent.id)) instructions = body.instructions
   }
-  // Documents that are gone (or that the caller can no longer read) are left out, not an error: the run is old.
-  const project = app.project(run.projectId)
-  const dsName = run.dataset ?? project.settings.defaultDataset
-  const ds = app.admin.dataset(run.projectId, dsName) ? app.dataset(project, dsName) : null
-  const docs = ds ? app.store.load(ds) : null
-  const ctx = ds ? { project, ds, access } : null
-  const keep = run.documents.filter((id) => { const d = docs?.get(`drafts.${id}`) ?? docs?.get(id); return !!d && !!ctx && app.content.canRead(ctx, d) })
-  const dropped = run.documents.filter((id) => !keep.includes(id))
+  const { dataset: dsName, keep, dropped } = keptDocuments(app, access, run)
   const r = agentRunner(app).startRun(access, {
     agent: agent.id, task: run.task, input: run.input ?? undefined, documents: keep.length ? keep : undefined, dataset: dsName, dryRun: mode === 'dry_run',
     autonomy: mode === 'proposals' ? 'suggest' : run.autonomy, budgetUsd: typeof body.budgetUsd === 'number' ? body.budgetUsd : undefined,

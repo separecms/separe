@@ -2,7 +2,7 @@
 // organization and project) and the agent's role and autonomy badges.
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, Clock, Hand, Loader2, OctagonPause, Timer } from 'lucide-react'
+import { Ban, CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleX, Clock, Hand, Loader2, OctagonMinus, OctagonPause, Timer } from 'lucide-react'
 import { toast } from 'sonner'
 import { ago, fullDate } from '@/lib/time'
 import { RUN_STATUS_LABEL, type PauseState, type RunStatus } from '@/lib/ai-agents'
@@ -25,13 +25,13 @@ const RUN_STATUS: Record<RunStatus, { tone: Tone; icon: typeof CircleCheck }> = 
   timed_out: { tone: 'bad', icon: Timer },
 }
 
-/** TES-844: `waiting` of a run: a paused one (not one still finishing its step) reads Paused. */
-export function RunStatusBadge({ status, waiting, className }: { status: RunStatus; waiting?: { kind: string } | null; className?: string }) {
+/** TES-844: `waiting` of a run: a paused one (not one still finishing its step) reads Paused. TES-932: `stopped`: it hit a limit before it was done. */
+export function RunStatusBadge({ status, waiting, stopped, className }: { status: RunStatus; waiting?: { kind: string } | null; stopped?: object | null; className?: string }) {
   const paused = status === 'waiting' && waiting?.kind === 'paused'
-  const s = paused ? { tone: 'plain' as Tone, icon: CirclePause } : RUN_STATUS[status] ?? RUN_STATUS.queued
+  const s = paused ? { tone: 'plain' as Tone, icon: CirclePause } : stopped ? { tone: 'warn' as Tone, icon: OctagonMinus } : RUN_STATUS[status] ?? RUN_STATUS.queued
   return (
-    <ToneBadge tone={s.tone} className={cn('gap-1 font-normal', className)} data-testid="run-status" data-status={paused ? 'paused' : status}>
-      <s.icon className={cn('size-3', status === 'running' && 'animate-spin motion-reduce:animate-none')} aria-hidden />{paused ? 'Paused' : RUN_STATUS_LABEL[status] ?? status}
+    <ToneBadge tone={s.tone} className={cn('gap-1 font-normal', className)} data-testid="run-status" data-status={paused ? 'paused' : status} data-stopped={stopped ? true : undefined}>
+      <s.icon className={cn('size-3', status === 'running' && 'animate-spin motion-reduce:animate-none')} aria-hidden />{paused ? 'Paused' : stopped ? 'Stopped at a limit' : RUN_STATUS_LABEL[status] ?? status}
     </ToneBadge>
   )
 }

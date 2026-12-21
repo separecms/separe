@@ -45,7 +45,7 @@ async function aiRuns(ctx: WidgetContext, s: Record<string, unknown>, p: { from:
   return {
     total: runs.length, succeeded: count('succeeded'), failed: count(...FAILED), waiting: count('waiting'), running: count('queued', 'running'),
     costUsd: Math.round(runs.reduce((n, x) => n + (Number(x.costUsd) || 0), 0) * 100) / 100,
-    flagged: flagged.map((x) => ({ id: x.id, status: x.status, agent: x.agent?.name ?? null, report: lines.get(String(x.id)) || null, createdAt: x.createdAt })),
+    flagged: flagged.map((x) => ({ id: x.id, status: x.status, stopped: x.stopped?.limit ?? null, agent: x.agent?.name ?? null, report: lines.get(String(x.id)) || null, createdAt: x.createdAt })),
   }
 }
 
@@ -141,7 +141,7 @@ export const OPS_WIDGETS: DashboardWidgetDef[] = [
       const d = await aiRuns(ctx, s, p)
       if (!d.total) return nothing()
       const blocks: DigestBlock[] = [{ kind: 'counts', counts: [{ label: 'Done', value: d.succeeded }, { label: 'Failed', value: d.failed }, { label: 'Waiting for a person', value: d.waiting }] }]
-      if (d.flagged.length) blocks.push({ kind: 'list', items: d.flagged.map((r) => ({ label: [r.agent ?? 'Assistant', r.status === 'waiting' ? 'waiting' : 'failed'].join(' · '), text: r.report || 'A run', url: studioLink(ctx, `settings/ai/calls/${enc(r.id)}`) })), more: Math.max(0, d.failed + d.waiting - d.flagged.length) })
+      if (d.flagged.length) blocks.push({ kind: 'list', items: d.flagged.map((r) => ({ label: [r.agent ?? 'Assistant', r.status === 'waiting' ? 'waiting' : r.stopped ? 'not finished' : 'failed'].join(' · '), text: r.report || 'A run', url: studioLink(ctx, `settings/ai/calls/${enc(r.id)}`) })), more: Math.max(0, d.failed + d.waiting - d.flagged.length) })
       if (d.costUsd > 0) blocks.push({ kind: 'rows', rows: [{ label: 'Cost of these runs', value: usd(d.costUsd) }] })
       return { empty: false, blocks, link: { label: 'Open the runs', url: studioLink(ctx, 'settings/ai/calls?show=runs') } }
     },

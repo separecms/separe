@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Custom AI agents and background runs
@@ -128,10 +128,10 @@ Over MCP, `list_ai_agents { "templates": true }` lists them. Creating an agent i
 - **`quietHours`**: `{ from, to, timezone }` (`"20:00"`, `"07:00"`, an IANA zone) or `null`. See [Quiet hours](#quiet-hours).
 - **`budget`**: `{ limitUsd, period }` (`day`, `week`, `month`), its share inside the project's budget, or `null`.
 - **`limits`**: per run, on by default.
-  - `maxSteps` (10, at most 50): model calls that ask for tools; then one last answer without tools.
-  - `maxToolCalls` (30, at most 200) and `maxWritesPerRun` (20, at most 500): further calls are refused to the model.
-  - `maxOutputTokens` (4096, at most 32,000) per model call.
-  - `maxRunMinutes` (10, at most 120): working time; waiting for a person does not count.
+  - `maxSteps` (40, at most 50): model calls that ask for tools; then one last answer without tools.
+  - `maxToolCalls` (120, at most 200) and `maxWritesPerRun` (20, at most 500): further calls are refused to the model.
+  - `maxOutputTokens` (12,000, at most 32,000) per model call. The model's reasoning counts toward it.
+  - `maxRunMinutes` (20, at most 120): working time; waiting for a person does not count.
   - `runsPerDay` (20, at most 1,000) and `maxRunUsd` (0.50, at most 100): see [Budgets and limits](#budgets-and-limits).
 - **`models`**: its own models. Instance admins only; `null` uses the project's.
 - **`enabled`**: its own kill switch.
@@ -375,9 +375,22 @@ Three budgets apply, each checked before every model call:
 The per-run limits:
 
 - `limits.runsPerDay` caps the runs an agent starts per UTC day (`429 ai_run_limit`, `details.limit: "runs_per_day"`).
-- A run that works longer than `limits.maxRunMinutes` ends as `timed_out` (`ai_run_limit`, `details.limit: "minutes"`).
-- Past `maxToolCalls` or `maxWritesPerRun`, further calls are refused to the model, and it finishes with a report.
-- Past `maxSteps`, the model gives one last answer without tools.
+- A run that works longer than `limits.maxRunMinutes` ends as `timed_out`.
+- Past `maxWritesPerRun`, further changes are refused to the model. It can still read, and finishes with a report.
+- Past `maxSteps` or `maxToolCalls`, the model gives one last answer without tools.
+- `maxOutputTokens` caps one model call. A call that is cut off there is asked for once more, with less reasoning; a second cut in a row stops the run. A tool call that was cut off never runs.
+
+A run that reaches a limit did not finish, and says so ([When a run stops at a limit](#when-a-run-stops-at-a-limit)).
+
+**What a run can cost at most.** The budget is the real guard; the other limits stop a run that goes in circles.
+
+- With the defaults, a run costs at most 0.50 USD (`limits.maxRunUsd`), plus the part of its last model call that goes over.
+- A run that is continued gets a budget of its own, so a run and its continuation cost at most twice that.
+- The agent's budget (5 USD a day by default) and the project's budget cap all runs together.
+
+**Why these defaults.** Writing an article or translating a post takes many rounds: read the guidelines and similar documents, write, check, correct. One model call must fit a whole article and the reasoning before it. The defaults leave room for that. Lower them for an agent with a small, fixed job.
+
+**Limits saved with an agent.** Every agent stores its own numbers. A number you set stays yours when the defaults of a later release differ; the release's upgrade notes say when stored defaults move with them.
 
 The agent's page shows its spend: what finished runs spent and what running ones hold.
 
@@ -482,6 +495,53 @@ POST /v1/projects/<project>/ai/runs/<run>/pause
 
 Over MCP: `update_ai_run { "id": "<run>", "action": "pause" }`, with `resume` or `take_over`. The activity log records `ai.run_paused`, `ai.run_resumed` and `ai.run_taken_over`.
 
+### When a run stops at a limit
+
+A run that reaches one of its limits before the task is done ends as **Stopped at a limit**, never as succeeded. Its page says:
+
+- **Which limit**, with its number.
+- **What is done**: the changes it saved and the proposals it made stay.
+- **What is left**, when the agent said so.
+- **What to do**: **Continue**, and **Change this limit** for people who may change the agent.
+
+Near its last rounds the agent hears how many are left and that they are for writing the result. An agent that finishes in them succeeded.
+
+**Continue** starts a new run that goes on from there:
+
+- It has the same task, documents and dataset, knows everything the first run read and did, and gets a fresh allowance of every limit.
+- It does not repeat what is saved or proposed. A call that had not run is not run by itself; the agent decides again.
+- It needs what starting a run needs: `ai:use`, an agent within your access, and room in the budgets and in the runs per day. Only the run's starter or a project admin continues it.
+- What held for the first run still holds: a dry run stays a dry run, and a run that read untrusted input stays tainted.
+- A run is continued once. To go further, continue the new run.
+- A run another agent delegated is not continued: its report went back to that agent. Continue the top-level run.
+
+Over HTTP (`budgetUsd` is optional):
+
+```http
+POST /v1/projects/<project>/ai/runs/<run>/continue
+Content-Type: application/json
+
+{ "budgetUsd": 0.3 }
+```
+
+Over MCP:
+
+```json
+{ "name": "update_ai_run", "arguments": { "id": "<run>", "action": "continue" } }
+```
+
+The answer is the new run; its `continues` names the first one. A stopped run has the status `failed` (`timed_out` for the time limit) and `stopped`:
+
+```json
+{ "limit": "steps", "max": 40, "setting": "limits.maxSteps", "left": "The German translation of the last two posts" }
+```
+
+- `limit` is `output_tokens`, `steps`, `tool_calls`, `writes`, `minutes` or `cost`.
+- `409 ai_run_conflict`: the run is still active, did not stop at a limit, or was continued already (`details.runId`).
+- The activity log records `ai.run_continued`.
+
+If an agent often stops at the same limit, raise it, or give the agent smaller tasks.
+
 ### Revert one step
 
 **Revert this step** on a step of the timeline undoes only what that step wrote. A step that wrote shows **Wrote** with its documents; a step that was reverted shows **Reverted**.
@@ -544,9 +604,9 @@ The report is computed from the run's records. No model is asked. It says:
 - **Changed:** the documents the run wrote, by their titles and each linked (a document you may not read shows its id), and the proposals a person applied.
 - **Waits for you:** proposals to review and calls held for a person, and delegated runs still working. A background run's held calls are decided in **All tasks**. A call the assistant held in a chat waits on its card in that conversation: **Approve in the chat** opens it for the person who asked (the item has `conversationId` instead of `taskId`).
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
-- **Stopped at the step limit:** the agent's `maxSteps` rounds ran out before it finished, so the model had to answer early. The timeline has a note at that round, and when nothing changed and nothing waits the outcome is **Failed**, not **Done: nothing changed**. Give it more steps, or a smaller task.
+- **Stopped before it finished:** the limit it reached, what is left and **Continue** ([When a run stops at a limit](#when-a-run-stops-at-a-limit)).
 
-The first line names the outcome: **Working**, **Done**, **Failed** or **Done: nothing changed**. A run that waits for you says what waits, such as **2 proposals wait for your review**, and **Open Needs you** opens your [Inbox](inbox.md), where they wait. Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns it as `report`:
+The first line names the outcome: **Working**, **Done**, **Stopped before it finished**, **Cancelled**, **Failed** or **Done: nothing changed**. A run whose model answers nothing twice, and that changed nothing, failed (`agent_output_invalid`). A run that waits for you says what waits, such as **2 proposals wait for your review**, and **Open Needs you** opens your [Inbox](inbox.md), where they wait. Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns it as `report`:
 
 ```json
 {
@@ -554,9 +614,12 @@ The first line names the outcome: **Working**, **Done**, **Failed** or **Done: n
   "line": "Created 1 document · 1 proposal waits for review · 1 step failed",
   "changed": { "documents": 1, "created": 1, "applied": 0, "items": [ … ] },
   "waiting": { "proposals": 1, "approvals": 0, "runs": 0, "items": [ … ] },
-  "failed": { "run": null, "steps": 1, "runs": 0, "items": [ … ] }
+  "failed": { "run": null, "steps": 1, "runs": 0, "items": [ … ] },
+  "stopped": null
 }
 ```
+
+`outcome` is `working`, `done`, `review`, `stopped`, `cancelled`, `failed` or `nothing`.
 
 The runs list adds each run's `report` (`outcome` and `line`) with `?report=1`, for at most 50 runs.
 
@@ -565,7 +628,7 @@ The runs list adds each run's `report` (`outcome` and `line`) with `?report=1`, 
 An agent's page shows, under its status strip:
 
 - **May do:** one line with its role and what it does with each action (as **What this agent may do** shows it), the other ask-first entries, its quiet hours and its budget. The form below has every detail.
-- **What it did:** its runs of the last 7 days, the share that succeeded among the finished ones, the failed or cancelled ones and their cost. Below, its latest five runs, each with its status, report line and cost. **All runs** opens the runs list filtered to the agent.
+- **What it did:** its runs of the last 7 days, the share that succeeded among the finished ones, the failed or cancelled ones (with how many stopped at a limit) and their cost. A run that stopped at a limit did not succeed. Below, its latest five runs, each with its status, report line and cost. **All runs** opens the runs list filtered to the agent.
 
 Project admins see every run of the agent. Other people see the runs they started. Over HTTP, `GET /v1/projects/<project>/ai/agents/<agent>` returns it as `activity`.
 
@@ -642,7 +705,7 @@ An agent can hand a bounded task to another custom agent of the project and wait
 - Calls the other agent holds wait in **All tasks** like any other.
 - The starter gets one email about the tree, not one per delegated run ([Notifications and webhooks](#notifications-and-webhooks)).
 
-**Limits.** A limit that stops a delegation is the tool's result (`422 ai_delegation_limit`, `details.limit`); the agent does the task itself or reports what is left.
+**Limits.** A limit that stops a delegation is the tool's result (`422 ai_delegation_limit`, `details.limit`); the agent does the task itself or reports what is left. A delegated run that stops at one of its own limits tells the agent that asked: `stoppedAt` and, when known, `left`.
 
 - **Depth**: at most 2 levels below the run a person started (`depth`). A run at depth 2 is not offered the tool.
 - **Children**: at most 3 delegations per run. `limits.maxDelegations` (0 to 3, default 3) lowers it per agent; 0 turns delegation off.
@@ -766,7 +829,7 @@ The automation step **`ai.agent`** starts a run and waits for it ([Automations](
 }
 ```
 
-- The output is `{ runId, status, answer, proposals, writes, costUsd }`. A run that fails fails the step (`ai_run_failed`).
+- The output is `{ runId, status, answer, proposals, writes, costUsd }`. A run that fails, or stops at a limit, fails the step (`ai_run_failed`, `details.stopped`). You can continue such a run on its page; the automation does not wait for it.
 - The run starts as the automation's run-as credential, which must cover the agent's role. Enabling the automation creates a credential with what the agent's role needs.
 - `wait: false` ends the step at once with the run id.
 - Dry runs of the automation mock the step: no model call.
@@ -873,7 +936,7 @@ GET /v1/projects/<project>/ai/agents/seo-reviewer/goals/<goal>/reports/<report>
 
 - At autonomy **suggest**, whatever the agent's own autonomy: it proposes each change, and a person applies it in **All tasks**. A direct write is refused.
 - Handed the report's documents (the first run's worth), with the goal and **How to fix it** as its task.
-- Its task asks it to read all the documents in one round and propose every change in the next, so a few steps cover many documents. If the run still stops at the step limit (its report says so), raise the agent's `maxSteps` or pick fewer documents.
+- Its task asks it to read all the documents in one round and propose every change in the next, so a few steps cover many documents. If the run still stops at a limit, the report shows it: open the run and continue it, or pick fewer documents. The continued run stays at autonomy **suggest**, and the report then shows that run (`fixRun`).
 - With the checks of any run: your `ai:use`, the agent within your access, its budget, its runs per day and the kill switches.
 
 ```http
@@ -913,12 +976,12 @@ Creating, changing and deleting goals is Studio only ([Agent boundaries](../refe
 
 ## Notifications and webhooks
 
-- **Email**: the person who started a run gets **Agent runs** (`agents.run`) when it waits for an approval, fails, or finishes with changes or proposals. Turn it off in **Account › Notifications**.
+- **Email**: the person who started a run gets **Agent runs** (`agents.run`) when it waits for an approval, fails, stops at a limit, or finishes with changes or proposals. Turn it off in **Account › Notifications**.
 - **Email for delegated runs**: one email about the whole tree, from the top-level run, never one per delegated run.
   - The top-level run's email counts the changes and proposals of every run below it. A top-level run that changed nothing itself still emails when the runs it delegated to did.
   - It names each delegated run that did not finish: one that failed, ran out of time or was stopped for its own reason, and one that still waited for an approval when the top-level run ended. A run that only ended with its parent is not named.
   - A delegated run emails on its own only when one of its calls waits for an approval, as any run does. That email names the agent that handed it the task.
-- **Webhooks**: subscribe a dataset's webhook to `ai.run.succeeded`, `ai.run.failed` (also a run that ran out of time) or `ai.run.waiting`. The body names the run, its agent, status, cost, writes and proposals, never the task or the answer ([Webhooks](webhooks.md)).
+- **Webhooks**: subscribe a dataset's webhook to `ai.run.succeeded`, `ai.run.failed` (also a run that stopped at a limit; `run.stopped` names it) or `ai.run.waiting`. The body names the run, its agent, status, cost, writes and proposals, never the task or the answer ([Webhooks](webhooks.md)).
 
 ## Agents over MCP
 
@@ -931,7 +994,7 @@ External agents read and start agents with these tools ([MCP tools](../reference
 The tools:
 
 - `list_ai_agents` (`agent` for one, with its `activity`), `set_ai_agents_paused` (`paused: true`);
-- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `update_ai_run` (pause, resume, take over), `revert_ai_run`;
+- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `update_ai_run` (pause, resume, continue, take over), `revert_ai_run`;
 - `list_ai_goals`, `check_ai_goal`, `run_ai_goal_fixes` ([standing goals](#standing-goals));
 - `list_tasks`, `decide_task` (people decide `ai_call`, `ai_proposal` and `ai_instruction` tasks in the Studio).
 

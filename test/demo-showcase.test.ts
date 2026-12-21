@@ -1448,7 +1448,7 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   const { runReport } = await import('../src/ai/runtime/report.ts')
   const { ConversationStore } = await import('../src/ai/assistant/store.ts')
   const { getAgent } = await import('../src/ai/agents.ts')
-  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION, DEMO_PAUSED_TASK, DEMO_TAKEN_OVER_TASK } = await import('../src/cli/seed/ai-history.ts')
+  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION, DEMO_PAUSED_TASK, DEMO_TAKEN_OVER_TASK, DEMO_STOPPED_TASK } = await import('../src/cli/seed/ai-history.ts')
   const now = Date.now()
   // The AI log: every feature the team uses, a provider error and a refused call, spread over the last two weeks.
   const { calls } = listAiCalls(app, { projectId: pid }, { page: 1, pageSize: 200 })
@@ -1473,7 +1473,14 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   const handover = (taken.result as { handover?: { next: { tool: string; why: string }[] } }).handover!
   assert.deepEqual(handover.next.map((n) => [n.tool, n.why]), [['get_document', 'planned']])
   assert.ok(runs.steps(taken.id).some((x) => x.kind === 'tool' && x.read), 'it read something before')
-  const own = all.filter((r) => r !== paused && r !== taken)
+  // TES-932: one stopped at the output limit; Continue is offered on its page, with the state to go on from.
+  const { canContinue } = await import('../src/ai/runtime/continue.ts')
+  const { stopOf } = await import('../src/ai/runtime/turn-end.ts')
+  const stopped = all.find((r) => r.task === DEMO_STOPPED_TASK)!
+  assert.deepEqual([stopped.status, stopped.starter, stopOf(stopped)?.limit, canContinue(app, stopped)], ['failed', `user:${owner.id}`, 'output_tokens', true])
+  assert.equal(runReport(app.admin.db, runs, stopped).outcome, 'stopped')
+  assert.ok(stopped.costUsd < stopped.budgetUsd!, 'within its budget')
+  const own = all.filter((r) => r !== paused && r !== taken && r !== stopped)
   assert.deepEqual(own.map((r) => r.task).sort(), [...DEMO_RESEARCH_TASKS].sort())
   assert.deepEqual(own.map((r) => r.status).sort(), ['failed', 'succeeded', 'succeeded', 'succeeded'])
   for (const r of own) {
