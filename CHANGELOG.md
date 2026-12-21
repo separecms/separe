@@ -4,6 +4,18 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.211.0] - 2026-12-21
+
+### Added
+- Dashboards get an **Intro** widget: a full-width banner with a title, Markdown text, an image of the media library and up to two buttons, on project and organization dashboards.
+- Every demo project opens with a dashboard made for it, and the Demo organization's home says what each project shows.
+- The use-case demo projects show more of Separe: team discussions and notes, the article editor with its sidebar, and real page trees.
+
+### Security
+- Documents of a type missing from the schema are private, not public (TES-914).
+
+[Detailed notes for 0.211.0](docs/releases/0.211.0.md)
+
 ## [0.210.0] - 2026-12-21
 
 ### Breaking
