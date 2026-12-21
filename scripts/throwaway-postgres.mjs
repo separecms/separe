@@ -20,13 +20,17 @@ export function startPostgres({ label = 'test' } = {}) {
   if (docker(['version', '--format', '{{.Server.Version}}']).status !== 0) {
     throw new Error('Docker is not running. Start Docker, or point SEPARE_TEST_PG_URL at a scratch Postgres database (docs/self-hosting/storage.md#testing)')
   }
+  sweepStale()
   const name = `separe-${label}-pg-${process.pid}-${randomBytes(3).toString('hex')}`
   const password = randomBytes(12).toString('hex')
-  const run = docker(['run', '-d', '--rm', '--name', name, '--label', 'separe.throwaway=1', '-e', 'POSTGRES_USER=separe', '-e', `POSTGRES_PASSWORD=${password}`, '-e', 'POSTGRES_DB=separe',
+  const run = docker(['run', '-d', '--rm', '--name', name, '--label', LABEL, '-e', 'POSTGRES_USER=separe', '-e', `POSTGRES_PASSWORD=${password}`, '-e', 'POSTGRES_DB=separe',
     // The collation the storage guide recommends (byte order, as on SQLite; docs/self-hosting/storage.md#collation).
     // SEPARE_TEST_PG_INITDB_ARGS='' tests the image's default (en_US.utf8) instead.
     '-e', `POSTGRES_INITDB_ARGS=${process.env.SEPARE_TEST_PG_INITDB_ARGS ?? '--lc-collate=C'}`,
-    '-p', '127.0.0.1::5432', '--shm-size=256m', IMAGE,
+    '-p', '127.0.0.1::5432', '--shm-size=256m',
+    // The data folder is a labelled volume, so a run that was killed before it stopped the container leaves nothing
+    // that sweepStale() cannot find (an unlabelled anonymous volume outlives such a run unnoticed).
+    '--mount', `type=volume,dst=/var/lib/postgresql/data,volume-label=${LABEL}`, IMAGE,
     // Speed over durability, and room for a connection per open test database (each App holds one).
     '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off', '-c', 'max_connections=500'])
   if (run.status !== 0) throw new Error(`docker run ${IMAGE} failed: ${run.stderr.trim()}`)
@@ -45,6 +49,23 @@ export function startPostgres({ label = 'test' } = {}) {
     stopPostgres(name)
     throw e
   }
+}
+
+const LABEL = 'separe.throwaway=1'
+
+/**
+ * Remove what killed runs left behind: containers of this script whose process is gone, then every labelled volume no
+ * container uses. A container of a run that is still going (another checkout's gates) is left alone.
+ */
+export function sweepStale() {
+  const rows = docker(['ps', '-a', '--filter', `label=${LABEL}`, '--format', '{{.Names}}']).stdout.trim().split('\n').filter(Boolean)
+  for (const n of rows) {
+    const pid = Number(/-pg-(\d+)-/.exec(n)?.[1])
+    let alive = false
+    try { if (pid) { process.kill(pid, 0); alive = true } } catch (e) { alive = e.code === 'EPERM' }
+    if (!alive) docker(['rm', '-f', '-v', n])
+  }
+  docker(['volume', 'prune', '-f', '--filter', `label=${LABEL}`])
 }
 
 export function stopPostgres(name) {
