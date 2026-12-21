@@ -16,6 +16,7 @@ import type { DocumentView, ViewRows } from '../../views/types.ts'
 import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting, textWidget } from './shared.ts'
 import { PROJECT_DIGESTS } from './project-digests.ts'
 import { OPS_WIDGETS } from './project-ops.ts'
+import { introWidget } from './intro.ts'
 
 interface RecentRow { _id: string; _type: string; _updatedAt: string; [k: string]: unknown }
 
@@ -396,6 +397,7 @@ const WIDGETS: DashboardWidgetDef[] = [
     },
   },
   textWidget('project'),
+  introWidget('project'),
 ]
 
 /**

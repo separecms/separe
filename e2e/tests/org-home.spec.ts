@@ -71,8 +71,16 @@ test('the superadmin: switching organization changes the home and its URL; All o
   await expect(page.getByTestId('org-activity')).toBeVisible() // the seed records activity; the superadmin reads it all
   // One order of importance: the projects, what needs the person, usage, recent activity. No stat cards repeat them.
   await expect(page.getByTestId('server-getting-started')).toHaveCount(0) // TES-823: on Server admin › Health
-  // TES-817 (K3): the demo organization's administrators arranged it: a welcome note first, then the same order.
-  expect(await widgets(page)).toEqual(['text', 'projects', 'attention', 'usage', 'activity'])
+  // TES-817 (K3): the demo organization's administrators arranged it: the Intro first, then the same order with the
+  // house rules (a Text widget) beside the activity.
+  expect(await widgets(page)).toEqual(['intro', 'projects', 'attention', 'usage', 'text', 'activity'])
+  // The Intro: what the organization holds, in the brand tone, without an image; its first button opens the Demo site.
+  const intro = page.getByTestId('dashboard-intro')
+  await expect(intro.getByTestId('dashboard-intro-eyebrow')).toHaveText('Demo organization')
+  await expect(intro.getByTestId('dashboard-intro-body')).toHaveAttribute('data-tone', 'brand')
+  await expect(intro.getByTestId('dashboard-intro-image')).toHaveCount(0)
+  await expect(intro.getByTestId('dashboard-text-body')).toContainText('Company website')
+  await expect(intro.getByTestId('dashboard-intro-cta').first()).toHaveAttribute('href', new RegExp(`/admin/p/${PID}/production$`))
   await expect(page.locator('[data-testid^="org-stat-"]')).toHaveCount(0)
   const [projects, attention, usage, activity] = [await box(page, 'org-projects'), await box(page, 'org-attention'), await box(page, 'org-usage-card'), await box(page, 'org-activity-card')]
   expect(projects.y).toBeLessThan(attention.y)

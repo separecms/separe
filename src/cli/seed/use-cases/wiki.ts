@@ -1110,6 +1110,24 @@ export const wiki: UseCase = {
       { kind: 'divider' },
       { kind: 'type', type: 'snippet', title: 'Synced blocks', icon: 'repeat' },
     ] })
+    // The dashboard: what the project is (no picture: the wiki's are private files), then the pages due and the team.
+    k.dashboard({
+      intro: {
+        eyebrow: 'Kestrel Labs', title: 'The private wiki of a software company', layout: 'none', tone: 'brand',
+        body: 'Kestrel Labs is a 14-person software company in Berlin and Lisbon. Its wiki lives here: Notion-style pages in a tree, each with an owner and a review date, next to teams, a staff directory, projects and meeting notes. Nothing is public.\n\n- **Open a page** and write as in Notion: type / for blocks, @ to mention a colleague or a page.\n- **Discussions** is the team forum, and **Notes** holds quick notes, shared or your own.',
+        ctas: [{ label: 'Open the wiki', url: 'content/wikiPage' }, { label: 'Go to Discussions', url: 'discussions' }],
+      },
+      sections: [
+        { key: 'wiki', title: 'Wiki', widgets: [
+          { key: 'review', widget: 'query', width: 6, title: 'Pages due for review', settings: { view: 'wiki-review', display: 'list', limit: 5 } },
+          { key: 'recent', widget: 'recently-edited', width: 6, settings: { limit: 6 } },
+        ] },
+        { key: 'team', title: 'Team', widgets: [
+          { key: 'comments', widget: 'comments-for-you', width: 6 },
+          { key: 'forum', widget: 'text', width: 6, title: 'Discussions and notes', settings: { text: '**Discussions** is the team forum: announcements from the leads, questions with a marked answer, and IT and tools.\n\n**Notes** has the Operations notebook, shared with everyone, and room for your own notes.' } },
+        ] },
+      ],
+    })
     k.instruction({ slug: 'wiki-answers', title: 'Answering from the wiki', body: 'Answer questions from the Kestrel wiki and cite the page you used. Name the page owner when a page is marked Needs review or Outdated, so the reader can check with them. Questions about pay, leave or contracts go to the HR policies, and for anything personal, to Priya Raman. Use Berlin time and plain words.' })
   },
 }

@@ -38,9 +38,21 @@ const POST: TypeDef = {
     { name: 'dates', title: 'Dates', description: 'Published is set on the first publish, Updated on every publish except a minor change.', columns: 2 },
     { name: 'hold', title: 'Embargo and legal', description: 'An embargo blocks every publish before its time, scheduled publishes at or after it go through.', columns: 2 },
   ],
+  // The Story tab is a writing canvas: the headline, the standfirst and the text, the main image and the desk's fields
+  // in the sidebar, the series, the newsletter and SEO below the text. The Publishing, Newsletter and SEO tabs keep
+  // their own forms (the panels show on the Story tab only).
   editor: {
+    mode: 'article', title: 'title', lead: 'standfirst', body: 'body', image: 'mainImage',
     panels: [
-      { name: 'readers', title: 'Notes for readers', description: 'Corrections, updates and clarifications, newest first. The website shows them under the story.', position: 'below', group: 'publishing', fields: ['corrections'] },
+      { name: 'story', title: 'Story', group: 'story', fields: ['slug', 'format', 'placement'] },
+      { name: 'byline', title: 'Byline', group: 'story', fields: ['byline'] },
+      { name: 'organize', title: 'Sections and tags', group: 'story', fields: ['sections', 'tags'] },
+      { name: 'dates', title: 'Dates', group: 'story', fields: ['plannedFor', 'publishedAt', 'updatedAt'] },
+      { name: 'hold', title: 'Embargo and legal', group: 'story', fields: ['embargoUntil', 'legal'] },
+      { name: 'series', title: 'Series', position: 'below', group: 'story', fields: ['series', 'seriesPart'], collapsed: true },
+      { name: 'newsletter', title: 'Newsletter', position: 'below', group: 'story', fields: ['newsletterHeadline', 'newsletterTeaser'], collapsed: true },
+      { name: 'seo', title: 'SEO and sharing', position: 'below', group: 'story', fields: ['seo'], collapsed: true },
+      { name: 'readers', title: 'Notes for readers', description: 'Corrections, updates and clarifications, newest first. The website shows them under the story.', position: 'below', group: ['story', 'publishing'], fields: ['corrections'] },
     ],
   },
   preview: { select: { title: 'title', subtitle: 'byline', media: 'mainImage' } },
@@ -529,7 +541,7 @@ export const blog: UseCase = {
   key: 'blog', case: 'blog', name: 'News magazine',
   summary: 'The Kettleford Ledger, a local news magazine: stories with bylines, sections, tags and series, a story under embargo, a scheduled publish, a scheduled series launch, corrections for readers, planned drafts in the calendar, newsletters, news tips from readers and feeds per section and author.',
   private: false,
-  modules: ['feeds', 'comments', 'forms', 'ai'],
+  modules: ['feeds', 'comments', 'forms', 'ai', 'discussions', 'notes'],
   plugins: ['og'],
   members: { mira: 'editor', kenji: 'editor', sofia: 'contributor', leo: 'contributor', sam: 'developer', priya: 'admin', ines: 'viewer' },
   settings: {
@@ -686,5 +698,53 @@ export const blog: UseCase = {
     k.instruction({ slug: 'house-style', title: 'House style', appliesTo: { types: ['post', 'newsletter'] },
       description: 'How the Ledger writes: headlines, numbers, names and embargoes.',
       body: 'Write like a local reporter: plain words, short sentences, British spelling. Headlines in sentence case, no question marks, no more than 80 characters. Numbers as figures from 10, times as 9:00 and 18:30, money in pounds written out ("1.2 million pounds"). Give a person their full name and role on first mention, then the surname. Never use "slams", "blasts" or "shock". Never put figures from a story under embargo into a newsletter teaser or anywhere outside the story itself before the embargo ends.' })
+
+    // The desk's talk and notes: the bank holiday, an embargo question, an opening line; the River Kett launch plan.
+    k.discussions({
+      categories: [
+        { key: 'desk', name: 'News desk', description: 'What we run this week, and who is on it.', color: 'blue' },
+        { key: 'standards', name: 'Standards and legal', description: 'Corrections, embargoes and anything that needs the lawyer.', color: 'amber' },
+      ],
+      threads: [
+        { by: 'mira', title: 'Embargoed figures and the morning briefing', category: 'standards', days: -4,
+          body: 'The school places story is under embargo until the county publishes. @kenji should the morning briefing mention it at all?',
+          replies: [['kenji', 'I would leave it out of the teaser and link it once it is live.', -4], ['mira', 'Yes: no figures in any teaser before the embargo ends. Link it from the next briefing after it publishes.', -3]], answer: 1 },
+        { by: 'kenji', title: 'Who covers the desk on the bank holiday?', category: 'desk', days: -2, pinned: true, react: ['mira', '👍'],
+          body: 'The bank holiday explainer is scheduled and publishes itself early in the morning. I still need someone on the desk for the day itself. @sofia @leo',
+          replies: [['sofia', 'I can take the morning until 13:00.', -2], ['leo', 'I take the afternoon and the football.', -1]] },
+        { by: 'sofia', title: 'Cobbler feature: open in the shop or in Lagos?', category: 'desk', days: -1,
+          body: 'Part 3 of High Street Lives is in review. Do we open in the shop at 7:00, or with how Ade learned the trade? @mira',
+          replies: [['mira', 'In the shop. Readers know it; Lagos is the second paragraph.', -1]], answer: 0 },
+      ],
+    })
+    k.notes({
+      notebook: { id: 'notebook-desk', title: 'News desk', icon: '📰', description: 'Plans and checklists of the Ledger desk.', by: 'kenji' },
+      notes: [
+        { id: 'note-river-series', by: 'kenji', title: 'River Kett series: launch plan', icon: '🌊', days: -3, pinned: true, links: ['flood-warning-kett'],
+          body: '- The three parts and the series page go live together in a release on Saturday at 07:00\n- Hana\'s weir photo leads part 3\n- Monday\'s morning briefing links all three parts\n- Ask the Environment Agency for a line on the flood wall repairs' },
+        { id: 'note-ledger-ideas', by: 'admin', visibility: 'personal', title: 'Ideas for the new year', icon: '📝', days: -2,
+          body: '- A live blog for full council meetings\n- A reader panel for the budget consultation\n- A photo essay slot on the home page' },
+      ],
+    })
+
+    k.dashboard({
+      intro: {
+        eyebrow: SITE, title: 'A local news magazine', layout: 'image-right', image: pic.bridge.asset._ref,
+        body: 'The Ledger covers Kettleford and the Kett valley. Its newsroom runs here: stories with bylines, sections and tags, planned drafts in the calendar, a story under embargo, a series launch in a scheduled release and news tips from readers.\n\nOpen a story to see the writing canvas, then the calendar to see the week. The desk talks in **Discussions** and plans in **Notes**.',
+        ctas: [{ label: 'Open the lead story', url: 'content/post/bridge-street-closure' }, { label: 'Plan the week', url: 'calendar' }],
+      },
+      sections: [
+        { key: 'desk', title: 'The desk', widgets: [
+          { key: 'upcoming', widget: 'upcoming', width: 6 },
+          { key: 'comments', widget: 'comments-for-you', width: 6 },
+          { key: 'blockers', widget: 'publish-blockers', width: 12 },
+        ] },
+        { key: 'stories', title: 'Stories and readers', widgets: [
+          { key: 'sections', widget: 'query', width: 6, title: 'Stories by section', settings: { view: 'story-sections', display: 'chart' } },
+          { key: 'tips', widget: 'submissions', width: 6, title: 'News tips' },
+          { key: 'desk-table', widget: 'query', width: 12, title: 'Latest on the desk', settings: { view: 'story-desk', display: 'table', limit: 6 } },
+        ] },
+      ],
+    })
   },
 }

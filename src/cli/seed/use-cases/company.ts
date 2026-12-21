@@ -9,6 +9,8 @@ import { releases } from '../../../releases/service.ts'
 import type { Doc, ImageValue, UseCase, UseCaseKit } from './kit.ts'
 
 const SITE = 'Halvard Acoustics'
+/** The contact page's path: Contact sits under Company in the page tree. */
+const CONTACT = '/company/contact'
 
 // ------------------------------------------------------------------ the schema
 const variant = (initial: string, list: { value: string; title: string; description: string }[]): FieldDef =>
@@ -140,6 +142,17 @@ export const COMPANY_SCHEMA: SchemaDefinition = { types: [
     description: 'A product line: its absorption rating, fire class, lead time and datasheet. Product grids on pages show these entries.',
     groups: CONTENT_SEO,
     fieldsets: [{ name: 'specs', title: 'Specifications', columns: 3 }],
+    // The product page is written like an article: the name, the summary as the lead and the text on the canvas, the
+    // photo and the specifications in the sidebar, SEO below the text.
+    editor: {
+      mode: 'article', title: 'title', lead: 'summary', body: 'body', image: 'image',
+      panels: [
+        { name: 'product', title: 'Product', fields: ['slug', 'category'] },
+        { name: 'specs', title: 'Specifications', description: 'Printed on the product page and in product grids.', fields: ['nrc', 'fireClass', 'leadTimeDays'] },
+        { name: 'datasheet', title: 'Datasheet', fields: ['datasheet'] },
+        { name: 'seo', title: 'SEO and sharing', position: 'below', group: 'content', fields: ['seo'], collapsed: true },
+      ],
+    },
     preview: { select: { title: 'title', subtitle: 'category', media: 'image' } },
     orderings: [{ name: 'nrc', title: 'Absorption (NRC)', by: [{ field: 'nrc', direction: 'desc' }] }],
     fields: [
@@ -221,6 +234,8 @@ const PICTURES = {
 
 // ------------------------------------------------------------------ the content (invented)
 const slug = (current: string) => ({ _type: 'slug', current })
+/** A page's place in the page tree: its parent page and its order among the parent's children (the path follows). */
+const under = (parent: string, order: number) => ({ parent: { _type: 'reference', _ref: parent }, order })
 
 /** [id, title, category, NRC, fire class, lead time, picture, summary] */
 const PRODUCTS: [string, string, string, number, string, number, keyof typeof PICTURES, string][] = [
@@ -255,12 +270,12 @@ function fjordBody(k: UseCaseKit) {
 function pages(k: UseCaseKit, pic: Record<string, ImageValue>): Doc[] {
   const refs = (ids: string[]) => ids.map((id) => k.ref(id))
   return [
-    { _id: 'home', _type: 'page', title: 'Home', slug: slug('home'), featuredImage: pic.fjord,
+    { _id: 'home', _type: 'page', title: 'Home', slug: slug('home'), order: 10, featuredImage: pic.fjord,
       seo: { metaDescription: 'Acoustic panels, ceiling baffles and desk screens for offices, schools and restaurants, measured, made and installed by one team.' },
       sections: [
         { _type: 'hero', _key: 'hero', variant: 'split', eyebrow: 'Made in our own workshop', heading: 'Rooms where people can hear each other',
           subheading: 'Acoustic panels, baffles and screens for offices, schools and restaurants, measured, made and installed by one team.',
-          image: pic.fjord, buttonLabel: 'Request samples', buttonHref: '/contact' },
+          image: pic.fjord, buttonLabel: 'Request samples', buttonHref: CONTACT },
         { _type: 'stats', _key: 'stats', variant: 'band', heading: 'What we did in 2026',
           items: [{ _type: 'stat', _key: 's1', value: '1,240', label: 'rooms treated' }, { _type: 'stat', _key: 's2', value: '0.95', label: 'NRC of the Fjord baffle' }, { _type: 'stat', _key: 's3', value: '15 days', label: 'from order to installation' }] },
         { _type: 'productGrid', _key: 'products', heading: 'Panels for walls, ceilings and desks', products: refs(['product-fjord', 'product-linden', 'product-arc', 'product-hex']) },
@@ -272,24 +287,24 @@ function pages(k: UseCaseKit, pic: Record<string, ImageValue>): Doc[] {
           items: [{ _type: 'question', _key: 'q1', question: 'Do you measure the room first?', answer: 'Yes. We measure the reverberation time before we quote, and again after installation.' }] },
         // Scheduled: the trade fair card shows from eight weeks before the fair to its last day.
         { _type: 'callToAction', _key: 'expo', variant: 'card', heading: 'Meet us at Workplace Expo', text: 'Stand B14. Bring a floor plan and we will tell you what the room needs.',
-          buttonLabel: 'Book a slot', buttonHref: '/contact', _visibleFrom: k.at(57, 8), _visibleUntil: k.at(73, 0) },
+          buttonLabel: 'Book a slot', buttonHref: CONTACT, _visibleFrom: k.at(57, 8), _visibleUntil: k.at(73, 0) },
         { _type: 'contactForm', _key: 'contact', heading: 'Tell us about your room', intro: 'Send the size and what it is used for. We answer within one working day.' },
       ] },
-    { _id: 'page-products', _type: 'page', title: 'Products', slug: slug('products'), featuredImage: pic.linden,
+    { _id: 'page-products', _type: 'page', title: 'Products', slug: slug('products'), order: 30, featuredImage: pic.linden,
       seo: { metaDescription: 'Ceiling baffles, wall panels, felt tiles and desk screens, each with its absorption rating, fire class and lead time.' },
       sections: [
         { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Panels for every surface of a room', subheading: 'Four product lines, each with its absorption rating and fire class on the product page.' },
         { _type: 'productGrid', _key: 'grid', heading: 'All products', products: refs(PRODUCTS.map(([id]) => id)) },
-        { _type: 'callToAction', _key: 'samples', variant: 'banner', heading: 'Feel the felt before you order', text: 'We send up to five samples for free.', buttonLabel: 'Request samples', buttonHref: '/contact' },
+        { _type: 'callToAction', _key: 'samples', variant: 'banner', heading: 'Feel the felt before you order', text: 'We send up to five samples for free.', buttonLabel: 'Request samples', buttonHref: CONTACT },
       ] },
-    { _id: 'page-projects', _type: 'page', title: 'Projects', slug: slug('projects'), featuredImage: pic.office, sections: [
+    { _id: 'page-projects', _type: 'page', title: 'Projects', slug: slug('projects'), order: 40, featuredImage: pic.office, sections: [
       { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Rooms we have treated', subheading: 'Each project lists the reverberation time before and after.' },
       { _type: 'caseStudies', _key: 'cases', heading: 'Selected projects', items: refs(['case-brightline', 'case-northgate', 'case-pulse']) },
     ] },
-    { _id: 'page-schools', _type: 'page', title: 'Acoustics for schools', slug: slug('schools'), featuredImage: pic.classroom,
+    { _id: 'page-schools', _type: 'page', title: 'Acoustics for schools', slug: slug('schools'), ...under('page-solutions', 20), featuredImage: pic.classroom,
       seo: { focusKeyphrase: 'classroom acoustics', metaDescription: 'Classroom acoustics measured in term time and installed in the holidays: panels above the whiteboard, tiles on the back wall, a report for every room.' },
       sections: [
-        { _type: 'hero', _key: 'hero', variant: 'background', heading: 'Classrooms where every pupil hears the teacher', image: pic.classroom, buttonLabel: 'Book a measurement', buttonHref: '/contact' },
+        { _type: 'hero', _key: 'hero', variant: 'background', heading: 'Classrooms where every pupil hears the teacher', image: pic.classroom, buttonLabel: 'Book a measurement', buttonHref: CONTACT },
         { _type: 'features', _key: 'how', variant: 'list', heading: 'How a school project runs', items: [
           { _type: 'feature', _key: 'f1', title: 'We measure in term time', text: 'One visit, about an hour per classroom.' },
           { _type: 'feature', _key: 'f2', title: 'We install in the holidays', text: 'A classroom takes half a day.' },
@@ -297,7 +312,7 @@ function pages(k: UseCaseKit, pic: Record<string, ImageValue>): Doc[] {
         ] },
         { _type: 'caseStudies', _key: 'cases', heading: 'Schools we have worked with', items: refs(['case-northgate']) },
       ] },
-    { _id: 'page-about', _type: 'page', title: 'About us', slug: slug('about'), featuredImage: pic.studio, sections: [
+    { _id: 'page-about', _type: 'page', title: 'About us', slug: slug('about'), ...under('page-company', 10), featuredImage: pic.studio, sections: [
       { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'A workshop of 24 people', subheading: 'We cut, sew and install every panel ourselves, in Brno and on site.' },
       { _type: 'features', _key: 'values', variant: 'grid', heading: 'What we care about', items: [
         { _type: 'feature', _key: 'v1', title: 'Measured results', text: 'Every project ends with a measurement.' },
@@ -310,8 +325,51 @@ function pages(k: UseCaseKit, pic: Record<string, ImageValue>): Doc[] {
         { _type: 'stat', _key: 't3', value: '2009', label: 'the year we cut the first panel' },
       ] },
     ] },
-    { _id: 'page-contact', _type: 'page', title: 'Contact', slug: slug('contact'), sections: [
+    { _id: 'page-contact', _type: 'page', title: 'Contact', slug: slug('contact'), ...under('page-company', 30), sections: [
       { _type: 'contactForm', _key: 'form', heading: 'Write to us', intro: 'Quotes, samples and installation dates. We answer within one working day.' },
+    ] },
+    ...treePages(k, pic),
+  ]
+}
+
+/** The parent pages of the tree (Solutions, Company) and the short pages under them and under Products. */
+function treePages(k: UseCaseKit, pic: Record<string, ImageValue>): Doc[] {
+  const refs = (ids: string[]) => ids.map((id) => k.ref(id))
+  const hero = (heading: string, subheading: string, image?: ImageValue) => ({ _type: 'hero', _key: 'hero', variant: image ? 'split' : 'centered', heading, subheading, ...(image ? { image } : {}), buttonLabel: 'Book a measurement', buttonHref: CONTACT })
+  return [
+    { _id: 'page-solutions', _type: 'page', title: 'Solutions', slug: slug('solutions'), order: 20, featuredImage: pic.office,
+      seo: { metaDescription: 'Acoustic treatment for offices, schools, restaurants and studios: measured first, installed by our own team, measured again.' },
+      sections: [
+        { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Every room has its own problem', subheading: 'An office needs privacy, a classroom needs clear speech, a restaurant needs conversation at every table. We start with a measurement.' },
+        { _type: 'features', _key: 'rooms', variant: 'grid', heading: 'Rooms we treat', items: [
+          { _type: 'feature', _key: 'r1', title: 'Offices', text: 'Baffles over open-plan desks and screens between them.' },
+          { _type: 'feature', _key: 'r2', title: 'Schools', text: 'Panels above the whiteboard, installed in the holidays.' },
+          { _type: 'feature', _key: 'r3', title: 'Restaurants', text: 'Wall panels that keep the noise of a full room down.' },
+          { _type: 'feature', _key: 'r4', title: 'Studios', text: 'Felt on every wall for rooms that record speech.' },
+        ] },
+      ] },
+    { _id: 'page-restaurants', _type: 'page', title: 'Acoustics for restaurants', slug: slug('restaurants'), ...under('page-solutions', 30), featuredImage: pic.cafe, sections: [
+      hero('Conversation at every table', 'Dark wall panels and ceiling rafts that take the edge off a full room, installed overnight between two services.', pic.cafe),
+      { _type: 'caseStudies', _key: 'cases', heading: 'Restaurants and cafes', items: refs(['case-vinter']) },
+    ] },
+    { _id: 'page-studios', _type: 'page', title: 'Studios and broadcast', slug: slug('studios'), ...under('page-solutions', 40), featuredImage: pic.studio, sections: [
+      hero('Rooms that record clean speech', 'Podcast booths, voice-over rooms and small broadcast studios, built from spare offices with felt on every wall.', pic.studio),
+      { _type: 'caseStudies', _key: 'cases', heading: 'Studios we have built', items: refs(['case-pulse']) },
+    ] },
+    { _id: 'page-ceiling', _type: 'page', title: 'Ceiling products', slug: slug('ceiling'), ...under('page-products', 10), featuredImage: pic.fjord, sections: [
+      { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Baffles and rafts for the ceiling', subheading: 'For rooms where the walls are full of windows, shelves or whiteboards.' },
+      { _type: 'productGrid', _key: 'grid', heading: 'Ceiling products', products: refs(['product-fjord']) },
+    ] },
+    { _id: 'page-walls', _type: 'page', title: 'Wall panels', slug: slug('wall-panels'), ...under('page-products', 20), featuredImage: pic.linden, sections: [
+      { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Panels and tiles for the walls', subheading: 'Oak slats for meeting rooms, felt tiles for corridors and classrooms.' },
+      { _type: 'productGrid', _key: 'grid', heading: 'Wall products', products: refs(['product-linden', 'product-hex']) },
+    ] },
+    { _id: 'page-company', _type: 'page', title: 'Company', slug: slug('company'), order: 50, featuredImage: pic.studio, sections: [
+      { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Halvard Acoustics', subheading: 'A workshop in Brno that has measured, made and installed acoustic panels since 2009.' },
+    ] },
+    { _id: 'page-careers', _type: 'page', title: 'Careers', slug: slug('careers'), ...under('page-company', 20), sections: [
+      { _type: 'hero', _key: 'hero', variant: 'centered', heading: 'Work in our workshop', subheading: 'We hire installers and upholsterers every spring. No acoustics needed, we teach that.' },
+      { _type: 'callToAction', _key: 'apply', variant: 'card', heading: 'Send us a few lines', text: 'Tell us what you have built or sewn before.', buttonLabel: 'Write to us', buttonHref: CONTACT },
     ] },
   ]
 }
@@ -322,7 +380,7 @@ const REQUESTS = [
     fields: { name: 'Martina Holub', email: 'martina.holub@example.com', company: 'Brightline Architects', topic: 'Quote', product: 'product-fjord', message: 'Open-plan floor of 640 m² with a 3.2 m ceiling. We need a quote for baffles over the desks and panels on the two end walls.' } },
   { status: 'in_progress', hoursAgo: 44, assignee: 'amara' as const, followUp: 2, page: '/products/linden-wall-panel',
     fields: { name: 'Oliver Grant', email: 'o.grant@example.com', company: 'Northgate Primary School', topic: 'Samples', product: 'product-linden', message: 'Can you send samples of the oak and the grey felt? The governors meet on the 14th and would like to see them.' } },
-  { status: 'new', hoursAgo: 3, page: '/contact',
+  { status: 'new', hoursAgo: 3, page: CONTACT,
     fields: { name: 'Sara Lindqvist', email: 'sara@example.com', company: 'Cafe Vinter', topic: 'Installation', message: 'We open a second cafe in February. Could your team install the same panels before 20 January, at night?' } },
   { status: 'in_progress', hoursAgo: 70, assignee: 'mira' as const, followUp: -1, page: '/products/hex-felt-tile',
     fields: { name: 'Tomasz Wierzbicki', email: 'tomasz.w@example.com', company: 'Pulse Podcast Studios', topic: 'Quote', product: 'product-hex', message: 'Two more rooms of about 12 m² each, same as last year. Twelve boxes of tiles in dark green, please.' } },
@@ -338,7 +396,7 @@ export const company: UseCase = {
   key: 'company', case: 'company', name: 'Company website',
   summary: 'Halvard Acoustics, a maker of acoustic panels: pages built from nine kinds of sections, products, case studies, a contact form with triaged requests, a scheduled product launch and SEO checks.',
   private: false,
-  modules: ['forms', 'comments', 'ai'],
+  modules: ['forms', 'comments', 'ai', 'discussions', 'notes'],
   plugins: ['og'],
   members: { mira: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer', priya: 'admin' },
   settings: {
@@ -367,7 +425,7 @@ export const company: UseCase = {
         client, sector, year, reverbBefore, reverbAfter, products: products.map((r) => k.ref(r)), summary, image: pic[p] })),
     ], 'mira')
     k.publish([...pages(k, pic), { _id: 'siteSettings', _type: 'siteSettings', siteName: SITE,
-      navigation: ['page-products', 'page-projects', 'page-schools', 'page-about', 'page-contact'].map((id) => k.ref(id)),
+      navigation: ['page-solutions', 'page-products', 'page-projects', 'page-company', 'page-contact'].map((id) => k.ref(id)),
       seo: { siteName: SITE, tagline: 'Acoustic panels made and installed by one team', kind: 'organization',
         description: 'Acoustic panels, ceiling baffles and desk screens for offices, schools and restaurants, measured, made and installed by one team.', image: pic.fjord } }], 'mira')
 
@@ -388,8 +446,8 @@ export const company: UseCase = {
     rel.schedule(ctx, launch.id, { publishAt: k.at(9, 8), timezone: 'Europe/Prague' })
 
     // Work in progress: a landing page Leo is writing, and a product page with a newer draft.
-    k.draft([{ _id: 'page-offices', _type: 'page', title: 'Acoustics for offices', slug: slug('offices'), featuredImage: pic.office, sections: [
-      { _type: 'hero', _key: 'hero', variant: 'split', heading: 'An open-plan office that sounds like a library', subheading: 'Baffles over the desks, screens between them and a meeting room you can call from.', image: pic.office, buttonLabel: 'Book a measurement', buttonHref: '/contact' },
+    k.draft([{ _id: 'page-offices', _type: 'page', title: 'Acoustics for offices', slug: slug('offices'), ...under('page-solutions', 10), featuredImage: pic.office, sections: [
+      { _type: 'hero', _key: 'hero', variant: 'split', heading: 'An open-plan office that sounds like a library', subheading: 'Baffles over the desks, screens between them and a meeting room you can call from.', image: pic.office, buttonLabel: 'Book a measurement', buttonHref: CONTACT },
       { _type: 'caseStudies', _key: 'cases', heading: 'Offices we have treated', items: [k.ref('case-brightline')] },
     ] }], 'leo')
     k.actions([{ actionType: 'edit', id: 'product-hex', patch: { set: { summary: 'Hexagonal tiles of recycled PET felt that stick to a wall in any pattern. Sold in boxes of 24, in nine colours.' } } }], 'amara')
@@ -417,5 +475,53 @@ export const company: UseCase = {
     ])
     k.askReview('leo', { id: 'page-offices', type: 'page', title: 'Acoustics for offices' }, 'A first draft of the offices landing page. Is the hero too long?')
     k.instruction({ slug: 'brand-voice', title: 'Brand voice', body: 'Write like an acoustic engineer who talks to facility managers: plain words, numbers with units (0.55 s, 640 m²), no superlatives. Every claim about a product names the measurement behind it.' })
+
+    // The team's talk and notes: the Strata launch, a customer question, a photo for a new page.
+    k.discussions({
+      categories: [
+        { key: 'website', name: 'Website', description: 'Pages, launches and the page tree.', color: 'blue' },
+        { key: 'sales', name: 'Sales and requests', description: 'Quotes, samples and what customers ask for.', color: 'green' },
+      ],
+      threads: [
+        { by: 'amara', title: 'Which of our panels meet A2-s1,d0?', category: 'sales', days: -7,
+          body: 'A credit union asks which products meet fire class A2-s1,d0 for a bank branch. The product pages list B classes only. @sam do you know?',
+          replies: [['sam', 'Only the Strata raft, and it is not launched yet. Everything we sell today is B-s1,d0 or B-s2,d0.', -7], ['amara', 'Thanks. I answered them and set the request to Resolved.', -6]], answer: 0 },
+        { by: 'mira', title: 'Strata launch: what goes live on launch day', category: 'website', days: -3, pinned: true, react: ['amara', '👍'],
+          body: 'The Strata release is scheduled. It adds the product, puts it in the product grids of Home and Products and gives the home page a launch hero. @leo can the offices page go out the same week?',
+          replies: [['leo', 'The draft is ready apart from the hero text. I asked @admin for a review.', -3], ['priya', 'Keep it out of the release. We publish it after the review; it does not depend on Strata.', -2]] },
+        { by: 'leo', title: 'A photo for the restaurants page', category: 'website', days: -1,
+          body: 'May we use the Cafe Vinter photo on the new Acoustics for restaurants page? @mira',
+          replies: [['mira', 'Yes, Sara agreed when we published the case study. Name the cafe in the alt text.', -1]] },
+      ],
+    })
+    k.notes({
+      notebook: { id: 'notebook-website', title: 'Website', icon: '🌐', description: 'Plans and checklists for the Halvard Acoustics website.', by: 'mira' },
+      notes: [
+        { id: 'note-strata-launch', by: 'mira', title: 'Strata launch checklist', icon: '🚀', days: -4, pinned: true, links: ['home', 'page-products'],
+          body: '- Product page with the datasheet (Sam uploads the PDF)\n- Home hero and product grids: in the release\n- Share image checked in the SEO panel\n- Sales briefed on the lead time: 15 working days' },
+        { id: 'note-site-ideas', by: 'admin', visibility: 'personal', title: 'Ideas for next quarter', icon: '📝', days: -2,
+          body: '- A reverberation calculator on the product pages\n- A case study for Okafor & Reyes with a photo of the waiting room\n- Ask Priya about a German version of the site' },
+      ],
+    })
+
+    k.dashboard({
+      intro: {
+        eyebrow: SITE, title: 'The company website', layout: 'image-right', image: pic.fjord.asset._ref,
+        body: 'Halvard Acoustics makes and installs acoustic panels. Its website is built here: pages from sections in a page tree, products with their specifications, case studies, and a contact form whose requests sales triages.\n\nOpen a product to see the writing canvas, then the page tree under **Pages**. The team talks in **Discussions** and keeps checklists in **Notes**.',
+        ctas: [{ label: 'Open a product page', url: 'content/product/product-fjord' }, { label: 'See the page tree', url: 'content/page' }],
+      },
+      sections: [
+        { key: 'website', title: 'The website', widgets: [
+          { key: 'requests', widget: 'submissions', width: 6, title: 'Contact requests' },
+          { key: 'recent', widget: 'recently-edited', width: 6, settings: { types: ['page', 'product', 'caseStudy'], limit: 6 } },
+          { key: 'stats', widget: 'content-stats', width: 12, settings: { types: ['page', 'product', 'caseStudy'] } },
+        ] },
+        { key: 'work', title: 'Your work', widgets: [
+          { key: 'tasks', widget: 'tasks', width: 6 },
+          { key: 'comments', widget: 'comments-for-you', width: 6 },
+          { key: 'specs', widget: 'query', width: 12, title: 'Products by absorption', settings: { view: 'product-specs', display: 'table', limit: 5 } },
+        ] },
+      ],
+    })
   },
 }

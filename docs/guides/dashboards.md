@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Dashboards
@@ -22,6 +22,7 @@ Every dashboard follows your role: you see only the widgets your permissions, mo
 - [Arrange the organization dashboard](#arrange-the-organization-dashboard)
 - [Define the dashboard in code](#define-the-dashboard-in-code)
 - [Saved view and Text](#saved-view-and-text)
+- [Intro](#intro)
 - [Quick links](#quick-links)
 - [The widgets](#the-widgets)
 - [Agents](#agents)
@@ -249,6 +250,50 @@ A saved view is the query: the type, filters and sort a person saved in Content 
 
 The data runs with the viewer's permissions. A viewer who cannot read the view's type sees **This view is not available**, the same as for a view that was deleted.
 
+## Intro
+
+The **Intro** widget is a banner across the whole row, at the top of a dashboard. It tells everyone who opens the project, or the organization, what it is and where to start. It is not on the built-in dashboards: an admin places it in Edit dashboard (**Add widget**, then **Intro**), or a developer puts it first in the dashboard's code.
+
+Its settings:
+
+- **Eyebrow**: a short line above the title, such as the company's name.
+- **Title**: required.
+- **Text**: Markdown, as in the Text widget: bold, lists and links. Raw HTML is not shown.
+- **Image** (project dashboards): an image of the project's media library. **Choose an image** opens the media picker, where you can upload one too.
+- **Layout**: the image right (the default), left, or no image.
+- **Tone**: *Default*, or *Brand*, which tints the banner with the brand colour.
+- **Buttons**: up to two, each a label and a link. The first is the primary button.
+
+A button's link is one of:
+
+- a screen of this project, such as `content/post`, `media`, `calendar` or `discussions`;
+- a Studio page, such as `/organizations` or `/p/<project>/production`;
+- an `https://` address. It opens in a new tab.
+
+Any other link, such as `javascript:`, `data:` or `http://`, is refused when you save, with the error `invalid_widget_settings`.
+
+The image follows the viewer's access. Someone who cannot read the image sees the intro without it, and the text takes the whole banner. A private file, such as a form upload, cannot be the image. In a private dataset the image's address is signed for the viewer.
+
+The organization dashboard has no media library, so its intro has no image.
+
+The Intro is placed once per dashboard tab. It is never part of a digest, and a dashboard saved as a template leaves it out: it introduces one project.
+
+In code:
+
+```ts
+widget('intro', {
+  settings: {
+    eyebrow: 'Northwind',
+    title: 'The Northwind website',
+    body: 'Posts, pages and the media library of our website. **Start with the posts.**',
+    image: 'image-08216890711e845b877730eb5509360b30846d4a-1600x1000-jpg',
+    ctas: [{ label: 'Open the posts', url: 'content/post' }, { label: 'Our website', url: 'https://example.com' }],
+  },
+})
+```
+
+The image is the asset's id, `image-…`. An agent finds it with `list_assets`. A dashboard arranged in the Studio shows it in `separe schema pull --format dashboard`.
+
 ## Quick links
 
 The **Quick links** widget holds the project's shortcuts. Without links of its own, it shows Content and Media.
@@ -296,9 +341,9 @@ More widgets for the templates, which a project admin can also place:
 - **Website**: the websites, the last publish and, for project admins, the last deploy hook delivery.
 - **AI agents** (the agents module): the background runs of the period (done, failed, waiting for you), the last three and, for project admins, the AI spend against the budget.
 
-**Quick links**, **Saved view** and **Text** are not on the built-in dashboard either; a project admin places them ([Quick links](#quick-links), [Saved view and Text](#saved-view-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
+**Intro**, **Quick links**, **Saved view** and **Text** are not on the built-in dashboard either; a project admin places them ([Intro](#intro), [Quick links](#quick-links), [Saved view and Text](#saved-view-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
 
-The Demo site's dashboard is arranged in three sections:
+The Demo site's dashboard opens with an **Intro**, then three sections:
 
 - **Today**: tasks, recently edited, a team note, submissions, coming up and comments for you, then Getting started and the publish blockers.
 - **Blog**: Content at a glance for posts, authors and categories, Saved view widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar in its own layout.
@@ -306,6 +351,7 @@ The Demo site's dashboard is arranged in three sections:
 
 ### Organization dashboard
 
+- **Intro**: a banner that introduces the organization, without an image ([Intro](#intro)). Not on the built-in home.
 - **Text**: a Markdown note an administrator places (not on the built-in home).
 - **Projects**: the projects you can open, with setup progress and health. Without projects it offers the first one. While the server's Getting started (on Server admin › Health) asks for it, it only says there are none yet.
 - **Needs your attention**: open tasks you may decide and new form submissions.

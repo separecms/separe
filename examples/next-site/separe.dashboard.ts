@@ -12,10 +12,30 @@ const TEAM_NOTE = [
   '- Check every post on [the website](http://localhost:3000) after it is published.',
 ].join('\n')
 
+/** The demo's drawn "Studio and website" picture: an image of the media library, by its asset id. */
+const INTRO_IMAGE = 'image-08216890711e845b877730eb5509360b30846d4a-1600x1000-jpg'
+
+const INTRO = {
+  eyebrow: 'Separe demo',
+  title: 'The Demo site: every feature of Separe in one project',
+  body: [
+    'The website of an invented company, with a blog, pages built from sections, forms, a media library, two languages, scheduled releases and AI agents at work. The Next.js example in `examples/next-site` is its website.',
+    '',
+    '- **Start here:** open a post to see the writing canvas, then publish a draft.',
+    '- **Then:** the [calendar](calendar), the [Inbox](inbox) and [Presentation](presentation), the site with its edit links.',
+    '- The other projects of the organization each show one use case.',
+  ].join('\n'),
+  image: INTRO_IMAGE,
+  layout: 'image-right' as const,
+  ctas: [{ label: 'Open the posts', url: 'content/post' }, { label: 'Browse the media', url: 'media' }],
+}
+
 export default defineDashboard({
   tabs: [
     // TES-817: several dashboards as tabs. Overview is everyone's; Site health is for developers (admins see every tab).
     tab('Overview', [
+      // What the Demo site is and where to start: the Intro banner, full width.
+      section(null, [widget('intro', { key: 'intro', width: 12, settings: INTRO })], { key: 'welcome' }),
       // Editor first: what waits for you, the newest edits, the team's note and new submissions; then the setup.
       section('Today', [
         widget('tasks', { key: 'tasks', width: 6 }),

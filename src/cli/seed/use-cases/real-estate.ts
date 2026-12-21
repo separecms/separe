@@ -105,6 +105,16 @@ const LISTING = {
     { name: 'size', title: 'Size and building', columns: 3 },
   ],
   preview: { select: { title: 'title', subtitle: 'reference', media: 'featuredImage' } },
+  // The article layout: the summary and the description on the writing canvas, the cover photo, the status, the price
+  // and the agent in the sidebar. The Mandate tab keeps the agent and the dates in its form.
+  editor: {
+    mode: 'article', title: 'title', lead: 'summary', body: 'description',
+    panels: [
+      { name: 'status', title: 'Status and price', fields: ['status', 'offer', 'propertyType', 'priceOnRequest', 'price', 'currency', 'serviceCharge', 'pricePerM2'] },
+      { name: 'agent', title: 'Agent and mandate', group: 'listing', fields: ['agent', 'listedUntil'] },
+      { name: 'listing', title: 'Reference and address', fields: ['reference', 'slug'], collapsed: true },
+    ],
+  },
   orderings: [{ name: 'priceAsc', title: 'Price, lowest first', by: [{ field: 'price', direction: 'asc' }] }],
   fields: [
     { name: 'title', type: 'string', group: 'listing', validation: { required: true, max: 90 } },
@@ -526,9 +536,9 @@ function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, c
 
 export const realEstate: UseCase = {
   key: 'real-estate', case: 'real-estate', name: 'Real estate',
-  summary: 'Linden & Vale Estates, an agency with two offices: listings with prices, energy certificates and districts on a map, a new-build development counted from its units, viewing requests routed to the listing agent, and the six listing automations.',
+  summary: 'Linden & Vale Estates, an agency with two offices: listings with prices, energy certificates and districts on a map, a new-build development counted from its units, viewing requests routed to the listing agent, the six listing automations, and the agents\' discussions and notes.',
   private: false,
-  modules: ['forms', 'automations', 'comments', 'ai'],
+  modules: ['forms', 'automations', 'comments', 'discussions', 'notes', 'ai'],
   plugins: ['og'],
   members: { priya: 'admin', mira: 'editor', henrik: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer' },
   settings: {
@@ -649,5 +659,54 @@ export const realEstate: UseCase = {
     k.askReview('leo', { id: 'listing-eastgate-park-flat', type: 'listing', title: 'Family flat by Eastgate park' }, 'Written from Tomas\'s notes. Is the energy class right? The certificate on file is from 2019.')
     k.instruction({ slug: 'listing-copy', title: 'Listing copy', appliesTo: { types: ['listing', 'development'] },
       body: 'Write like an agent who has been inside the property. Lead with the size in m², the floor and the outdoor space. Name the year built, the heating and the energy class. Prices in EUR with a comma for thousands (398,000 EUR); rents per month with the service charge. Transport as stops and minutes on foot. No superlatives, no exclamation marks, nothing the photos do not show.' })
+
+    // The two offices' forum and notebook.
+    k.discussions({
+      categories: [
+        { key: 'listings', name: 'Listings and viewings', description: 'Questions about a property, a price or a viewing.', color: 'blue' },
+        { key: 'office', name: 'Office', description: 'Photos, signs, keys and the two offices.', color: 'amber' },
+      ],
+      threads: [
+        { by: 'priya', title: 'Photographer booked for the spring retakes', category: 'office', days: -5, pinned: true, react: ['mira', '👍'],
+          body: 'The photographer comes in the first dry week of March for the penthouse terrace and the Castle Hill villa. Reply with any other listing that needs new photos. @mira @henrik',
+          replies: [['henrik', 'The office floor on Warehouse Quay, please: the photos still show the old tenant\'s desks.', -5], ['amara', 'And the villa\'s pool once it is filled.', -4]] },
+        { by: 'henrik', title: 'Is the garage space at Quay Street sold separately?', category: 'listings', days: -1, answer: 0,
+          body: 'Sophie Laurent asks whether the parking space comes with the loggia flat. The listing says 22,000 EUR. Is that still right?',
+          replies: [['mira', 'Yes, separately, 22,000 EUR. The developer confirmed it last week.', -1], ['henrik', 'Thanks, I will tell her at the viewing on Wednesday.', 0]] },
+        { by: 'mira', title: '"Pets allowed" only in writing', category: 'listings', days: -8,
+          body: 'Two landlords changed their minds about pets after a viewing. Can we tick Pets allowed only when the landlord confirms it by email?',
+          replies: [['priya', 'Yes. Keep the email with the mandate and tick it then.', -7]] },
+      ],
+    })
+    k.notes({
+      notebook: { id: 'notebook-real-estate-agency', title: 'Agency notes', icon: '🏠', description: 'Buyer notes and checklists of the two offices.', by: 'mira' },
+      notes: [
+        { id: 'note-real-estate-loft-buyers', by: 'mira', title: 'Riverside loft: buyers so far', icon: '🔑', days: -2, pinned: true, links: ['listing-riverside-loft'],
+          body: '## Who is interested\n\n- **Anna Keller**: viewing on Saturday at 10, with her partner and a small dog.\n- **Daniel Moravec**: has a mortgage offer and wants a weekday.\n\n## Price\n\nLowered to 398,000 EUR after three weeks. The sellers would discuss an offer from 390,000 EUR for a quick sale: never say this to a buyer.' },
+        { id: 'note-real-estate-monday', by: 'admin', title: 'For the Monday meeting', icon: '📝', days: -1, visibility: 'personal',
+          body: '- Show the penthouse price from March?\n- The Harbour Gardens price list after the B-401 enquiry\n- One photographer for both offices' },
+      ],
+    })
+
+    // The dashboard: what the project is, then the listings, the viewing requests and the week ahead.
+    k.dashboard({
+      intro: {
+        eyebrow: SITE, title: 'The website of a property agency', image: pic.loft.asset._ref, layout: 'image-right',
+        body: 'Linden & Vale Estates sells and lets homes from two offices. This project runs its website: listings with prices, energy certificates and a point on the map, districts drawn as areas, a new-build development and a viewing request form.\n\n- **Open a listing** to see the writing canvas, with the cover photo, the status, the price and the agent in the sidebar.\n- **Submissions** holds the viewing requests, each routed to the listing\'s agent.\n- **Discussions** and **Notes** are where the two offices share what they hear.',
+        ctas: [{ label: 'Open the listings', url: 'content/listing' }, { label: 'See the viewing requests', url: 'submissions/viewingRequest' }],
+      },
+      sections: [
+        { key: 'agency', title: 'Listings', widgets: [
+          { key: 'map', widget: 'view', width: 8, title: 'Listings on the map', settings: { view: 'listings-map' } },
+          { key: 'requests', widget: 'submissions', width: 4, title: 'Viewing requests' },
+          { key: 'status', widget: 'query', width: 4, title: 'Listings by status', settings: { view: 'listings-by-status', display: 'chart' } },
+          { key: 'mandates', widget: 'view', width: 8, title: 'Mandates ending', settings: { view: 'listings-mandates' } },
+        ] },
+        { key: 'you', title: 'For you', widgets: [
+          { key: 'tasks', widget: 'tasks', width: 6 },
+          { key: 'comments', widget: 'comments-for-you', width: 6 },
+        ] },
+      ],
+    })
   },
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # CLI: setting up and running a server
@@ -401,6 +401,7 @@ The use-case projects are found by their names (**Company website**, **Team wiki
 - A file the site has stays as it is. A file the demo adds is put in the folder of the same path, or at the top level.
 - The schema gets the demo's types, and keeps the types added by hand.
 - The [brand](../../guides/branding.md) of the Demo site and of its organization (logos, marks, the brand name) gets the demo's images where one is missing. One set or changed by hand stays.
+- The [dashboards](../../guides/dashboards.md): each project's dashboard is deployed again from the demo's code (the report's `Dashboard:` line). A project dashboard someone arranged in the Studio stays. The organization's home gets the demo's dashboard while it has no [Intro](../../guides/dashboards.md#intro); a home with one stays as it is.
 
 Before it writes, the refresh takes a snapshot of the project (**Settings › Data › Backups** restores it). Like the first run it is quiet: no emails, no notifications. Values that depend on the day (publish dates, embargoes) differ between runs, so a second refresh resets the few documents that have them.
 

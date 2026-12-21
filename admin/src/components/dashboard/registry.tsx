@@ -4,11 +4,12 @@
 // component here under the same id.
 import {
   AlertTriangle, AtSign, BarChart3, Bot, CalendarClock, CircleDollarSign, Clock, Database, DatabaseBackup, FolderKanban, Gauge, Globe, HeartPulse, History,
-  Inbox, LayoutList, Link2, ListChecks, MailWarning, MessageSquareReply, Puzzle, Rocket, Send, StickyNote, Table2, Target, Workflow, type LucideIcon,
+  Inbox, LayoutList, Link2, ListChecks, MailWarning, Megaphone, MessageSquareReply, Puzzle, Rocket, Send, StickyNote, Table2, Target, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { DashboardScope, WidgetComponent } from './types'
 import { ActivityWidget, ApiWidget, GettingStartedWidget, SubmissionsWidget, PublishBlockersWidget, RecentlyEditedWidget, TasksWidget, WebhookDeliveriesWidget } from '@/screens/dashboard/project-widgets'
 import { QuickLinksWidget } from '@/screens/dashboard/quick-links'
+import { IntroWidget } from '@/screens/dashboard/IntroWidget'
 import { QueryWidget, TextWidget, ViewWidget } from '@/screens/dashboard/data-widgets'
 import { BackupsWidget, HealthWidget } from '@/screens/dashboard/admin-widgets'
 import { AgentActivityWidget, CommentsForYouWidget, ContentStatsWidget, SiteStatusWidget, UpcomingWidget } from '@/screens/dashboard/purpose-widgets'
@@ -30,6 +31,7 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     usage: OrgUsageWidget,
     activity: OrgActivityWidget,
     text: TextWidget, // TES-817 (K3): a note on the arranged organization dashboard
+    intro: IntroWidget, // a banner that introduces the organization
   },
   project: {
     'getting-started': GettingStartedWidget,
@@ -60,6 +62,7 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     view: ViewWidget,
     query: QueryWidget,
     text: TextWidget,
+    intro: IntroWidget, // a banner that introduces the project
   },
 }
 
@@ -72,7 +75,7 @@ const ICONS: Record<string, LucideIcon> = {
   submissions: Inbox, api: BarChart3, activity: History, health: HeartPulse, backups: DatabaseBackup, 'webhook-deliveries': Send,
   'content-stats': LayoutList, upcoming: CalendarClock, 'comments-for-you': AtSign, 'site-status': Globe,
   'agent-activity': Bot, 'ai-runs': Bot, 'ai-goals': Target, 'automation-runs': Workflow, 'comments-awaiting': MessageSquareReply,
-  'ai-spend': CircleDollarSign, 'email-delivery': MailWarning, view: Database, query: Table2, text: StickyNote,
+  'ai-spend': CircleDollarSign, 'email-delivery': MailWarning, view: Database, query: Table2, text: StickyNote, intro: Megaphone,
   projects: FolderKanban, attention: ListChecks, usage: Gauge,
 }
 export const widgetIcon = (id: string): LucideIcon => ICONS[id] ?? Puzzle

@@ -19,11 +19,12 @@ Pick by the question:
   - `view { view }`: a shared saved view's rows in its layout.
   - `query { view, display, limit, by }`: a saved view as a number (`total`), a list, a table, or a chart counted per value of a field.
   - `text { text }`: a Markdown note.
+  - `intro { eyebrow?, title, body?, image?, layout?, tone?, ctas? }` (once per tab, always 12 columns; put it first): a banner that says what the project is and where to start. `body` is Markdown, `image` a library image id (`image-…`, from `list_assets`; hidden for a viewer who cannot read it), `layout` `image-right` (default), `image-left` or `none`, `tone` `default` or `brand`, `ctas` at most two `{ label, url }` (the first is primary). A `url` is a project screen (`content/post`), a Studio path (`/organizations`) or `https://…`; anything else is `invalid_widget_settings`. Templates leave it out.
 
   `view` is the id of a shared saved view of the dataset. Nobody types a query, and personal views are refused.
 - **Project, technical:** `api` (requests, error rate, p95; `period` 24h, 7d, 30d, 90d), `activity` (`period`), `health` (what needs fixing: failing emails, webhooks or backups; project admins), `backups` (the last snapshot, the next run, failing schedules; project admins), `webhook-deliveries` (project admins).
 - **Project, marketing:** `seo.score`, `seo-insights.search`, `geo.ai-visibility` (each only where its plugin is on).
-- **Organization:** `projects`, `attention`, `usage`, `activity`; `text { text }` (a note an administrator places).
+- **Organization:** `projects`, `attention`, `usage`, `activity`; `text { text }` (a note an administrator places); `intro` (as above, without `image` and `layout`).
 - **Instance (the superadmin):** `server-setup`, `instance-health` (the doctor's quick checks, no content scan; `get_instance_status { part: "health" }` runs them all), `backups`, `storage` (free space of the data and backup disks, the database, the media the organizations hold), `updates` (the last daily check, never the network; `checked: false` until the first; nothing is installed).
 
 The data never holds more than the person could read directly; for details, follow up with the tool of that area (for example `get_instance_status`, `list_tasks`, or the analytics, seo, geo and seo-insights tools).

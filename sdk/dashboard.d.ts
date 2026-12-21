@@ -56,6 +56,19 @@ export interface ProjectWidgetSettings {
   }
   /** A note in Markdown (at most 4000 characters). */
   text: { text: string }
+  /**
+   * A full-width banner that introduces the project; place it first. Buttons link to a project screen (`content/post`),
+   * a Studio path (`/organizations`) or an https:// address; other schemes are refused.
+   */
+  intro: {
+    /** At most 60 characters. */ eyebrow?: string
+    /** At most 120 characters. */ title: string
+    /** Markdown (at most 2000 characters); raw HTML is not shown. */ body?: string
+    /** A library image of the project (`image-…` asset id). Viewers who cannot read it see the intro without it. */ image?: string
+    /** Default image-right. */ layout?: 'image-right' | 'image-left' | 'none'
+    /** Default default; brand tints the banner. */ tone?: 'default' | 'brand'
+    /** At most two; the first is the primary button. */ ctas?: { label: string; url: string }[]
+  }
 }
 export type BuiltinWidgetId = keyof ProjectWidgetSettings
 /** A plugin's widget: `<plugin>.<name>` (e.g. `seo.score`), with the settings its plugin defines. */

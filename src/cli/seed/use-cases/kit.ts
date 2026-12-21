@@ -23,6 +23,9 @@ import { commitPrivate } from '../../../forms/retention.ts'
 import { saveFormSettings } from '../../../forms/settings.ts'
 import { saveInstruction, instructionStore, scopeIdOf } from '../../../ai/instructions/service.ts'
 import type { Principal } from '../../../auth/permissions.ts'
+import { discussions as discussionService, type DCtx } from '../../../discussions/service.ts'
+import { notes as noteService } from '../../../notes/service.ts'
+import { Dashboards, projectPlace } from '../../../dashboards/service.ts'
 
 /** The demo people a project can name (src/cli/seed/people.ts DEMO_TEAM keys), plus `admin`: the demo's owner. */
 export type PersonKey = 'admin' | 'mira' | 'leo' | 'sam' | 'lena' | 'henrik' | 'priya' | 'jonas' | 'elif' | 'amara' | 'kenji' | 'sofia' | 'ines' | 'rahul' | 'anna'
@@ -110,6 +113,39 @@ export interface UseCaseKit {
   ref(id: string, key?: string): { _type: 'reference'; _ref: string; _key: string }
   /** A one-page PDF's bytes. */
   pdf(title: string): Uint8Array
+  /**
+   * The project dashboard, deployed from code (Managed in code) as the Demo site's is: the Intro banner first (its own
+   * section, key `welcome`, widget key `intro`), then the sections. Keys are unique across sections and widgets. A
+   * widget this server does not have (a plugin's, off here) is left out.
+   */
+  dashboard(d: { intro: IntroSettings; sections: DashboardSectionInput[] }): void
+  /** Team discussions (the discussions module): categories and threads with replies, as the people named. No email. */
+  discussions(d: { categories: { key: string; name: string; description: string; color: string }[]; threads: Thread[] }): void
+  /** Team notes (the notes module): a notebook and notes in it, shared with the project or personal. No email. */
+  notes(d: { notebook: { id: string; title: string; icon: string; description: string; by: PersonKey }; notes: NoteSeed[] }): void
+}
+
+/** The Intro widget's settings (src/dashboards/widgets/intro.ts). */
+export interface IntroSettings {
+  eyebrow?: string; title: string; body: string; image?: string; layout?: 'image-right' | 'image-left' | 'none'; tone?: 'default' | 'brand'
+  ctas?: { label: string; url: string }[]
+}
+export interface DashboardSectionInput { key: string; title?: string; widgets: { key: string; widget: string; width: number; title?: string; settings?: Record<string, unknown> }[] }
+/** One discussion: who starts it and when (days from the seed), its replies, the reply that answered it, a pin, a reaction. */
+export interface Thread {
+  by: PersonKey; title: string; category: string; body: string; days: number
+  replies?: [PersonKey, string, number][]
+  /** The index of the reply marked as the answer. */
+  answer?: number
+  pinned?: boolean
+  /** A reaction to the first post. */
+  react?: [PersonKey, string]
+}
+export interface NoteSeed {
+  id: string; by: PersonKey; title: string; body: string; days: number; icon?: string
+  visibility?: 'shared' | 'personal'; pinned?: boolean
+  /** Documents it is linked to (ids). */
+  links?: string[]
 }
 
 /** A document to write: `_id`, `_type` and its fields. */
@@ -232,6 +268,44 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
     block: (text, style = 'normal') => ({ _type: 'block', _key: key(), style, markDefs: [], children: [{ _type: 'span', _key: key(), text, marks: [] }] }),
     ref: (id, k) => ({ _type: 'reference', _ref: id, _key: k ?? id }),
     pdf: onePagePdf,
+    dashboard({ intro, sections }) {
+      const svc = new Dashboards(app)
+      const known = new Set(svc.known('project').map((d) => d.id))
+      const all = [{ key: 'welcome', widgets: [{ key: 'intro', widget: 'intro', width: 12, settings: intro as unknown as Record<string, unknown> }] }, ...sections]
+        .map((x) => ({ ...x, widgets: x.widgets.filter((w) => known.has(w.widget)) })).filter((x) => x.widgets.length)
+      const r = svc.deploy({ ...projectPlace(app, ctx.access), project: app.project(project.id) }, { sections: all })
+      if (r.error) throw new Error(`The dashboard of ${project.name} does not deploy: ${r.code}: ${r.error}${r.hint ? ` (${r.hint})` : ''}`)
+    },
+    discussions({ categories, threads }) {
+      if (!moduleEnabled(app, 'discussions', project.id)) return
+      const svc = discussionService(app)
+      const dctx = (p: PersonKey): DCtx => ({ project: app.project(project.id), access: as(p).access })
+      let step = 0
+      const when = (days: number, hour = 9) => { const t = new Date(kit.at(days, hour)); t.setUTCMinutes(step++); return t.toISOString() }
+      const quiet = { emails: false }
+      const cats = Object.fromEntries(categories.map((c) => [c.key, svc.createCategory(dctx('admin'), { name: c.name, description: c.description, color: c.color }).id]))
+      for (const t of threads) {
+        const d = svc.start(dctx(t.by), { title: t.title, categoryId: cats[t.category], body: activeMentions(t.body) }, { ...quiet, at: when(t.days) }).discussion
+        const posts = (t.replies ?? []).map(([rb, rt, rd]) => svc.reply(dctx(rb), d.id, { body: activeMentions(rt) }, { ...quiet, at: when(rd, 13) }).post)
+        if (t.answer !== undefined && posts[t.answer]) svc.update(dctx(t.by), d.id, { answerId: posts[t.answer].id }, { at: when(t.replies![t.answer][2], 14) })
+        if (t.pinned) svc.update(dctx('admin'), d.id, { pinned: true }, { at: when(t.days, 10) })
+        if (t.react) svc.react(dctx(t.react[0]), d.posts[0].id, t.react[1], true)
+      }
+    },
+    notes({ notebook, notes: list }) {
+      if (!moduleEnabled(app, 'notes', project.id)) return
+      const svc = noteService(app)
+      const nb = svc.createNotebook(as(notebook.by), { id: notebook.id, title: notebook.title, icon: notebook.icon, description: notebook.description }) as { id: string }
+      for (const n of list) {
+        const shared = n.visibility !== 'personal'
+        svc.create(as(n.by), { title: n.title, ...(shared ? { notebook: nb.id } : {}), visibility: shared ? 'shared' : 'personal', ...(n.pinned ? { pinned: true } : {}), ...(n.icon ? { icon: n.icon } : {}),
+          ...(n.links?.length ? { links: n.links } : {}), body: n.body }, { id: n.id, createdAt: kit.at(n.days), quiet: true })
+      }
+    },
+  }
+  /** @mira and the others as mentions of active accounts; an account without a password stays a plain name. */
+  function activeMentions(s: string) {
+    return s.replace(/@(admin|mira|leo|sam|lena|henrik|priya|jonas|elif|amara|kenji|sofia|ines|rahul|anna)\b/g, (_, p: PersonKey) => { const u = user(p); return u.status === 'active' ? `<@${u.id}>` : u.name })
   }
   return kit
 }
@@ -241,7 +315,17 @@ const PLUGIN_TYPES = new Set(['seo', 'seoSite'])
 export function withPluginTypes(def: SchemaDefinition, available: Set<string>): SchemaDefinition {
   const missing = (type: string) => PLUGIN_TYPES.has(type) && !available.has(type)
   const strip = (fields: FieldDef[] | undefined): FieldDef[] | undefined => fields?.filter((f) => !missing(f.type)).map((f) => (f.of ? { ...f, of: f.of.filter((m) => !missing(m.type)) } : f))
-  return { ...def, types: def.types.map((t: TypeDef) => ({ ...t, ...(t.fields ? { fields: strip(t.fields) } : {}) })) as TypeDef[] }
+  // The article editor's panels name fields: a panel loses the fields left out (a tree's built-in `parent` stays), and
+  // a panel left empty goes.
+  const panels = (t: TypeDef, fields: FieldDef[] | undefined) => {
+    const editor = (t as { editor?: { panels?: { fields?: string[] }[] } }).editor
+    if (!editor?.panels || !fields || !t.fields) return {}
+    const kept = new Set(fields.map((f) => f.name))
+    const gone = new Set(t.fields.map((f) => f.name).filter((n) => !kept.has(n)))
+    if (!gone.size) return {}
+    return { editor: { ...editor, panels: editor.panels.map((p) => ({ ...p, fields: (p.fields ?? []).filter((f) => !gone.has(f)) })).filter((p) => p.fields.length) } }
+  }
+  return { ...def, types: def.types.map((t: TypeDef) => { const fields = strip(t.fields); return { ...t, ...(t.fields ? { fields } : {}), ...panels(t, fields) } }) as TypeDef[] }
 }
 
 /** `+N` dates (N days after `now`) as YYYY-MM-DD; other values as they are. */

@@ -1,6 +1,7 @@
 // TES-725: the settings form of a placed widget, generated from the widget's JSON schema (the catalogue's
 // settingsSchema). What it draws for a property:
-//   string                  a text field; `enum` a select; `x-widget: "markdown"` a text area
+//   string                  a text field; `enum` a select; `x-widget: "markdown"` a text area; `x-widget: "image"` an
+//                           image of the project's media library (./ImageSetting.tsx, project dashboards only)
 //   string, x-options       "views" the dataset's shared saved views; "chart-fields" the fields of the chosen view's
 //                           type (shown for charts); "sites" the project's sites
 //   integer, number         a number field with the schema's minimum and maximum
@@ -12,7 +13,7 @@
 // the Query widget's Rows for lists and tables, Chart by for charts.
 // A value left empty is left out, so the widget's default applies. The server checks everything again on save.
 import { sentenceCase } from '@/lib/labels'
-import { useId } from 'react'
+import { lazy, Suspense, useId } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { DocumentView } from '@/lib/types'
 import { useOptionalProject } from '@/lib/project'
@@ -32,6 +33,7 @@ export type JsonSchema = {
   'x-options'?: string; 'x-widget'?: string; 'x-when'?: Record<string, unknown[]>
 }
 
+const ImageSetting = lazy(() => import('./ImageSetting'))
 const DEFAULT = '__default'
 const label = (key: string, s: JsonSchema) => s.title ?? sentenceCase(key)
 /** Field types a chart can group by (the server checks the field again). */
@@ -126,6 +128,10 @@ function Field({ name, s, value, onChange, required, views, all, error }: {
   if (s.type === 'string' && Array.isArray(s.enum)) {
     const def = typeof s.default === 'string' ? s.default : undefined
     return select(s.enum.map((e) => ({ value: String(e), label: enumLabel(String(e)) })), def ? `${enumLabel(def)} (default)` : 'Default')
+  }
+  if (s.type === 'string' && s['x-widget'] === 'image') {
+    if (!p) return null // no media library on the organization dashboard
+    return wrap(<Suspense fallback={<div className="h-16" />}><ImageSetting id={id} value={typeof value === 'string' ? value : ''} onChange={onChange} described={described} /></Suspense>)
   }
   if (s.type === 'string' && s['x-widget'] === 'markdown') {
     return wrap(<Textarea id={id} rows={7} value={typeof value === 'string' ? value : ''} maxLength={s.maxLength} onChange={(e) => onChange(e.target.value)} aria-describedby={described} aria-invalid={!!error} className="max-h-[50dvh] min-h-40 font-mono text-sm" />)

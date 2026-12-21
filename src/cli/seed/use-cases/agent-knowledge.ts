@@ -73,6 +73,15 @@ export const KNOWLEDGE_SCHEMA: SchemaDefinition = { types: [
     description: 'How to do one task in Tillbook, step by step. Customer articles may be quoted to customers; internal ones are for the support team.',
     groups: REVIEW_GROUPS,
     preview: { select: { title: 'title', subtitle: 'summary' } },
+    // The article layout: the summary under the title, the steps on the writing canvas, the facts in the sidebar.
+    editor: {
+      mode: 'article', title: 'title', lead: 'summary', body: 'body',
+      panels: [
+        { name: 'article', title: 'Article', fields: ['category', 'audience', 'plans', 'slug'] },
+        { name: 'review', title: 'Ownership and review', group: 'content', fields: ['owner', 'team', 'lastVerified'] },
+        { name: 'related', title: 'Related', position: 'below', fields: ['related'] },
+      ],
+    },
     orderings: [{ name: 'verified', title: 'Oldest check first', by: [{ field: 'lastVerified', direction: 'asc' }] }],
     fields: [
       { name: 'title', type: 'string', group: 'content', validation: { required: true, max: 80 } },
@@ -92,6 +101,16 @@ export const KNOWLEDGE_SCHEMA: SchemaDefinition = { types: [
     groups: REVIEW_GROUPS,
     fieldsets: [{ name: 'governance', title: 'Version and approval', columns: 3 }],
     preview: { select: { title: 'title', subtitle: 'code' } },
+    // The article layout: what agents may tell customers under the title, the policy on the writing canvas, the version
+    // and its approval in the sidebar.
+    editor: {
+      mode: 'article', title: 'title', lead: 'customerSummary', body: 'body',
+      panels: [
+        { name: 'policy', title: 'Policy', fields: ['code', 'slug', 'attachment'] },
+        { name: 'governance', title: 'Version and approval', group: 'content', fields: ['version', 'effectiveFrom', 'nextReview', 'approver', 'owner', 'team'] },
+        { name: 'related', title: 'Related', position: 'below', fields: ['related'] },
+      ],
+    },
     orderings: [{ name: 'code', title: 'Code', by: [{ field: 'code', direction: 'asc' }] }],
     fields: [
       { name: 'title', type: 'string', group: 'content', validation: { required: true, max: 80 } },
@@ -721,5 +740,25 @@ One bank payment can be matched to several invoices. Choose **Split** in **Banki
     ])
     k.askReview('kenji', { id: 'policy-refunds', type: 'policy', title: 'Refunds and credits' }, `Version 3.3 is ready: the monthly window goes from 14 to 21 days on ${k.day(14)}. Nothing else changes.`)
     k.askReview('kenji', { id: 'art-reconcile', type: 'article', title: 'Match bank transactions to invoices' }, 'Rewritten for split payments in 4.2. It should go live with the release note.')
+
+    // The dashboard: what the project is (no picture: its only one is a private file), then the knowledge base's health.
+    k.dashboard({
+      intro: {
+        eyebrow: COMPANY, title: 'A private knowledge base for an AI support agent', layout: 'none', tone: 'brand',
+        body: 'Tillbook is an invoicing app. Its support team keeps policies, help articles, FAQ entries and procedures here, and its AI support agent reads them over MCP with a read-only token, citing each answer passage by passage. Nothing is public.\n\n- **Open a policy** to see the writing canvas: what agents may tell customers under the title, the version and its approver in the sidebar.\n- **Refunds and credits** has a new version waiting for its approver. Until it is published, agents cite the old one.',
+        ctas: [{ label: 'Open the policies', url: 'content/policy' }, { label: 'Refunds and credits', url: 'content/policy/policy-refunds' }],
+      },
+      sections: [
+        { key: 'knowledge', title: 'Knowledge base', widgets: [
+          { key: 'check-first', widget: 'query', width: 12, title: 'Help articles, oldest check first', settings: { view: 'article-check-first', display: 'table', limit: 5 } },
+          { key: 'audience', widget: 'query', width: 6, title: 'Help articles by audience', settings: { view: 'article-by-audience', display: 'chart' } },
+          { key: 'recent', widget: 'recently-edited', width: 6, settings: { limit: 6 } },
+        ] },
+        { key: 'agents', title: 'Agents and you', widgets: [
+          { key: 'agent-runs', widget: 'agent-activity', width: 6 },
+          { key: 'comments', widget: 'comments-for-you', width: 6 },
+        ] },
+      ],
+    })
   },
 }

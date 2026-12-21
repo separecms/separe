@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # What the demo shows
@@ -126,14 +126,15 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 ## Editing and publishing
 
 - **The Structure:** the Content navigation of the demo is code too: the Next.js example's `separe.structure.ts` deploys it with the schema.
-- **The dashboard:** the project dashboard is defined in code, like the schema: the Next.js example's `separe.dashboard.ts` deploys it with `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)). It has two tabs ([Tabs for roles](../../guides/dashboards.md#tabs-for-roles)): **Overview** for everyone, with two sections, and **Site health** for developers (owners and admins see both):
+- **The dashboard:** the project dashboard is defined in code, like the schema: the Next.js example's `separe.dashboard.ts` deploys it with `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)). It has two tabs ([Tabs for roles](../../guides/dashboards.md#tabs-for-roles)): **Overview** for everyone, with an Intro and two sections, and **Site health** for developers (owners and admins see both):
+  - **Intro**: a banner that says what the Demo site is and where to start, with a picture from the media library and two buttons, **Open the posts** and **Browse the media** ([Intro](../../guides/dashboards.md#intro)).
   - **Today**, editor first: **Needs you**, **Recently edited**, a team note (a **Text** widget), **Submissions**, **Coming up** from the calendar and **Comments for you**.
   - **Blog**: **Content at a glance** for posts, authors and categories (a tile each, with the change and a curve: the seed spreads the blog over the last weeks), then **Query** widgets on the posts' saved views: how many posts and how many have a cover, posts per category as a chart, the reading list and the latest posts as a table. The publishing calendar is a **View** widget.
   - **Site health** (the tab): the API card, **Recent activity**, **Project health**, **Backups**, the deploy hook's **Webhook deliveries**, **Website** (the demo's sites and the last publish), **AI agents** (the background runs), then **SEO score**, **Search insights** and **AI visibility** from the plugins.
 
   The Studio shows it read-only, with a **Managed in code** notice. **Edit in the Studio** on the notice hands it to live editing, and then **Edit dashboard** rearranges it ([Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard)); `separe schema deploy --takeover` in the Next.js example hands it back. Sign in as an editor and the Site health tab, the technical widgets and the notice are gone; as Sam (a developer) both tabs show. The demo project looks like a website: in the notice, **Start from a template** opens the gallery with **Website** suggested, and **Copy as code** puts a template on the clipboard ([Start from a template](../../guides/dashboards.md#start-from-a-template)). **All organizations** shows the instance dashboard to the superadmin: server health, backups, disk and storage, and updates ([Dashboards](../../guides/dashboards.md)).
 
-  The Demo organization's home is arranged by its administrators ([Arrange the organization dashboard](../../guides/dashboards.md#arrange-the-organization-dashboard)): a **Home** tab for everyone with a welcome note (a Text widget) above the built-in widgets, and a **Developers** tab with a go-live checklist. The organization saved the demo project's Overview as the template **Editorial desk**: **Start from a template** on any of its projects offers it with the **Saved** badge ([Templates of the organization](../../guides/dashboards.md#templates-of-the-organization)).
+  The Demo organization's home is arranged by its administrators ([Arrange the organization dashboard](../../guides/dashboards.md#arrange-the-organization-dashboard)): a **Home** tab for everyone and a **Developers** tab with a go-live checklist. **Home** opens with an Intro in the brand tone that says what each of the nine projects shows, with **Open the Demo site** and **All projects**; then **Projects**, **Needs your attention**, **Usage**, the house rules (a Text widget) and **Recent activity**. The organization saved the demo project's Overview as the template **Editorial desk**, without its Intro: **Start from a template** on any of its projects offers it with the **Saved** badge ([Templates of the organization](../../guides/dashboards.md#templates-of-the-organization)).
 - **Drafts:** *Connect an AI agent* has an unpublished change to its excerpt ([Drafts and publishing](../../guides/drafts-and-publishing.md)).
 - **Releases:** **Releases** has three:
   - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the demo was created, at 09:00 Bratislava time. Its **Summary** says what it adds and changes; with AI set up, **Draft again with AI** drafts a new one ([Release summary](../../guides/releases.md#release-summary));
@@ -391,6 +392,9 @@ The demo organization has eight more projects, one per use case on [separe.dev](
 - **Dates move with the demo.** Closing dates, scheduled releases and follow-ups are counted from the day you seeded.
 - **The demo people work in them** with fitting roles, so the history, comments and assignments name real members.
 - **Two are private.** The team wiki and the agent knowledge base have a private dataset: anonymous visitors and other projects' tokens get nothing.
+- **A dashboard of its own.** Each opens with a dashboard made for it, defined in code: an [Intro](../../guides/dashboards.md#intro) about the company, what the project shows and what to try first, with buttons to the best screens, then three to six widgets that fit its work. The private projects' intros have no picture: their pictures are private files.
+- **The team talks.** Discussions and Notes are on in every project but the agent knowledge base: a few threads (one pinned, one answered) and a team notebook with a shared note and a personal one ([Discussions](../../guides/discussions.md), [Notes](../../guides/notes.md)).
+- **A writing canvas.** The main writing types open in the article editor: the title, the lead and the text in a reading column, the other fields in panels of the sidebar or below ([Article layout and sidebar](../../guides/studio/editor.md#article-layout-and-sidebar)). The team wiki keeps its Notion-style pages.
 
 `separe demo --organization <name>` creates them too, and `--refresh` brings them current ([Refresh the demo](../../reference/cli/server.md#refresh-the-demo)).
 
@@ -399,6 +403,9 @@ The demo organization has eight more projects, one per use case on [separe.dev](
 Halvard Acoustics, a maker of acoustic panels ([Page builder](../../guides/page-builder.md)).
 
 - **Types:** `page` (built from sections, with an SEO tab), `product`, `caseStudy`, the singleton `siteSettings` and the form `contactRequest`.
+- **A page tree:** *Home*, then **Solutions** (offices, schools, restaurants, studios and broadcast), **Products** (ceiling products, wall panels), **Projects** and **Company** (about us, careers, contact). The paths follow the tree, such as `/solutions/schools`.
+- **Products in the article editor:** the summary is the lead, with panels for the product, its specifications and the datasheet, and SEO below.
+- **The dashboard:** contact requests, recent edits of pages, products and case studies, **Content at a glance**, your tasks and the product specifications as a table.
 - **Sections:** nine kinds, four with layout variants, the hero with presets. On *Home* the FAQ is hidden and the trade fair card is scheduled to show eight weeks before the fair.
 - **A launch in a release:** *Strata ceiling raft launch* adds a product and changes *Home* and *Products* together, scheduled for nine days after the seed ([Releases](../../guides/releases.md)).
 - **Contact requests:** seven, each naming the product page it came from, triaged with statuses, assignees, follow-ups and a note ([Forms](../../guides/forms.md)).
@@ -411,6 +418,8 @@ The Kettleford Ledger, a local news magazine ([Feeds](../../guides/feeds.md)).
 
 - **Types:** `post` (titled *Story*), `author` (titled *Person*), `section`, `tag`, `series`, `newsletter`, `siteSettings` and the form `newsTip`.
 - **Bylines and sections:** each credit has a role, each story a starred main section, and each person and section has a feed.
+- **Stories in the article editor:** the standfirst is the lead; story, byline, sections, dates and embargo are sidebar panels, series, newsletter and SEO below.
+- **The dashboard:** **Coming up**, comments for you, what cannot be published yet, stories per section as a chart, news tips and the desk's table.
 - **Embargo:** the school places story cannot be published before its embargo, and its publish is scheduled for that moment. The desk lists it under **Under embargo**.
 - **Corrections:** the flood story carries a correction, the market story an update, and the bridge story a newer draft that waits for an update note.
 - **The week's plan:** planned stories on the calendar and the series *The River Kett* held in a scheduled release.
@@ -421,9 +430,10 @@ The Kettleford Ledger, a local news magazine ([Feeds](../../guides/feeds.md)).
 The help center of Ledgerline, an invented invoicing app ([URLs and routing](../../guides/urls-and-routing.md)).
 
 - **Types:** `docPage` (a page tree with Content, Links and Review tabs), `releaseNote`, the singleton `docsSettings` and the form `pageFeedback`.
+- **Pages in the article editor:** the summary is the lead, with the page's place in the tree and its review in the sidebar.
 - **Pages:** 22 in six sections, with steps, menu paths, tables, code, callouts and screenshots. Pages link each other.
 - **Moved pages keep their links:** a page moved under *Integrations* and a renamed section leave automatic redirects, next to three kept by hand for the old help center ([Unique URLs and redirects](../../guides/urls-and-routing.md#4-unique-urls-and-redirects)).
-- **Reviews:** each page has an owner and a review date. The **Review due** view and the *Docs team* dashboard show the six that are overdue.
+- **Reviews:** each page has an owner and a review date. The **Review due** view and the dashboard's *Docs team* section show the six that are overdue.
 - **Reader feedback:** nine answers to *Was this page helpful?*, each linked to its page and triaged.
 - **The next version:** the release *Ledgerline 4.3 docs*, scheduled twelve days after the seed, adds a page and a release note and edits three pages.
 
@@ -437,6 +447,7 @@ The private wiki of Kestrel Labs, a team of 14 ([Notion-style pages](../../guide
 - **A contractor without HR pages:** Jonas has the custom role **Contractor**. He reads the wiki and the directory but no HR policy ([Access control](../../guides/access-control.md)).
 - **Talk:** a comment on the exact words *VPN already set up*, a forum with a pinned closure notice and answered questions, and notes of the operations team ([Discussions](../../guides/discussions.md), [Notes](../../guides/notes.md)).
 - **Templates:** *How to …* is the default for new wiki pages, next to an incident review and a meeting template.
+- **The dashboard:** pages due for review, recent edits, comments for you and a note that points to the forum and the notebook.
 
 ### Agent knowledge base
 
@@ -448,6 +459,8 @@ The private support knowledge of Tillbook, an invented invoicing app, for its su
 - **A read-only agent token:** *Support agent (read-only)* reads only the knowledge types. Its secret is not kept: make a new one in **Settings › API › Tokens**.
 - **A custom agent, off:** *Freshness reviewer* drafts fixes to articles not checked for 120 days, with a budget of one dollar a day ([Custom agents](../../guides/custom-agents.md)).
 - **Drafts waiting:** version 3.3 of the refund policy waits for its approver, and the rewritten reconciliation article for review.
+- **Articles and policies in the article editor,** with ownership and review in the sidebar and related pages below.
+- **The dashboard:** the articles to check first, articles per audience, recent edits, the AI agents' runs and comments for you.
 
 ### Careers site
 
@@ -458,6 +471,8 @@ The careers site of Fennick Robotics ([Careers](../../guides/careers.md)).
 - **Applications:** eight, each with a CV, the hiring manager as assignee, a follow-up date and notes. They are kept for 180 days.
 - **Automations:** *Take job postings offline after their closing date* and *Give each application to the hiring manager*, on, each with a test run ([Automations](../../guides/automations.md)).
 - **Views:** the postings as a table, a board by hiring stage, a calendar of closing dates and the pay ranges.
+- **Postings in the article editor:** the description fills the canvas, with hiring, the posting and location and pay in the sidebar.
+- **The dashboard:** applications, the pipeline as a chart and as a board, closing dates on a calendar and comments for you.
 
 ### Shop content
 
@@ -467,6 +482,7 @@ The product content of Harrow & Peak, an outdoor clothing brand, beside its shop
 - **Three storefronts, three languages:** English, German and French, translated field by field. A product needs only the languages of the storefronts that list it ([Localization](../../guides/localization.md)).
 - **Product safety (GPSR):** manufacturers and EU responsible persons are written once and picked on each product.
 - **A campaign as a release:** *Autumn layers*, scheduled twelve days after the seed, with a new lookbook, a landing page and the parka's German and French texts.
+- **The dashboard:** **Content at a glance** for the catalogue, products without a story, recent edits, your tasks and comments.
 - **AI enrichment, set up:** brand and product instructions, a glossary, the saved action *Write the product story* and the automation *Enrich products with AI*, off, with a test run on two products that have only a title ([AI product enrichment](../../guides/ai-product-enrichment.md)).
 
 ### Real estate
@@ -478,6 +494,8 @@ The listings of Linden & Vale Estates, an agency with two offices ([Real estate]
 - **New homes:** *Harbour Gardens*, whose eight units give "4 of 8 available" on the development.
 - **Viewing requests:** nine, each assigned to the listing's agent or the office manager, with follow-ups.
 - **Automations:** the six of the guide, on, with two test runs: a request routed to an agent and a listing placed in its district.
+- **Listings in the article editor:** the summary is the lead; status and price, the agent and the reference are sidebar panels.
+- **The dashboard:** the listings on a map, viewing requests, listings by status, mandates on a calendar, your tasks and comments.
 
 ## Not in the demo
 

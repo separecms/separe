@@ -12,7 +12,7 @@ import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCar
  * Where a quick link inside the Studio goes: a Studio path as it is; a project screen (`content/post?view=x#y`) as the
  * project's path of its segments, with the query and the hash kept as written (p.to encodes each segment).
  */
-function quickLinkHref(url: string, to: (...segs: string[]) => string): string {
+export function quickLinkHref(url: string, to: (...segs: string[]) => string): string {
   if (url.startsWith('/')) return url
   const i = url.search(/[?#]/)
   const path = i < 0 ? url : url.slice(0, i)

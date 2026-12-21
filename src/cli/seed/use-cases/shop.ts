@@ -442,9 +442,9 @@ const SYNC_AUTOMATION = {
 // ------------------------------------------------------------------ the project
 export const shop: UseCase = {
   key: 'shop', case: 'shop', name: 'Shop content',
-  summary: 'Harrow & Peak, an outdoor clothing brand: product content keyed to the shop\'s handles with its variants, collections, size guides, lookbooks, filter landing pages and GPSR companies, in English, German and French on three storefronts, an autumn campaign in a scheduled release and AI product enrichment set up for review.',
+  summary: 'Harrow & Peak, an outdoor clothing brand: product content keyed to the shop\'s handles with its variants, collections, size guides, lookbooks, filter landing pages and GPSR companies, in English, German and French on three storefronts, an autumn campaign in a scheduled release, AI product enrichment set up for review, and the team\'s discussions and notes.',
   private: false,
-  modules: ['ai', 'translation', 'comments', 'automations'],
+  modules: ['ai', 'translation', 'comments', 'discussions', 'notes', 'automations'],
   members: { mira: 'editor', amara: 'editor', lena: 'contributor', sofia: 'contributor', sam: 'developer', priya: 'admin' },
   settings: {
     timeZone: 'Europe/London',
@@ -658,5 +658,53 @@ export const shop: UseCase = {
         filter: [{ field: 'story', op: '!defined' }], sort: [{ field: 'handle', dir: 'asc' }] },
       'collections-gallery': { type: 'collection', name: 'Gallery', kind: 'gallery', cover: 'image', cardSize: 'medium', columns: ['handle'] },
     }, { product: { description: 'One entry per shop product, keyed by its handle. The shop owns price and stock; the storefront reads both.' } })
+
+    // The content team's forum and notebook.
+    k.discussions({
+      categories: [
+        { key: 'campaigns', name: 'Campaigns', description: 'Lookbooks, landing pages and what goes live when.', color: 'blue' },
+        { key: 'products', name: 'Product content', description: 'Stories, pictures, translations and safety texts.', color: 'green' },
+      ],
+      threads: [
+        { by: 'amara', title: 'Autumn layers is scheduled', category: 'campaigns', days: -2, pinned: true, react: ['mira', '🍂'],
+          body: 'The release is scheduled: the lookbook, the rain jacket landing page and the parka for Germany, Austria and France, all going live at the same moment. If you change anything in it from now on, say so here.',
+          replies: [['lena', 'The German parka texts are in the release. I will read them once more on the storefront preview.', -2], ['sofia', 'The French ones too.', -1]] },
+        { by: 'lena', title: 'Which weight do we show for the Ridgeline jacket?', category: 'products', days: -1, answer: 0,
+          body: 'The English draft says 395 g, the German and French texts still say 410 g. Which one is right? @mira',
+          replies: [['mira', '395 g from the new fabric batch. Wait for the product team to confirm, then change all three on the same day.', -1], ['lena', 'Will do.', 0]] },
+        { by: 'sam', title: 'Products that come from the shop with a title only', category: 'products', days: -5,
+          body: 'The shop sync creates a product with its handle, title and variants. The two without a story are in the view Needs a story; the enrichment automation drafts them after an admin approves the cost.',
+          replies: [['priya', 'Good. I approve the run once we have the pilot cost per product.', -4]] },
+      ],
+    })
+    k.notes({
+      notebook: { id: 'notebook-shop-content', title: 'Product content', icon: '🧵', description: 'Shoot lists, translation notes and plans of the content team.', by: 'amara' },
+      notes: [
+        { id: 'note-shop-autumn-shoot', by: 'amara', title: 'Autumn shoot: what we still need', icon: '📸', days: -4, pinned: true, links: ['product-corrie-insulated-parka'],
+          body: '## Corrie parka\n\n- Front and back on a model, navy, size M\n- A close-up of the chest pockets\n- One picture in wet snow, for the lookbook\n\n## Alt text\n\nWrite the alt text when the pictures come in, in English first. Lena and Sofía translate it with the story.' },
+        { id: 'note-shop-review-points', by: 'admin', title: 'Before the autumn release', icon: '📝', days: -1, visibility: 'personal',
+          body: '- Check the parka\'s EU responsible person on the French storefront\n- Confirm the Ridgeline weight with the product team\n- Ask Sam when the shop sync key is in' },
+      ],
+    })
+
+    // The dashboard: what the project is, then the catalogue at a glance.
+    k.dashboard({
+      intro: {
+        eyebrow: BRAND, title: 'Product content for an outdoor clothing shop', image: pic.fells.asset._ref, layout: 'image-right',
+        body: 'Harrow & Peak makes outdoor clothing in Kendal and sells it on three storefronts. The shop keeps price and stock; this project keeps what sits around a product: the story, the pictures, size guides, lookbooks and safety texts, in English, German and French.\n\n- **Open a product** to see its texts per language and the variants the shop sent.\n- **Releases** holds the autumn campaign, scheduled to go live in one go.\n- **Discussions** and **Notes** are where the team plans the next drop.',
+        ctas: [{ label: 'Open the products', url: 'content/product' }, { label: 'See the autumn release', url: 'releases/autumn-layers' }],
+      },
+      sections: [
+        { key: 'catalogue', title: 'Catalogue', widgets: [
+          { key: 'stats', widget: 'content-stats', width: 12, settings: { types: ['product', 'collection', 'lookbook', 'filterPage', 'sizeGuide'] } },
+          { key: 'needs-story', widget: 'query', width: 6, title: 'Products that need a story', settings: { view: 'products-without-story', display: 'list', limit: 5 } },
+          { key: 'recent', widget: 'recently-edited', width: 6, settings: { limit: 6 } },
+        ] },
+        { key: 'you', title: 'For you', widgets: [
+          { key: 'tasks', widget: 'tasks', width: 6 },
+          { key: 'comments', widget: 'comments-for-you', width: 6 },
+        ] },
+      ],
+    })
   },
 }

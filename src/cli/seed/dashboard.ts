@@ -30,10 +30,30 @@ export const DEMO_TEAM_NOTE = [
   '- Check every post on [the website](http://localhost:3000) after it is published.',
 ].join('\n')
 
+/** The Demo site's drawn "Studio and website" picture (src/cli/seed/images.ts: the same bytes on every run, so the same id). */
+export const DEMO_INTRO_IMAGE = 'image-08216890711e845b877730eb5509360b30846d4a-1600x1000-jpg'
+
+export const DEMO_INTRO = {
+  eyebrow: 'Separe demo',
+  title: 'The Demo site: every feature of Separe in one project',
+  body: [
+    'The website of an invented company, with a blog, pages built from sections, forms, a media library, two languages, scheduled releases and AI agents at work. The Next.js example in `examples/next-site` is its website.',
+    '',
+    '- **Start here:** open a post to see the writing canvas, then publish a draft.',
+    '- **Then:** the [calendar](calendar), the [Inbox](inbox) and [Presentation](presentation), the site with its edit links.',
+    '- The other projects of the organization each show one use case.',
+  ].join('\n'),
+  image: DEMO_INTRO_IMAGE,
+  layout: 'image-right' as const,
+  ctas: [{ label: 'Open the posts', url: 'content/post' }, { label: 'Browse the media', url: 'media' }],
+}
+
 export const DEMO_DASHBOARD: TabbedDashboard = defineDashboard({
   tabs: [
     // TES-817: several dashboards as tabs. Overview is everyone's; Site health is for developers (admins see every tab).
     tab('Overview', [
+      // What the Demo site is and where to start, for everyone who opens it.
+      section(null, [widget('intro', { key: 'intro', width: 12, settings: DEMO_INTRO })], { key: 'welcome' }),
       section('Today', [
         widget('tasks', { key: 'tasks', width: 6 }),
         widget('recently-edited', { key: 'recent', width: 6, settings: { limit: 6 } }),
@@ -100,22 +120,57 @@ export const DEMO_ORG_DEV_NOTE = [
   '3. Check **Project health** on its dashboard.',
 ].join('\n')
 
-/** TES-817 (K3): the Demo organization's dashboard, arranged by its administrators: a Home for everyone, a tab for developers. */
-export const DEMO_ORG_DASHBOARD = {
-  tabs: [
-    { key: 'home', title: 'Home', sections: [
-      { key: 'welcome', widgets: [{ key: 'note', widget: 'text', width: 12, settings: { text: DEMO_ORG_NOTE } }] },
-      { key: 'work', widgets: [
-        { key: 'projects', widget: 'projects', width: 12 },
-        { key: 'attention', widget: 'attention', width: 6 },
-        { key: 'usage', widget: 'usage', width: 6 },
-        { key: 'activity', widget: 'activity', width: 12 },
+/** The Intro banner of the Demo organization's home: what the organization holds and what each project is for. */
+export function demoOrgIntro(demoProjectId: string) {
+  return {
+    eyebrow: 'Demo organization',
+    title: 'Nine projects: the full showcase and eight real use cases',
+    body: [
+      'The **Demo site** shows every feature of Separe in one project. Each other project shows one use case, with the content an invented company would have:',
+      '',
+      '- **Company website** and **News magazine**: pages in a tree, articles, a newsroom with scheduled stories.',
+      '- **Product docs** and **Team wiki**: a help centre in versions, a private wiki with a forum and notes.',
+      '- **Agent knowledge base**: private knowledge that AI agents read and answer from.',
+      '- **Careers site**, **Shop content** and **Real estate**: jobs with applications, products in two languages, listings with enquiries.',
+      '',
+      'Open a project below. Each one starts with an intro like this.',
+    ].join('\n'),
+    tone: 'brand' as const,
+    ctas: [{ label: 'Open the Demo site', url: `/p/${demoProjectId}/production` }, { label: 'All projects', url: '/projects' }],
+  }
+}
+
+/**
+ * TES-817 (K3): the Demo organization's dashboard, arranged by its administrators: a Home for everyone (the Intro, the
+ * projects, the work, the house rules) and a tab for developers.
+ */
+export function demoOrgDashboard(demoProjectId: string) {
+  return {
+    tabs: [
+      { key: 'home', title: 'Home', sections: [
+        { key: 'welcome', widgets: [{ key: 'intro', widget: 'intro', width: 12, settings: demoOrgIntro(demoProjectId) }] },
+        { key: 'work', widgets: [
+          { key: 'projects', widget: 'projects', width: 12 },
+          { key: 'attention', widget: 'attention', width: 6 },
+          { key: 'usage', widget: 'usage', width: 6 },
+          { key: 'note', widget: 'text', width: 6, title: 'House rules', settings: { text: DEMO_ORG_NOTE } },
+          { key: 'activity', widget: 'activity', width: 6 },
+        ] },
       ] },
-    ] },
-    { key: 'developers', title: 'Developers', roles: ['developer'], sections: [
-      { key: 'checklist', widgets: [{ key: 'go-live', widget: 'text', width: 12, title: 'Go-live checklist', settings: { text: DEMO_ORG_DEV_NOTE } }] },
-    ] },
-  ],
+      { key: 'developers', title: 'Developers', roles: ['developer'], sections: [
+        { key: 'checklist', widgets: [{ key: 'go-live', widget: 'text', width: 12, title: 'Go-live checklist', settings: { text: DEMO_ORG_DEV_NOTE } }] },
+      ] },
+    ],
+  }
+}
+
+/** The Demo organization's dashboard as an administrator of it saves it (the seed and `demo --refresh`). */
+export function saveDemoOrgDashboard(app: App, demoProjectId: string, access: Access) {
+  const orgId = app.identity.orgs.ofProject(demoProjectId)
+  if (!orgId) return
+  const organization = orgCaller(app, access.principal, orgId, 'administrator', { write: true })
+  const org: DashboardPlace = { scope: 'organization', id: orgId, principal: access.principal, person: null, superadmin: organization.superadmin, organization }
+  new Dashboards(app).saveDefinition(org, demoOrgDashboard(demoProjectId))
 }
 
 /**
@@ -123,11 +178,8 @@ export const DEMO_ORG_DASHBOARD = {
  * (Editorial desk), which every project of the organization offers in Start from a template.
  */
 export function seedDemoOrgDashboard(app: App, project: Project, access: Access) {
-  const orgId = app.identity.orgs.ofProject(project.id)
-  if (!orgId) return
+  if (!app.identity.orgs.ofProject(project.id)) return
   const svc = new Dashboards(app)
-  const organization = orgCaller(app, access.principal, orgId, 'administrator', { write: true })
-  const org: DashboardPlace = { scope: 'organization', id: orgId, principal: access.principal, person: null, superadmin: organization.superadmin, organization }
-  svc.saveDefinition(org, DEMO_ORG_DASHBOARD)
+  saveDemoOrgDashboard(app, project.id, access)
   svc.saveTemplate({ ...projectPlace(app, access), project }, { title: 'Editorial desk', description: 'The Demo site\'s Overview: today\'s work, a team note and the blog at a glance.', tab: 'overview' })
 }

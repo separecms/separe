@@ -12,6 +12,8 @@
 // widget (reading-time's Longest reads) shows where its plugin is on and draws the data of its server provider, on a
 // project with the default dashboard. The instance dashboard on All organizations shows the server's health, backups,
 // disk and storage, and updates.
+// The Intro banner opens the Overview: what the Demo site is, its picture from the media library and two buttons; the
+// primary one opens the posts.
 // The Getting started checklist is driven through a mocked /onboarding (the demo project is shared by parallel specs):
 // every open step on a new project, compact once half of them are done, hidden and restored per person.
 // The organization dashboard's widgets are covered by org-home.spec.ts. Tests that read the demo project's arranged
@@ -58,7 +60,7 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(page.getByTestId('dashboard-tab-overview')).toHaveAttribute('aria-selected', 'true')
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Today' })).toBeVisible()
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Blog' })).toBeVisible()
-  expect((await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
+  expect((await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['intro', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
   await expect(page.getByTestId('dashboard-quick-links')).toHaveCount(0) // TES-801: off by default
   // TES-879: Needs you is the Inbox's one count: the widget and the bell say the same number.
   await expect(page.getByTestId('inbox-button')).toHaveAttribute('data-needs', /^\d+$/) // once the counts have loaded
@@ -153,6 +155,35 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await recent.getByRole('link', { name: 'Open content' }).focus()
   await page.keyboard.press('Tab')
   await expect(recent.locator('li a').first()).toBeFocused()
+}))
+
+test('the Intro: a full-width banner with the eyebrow, the title, Markdown, the image and two buttons; the primary one opens the posts', async ({ page }) => withDashboardLayout(async () => {
+  await page.goto(DASHBOARD)
+  const intro = page.getByTestId('dashboard-intro')
+  await expect(intro).toBeVisible()
+  // The card's heading is the title (for screen readers); the banner shows the eyebrow and the title.
+  await expect(intro.getByRole('heading', { level: 2, name: 'The Demo site: every feature of Separe in one project' })).toBeAttached()
+  await expect(intro.getByTestId('dashboard-intro-eyebrow')).toHaveText('Separe demo')
+  await expect(intro.getByTestId('dashboard-text-body').locator('strong').first()).toHaveText('Start here:')
+  // The image, resolved for this viewer from the media library, beside the text on a desktop.
+  const img = intro.getByTestId('dashboard-intro-image')
+  await expect(img).toBeVisible()
+  await expect(img).toHaveAttribute('alt', /Studio and the website/)
+  expect(await img.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expect(intro.getByTestId('dashboard-intro-body')).toHaveAttribute('data-layout', 'image-right')
+  if (desktop(page)) {
+    const [text, picture] = [await intro.getByTestId('dashboard-intro-title').boundingBox(), await img.boundingBox()]
+    expect(picture!.x).toBeGreaterThan(text!.x + text!.width - 1)
+    // The whole row of the grid.
+    expect(Math.round((await cell(page, 'intro')).width)).toBeGreaterThan(Math.round((await grid(page).boundingBox())!.width) - 4)
+  }
+  // Two buttons: the primary one first. A body link is a project screen.
+  const ctas = intro.getByTestId('dashboard-intro-cta')
+  await expect(ctas).toHaveText(['Open the posts', 'Browse the media'])
+  await expect(intro.getByRole('link', { name: 'calendar' })).toHaveAttribute('href', /\/production\/calendar$/)
+  await ctas.first().focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/production\/content\/post$/)
 }))
 
 test('Getting started: every open step on a new project', async ({ page }) => withDashboardLayout(async () => {

@@ -29,13 +29,15 @@ export function SettingsDialog({ item, def, byId, views, fresh, onClose }: {
   const schema = dialogSchema(def, byId)
   const errors = tried ? missingSettings(schema, settings) : {}
   const savedView = !!def && SAVED_VIEW.has(def.id)
+  // A widget whose settings carry its own title (the Intro) shows that title: no second Title field.
+  const ownTitle = !!schema?.properties?.title
   const apply = (e: React.FormEvent) => {
     e.preventDefault()
     setTried(true)
     if (Object.keys(missingSettings(schema, settings)).length) return
     const next = fromDialog(item, settings)
     // A new saved view takes the width of the widget it became (a view's layout: the whole row).
-    onClose({ title: title.trim() || undefined, widget: next.widget, ...(fresh && next.widget !== item.widget ? { width: byId.get(next.widget)?.width ?? item.width } : {}), settings: next.settings && Object.keys(next.settings).length ? next.settings : undefined })
+    onClose({ title: ownTitle ? undefined : title.trim() || undefined, widget: next.widget, ...(fresh && next.widget !== item.widget ? { width: byId.get(next.widget)?.width ?? item.width } : {}), settings: next.settings && Object.keys(next.settings).length ? next.settings : undefined })
   }
   return (
     <Dialog open onOpenChange={(v) => !v && onClose(null)}>
@@ -45,11 +47,11 @@ export function SettingsDialog({ item, def, byId, views, fresh, onClose }: {
             <DialogTitle className="flex items-center gap-2.5">{def && <WidgetIcon icon={widgetIcon(def.id)} />}{def ? widgetTitle(def) : item.widget}</DialogTitle>
             <DialogDescription>{savedView ? 'A shared saved view of this dataset, read with each viewer\'s permissions.' : def?.description}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
+          {!ownTitle && <div className="space-y-1.5">
             <Label htmlFor="widget-heading">Title</Label>
             <Input id="widget-heading" value={title} maxLength={80} placeholder={savedView ? 'The view\'s name' : def?.title} onChange={(e) => setTitle(e.target.value)} data-testid="dashboard-widget-heading" />
             <p className="text-xs text-muted-foreground">The heading of the widget on the dashboard. Leave it empty to use {savedView ? 'the view\'s name' : `“${def?.title ?? item.widget}”`}.</p>
-          </div>
+          </div>}
           {schema && <WidgetSettingsForm schema={schema} value={settings} onChange={setSettings} views={views} errors={errors} />}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onClose(null)}>{fresh ? 'Do not add' : 'Cancel'}</Button>

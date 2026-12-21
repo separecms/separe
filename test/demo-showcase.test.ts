@@ -1133,12 +1133,20 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   // 0.135: defined in code (deployed as examples/next-site's separe.config.ts does; test/skills.test.ts compares the
   // two): read-only in the Studio.
   assert.deepEqual([v.dashboard.owner, v.dashboard.editable], ['code', false])
-  assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', null])
-  const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
+  assert.deepEqual(v.sections.map((s) => s.title), [null, 'Today', 'Blog', null])
+  // The Intro opens the Overview: what the Demo site is, its picture and two buttons.
+  assert.deepEqual(v.sections[0].widgets.map((w) => `${w.id}:${w.width}`), ['intro:12'])
+  const intro = await svc.data(place, 'intro', v.sections[0].widgets[0].settings) as { data: { title: string; image: { id: string; alt: string } | null; ctas: { url: string; primary: boolean }[] } }
+  assert.match(intro.data.title, /Demo site/)
+  // The drawn picture has the same bytes on every run, so the id in the code (and examples/next-site) resolves.
+  assert.ok(intro.data.image, `the intro image ${v.sections[0].widgets[0].settings.image} is in the media library`)
+  assert.match(intro.data.image.alt, /Studio and the website/)
+  assert.deepEqual(intro.data.ctas.map((c) => [c.url, c.primary]), [['content/post', true], ['media', false]])
+  const blog = v.sections[2].widgets.map((w) => `${w.id}:${w.width}`)
   assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  for (const id of ['intro', 'getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
-  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
+  assert.deepEqual(v.sections[1].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
   // The stored definition passes the same checks an admin's save does (every view it names exists and is shared).
   const asDefinition = (sections: typeof v.sections) => sections.map((s) => ({ key: s.key, ...(s.title ? { title: s.title } : {}), widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) }))
@@ -1191,8 +1199,12 @@ test('TES-817 (K3): the Demo organization arranged its home (Home for everyone, 
   const v = svc.view(org)
   assert.deepEqual([v.dashboard.custom, v.dashboard.editable], [true, true])
   assert.deepEqual(v.tabs.map((t) => t.key), ['home', 'developers'])
-  assert.deepEqual(v.widgets.map((w) => w.id), ['text', 'projects', 'attention', 'usage', 'activity'])
-  assert.equal(v.widgets[0].settings.text, DEMO_ORG_NOTE)
+  assert.deepEqual(v.widgets.map((w) => w.id), ['intro', 'projects', 'attention', 'usage', 'text', 'activity'])
+  assert.equal(v.widgets[4].settings.text, DEMO_ORG_NOTE)
+  // The Intro: what the organization holds, in the brand tone, no image; its first button opens the Demo site.
+  const intro = await svc.data(org, 'intro', v.widgets[0].settings) as { data: { tone: string; image: unknown; body: string; ctas: { url: string }[] } }
+  assert.deepEqual([intro.data.tone, intro.data.image, intro.data.ctas[0].url], ['brand', null, `/p/${pid}/production`])
+  for (const name of ['Company website', 'News magazine', 'Product docs', 'Team wiki', 'Agent knowledge base', 'Careers site', 'Shop content', 'Real estate']) assert.ok(intro.data.body.includes(name), name)
   // A member of the organization (Mira) sees Home only, without Usage.
   const mira = app.admin.userByEmail('mira@example.com')!
   const miraP = { kind: 'user', user: mira } as never
@@ -1203,6 +1215,7 @@ test('TES-817 (K3): the Demo organization arranged its home (Home for everyone, 
   const t = svc.templates(place)
   const desk = t.templates.find((x) => x.id === 'editorial-desk') as { saved?: boolean; widgets: number } | undefined
   assert.ok(desk?.saved && desk.widgets >= 10, 'Editorial desk, saved from the Overview tab')
+  assert.ok(!JSON.stringify((desk as { definition?: unknown }).definition).includes('"intro"'), 'a template leaves the Intro out: it introduces the Demo site')
   assert.equal(t.saveable, true)
 })
 

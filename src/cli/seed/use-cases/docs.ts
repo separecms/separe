@@ -9,8 +9,7 @@ import { defineForm } from '../../../../sdk/forms.js'
 import type { MemberDef, SchemaDefinition, TypeDef } from '../../../schema/types.ts'
 import { releases } from '../../../releases/service.ts'
 import { treeService } from '../../../tree/service.ts'
-import { Dashboards, projectPlace } from '../../../dashboards/service.ts'
-import type { Doc, ImageValue, PersonKey, UseCase, UseCaseKit } from './kit.ts'
+import type { Doc, ImageValue, PersonKey, UseCase } from './kit.ts'
 
 const SITE = 'Ledgerline docs'
 const SITE_URL = 'https://docs.example.com'
@@ -50,6 +49,16 @@ const DOC_PAGE = {
     { name: 'facts', title: 'Applies to', description: 'The version that added the feature, what kind of page this is and the plans that have it.', columns: 3 },
     { name: 'dates', title: 'Review dates', columns: 2 },
   ],
+  // A docs page reads like an article: the title, the summary as the lead and the text on the canvas, where the page
+  // sits and who keeps it correct in the sidebar. The Links and Review tabs keep their own forms.
+  editor: {
+    mode: 'article', title: 'title', lead: 'summary', body: 'body', image: null,
+    panels: [
+      { name: 'page', title: 'Page', group: 'content', fields: ['slug', 'parent', 'pageType', 'since', 'plans'] },
+      { name: 'review', title: 'Review', group: 'content', description: 'Who keeps this page correct, and by when it is checked again.', fields: ['owner', 'lastReviewed', 'reviewBy', 'reviewOverdue'] },
+      { name: 'links', title: 'Search terms and related pages', position: 'below', group: 'content', fields: ['searchTerms', 'related'], collapsed: true },
+    ],
+  },
   preview: { select: { title: 'title', subtitle: 'summary' } },
   orderings: [
     { name: 'review', title: 'Review date, oldest first', by: [{ field: 'reviewBy', direction: 'asc' }] },
@@ -623,41 +632,12 @@ const FEEDBACK: { page: string; helpful: 'Yes' | 'No'; comment?: string; hoursAg
   { page: 'api-keys', helpful: 'No', comment: 'What can a read-only key do? Can it download PDFs?', hoursAgo: 2 },
 ]
 
-// ------------------------------------------------------------------ helpers the kit lacks
-/**
- * Form answers through the real intake, then triaged. The kit's `submissions` ticks a consent field on every
- * submission; this form has none (an answer to "Was this page helpful?" asks for no personal data), so the intake
- * would refuse it as an unknown field.
- */
-/** The project dashboard, deployed from code (Managed in code), as the Demo site's is (src/cli/seed/dashboard.ts). */
-function dashboard(k: UseCaseKit) {
-  const svc = new Dashboards(k.app)
-  const known = new Set(svc.known('project').map((d) => d.id))
-  const w = (key: string, widget: string, width: number, title?: string, settings?: Record<string, unknown>) => ({ key, widget, width, ...(title ? { title } : {}), ...(settings ? { settings } : {}) })
-  const sections = [
-    { key: 'docs-team', title: 'Docs team', widgets: [
-      w('overdue', 'query', 3, 'Reviews overdue', { view: 'review-due', display: 'number' }),
-      w('versions', 'query', 5, 'Pages per version', { view: 'pages-by-version', display: 'chart' }),
-      w('feedback', 'submissions', 4),
-      w('review', 'view', 12, 'Review due', { view: 'review-due' }),
-    ] },
-    { key: 'today', title: 'Today', widgets: [
-      w('tasks', 'tasks', 6),
-      w('recent', 'recently-edited', 6, undefined, { limit: 6 }),
-      w('upcoming', 'upcoming', 6),
-      w('comments', 'comments-for-you', 6),
-    ] },
-  ].map((s) => ({ ...s, widgets: s.widgets.filter((x) => known.has(x.widget)) }))
-  const r = svc.deploy({ ...projectPlace(k.app, k.ctx.access), project: k.app.project(k.project.id) }, { sections })
-  if (r.error) throw new Error(`The docs dashboard does not deploy: ${r.code}: ${r.error}`)
-}
-
 // ------------------------------------------------------------------ the project
 export const docs: UseCase = {
   key: 'docs', case: 'docs', name: 'Product docs',
   summary: 'Ledgerline, an invented invoicing app, and its help centre: 22 docs pages in a tree with nested URLs, owners and review dates, release notes, a "Was this page helpful?" form linked to each page, redirects kept when pages moved, and the next version waiting in a scheduled release.',
   private: false,
-  modules: ['forms', 'comments', 'ai'],
+  modules: ['forms', 'comments', 'ai', 'discussions', 'notes'],
   members: { priya: 'admin', lena: 'editor', kenji: 'editor', sam: 'developer', rahul: 'contributor', ines: 'viewer' },
   settings: {
     timeZone: 'Europe/Berlin',
@@ -784,7 +764,28 @@ export const docs: UseCase = {
       docPage: { description: 'The Ledgerline docs as a page tree. A page\'s URL is its path in the tree. Review due lists the pages past their review date.' },
       releaseNote: { description: 'One note per Ledgerline version, with the docs pages that changed.' },
     })
-    dashboard(k)
+    const w = (key: string, widget: string, width: number, title?: string, settings?: Record<string, unknown>) => ({ key, widget, width, ...(title ? { title } : {}), ...(settings ? { settings } : {}) })
+    k.dashboard({
+      intro: {
+        eyebrow: 'Ledgerline', title: 'Product docs and help centre', layout: 'image-right', image: pic.recurring.asset._ref,
+        body: 'Ledgerline is an invoicing app, and these are its docs: a page tree whose path is the URL, an owner and a review date on every page, release notes, and a "Was this page helpful?" form linked to each page.\n\nOpen a page to see the writing canvas with its review panel, then **Review due** for the pages past their date. The docs team talks in **Discussions** and keeps its routines in **Notes**.',
+        ctas: [{ label: 'Open a docs page', url: 'content/docPage/recurring-invoices' }, { label: 'Reader feedback', url: 'submissions' }],
+      },
+      sections: [
+        { key: 'docs-team', title: 'Docs team', widgets: [
+          w('overdue', 'query', 3, 'Reviews overdue', { view: 'review-due', display: 'number' }),
+          w('versions', 'query', 5, 'Pages per version', { view: 'pages-by-version', display: 'chart' }),
+          w('feedback', 'submissions', 4),
+          w('review', 'view', 12, 'Review due', { view: 'review-due' }),
+        ] },
+        { key: 'today', title: 'Today', widgets: [
+          w('tasks', 'tasks', 6),
+          w('recent', 'recently-edited', 6, undefined, { limit: 6 }),
+          w('upcoming', 'upcoming', 6),
+          w('comments', 'comments-for-you', 6),
+        ] },
+      ],
+    })
 
     k.comment('recurring-invoices', [
       { by: 'kenji', body: 'Added "Change the amount from the next copy" after this week\'s feedback. @admin can you check the steps against 4.2 before I publish? I will set the new review date then.', field: 'body' },
@@ -797,5 +798,33 @@ export const docs: UseCase = {
     k.askReview('lena', { id: 'invoice-currencies', type: 'docPage', title: 'Invoices in other currencies' }, 'A first draft for the multi-currency page. One open question about reminders is marked in the text.')
     k.instruction({ slug: 'docs-style', title: 'Docs style guide', description: 'How Ledgerline docs pages are written.',
       body: 'Write for a bookkeeper using Ledgerline for the first time. Address the reader as "you". One task per page; steps are a numbered list that starts with a verb. Name buttons and menus exactly as the app shows them, in bold, with › between menu levels (**Settings › Payments**). Summaries are one or two sentences and say what the reader can do. Link other pages with document links, never with URLs. Never promise dates for features that are not released.' })
+
+    // The docs team's talk and notes: the 4.3 freeze, a troubleshooting page from support, new screenshots.
+    k.discussions({
+      categories: [
+        { key: 'writing', name: 'Writing the docs', description: 'Pages, the tree and the style guide.', color: 'blue' },
+        { key: 'support', name: 'From support', description: 'What customers ask, and pages that need fixing.', color: 'amber' },
+      ],
+      threads: [
+        { by: 'rahul', title: 'Customers keep finding invoices in spam', category: 'support', days: -6,
+          body: 'Five tickets this week about invoice emails that never arrived. I drafted "Invoice emails that do not arrive" under Invoices. @priya is a troubleshooting page the right place?',
+          replies: [['priya', 'Yes. Keep it to the checks a customer can do themselves, and link it from Create an invoice once it is published.', -5], ['rahul', 'Thanks, I will add the link in the draft.', -5]], answer: 0 },
+        { by: 'priya', title: 'Docs freeze for 4.3', category: 'writing', days: -3, pinned: true, react: ['lena', '👍'],
+          body: 'The 4.3 pages wait in the scheduled release "Ledgerline 4.3 docs". Until it publishes, please do not edit Payments, Card payments or Accounting export outside the release. @kenji @lena',
+          replies: [['lena', 'Noted. My currency page is a separate draft and does not touch them.', -3], ['kenji', 'Same for the change to Recurring invoices.', -2]] },
+        { by: 'lena', title: 'New screenshots after the 4.3 design freeze?', category: 'writing', days: -1,
+          body: 'The settings screens change in 4.3. Shall we wait with new screenshots until the design freeze? @sam',
+          replies: [['sam', 'Yes, the freeze is next week. I will send the new screens then.', -1]] },
+      ],
+    })
+    k.notes({
+      notebook: { id: 'notebook-docs', title: 'Docs team', icon: '📚', description: 'Routines and plans of the Ledgerline docs team.', by: 'priya' },
+      notes: [
+        { id: 'note-review-routine', by: 'priya', title: 'Monthly review routine', icon: '🗓️', days: -10, pinned: true, links: ['reverse-charge'],
+          body: '1. Open **Review due** on the first Monday of the month.\n2. Each owner checks their pages against the current version.\n3. Set Last reviewed to today and Review by six months out.\n4. Pages with "No" answers in Page feedback come first.\n\nMost overdue now: Reverse charge.' },
+        { id: 'note-docs-questions', by: 'admin', visibility: 'personal', title: 'Questions for the next docs sync', icon: '📝', days: -2,
+          body: '- Do we translate the docs into German this year?\n- Should every release note link the pages it changed?\n- A glossary page for tax terms' },
+      ],
+    })
   },
 }

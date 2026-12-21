@@ -4,6 +4,7 @@ import { organizationOverview } from '../../organizations/overview.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
 import { enc, organizationLink, textWidget } from './shared.ts'
 import type { DigestSectionOut } from '../../digest/blocks.ts'
+import { introWidget } from './intro.ts'
 
 /** TES-819: a Studio link of one project of the organization. */
 const projectLink = (ctx: WidgetContext, p: { id: string; dataset: string }, path = '') => `${ctx.app.config.publicUrl.replace(/\/$/, '')}/admin/p/${enc(p.id)}/${enc(p.dataset)}${path ? `/${path}` : ''}`
@@ -79,4 +80,6 @@ export const ORGANIZATION_WIDGETS: DashboardWidgetDef[] = [
   },
   // TES-817 (K3): a note an administrator places on the arranged organization dashboard (not on the default one).
   textWidget('organization'),
+  // A banner that introduces the organization (no image here: an organization has no media library).
+  introWidget('organization'),
 ]

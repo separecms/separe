@@ -56,6 +56,16 @@ export const CAREERS_SCHEMA: SchemaDefinition = { types: [
       { name: 'salary', title: 'Salary range', description: 'Shown on the posting and in the JobPosting markup. Leave it empty only when the ATS owns it.', columns: 2 },
     ],
     preview: { select: { title: 'title', subtitle: 'department->title' } },
+    // The article layout: the description on the writing canvas, the hiring facts in the sidebar. The SEO tab keeps
+    // its own form (the field is left out without the SEO plugin, so no panel names it).
+    editor: {
+      mode: 'article', title: 'title', body: 'description',
+      panels: [
+        { name: 'hiring', title: 'Hiring', fields: ['department', 'hiringManager', 'stage'] },
+        { name: 'posting', title: 'Posting', fields: ['employmentType', 'datePosted', 'validThrough', 'slug'] },
+        { name: 'place', title: 'Location and pay', group: 'posting', fields: ['remote', 'locality', 'country', 'salaryMin', 'salaryMax', 'salaryCurrency', 'salaryUnit'] },
+      ],
+    },
     orderings: [
       { name: 'closing', title: 'Closing soonest', by: [{ field: 'validThrough', direction: 'asc' }] },
       { name: 'newest', title: 'Newest', by: [{ field: 'datePosted', direction: 'desc' }] },
@@ -372,9 +382,9 @@ const ascii = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 export const careers: UseCase = {
   key: 'careers', case: 'careers', name: 'Careers site',
-  summary: 'Fennick Robotics, a maker of warehouse robots: job postings with JobPosting markup and closing dates, departments and locations, an application form with a private CV, applications triaged by the hiring managers, and automations that close postings and route applications.',
+  summary: 'Fennick Robotics, a maker of warehouse robots: job postings with JobPosting markup and closing dates, departments and locations, an application form with a private CV, applications triaged by the hiring managers, automations that close postings and route applications, and the hiring team\'s discussions and notes.',
   private: false,
-  modules: ['forms', 'automations', 'comments', 'ai'],
+  modules: ['forms', 'automations', 'comments', 'discussions', 'notes', 'ai'],
   plugins: ['og'],
   members: { mira: 'editor', elif: 'editor', jonas: 'editor', amara: 'editor', kenji: 'editor', leo: 'contributor', priya: 'admin' },
   settings: {
@@ -491,5 +501,53 @@ export const careers: UseCase = {
     k.instruction({ slug: 'job-ad-voice', title: 'How we write job postings', appliesTo: { types: ['jobPosting'] },
       description: 'Voice and structure of job postings.',
       body: 'Write like the hiring manager talking to a candidate. Open with what the work is, then four headings: What you will do, What you bring, What we offer, How hiring works. Short sentences, concrete numbers (team size, fleet size, salary with currency and period). Name the city, or the country for a remote role. Every posting states a salary range unless the ATS owns it. No "rockstar", "ninja" or "fast-paced", no exclamation marks, and no requirement we would not actually check.' })
+
+    // The hiring team's forum and notebook.
+    k.discussions({
+      categories: [
+        { key: 'hiring', name: 'Hiring', description: 'Postings, pay ranges and how we interview.', color: 'blue' },
+        { key: 'questions', name: 'Questions', description: 'Ask the talent team anything. Mark the reply that answered you.', color: 'green' },
+      ],
+      threads: [
+        { by: 'mira', title: 'Pay ranges for the January review', category: 'hiring', days: -6, pinned: true, react: ['priya', '👍'],
+          body: 'Finance reviews every salary range in January, as the careers page promises. Reply here with the roles where we lost a candidate on pay this year.',
+          replies: [['amara', 'Product designer: two candidates said no at 82k. I asked for 88k in a comment on the posting.', -5], ['kenji', 'Sales engineer, DACH is fine: Moritz is inside the range.', -4]] },
+        { by: 'jonas', title: 'Can the paid day on site be in Venlo?', category: 'questions', days: -3, answer: 0,
+          body: 'Daan\'s paid day with our technician is at the customer in Venlo. The posting says "near Rotterdam". Is that still fine? @mira',
+          replies: [['mira', 'Yes, an hour by car counts. I will reword the posting so the next candidate is not surprised.', -3], ['jonas', 'Thanks, I will tell him.', -2]] },
+        { by: 'elif', title: 'A take-home task for the firmware role?', category: 'hiring', days: -1,
+          body: 'Should the firmware engineer get the paid take-home task of the software role, or is the code review interview enough?',
+          replies: [['priya', 'The review is enough. Two steps and a visit, as the posting says: a short process is part of the offer.', -1]] },
+      ],
+    })
+    k.notes({
+      notebook: { id: 'notebook-careers-hiring', title: 'Hiring', icon: '🧭', description: 'Interview guides and notes of the hiring team.', by: 'mira' },
+      notes: [
+        { id: 'note-careers-first-call', by: 'mira', title: 'Interview guide: the first call', icon: '📋', days: -10, pinned: true, links: ['robotics-software-engineer'],
+          body: '## Before the call\n\n- Read the CV and the cover letter, and the notes in Submissions.\n- Have the posting open: the salary range and the hiring steps are in it.\n\n## In 30 minutes\n\n1. What the work is, in two minutes.\n2. Their last project: what they did themselves.\n3. The salary range and the start date.\n4. The next step and when they hear from us.\n\n## After the call\n\nWrite two lines in the application\'s note and set the status the same day.' },
+        { id: 'note-careers-review-points', by: 'admin', title: 'For the January pay review', icon: '📝', days: -2, visibility: 'personal',
+          body: '- Product designer: 88k, as Amara asks\n- Field service: is the on-call allowance enough?\n- Interns: lunch is in the canteen, say so in the posting' },
+      ],
+    })
+
+    // The dashboard: what the project is, then the hiring at a glance.
+    k.dashboard({
+      intro: {
+        eyebrow: SITE, title: 'The careers site of a robot maker', image: pic.hall.asset._ref, layout: 'image-right',
+        body: 'Fennick Robotics builds warehouse robots in Brno and hires across Europe. Its careers site runs on this project: job postings with salary ranges and closing dates, departments, locations and an application form with a private CV.\n\n- **Open a job posting** to see the writing canvas, with hiring, dates and pay in the sidebar.\n- **Submissions** holds the applications, each with its hiring manager.\n- **Discussions** and **Notes** are where the hiring team talks it through.',
+        ctas: [{ label: 'Open the job postings', url: 'content/jobPosting' }, { label: 'See the applications', url: 'submissions/jobApplication' }],
+      },
+      sections: [
+        { key: 'hiring', title: 'Hiring', widgets: [
+          { key: 'applications', widget: 'submissions', width: 6, title: 'Applications' },
+          { key: 'stages', widget: 'query', width: 6, title: 'Postings by hiring stage', settings: { view: 'posting-pipeline', display: 'chart' } },
+          { key: 'pipeline', widget: 'view', width: 12, title: 'Hiring pipeline', settings: { view: 'posting-pipeline' } },
+        ] },
+        { key: 'week', title: 'Closing soon', widgets: [
+          { key: 'closing', widget: 'view', width: 8, title: 'Closing dates', settings: { view: 'posting-closing' } },
+          { key: 'comments', widget: 'comments-for-you', width: 4 },
+        ] },
+      ],
+    })
   },
 }

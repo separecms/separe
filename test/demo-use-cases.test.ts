@@ -1,6 +1,7 @@
 // The demo organization's use-case projects (src/cli/seed/use-cases/): next to the Demo site, one project per use case
 // separe.dev communicates. Each must look like a real customer's project: its own schema, published content, drafts,
-// a desk structure, saved views, people at work and something in the owner's inbox. The private ones (the team wiki
+// a desk structure, saved views, people at work and something in the owner's inbox; a dashboard of its own that opens
+// with an Intro; the team's discussions and notes where the modules are on; the article editor on its writing types. The private ones (the team wiki
 // and the agent knowledge base) show nothing to anonymous visitors or read tokens.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,6 +17,9 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { isFormType } from '../src/schema/type-options.ts'
 import type { Ctx } from '../src/content/service.ts'
+import { Dashboards } from '../src/dashboards/service.ts'
+import { discussions as discussionService } from '../src/discussions/service.ts'
+import { NOTE_TYPE, NOTEBOOK_TYPE } from '../src/notes/model.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-use-cases-'))
@@ -96,4 +100,74 @@ test('the private projects show nothing to anonymous visitors, read tokens or ot
   const open = await query(company.projectId)
   assert.equal(open.status, 200)
   assert.ok(open.result!.length >= 10)
+})
+
+/** The types each project writes in the article editor, with its sidebar panels. */
+const ARTICLE_TYPES: Record<string, string[]> = {
+  company: ['product'], blog: ['post'], docs: ['docPage'], careers: ['jobPosting'], 'real-estate': ['listing'], 'agent-knowledge': ['article', 'policy'],
+}
+
+for (const uc of USE_CASES) {
+  test(`${uc.name}: a dashboard of its own, the Intro first; every widget answers`, async () => {
+    createHttpApp(app) // the widgets' data providers are registered with the routes
+    const pid = seeded.useCases.find((u) => u.key === uc.key)!.projectId
+    const ctx = ctxOf(pid)
+    const place = { scope: 'project' as const, id: pid, principal: ctx.access.principal, person: owner.id, superadmin: true, project: ctx.project, projectAccess: ctx.access, dataset: ctx.ds }
+    const svc = new Dashboards(app)
+    const v = svc.view(place)
+    assert.equal(v.dashboard.owner, 'code', 'deployed from code, as a site deploys separe.config.ts')
+    assert.equal(v.sections[0].key, 'welcome')
+    assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['intro'])
+    const others = v.sections.slice(1).flatMap((s) => s.widgets)
+    assert.ok(others.length >= 3 && others.length <= 8, `${others.length} widgets after the Intro`)
+    const intro = (await svc.data(place, 'intro', v.sections[0].widgets[0].settings)) as { data: { title: string; body: string; image: { id: string } | null; layout: string; ctas: { url: string }[] } }
+    assert.ok(intro.data.title && intro.data.body, 'a title and a text')
+    assert.ok(intro.data.ctas.length >= 1, 'a button to start with')
+    // A picture of the project's own library, except where every picture is a private file (an intro never shows one).
+    if (uc.private) assert.equal(intro.data.layout, 'none')
+    else assert.ok(intro.data.image, `the intro image ${v.sections[0].widgets[0].settings.image} resolves`)
+    for (const w of others) await svc.data(place, w.id, w.settings)
+  })
+}
+
+test('the use cases with Discussions and Notes have threads and a team notebook', () => {
+  const withBoth = USE_CASES.filter((u) => u.modules.includes('discussions') && u.modules.includes('notes'))
+  assert.deepEqual(withBoth.map((u) => u.key).sort(), ['blog', 'careers', 'company', 'docs', 'real-estate', 'shop', 'wiki'])
+  for (const uc of withBoth) {
+    const pid = seeded.useCases.find((u) => u.key === uc.key)!.projectId
+    const ctx = ctxOf(pid)
+    const list = discussionService(app).list({ project: ctx.project, access: ctx.access }, { pageSize: 50 }) as { discussions: { pinned: unknown; answered: unknown }[] }
+    assert.ok(list.discussions.length >= 3, `${uc.name}: ${list.discussions.length} discussions`)
+    assert.ok(list.discussions.some((d) => d.pinned), `${uc.name}: a pinned discussion`)
+    assert.ok(list.discussions.some((d) => d.answered), `${uc.name}: an answered question`)
+    const raw = app.content.view(ctx.ds, 'raw')
+    assert.ok([...raw.byType(NOTEBOOK_TYPE)].length >= 1, `${uc.name}: a notebook`)
+    assert.ok([...raw.byType(NOTE_TYPE)].length >= 2, `${uc.name}: notes`)
+  }
+})
+
+test('the writing types open in the article editor with sidebar panels; the wiki keeps the document mode', () => {
+  for (const uc of USE_CASES) {
+    const pid = seeded.useCases.find((u) => u.key === uc.key)!.projectId
+    const types = app.schemas.get(pid).def.types
+    for (const name of ARTICLE_TYPES[uc.key] ?? []) {
+      const editor = (types.find((t) => t.name === name) as { editor?: { mode?: string; panels?: { fields: string[] }[] } } | undefined)?.editor
+      assert.equal(editor?.mode, 'article', `${uc.name}: ${name}`)
+      assert.ok((editor?.panels ?? []).filter((p) => p.fields.length).length >= 2, `${uc.name}: ${name} has panels`)
+    }
+  }
+  const wiki = seeded.useCases.find((u) => u.key === 'wiki')!.projectId
+  assert.equal((app.schemas.get(wiki).def.types.find((t) => t.name === 'wikiPage') as { editor?: { mode?: string } }).editor?.mode, 'document')
+})
+
+test('the Company website\'s pages are a tree: sections with their pages, paths that follow it', () => {
+  const pid = seeded.useCases.find((u) => u.key === 'company')!.projectId
+  const ctx = ctxOf(pid)
+  const pages = [...app.content.view(ctx.ds, 'raw').byType('page')].filter((d) => !d._id.startsWith('drafts.') && !d._id.startsWith('versions.')) as { _id: string; parent?: { _ref: string } }[]
+  const byId = new Map(pages.map((p) => [p._id, p]))
+  const depth = (p: { parent?: { _ref: string } }): number => (p.parent && byId.has(p.parent._ref) ? 1 + depth(byId.get(p.parent._ref)!) : 0)
+  assert.ok(pages.some((p) => depth(p) >= 1), 'pages under a parent')
+  const top = pages.filter((p) => depth(p) === 0).length
+  assert.ok(top <= 6, `${top} pages at the top level`)
+  for (const [child, parent] of [['page-about', 'page-company'], ['page-schools', 'page-solutions']]) assert.equal(byId.get(child)?.parent?._ref, parent, child)
 })

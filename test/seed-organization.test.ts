@@ -212,3 +212,31 @@ test('TES-830: refresh sets the demo brand where it is missing and keeps what wa
   // Complete now: the next refresh sets nothing.
   assert.deepEqual((await refreshDemo(app, { organization: 'Internal demo', dryRun: true })).brand, { project: [], organization: [], name: false })
 })
+
+test('refresh brings the dashboards current: the projects\' dashboards from code again, the organization home while it has no Intro', async () => {
+  const pid = demoProject().id
+  const oid = app.project(pid).organizationId!
+  const first = (settings: { dashboard?: { tabs?: { sections: { widgets: { widget: string }[] }[] }[]; sections?: { widgets: { widget: string }[] }[] } | null }) =>
+    (settings.dashboard?.tabs?.[0].sections ?? settings.dashboard?.sections ?? [])[0]?.widgets[0]?.widget
+  // A demo seeded before the dashboards had an Intro: the Demo site's and a use case's without it, the home without it.
+  const stored = app.project(pid).settings.dashboard as { tabs: { key: string; sections: { key: string }[] }[] }
+  app.admin.updateProject(pid, { settings: { dashboard: { ...stored, tabs: stored.tabs.map((t) => ({ ...t, sections: t.sections.filter((s) => s.key !== 'welcome') })) } as never } })
+  const company = app.admin.listProjects().find((p) => p.organizationId === oid && p.name === USE_CASES.find((u) => u.key === 'company')!.name)!
+  app.admin.updateProject(company.id, { settings: { dashboard: null } as never })
+  const org = app.identity.orgs.get(oid)!
+  app.identity.orgs.update(oid, { settings: { ...org.settings, dashboard: { sections: [{ key: 'work', widgets: [{ key: 'projects', widget: 'projects', width: 12 }] }] } } })
+  assert.notEqual(first(app.project(pid).settings as never), 'intro')
+
+  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  assert.deepEqual([r.dashboard, r.organizationDashboard], ['updated', 'updated'])
+  assert.equal(first(app.project(pid).settings as never), 'intro')
+  assert.equal(first(app.identity.orgs.get(oid)!.settings as never), 'intro')
+  assert.equal(r.useCases.find((u) => u.key === 'company')!.dashboard, 'updated')
+  for (const u of r.useCases) {
+    assert.ok(u.dashboard === 'updated' || u.dashboard === 'unchanged', `${u.name}: ${u.dashboard}`)
+    assert.equal(first(app.project(u.project!.id).settings as never), 'intro', u.name)
+  }
+  // Current now: the next refresh deploys nothing, and the home with its Intro stays as it is.
+  const again = await refreshDemo(app, { organization: 'Internal demo' })
+  assert.deepEqual([again.dashboard, again.organizationDashboard], ['unchanged', 'kept'])
+})

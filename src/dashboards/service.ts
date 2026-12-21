@@ -718,19 +718,21 @@ export class Dashboards {
     const tabs = tabsOf(this.readDefinition(place).definition)
     const tab = input.tab === undefined || input.tab === null ? tabs[0] : tabs.find((t) => t.key === input.tab)
     if (!tab) throw invalidDashboard('tab', `there is no tab "${String(input.tab).slice(0, 40)}"`, `Tabs: ${tabs.map((t) => t.key).join(', ')} (GET …/definition)`)
-    if (!tab.sections.some((s) => s.widgets.length)) throw new SepareError(400, 'invalid_dashboard_template', 'This dashboard has no widgets to save', { details: { path: 'tab' }, hint: 'Place widgets first, or name a tab that has some' })
+    // The Intro banner introduces one project or organization: a template leaves it out.
+    const sections = tab.sections.map((s) => ({ ...s, widgets: s.widgets.filter((w) => w.widget !== 'intro') })).filter((s) => s.widgets.length)
+    if (!sections.length) throw new SepareError(400, 'invalid_dashboard_template', 'This dashboard has no widgets to save', { details: { path: 'tab' }, hint: 'Place widgets first, or name a tab that has some (the Intro banner is not saved in a template)' })
     const org = this.app.identity.orgs.get(orgId)!
     const list = savedTemplatesOf(org.settings)
     const builtIn = place.scope === 'project' ? PROJECT_TEMPLATES.map((t) => t.id) : ['default']
     const id = savedTemplateId(text.title, builtIn)
     const scope = place.scope as SavedDashboardTemplate['scope']
     assertRoom(list, id, scope)
-    const template: SavedDashboardTemplate = { id, ...text, scope, sections: structuredClone(tab.sections), savedAt: new Date().toISOString(), savedBy: this.#author(place) }
+    const template: SavedDashboardTemplate = { id, ...text, scope, sections: structuredClone(sections), savedAt: new Date().toISOString(), savedBy: this.#author(place) }
     const same = (t: SavedDashboardTemplate) => t.id === id && t.scope === scope
     const replaced = list.some(same)
     if (o.dryRun) return { dryRun: true, template, replaced }
     this.app.identity.orgs.update(org.id, { settings: { ...org.settings, dashboardTemplates: [...list.filter((t) => !same(t)), template] } })
-    this.app.activity.record({ action: 'dashboard.template_saved', organizationId: org.id, actor: place.projectAccess ?? place.principal, target: { type: 'dashboard_template', id, label: text.title }, details: { scope: place.scope, replaced, widgets: countsOf([tab]).widgets } })
+    this.app.activity.record({ action: 'dashboard.template_saved', organizationId: org.id, actor: place.projectAccess ?? place.principal, target: { type: 'dashboard_template', id, label: text.title }, details: { scope: place.scope, replaced, widgets: countsOf([{ ...tab, sections }]).widgets } })
     return { template, replaced }
   }
 
