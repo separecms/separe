@@ -4,6 +4,61 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.210.0] - 2026-12-21
+
+### Breaking
+- Form submissions are visitors' personal data, so reading or writing them needs the permission `content:private-fields` as well as `content:read`. Viewers no longer read them; custom roles and tokens need the permission added.
+- The knowledge module and its builds are removed: the Knowledge screen, the bases, the compiled entries' outline, builds, knowledge conflicts and gaps in Tasks, their MCP tools and routes. Passages, file text, `get_passages` and search stay in the core.
+- Viewers and contributors see members' names, not their emails; admins and roles that may publish still see them, and **Settings › Members › Member emails** shows them to everyone.
+- The Modules page lists 16 modules. The publishing calendar, type locks and preview links are always available. The magic link, answering other servers' reachability checks and client details are switched on their own pages. A module switch that names one of the six answers `400 not_a_module` with where it is set.
+- One Inbox and one count. The bell opens the Inbox and shows **Needs you**: tasks waiting for you, comment threads waiting for your answer and direct asks until opened. Tasks is the Inbox's **All tasks** tab. The MCP tool `list_comment_notifications` and the routes `…/comments/notifications` are gone: use `list_inbox` and the new `update_inbox`.
+- A project you are not in answers `404 not_found` "Project <id> not found" on every route, the delivery API of public projects included; `403` is only for members who lack a permission.
+
+### Added
+- **Public docs for agents.** Every docs page is Markdown at `/llms/<path>.md` without signing in; `/llms.txt` is a slim index of http links, and `/llms-full.txt` has every page in one file.
+- The demo has a person for every role and access case (both organizations, an organization administrator without a project role, agent tokens and an OAuth grant acting for people), and a tested role matrix checks what each of them sees and may do over HTTP, MCP and in the Studio.
+- Agents set up a whole content model in one step: `upsert_type { types: [...] }` (and `PATCH /v1/projects/<project>/schema`) saves several types together, so references among them resolve in any order.
+- Schema problems say what to do next: an unknown reference target suggests creating the type in the same call, and a rule that is not an object (`invalid_rule`) shows the rule object to write.
+- The demo organization has eight use-case projects next to the Demo site: a company website, a news magazine, product docs, a team wiki, an agent knowledge base, a careers site, shop content and real estate, each with its own schema, content, desk, views and team.
+
+### Changed
+- Account › Overview, Profile, Security and Notifications are redesigned: a profile card on the Overview, grouped settings forms, a protection summary and a card per notification group with **Set all…**.
+- Agents are told which steps are a person's: the setup checklist marks them with the Studio link, and a valid credential in the wrong place hears why (`token_requires_mcp`, `tool_not_granted`).
+- `separe agents mcp --scope project` writes only for the agents the repository uses; `--client all` writes every one.
+- **Agent quickstart for a new project.** The AI coding agents guide covers a server with no project yet: connect, create the project, set up the schema, and the CLI path within one session.
+- Agents: a one-project connection that calls `create_project` hears to connect again with All my projects; `list_mentionable_people` is a default tool in projects with pages; skills link to the server's public docs pages.
+- When an agent asks for more access (`403 insufficient_scope`), the consent screen opens on **Custom** with the connection's choices and the needed permission ticked, and marks what is newly requested.
+- Connecting the same app again replaces its earlier connection: **Account › Connections** lists it once.
+- Agent hints, tool descriptions, emails and the demo name the Inbox (**Inbox › All tasks**) as the place where approvals, held calls, proposals and agent drafts wait.
+- Demo: categories are a two-level taxonomy (News › Events, Guides › Writing and Development) with the tree manager, and the Next.js example's category pages list a parent's subcategories and their posts, with breadcrumbs on a subcategory.
+- A taxonomy with tabs shows its built-in term fields (title, slug, description, parent) on its default tab.
+- Members of an organization see its administrators by name, even without a shared project; the organization's member emails are for administrators.
+- Internal: one level check for routes served at the instance, an organization and a project, ordered hook lists instead of wrapped store and service methods, and one write gate for content. Nothing changes for users.
+- One **Share** dialog in the editor and on a release, with the **People** and **Preview link** tabs. A new project setting, **Who can share** (nobody, editors or project admins only), decides who makes preview links.
+- The dashboard's **Needs you** widget, the organization home and `get_project_context` (`inbox.needs`) show the same number.
+- **One shell at every level.** An organization and Server admin look like a project: the same top bar with search, a left sidebar with the level's tools and **Settings** at the bottom, and the breadcrumb above every page.
+- **The same name and place for the same thing.** "API" for the tokens of a project, an organization and the server; Two-factor next to Roles in a project and an organization. With one organization, Server admin lists the organization's own sections only, and each page both have (API, Email, AI…) is one page.
+- The project's Getting started checklist shows your part of each open step: what only a person does, and what waits for your approval, with a link to the screen.
+- Row actions in tables, page trees, taxonomies and media folders appear over the row's end on hover, so titles keep their whole column.
+- Bylines read well in the editor's sidebar, an overridden alt text wraps, and a media file's quick look has the file page's layout.
+- **The Studio always shows where you are.** A tool opened from **More** gets a temporary, highlighted row in the sidebar; every page has the same header (breadcrumb, title, then tabs) and one of two widths.
+
+### Fixed
+- **Agents get schema and admin rights over OAuth.** OAuth agents (Claude Code, claude.ai, Cursor) can be granted schema changes and project management: the consent screen offers `schema:write` and `admin` (unticked), and a call that needs a scope the connection lacks answers `403 insufficient_scope` so the client can ask for it.
+- The document picker no longer picks from the previous results when Enter is pressed while a search is still running: it waits for the results and picks the first match.
+- A new document opens with the cursor in its title, counts its validation errors on the tabs and Validation at once, and reads "Created an untitled blog post" in the activity log instead of its id.
+- A form automation whose run-as credential lacks `content:private-fields`, enabled by someone who does not have it, is paused with `run_as_owner_demoted` and the project's owners and admins are told, instead of dropping submissions without a word.
+- Scheduled releases and document schedules publish form submissions while the person who scheduled them reads submissions, and fail with `form_submissions_forbidden` otherwise (instead of `not_found`).
+- Fix: form automations no longer drop submissions without a record right after a server start, or when their chosen run-as credential lacks `content:private-fields`: Separe runs the run-as check at once, refuses such a credential on enable, and pauses the automation when it loses the permission later (`run_as_credential_lacks_permission`).
+- Studio: **Clear all** in a Content list also removes field filters such as *Status: Draft*, and the delete dialog of a never-published draft no longer mentions a published version.
+- Studio: a tool's link without a dataset opens the tool in the default dataset, every tool's route says "Your role cannot open …" the same way, and the organization's Notifications and Digests leave Server admin while their module is off.
+- A click that changes the Studio's URL twice keeps both changes (**Clear filters** in Submissions left the search in place).
+
+### Security
+- An organization's member list shows account status to administrators only, and no emails to agents acting for other members.
+
+[Detailed notes for 0.210.0](docs/releases/0.210.0.md)
+
 ## [0.206.0] - 2026-12-19
 
 ### Added
