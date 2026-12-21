@@ -41,7 +41,8 @@ import { callEffects } from '../ai/runtime/classify.ts'
 import { runApprovals, type RunApproval } from '../ai/runtime/approvals.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { agentRunner } from '../ai/runtime/runner.ts'
-import { keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts'
+import { closedReason, keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts'
+import { blockingProposals, publishBlocked, publishTargets } from '../ai/publish-order.ts' // TES-931
 import { applySchemaProposal, cardFor, schemaApplyBlock, schemaPlanOf, withoutImpact } from '../ai/schema-change.ts' // TES-456
 import { isObj } from '../lib/json.ts'
 import { isScopedAccess, principalKey } from '../auth/permissions.ts'
@@ -404,6 +405,11 @@ function aiCallOf(app: App, access: Access, id: string, ref: string): RunApprova
     !new RunStore(app.admin.db).get(r.runId)?.background) throw taskNotFound(id)
   return r
 }
+/** TES-931: when the run also proposed a change to a document the held call publishes, that change is decided first. */
+function assertPublishOrder(app: App, r: RunApproval) {
+  const blocked = publishBlocked(blockingProposals(app.admin.db, { runId: r.runId }, r.dataset, publishTargets(r.tool, r.args), r.runId), 'Approve or reject this run\'s proposal first (list_tasks { kind: ["ai_proposal"] })')
+  if (blocked) throw blocked
+}
 async function decideAiCall(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): Promise<Task> {
   const r = aiCallOf(app, access, id, ref)
   if (d.decision === 'cancel') throw badRequest('A held agent call is approved or rejected; cancel the run instead (POST …/ai/runs/<id>/cancel)')
@@ -413,6 +419,7 @@ async function decideAiCall(app: App, access: Access, id: string, ref: string, d
   if (lacking || !aiCallArgsVisible(app, access, r)) throw forbidden(lacking ?? 'content:read')
   const run = new RunStore(app.admin.db).get(r.runId)
   if (!run || !['waiting', 'queued', 'running'].includes(run.status)) throw new SepareError(409, 'task_closed', 'The run ended', { hint: 'Nothing to decide; the run page shows how it ended' })
+  if (d.decision === 'approve') assertPublishOrder(app, r)
   const user = (access.principal as { user: { id: string } }).user
   const comment = d.comment ? String(d.comment).slice(0, 500) : null
   if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
@@ -435,7 +442,8 @@ function aiProposalTask(app: App, access: Access, p: StoredProposal): Task {
   const view = (isObj(p.result) ? p.result : {}) as { type?: string; title?: string; summary?: string; changes?: unknown[]; created?: boolean }
   const agent = p.tag.agentId ? agentOfProject(app, p.projectId, p.tag.agentId) : null
   const st = proposalStore(app.admin.db).statusOf(p)
-  const status: TaskStatus = st === 'pending' ? 'open' : st === 'applied' ? 'approved' : st === 'discarded' ? 'rejected' : 'expired'
+  // TES-931: closed without a person (a newer proposal, its run reverted) is cancelled, not rejected.
+  const status: TaskStatus = st === 'pending' ? 'open' : st === 'applied' ? 'approved' : st === 'discarded' ? (closedReason(p.decision) ? 'cancelled' : 'rejected') : 'expired'
   // TES-456: a schema change: applying needs schema:write on every type (renames: admin), never content:write alone.
   const plan = schemaPlanOf(p)
   if (plan) {
@@ -500,7 +508,7 @@ async function decideAiProposal(app: App, access: Access, id: string, ref: strin
   if (d.decision === 'cancel') throw badRequest('A proposal is approved (applied to the draft) or rejected (discarded)')
   if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Applying or discarding an AI agent\'s proposal needs a person signed in to the Studio', { hint: 'Ask a person (Studio → Inbox)' })
   const store = proposalStore(app.admin.db)
-  if (store.statusOf(p) !== 'pending') throw new SepareError(409, 'task_closed', `This proposal is ${store.statusOf(p)}`, { hint: 'Nothing to do' })
+  if (store.statusOf(p) !== 'pending') throw new SepareError(409, 'task_closed', closedReason(p.decision) ?? `This proposal is ${store.statusOf(p)}`, { ...(p.decision?.replacedBy ? { details: { replacedBy: `aiprop:${p.decision.replacedBy}` } } : {}), hint: p.decision?.replacedBy ? 'Decide the newer proposal' : 'Nothing to do' })
   const type = isObj(p.result) && typeof (p.result as { type?: unknown }).type === 'string' ? String((p.result as { type: string }).type) : undefined
   const plan = schemaPlanOf(p)
   // TES-456: a schema change needs schema:write on every type (a rename: admin) to apply or discard.
@@ -734,6 +742,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   } else if (p.kind === 'ai_call') {
     if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
     wantsLearn(d)
+    if (d.decision === 'approve') assertPublishOrder(app, runApprovals(app.admin.db).get(p.ref)!)
   } else if (p.kind === 'ai_instruction') {
     if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Inbox › All tasks › AI proposals); an agent may reject it' })
     if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')

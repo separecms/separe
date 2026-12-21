@@ -20,6 +20,13 @@ const DECIDES = new Set(['draft_review', 'tool_call', 'automation_step', 'ai_cal
 /** Can this task be approved or rejected from a card? */
 export const decidableInChat = (t: Task) => t.status === 'open' && t.canDecide && DECIDES.has(t.kind) && (!t.approval || t.approval.mayApprove)
 
+/** TES-931: what Approve and Reject do to an agent's draft, said on the card: a chat click never publishes. */
+function reviewText(t: Task): string | null {
+  if (t.kind !== 'draft_review') return null
+  const reject = (t.details.reject as { text?: string } | undefined)?.text
+  return `Approve keeps the agent's change in the draft and publishes nothing.${reject ? ` Reject: ${reject}` : ''} Publish it in Separe.`
+}
+
 /** A Needs you item: what it is, who asked, its facts, Approve / Reject with a reason, Open in Separe. */
 export function taskCard(t: Task, url: string | null, o: { project: string; outcome?: string | null; decide?: boolean } = { project: '' }): ChatCard {
   const d = t.details as { risk?: unknown; expiresAt?: unknown; dueAt?: unknown }
@@ -31,28 +38,33 @@ export function taskCard(t: Task, url: string | null, o: { project: string; outc
     ...(t.approval ? [{ label: 'Approvals', value: `${t.approval.by.length} of ${t.approval.need}` }] : []),
   ]
   const decide = o.decide !== false && !o.outcome && decidableInChat(t)
+  // TES-931: a change a person wrote over since cannot be undone from here: the editor decides.
+  const rejectable = (t.details.reject as { does?: string } | undefined)?.does !== 'none'
   return {
-    title: clip(t.title, 200), subtitle: `Waits for your decision · ${o.project}`, text: t.summary ? clip(t.summary, 1000) : null, facts, outcome: o.outcome ?? null,
-    ...(decide ? { input: { name: REASON_INPUT, label: 'Reason (needed to reject)', hint: 'Why you reject it; the agent or the author reads it' } } : {}),
+    title: clip(t.title, 200), subtitle: `Waits for your decision · ${o.project}`, text: [t.summary ? clip(t.summary, 1000) : null, decide ? reviewText(t) : null].filter(Boolean).join('\n\n') || null, facts, outcome: o.outcome ?? null,
+    ...(decide && rejectable ? { input: { name: REASON_INPUT, label: 'Reason (needed to reject)', hint: 'Why you reject it; the agent or the author reads it' } } : {}),
     buttons: [
       ...(decide ? [
         { label: 'Approve', action: CARD_ACTIONS.task, params: { task: t.id, decision: 'approve' }, primary: true },
-        { label: 'Reject', action: CARD_ACTIONS.task, params: { task: t.id, decision: 'reject' }, danger: true },
+        ...(rejectable ? [{ label: 'Reject', action: CARD_ACTIONS.task, params: { task: t.id, decision: 'reject' }, danger: true }] : []),
       ] : []),
       ...open(url),
     ],
   }
 }
 
-/** A call the assistant holds for the person: Run or Cancel (the same check as the Studio's card when clicked). */
-export function callCard(h: HeldCall, conversationId: string, url: string | null, outcome: string | null = null): ChatCard {
+/**
+ * A call the assistant holds for the person: Run or Cancel (the same check as the Studio's card when clicked). TES-931:
+ * `apply` are the proposed changes to the documents it publishes: one click applies them and publishes.
+ */
+export function callCard(h: HeldCall, conversationId: string, url: string | null, outcome: string | null = null, apply: string[] = []): ChatCard {
   const pending = h.status === 'pending' && !outcome
   return {
     title: `${h.title || h.tool}: run it?`, subtitle: h.destructive ? 'Changes live data at once' : h.dryRun ? 'A dry run' : 'Waits for your click',
     facts: h.args.slice(0, 8).map((a) => ({ label: a.name, value: clip(a.value, 300) })), outcome: outcome ?? (pending ? null : CALL_OUTCOME[h.status] ?? null),
     buttons: [
       ...(pending ? [
-        { label: 'Run', action: CARD_ACTIONS.call, params: { conversation: conversationId, call: h.approvalId, decision: 'run' }, primary: true },
+        { label: apply.length ? 'Apply and publish' : 'Run', action: CARD_ACTIONS.call, params: { conversation: conversationId, call: h.approvalId, decision: 'run', ...(apply.length ? { apply: apply.join(',') } : {}) }, primary: true },
         { label: 'Cancel', action: CARD_ACTIONS.call, params: { conversation: conversationId, call: h.approvalId, decision: 'cancel' } },
       ] : []),
       ...open(url),

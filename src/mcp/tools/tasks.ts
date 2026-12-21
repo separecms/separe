@@ -4,7 +4,7 @@
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { str, bool, int, strs, pagingProps } from './_api.ts'
 import { readPaging } from '../../lib/paging.ts' // TES-364
-import { checkTaskDecision, decideTask, listTasks, TASK_KINDS, TASK_SORTS } from '../../agent/tasks.ts'
+import { checkTaskDecision, decideTask, listTasks, TASK_DECISIONS, TASK_KINDS, TASK_SORTS } from '../../agent/tasks.ts'
 import { SepareError, clientError } from '../../lib/errors.ts'
 
 registerToolProvider((tc): Tool[] => {
@@ -27,14 +27,16 @@ registerToolProvider((tc): Tool[] => {
       name: 'decide_task', toolset: 'collaboration', title: 'Decide or cancel a task', group: 'reviews', perm: 'content:read', annotations: { title: 'Decide or cancel a task', ...ANN.destructiveWrite },
       // 0.121: withdrawing one's own held call changes nothing but the request, so a policy never holds it (else every
       // cancel would queue one more call for a person). decideTask refuses other credentials' calls.
+      // TES-931: publishing a draft here is publishing, under the policy of the publish tool.
       policyFor: (a: { id?: unknown; ids?: unknown; decision?: unknown; dryRun?: unknown }) => (a.dryRun === true ? { group: 'reviews', readOnly: true }
+        : a.decision === 'publish' ? { group: 'content.publish', readOnly: false }
         : a.decision === 'cancel' && [...(typeof a.id === 'string' ? [a.id] : []), ...(Array.isArray(a.ids) ? a.ids : [])].every((x) => typeof x === 'string' && x.startsWith('call:')) ? { group: 'reviews', readOnly: true } : undefined),
       description: 'Approve or reject an automation approval step whose step sets allowAgents (the run continues with the decision; input answers the step\'s form), or cancel one of your own pending tool calls (decision "cancel"). ' +
-        'Approving a draft review publishes it and needs content:publish; rejecting discards it. Rejecting (or cancelling) a failed schedule cancels the schedule (content:publish); to run it again, move it with reschedule_calendar_entry or make a new one with schedule_document. ' +
+        'Draft reviews: approve keeps the agent\'s change in the draft and publishes nothing; reject undoes only that change (409 review_cannot_undo when a person edited it since); publish makes the draft live. approve and publish need content:publish. Rejecting (or cancelling) a failed schedule cancels the schedule (content:publish); to run it again, move it with reschedule_calendar_entry or make a new one with schedule_document. ' +
         'Other agents\' tool calls and applying AI work need a person (403 human_required): tell the user to decide them in the Studio\'s Inbox (All tasks). ' +
         'ids (up to 100) decides several with the same decision, each on its own: { results: [{ id, ok, task | error }] }. dryRun: true decides nothing and says per task what would happen (outcome) or why it would fail. ' +
         'aiprop: fields applies some fields, values edited ones; a rejection\'s comment reaches the agent, learn: true offers it as an instruction. aiinstr: approve accepts (values edits it), reject deletes.',
-      inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks'), ids: strs('Several task ids (instead of id), up to 100'), decision: str('approve, reject or cancel', { enum: ['approve', 'reject', 'cancel'] }),
+      inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks'), ids: strs('Several task ids (instead of id), up to 100'), decision: str('publish: draft reviews only', { enum: [...TASK_DECISIONS] }),
         comment: str('Why (shown with the task)'), input: { type: 'object', description: 'Answers to the automation step\'s form' }, dryRun: bool('Check only: what each decision would do'),
         fields: strs('aiprop: paths to apply'), values: { type: 'object', description: 'Edited values by path (aiinstr: title, body)' },
         learn: bool('Reject: offer the comment as an instruction') }, ['decision']),
@@ -49,7 +51,7 @@ registerToolProvider((tc): Tool[] => {
         for (const id of [...new Set((a.ids as unknown[]).map(String))]) {
           try {
             if (a.dryRun === true) { const r = checkTaskDecision(app, ctx.access, id, d); results.push({ id, ok: true, task: r.task, outcome: r.outcome }) }
-            else results.push({ id, ok: true, task: await decideTask(app, ctx.access, id, d) })
+            else { const t = await decideTask(app, ctx.access, id, d); results.push({ id, ok: true, task: t, ...(t.outcome ? { outcome: t.outcome } : {}) }) }
           } catch (e) { results.push({ id, ok: false, error: { ...clientError(e, 'task decision'), status: e instanceof SepareError ? e.status : 500 } }) }
         }
         return { ...(a.dryRun === true ? { dryRun: true } : {}), decision: a.decision, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results }

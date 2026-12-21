@@ -339,7 +339,9 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
       const ctx = ctxOf(c, a, c.req.param('dataset'))
       const b = await h.body(c).catch(() => ({}))
       if (typeof b?.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId is required', { hint: 'Send { "conversationId": "conv_…" }' })
-      return c.json(await svc.decideCall(ctx, b.conversationId, c.req.param('id')!, decision))
+      // TES-931: the proposed changes to apply before the call ("Apply and publish").
+      if (b.apply !== undefined && (!Array.isArray(b.apply) || b.apply.length > 50 || b.apply.some((x: unknown) => typeof x !== 'string'))) throw new SepareError(400, 'bad_request', 'apply must list proposal ids', { hint: 'Send { "conversationId": "conv_…", "apply": ["<proposal id>"] }' })
+      return c.json(await svc.decideCall(ctx, b.conversationId, c.req.param('id')!, decision, null, b.apply))
     })
   }
 

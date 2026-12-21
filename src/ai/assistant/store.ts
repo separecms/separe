@@ -62,6 +62,8 @@ export interface HeldCall {
   args: { name: string; value: string }[]
   /** It deletes, publishes or otherwise changes live data at once (the tool's destructive hint or the floor). */
   destructive: boolean
+  /** TES-931: the documents it publishes. While a proposed change to one of them waits in the conversation, the card offers "Apply and publish" and the server refuses the publish alone. */
+  publishes?: string[]
   /** TES-769: the call is a dry run (`dryRun: true`): the real change needs another call after it. */
   dryRun?: true
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
@@ -84,6 +86,9 @@ export interface ProposalView {
   sentToTasks?: string
   /** TES-770: the fields applied when the person kept only some of the proposed ones (left out: all of them). */
   appliedPaths?: string[]
+  /** TES-931: the older proposals for the same document this one replaced, and the newer one that replaced this. */
+  replaces?: string[]
+  replacedBy?: string
 }
 export type { StoredProposal }
 /**
@@ -288,7 +293,7 @@ export class ConversationStore {
   proposal(id: string): StoredProposal | null { return proposalStore(this.db).get(id) }
 
   /** Update one proposal's status inside the message that holds it. */
-  setProposalStatus(conversationId: string, proposalId: string, status: ProposalView['status'], extra: Partial<Pick<ProposalView, 'sentToTasks' | 'appliedPaths'>> = {}): ProposalView | null {
+  setProposalStatus(conversationId: string, proposalId: string, status: ProposalView['status'], extra: Partial<Pick<ProposalView, 'sentToTasks' | 'appliedPaths' | 'replacedBy'>> = {}): ProposalView | null {
     for (const m of (this.db.prepare('SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(conversationId) as Row[]).map(toMessage)) {
       const p = m.proposals.find((x) => x.id === proposalId)
       if (!p) continue

@@ -225,6 +225,8 @@ export function parseCall(a: { method?: unknown; path?: unknown; body?: unknown;
   if (method === 'POST' && /^\/data\/integrity\/[^/]+\/clean$/.test(rest) && payload.versions !== 'drafts' && o.canPublish?.(safeDecode(rest.split('/')[3] ?? ''))) group = 'content.publish'
   // 0.121 (HTTP-2): like review_translation, an accept publishes the translations.
   if (method === 'POST' && rest === '/translation/review' && payload.decision === 'accept') group = 'content.publish'
+  // TES-931: the decision that makes a reviewed draft live (a dry run says what it would do).
+  if (method === 'POST' && rest === '/tasks/decide' && payload.decision === 'publish' && payload.dryRun !== true) group = 'content.publish'
   if (method === 'POST' && /^\/calendar\/[^/]+\/reschedule$/.test(rest) && (typeof payload.entry !== 'string' || /^(schedule|release):/.test(payload.entry))) group = 'content.publish'
   // TES-453, TES-712: an embed refresh patches published documents in place for callers that may publish.
   if (method === 'POST' && rest === '/embeds/refresh' && o.canPublish?.(typeof payload.dataset === 'string' && payload.dataset ? payload.dataset : '')) group = 'content.publish'

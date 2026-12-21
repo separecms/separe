@@ -64,6 +64,14 @@ export class AgentStore {
     return out
   }
 
+  /** Which of these documents have an open review, by dataset name (a run's report). */
+  openReviews(projectId: string, documents: { dataset: string; documentId: string }[]): { dataset: string; documentId: string }[] {
+    if (!documents.length) return []
+    const rows = this.db.prepare('SELECT d.name AS dataset, p.document_id AS id FROM agent_proposals p JOIN datasets d ON d.id = p.dataset_id WHERE p.project_id = ?').all(projectId) as Row[]
+    const open = new Set(rows.map((r) => `${r.dataset}\u0000${r.id}`))
+    return documents.filter((d) => open.has(`${d.dataset}\u0000${d.documentId}`)).map(({ dataset, documentId }) => ({ dataset, documentId }))
+  }
+
   /** Remove a proposal (its draft was published, discarded or deleted); returns what was removed. */
   resolveProposal(datasetId: string, documentId: string): Proposal | undefined {
     const r = this.db.prepare('SELECT * FROM agent_proposals WHERE dataset_id = ? AND document_id = ?').get(datasetId, documentId) as Row | undefined

@@ -7,7 +7,8 @@
 //     streamed into the thread (post, then edit); the next message continues the conversation
 //   - shared spaces get no answer unless the connection allows it; decisions are refused there
 //   - a held call arrives as a card: Run decides it as the person, the card is updated, the assistant continues
-//   - a Needs you item reaches the person's direct message as a card; Reject needs a reason; Approve publishes
+//   - a Needs you item reaches the person's direct message as a card that says what each decision does; Reject needs a
+//     reason; Approve keeps an agent's change and publishes nothing
 //   - a notification channel of kind chat posts as the app into a space
 //   - the sender rate limit, the durable queue (a row a stopped process left), unlinking, the module switch
 import './all-modules.ts'
@@ -275,7 +276,7 @@ test('a held call arrives as a card; Run decides it as the person, the card is u
   assert.equal(decided.via, 'chat', 'decided via chat (TES-833)')
 })
 
-test('a Needs you item reaches the direct message as a card; Reject needs a reason; Approve publishes', async () => {
+test('a Needs you item reaches the direct message as a card; Reject needs a reason; Approve publishes nothing', async () => {
   const token = await h.token(['content:read', 'content:write'])
   const draft = await call('POST', `/p/${pid}/v1/data/mutate/production`, { token, body: { mutations: [{ create: { _id: 'drafts.chatpost', _type: 'post', title: 'From an agent' } }] } })
   assert.ok(draft.status < 300, draft.text)
@@ -286,6 +287,7 @@ test('a Needs you item reaches the direct message as a card; Reject needs a reas
   const card = chatPosts().slice(before).find((x) => JSON.parse(x.body).cardsV2)
   assert.ok(card, 'the item as a card in the direct message')
   assert.match(card!.url, /spaces\/AAQAdmDirect\/messages/)
+  assert.match(card!.body, /Approve keeps the agent's change in the draft and publishes nothing/)
   // Turned off per kind: nothing more is sent.
   assert.equal((await call('PATCH', '/v1/auth/notifications', { body: { chat: { 'review.waiting': false } }, cookie: editor.cookie, csrf: editor.csrf })).json.chat['review.waiting'], false)
   const n0 = chatPosts().length
@@ -297,9 +299,11 @@ test('a Needs you item reaches the direct message as a card; Reject needs a reas
   const ok = await send(click(card!, 'Approve'))
   assert.match(JSON.stringify(ok.json.cardsV2), /Approved by editor@chat\.test/, ok.text)
   const doc = await call('GET', `/p/${pid}/v1/data/doc/production/chatpost`)
-  assert.equal(doc.json.documents?.[0]?._id, 'chatpost', `published: ${doc.text}`)
-  const published = activity('document.published').find((x) => x.target?.id === 'chatpost')
-  assert.equal(published?.via, 'chat', `the approval from the card is recorded via chat: ${JSON.stringify(published)}`)
+  assert.equal(doc.json.documents?.length ?? 0, 0, `not published: ${doc.text}`)
+  assert.match(JSON.stringify(ok.json.cardsV2), /Nothing is published/)
+  assert.equal(activity('document.published').some((x) => x.target?.id === 'chatpost'), false)
+  const approved = activity('agent.review_approved').find((x) => x.target?.id === 'chatpost')
+  assert.equal(approved?.via, 'chat', `the approval from the card is recorded via chat: ${JSON.stringify(approved)}`)
 })
 
 test('a notification channel of kind chat posts as the app into a space', async () => {
