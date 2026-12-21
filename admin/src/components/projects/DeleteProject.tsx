@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
-const placeName = (p: SnapshotPlace) => (p.kind === 'local' ? 'the server disk' : p.stays === 'unreachable' ? 'a target the project no longer reaches' : `“${p.name}”`)
+const placeName = (p: SnapshotPlace) => (p.targetId === 'local' ? 'the server disk' : p.stays === 'unreachable' ? 'a target the project no longer reaches' : `“${p.name}”`)
 /** "3 snapshots on the server disk and “S3 archive” (1.2 GB)" */
 export const snapshotsText = (places: SnapshotPlace[]) => {
   const bytes = places.reduce((n, p) => n + p.bytes, 0)
@@ -58,7 +58,7 @@ export function TypedDeleteDialog({ open, onOpenChange, title, description, word
               <Checkbox id={`${testId}-snapshots`} className="mt-0.5" checked={withSnapshots} onCheckedChange={(v) => setWithSnapshots(v === true)} aria-describedby={`${testId}-snapshots-hint`} data-testid={`${testId}-snapshots`} />
               <div className="space-y-0.5">
                 <Label htmlFor={`${testId}-snapshots`} className="leading-snug font-normal">Also delete {snapshotsText(deletable)}</Label>
-                <p id={`${testId}-snapshots-hint`} className="text-xs text-muted-foreground">Without this they stay where they are, and nobody can open them in the Studio.</p>
+                <p id={`${testId}-snapshots-hint`} className="text-xs text-muted-foreground">Without this the files stay where they are, and nobody can open them in the Studio.</p>
               </div>
             </div>
           )}
