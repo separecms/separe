@@ -173,8 +173,8 @@ export function chatText(md: string): string {
 /** A card as Google Chat cardsV2 (user text is escaped; Google Chat card text is a small HTML subset). */
 export function googleCard(c: ChatCard, cardId = 'separe'): Obj {
   const widgets: Obj[] = [
-    ...(c.text ? [{ textParagraph: { text: htmlEsc(clip(c.text, 2000)) } }] : []),
-    ...(c.facts ?? []).map((f) => ({ decoratedText: { topLabel: htmlEsc(f.label), text: htmlEsc(clip(f.value, 500)), wrapText: true } })),
+    ...(c.text ? [{ textParagraph: { text: htmlEsc(clip(c.text, 4000)) } }] : []),
+    ...(c.facts ?? []).map((f) => ({ decoratedText: { topLabel: htmlEsc(f.label), text: htmlEsc(clip(f.value, 1500)), wrapText: true } })),
     ...(c.outcome ? [{ textParagraph: { text: `<b>${htmlEsc(clip(c.outcome, 500))}</b>` } }] : []),
     ...(c.input ? [{ textInput: { name: c.input.name, label: c.input.label, type: 'SINGLE_LINE', ...(c.input.hint ? { hintText: c.input.hint } : {}) } }] : []),
   ]

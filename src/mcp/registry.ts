@@ -18,12 +18,18 @@ export interface ToolAnnotations { title?: string; readOnlyHint?: boolean; destr
 export type ToolHints = Required<Omit<ToolAnnotations, 'title'>> & { title?: string }
 /** TES-699: what one held call would do, in a person's words, for the approver (Tasks › Requests). */
 export interface ToolExplain {
-  /** The call in one line: 'Turn on the automation "Lead routing"'. */
+  /** The call in one line, as an order: 'Turn on the automation “Lead routing”'. Names from data go in quotes (`quoted`, src/agent/call-preview.ts). */
   headline?: string
+  /** What it means, in one sentence: 'Readers of the website see it at once.' */
+  consequence?: string
   /** What it acts on; `to` are the Studio path segments under the project's dataset (["automations", "lead-routing"]). */
   subject?: { label: string; to?: string[] }
   /** What happens after approval, one short line each. */
   points?: string[]
+  /** Arguments the points and the headline say in full: the card does not repeat them. */
+  covers?: string[]
+  /** Something the points left out or cut: the card says that the details show more. */
+  cut?: boolean
 }
 export interface Tool {
   name: string

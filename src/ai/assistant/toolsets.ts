@@ -28,16 +28,6 @@ import { AGENT_CORE_EXTRA, CORE_TOOLS, assistantGroups, inToolsets, personTools 
 export const MAX_ASSISTANT_TOOLS = 80
 /** Core MCP tools the assistant has a better tool for; they stay loadable with their toolset. */
 export const SUPERSEDED = new Set(['get_document', 'create_document', 'edit_document', 'upsert_type'])
-/**
- * Tools whose dry run (dryRun: true) only checks a change through the content or schema write pipeline: nothing is
- * saved, nothing is started (runs, jobs, automations) and nothing leaves Separe. In the assistant such a dry run runs
- * without a card, unless the fixed floor, egress or a destroying call holds it (src/ai/runtime/loop.ts). Every other
- * dry run waits for the click like the call itself: a dry run elsewhere may still send a test email (update_settings
- * with testTo), connect to a server (verify) or start a background run (start_ai_run). Add a tool here only when its
- * dry run is known to have no side effect.
- */
-export const DRY_RUN_SAFE: ReadonlySet<string> = new Set(['create_document', 'edit_document', 'mutate', 'publish', 'unpublish', 'discard_draft', 'delete_document',
-  'run_document_actions', 'add_to_release', 'upsert_type', 'delete_type'])
 /** Names load_tools refuses: "all" would offer everything at once, "core" is always there. */
 const NOT_LOADABLE = new Set(['all', 'core'])
 

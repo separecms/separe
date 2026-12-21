@@ -31,7 +31,7 @@ import type { AgentTag } from '../../store/types.ts'
 import type { ChatMessage, ChatResult, ChatToolCall, LlmProvider } from '../provider.ts'
 import type { Tool } from '../../mcp/registry.ts'
 import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
-import { SepareError, clientError } from '../../lib/errors.ts'
+import { SepareError, badRequest, clientError } from '../../lib/errors.ts'
 import { nowIso } from '../../lib/ids.ts'
 import { isObj } from '../../lib/json.ts'
 import { stmt, tx } from '../../store/sqlite/db.ts'
@@ -39,7 +39,10 @@ import { requireModule } from '../../modules.ts'
 import { assertWritable } from '../../content/archive.ts'
 import { agents as agentServices } from '../../agent/index.ts'
 import { checkRequiredArgs, checkUnknownArgs } from '../../mcp/registry.ts'
-import { agentRunTools, callAnnotations, callFacts, callRefusal } from '../../mcp/server.ts'
+import { agentRunTools, callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
+import { isEffectFreeDryRun } from '../../mcp/dry-runs.ts' // TES-933
+import { checkCall } from '../../agent/call-check.ts'
+import { blockingProposals, publishTargets } from '../publish-order.ts' // TES-931
 import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
@@ -844,7 +847,9 @@ export class AgentRunner {
       else if (d.kind === 'propose') out = fail('proposal_only', `You propose changes and do not run ${tool.name}; use propose_edit or propose_create`, 'Not run: proposals only')
       else {
         let go = d.kind === 'run'
-        if (d.kind === 'approval') {
+        // TES-933: the dry run of a tool on the closed list (src/mcp/dry-runs.ts) has no effect: it never waits for a person.
+        if (d.kind === 'approval' && isEffectFreeDryRun(tool.name, args) && supportsDryRun(tool) && !sendsOut(tool, effects)) go = true
+        else if (d.kind === 'approval') {
           const dataset = typeof args.dataset === 'string' ? args.dataset : ctx.ds.name
           let a: RunApproval | null = runApprovals(app.admin.db).byKey(run.id, callKey)
           if (!a) {
@@ -853,7 +858,11 @@ export class AgentRunner {
           }
           if (a.status === 'pending' && a.expiresAt <= nowIso()) { runApprovals(app.admin.db).expire(a.id); a = runApprovals(app.admin.db).get(a.id)! }
           if (a.status === 'pending') {
-            this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}`, detail: { summary: 'Held for a person', target: stepTarget([], tc.arguments) } })
+            // TES-933: Separe makes the dry run first, as the agent, and the card shows its result. Not while a proposal of
+            // the run is applied first (TES-931): what would be checked is not what would run.
+            const waits = blockingProposals(app.admin.db, { runId: run.id }, dataset, publishTargets(tool.name, args), run.id).pending.length > 0
+            const check = waits ? null : await this.#check(run, agent, ctx, tool, args, step.seq, callKey)
+            this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}`, detail: { summary: 'Held for a person', target: stepTarget([], tc.arguments), check } })
             this.runs.saveState(run.id, this.holder, state, { until: iso(this.now() + RUNNER.leaseMs) })
             if (this.runs.setWaiting(run.id, this.holder, { kind: 'approval', id: a.id }, a.expiresAt)) {
               // A decision that landed between the hold and the wait wakes the run at once.
@@ -969,6 +978,20 @@ export class AgentRunner {
     }
   }
 
+  /** The context a call runs in: the run's, in the dataset the call names (one the agent may use). */
+  #ctxOf(ctx: Ctx, args: Record<string, unknown>): Ctx {
+    if (typeof args.dataset !== 'string' || args.dataset === ctx.ds.name) return ctx
+    if (!this.app.admin.dataset(ctx.project.id, args.dataset) || !inDatasetScope(ctx.access, args.dataset)) throw new SepareError(403, 'forbidden', `Missing permission: dataset:${args.dataset}`, { details: { required: `dataset:${args.dataset}` } })
+    return { ...ctx, ds: this.app.dataset(ctx.project, args.dataset) }
+  }
+
+  /** TES-933: the dry run of a call before a person is asked (null for a tool off the closed list); it cites and proposes nothing. */
+  #check(run: Run, agent: AgentProfile, ctx: Ctx, tool: Tool, args: Record<string, unknown>, seq: number, callKey: string) {
+    const env = { surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: `${callKey}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [], canPropose: false, cite: () => {}, dryRun: true,
+      propose: () => { throw badRequest('A check makes no proposals') } }
+    return checkCall(tool, args, (dry) => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved: false, writes: 0, seq }, () => tool.run(dry, this.#ctxOf(ctx, dry), env as never)))
+  }
+
   /** Run one registry tool as the agent, inside the run's AI call scope; its result shaped and wrapped as data. */
   async #runTool(run: Run, agent: AgentProfile, ctx: Ctx, tool: Tool, args: Record<string, unknown>, state: LoopState, seq: number, callKey: string, floorApproved: boolean, readable: boolean) {
     const app = this.app
@@ -979,11 +1002,7 @@ export class AgentRunner {
       checkRequiredArgs(tool, args)
       checkUnknownArgs(tool, args)
       if (!callFacts(tool, args).readOnly) assertWritable(app.admin, ctx.project.id)
-      let c = ctx
-      if (typeof args.dataset === 'string' && args.dataset !== ctx.ds.name) {
-        if (!app.admin.dataset(ctx.project.id, args.dataset) || !inDatasetScope(ctx.access, args.dataset)) throw new SepareError(403, 'forbidden', `Missing permission: dataset:${args.dataset}`, { details: { required: `dataset:${args.dataset}` } })
-        c = { ...ctx, ds: app.dataset(ctx.project, args.dataset) }
-      }
+      const c = this.#ctxOf(ctx, args)
       const env = {
         surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: callKey, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [],
         canPropose: can(c.access, 'content:write', c.ds.name), cite: (x: { title: string }) => { cited.push(x.title) }, dryRun: run.dryRun,

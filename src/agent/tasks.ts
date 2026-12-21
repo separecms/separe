@@ -27,12 +27,12 @@ import { agents } from './index.ts'
 import { checkReview, decideReview, getReview, reviewTasks } from './draft-review.ts' // TES-931
 import type { ApprovalRequest } from './credentials.ts'
 import { documentTitle } from '../schema/title.ts'
-import { redact } from '../lib/redact.ts'
+import { redact, redactWhole } from '../lib/redact.ts'
 import { assertWritable } from '../content/archive.ts'
 import { moduleEnabled } from '../modules.ts'
 import { automations } from '../automations/service.ts'
 import { runApprovedCall, toolPermission } from '../mcp/server.ts'
-import { callPreview } from './call-preview.ts' // TES-699
+import { callPreview, describeCall, quoted, type CallPreview, type PreviewTool } from './call-preview.ts' // TES-699, TES-933
 import type { AutomationTask } from '../automations/definition/types.ts'
 import { agentOfProject } from '../ai/agents.ts' // TES-551 (M2): AI agent runs
 import { agentAccess, agentTokenOf } from '../ai/custom-agents.ts'
@@ -182,22 +182,35 @@ function namesHidden(app: App, ctx: Pick<Ctx, 'project' | 'ds' | 'access'>, valu
   return false
 }
 
+/** TES-933: a held call in a list: its headline (or its tool), what it means in a sentence, and the one document it acts on. */
+const callTitle = (p: CallPreview | null, tool: string) => p?.headline ?? p?.title ?? tool
+const callSummary = (p: CallPreview | null, fallback: string) => {
+  if (!p) return fallback
+  const named = (p.documents ?? []).filter((d) => d.title).slice(0, 3).map((d) => quoted(d.title!))
+  const more = (p.documents?.length ?? 0) > named.length
+  return [named.length ? `${named.join(', ')}${more ? ' and more' : ''}.` : null, p.consequence ?? p.about].filter(Boolean).join(' ')
+}
+const callDocument = (p: CallPreview | null): Pick<Task, 'document'> => {
+  const d = p?.documents?.length === 1 ? p.documents[0] : null
+  return d ? { document: { id: d.id, type: d.type ?? '', dataset: d.dataset, title: d.title ?? d.id } } : {}
+}
+
 function callTask(app: App, access: Access, r: ApprovalRequest): Task {
   const ds = typeof r.args.dataset === 'string' ? r.args.dataset : undefined
-  const docId = typeof r.args.id === 'string' ? r.args.id : undefined
   const shown = callArgsVisible(app, access, r)
   const type = typeof r.args.type === 'string' ? r.args.type : undefined
-  const args = redact(r.args) as Record<string, unknown>
+  const args = redactWhole(r.args)
   // TES-699: what the call would do, in words (the tool, its strength, the arguments as labelled values).
-  const preview = callPreview(app, r, shown ? args : null)
+  const preview = callPreview(app, r, shown ? r.args : null, access)
+  const hidden = `${preview?.title ?? r.tool} (details need read access to what it changes)`
   return {
-    id: `call:${r.id}`, kind: 'tool_call', status: CALL_STATUS[r.status], title: r.tool, summary: shown ? r.summary : `${r.tool} (details need read access to what it changes)`, createdAt: r.createdAt,
+    id: `call:${r.id}`, kind: 'tool_call', status: CALL_STATUS[r.status], title: callTitle(preview, r.tool), summary: shown ? callSummary(preview, r.summary) : hidden, createdAt: r.createdAt,
     requestedBy: { kind: r.credential.kind, id: r.credential.id, label: r.credential.label },
-    ...(docId && ds && shown ? { document: { id: docId, type: '', dataset: ds, title: docId } } : {}),
+    ...callDocument(preview),
     // TES-450 (R3): the approver may do the same in the same type (a role that writes posts approves no memo).
     canDecide: r.status === 'pending' && isPerson(access) && shown && can(access, toolPerm(app, r), ds, type),
     details: shown ? { ...r, args, result: r.result === null ? null : redact(r.result), ...(preview ? { preview } : {}) }
-      : { ...r, args: null, result: null, summary: `${r.tool} (details need read access to what it changes)`, hidden: true, ...(preview ? { preview } : {}) },
+      : { ...r, args: null, result: null, summary: hidden, hidden: true, ...(preview ? { preview } : {}) },
   }
 }
 
@@ -335,12 +348,25 @@ const AI_CALL_STATUS: Record<RunApproval['status'], TaskStatus> = { pending: 'op
  * it themselves (the tool's permission, the policy group it acts in, content:publish when it destroys data), judged
  * by the same facts as the floor (src/ai/runtime/classify.ts). A tool the agent no longer has: admin.
  */
-function aiCallPerms(app: App, r: RunApproval): { perms: Permission[]; type?: string } {
-  const type = typeof r.args.type === 'string' ? r.args.type : undefined
+/** TES-933: the tool of a held call of an agent's run, as the agent has it (null when the agent or the tool is gone). */
+function aiCallTool(app: App, r: RunApproval) {
   const agent = r.agentId ? agentOfProject(app, r.projectId, r.agentId) : null
   const acc = agent ? agentAccess(app, agent) : null
+  return (agent && acc ? agentRunTools(app, app.project(r.projectId), acc, agent.tools).find((t) => t.name === r.tool) : undefined) ?? null
+}
+/** TES-933: what a held call of a run would do, for this reader (the Inbox and the run's page). Null for a question to a person, and for a tool that is gone. */
+export function aiCallPreview(app: App, access: Access, r: RunApproval, shown = aiCallArgsVisible(app, access, r)): CallPreview | null {
+  if (r.reason === 'escalation') return null
+  try {
+    const tool = aiCallTool(app, r)
+    const check = shown && r.status === 'pending' ? new RunStore(app.admin.db).heldCheck(r.runId, r.id) : null
+    return tool ? describeCall({ app, tool: tool as PreviewTool, args: shown ? r.args : null, reader: access, dataset: r.dataset, organizationId: app.admin.project(r.projectId)?.organizationId ?? null, check: check ? { result: check, own: false } : null }) : null
+  } catch { return null } // a preview never breaks the queue
+}
+function aiCallPerms(app: App, r: RunApproval): { perms: Permission[]; type?: string } {
+  const type = typeof r.args.type === 'string' ? r.args.type : undefined
   const project = app.project(r.projectId)
-  const tool = agent && acc ? agentRunTools(app, project, acc, agent.tools).find((t) => t.name === r.tool) : undefined
+  const tool = aiCallTool(app, r)
   if (!tool) return { perms: ['admin'], ...(type ? { type } : {}) }
   const ds = app.admin.dataset(project.id, r.dataset) ? app.dataset(project, r.dataset) : app.dataset(project)
   const { destroys } = callEffects((id) => app.store.load(ds).has(id), r.tool, r.args)
@@ -376,16 +402,17 @@ function aiCallTask(app: App, access: Access, r: RunApproval): Task {
   const shown = aiCallArgsVisible(app, access, r)
   const agent = r.agentId ? agentOfProject(app, r.projectId, r.agentId) : null
   const run = new RunStore(app.admin.db).get(r.runId)
-  const docId = typeof r.args.id === 'string' ? r.args.id : typeof r.args.documentId === 'string' ? r.args.documentId : undefined
+  const preview = aiCallPreview(app, access, r, shown)
+  const question = r.reason === 'escalation' && typeof r.args.question === 'string' ? r.args.question : null
+  const what = question ? 'asks you a question' : callTitle(preview, r.tool)
   const status: TaskStatus = r.status === 'pending' && r.expiresAt <= new Date().toISOString() ? 'expired' : AI_CALL_STATUS[r.status]
-  const type = typeof r.args.type === 'string' ? r.args.type : undefined
   return {
-    id: `aicall:${r.id}`, kind: 'ai_call', status, title: `${agent?.name ?? 'An agent'}: ${r.tool}`, summary: shown ? r.summary : `${r.tool} (details need read access to what it changes)`, createdAt: r.createdAt,
+    id: `aicall:${r.id}`, kind: 'ai_call', status, title: `${agent?.name ?? 'An agent'}: ${what}`, summary: !shown ? `${preview?.title ?? r.tool} (details need read access to what it changes)` : question ?? callSummary(preview, r.summary), createdAt: r.createdAt,
     requestedBy: { kind: 'agent', id: r.agentId, label: agent?.name ?? 'AI agent' },
-    ...(docId && shown ? { document: { id: docId.replace(/^drafts\./, ''), type: type ?? '', dataset: r.dataset, title: docId } } : {}),
+    ...callDocument(preview),
     canDecide: status === 'open' && isPerson(access) && shown && !!run && ['waiting', 'queued', 'running'].includes(run.status) && mayApprove(app, access, r),
     details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, dataset: r.dataset,
-      args: shown ? redact(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(shown ? {} : { hidden: true }),
+      args: shown ? redactWhole(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(preview ? { preview } : {}), ...(shown ? {} : { hidden: true }),
       run: runRef(app, access, r.runId) },
   }
 }
@@ -614,8 +641,8 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
  */
 const LIST_OMIT = ['preview', 'view', 'refs', 'changes']
 function shortTask(t: Task): Task {
-  if (!LIST_OMIT.some((k) => k in t.details)) return t
-  return { ...t, details: Object.fromEntries(Object.entries(t.details).filter(([k]) => !LIST_OMIT.includes(k))) }
+  if (!LIST_OMIT.some((k) => k in t.details) && !isObj(t.details.args)) return t
+  return { ...t, details: Object.fromEntries(Object.entries(t.details).filter(([k]) => !LIST_OMIT.includes(k)).map(([k, v]) => [k, k === 'args' && isObj(v) ? redact(v) : v])) }
 }
 
 /** Open tasks the caller may decide (the Studio badge). */
