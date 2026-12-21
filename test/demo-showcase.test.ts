@@ -33,6 +33,7 @@ import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { AnalyticsStore } from '../src/analytics/store.ts' // TES-919
 import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { dataops } from '../src/dataops/service.ts'
+import { organizationBackups } from '../src/backups/organization.ts' // TES-925
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
 import { organizationBrand, projectBrand } from '../src/branding/brand.ts' // TES-830
@@ -703,6 +704,19 @@ test('website wiring: redirects, the revalidation webhook, firewall rules, a sna
   assert.ok(weekly.summary.assets > 0 && weekly.summary.bytes < weekly.summary.totalBytes!, JSON.stringify(weekly.summary))
   assert.ok(activityEvents(app, { projectId: pid, action: 'snapshot.create' }).some((e) => e.target?.id === manual.id), 'the manual snapshot has its creation in the activity log')
   if (app.plugins.plugins.has('geo')) assert.ok((app.plugins.options(project, 'geo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
+})
+
+test('TES-925: the demo organization has a backup policy: the use-case projects are backed up by it, the Demo site is left out with a reason', () => {
+  const svc = organizationBackups(app), o = app.identity.orgs.ofProject(pid)!
+  const view = svc.view(o)
+  assert.equal(view.enabled, true)
+  assert.deepEqual(view.targets.map((t) => t.id), ['local'])
+  assert.match(view.warnings[0], /only on the server disk/, 'and says so in plain words')
+  assert.deepEqual(view.leftOut.map((x) => [x.projectId, !!x.reason]), [[pid, true]])
+  const { summary, projects } = svc.overview(o)
+  assert.equal(summary.covered, summary.projects - 1)
+  assert.ok(projects.filter((p) => p.covered).every((p) => p.status === 'ok' && p.lastSuccessAt && p.nextRunAt && (p.bytes ?? 0) > 0), JSON.stringify(projects.map((p) => [p.name, p.status, p.error])))
+  assert.equal(svc.policyFor(pid), null, 'the Demo site keeps its own schedule')
 })
 
 test('TES-766, TES-764: Analytics has slow requests for the Slow chip and scanner probes tagged as such', () => {

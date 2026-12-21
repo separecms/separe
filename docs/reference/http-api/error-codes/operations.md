@@ -36,6 +36,9 @@ Export, import, snapshots, backup targets, promotion and migrations. See [Backup
 | 422 | `corrupt_asset` | An asset file in the archive does not match its content hash. The archive is damaged; export again. |
 | 422 | `invalid_snapshot` | A snapshot manifest that is not a Separe snapshot, is newer than the server, misses a part or fails its checksum. |
 | 409 | `target_exists` | Adding a backup target with a name the project already uses. Pick another name or remove the old target. |
+| 403 | `organization_backup_policy` | The organization's backup policy covers the project, so its schedules, targets and the policy's snapshots cannot be changed there. |
+| 409 | `backup_target_in_use` | Deleting an organization's backup target while its policy uses it. Take it out of the policy first. |
+| 409 | `project_not_covered` | Backing up a project by the organization's policy, which is off or leaves the project out. |
 | 409 | `host_key_unconfirmed` | An SFTP target has no confirmed host key. |
 | 502 | `host_key_mismatch` | The SFTP server presented a different host key than the pinned one (or none with the configured fingerprint). |
 | 503 | `rclone_missing` | Rclone is not installed on the server. The SFTP, FTP and rclone targets need it. |
@@ -58,6 +61,7 @@ Export, import, snapshots, backup targets, promotion and migrations. See [Backup
 - **`unsupported_archive`**: Upgrade the server, or export with a matching version.
 - **`invalid_snapshot`**: use another snapshot. For newer formats, upgrade the server.
 - **`host_key_unconfirmed`**: `details` holds the server's `fingerprint`, `keyType` and `hostKey`. Compare the fingerprint with the provider's, then save `details.hostKey` as `config.hostKey`.
+- **`organization_backup_policy`**: `details.organization` names the organization. An administrator changes the policy in **Organization settings › Backups**, or leaves the project out. **Back up now** and restoring still work ([Organization backups](../../../guides/organization-backups.md#what-a-project-can-still-do)).
 - **`host_key_unconfirmed`, `host_key_mismatch`**: see [Host key verification](../../backup-targets.md#host-key-verification). A connection test answers these (and the other [named target errors](../../backup-targets.md#named-errors), such as `target_auth_failed`) as `{ ok: false, code, hint }`.
 - **`rclone_missing`**: install rclone ([rclone.org/install](https://rclone.org/install/)); the Docker image includes it. `separe-server doctor` checks it.
 - **`ssh_key_unsupported`**: create a key for backups without a passphrase (`ssh-keygen -t ed25519 -N "" -f separe-backup`), or convert an RSA/ECDSA key to PEM (`ssh-keygen -p -m PEM -f <key>`).

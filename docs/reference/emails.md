@@ -146,6 +146,7 @@ The kinds:
 - `agents.run`: an AI agent run you started waits for an approval, failed, or finished with changes or proposals, or acted on its own and reports it ([Custom AI agents](../guides/custom-agents.md#notifications-and-webhooks)).
 - `tokens.expiring`: a token you created expires in 7 days.
 - `organizations.quota`: organization administrators only. Storage or API requests near the quota.
+- `organizations.backups`: organization administrators only. A backup of a project by the organization's policy failed or is late.
 - `webhooks.failing`: people who administer a project (owners and admins, organization administrators, instance admins). A webhook has failed for 24 hours.
 - `server.alerts`: instance admins only. A failed server backup, a disk almost full, the site's certificate about to expire, the site address no longer pointing at the server.
 - `server.security`: instance admins only. A newer Separe release fixes security issues.
@@ -393,6 +394,16 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 - **Link:** the organization's Usage page.
 - **Opt-out:** `organizations.quota`.
 - **Deduplication:** once per episode and quota.
+
+#### Organization backups need attention
+
+- **Trigger:** the hourly check finds projects whose backup by the organization's [backup policy](../guides/organization-backups.md) failed or is late.
+- **Recipients:** the organization's active administrators. None while the organization is suspended.
+- **Level and transport:** the organization's transport when it has one, else the server's.
+- **Template:** `organizationBackupsEmail`, tag `organizations.backups`. The body lists the projects with their errors.
+- **Link:** Organization settings › Backups.
+- **Opt-out:** `organizations.backups`.
+- **Deduplication:** once per project until it is backed up again; one email per organization and hour.
 
 #### Agent call waiting
 

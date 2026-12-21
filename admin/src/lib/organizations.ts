@@ -260,7 +260,7 @@ export interface OrgServerPair { item: string; subs?: string[]; home?: string
 export const pairPartOn = (pair: OrgServerPair, sub: string | undefined) =>
   pair.subs ? !!sub && (pair.partOn ?? pair.subs).includes(sub) : !sub
 export interface OrgSection {
-  id: OrgSectionId; label: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean
+  id: OrgSectionId; label: string; /** Its name in Server admin's list (one organization), where `label` is taken. */ adminLabel?: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean
   /** TES-823: shown only while this module is on for the organization. */ module?: 'notifications' | 'digests'
   /** TES-881: one of the organization's tools, in its sidebar (like a project's tools); the rest are its Settings. */ tool?: boolean
   /** TES-881: the same thing at the server level (see OrgServerPair). */ server?: OrgServerPair
@@ -288,7 +288,7 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin, server: { item: 'modules' } },
   { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin, server: { item: 'email' } }, // 0.22 (TES-333)
   // TES-925: one backup policy for every project. No `server` pair: Server admin › Backups is the whole server's archives.
-  { id: 'backups', label: 'Backups', icon: DatabaseBackup, group: 'Resources', hint: 'Back up every project of the organization by one policy, and see how it goes', allowed: (a) => a.admin },
+  { id: 'backups', label: 'Backups', adminLabel: 'Project backups', icon: DatabaseBackup, group: 'Resources', hint: 'Back up every project of the organization by one policy, and see how it goes', allowed: (a) => a.admin },
   // TES-823: the client details settings, and the IP policy of every log, for the organization's projects.
   { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin, server: { item: 'client-details' } }, // TES-838: the IP policy of every log; TES-888: the areas are its switches
   // The notifications module: the organization's channels and rules (while the module is on for it).

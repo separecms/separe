@@ -230,4 +230,6 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 
 Restoring, deleting and pruning snapshots, and pruning revisions, are Studio only: their routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A restore's dry run stays open to agents: `call_api` `POST …/snapshots/<id>/restore` with `body: { dryRun: true }` returns the diff to show the person before they restore in the Studio. Backup targets are Studio only too.
 
+While the [organization's backup policy](../../guides/organization-backups.md) covers the project, `create_snapshot` stores on the policy's first target, and changing a schedule answers `403 organization_backup_policy`.
+
 Diffing and copying snapshots, schedules and NDJSON imports go through `call_api` ([HTTP API: backups and data ops](../http-api/datasets.md#backups-and-data-ops)). Archives are imported with `import_archive` ([content.write](content.md#contentwrite)).

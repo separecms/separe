@@ -30,7 +30,7 @@ import { OrganizationBackupStore, type LeftOut, type PolicyRow, type StateRow } 
 /** The `scheduleId` of the snapshots a policy takes: its retention applies to these, per project and target. */
 export const ORGANIZATION_SCHEDULE = 'organization'
 export const ORGANIZATION_SCHEDULE_NAME = 'Organization backup'
-export const DEFAULT_POLICY = { enabled: false, cron: '0 2 * * *', targets: [] as string[], retention: { keepLast: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 6 } as Retention, leftOut: [] as LeftOut[] }
+export const DEFAULT_POLICY = { enabled: false, cron: '0 3 * * *', targets: [] as string[], retention: { keepLast: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 6 } as Retention, leftOut: [] as LeftOut[] }
 
 const HOUR = 3600e3
 /** The starts of an organization's projects are spread over this long at most (a quarter of the interval when that is less). */

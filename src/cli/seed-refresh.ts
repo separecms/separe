@@ -13,6 +13,7 @@
 // and the organization's home gets the seed's dashboard while it has no Intro banner (one with an Intro stays).
 // The pins (TES-779): the tools the seed pins to the owner's sidebar in each project are added where the owner lacks
 // them (src/cli/seed/pins.ts); the owner's own pins, and the label and place of every pin, stay as they are.
+// The backup policy (TES-925): the seed's is set while the organization has none; one that exists, on or off, stays.
 // Accounts, memberships, roles, invitations, profiles, settings, comments, tokens and everything else stay as they are.
 // The use-case projects of the organization (./seed/use-cases/) are found by their names and get the same treatment:
 // documents, files and schema from the seed, form submissions and documents made by hand stay. A use-case project the
@@ -46,6 +47,7 @@ import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_TEAM, demoPasswordHash, de
 import { organizationSlug, seed } from './seed.ts'
 import { seedDemoBrand, type DemoBrandResult } from './seed/brand.ts'
 import { USE_CASES, seedUseCases } from './seed/use-cases/index.ts'
+import { seedOrganizationBackups } from './seed/backups.ts'
 import { DEMO_SITE_PINS, seedPins } from './seed/pins.ts'
 import { saveDemoOrgDashboard } from './seed/dashboard.ts'
 import { Dashboards, projectPlace } from '../dashboards/service.ts'
@@ -98,6 +100,8 @@ export interface DemoRefreshResult {
   dashboard?: DashboardRefresh
   /** The organization's home: the seed's dashboard (`updated`) while it has no Intro banner; else `kept`. */
   organizationDashboard?: 'updated' | 'kept'
+  /** TES-925: the organization's backup policy: the seed's (`set`) while it has none, else `kept`. */
+  backupPolicy: 'set' | 'kept'
   /** TES-779: the tools pinned (or that would be) to the owner's sidebar of the Demo site, as targets (`tool:calendar`). */
   pins: string[]
 }
@@ -260,6 +264,7 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
       const ids = userIds()
       return {
         dryRun: true, ...base, brand: await seedDemoBrand(app, project, ownerActor, { organization: true, dryRun: true }), datasets: demo.report(demo.plan(ids)),
+        backupPolicy: await seedOrganizationBackups(app, { organizationId: org.id, demoProjectId: project.id, ownerId: owner.id, dryRun: true }),
         pins: seedPins(app, project, owner, DEMO_SITE_PINS, { dryRun: true }),
         useCases: cases.map(({ u, copy, target }) => copy && target
           ? { key: u.key, name: u.name, created: false, project: { id: target.id, name: target.name }, schema: { changes: copy.schemaChanges, keptTypes: copy.keptTypes }, datasets: copy.report(copy.plan(ids)), pins: seedPins(app, target, owner, pinsOf(u.key), { dryRun: true }) }
@@ -283,7 +288,8 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
     }
     const dashboard = refreshDashboard(app, from, project, owner)
     const pins = seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
-    return { dryRun: false, ...base, brand, ...done, useCases, dashboard, organizationDashboard: refreshOrgDashboard(app, project, owner), pins }
+    const backupPolicy = await seedOrganizationBackups(app, { organizationId: org.id, demoProjectId: project.id, ownerId: owner.id })
+    return { dryRun: false, ...base, brand, ...done, backupPolicy, useCases, dashboard, organizationDashboard: refreshOrgDashboard(app, project, owner), pins }
   } finally {
     mail.quiet = wasQuiet
     if (!opts.source) source.close()
@@ -436,6 +442,7 @@ export function printRefresh(r: DemoRefreshResult) {
   if (r.safetySnapshot) lines.push(`  Snapshot:   ${r.safetySnapshot} (taken before the refresh; Settings › Data › Backups restores it)`)
   if (r.dashboard) lines.push(`  Dashboard:  ${DASHBOARD_WORDS[r.dashboard]}${r.organizationDashboard ? `; the organization's home ${r.organizationDashboard === 'updated' ? 'set to the demo\'s' : 'has an Intro and stays as it is'}` : ''}`)
   lines.push(`  Pins:       ${pinWords(r.pins, r.dryRun)}`)
+  lines.push(`  Backups:    ${r.backupPolicy === 'set' ? `${r.dryRun ? 'would set' : 'set'} the demo's backup policy of the organization` : 'the organization\'s backup policy stays as it is'}`)
   if (r.useCases.length) lines.push('', `  The use-case projects of the organization:`)
   for (const u of r.useCases) {
     if (u.created) { lines.push(`  ${u.name}: ${r.dryRun ? 'missing, would be created' : `created (${u.project?.id})`} as the seed makes it`); continue }

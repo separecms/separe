@@ -217,6 +217,7 @@ The same pages are in three more places:
 | [Activity log](guides/activity.md) | Who did what, where and how: what is recorded, coalesced edits, MCP and bulk events, filters, live, exports, retention and the monthly archive, privacy, `activity:read`. |
 | [Projects](guides/projects.md) | Create a project in the Studio, the CLI, over the API or with an agent; the default organization, the projects home and the Getting started checklist. |
 | [Organizations](guides/organizations.md) | Projects and members grouped by organization: organization roles and custom roles, members and bulk invitations, the superadmin, quotas, suspension, project transfer, organization tokens. |
+| [Organization backups](guides/organization-backups.md) | One backup policy for every project of an organization: targets, schedule, retention, projects left out, what a project can still do, the overview, alerts, a setup for several websites on one server. |
 | [Branding](guides/branding.md) | A logo, a dark logo, a mark and a display name for an organization and each project: where they show, the image rules, the fallback to the organization, emails, agents. |
 
 ### Optional modules

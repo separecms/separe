@@ -28,7 +28,7 @@ These tools call the [organization routes](../http-api/organizations.md#organiza
 | Tool | Group | Annotations | Arguments |
 |---|---|---|---|
 | `list_organizations` | `context` | read-only | – |
-| `get_organization` | `context` | read-only | `organizationId?`, `overview?` |
+| `get_organization` | `context` | read-only | `organizationId?`, `overview?`, `backups?` |
 | `create_project` | `organizations` | write | `name`, `dataset?`, `organizationId?` |
 | `create_organization` | `organizations` | write | `name`, `slug?`, `administratorEmail?`, `quotas?` |
 
@@ -52,6 +52,7 @@ The tools:
 - **`get_organization`**: the one read of an organization. Never waits for approval.
   - Default (`GET /v1/organizations/<id>`): the organization (name, slug, `quotas`, settings: default role, modules, plugins; `suspended`), your role, its `usage` (`projects`, `members`, `storageBytes`, `storageBySource`, `apiRequestsThisMonth`) and its module states. `storageBySource` splits the stored bytes by source: `assets` (the media library) and each [file source](../http-api/assets.md#other-files). A missing quota means no limit.
   - `overview: true` (`GET /v1/organizations/<id>/overview`): the organization home: your role and `can` (createProject, invite, manageSettings, readActivity), project counts with health and setup progress per project, members and pending invitations (administrators), quotas and usage, your open tasks and new form submissions per project. Past 100 active projects `projects.partial` is `true`. Its activity is left out (`activity: { scope, newest, hint }`): read it with `list_activity { scope: "organization" }`. Shape: [The organization home](../../guides/organizations.md#the-organization-home).
+  - `backups: true` (`GET /v1/organizations/<id>/backups`): the organization's [backup policy](../../guides/organization-backups.md) (targets by name, never their credentials) and each project's status, last backup, next run and error, problems first. Administrators only. A person changes the policy in the Studio.
 - **`create_project`**: a new, empty project with one public dataset (`dataset`, default `production`) in the organization. Its schema is edited live (`upsert_type`); a first `separe schema deploy` from code takes it over. It joins the credential's projects. See [Let an agent create a project](../../guides/ai-agents.md#let-an-agent-create-a-project).
   - Who: an organization administrator or developer (a personal agent token with `admin`), an organization token, or the superadmin. Listed only for credentials that can create projects somewhere.
   - `organizationId` is needed only when the credential can create projects in several organizations. The description lists them.

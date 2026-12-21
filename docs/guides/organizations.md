@@ -306,7 +306,7 @@ The Studio shows an organization the way it shows a project ([One shell at every
 Most servers have one organization. While the server has exactly one, the Studio leaves out what only matters with several:
 
 - **No switcher** and no **All organizations**. The logo and **All projects** open the organization's home. `/admin/organizations` opens it too.
-- **Server admin › Organization**: for the instance admin, the organization's own sections are a group of Server admin, after **People**: General, Projects, Usage, Members, Roles and Two-factor. Each is at `/admin/instance/organization/<section>`.
+- **Server admin › Organization**: for the instance admin, the organization's own sections are a group of Server admin, after **People**: General, Projects, Usage, Members, Roles, Two-factor and Project backups. Each is at `/admin/instance/organization/<section>`.
 - **One page for what both have**: API, Approvals, Client details, Notifications, Digests, Email, AI and Modules & plugins are one Server admin page each, the server's part first and the organization's part under it (**Organization: …**, `#organization`). The organization's AI tabs are the same tabs of Server admin › AI, and its activity settings are part of **Server admin › Activity › Settings**; the server's activity log already has the organization's events.
 - Links to Organization settings, and the sidebar's links on the organization home, open these pages in Server admin. The old addresses (`/admin/instance/organization/tokens`, `/admin/organizations/<id>/settings/email`, …) lead to the shared page.
 - **Account** opens on **Profile** and has no Overview.
@@ -416,6 +416,9 @@ The sections:
   - An organization only turns things off. Items the server keeps off are greyed and stay off.
   - A project admin can still turn a module off for one project.
   - Who: administrators.
+- **Backups**: one backup policy for every project of the organization ([Organization backups](organization-backups.md)).
+  - **Projects** shows each project's last backup, the next one and any error, problems first. **Policy** sets the targets, the schedule and the retention. **History** lists every backup.
+  - Who: administrators.
 - **Client details**: how every log of the organization keeps IP addresses, which of the [areas](client-details.md) the server records (forms, security) its projects record too, and how long client details are kept, within the server's limits.
   - Who: administrators.
 - **Notifications**: while the [notifications](notification-channels.md) module is on for the organization. Rules that send chosen activity of the organization and its projects to a team chat, email addresses or phones.
@@ -510,6 +513,7 @@ PATCH /v1/organizations/:oid
 - **Reads keep working**, and so does the delivery API, so its websites stay up.
 - **The organization's own changes** (members, new tokens, settings, new projects, transfers) answer `423` too, except for the superadmin. Revoking invitations and organization tokens still works.
 - **It is marked.** `suspended: true` appears in `GET /v1/organizations`, in `GET /v1/organizations/:oid` with `suspendedAt`, and as `organization.suspended` in project lists.
+- **Backups go on.** The [backup policy](organization-backups.md) still runs, and cannot be changed.
 - **It sends no email**, not through its [email transport](#email) and not for its projects. Each message fails with `organization_suspended`. Account emails of its members, such as password resets, still go out through the server.
 - **Form retention still runs.** The daily job still erases submissions older than their retention period, also in archived projects, because erasing personal data on time is a duty, not a content change. It sends no webhooks or live events there.
 
@@ -571,6 +575,7 @@ The response, shortened:
 ```
 
 - `projectTokens` lists the project tokens that move along and keep working, with who created them. Rotate any that the old organization still holds.
+- `effects` also says what happens to the backups: snapshots on the old organization's targets stay there, and a [backup policy](organization-backups.md) of the target organization covers the project.
 - Without `dryRun`, the answer is the same with `dryRun: false, changed: true`.
 - Project members who are not in the target organization join it with its default role, or stay outside with `none`.
 - Agent credentials scoped to the old organization, and its organization tokens, no longer reach the project. Project tokens keep working.
@@ -841,6 +846,7 @@ Organization events are recorded with the organization, in the [activity log](ac
 - **Tokens**: `organization.token.created`, `organization.token.updated`, `organization.token.deleted`.
 - **Roles**: `organization.role.created`, `organization.role.updated`, `organization.role.deleted`.
 - **Modules, plugins and email**: `organization.modules`, `organization.plugins`, `organization.email_updated`, `organization.email_reset`.
+- **Backups**: `organization.backup.policy`, `organization.backup.failed`, `organization.backup.target.created`, `organization.backup.target.updated`, `organization.backup.target.deleted` ([Organization backups](organization-backups.md)).
 - **Brand**: `organization.brand_updated` ([Branding](branding.md)).
 - **Projects**: `project.transferred`.
 

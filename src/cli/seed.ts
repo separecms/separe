@@ -88,6 +88,7 @@ import { DEMO_NEWS_OPTIONS, NEWS_POSTS, newsPosts } from './seed/news.ts' // TES
 import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
 import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting in the organization's Approvals
 import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
+import { seedOrganizationBackups } from './seed/backups.ts' // TES-925
 import { seedUseCases, type SeededUseCase } from './seed/use-cases/index.ts' // the use-case projects next to the Demo site
 
 // ------------------------------------------------------------------------------------------------ L2 field showcase
@@ -1388,6 +1389,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // their members and their content's authors are the demo people.
   const useCaseOrg = ownOrg ?? demoOrg
   const useCases: SeededUseCase[] = opts.useCases !== false && useCaseOrg && showcase ? await seedUseCases(app, { organizationId: useCaseOrg.id, owner }) : []
+  if (useCaseOrg && useCases.length) await seedOrganizationBackups(app, { organizationId: useCaseOrg.id, demoProjectId: project.id, ownerId: owner.id }) // TES-925: one policy backs them up
   if (connections) acmeRows.push(['Both organizations:', `${DEMO_CROSS_ORG.email} edits the Acme website and writes drafts (${DEMO_CROSS_ORG.demoRole}) in the Demo site`],
     ['Connections:', `agent tokens of ${DEMO_PERSONAL_TOKENS.map((t) => `${t.email} (${t.label})`).join(', ')}; ${DEMO_OAUTH_GRANT.email} connected ${DEMO_OAUTH_GRANT.client} with OAuth (Account › Connections)`])
 

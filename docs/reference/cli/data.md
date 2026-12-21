@@ -166,6 +166,8 @@ npx separe-server backup schedule remove <id> --project $PROJECT
 - `--config '<json>'` or `--config @target.json`. Secrets may be `env:NAME`, allowed by `SEPARE_TARGET_ENV_ALLOW`.
 - `--encrypt`.
 
+While the [organization's backup policy](../../guides/organization-backups.md) covers the project, `targets add` (except `--kind separe`), `targets remove`, `schedule add`, `schedule run` and `schedule remove` stop with `organization_backup_policy`. `create` without `--target` uses the policy's first target.
+
 **`schedule list|add|run|remove`**: snapshot schedules. Server CLI only; over HTTP the same is `/v1/projects/:projectId/schedules` (`separe api GET schedules`).
 
 - `--name`.

@@ -404,6 +404,7 @@ The use-case projects are found by their names (**Company website**, **Team wiki
 - The [brand](../../guides/branding.md) of the Demo site and of its organization (logos, dark logos, marks, the brand name) gets the demo's images where one is missing. One set or changed by hand stays.
 - The [dashboards](../../guides/dashboards.md): each project's dashboard is deployed again from the demo's code (the report's `Dashboard:` line). A project dashboard someone arranged in the Studio stays. The organization's home gets the demo's dashboard while it has no [Intro](../../guides/dashboards.md#intro); a home with one stays as it is.
 - The [pins](../../guides/studio.md#pins): the tools the demo pins to your sidebar in each project are pinned again where you lack them (the report's `Pins:` line). Your own pins, and the label and place of every pin, stay as they are. Nothing is pinned past the limit of 7.
+- The organization's [backup policy](../../guides/organization-backups.md): the demo's is set while the organization has none (the report's `Backups:` line). One that exists, on or off, stays as it is.
 
 Before it writes, the refresh takes a snapshot of the project (**Settings › Data › Backups** restores it). Like the first run it is quiet: no emails, no notifications. Values that depend on the day (publish dates, embargoes) differ between runs, so a second refresh resets the few documents that have them.
 

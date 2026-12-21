@@ -61,7 +61,7 @@ export function OrgBackups() {
 const STATUS: Record<OrgBackupStatus, { label: string; icon: typeof CircleCheck; className: string }> = {
   failing: { label: 'Failing', icon: CircleAlert, className: 'text-destructive' },
   late: { label: 'Late', icon: Clock, className: 'text-destructive' },
-  none: { label: 'No backups', icon: CirclePause, className: 'text-amber-700 dark:text-amber-400' },
+  none: { label: 'No schedule', icon: CirclePause, className: 'text-amber-700 dark:text-amber-400' },
   off: { label: 'Turned off', icon: CircleSlash, className: 'text-muted-foreground' },
   waiting: { label: 'First one due', icon: Clock, className: 'text-muted-foreground' },
   ok: { label: 'Backed up', icon: CircleCheck, className: 'text-emerald-700 dark:text-emerald-400' },
@@ -106,15 +106,15 @@ function Projects({ data, onSetUp }: { data: OrgBackupsData; onSetUp: () => void
     <div className="space-y-6" data-testid="org-backups-projects">
       {!policy.enabled
         ? <Notice tone={summary.none ? 'warn' : 'info'} title={policy.configured ? 'The backup policy is off' : 'No backup policy yet'} actions={canManage && <Button size="sm" onClick={onSetUp}>{policy.configured ? 'Open the policy' : 'Set up the policy'}</Button>}>
-          Each project sets its own backups.{summary.none ? ` ${plural(summary.none, 'project')} ${summary.none === 1 ? 'has' : 'have'} none.` : ''}</Notice>
+          Each project sets its own backups.{summary.none ? ` ${plural(summary.none, 'project')} ${summary.none === 1 ? 'runs' : 'run'} none on a schedule.` : ''}</Notice>
         : <>
           <p className="text-sm text-muted-foreground" data-testid="org-backups-line">{policyLine(policy)}</p>
-          {policy.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
+          {policy.warnings.length > 0 && <Notice tone="warn">{policy.warnings.map((w) => <p key={w}>{w}</p>)}</Notice>}
         </>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Covered by the policy" value={`${summary.covered} of ${summary.projects}`} />
         <Stat label="Failing or late" value={attention} tone={attention ? 'text-destructive' : undefined} />
-        <Stat label="No backups" value={summary.none} tone={summary.none ? 'text-amber-700 dark:text-amber-400' : undefined} />
+        <Stat label="No schedule" value={summary.none} tone={summary.none ? 'text-amber-700 dark:text-amber-400' : undefined} />
         <Stat label="Stored" value={formatBytes(summary.storedBytes)} />
       </div>
       <DataTable label="Backups of the projects" columns={columns} rows={data.projects} rowKey={(p) => p.id} maxHeight={null} testId="org-backups-table"
@@ -172,7 +172,7 @@ function PolicyForm({ data }: { data: OrgBackupsData }) {
   return (
     <div className="space-y-8" data-testid="org-backups-policy">
       {!canManage && <Notice tone="muted">Read-only: administrators of an active organization change the policy.</Notice>}
-      <SettingRow label="Back up every project" htmlFor="org-backups-on" description={`All ${plural(data.summary.projects, 'project')} of ${org.name} and every new one. Off: each project sets its own backups.`}>
+      <SettingRow label="Back up every project" htmlFor="org-backups-on" description={`Every project of ${org.name} and every new one, except those left out below. Off: each project sets its own backups.`}>
         <Switch id="org-backups-on" checked={enabled} disabled={!canManage} onCheckedChange={setEnabled} data-testid="org-backups-on" />
       </SettingRow>
       <section className="space-y-3" aria-labelledby="org-targets-h">
@@ -230,7 +230,7 @@ function PlanDialog({ plan, busy, onConfirm, onCancel }: { plan: PolicyPlan | nu
       description={!plan?.enabled ? 'The snapshots already made stay listed and restorable.' : 'While the policy covers a project, the project\'s own schedules and targets wait. They are kept, and their snapshots stay listed and restorable.'}
       confirmLabel={!plan?.enabled ? 'Turn off' : 'Save the policy'} destructive={!plan?.enabled}>
       <div className="max-h-[45vh] space-y-4 overflow-y-auto">
-        {list('Covered from now on', added, (p) => <>{own(p).length ? `Waits: ${own(p).join(', ')}` : 'Has no backups of its own'}{p.off && '. An instance admin turned its backups off: they stay off'}</>)}
+        {list('Covered from now on', added, (p) => <>{own(p).length ? `Waits: ${own(p).join(', ')}` : 'Runs no schedule of its own'}{p.off && '. An instance admin turned its backups off: they stay off'}</>)}
         {list('No longer covered', plan?.released ?? [], (p) => (p.unprotected ? <span className="text-destructive">Nothing backs it up after this</span> : `Runs again: ${own(p).join(', ')}`))}
       </div>
     </ConfirmDialog>
