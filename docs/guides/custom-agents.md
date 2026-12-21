@@ -388,7 +388,7 @@ A run that reaches a limit did not finish, and says so ([When a run stops at a l
 - A run that is continued gets a budget of its own, so a run and its continuation cost at most twice that.
 - The agent's budget (5 USD a day by default) and the project's budget cap all runs together.
 
-**Why these defaults.** Writing an article or translating a post takes 15 to 30 rounds: read the guidelines and similar documents, write, check, correct. One model call must fit a whole article and the reasoning before it. The defaults leave room for that. Lower them for an agent with a small, fixed job.
+**Why these defaults.** Writing an article or translating a post takes many rounds: read the guidelines and similar documents, write, check, correct. One model call must fit a whole article and the reasoning before it. The defaults leave room for that. Lower them for an agent with a small, fixed job.
 
 **Limits saved with an agent.** Every agent stores its own numbers. A number you set stays yours when the defaults of a later release differ; the release's upgrade notes say when stored defaults move with them.
 
