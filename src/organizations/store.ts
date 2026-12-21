@@ -159,12 +159,12 @@ export class OrganizationStore {
     })
   }
 
-  /** The organization of a project (cached through the project row). */
+  /** The organization of a live project (cached through the project row). TES-925: null for one in the trash, as for an unknown one; so for every read below. */
   ofProject(projectId: string): string | null {
-    return this.#cache.get(`orgOf:${projectId}`, () => (this.#get('SELECT organization_id FROM projects WHERE id = ?', projectId)?.organization_id as string | undefined) ?? null)
+    return this.#cache.get(`orgOf:${projectId}`, () => (this.#get('SELECT organization_id FROM projects WHERE id = ? AND deleted_at IS NULL', projectId)?.organization_id as string | undefined) ?? null)
   }
   projectIds(organizationId: string): string[] {
-    return this.#cache.get(`orgProjects:${organizationId}`, () => this.#all('SELECT id FROM projects WHERE organization_id = ? ORDER BY created_at', organizationId).map((r) => r.id as string))
+    return this.#cache.get(`orgProjects:${organizationId}`, () => this.#all('SELECT id FROM projects WHERE organization_id = ? AND deleted_at IS NULL ORDER BY created_at', organizationId).map((r) => r.id as string))
   }
   projectCount(organizationId: string): number { return this.projectIds(organizationId).length }
   setProjectOrganization(projectId: string, organizationId: string) { this.#run('UPDATE projects SET organization_id = ?, updated_at = ? WHERE id = ?', organizationId, nowIso(), projectId) }
@@ -214,7 +214,7 @@ export class OrganizationStore {
       role_since = CASE WHEN organization_members.role <> excluded.role THEN excluded.created_at ELSE organization_members.role_since END`,
       organizationId, userId, role, nowIso())
   }
-  /** Remove a member and their memberships in the organization's projects; returns how many project memberships went. */
+  /** Remove a member and their memberships in the organization's projects (those in the trash too: a restore never brings back access that was taken away); returns how many project memberships went. */
   removeMember(organizationId: string, userId: string): number {
     return tx(this.db, () => {
       const n = Number(this.#run('DELETE FROM memberships WHERE user_id = ? AND project_id IN (SELECT id FROM projects WHERE organization_id = ?)', userId, organizationId).changes)
@@ -225,19 +225,19 @@ export class OrganizationStore {
   /** Organizations a user belongs to, with their role (null = only through project memberships). */
   forUser(userId: string): { organization: Organization; role: OrganizationRole | null }[] {
     const rows = this.#all(`SELECT o.*, m.role AS member_role FROM organizations o LEFT JOIN organization_members m ON m.organization_id = o.id AND m.user_id = ?
-      WHERE m.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM memberships pm JOIN projects p ON p.id = pm.project_id WHERE pm.user_id = ? AND p.organization_id = o.id)
+      WHERE m.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM memberships pm JOIN projects p ON p.id = pm.project_id WHERE pm.user_id = ? AND p.organization_id = o.id AND p.deleted_at IS NULL)
       ORDER BY o.created_at, o.id`, userId, userId)
     return rows.map((r) => ({ organization: toOrg(r), role: (r.member_role ?? null) as OrganizationRole | null }))
   }
   /** User ids that share at least one project of the organization with `userId` (plus the user). */
   peers(organizationId: string, userId: string): Set<string> {
     const rows = this.#all(`SELECT DISTINCT b.user_id FROM memberships a JOIN memberships b ON b.project_id = a.project_id JOIN projects p ON p.id = a.project_id
-      WHERE a.user_id = ? AND p.organization_id = ?`, userId, organizationId)
+      WHERE a.user_id = ? AND p.organization_id = ? AND p.deleted_at IS NULL`, userId, organizationId)
     return new Set([userId, ...rows.map((r) => r.user_id as string)])
   }
   /** Project ids of the organization the user is a member of. */
   memberProjectIds(organizationId: string, userId: string): string[] {
-    return this.#all('SELECT p.id FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.user_id = ? AND p.organization_id = ? ORDER BY p.created_at', userId, organizationId).map((r) => r.id as string)
+    return this.#all('SELECT p.id FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.user_id = ? AND p.organization_id = ? AND p.deleted_at IS NULL ORDER BY p.created_at', userId, organizationId).map((r) => r.id as string)
   }
   /** Users of the project who are not members of `organizationId` (a transfer adds them). */
   projectUsersOutside(projectId: string, organizationId: string): string[] {
@@ -288,7 +288,7 @@ export class OrganizationStore {
   assetRows(organizationId: string): { projectId: string; datasetId: string; id: string; assetId: string | null; size: number; private: boolean }[] {
     const out: { projectId: string; datasetId: string; id: string; assetId: string | null; size: number; private: boolean }[] = []
     for (const r of this.#all(`SELECT s.project_id AS pid, s.id AS dsid, d.id AS id, d.type AS type, d.doc AS doc FROM documents d JOIN datasets s ON s.id = d.dataset_id
-      JOIN projects p ON p.id = s.project_id WHERE p.organization_id = ? AND d.type LIKE 'separe.%Asset'`, organizationId)) {
+      JOIN projects p ON p.id = s.project_id WHERE p.organization_id = ? AND p.deleted_at IS NULL AND d.type LIKE 'separe.%Asset'`, organizationId)) {
       if (!String(r.type).startsWith('separe.') || !String(r.type).endsWith('Asset')) continue // LIKE is case-insensitive on Postgres
       const doc = parse<Record<string, unknown>>(r.doc, {})
       out.push({ projectId: r.pid, datasetId: String(r.dsid), id: r.id, assetId: typeof doc.assetId === 'string' ? doc.assetId : null, size: typeof doc.size === 'number' && Number.isFinite(doc.size) ? doc.size : 0, private: doc.private === true })
@@ -305,7 +305,7 @@ export class OrganizationStore {
     const where = scope === 'comments' ? 'a.dataset_id IS NOT NULL'
       : 'a.dataset_id IS NULL AND NOT EXISTS (SELECT 1 FROM comment_attachments b WHERE b.project_id = a.project_id AND b.file = a.file AND b.dataset_id IS NOT NULL)'
     return this.#all(`SELECT a.project_id AS pid, a.file AS file, MAX(a.size) AS size FROM comment_attachments a JOIN projects p ON p.id = a.project_id
-      WHERE p.organization_id = ? AND ${where} GROUP BY a.project_id, a.file`, organizationId).map((r) => ({ projectId: String(r.pid), file: String(r.file), size: Number(r.size ?? 0) }))
+      WHERE p.organization_id = ? AND p.deleted_at IS NULL AND ${where} GROUP BY a.project_id, a.file`, organizationId).map((r) => ({ projectId: String(r.pid), file: String(r.file), size: Number(r.size ?? 0) }))
   }
   /** Bytes reserved by uploads in flight (expired reservations do not count). */
   reservedStorage(organizationId: string, now = nowIso()): number {

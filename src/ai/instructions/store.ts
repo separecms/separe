@@ -5,6 +5,7 @@ import { newId, nowIso } from '../../lib/ids.ts'
 import { runDeferred, stmt } from '../../store/sqlite/db.ts'
 import { MAX_VERSIONS, type Activation, type AppliesTo, type Instruction, type InstructionLevel, type InstructionVersion, type Origin, type ProposalInfo } from './model.ts'
 import { parseJsonColumn, str } from '../../lib/json.ts'
+import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, unknown>
 const bool = (v: unknown) => v === 1 || v === true || v === '1'
@@ -90,7 +91,7 @@ export class InstructionStore {
   }
   /** TES-551 (M4): pending proposals whose time ran out. */
   expiredPending(now: string): Instruction[] {
-    return (stmt(this.db, `SELECT * FROM ai_instructions WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at LIMIT 500`).all(now) as Row[]).map(fromRow)
+    return (stmt(this.db, `SELECT * FROM ai_instructions WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ? AND (level <> 'project' OR ${notInTrash('scope_id')}) ORDER BY expires_at LIMIT 500`).all(now) as Row[]).map(fromRow)
   }
   /** TES-551 (M4): pending rows of one scope. */
   countPending(level: InstructionLevel, scopeId: string): number {

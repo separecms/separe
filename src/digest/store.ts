@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../store/sqlite/db.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import type { DigestDefinition, DigestLevel, DigestOwner } from './definition.ts'
+import { notInTrash, parentNotInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 const json = <T>(s: unknown, fallback: T): T => { if (typeof s !== 'string' || !s) return fallback; try { return JSON.parse(s) as T } catch { return fallback } }
@@ -91,7 +92,7 @@ export class DigestStore {
   // ------------------------------------------------------------------------------------------------ the scheduler
   /** Enabled digests due at `now` and not held by another process. */
   due(now: string, nowMs: number, limit = 50): StoredDigest[] {
-    return this.#all('SELECT * FROM digests WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? AND (lease_until IS NULL OR lease_until < ?) ORDER BY next_run_at LIMIT ?', now, nowMs, limit).map(toDigest)
+    return this.#all(`SELECT * FROM digests WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? AND (lease_until IS NULL OR lease_until < ?) AND ${notInTrash()} ORDER BY next_run_at LIMIT ?`, now, nowMs, limit).map(toDigest)
   }
   /** Hold a due digest while this process runs it: true when this process got it. */
   lease(id: string, nowMs: number, untilMs: number): boolean {
@@ -133,7 +134,7 @@ export class DigestStore {
     return (this.#get("SELECT MAX(period_to) AS t FROM digest_deliveries WHERE digest_id = ? AND user_id = ? AND status = 'sent'", digestId, userId)?.t as string | null) ?? null
   }
   /** Retention: runs (and their deliveries) older than `before`. */
-  prune(before: string): number { return this.#run('DELETE FROM digest_runs WHERE started_at < ?', before) }
+  prune(before: string): number { return this.#run(`DELETE FROM digest_runs WHERE started_at < ? AND ${parentNotInTrash('digest_id', 'digests')}`, before) }
 
   // ------------------------------------------------------------------------------------------------ subscriptions
   subscriptions(digestId: string): Map<string, 'subscribed' | 'unsubscribed'> {

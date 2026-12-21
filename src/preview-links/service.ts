@@ -38,6 +38,7 @@ import { encryptSecret, decryptSecret, isEncrypted, secretKeyMaterial } from '..
 import { isPrivateDoc, isPrivateType, privacyOf } from '../content/visibility.ts'
 import { releases } from '../releases/service.ts'
 import { previewLinkSettings } from './settings.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export type PreviewTargetKind = 'document' | 'release'
 export type PreviewLinkStatus = 'active' | 'expiring' | 'expired' | 'revoked' | 'suspended'
@@ -459,7 +460,7 @@ export class PreviewLinks {
   /** Delete expired and revoked links past their project's retention. Runs whatever the project's Who can share says. */
   cleanUp(now = Date.now()): number {
     const at = new Date(now).toISOString()
-    const projects = stmt(this.#db, 'SELECT DISTINCT project_id FROM preview_links WHERE revoked_at IS NOT NULL OR expires_at < ?').all(at) as { project_id: string }[]
+    const projects = stmt(this.#db, `SELECT DISTINCT project_id FROM preview_links WHERE (revoked_at IS NOT NULL OR expires_at < ?) AND ${notInTrash()}`).all(at) as { project_id: string }[]
     let deleted = 0
     for (const { project_id } of projects) {
       const cutoff = new Date(now - previewLinkSettings(this.app, project_id).retentionDays * DAY).toISOString()

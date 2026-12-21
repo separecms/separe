@@ -6,6 +6,7 @@ import { nowIso } from '../lib/ids.ts'
 import type { Doc } from '../query/index.ts'
 import { LIKE_ESCAPE, likeEscape } from '../store/like.ts'
 import { acquireLease as takeLease, releaseLease as giveUpLease, readLease } from '../store/leases.ts' // the scheduler leases
+import { parentNotInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export type ReleaseType = 'asap' | 'scheduled' | 'undecided'
 export type ReleaseState = 'active' | 'scheduled' | 'published' | 'archived'
@@ -94,6 +95,8 @@ const toSchedule = (r: Row): DocumentSchedule => ({
   state: r.state, error: json(r.error), transactionId: r.transaction_id ?? null, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
 })
 
+const LIVE = parentNotInTrash('dataset_id', 'datasets')
+
 export class ReleaseStore {
   db: DatabaseSync
   /** Bumped on every change of a dataset's versions or release states: release perspective views are cached by it. */
@@ -172,12 +175,12 @@ export class ReleaseStore {
 
   /** Scheduled releases due at `now`, oldest first. */
   dueReleases(now: string): Release[] {
-    return this.#all("SELECT * FROM releases WHERE state = 'scheduled' AND publish_at <= ? ORDER BY publish_at", now).map(toRelease)
+    return this.#all(`SELECT * FROM releases WHERE state = 'scheduled' AND publish_at <= ? AND ${LIVE} ORDER BY publish_at`, now).map(toRelease)
   }
   /** Earliest pending publish time (releases and single-document schedules), for the scheduler's precise timer. */
   nextDue(): string | null {
-    const a = this.#get("SELECT MIN(publish_at) AS t FROM releases WHERE state = 'scheduled'")?.t ?? null
-    const b = this.#get("SELECT MIN(run_at) AS t FROM document_schedules WHERE state = 'scheduled'")?.t ?? null
+    const a = this.#get(`SELECT MIN(publish_at) AS t FROM releases WHERE state = 'scheduled' AND ${LIVE}`)?.t ?? null
+    const b = this.#get(`SELECT MIN(run_at) AS t FROM document_schedules WHERE state = 'scheduled' AND ${LIVE}`)?.t ?? null
     return a && b ? (a < b ? a : b) : a ?? b
   }
 
@@ -319,7 +322,7 @@ export class ReleaseStore {
     return r.changes > 0
   }
   dueSchedules(now: string): DocumentSchedule[] {
-    return this.#all("SELECT * FROM document_schedules WHERE state = 'scheduled' AND run_at <= ? ORDER BY run_at", now).map(toSchedule)
+    return this.#all(`SELECT * FROM document_schedules WHERE state = 'scheduled' AND run_at <= ? AND ${LIVE} ORDER BY run_at`, now).map(toSchedule)
   }
 
   // ------------------------------------------------------------------ leases

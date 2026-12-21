@@ -50,6 +50,7 @@ import { search } from '../search/service.ts' // TES-432
 import { readDatasetSizes, estimateHeap, heapAdvice, heapLimitFromNodeOptions, type LimitSource } from './heap-estimate.ts' // TES-570
 
 import { AREA_TITLES, CHECKS, DOCTOR_AREAS, backupsScreenLabel, describeCheck, isCheckId, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 // The shape of a check and the list of checks live in ./doctor-checks.ts (shared with the HTTP answer, MCP and the Studio).
 export { DOCTOR_CHECKS, DOCTOR_AREAS, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
 
@@ -619,7 +620,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       if (!db || users === null) { add('project_email', 'skip', 'No database yet'); return }
       if (!mailer) { add('project_email', 'skip', 'The instance transport is not configured (see the email check)'); return }
       let projects: { id: string; name: string }[]
-      try { projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL ORDER BY created_at').map((r) => ({ id: String(r.id), name: String(r.name) })) } catch (e) {
+      try { projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL AND deleted_at IS NULL ORDER BY created_at').map((r) => ({ id: String(r.id), name: String(r.name) })) } catch (e) {
         add('project_email', 'skip', `Cannot read projects: ${(e as Error).message}`); return
       }
       if (!projects.length) { add('project_email', 'skip', 'No projects yet'); return }
@@ -827,8 +828,8 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     if (!db || users === null) add('backups', 'skip', 'No database yet')
     else {
       try {
-        const projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL ORDER BY created_at')
-        const schedules = db.all('SELECT project_id, enabled, last_status, last_error FROM backup_schedules')
+        const projects = db.all('SELECT id, name FROM projects WHERE archived_at IS NULL AND deleted_at IS NULL ORDER BY created_at')
+        const schedules = db.all(`SELECT project_id, enabled, last_status, last_error FROM backup_schedules WHERE ${notInTrash()}`)
         if (!projects.length) add('backups', 'skip', 'No projects yet')
         else {
           const on = (s: Record<string, unknown>) => Number(s.enabled) === 1 || s.enabled === true

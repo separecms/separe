@@ -222,10 +222,10 @@ export async function prepareBrandImage(bytes: Uint8Array, slot: BrandSlot): Pro
 const storedOf = (target: BrandTarget) => storedBrand(target.scope === 'project' ? target.project.settings.brand : target.organization.settings.brand)
 const filesOf = (file: string) => { const s = stem(file); return [file, `${s}.png`, ...ICONS.map((n) => `${s}-${n}.png`)] }
 
-/** Is a stored file named by any project or organization (a copied project may share its organization's files)? */
+/** Is a stored file named by any project (in the trash too: a restore needs its brand) or organization (a copied project may share its organization's files)? */
 function inUse(app: App, file: string): boolean {
   const named = (v: unknown) => BRAND_SLOTS.some((s) => storedBrand(v)[s] === file)
-  return app.admin.listProjects().some((p) => named(p.settings.brand)) || app.identity.orgs.list().some((o) => named(o.settings.brand))
+  return app.admin.storedProjects().some((p) => named(p.settings.brand)) || app.identity.orgs.list().some((o) => named(o.settings.brand))
 }
 function dropFile(app: App, file: string | undefined) {
   if (!file || inUse(app, file)) return
@@ -299,7 +299,7 @@ export async function brandFile(app: App, file: string): Promise<{ path: string;
 /** A deleted project or organization leaves no brand files behind (unless another one still names them). */
 export function installBranding(app: App) {
   app.admin.deletion.project.add('branding', (id) => {
-    const b = storedBrand(app.admin.project(id)?.settings.brand)
+    const b = storedBrand(app.admin.storedProject(id)?.settings.brand)
     return () => { for (const s of BRAND_SLOTS) dropFile(app, b[s]) }
   })
   const orgs = app.identity.orgs

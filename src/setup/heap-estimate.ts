@@ -14,6 +14,7 @@
 // NODE_OPTIONS=--max-old-space-size to set. Guide: docs/self-hosting/performance-and-caching.md#heap-size-and-large-datasets.
 import { getHeapStatistics } from 'node:v8'
 import { totalmem } from 'node:os'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /**
  * The calibration, measured on Node 24 (internal/archive-scale.md, "Heap estimate"): heap = BASE + the query cache
@@ -103,14 +104,15 @@ export function readDatasetSizes(db: SizeDb, opts: { random?: () => number; samp
   /** Fewer sampled rows than this and the dataset is summed exactly instead. */
   const minHits = Math.min(20, Math.ceil(sample / 2))
   const names = new Map<string, { project: string; name: string }>()
-  for (const r of db.query('SELECT id, project_id, name FROM datasets')) names.set(String(r.id), { project: String(r.project_id), name: String(r.name) })
+  for (const r of db.query(`SELECT id, project_id, name FROM datasets WHERE ${notInTrash()}`)) names.set(String(r.id), { project: String(r.project_id), name: String(r.name) })
   const urls = new Map<string, number>()
   // route_paths.dataset is the dataset's id. Counts every stored row (previous paths too: a covering index scan).
   for (const r of db.query('SELECT dataset, COUNT(*) AS n FROM route_paths GROUP BY project_id, dataset')) urls.set(String(r.dataset), (urls.get(String(r.dataset)) ?? 0) + num(r.n))
   const out: DatasetSize[] = []
   const exact = (id: string) => num(db.query(`SELECT SUM(octet_length(doc)) AS b FROM documents WHERE dataset_id = ${db.kind === 'postgres' ? '$1' : '?'}`, [id])[0]?.b)
   const push = (id: string, rows: number, jsonBytes: number, sampled: number | false) => {
-    const n = names.get(id) ?? { project: '', name: id }
+    const n = names.get(id)
+    if (!n) return // TES-925: of a project in the trash, never loaded
     out.push({ id, project: n.project, name: n.name, rows, jsonBytes: Math.round(jsonBytes), urls: urls.get(id) ?? 0, sampled })
   }
   if (db.kind === 'sqlite') {

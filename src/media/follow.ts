@@ -52,6 +52,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { releases } from '../releases/service.ts'
 import { DurableQueue } from '../lib/queue.ts' // C16
 import { MAX_VERSIONS } from './versions.ts' // TES-545
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 const draftOf = (id: string) => `drafts.${id}`
 const PRIVATE = 'private-'
@@ -93,7 +94,7 @@ class FileFollow {
 
   constructor(app: App) {
     this.app = app
-    this.queue = new DurableQueue(() => this.#db, { table: 'visibility_file_jobs', waiting: '1 = 1', backoffMs: RETRY_BACKOFF_MS, leaseMs: LEASE_MS, dueWithoutTime: true })
+    this.queue = new DurableQueue(() => this.#db, { table: 'visibility_file_jobs', waiting: '1 = 1', backoffMs: RETRY_BACKOFF_MS, leaseMs: LEASE_MS, live: (a) => notInTrash(`${a}project_id`), dueWithoutTime: true })
     app.content.files = {
       plan: (ctx, changes, get) => { const d = this.#decide(ctx, changes, get); return { toPublic: d.moves.filter((m) => m.to === 'public').length, toPrivate: d.moves.filter((m) => m.to === 'private').length, stayPublic: d.stayPublic } satisfies FilePlan },
       enqueue: (ctx, changes, transactionId) => this.#enqueue(ctx, changes, transactionId),
@@ -112,11 +113,11 @@ class FileFollow {
       .run(`vfj_${transactionId}_${randomUUID().slice(0, 8)}`, ctx.ds.id, ctx.project.id, ctx.access.author, JSON.stringify(changes), new Date().toISOString())
   }
 
-  /** Every job row (all datasets, or one), oldest first. */
+  /** Every job row of the live projects (all datasets, or one), oldest first. */
   pending(datasetId?: string): JobRow[] {
     const rows = datasetId
-      ? this.#db.prepare('SELECT * FROM visibility_file_jobs WHERE dataset_id = ? ORDER BY created_at, id').all(datasetId)
-      : this.#db.prepare('SELECT * FROM visibility_file_jobs ORDER BY created_at, id').all()
+      ? this.#db.prepare(`SELECT * FROM visibility_file_jobs WHERE dataset_id = ? AND ${notInTrash()} ORDER BY created_at, id`).all(datasetId)
+      : this.#db.prepare(`SELECT * FROM visibility_file_jobs WHERE ${notInTrash()} ORDER BY created_at, id`).all()
     return rows as unknown as JobRow[]
   }
 

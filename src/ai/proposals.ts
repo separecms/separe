@@ -9,6 +9,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import type { Action } from '../content/service.ts'
 import type { AgentTag } from '../store/types.ts'
 import { isObj, parseJsonColumn, str as s } from '../lib/json.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export const PROPOSAL_SOURCES = ['conversation', 'run', 'action'] as const
 export type ProposalSource = (typeof PROPOSAL_SOURCES)[number]
@@ -90,7 +91,7 @@ export class ProposalStore {
 
   /** Retention: decided or expired proposals older than `before`. */
   prune(before: string): number {
-    return Number(stmt(this.db, "DELETE FROM ai_proposals WHERE source = 'action' AND (status != 'pending' OR expires_at < ?) AND created_at < ?").run(nowIso(), before).changes)
+    return Number(stmt(this.db, `DELETE FROM ai_proposals WHERE source = 'action' AND (status != 'pending' OR expires_at < ?) AND created_at < ? AND ${notInTrash()}`).run(nowIso(), before).changes)
   }
   deleteForConversation(conversationId: string) { stmt(this.db, 'DELETE FROM ai_proposals WHERE conversation_id = ?').run(conversationId) }
   /** GDPR: every proposal a person made. */

@@ -767,6 +767,9 @@ export class ServerBackups {
   }
 
   // ------------------------------------------------------------------ the hub: every project
+  /** TES-925: the names of every stored project: the history and the storage of a project in the trash are still on the server. */
+  #projectNames() { return new Map(this.app.admin.storedProjects().map((p) => [p.id, this.app.admin.inTrash(p.id) ? `${p.name} (deleted)` : p.name])) }
+
   /** Every project, grouped by organization, with its project backup settings at a glance. */
   overview() {
     const ds = new DataOpsStore(this.app.admin.db)
@@ -829,7 +832,7 @@ export class ServerBackups {
 
   history(q: HistoryQuery) {
     const r = this.runs.history(q)
-    const names = new Map(this.app.admin.listProjects().map((p) => [p.id, p.name]))
+    const names = this.#projectNames()
     const snaps = new Set<string>()
     const projectRows = r.items.filter((x) => x.kind === 'project' && x.snapshotId)
     if (projectRows.length) {
@@ -878,10 +881,10 @@ export class ServerBackups {
       if (t.ok) add(`server/${t.id}`, { id: t.id, name: recs.get(t.id)?.name ?? t.name, kind: t.kind, scope: 'server', projectId: null }, a.bytes ?? 0)
     }
     const ds = new DataOpsStore(this.app.admin.db)
-    const names = new Map(this.app.admin.listProjects().map((p) => [p.id, p.name]))
+    const names = this.#projectNames()
     const perProject = new Map<string, { projectId: string; name: string; bytes: number; snapshots: number }>()
     const tnames = new Map<string, { name: string; kind: string }>()
-    for (const p of this.app.admin.listProjects()) for (const t of ds.targets(p.id)) tnames.set(`${p.id}/${t.id}`, { name: t.name, kind: t.kind })
+    for (const p of this.app.admin.storedProjects()) for (const t of ds.targets(p.id)) tnames.set(`${p.id}/${t.id}`, { name: t.name, kind: t.kind })
     for (const r of this.app.admin.db.prepare('SELECT project_id, target_id, summary FROM snapshots').all() as { project_id: string; target_id: string; summary: string }[]) {
       let bytes = 0
       try { bytes = Number(JSON.parse(r.summary).bytes ?? 0) } catch { /* bad row */ }

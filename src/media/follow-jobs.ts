@@ -2,7 +2,8 @@
 // A job normally lives for a moment. One that stays means files did not follow their document: a library file of a
 // private document can still be public. This module reads the table through any SQL reader, so `separe doctor` (no
 // server, a read-only database), Server admin › Health, GET /v1/instance/file-moves and the MCP tools report the same thing.
-// It imports nothing from the server.
+// It imports nothing from the server but the SQL condition of src/store/live-projects.ts, which has no imports itself.
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** The delay before automatic retry n (after the n-th failure). After the last one the job waits for a person or a restart. */
 export const RETRY_BACKOFF_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 3_600_000, 2 * 3_600_000, 4 * 3_600_000, 8 * 3_600_000, 8 * 3_600_000]
@@ -71,7 +72,7 @@ export function describeJob(row: FileJobRow, names: { project: string | null; da
 
 /** Every waiting job, oldest first, with the names of its project and dataset. Throws when the table does not exist. */
 export function fileMoveReport(all: Reader): FileMoveReport {
-  const rows = all('SELECT * FROM visibility_file_jobs ORDER BY created_at, id') as unknown as FileJobRow[]
+  const rows = all(`SELECT * FROM visibility_file_jobs WHERE ${notInTrash()} ORDER BY created_at, id`) as unknown as FileJobRow[]
   const name = (table: 'projects' | 'datasets') => {
     const cache = new Map<string, string | null>()
     return (id: string) => {

@@ -31,6 +31,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newId } from '../lib/ids.ts'
 import { isObj } from '../lib/json.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -258,7 +259,7 @@ export class PluginJobStore {
   constructor(db: () => DatabaseSync) {
     this.#db = db
     // Backoff lives on each row (its own retries); the queue only claims and prunes.
-    this.queue = new DurableQueue(db, { table: 'plugin_jobs', waiting: "status = 'pending'", backoffMs: [], leaseMs: JOB_LIMITS.leaseMs,
+    this.queue = new DurableQueue(db, { table: 'plugin_jobs', waiting: "status = 'pending'", backoffMs: [], leaseMs: JOB_LIMITS.leaseMs, live: (a) => notInTrash(`${a}project_id`),
       finished: { where: "status IN ('done','failed','cancelled')", at: 'finished_at' } })
   }
   #sql(sql: string) { return stmt(this.#db(), sql) }

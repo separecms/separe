@@ -22,6 +22,7 @@ import { projectsForUser, organizationsOf } from '../organizations/access.ts' //
 import { personalAgentAccessAllowed } from './reach.ts' // TES-446
 import { readCache } from '../store/read-cache.ts' // WS-X
 import { stmt, runDeferred } from '../store/sqlite/db.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** WS-O: personal token store on the same database (the AgentService owns another instance; both are stateless). */
 const credentialStores = new WeakMap<App, CredentialStore>()
@@ -495,7 +496,7 @@ export class OAuthServer {
   #previous(userId: string, clientId: string, resource: string): Row[] {
     return this.db.prepare(`SELECT g.*, COALESCE(t.permissions, pt.permissions) AS permissions, t.datasets AS token_datasets, t.agent_policy AS token_policy, p.organization_id AS project_organization
       FROM oauth_grants g LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id LEFT JOIN projects p ON p.id = g.project_id
-      WHERE g.user_id = ? AND g.client_id = ? AND g.resource = ? ORDER BY g.created_at DESC, g.id DESC`).all(userId, clientId, resource) as Row[]
+      WHERE g.user_id = ? AND g.client_id = ? AND g.resource = ? AND ${notInTrash('g.project_id')} ORDER BY g.created_at DESC, g.id DESC`).all(userId, clientId, resource) as Row[]
   }
 
   /** TES-899: the newest connection of the request's app by this person, as the consent screen preselects it. */
@@ -752,7 +753,7 @@ export class OAuthServer {
 
   #exchangeCode(client: OAuthClient, p: Record<string, string | undefined>) {
     if (!p.code) throw new OAuthError(400, 'invalid_request', 'code is required')
-    const row = this.db.prepare('SELECT * FROM oauth_codes WHERE code_hash = ?').get(sha256(p.code)) as Row | undefined
+    const row = this.db.prepare(`SELECT * FROM oauth_codes WHERE code_hash = ? AND ${notInTrash()}`).get(sha256(p.code)) as Row | undefined
     if (!row || row.client_id !== client.id) throw new OAuthError(400, 'invalid_grant', 'Invalid authorization code')
     if (row.used_at) {
       // RFC 6749 §4.1.2: a replayed code revokes everything issued from it.
@@ -821,7 +822,7 @@ export class OAuthServer {
     if (!p.refresh_token) throw new OAuthError(400, 'invalid_request', 'refresh_token is required')
     const row = this.db.prepare(`SELECT o.*, g.client_id, g.api_token_id, COALESCE(t.permissions, pt.permissions) AS permissions FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id
       LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id
-      WHERE o.token_hash = ? AND o.kind = 'refresh'`).get(sha256(p.refresh_token)) as Row | undefined
+      WHERE o.token_hash = ? AND o.kind = 'refresh' AND ${notInTrash('g.project_id')}`).get(sha256(p.refresh_token)) as Row | undefined
     if (!row || row.client_id !== client.id) throw new OAuthError(400, 'invalid_grant', 'Invalid refresh token')
     if (row.used_at) {
       // Rotation reuse detection (OAuth 2.1 §4.3.1): a stolen, already-rotated refresh token kills the grant.
@@ -893,7 +894,7 @@ export class OAuthServer {
     if (!secret.startsWith('tso_') || secret.startsWith('tso_grant_')) return
     const r = this.db.prepare(`SELECT o.expires_at AS access_expires, g.id AS grant_id, g.user_id, g.last_used_at AS grant_used, t.id AS token_id
       FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id JOIN api_tokens t ON t.id = g.api_token_id
-      WHERE o.token_hash = ? AND o.kind = 'access'`).get(sha256(secret)) as Row | undefined
+      WHERE o.token_hash = ? AND o.kind = 'access' AND ${notInTrash('g.project_id')}`).get(sha256(secret)) as Row | undefined
     if (!r || r.access_expires < nowIso()) return
     const token = this.app.admin.tokens(this.#projectOfToken(r.token_id)).find((t) => t.id === r.token_id)
     if (!token) return
@@ -941,7 +942,7 @@ export class OAuthServer {
    */
   accessTokenResource(secret: string): string | null {
     if (!secret.startsWith('tso_') || secret.startsWith('tso_grant_')) return null
-    const r = this.db.prepare(`SELECT g.resource, o.expires_at FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id WHERE o.token_hash = ? AND o.kind = 'access'`).get(sha256(secret)) as Row | undefined
+    const r = this.db.prepare(`SELECT g.resource, o.expires_at FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id WHERE o.token_hash = ? AND o.kind = 'access' AND ${notInTrash('g.project_id')}`).get(sha256(secret)) as Row | undefined
     return r && r.expires_at >= nowIso() ? r.resource ?? this.resource : null
   }
 
@@ -969,7 +970,7 @@ export class OAuthServer {
         COALESCE(t.permissions, pt.permissions) AS permissions, COALESCE(t.datasets, pt.datasets) AS datasets
       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id LEFT JOIN projects p ON p.id = g.project_id
       LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id
-      WHERE g.user_id = ? ORDER BY g.created_at DESC`).all(userId) as Row[]).map((r) => ({
+      WHERE g.user_id = ? AND ${notInTrash('g.project_id')} ORDER BY g.created_at DESC`).all(userId) as Row[]).map((r) => ({
       id: r.id, client: { id: r.client_id, name: r.client_name, source: r.source, clientUri: r.client_uri, logoUri: r.logo_uri },
       // TES-446: a user-level grant's organizations are those of its personal credential (tokens[] of GET /v1/auth/agent-access).
       scope: r.project_id ? { kind: 'project' as const, projectId: r.project_id, projectName: r.project_name, organizationId: r.project_organization ?? null } : { kind: 'user' as const },
@@ -992,7 +993,7 @@ export class OAuthServer {
   organizationProjectGrants(organizationId: string) {
     return (this.db.prepare(`SELECT g.*, c.name AS client_name, u.email, u.name AS user_name, p.name AS project_name, t.permissions
       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id JOIN projects p ON p.id = g.project_id JOIN api_tokens t ON t.id = g.api_token_id
-      WHERE p.organization_id = ? ORDER BY g.created_at DESC`).all(organizationId) as Row[]).map((r) => ({
+      WHERE p.organization_id = ? AND p.deleted_at IS NULL ORDER BY g.created_at DESC`).all(organizationId) as Row[]).map((r) => ({
       id: r.id, client: r.client_name as string, user: { id: r.user_id as string, email: r.email as string, name: (r.user_name ?? null) as string | null },
       project: { id: r.project_id as string, name: r.project_name as string }, permissions: JSON.parse(r.permissions) as Permission[], createdAt: r.created_at as string, lastUsedAt: (r.last_used_at ?? null) as string | null,
     }))

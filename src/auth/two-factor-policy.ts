@@ -112,7 +112,7 @@ function anyPolicy(app: App): boolean {
   if (!value) {
     const db = app.admin.db
     value = !!db.prepare(`SELECT 1 AS x FROM organizations WHERE settings LIKE '%"twoFactor"%' LIMIT 1`).get()
-      || !!db.prepare(`SELECT 1 AS x FROM projects WHERE archived_at IS NULL AND settings LIKE '%"twoFactor"%' LIMIT 1`).get()
+      || !!db.prepare(`SELECT 1 AS x FROM projects WHERE archived_at IS NULL AND deleted_at IS NULL AND settings LIKE '%"twoFactor"%' LIMIT 1`).get()
   }
   m.any = { at: now, value }
   return value

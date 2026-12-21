@@ -11,6 +11,7 @@ import { readCache } from '../read-cache.ts' // WS-X
 import { likeEscape, LIKE_ESCAPE } from '../like.ts'
 import { DAY, idleWindow, sessionClock, sessionDeadline, type SessionEnd, type SessionLimits } from '../../auth/sessions.ts' // TES-429
 import { joinOrganizationOfProject } from '../../organizations/store.ts' // 0.18 (WS-O1)
+import { notInTrash } from '../live-projects.ts' // TES-925
 
 type Row = Record<string, any>
 /** TES-835: a person of a level, as a two-factor policy sees them (IdentityStore.twoFactorPeople). */
@@ -163,9 +164,9 @@ export class IdentityStore {
   /** The organization's roles, with the memberships, projects and pending invitations that use each. */
   orgRoles(organizationId: string): OrgRoleRow[] {
     return this.#all(`SELECT o.*,
-        (SELECT COUNT(*) FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.org_role_id = o.id AND p.organization_id = o.organization_id) AS members,
-        (SELECT COUNT(DISTINCT m.project_id) FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.org_role_id = o.id AND p.organization_id = o.organization_id) AS projects,
-        (SELECT COUNT(*) FROM invitations i WHERE i.org_role_id = o.id AND i.status = 'pending') AS invitations
+        (SELECT COUNT(*) FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.org_role_id = o.id AND p.organization_id = o.organization_id AND p.deleted_at IS NULL) AS members,
+        (SELECT COUNT(DISTINCT m.project_id) FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.org_role_id = o.id AND p.organization_id = o.organization_id AND p.deleted_at IS NULL) AS projects,
+        (SELECT COUNT(*) FROM invitations i WHERE i.org_role_id = o.id AND i.status = 'pending' AND ${notInTrash('i.project_id')}) AS invitations
       FROM organization_roles o WHERE o.organization_id = ? ORDER BY o.name`, organizationId)
       .map((r) => ({ ...toOrgRole(r), members: Number(r.members), projects: Number(r.projects), invitations: Number(r.invitations) }))
   }
@@ -190,7 +191,11 @@ export class IdentityStore {
     this.#run('UPDATE organization_roles SET name=?, description=?, permissions=?, types=?, updated_at=? WHERE organization_id=? AND id=?',
       m.name, m.description, JSON.stringify([...new Set(m.permissions)]), typesJson(m.types), nowIso(), organizationId, id)
   }
-  /** The memberships in the organization's projects that use the role (a delete without a replacement is refused while there are any). */
+  /**
+   * The memberships in the organization's projects that use the role (a delete without a replacement is refused while
+   * there are any). TES-925: those of a project in the trash count too, or its restore would find them on another role;
+   * only organization administrators read this list, and they see the trash.
+   */
   orgRoleAssignments(organizationId: string, id: string): OrgRoleAssignment[] {
     return this.#all(`SELECT p.id AS project_id, p.name AS project_name, u.id AS user_id, u.email, u.name FROM memberships m JOIN projects p ON p.id = m.project_id
       JOIN users u ON u.id = m.user_id WHERE m.org_role_id = ? AND p.organization_id = ? ORDER BY p.name, u.email`, id, organizationId)
@@ -229,7 +234,7 @@ export class IdentityStore {
     return readCache(this.db).get(`grant:${projectId}:${userId}`, () => {
       // feat/org-roles: one grant for both sources. An organization role counts only while the project is in its
       // organization (ROLE_JOINS); otherwise the member has the fallback role ("viewer"), never more.
-      const r = this.#get(`SELECT m.role AS m_role, r.*, ${ORG_ROLE_COLS} FROM memberships m ${ROLE_JOINS} WHERE m.project_id = ? AND m.user_id = ?`, projectId, userId)
+      const r = this.#get(`SELECT m.role AS m_role, r.*, ${ORG_ROLE_COLS} FROM memberships m ${ROLE_JOINS} WHERE m.project_id = ? AND m.user_id = ? AND mp.deleted_at IS NULL`, projectId, userId)
       if (!r) return
       return { role: r.m_role, custom: r.id ? toRole(r) : r.o_id ? toOrgRole(r, 'o_') : null }
     })
@@ -255,7 +260,7 @@ export class IdentityStore {
   }
   userProjects(userId: string): { id: string; name: string; organizationId: string; role: Role; roleId: string | null; roleName: string | null; roleSource: CustomRole['source'] | null; joinedAt: string }[] {
     return this.#all(`SELECT p.id, p.name, p.organization_id, m.role, r.id AS r_id, o.id AS o_id, m.created_at, COALESCE(r.name, o.name) AS role_name FROM memberships m JOIN projects p ON p.id = m.project_id
-      ${ROLE_JOINS} WHERE m.user_id = ? ORDER BY p.name`, userId)
+      ${ROLE_JOINS} WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.name`, userId)
       .map((r) => ({ id: r.id, name: r.name, organizationId: r.organization_id, role: r.role, roleId: r.r_id ?? r.o_id ?? null, roleName: r.role_name ?? null,
         roleSource: r.r_id ? 'project' as const : r.o_id ? 'organization' as const : null, joinedAt: r.created_at }))
   }
@@ -272,7 +277,7 @@ export class IdentityStore {
     if (f.twoFactor) where.push(f.twoFactor === 'on' ? 'u.id IN (SELECT user_id FROM user_totp WHERE enabled_at IS NOT NULL)' : 'u.id NOT IN (SELECT user_id FROM user_totp WHERE enabled_at IS NOT NULL)') // TES-835
     const w = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const total = (this.#get(`SELECT COUNT(*) AS n FROM users u ${w}`, ...p) as Row).n
-    const rows = this.#all(`SELECT u.*, (t.enabled_at IS NOT NULL) AS two_factor, (SELECT COUNT(*) FROM memberships m WHERE m.user_id = u.id) AS project_count,
+    const rows = this.#all(`SELECT u.*, (t.enabled_at IS NOT NULL) AS two_factor, (SELECT COUNT(*) FROM memberships m WHERE m.user_id = u.id AND ${notInTrash('m.project_id')}) AS project_count,
       (SELECT COUNT(*) FROM organization_members om WHERE om.user_id = u.id) AS organization_count
       FROM users u LEFT JOIN user_totp t ON t.user_id = u.id ${w} ORDER BY ${USER_SORT_SQL[f.sort ?? 'created']} ${f.order === 'desc' ? 'DESC' : 'ASC'}, u.created_at, u.id LIMIT ? OFFSET ?`, ...p, Math.min(f.limit ?? 100, 500), f.offset ?? 0)
     // The page's organizations in one read (names for the list's popover).
@@ -290,7 +295,7 @@ export class IdentityStore {
     const roles = new Map<string, UserProjectRoles[]>()
     const withProjects = rows.filter((r) => Number(r.project_count) > 0).map((r) => r.id as string)
     if (withProjects.length) {
-      for (const r of this.#all(`SELECT user_id, role, COUNT(*) AS n FROM memberships WHERE user_id IN (${marks(withProjects.length)}) GROUP BY user_id, role`, ...withProjects)) {
+      for (const r of this.#all(`SELECT user_id, role, COUNT(*) AS n FROM memberships WHERE user_id IN (${marks(withProjects.length)}) AND ${notInTrash()} GROUP BY user_id, role`, ...withProjects)) {
         const list = roles.get(r.user_id) ?? []
         list.push({ role: r.role, count: Number(r.n) })
         roles.set(r.user_id, list)
@@ -325,7 +330,7 @@ export class IdentityStore {
   invitation(id: string): Invitation | undefined { const r = this.#get(`${INVITE_SELECT} WHERE i.id = ?`, id); return r && toInvitation(r) }
   invitationByTicket(ticket: string): Invitation | undefined {
     if (!ticket) return
-    const r = this.#get(`${INVITE_SELECT} WHERE i.token_hash = ?`, sha256(ticket))
+    const r = this.#get(`${INVITE_SELECT} WHERE i.token_hash = ? AND ${notInTrash('i.project_id')}`, sha256(ticket))
     return r && toInvitation(r)
   }
   invitations(projectId: string | null, status?: InvitationStatus): Invitation[] {
@@ -505,7 +510,7 @@ export class IdentityStore {
   /** The projects (not archived) of the person whose settings hold a two-factor policy, with the person's role. */
   twoFactorProjectMemberships(userId: string): { id: string; name: string; settings: string; role: string; roleId: string | null; joinedAt: string; roleSince: string }[] {
     return this.#all(`SELECT p.id, p.name, p.settings, m.role, m.role_id, m.org_role_id, m.created_at, m.role_since FROM memberships m JOIN projects p ON p.id = m.project_id
-      WHERE m.user_id = ? AND p.archived_at IS NULL AND p.settings LIKE '%"twoFactor"%'`, userId)
+      WHERE m.user_id = ? AND p.archived_at IS NULL AND p.deleted_at IS NULL AND p.settings LIKE '%"twoFactor"%'`, userId)
       .map((r) => ({ id: r.id, name: r.name, settings: r.settings, role: r.role, roleId: r.role_id ?? r.org_role_id ?? null, joinedAt: r.created_at, roleSince: r.role_since ?? r.created_at }))
   }
   /** TES-846: when the person last became an instance admin (their account's creation when they always were one). */

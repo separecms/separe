@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { newId, nowIso } from '../../lib/ids.ts'
 import { parseJsonColumn, str as s } from '../../lib/json.ts'
 import { stmt } from '../../store/sqlite/db.ts'
+import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** What a check looks for: the documents that miss the goal. */
 export type GoalSpec =
@@ -114,7 +115,7 @@ export class GoalStore {
    */
   due(now: string, gapSince: string, limit: number): Goal[] {
     return (stmt(this.db, `SELECT * FROM ai_agent_goals WHERE enabled = 1 AND ((next_check_at IS NOT NULL AND next_check_at <= ?)
-      OR (pending_since IS NOT NULL AND (last_checked_at IS NULL OR last_checked_at <= ?))) ORDER BY COALESCE(next_check_at, pending_since) LIMIT ?`).all(now, gapSince, limit) as Row[]).map(goalOf)
+      OR (pending_since IS NOT NULL AND (last_checked_at IS NULL OR last_checked_at <= ?))) AND ${notInTrash()} ORDER BY COALESCE(next_check_at, pending_since) LIMIT ?`).all(now, gapSince, limit) as Row[]).map(goalOf)
   }
   /**
    * Take a due goal for one check: moves its next schedule time, clears the event mark and sets the check time, only

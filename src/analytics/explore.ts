@@ -63,7 +63,7 @@ function labeler(v: View, dims: FilterDim[], rows: CubeRow[]) {
   return (dim: FilterDim, raw: unknown): string => {
     const value = valueOut(dim, raw)
     if (value === OTHER) return 'Other values'
-    if (dim === 'project') return raw === '' ? 'Instance' : v.c.app.admin.project(String(raw))?.name ?? String(raw)
+    if (dim === 'project') return raw === '' ? 'Instance' : v.c.app.admin.storedProject(String(raw))?.name ?? String(raw)
     if (dim === 'actor') return raw === '' ? 'Anonymous' : actors?.get(String(raw))?.label ?? String(raw)
     if (value === NONE) return NONE_NAMES[dim] ?? 'None'
     if (dim === 'status') { const s = STATUS_CODES[Number(value)]; return s ? `${value} ${s}` : value }

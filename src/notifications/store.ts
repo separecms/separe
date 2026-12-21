@@ -8,6 +8,7 @@ import { newId, nowIso } from '../lib/ids.ts'
 import type { StoredSecrets } from '../lib/secrets.ts'
 import type { ActivityMatch } from '../activity/match.ts'
 import type { Channel, ChannelConfig, ChannelKind, Delivery, DeliveryEvent, DeliveryStatus, Level, Message, Owner, QuietHours, Rule, RuleTemplate } from './types.ts'
+import { notInTrash, parentNotInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 const json = <T>(s: unknown, fallback: T): T => { if (typeof s !== 'string' || !s) return fallback; try { return JSON.parse(s) as T } catch { return fallback } }
@@ -51,7 +52,7 @@ export class NotificationStore {
   readonly queue: DurableQueue
   constructor(db: DatabaseSync) {
     this.db = db
-    this.queue = new DurableQueue(() => this.db, { table: 'notification_deliveries', waiting: "status = 'pending'", backoffMs: seconds(BACKOFF_S), leaseMs: LEASE_MS,
+    this.queue = new DurableQueue(() => this.db, { table: 'notification_deliveries', waiting: "status = 'pending'", backoffMs: seconds(BACKOFF_S), leaseMs: LEASE_MS, live: (a) => parentNotInTrash(`${a}channel_id`, 'notification_channels'),
       finished: { where: "status != 'pending'", at: 'completed_at' } })
   }
   #get(sql: string, ...p: unknown[]): Row | undefined { return stmt(this.db, sql).get(...(p as never[])) as Row | undefined }
@@ -99,7 +100,7 @@ export class NotificationStore {
     return this.#all(`SELECT * FROM notification_rules WHERE ${l.sql} ORDER BY LOWER(name), id`, ...l.args).map(toRule)
   }
   /** Every enabled rule of the server (the matcher's cache). */
-  enabledRules(): Rule[] { return this.#all('SELECT * FROM notification_rules WHERE enabled = 1').map(toRule) }
+  enabledRules(): Rule[] { return this.#all(`SELECT * FROM notification_rules WHERE enabled = 1 AND ${notInTrash()}`).map(toRule) }
   rule(id: string): Rule | null { const r = this.#get('SELECT * FROM notification_rules WHERE id = ?', id); return r ? toRule(r) : null }
   insertRule(r: Omit<Rule, 'id' | 'level' | 'lastMatchedAt' | 'createdAt' | 'updatedAt'>): string {
     const id = newId('nrl'), now = nowIso()

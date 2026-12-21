@@ -369,7 +369,7 @@ export function queryDetail(c: Collector, f: Filter, r: ResolvedRange, fp: strin
   const pick = (x: NonNullable<typeof q>) => ({ count: x.count, errors: x.errors, errorRate: x.errorRate, p50: x.p50, p95: x.p95, maxMs: x.maxMs, avgMs: x.avgMs, avgBytes: x.avgBytes, cacheHitRatio: x.cacheHitRatio, totalMs: x.totalMs })
   const cur = pick(q), old = before ? pick(before) : null
   const delta = (k: keyof typeof cur) => (old ? change(cur[k] as number | null, old[k] as number | null) : null)
-  const names = f.project === null ? (id: string) => (id ? c.app.admin.project(id)?.name ?? null : '(instance)') : null
+  const names = f.project === null ? (id: string) => (id ? c.app.admin.storedProject(id)?.name ?? null : '(instance)') : null
   return {
     range: { ...rangeOut({ ...r, step }), resolution: stats },
     slowQueryMs: s.slowQueryMs,

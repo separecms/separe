@@ -14,6 +14,7 @@ import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
 import { NONE, filtersSql, invalidFilterValue, numRange, rangeHint, rangeSql, type FilterGrammar, type Filters, type SqlDim, type SqlTerm } from '../lib/filters.ts'
 import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
 import { parseJsonColumn } from '../lib/json.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** TES-517 (C5), TES-551: `saved_action` is a run of a saved AI action (src/ai/saved-actions.ts). TES-457: `transcribe` is speech to text (src/media/transcribe.ts). */
 export type AiFeature = 'action' | 'assistant' | 'translate' | 'automation' | 'plugin' | 'saved_action' | 'transcribe' | /** TES-551 (M2): custom agents' background runs */ 'agent' | /** TES-551 (M5): the LLM judge of evals */ 'eval' | /** TES-819 (4): the AI summary of a digest (src/digest/summary.ts) */ 'digest'
@@ -272,6 +273,7 @@ function where(f: AiCallFilter): { sql: string; params: unknown[] } {
   const w: string[] = []
   const p: unknown[] = []
   if (f.projectId) { w.push('c.project_id = ?'); p.push(f.projectId) }
+  else w.push(notInTrash('c.project_id'))
   if (f.from) { w.push('c.ts >= ?'); p.push(f.from) }
   if (f.to) { w.push('c.ts <= ?'); p.push(f.to) }
   if (f.conversationId) { w.push('c.conversation_id = ?'); p.push(f.conversationId) }
@@ -363,7 +365,7 @@ export function spendSince(app: App, projectId: string, since: string): { usd: n
 
 /** Every project's spend since `since` (the instance views). */
 export function spendByProjectSince(app: App, since: string): Map<string, { usd: number; calls: number }> {
-  const rows = stmt(db(app), "SELECT project_id, COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE ts >= ? AND status <> 'refused' AND status <> 'budget' GROUP BY project_id").all(since) as Row[]
+  const rows = stmt(db(app), `SELECT project_id, COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE ts >= ? AND status <> 'refused' AND status <> 'budget' AND ${notInTrash()} GROUP BY project_id`).all(since) as Row[]
   return new Map(rows.map((r) => [r.project_id as string, { usd: Math.round(num(r.usd) * 1e6) / 1e6, calls: num(r.n) }]))
 }
 
@@ -456,7 +458,7 @@ export function agentUsage(app: App, f: AiCallFilter) {
  */
 export function pruneAiLog(app: App, now = Date.now()): number {
   let deleted = 0
-  const projects = (stmt(db(app), 'SELECT DISTINCT project_id FROM ai_calls WHERE project_id IS NOT NULL').all() as Row[]).map((r) => r.project_id as string)
+  const projects = (stmt(db(app), `SELECT DISTINCT project_id FROM ai_calls WHERE project_id IS NOT NULL AND ${notInTrash()}`).all() as Row[]).map((r) => r.project_id as string)
   const instanceCutoff = new Date(now - normalizeAiSettings(undefined).logRetentionDays * 86_400_000).toISOString()
   stmt(db(app), 'DELETE FROM ai_call_bodies WHERE project_id IS NULL AND ts < ?').run(instanceCutoff)
   deleted += num(stmt(db(app), 'DELETE FROM ai_calls WHERE project_id IS NULL AND ts < ?').run(instanceCutoff).changes)

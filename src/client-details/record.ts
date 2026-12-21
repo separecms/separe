@@ -20,6 +20,7 @@ import { secretKeyFile } from '../setup/secret-key.ts'
 import { runDeferred } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { clientDetailsFor, effectiveClientDetails, type ClientArea, type ClientIpMode } from './settings.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 export type ClientKind = 'submission' | 'activity' | 'session' | 'token'
 
@@ -196,7 +197,7 @@ export function runClientRetention(app: App, now = Date.now()): number {
   run('DELETE FROM client_details WHERE expires_at <= ?', new Date(now).toISOString())
   // A shorter retention set since a row was written applies at once: each scope's rows by its retention in effect.
   let scopes: { project_id: string | null; organization_id: string | null }[] = []
-  try { scopes = db.prepare('SELECT DISTINCT project_id, organization_id FROM client_details').all() as typeof scopes } catch { /* none */ }
+  try { scopes = db.prepare(`SELECT DISTINCT project_id, organization_id FROM client_details WHERE ${notInTrash()}`).all() as typeof scopes } catch { /* none */ }
   for (const sc of scopes) {
     let days: number
     try { days = effectiveClientDetails(app, { projectId: sc.project_id, organizationId: sc.organization_id }).retentionDays } catch { continue }

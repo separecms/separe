@@ -35,7 +35,7 @@ const hookA = one.admin.createHook({ projectId: project.id, datasetId: ds.id, na
 const hookB = one.admin.createHook({ projectId: project.id, datasetId: ds.id, name: 'B', url, events: ['published'], filter: null, projection: null, headers: {} })
 
 test('failure(): the backoff table, then give up; a permanent error gives up at once', () => {
-  const q = new DurableQueue(() => one.admin.db, { table: 'webhook_deliveries', waiting: "status = 'pending'", backoffMs: [1000, 5000], leaseMs: 1000 })
+  const q = new DurableQueue(() => one.admin.db, { table: 'webhook_deliveries', waiting: "status = 'pending'", backoffMs: [1000, 5000], leaseMs: 1000, live: () => '1 = 1' })
   assert.equal(q.maxAttempts, 3)
   assert.deepEqual(q.failure(0, 0), { attempts: 1, gaveUp: false, nextAttemptAt: new Date(1000).toISOString() })
   assert.deepEqual(q.failure(1, 0), { attempts: 2, gaveUp: false, nextAttemptAt: new Date(5000).toISOString() })

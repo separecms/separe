@@ -12,6 +12,7 @@ import { proposalStore, type StoredProposal } from '../proposals.ts'
 import type { SchemaCard } from '../schema-change.ts'
 import { parseJsonColumn, num } from '../../lib/json.ts'
 import type { StoredLocation } from './location.ts'
+import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 
@@ -311,6 +312,6 @@ export class ConversationStore {
 
   /** Projects that have conversations or AI runs (the daily retention job prunes both). */
   projectIds(): string[] {
-    return (this.db.prepare('SELECT project_id FROM ai_threads WHERE project_id IS NOT NULL UNION SELECT project_id FROM ai_runs WHERE project_id IS NOT NULL').all() as Row[]).map((r) => String(r.project_id))
+    return (this.db.prepare(`SELECT project_id FROM ai_threads WHERE project_id IS NOT NULL AND ${notInTrash()} UNION SELECT project_id FROM ai_runs WHERE project_id IS NOT NULL AND ${notInTrash()}`).all() as Row[]).map((r) => String(r.project_id))
   }
 }

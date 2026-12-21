@@ -32,6 +32,7 @@ import { sniff } from '../../media/detect.ts'
 import { pdfText } from '../../media/pdf-text.ts'
 import { blobDelete, blobLocalPath, blobPut } from '../../media/media.ts'
 import { wrapData } from './prompt.ts'
+import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** The fixed limits of assistant attachments. */
 export const ATTACHMENT_LIMITS = {
@@ -242,7 +243,7 @@ export class AssistantAttachments {
     if (!force && Date.now() - this.#swept < 10 * 60_000) return
     this.#swept = Date.now()
     const before = new Date(Date.now() - ATTACHMENT_LIMITS.pendingMs).toISOString()
-    void this.#drop(stmt(this.app.admin.db, 'SELECT * FROM ai_attachments WHERE message_id IS NULL AND created_at < ?').all(before) as unknown as Row[])
+    void this.#drop(stmt(this.app.admin.db, `SELECT * FROM ai_attachments WHERE message_id IS NULL AND created_at < ? AND ${notInTrash()}`).all(before) as unknown as Row[])
   }
 
   /** Rows first (nothing names a dropped file any more), then the blobs. */

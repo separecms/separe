@@ -103,7 +103,7 @@ interface GrantSource {
 export function organizationConnections(app: App, organizationId: string, store: CredentialStore, oauth: GrantSource): OrganizationConnection[] {
   const db = app.admin.db
   const userIds = new Set((db.prepare(`SELECT user_id AS id FROM organization_members WHERE organization_id = ?
-    UNION SELECT m.user_id AS id FROM memberships m JOIN projects p ON p.id = m.project_id WHERE p.organization_id = ?
+    UNION SELECT m.user_id AS id FROM memberships m JOIN projects p ON p.id = m.project_id WHERE p.organization_id = ? AND p.deleted_at IS NULL
     UNION SELECT id FROM users WHERE is_instance_admin = 1`).all(organizationId, organizationId) as { id: string }[]).map((r) => r.id))
   const name = (pid: string) => app.admin.project(pid)?.name ?? pid
   const email = (uid: string | null) => (uid ? app.admin.userById(uid)?.email ?? uid : null)

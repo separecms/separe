@@ -176,15 +176,16 @@ export class Firewall {
   /** Drop the compiled rules of a project (settings changed or project deleted). */
   invalidate(pid: string) {
     this.#projects.delete(pid)
-    if (this.app.admin.project(pid) && isActive(this.#read(pid))) this.#activePids.add(pid)
+    if (this.app.admin.storedProject(pid) && isActive(this.#read(pid))) this.#activePids.add(pid)
     else this.#activePids.delete(pid)
   }
 
   #project(pid: string): Scope | null {
     if (!moduleEnabled(this.app, 'firewall', pid)) return null // 0.17: the module is off for this project
+    if (!this.#activePids.has(pid)) return null // no I/O for projects without an active firewall (or unknown ids)
+    if (this.app.admin.inTrash(pid)) return null // TES-925: answers like an unknown project; its rules are back with it
     let s = this.#projects.get(pid)
     if (s !== undefined) return s
-    if (!this.#activePids.has(pid)) return null // no I/O for projects without an active firewall (or unknown ids)
     const fw = this.#read(pid)
     s = fw.mode !== 'off' ? this.#compile(pid, fw) : null
     if (this.#projects.size > 10_000) this.#projects.clear()

@@ -29,6 +29,7 @@ import { ViewService } from '../views/service.ts'
 import { documentTitle } from '../schema/title.ts'
 import { personMayRead } from '../comments/mentions.ts'
 import { readerDate } from '../lib/time-zone.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 const HOUR = 3600e3
 const DAY = 24 * HOUR
@@ -151,9 +152,9 @@ export function remind(app: App, pid: string, open: Task[], now = Date.now()): n
 function cleanUp(app: App, now: number): void {
   const old = new Date(now - 90 * DAY).toISOString()
   // TES-879: a task's notices (UNLISTED_KINDS) are never read in the Inbox, so they go by age alone.
-  stmt(app.admin.db, `DELETE FROM inbox_notifications WHERE (read_at IS NOT NULL OR kind IN (${UNLISTED_KINDS.map(() => '?').join(', ')})) AND created_at < ?`).run(...UNLISTED_KINDS, old)
-  stmt(app.admin.db, 'DELETE FROM inbox_state WHERE updated_at < ? AND (snoozed_until IS NULL OR snoozed_until < ?)').run(old, new Date(now).toISOString())
-  stmt(app.admin.db, 'DELETE FROM task_approvals WHERE created_at < ?').run(old)
+  stmt(app.admin.db, `DELETE FROM inbox_notifications WHERE (read_at IS NOT NULL OR kind IN (${UNLISTED_KINDS.map(() => '?').join(', ')})) AND created_at < ? AND ${notInTrash()}`).run(...UNLISTED_KINDS, old)
+  stmt(app.admin.db, `DELETE FROM inbox_state WHERE updated_at < ? AND (snoozed_until IS NULL OR snoozed_until < ?) AND ${notInTrash()}`).run(old, new Date(now).toISOString())
+  stmt(app.admin.db, `DELETE FROM task_approvals WHERE created_at < ? AND ${notInTrash()}`).run(old)
 }
 
 // ------------------------------------------------------------------------------------------------ review requests

@@ -7,6 +7,7 @@ import { DurableQueue, seconds } from '../lib/queue.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import type { StoredSecrets } from '../lib/secrets.ts'
 import type { ChatConnection, ChatLink, ChatPlatform, ConnectionConfig } from './types.ts'
+import { parentNotInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 const json = <T>(s: unknown, fallback: T): T => { if (typeof s !== 'string' || !s) return fallback; try { return JSON.parse(s) as T } catch { return fallback } }
@@ -37,7 +38,7 @@ export class ChatStore {
   readonly queue: DurableQueue
   constructor(db: DatabaseSync) {
     this.db = db
-    this.queue = new DurableQueue(() => this.db, { table: 'chat_events', waiting: "status = 'pending'", backoffMs: seconds(EVENT_BACKOFF_S), leaseMs: EVENT_LEASE_MS,
+    this.queue = new DurableQueue(() => this.db, { table: 'chat_events', waiting: "status = 'pending'", backoffMs: seconds(EVENT_BACKOFF_S), leaseMs: EVENT_LEASE_MS, live: (a) => parentNotInTrash(`${a}connection_id`, 'chat_connections'),
       finished: { where: "status != 'pending'", at: 'completed_at' } })
   }
   #get(sql: string, ...p: unknown[]): Row | undefined { return stmt(this.db, sql).get(...(p as never[])) as Row | undefined }

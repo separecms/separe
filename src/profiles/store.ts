@@ -7,6 +7,7 @@ import { readCache } from '../store/read-cache.ts'
 import { nowIso } from '../lib/ids.ts'
 import type { Obj } from '../lib/json.ts'
 import type { BasicData, BasicVisibility } from './model.ts'
+import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
 const parse = <T>(v: unknown, empty: T): T => { try { return typeof v === 'string' && v ? JSON.parse(v) as T : empty } catch { return empty } }
@@ -80,6 +81,6 @@ export class ProfileStore {
   }
   /** The projects whose website may read this person's profile (their caches follow a change of the account part). */
   publicProjects(userId: string): string[] {
-    return this.#all('SELECT project_id FROM project_profiles WHERE user_id = ? AND is_public = 1', userId).map((r) => r.project_id as string)
+    return this.#all(`SELECT project_id FROM project_profiles WHERE user_id = ? AND is_public = 1 AND ${notInTrash()}`, userId).map((r) => r.project_id as string)
   }
 }
