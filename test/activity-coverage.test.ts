@@ -160,6 +160,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/instance\/firewall\/lists$/, "'firewall.lists.update'"], [/^PUT \/v1\/instance\/firewall\/lists\/sources$/, "'firewall.lists.sources'"], [/^POST \/v1\/instance\/firewall\/lists\/check$/, "'firewall.lists.check'"], [/^POST \/v1\/instance\/firewall\/lists\/apply$/, "'firewall.lists.apply'"],
   [/^POST \/p\/:pid\/:ver\/schedules\/:dataset$/, "'schedule.created'"], [/^DELETE \/p\/:pid\/:ver\/schedules\/:dataset\/:id$/, "'schedule.cancelled'"],
   [/^POST \/v1\/projects\/:pid\/history\/prune$/, "'history.pruned'"], [/^POST \/p\/:pid\/:ver\/trash\/:dataset\/restore$/, CONTENT], [/^POST \/p\/:pid\/:ver\/trash\/:dataset\/purge$/, "'document.purged'"],
+  [/^PATCH \/v1\/organizations\/:oid\/backups$/, "'organization.backup.policy'"], [/^POST \/v1\/organizations\/:oid\/backups\/targets$/, "'organization.backup.target.created'"], [/^PATCH \/v1\/organizations\/:oid\/backups\/targets\/:id$/, "'organization.backup.target.updated'"], [/^DELETE \/v1\/organizations\/:oid\/backups\/targets\/:id$/, "'organization.backup.target.deleted'"], [/^POST \/v1\/organizations\/:oid\/backups\/run$/, "'snapshot.create'"], // TES-925
   [/^PATCH \/v1\/instance\/backups\/settings$/, "'backups.settings'"], [/^POST \/v1\/instance\/backups\/targets$/, "'backups.target.create'"], [/^PATCH \/v1\/instance\/backups\/targets\/:id$/, "'backups.target.update'"],
   [/^DELETE \/v1\/instance\/backups\/targets\/:id$/, "'backups.target.delete'"], [/^POST \/v1\/instance\/backups\/run$/, "'backups.server.create'"], [/^POST \/v1\/instance\/backups\/archives\/:id\/verify$/, "'backups.server.verify'"],
   [/^DELETE \/v1\/instance\/backups\/archives\/:id$/, "'backups.server.delete'"], [/^POST \/v1\/instance\/backups\/archives\/:id\/download$/, "'backups.server.download'"],
@@ -284,7 +285,7 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/p\/:pid\/:ver\/forms\/:dataset\/:type\/test$|^POST \/v1\/projects\/:pid\/forms\/from-html$/, 'checks a form without storing anything'],
   [/^POST \/p\/:pid\/:ver\/structure\/:dataset\/resolve$|^POST \/p\/:pid\/:ver\/routes\/:dataset\/urls$|^POST \/v1\/projects\/:pid\/embed\/resolve$/, 'reads'],
   [/^POST \/v1\/(instance|projects\/:pid)\/plugins\/:name\/settings\/:page\/preview$|^POST \/v1\/instance\/plugins\/:name\/test$/, 'previews and self-tests (no change)'],
-  [/^POST \/v1\/projects\/:pid\/backup\/targets\/:id\/test$|^POST \/v1\/instance\/backups\/targets\/:id\/test$/, 'tests a connection (no change)'],
+  [/^POST \/v1\/projects\/:pid\/backup\/targets\/:id\/test$|^POST \/v1\/(instance|organizations\/:oid)\/backups\/targets\/:id\/test$/, 'tests a connection (no change)'],
   [/^POST \/v1\/projects\/:pid\/snapshots\/rescan$/, 'rebuilds the list of existing snapshot files'],
   [/^(PUT|DELETE) \/v1\/projects\/:pid\/backup\/store\/\*$/, 'single objects another server writes as its backup target (one per file); the snapshot is recorded where it is made'],
   [/^DELETE \/mcp$/, 'ends an MCP session'],

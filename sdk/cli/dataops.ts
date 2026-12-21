@@ -297,7 +297,7 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       return 0
     }
     case 'delete':
-      if (!(await confirmDestructive(`snapshot ${id}${target ? ` on target ${target}` : ''}`, { yes: !!v.yes, json: !!v.json, command: 'separe backup delete' }))) { console.error(CANCELLED); return 1 }
+      if (!(await confirmDestructive(`snapshot ${id}${target || ops ? ` on target ${target ?? holds()}` : ''}`, { yes: !!v.yes, json: !!v.json, command: 'separe backup delete' }))) { console.error(CANCELLED); return 1 }
       if (r) await remoteJson(r, 'DELETE', p(`/snapshots/${enc(id!)}`), { query: { target } }); else await ops!.snapshots.delete(pid, id!, holds(), { organizationAdmin: true }) // the server's operator
       console.log(`Deleted ${id}`)
       return 0

@@ -1,0 +1,19 @@
+subject: Backups of 4 projects need attention · Acme
+tag: organizations.backups
+to: a@example.com
+
+Backups of 4 projects need attention
+
+The backup policy of Acme could not back up these projects:
+
+Shop <b>team</b>: failed (offsite: s3 PUT → HTTP 403). Last success 2026-11-18 02:14 UTC.
+
+Blog: the backup is late. No backup yet.
+
+And 2 more.
+
+Open the backups: https://cms.example.com/admin/organizations/org1/settings/backups
+
+--
+You receive this because you administer Acme. It is sent once per project until its backup succeeds again.
+Turn off these emails: https://cms.example.com/admin/account/notifications

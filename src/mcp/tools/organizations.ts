@@ -74,10 +74,10 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }: GlobalToolContex
       description: 'One organization: name, slug, your role, settings (default role, modules, plugins), whether it is suspended, quotas (organization.quotas; missing = no limit) and usage (projects, members, storage, API requests this month; past a quota: 409 or 429 quota_exceeded) and module states. ' +
         'overview: true returns the organization home instead ("what needs attention"): what you may do (can), projects with health and setup progress, members and pending invitations, your open tasks and new form submissions per project. Its activity: list_activity { scope: "organization" }. ' +
         'usage: true adds usageDetail: per project its storage by source and (administrators) its AI spend this month and budget, members by role, API requests per month for the last 12 months. ' +
-        'backups: true returns the backup policy instead (administrators): its schedule (UTC), targets by name, retention and the projects left out, and every project with its status (failing, late, none, off, waiting, ok; problems first), last success and its age, next run, sizes and the last error. Policy and targets are changed by a person in the Studio (Organization › Settings › Backups). ' +
+        'backups: true returns the backup policy instead (administrators; a person changes it in the Studio) and every project\'s backup status, last success, next run and error, problems first. ' +
         'A connection limited to some projects of the organization gets the counts, usage, home and backups of those projects only (limitedTo).',
       inputSchema: toolHelpers.obj({ organizationId: orgIdProp, overview: bool('The organization home: projects with health and setup, members, tasks, submissions'),
-        backups: bool('The backup policy and the state of every project\'s backups'),
+        backups: bool('The backup policy and its state'),
         usage: bool('The usage in detail: storage and AI spend per project, members by role, API requests per month') }),
       run: async (a) => {
         const base = `/v1/organizations/${enc(organizationArg(app, cred, a))}`

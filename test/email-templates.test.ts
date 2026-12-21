@@ -98,6 +98,9 @@ const TEMPLATES: Record<string, EmailMessage> = {
     details: emailDetails({ at: Date.parse('2026-12-01T14:03:12.000Z'), account: 'a@example.com', via: 'Studio', method: 'magic_link+totp', ip: '2001:db8:85a3::8a2e:370:7334', country: 'SK', server: 'https://cms.example.com',
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', more: [{ label: 'New for this account', value: 'Device (browser and system)' }] }) }),
   'quota-near': t.quotaNearEmail({ to: 'a@example.com', organization: 'Acme', quota: 'storage', used: '9.2 GB', limit: '10.0 GB', percent: '92%', effect: 'new uploads are refused', url: 'https://cms.example.com/admin/organizations/o1/settings/usage', manage: 'https://cms.example.com/admin/account/notifications' }),
+  // TES-925: the organization's backup policy, with a hostile project name.
+  'organization-backups': t.organizationBackupsEmail({ to: 'a@example.com', organization: 'Acme', more: 2, url: 'https://cms.example.com/admin/organizations/org1/settings/backups', manage: 'https://cms.example.com/admin/account/notifications',
+    projects: [{ name: 'Shop <b>team</b>', status: 'failing', lastSuccess: '2026-11-18 02:14 UTC', error: 'offsite: s3 PUT → HTTP 403' }, { name: 'Blog', status: 'late', lastSuccess: null, error: null }] }),
 }
 
 /** Markup without comments (Outlook's conditional blocks open and close inside them). */
