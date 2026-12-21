@@ -415,17 +415,17 @@ function Topbar() {
       <span className="hidden min-w-0 items-center lg:flex"><OrgSwitcher currentId={organization?.id} />{/* TES-335: shrinks (and truncates) only when the bar runs out of room */}{orgSwitcherShown && <span className="text-muted-foreground/40" aria-hidden>/</span>}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="max-w-32 gap-1.5 px-2 font-medium sm:max-w-44" data-tour="project-switcher" data-testid="project-switcher">
+          <Button variant="ghost" size="sm" className="max-w-32 min-w-0 shrink gap-1.5 px-2 font-medium sm:max-w-56 xl:max-w-80" title={project.name} data-tour="project-switcher" data-testid="project-switcher">
             {/* TES-830: the project's mark (its organization's without one of its own), as in the menu below */}
             <EntityMark brand={brand?.effective} name={project.name} className="size-4 rounded-[4px]" fallback={null} />
-            <span className="truncate">{project.name}</span><ChevronsUpDown className="size-3.5 opacity-50" /></Button>
+            <span className="min-w-0 truncate">{project.name}</span><ChevronsUpDown className="size-3.5 shrink-0 opacity-50" /></Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuContent align="start" className="max-w-[min(28rem,calc(100vw-1rem))] min-w-64">{/* TES-921: as wide as the longest name needs */}
           <DropdownMenuLabel className="truncate text-xs text-muted-foreground" data-testid="project-menu-label">{organization ? `Projects in ${organization.name}` : 'Projects'}</DropdownMenuLabel>
           {(me?.projects ?? []).filter((p) => (!p.archivedAt || p.id === pid) && (!organization || !projectOrgId(p) || projectOrgId(p) === organization.id)).map((p) => ( /* WS-G (TES-209): archived projects stay off the switcher; 0.18: projects of this organization */
             <DropdownMenuItem key={p.id} onSelect={() => (needsDocumentLoad(p.id, p.settings) ? window.location.assign(`/admin/p/${p.id}`) : navigate(`/p/${p.id}`))} data-testid={`project-switcher-${p.id}`}>
               <EntityMark brand={p.brand} name={p.name} className="size-4 rounded-[4px]" fallback={<FolderKanban className="size-4 shrink-0" />} />{/* TES-830 */}
-              <span className="flex-1 truncate">{p.name}</span><span className="font-mono text-xs text-muted-foreground">{p.id}</span>{p.id === pid && <Check />}
+              <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span><span className="max-w-40 shrink-0 truncate font-mono text-xs text-muted-foreground">{p.id}</span>{p.id === pid && <Check />}
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
