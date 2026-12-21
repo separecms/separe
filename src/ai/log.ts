@@ -13,7 +13,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
 import { NONE, filtersSql, invalidFilterValue, numRange, rangeHint, rangeSql, type FilterGrammar, type Filters, type SqlDim, type SqlTerm } from '../lib/filters.ts'
 import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
-import { parseJsonColumn } from '../lib/json.ts'
+import { isObj, parseJsonColumn } from '../lib/json.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** TES-517 (C5), TES-551: `saved_action` is a run of a saved AI action (src/ai/saved-actions.ts). TES-457: `transcribe` is speech to text (src/media/transcribe.ts). */
@@ -338,9 +338,13 @@ export function getAiCall(app: App, id: string): AiCall | null {
   return r ? toCall(r) : null
 }
 
-export function getAiCallBody(app: App, id: string): { body: unknown; bytes: number; truncated: boolean } | null {
+/** `answer: false` leaves out the provider's own words about a failed call (they may tell about the server's account; TES-934). */
+export function getAiCallBody(app: App, id: string, o: { answer?: boolean } = {}): { body: unknown; bytes: number; truncated: boolean } | null {
   const r = stmt(db(app), 'SELECT body, bytes, truncated FROM ai_call_bodies WHERE call_id = ?').get(id) as Row | undefined
-  return r ? { body: parseJsonColumn<unknown | null>(r.body, null) ?? r.body, bytes: num(r.bytes), truncated: !!num(r.truncated) } : null
+  const body = r ? parseJsonColumn<unknown | null>(r.body, null) ?? r.body : null
+  const response = isObj(body) && isObj(body.response) ? body.response : null
+  if (o.answer === false && response && isObj(response.error)) delete response.error.answer
+  return r ? { body, bytes: num(r.bytes), truncated: !!num(r.truncated) } : null
 }
 
 /** TES-772: what each model call of a run cost, by its step (the run timeline): cost, tokens and latency of the calls with a step. */

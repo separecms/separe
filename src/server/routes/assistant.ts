@@ -56,6 +56,7 @@ import { createReadStream, statSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { inDatasetScope } from '../../auth/permissions.ts'
 import { sseFrame } from '../sse.ts'
+import { callErrorFor, storedErrorFor } from '../../ai/provider-errors.ts'
 
 const isoOrNull = (v: string | undefined, name: string): string | undefined => {
   if (!v) return undefined
@@ -120,7 +121,8 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const files = assistantAttachments(app).ofConversation(id)
     const shown = svc.shownCalls(cv, reader, person, own) // TES-933: the held calls in words, for this reader
     const cite = citationsFor(reader)
-    return svc.store.messages(id).map(({ transcript: _t, ...m }) => {
+    return svc.store.messages(id).map(({ transcript: _t, ...stored }) => {
+      const m = stored.error ? { ...stored, error: storedErrorFor(stored.error, person) } : stored
       let out = m.steps.some((s) => s.held) ? { ...m, steps: m.steps.map((s) => (s.held ? { ...s, held: shown(s.held) } : s)) } : m
       if (m.citations.length) {
         const cited = m.citations.map(cite)
@@ -247,8 +249,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
           if (!first.done) send(first.value)
           for (let r = await it.next(); !r.done; r = await it.next()) send(r.value)
         } catch (e) {
-          const se = e as SepareError
-          send({ type: 'error', code: se.code ?? 'internal_error', message: se.message ?? 'The assistant failed', ...(se.hint ? { hint: se.hint } : {}) })
+          send({ type: 'error', ...callErrorFor(e, c.get('principal'), 'assistant answer') })
         } finally {
           c.req.raw.signal?.removeEventListener('abort', onAbort)
           try { controller.close() } catch { /* already closed */ }
@@ -285,8 +286,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
       }
     } catch (e) {
       if (!started) throw e
-      const se = e as SepareError
-      out.error = { code: se.code ?? 'internal_error', message: se.message ?? 'The assistant failed', ...(se.hint ? { hint: se.hint } : {}) }
+      out.error = callErrorFor(e, c.get('principal'), 'assistant answer')
     } finally {
       c.req.raw.signal?.removeEventListener('abort', onAbort)
     }

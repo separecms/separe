@@ -15,6 +15,7 @@ import { can, isSuperadmin } from '../auth/permissions.ts'
 import { agents } from '../agent/index.ts'
 import { ChainProvider, LLM_HINT, transcriptionPerMinute, transcriptionUnavailable, type ChatEvent, type ChatRequest, type LlmProvider, type LlmRequest, type LlmUsage, type TranscribeRequest, type TranscribeResult } from './provider.ts'
 import { chainModelKeys, providerForProjectModels, providerForPurpose, type AiPurpose } from './instance.ts'
+import { callErrorBody, callErrorLog, providerFacts } from './provider-errors.ts'
 import { SepareError } from '../lib/errors.ts'
 import { moduleDisabled, moduleEnabled } from '../modules.ts' // 0.54: the AI module
 import { normalizeAiSettings, type ProjectAiSettings } from './settings.ts'
@@ -271,12 +272,11 @@ export class GovernedProvider implements LlmProvider {
       return r
     } catch (e) {
       const err = e as SepareError
-      const attempts = (err?.details as { attempts?: unknown[] } | undefined)?.attempts
-      const who = answered(this.inner, req, null, Array.isArray(attempts) ? attempts.length : 0)
+      const who = answered(this.inner, req, null, providerFacts(e).attempts.length)
       this.lastCallId = recordAiUsage(this.app, {
         ...meta, status: err?.code === 'agent_refused' ? 'refused' : 'error', latencyMs: Date.now() - started, provider: who.provider, connectionId: who.connectionId,
-        modelRequested: who.modelRequested, errorCode: err?.code ?? 'error', errorMessage: err?.message ?? String(e),
-        bodies: { request: requestBody(req), response: { error: { code: err?.code ?? 'error', message: err?.message ?? String(e), details: err?.details ?? null }, stopReason: err?.code === 'agent_output_truncated' ? 'max_tokens' : err?.code === 'agent_refused' ? 'refusal' : 'error' } },
+        modelRequested: who.modelRequested, ...callErrorLog(e),
+        bodies: { request: requestBody(req), response: { error: callErrorBody(e), stopReason: err?.code === 'agent_output_truncated' ? 'max_tokens' : err?.code === 'agent_refused' ? 'refusal' : 'error' } },
       })
       throw e
     }
@@ -314,9 +314,8 @@ export class GovernedProvider implements LlmProvider {
       })
       return r
     } catch (e) {
-      const er = e as SepareError
-      this.lastCallId = recordAiUsage(this.app, { ...meta, status: 'error', latencyMs: Date.now() - started, provider: this.inner.name, modelRequested: this.inner.model, errorCode: er?.code ?? 'error', errorMessage: er?.message ?? String(e),
-        bodies: { request, response: { error: { code: er?.code ?? 'error', message: er?.message ?? String(e), details: er?.details ?? null } } } })
+      this.lastCallId = recordAiUsage(this.app, { ...meta, status: 'error', latencyMs: Date.now() - started, provider: this.inner.name, modelRequested: this.inner.model, ...callErrorLog(e),
+        bodies: { request, response: { error: callErrorBody(e) } } })
       throw e
     }
   }

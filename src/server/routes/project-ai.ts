@@ -241,7 +241,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     if (!call || call.projectId !== a.projectId) throw new SepareError(404, 'not_found', `AI call ${c.req.param('id')} not found`, { hint: 'GET …/ai/calls (MCP list_ai_calls) lists the calls of this project; calls older than logRetentionDays are deleted' })
     app.activity.record({ action: 'ai.log_viewed', projectId: a.projectId, actor: a, target: { type: 'ai_call', id: call.id, label: call.feature }, details: { callId: call.id, feature: call.feature, principal: call.principal.label } })
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ call, body: getAiCallBody(app, call.id) })
+    return c.json({ call, body: getAiCallBody(app, call.id, { answer: isInstanceAdmin(a) }) })
   })
 
   // ---------------------------------------------------------------- instance

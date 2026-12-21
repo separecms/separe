@@ -3,6 +3,7 @@
 // validates the result with the schema engine before anything is written.
 import { SepareError } from '../lib/errors.ts'
 import { fetchWithRetry, retryAfterMs } from '../lib/http-retry.ts'
+import { PROVIDER_ERROR_CODES, ProviderError, noteAttempts, providerAnswerError, providerConnectionError, type Attempt } from './provider-errors.ts'
 
 export interface LlmImage { mediaType: string; data: string }
 export interface LlmRequest {
@@ -188,7 +189,10 @@ export async function* readSse(res: Response, signal?: AbortSignal): AsyncGenera
   try {
     for (;;) {
       if (signal?.aborted) throw new SepareError(499, 'client_closed', 'The request was cancelled')
-      const { value, done } = await reader.read()
+      const { value, done } = await reader.read().catch((e: unknown) => {
+        if (signal?.aborted) throw new SepareError(499, 'client_closed', 'The request was cancelled')
+        throw providerConnectionError(e)
+      })
       if (done) break
       buf += dec.decode(value, { stream: true })
       let nl: number
@@ -223,7 +227,8 @@ function callArgs(raw: string): Pick<ChatToolCall, 'arguments' | 'invalidArgumen
   } catch { /* cut off or not JSON */ }
   return { arguments: {}, invalidArguments: raw.slice(0, 2000) }
 }
-const streamError = (message: string, details?: unknown) => new SepareError(502, 'agent_provider_error', `The LLM provider stream failed: ${message.slice(0, 300)}`, { details: details ?? null, hint: 'Try again; when it keeps failing, check the model in Server admin › AI' })
+/** A stream that ended without the answer it promised. */
+const brokenStream = (why: string) => new ProviderError('agent_provider_error', { answer: why, message: 'The AI provider broke off before the answer was complete' })
 
 /** 0.21 (WS-W): the next step when no LLM is configured. */
 export const LLM_HINT = 'An instance admin sets up the server\'s LLM in Server admin › AI (PATCH /v1/instance/ai; MCP update_settings { scope: "instance", section: "ai" })'
@@ -274,7 +279,7 @@ export class AnthropicProvider implements LlmProvider {
     const headers: Record<string, string> = { 'content-type': 'application/json', 'x-api-key': this.#o.apiKey, 'anthropic-version': '2026-10-21' }
     if (fallbacks) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01' }
     const res = await send(this.#o.fetch ?? fetch, `${base}/v1/messages`, { method: 'POST', headers, body: JSON.stringify(body) }, this.#o)
-    const json = await res.json() as any
+    const json = await readJson(res)
     if (json.stop_reason === 'refusal') {
       throw new SepareError(422, 'agent_refused', 'The model declined this request', { details: json.stop_details ?? null, hint: 'Rephrase the instruction or edit the content manually' })
     }
@@ -336,11 +341,10 @@ export class AnthropicProvider implements LlmProvider {
           for (const [k, v] of Object.entries(j.usage ?? {})) if (typeof v === 'number') usage[k] = v
           break
         case 'error':
-          throw j.error?.type === 'overloaded_error' ? new SepareError(503, 'agent_provider_rate_limited', 'The LLM provider is overloaded; try again shortly', { details: j.error })
-            : streamError(String(j.error?.message ?? 'error event'), j.error)
+          throw providerAnswerError(null, { error: j.error })
       }
     }
-    if (!stop) throw streamError('the stream ended before the message was complete')
+    if (!stop) throw brokenStream('the stream ended before the message was complete')
     const kept = blocks.filter(Boolean)
     const text = kept.filter((b) => b.type === 'text').map((b) => b.text).join('')
     // TES-932: arguments that did not parse stay marked in the final message too: both loops decide from it.
@@ -470,8 +474,9 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     if (this.#o.apiKey) headers.authorization = `Bearer ${this.#o.apiKey}`
     for (const [k, v] of Object.entries(this.#o.headers ?? {})) headers[k.toLowerCase()] = v
     const res = await send(this.#o.fetch ?? fetch, `${this.#o.baseUrl.replace(/\/$/, '')}/audio/transcriptions`, { method: 'POST', headers, body: form, signal: req.signal }, { ...this.#o, timeoutMs: Math.max(this.#o.timeoutMs ?? 0, 300_000) })
-    const json = await res.json().catch(() => null) as any
-    if (!json || typeof json.text !== 'string') throw new SepareError(502, 'agent_provider_error', 'The transcription endpoint did not answer with { text }', { details: json, hint: 'Check the transcription model in Server admin › AI › Use for › Transcription' })
+    const json = await readJson(res)
+    if (json?.error) throw providerAnswerError(null, json)
+    if (typeof json?.text !== 'string') throw new ProviderError('agent_provider_error', { answer: 'The transcription endpoint did not answer with { text }: check the transcription model', message: 'The AI provider did not return a transcript' })
     const segments: TranscriptSegment[] = Array.isArray(json.segments) ? json.segments
       .filter((s: any) => s && typeof s.text === 'string' && Number.isFinite(Number(s.start)) && Number.isFinite(Number(s.end)))
       .map((s: any) => ({ start: Number(s.start), end: Math.max(Number(s.start), Number(s.end)), text: s.text.trim() })) : []
@@ -497,8 +502,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       response_format: { type: 'json_schema', json_schema: { name: 'separe_output', schema: req.jsonSchema, strict: true } },
     }
     const res = await send(this.#o.fetch ?? fetch, `${this.#o.baseUrl.replace(/\/$/, '')}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body) }, this.#o)
-    const json = await res.json() as any
-    if (json?.error && !json.choices) throw new SepareError(502, 'agent_provider_error', `The LLM provider answered with an error: ${String(json.error.message ?? json.error).slice(0, 300)}`, { details: json.error })
+    const json = await readJson(res)
+    if (json?.error && !json.choices) throw providerAnswerError(null, json)
     const msg = json.choices?.[0]?.message
     if (msg?.refusal) throw new SepareError(422, 'agent_refused', 'The model declined this request', { details: msg.refusal })
     if (json.choices?.[0]?.finish_reason === 'length') throw new SepareError(502, 'agent_output_truncated', 'The model output was cut off')
@@ -520,7 +525,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       if (ev.data === '[DONE]') break
       let j: any
       try { j = JSON.parse(ev.data) } catch { continue }
-      if (j.error) throw streamError(String(j.error.message ?? j.error), j.error)
+      if (j.error) throw providerAnswerError(null, { error: j.error })
       if (j.model) model = j.model
       if (j.usage) rawUsage = j.usage
       const ch = j.choices?.[0]
@@ -538,7 +543,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       }
       if (ch.finish_reason) finish = ch.finish_reason
     }
-    if (!finish && !calls.size && !text && !refusal) throw streamError('the stream ended without an answer')
+    if (!finish && !calls.size && !text && !refusal) throw brokenStream('the stream ended without an answer')
     const toolCalls: ChatToolCall[] = []
     for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
       const call: ChatToolCall = { id: c.id || `call_${i}`, name: c.name, ...callArgs(c.args) }
@@ -615,7 +620,7 @@ export interface ChainEntry {
 }
 
 /** Errors that mean "this provider cannot answer now", so the next entry is tried. A refusal is not one of them. */
-const FALLBACK_CODES = new Set(['agent_provider_unreachable', 'agent_provider_error', 'agent_provider_rate_limited', 'agent_provider_auth', 'agent_output_invalid', 'agent_output_truncated', 'invalid_llm_settings'])
+const FALLBACK_CODES = new Set<string>([...PROVIDER_ERROR_CODES, 'agent_output_invalid', 'agent_output_truncated', 'invalid_llm_settings'])
 
 function costOf(usage: LlmUsage | undefined, price: { input: number; output: number } | null): number | undefined {
   if (typeof usage?.costUsd === 'number') return usage.costUsd
@@ -658,7 +663,7 @@ export class ChainProvider implements LlmProvider {
         hint: 'In Server admin › AI, turn on "Accepts images" for a model that can see images, or add one as a fallback (Claude models, gpt-5.5, an OpenRouter model with image input)',
       })
     }
-    const attempts: { provider: string; model: string; code: string; message: string }[] = []
+    const attempts: Attempt[] = []
     for (let i = 0; i < candidates.length; i++) {
       const e = candidates[i]
       try {
@@ -667,10 +672,7 @@ export class ChainProvider implements LlmProvider {
         return { ...r, provider: r.provider ?? e.provider.name, model: r.model ?? e.provider.model, usage: { ...(r.usage ?? {}), ...(costUsd !== undefined ? { costUsd } : {}) }, ...(attempts.length ? { fallbackFrom: attempts } : {}) }
       } catch (err) {
         const se = err as SepareError
-        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) {
-          if (!attempts.length) throw err
-          throw new SepareError(se.status ?? 502, se.code ?? 'agent_provider_error', `${se.message} (after ${attempts.length} fallback${attempts.length === 1 ? '' : 's'})`, { details: { attempts, response: se.details ?? null }, hint: se.hint })
-        }
+        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts)
         attempts.push({ provider: e.provider.name, model: e.provider.model, code: se.code, message: se.message })
       }
     }
@@ -699,16 +701,13 @@ export class ChainProvider implements LlmProvider {
   async transcribe(req: TranscribeRequest): Promise<TranscribeResult> {
     const candidates = this.transcribeOrder()
     if (!candidates.length) throw transcriptionUnavailable(this.entries.map((e) => ({ provider: e.provider.name, model: e.provider.model })))
-    const attempts: { provider: string; model: string; code: string; message: string }[] = []
+    const attempts: Attempt[] = []
     for (let i = 0; i < candidates.length; i++) {
       try {
         return await candidates[i].provider.transcribe!(req)
       } catch (err) {
         const se = err as SepareError
-        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) {
-          if (!attempts.length) throw err
-          throw new SepareError(se.status ?? 502, se.code ?? 'agent_provider_error', `${se.message} (after ${attempts.length} fallback${attempts.length === 1 ? '' : 's'})`, { details: { attempts, response: se.details ?? null }, hint: se.hint })
-        }
+        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts)
         attempts.push({ provider: candidates[i].provider.name, model: candidates[i].provider.model, code: se.code, message: se.message })
       }
     }
@@ -724,7 +723,7 @@ export class ChainProvider implements LlmProvider {
 async function* chainChat(entries: ChainEntry[], req: ChatRequest): AsyncGenerator<ChatEvent> {
   const candidates = entries.filter((e) => typeof e.provider.chat === 'function')
   if (!candidates.length) throw new SepareError(422, 'llm_chat_unavailable', 'None of the models set up in Server admin › AI supports chat', { hint: 'Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI' })
-  const attempts: { provider: string; model: string; code: string; message: string }[] = []
+  const attempts: Attempt[] = []
   for (let i = 0; i < candidates.length; i++) {
     const e = candidates[i]
     let started = false
@@ -738,10 +737,7 @@ async function* chainChat(entries: ChainEntry[], req: ChatRequest): AsyncGenerat
       return
     } catch (err) {
       const se = err as SepareError
-      if (started || !FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) {
-        if (!attempts.length || started) throw err
-        throw new SepareError(se.status ?? 502, se.code ?? 'agent_provider_error', `${se.message} (after ${attempts.length} fallback${attempts.length === 1 ? '' : 's'})`, { details: { attempts, response: se.details ?? null }, hint: se.hint })
-      }
+      if (started || !FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts)
       attempts.push({ provider: e.provider.name, model: e.provider.model, code: se.code, message: se.message })
     }
   }
@@ -758,14 +754,17 @@ async function send(f: FetchLike, url: string, init: RequestInit, o: { timeoutMs
     })
   } catch (e) {
     if (init.signal?.aborted) throw new SepareError(499, 'client_closed', 'The request was cancelled')
-    throw new SepareError(502, 'agent_provider_unreachable', `LLM provider unreachable: ${(e as Error).message}`)
+    throw providerConnectionError(e)
   }
   if (res.ok) return res
-  let detail = ''
-  try { const j = await res.json() as any; detail = j?.error?.message ?? JSON.stringify(j).slice(0, 300) } catch { /* not JSON */ }
-  if (res.status === 401 || res.status === 403) throw new SepareError(502, 'agent_provider_auth', 'The LLM provider rejected the API key', { details: detail, hint: 'Check the API key in Server admin › AI' })
-  if (res.status === 429) throw new SepareError(503, 'agent_provider_rate_limited', 'The LLM provider is rate limiting requests; try again shortly', { details: detail })
-  throw new SepareError(502, 'agent_provider_error', `LLM provider returned HTTP ${res.status}`, { details: detail })
+  const text = await res.text().catch(() => '')
+  let body: unknown = text
+  try { body = JSON.parse(text) } catch { /* a proxy's page or plain text: only its status counts */ body = /^\s*</.test(text) ? null : text }
+  throw providerAnswerError(res.status, body)
+}
+/** The JSON of a successful answer; a connection that breaks off and a page that is not JSON are provider errors. */
+async function readJson(res: Response): Promise<any> {
+  try { return await res.json() } catch (e) { throw providerConnectionError(e) }
 }
 const RETRY_STATUS = new Set([408, 409, 429, 500, 502, 503, 504, 529])
 const backoff = (attempt: number) => Math.min(500 * 2 ** attempt + Math.random() * 250, 8000)

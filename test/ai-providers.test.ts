@@ -19,6 +19,7 @@ import { META_KEY } from '../src/ai/instance.ts'
 import { clearModelCache } from '../src/ai/models.ts'
 import { runDoctor } from '../src/setup/doctor.ts'
 import { encryptSecret } from '../src/lib/secrets.ts'
+import { providerFacts } from '../src/ai/provider-errors.ts'
 // The plugin is plain JavaScript without types.
 const AI_ASSETS_SERVICE: string = '../plugins/ai-assets/lib/service.js'
 const { visionFor } = await import(AI_ASSETS_SERVICE) as { visionFor: (pctx: unknown) => { model: string | null } | null }
@@ -224,7 +225,7 @@ test('fallbacks: on a provider error the next model answers, in order; a refusal
   assert.match(t2.json.summary, /0 of 1 fallback answered/)
   // All fail: the last error, with the attempts.
   await call('PATCH', '/v1/instance/ai', { body: { models: [{ provider: 'broken', model: 'big-1' }, { provider: 'openai', model: 'gpt-5.5' }] } })
-  await assert.rejects(agents(app).provider!.complete({ system: 's', input: 'i', jsonSchema: SCHEMA }), (e: any) => e.code === 'agent_provider_auth' && e.details.attempts.length === 1 && /after 1 fallback/.test(e.message))
+  await assert.rejects(agents(app).provider!.complete({ system: 's', input: 'i', jsonSchema: SCHEMA }), (e: any) => e.code === 'agent_provider_auth' && e.details === undefined && providerFacts(e).attempts.length === 1)
 })
 
 // ------------------------------------------------------------------------------------------------ vision

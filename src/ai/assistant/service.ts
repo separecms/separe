@@ -48,7 +48,8 @@ import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { shapeResult } from '../runtime/truncate.ts'
 import { SECRET_VALUE, scrubSecrets } from '../runtime/step-detail.ts'
 import { ToolOutput } from '../runtime/output.ts'
-import { addUsage, chatTools, runLoop, zeroTotals, type HoldRequest, type LoopResult } from '../runtime/loop.ts'
+import { ProviderError, callErrorBody, callErrorFor, callErrorLog, modelCallError } from '../provider-errors.ts'
+import { addUsage, chatTools, errorCodeOf, runLoop, zeroTotals, type HoldRequest, type LoopResult } from '../runtime/loop.ts'
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from '../runtime/context.ts'
 import { assistantAttachments, attachmentNote, type AttachmentView } from './attachments.ts'
 import { memoryCard, MAX_MEMORY_CARDS, type MemoryWho } from './memory.ts'
@@ -664,13 +665,13 @@ export class AssistantService {
         agentId: agent.id, runId: run.id, stepSeq: r.stepSeq ?? null,
         provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
-        latencyMs: Date.now() - r.started, status, errorCode: r.err?.code ?? (status === 'refused' ? 'agent_refused' : null), errorMessage: r.err?.message ?? null,
+        latencyMs: Date.now() - r.started, status, ...(r.err ? callErrorLog(r.err) : status === 'refused' ? { errorCode: 'agent_refused' } : {}),
         requestId: input.requestId ?? null,
         details: { call: callIds.length + 1, ...compileLog(p.compiled), ...(r.prefixVersion ? { prefixVersion: r.prefixVersion } : {}), ...(r.purpose ? { purpose: r.purpose } : { tools: (r.result?.message.toolCalls ?? []).map((c) => c.name) }) },
         bodies: logBodies(side ? side.system : systemText, r.messages, side ? [] : chatTools(tools), side ? side.maxTokens : agent.limits.maxOutputTokens, r.result ? {
           stopReason: r.result.stopReason, text: r.result.message.content, toolCalls: r.result.message.toolCalls ?? [], toolResults: r.toolResults ?? [],
           model: r.result.model, provider: r.result.provider, raw: r.result.raw, ...(r.result.fallbackFrom ? { fallbackFrom: r.result.fallbackFrom } : {}),
-        } : { error: { code: r.err?.code ?? 'error', message: r.err?.message ?? 'failed' }, stopReason: 'error' }),
+        } : { error: callErrorBody(r.err), stopReason: 'error' }),
       })
       callIds.push(id)
       return id
@@ -718,10 +719,10 @@ export class AssistantService {
         try {
           for await (const ev of provider.chat!({ system: [{ id: 'summary', text: SUMMARY_SYSTEM, cache: 'none' }], messages, maxTokens: SUMMARY_OUTPUT_TOKENS, signal: input.signal })) if (ev.type === 'done') result = ev.result
         } catch (e) {
-          this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ started, messages, err: e as SepareError, purpose: 'summary', stepSeq: step.seq }), error: (e as SepareError).code })
+          this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ started, messages, err: e as SepareError, purpose: 'summary', stepSeq: step.seq }), error: errorCodeOf(e) })
           throw e
         }
-        if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without a summary')
+        if (!result) throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without a summary' })
         addUsage(totals, result.usage)
         this.runs.addUsage(run.id, result.usage)
         this.runs.finishStep(run.id, step.seq, { status: 'ok', callId: record({ started, messages, result, purpose: 'summary', stepSeq: step.seq }) })
@@ -731,9 +732,9 @@ export class AssistantService {
         opening = summaryOpening(summary, 0)
         context = { kind: 'summarized', turns: plan.fold.length, throughSeq, ...(context?.cleared ? { cleared: context.cleared } : {}) }
       } catch (e) {
-        if (this.runs.step(run.id, step.seq)?.status === 'running') this.runs.finishStep(run.id, step.seq, { status: 'error', error: (e as SepareError).code ?? 'summary_failed' })
+        if (this.runs.step(run.id, step.seq)?.status === 'running') this.runs.finishStep(run.id, step.seq, { status: 'error', error: errorCodeOf(e) })
         opening = summaryOpening(conv.summary?.text ?? null, plan.fold.length)
-        context = { kind: 'dropped', turns: plan.fold.length, throughSeq, error: (e as SepareError).code ?? 'summary_failed', ...(context?.cleared ? { cleared: context.cleared } : {}) }
+        context = { kind: 'dropped', turns: plan.fold.length, throughSeq, error: errorCodeOf(e), ...(context?.cleared ? { cleared: context.cleared } : {}) }
       }
       yield { type: 'context', context }
     }
@@ -816,6 +817,8 @@ export class AssistantService {
     const out = r.value
     addUsage(totals, { inputTokens: out.totals.inputTokens, outputTokens: out.totals.outputTokens, cachedInputTokens: out.totals.cachedTokens, costUsd: out.totals.costUsd })
     const { error, transcript, steps, model, stopped } = out // TES-932: `stopped`: it answered, but hit a limit first
+    // TES-934: the person who asked reads the cause when they may change the AI settings; the run, which others read, never has it.
+    const shownError = error && out.cause instanceof ProviderError ? callErrorFor(out.cause, scope.actor, 'assistant') : error
     // 2026-11-24: held calls keep their card on their step; the newest load_tools step records the loaded toolsets.
     if (loaded.join(',') !== loadedBefore) { const last = [...steps].reverse().find((x) => x.tool === 'load_tools' && x.status === 'ok'); if (last) last.toolsets = [...loaded] }
     const calls = [...held.values()].map((h) => h.view.approvalId)
@@ -841,11 +844,11 @@ export class AssistantService {
             if (result.stopReason !== 'refusal') title = cleanTitle(result.message.content)
           }
         }
-      } catch (e) { record({ started, messages, err: e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message), purpose: 'title' }) }
+      } catch (e) { record({ started, messages, err: modelCallError(e), purpose: 'title' }) }
       if (this.store.retitle(conv.id, title)) retitled = title
     }
     const saved = this.store.addMessage({ id: messageId, conversationId: conv.id, role: 'assistant', content, steps, proposals, citations, transcript,
-      ...totals, callIds, model, error, context, runId: run.id })
+      ...totals, callIds, model, error: shownError, context, runId: run.id })
     this.runs.finish(run.id, error ? (error.code === 'client_closed' ? 'cancelled' : 'failed') : stopped ? 'failed' : 'succeeded', { result: { messageId, proposals: proposals.map((x) => x.id), citations: citations.length, ...(calls.length ? { calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}) }, error: error ?? stopped })
     const after = this.store.get(conv.id)!
     this.app.activity.record({
@@ -855,7 +858,7 @@ export class AssistantService {
       details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, scope: scope.kind, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
         documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen?.id ?? null, label: asked.screen?.label ?? null, path: asked.path?.split('?')[0] ?? null } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error || stopped ? { error: (error ?? stopped)!.code } : {}) },
     })
-    if (error) yield { type: 'error', ...error }
+    if (shownError) yield { type: 'error', ...shownError }
     if (retitled) yield { type: 'title', id: conv.id, title: retitled }
     yield { type: 'done', messageId: saved.id, runId: run.id, usage: totals, conversation: { inputTokens: after.inputTokens, outputTokens: after.outputTokens, cachedTokens: after.cachedTokens, costUsd: after.costUsd, messageCount: after.messageCount },
       citations, model, steps: out.rounds, runSummary: this.runSummary(run.id), tainted: this.runs.threadTainted(conv.id) }

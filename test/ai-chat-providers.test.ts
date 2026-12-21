@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { AnthropicProvider, ChainProvider, OpenAiCompatibleProvider, type ChatEvent, type ChatRequest, type LlmProvider } from '../src/ai/provider.ts'
+import { providerFacts } from '../src/ai/provider-errors.ts'
 
 const bodies: { path: string; body: any; headers: Record<string, unknown> }[] = []
 let mode = 'ok'
@@ -163,7 +164,7 @@ test('chain: falls back before the first token (cost priced per entry), never af
   assert.equal(r.done.usage.costUsd, 0.0002, 'a provider-reported cost wins over the price')
   mode = 'midstream'
   const chain2 = new ChainProvider([{ provider: up, vision: null, price: null }, { provider: down, vision: null, price: null }])
-  await assert.rejects(run(chain2, { system: [{ text: 'S' }], messages: [{ role: 'user', content: 'Q' }] }), (e: any) => e.code === 'agent_provider_error' && /upstream reset/.test(e.message))
+  await assert.rejects(run(chain2, { system: [{ text: 'S' }], messages: [{ role: 'user', content: 'Q' }] }), (e: any) => e.code === 'agent_provider_error' && providerFacts(e).answer === 'upstream reset' && !/upstream/.test(e.message))
   mode = 'ok'
   // A chain without chat-capable entries says so.
   const noChat: LlmProvider = { name: 'x', model: 'x', complete: async () => ({ output: {} }) }

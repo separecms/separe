@@ -7,6 +7,7 @@
 import type { Ctx } from '../../content/service.ts'
 import type { ChatAttachment, ChatMessage, ChatResult, ChatTool, LlmProvider, LlmUsage, SystemSegment } from '../provider.ts'
 import type { Tool, ToolRunEnv } from '../../mcp/registry.ts'
+import { ProviderError, callErrorFor, modelCallError, publicErrorCode } from '../provider-errors.ts'
 import type { AgentLimits } from '../agents.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { wrapData } from '../assistant/prompt.ts'
@@ -116,7 +117,10 @@ export interface LoopResult {
   rounds: number
   steps: StepView[]
   callIds: string[]
+  /** What failed, as anyone who sees the run may read it. */
   error: { code: string; message: string; hint?: string } | null
+  /** The thrown error behind `error`, to word it for the person who asked (callErrorFor). */
+  cause?: unknown
   /** TES-932: the run stopped at a limit (./turn-end.ts): it answered, but did not finish. The person says "continue". */
   stopped: { code: string; message: string; hint?: string; details?: unknown } | null
 }
@@ -127,10 +131,11 @@ export const chatTools = (tools: Tool[]): ChatTool[] => [...tools].sort((a, b) =
 const mark = <T extends ChatMessage>(m: T): T => ({ ...m, cache: true })
 
 /**
- * The error code of a failed model call for its step. Only a SepareError's string code counts: a cancelled request
+ * The error code of a failed model call for its step, as anyone who sees the run may read it. Only a SepareError's string code counts: a cancelled request
  * throws a DOMException AbortError, whose `code` is the number 20.
  */
 export function errorCodeOf(e: unknown): string {
+  if (e instanceof ProviderError) return publicErrorCode(e)!
   const code = (e as { code?: unknown } | null)?.code
   if (typeof code === 'string' && code) return code
   return (e as { name?: unknown } | null)?.name === 'AbortError' ? 'aborted' : 'error'
@@ -150,6 +155,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
   const history = i.history.length ? [...i.history.slice(0, -1), mark(i.history[i.history.length - 1])] : []
   let model: string | null = null
   let error: LoopResult['error'] = null
+  let cause: unknown
   let toolCalls = 0, rounds = 0
   let tainted = !!i.tainted
   // TES-932: turns that did not finish, the limit the run hit first, and whether the model was told that the end is near.
@@ -186,9 +192,9 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
       const id = i.record({ started, messages, err: e as SepareError, stepSeq: step.seq, prefixVersion })
       callIds.push(id)
       i.runs.finishStep(i.runId, step.seq, { status: 'error', callId: id, error: errorCodeOf(e) })
-      throw e
+      throw errorCodeOf(e) === 'aborted' ? e : modelCallError(e)
     }
-    if (!result) { i.runs.finishStep(i.runId, step.seq, { status: 'error', error: 'agent_provider_error' }); throw new SepareError(502, 'agent_provider_error', 'The model ended without an answer') }
+    if (!result) { i.runs.finishStep(i.runId, step.seq, { status: 'error', error: 'agent_provider_error' }); throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without an answer' }) }
     addUsage(totals, result.usage)
     i.runs.addUsage(i.runId, result.usage)
     model = result.model
@@ -309,11 +315,10 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
       }
     }
   } catch (e) {
-    const se = e as SepareError
-    const code = errorCodeOf(e)
-    error = code === 'aborted'
-      ? { code, message: 'The reply was stopped before it finished', hint: 'Send the message again to get a full answer' }
-      : { code: code === 'error' ? 'internal_error' : code, message: typeof se?.message === 'string' && se.message ? se.message : 'The run failed', ...(typeof se?.hint === 'string' && se.hint ? { hint: se.hint } : {}) }
+    cause = e
+    error = errorCodeOf(e) === 'aborted'
+      ? { code: 'aborted', message: 'The reply was stopped before it finished', hint: 'Send the message again to get a full answer' }
+      : callErrorFor(e, null, `agent run ${i.runId}`)
   }
   // TES-932: a run that hit a limit, or whose model says that work is left because it is near one, did not finish.
   const left = near ? leftOf(answer.at(-1) ?? '') : null
@@ -324,7 +329,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
     answer.push(note.trim())
     yield { type: 'text', text: note }
   }
-  return { transcript, answer, model, totals, rounds, steps, callIds, error, stopped }
+  return { transcript, answer, model, totals, rounds, steps, callIds, error, cause, stopped }
 }
 
 /** TES-711: a call its tool refused before any decision (src/mcp/server.ts callRefusal), as the model reads it: code, message and hint. */
@@ -357,7 +362,7 @@ async function runTool(tool: Tool, args: Record<string, unknown>, ctx: Ctx | nul
     return { ...shapeToolResult(tool, r, { ...store, taint: taintMark(taint) }), taint }
   } catch (e) {
     const se = e as SepareError
-    const err = { error: se.code ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
+    const err = { error: publicErrorCode(se) ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
     return { content: wrapData(`tool:${tool.name}`, JSON.stringify(err)), summary: `${err.error}: ${err.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker.touched) }
   }
 }

@@ -8,6 +8,7 @@ import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
+import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-09)
 import { hidesForms, privacyOf } from '../content/visibility.ts' // TES-865
@@ -788,7 +789,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
     // TES-460: a write that found the SQLite file locked while heavy maintenance pauses saving: maintenance_in_progress
     // with retryAfter, as the HTTP routes answer (an MCP tool writes through the services, not through a route).
     const pause = isSqliteBusy(e) ? writePause(app) : null
-    const err = (pause?.database === 'main' ? maintenanceInProgress(pause).toJSON().error : clientError(e, `MCP tool ${tool.name}`)) as ToolOutcome['error'] // WS-Y (Y-08): no SQL or paths in tool results
+    const err = (pause?.database === 'main' ? maintenanceInProgress(pause).toJSON().error : clientError(providerErrorFor(e, access), `MCP tool ${tool.name}`)) as ToolOutcome['error'] // WS-Y (Y-08): no SQL or paths in tool results
     errorCode = err!.code
     failure = activityFailure(err!, e)
     outcome = e instanceof SepareError && (e.status === 403 || e.status === 401) ? 'denied' : 'error'

@@ -61,7 +61,8 @@ import { schemaSummary, wrapData } from '../assistant/prompt.ts'
 import { logBodies, summaryInput, MAX_SUMMARY_CHARS, SUMMARY_OUTPUT_TOKENS } from '../assistant/service.ts'
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from './context.ts'
 import { systemString } from '../provider.ts'
-import { chatTools, refusedOut } from './loop.ts'
+import { chatTools, errorCodeOf, refusedOut } from './loop.ts'
+import { ProviderError, callErrorBody, callErrorFor, callErrorLog, modelCallError, publicErrorCode } from '../provider-errors.ts'
 import { aiCall, runInAiCall } from './scope.ts'
 import { shapeToolResult } from './results.ts'
 import { publishes, recordTaint, sendsOut, taintMark, taintOf, type TaintSource } from './taint.ts'
@@ -668,19 +669,19 @@ export class AgentRunner {
       provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
       usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? (o.error.code === 'ai_budget_exceeded' ? 'budget' : 'error') : o.result?.stopReason === 'refusal' ? 'refused' : 'ok',
-      errorCode: o.error?.code ?? null, errorMessage: o.error?.message ?? null,
+      ...(o.error ? callErrorLog(o.error) : {}),
       details: { agent: agent.slug, round: state.round, ...compileLog(compiled), prefixVersion, tools: (o.result?.message.toolCalls ?? []).map((c) => c.name) },
       bodies: logBodies(system.map((x) => x.text).join('\n\n'), messages, defs, agent.limits.maxOutputTokens, o.result
         ? { stopReason: o.result.stopReason, text: o.result.message.content, toolCalls: o.result.message.toolCalls ?? [], model: o.result.model, provider: o.result.provider, raw: o.result.raw }
-        : { error: { code: o.error?.code ?? 'error', message: o.error?.message ?? 'failed' }, stopReason: 'error' }),
+        : { error: callErrorBody(o.error), stopReason: 'error' }),
     })
     try {
       for await (const ev of provider.chat!({ system, messages, tools: defs, maxTokens: agent.limits.maxOutputTokens, cacheKey: run.projectId, ...(state.tries?.cut ? { effort: 'low' as const } : {}) })) if (ev.type === 'done') result = ev.result
-      if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without an answer')
+      if (!result) throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without an answer' })
     } catch (e) {
-      const se = e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message ?? 'The model call failed')
-      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ error: se }), error: se.code })
-      this.#end(run, 'failed', { error: err(se.code, se.message, se.hint) }, state)
+      const se = modelCallError(e)
+      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ error: se }), error: errorCodeOf(se) })
+      this.#end(run, 'failed', { error: callErrorFor(se, null, `agent run ${run.id}`) }, state) // a run is read by others than the person who started it
       return 'stop'
     }
     this.runs.addUsage(run.id, result.usage)
@@ -738,21 +739,21 @@ export class AgentRunner {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
       automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
       fallback: !!o.result?.fallbackFrom?.length, usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
-      status: o.error ? 'error' : 'ok', errorCode: o.error?.code ?? null, errorMessage: o.error?.message ?? null, details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
-      bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: { code: o.error?.code ?? 'error', message: o.error?.message ?? 'failed' } }),
+      status: o.error ? 'error' : 'ok', ...(o.error ? callErrorLog(o.error) : {}), details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
+      bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: callErrorBody(o.error) }),
     })
     try {
       let result: ChatResult | undefined
       for await (const ev of provider.chat!({ system, messages, maxTokens: SUMMARY_OUTPUT_TOKENS })) if (ev.type === 'done') result = ev.result
-      if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without a summary')
+      if (!result) throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without a summary' })
       this.runs.addUsage(run.id, result.usage)
       const text = result.message.content.trim().slice(0, MAX_SUMMARY_CHARS)
       if (result.stopReason === 'refusal' || !text) throw new SepareError(502, 'agent_output_invalid', 'The model returned no summary')
       this.runs.finishStep(run.id, step.seq, { status: 'ok', callId: log({ result }) })
       state.summary = text
     } catch (e) {
-      const se = e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message ?? 'The summary failed')
-      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: log({ error: se }), error: se.code })
+      const se = modelCallError(e)
+      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: log({ error: se }), error: errorCodeOf(se) })
       state.summary = `${state.summary ? `${state.summary}\n\n` : ''}(${rounds.length - KEEP_TOOL_RESULTS} earlier rounds were left out because they could not be summarized; check what you need again with your tools.)`
     }
     state.messages = state.messages.slice(keepFrom)
@@ -1032,7 +1033,7 @@ export class AgentRunner {
       return { ...shapeToolResult(tool, r, { runs: this.runs, runId: run.id, projectId: run.projectId, seq, readable, taint: taintMark(taint) }), isError: false, taint, cited }
     } catch (e) {
       const se = e as SepareError
-      const er = { error: se.code ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
+      const er = { error: publicErrorCode(se) ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
       return { content: wrapData(`tool:${tool.name}`, JSON.stringify(er)), summary: `${er.error}: ${er.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker?.touched ?? null) }
     }
   }
