@@ -148,7 +148,7 @@ export class OrganizationBackups {
 
   /** The organization targets a project sees: those of the policy, and those that hold snapshots of it. */
   targetsSeenBy(projectId: string, holding: Set<string>): TargetRecord[] {
-    const organizationId = this.app.admin.project(projectId)?.organizationId
+    const organizationId = this.app.admin.storedProject(projectId)?.organizationId
     if (!organizationId) return []
     const listed = new Set(this.policyFor(projectId)?.targets ?? [])
     return this.store.targets(organizationId).filter((t) => listed.has(t.id) || holding.has(t.id))

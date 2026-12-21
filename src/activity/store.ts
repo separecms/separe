@@ -257,6 +257,15 @@ export class ActivityStore {
     return n >= share ? 'audit_log NOT INDEXED' : 'audit_log'
   }
 
+  /**
+   * TES-925: the projects deleted for good, the last first: of one organization, or one project's. The log outlives them,
+   * so it says whose a project was that no longer exists (as long as the log keeps the event).
+   */
+  deletedProjects(of: { organizationId: string } | { projectId: string }): ActivityEvent[] {
+    const [column, id] = 'projectId' in of ? ['project_id', of.projectId] : ['organization_id', of.organizationId]
+    return this.#all(`SELECT * FROM audit_log WHERE action = 'project.deleted' AND ${column} = ? ORDER BY ts DESC, id DESC LIMIT 500`, id).map(toEvent)
+  }
+
   page(s: ActivityScope, dims: ActivityDims, period: { from: string | null; to: string | null }, p: { offset: number; pageSize: number; sort: ActivitySort; order: 'asc' | 'desc' }): { events: ActivityEvent[]; total: number } {
     const { sql, a } = this.where(s, dims, period)
     const dir = p.order === 'asc' ? 'ASC' : 'DESC'

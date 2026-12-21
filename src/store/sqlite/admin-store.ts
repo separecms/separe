@@ -1,4 +1,5 @@
 // Users, sessions, projects, memberships, datasets, tokens, CORS, schema versions, webhooks (SQLite).
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { parseNameParts, type NameParts } from '../../identity/names.ts'
 import { DurableQueue, seconds } from '../../lib/queue.ts' // C16
 import type { DatabaseSync } from 'node:sqlite'
@@ -51,8 +52,15 @@ const toProject = (r: Row): Project => ({
   organizationId: r.organization_id, // 0.18 (WS-O1)
 })
 /** TES-925: a project in the trash: who deleted it and when, and whether its final deletion began. */
-export interface TrashedProject extends Project { deletedAt: string; deletedBy: string | null; purgeStartedAt: string | null }
-const toTrashed = (r: Row): TrashedProject => ({ ...toProject(r), deletedAt: r.deleted_at, deletedBy: r.deleted_by ?? null, purgeStartedAt: r.purge_started_at ?? null })
+export interface TrashedProject extends Project { deletedAt: string; deletedBy: string | null; purgeStartedAt: string | null
+  /** It was never live: a project that is being made from a snapshot, or whose making was interrupted (createUnfinished()). */ unfinished: boolean }
+/**
+ * TES-925: the deleted_at of a project that is still being made from a snapshot (src/projects/from-snapshot.ts). Nothing
+ * else ever deleted a project at that time, so no migration is needed: every rule of the trash already hides the project,
+ * and with purge_started_at set as well the trash job removes it when the process that makes it died.
+ */
+const UNFINISHED_AT = '1970-01-01T00:00:00.000Z'
+const toTrashed = (r: Row): TrashedProject => ({ ...toProject(r), deletedAt: r.deleted_at, deletedBy: r.deleted_by ?? null, purgeStartedAt: r.purge_started_at ?? null, unfinished: r.deleted_at === UNFINISHED_AT })
 const toDataset = (r: Row): Dataset => ({
   id: r.id, projectId: r.project_id, name: r.name, visibility: r.visibility, contentVersion: r.content_version, createdAt: r.created_at,
   frozen: r.frozen ? JSON.parse(r.frozen) : null, // TES-536
@@ -269,17 +277,33 @@ export class AdminStore {
    * the default organization (the migrated one, else the oldest). Routes always pass the organization they checked.
    */
   createProject(input: { name: string; ownerId?: string; id?: string; organizationId?: string; settings?: Partial<ProjectSettings>; datasets?: { name: string; visibility: Dataset['visibility'] }[] }): Project {
+    return this.project(this.#insertProject(input, null))!
+  }
+  /**
+   * TES-925: a project nobody sees yet, without datasets. `work` fills it: only its own calls know the project (project(),
+   * datasets()), every other request, job and process finds none. finishProject() makes it an ordinary project.
+   */
+  createUnfinished(input: { id: string; name: string; ownerId?: string; organizationId: string; settings?: Partial<ProjectSettings> }): string {
+    return this.#insertProject({ ...input, datasets: [] }, UNFINISHED_AT)
+  }
+  inUnfinished<T>(id: string, work: () => T): T { return this.#making.run(id, work) }
+  /** The one moment it appears, whole; false when it is gone or not an unfinished one. */
+  finishProject(id: string): boolean {
+    return Number(this.#run('UPDATE projects SET deleted_at = NULL, purge_started_at = NULL, updated_at = ? WHERE id = ? AND deleted_at = ?', nowIso(), id, UNFINISHED_AT).changes) === 1
+  }
+  #making = new AsyncLocalStorage<string>()
+  #insertProject(input: { name: string; ownerId?: string; id?: string; organizationId?: string; settings?: Partial<ProjectSettings>; datasets?: { name: string; visibility: Dataset['visibility'] }[] }, hidden: string | null): string {
     const id = input.id ?? newProjectId(); const now = nowIso()
     const settings = mergeSettings({ ...DEFAULT_SETTINGS }, input.settings) as ProjectSettings // WS-K
     const organizationId = input.organizationId ?? this.defaultOrganizationId()
     tx(this.db, () => {
-      this.#run('INSERT INTO projects (id,name,settings,created_at,updated_at,organization_id) VALUES (?,?,?,?,?,?)', id, input.name, JSON.stringify(settings), now, now, organizationId)
+      this.#run('INSERT INTO projects (id,name,settings,created_at,updated_at,organization_id,deleted_at,purge_started_at) VALUES (?,?,?,?,?,?,?,?)', id, input.name, JSON.stringify(settings), now, now, organizationId, hidden, hidden)
       if (input.ownerId) { this.#run('INSERT INTO memberships (project_id,user_id,role,created_at) VALUES (?,?,?,?)', id, input.ownerId, 'owner', now); joinOrganizationOfProject(this.db, id, input.ownerId) }
       for (const d of input.datasets ?? [{ name: settings.defaultDataset, visibility: 'public' as const }]) {
         this.#run('INSERT INTO datasets (id,project_id,name,visibility,created_at) VALUES (?,?,?,?,?)', newId('dst'), id, d.name, d.visibility, now)
       }
     })
-    return this.project(id)!
+    return id
   }
   /** 0.18 (WS-O1): the organization new projects join when no organization is named (created on demand). */
   defaultOrganizationId(): string {
@@ -291,6 +315,7 @@ export class AdminStore {
   }
   /** A live project. TES-925: one in the trash is unknown here, in listProjects(), datasets(), membership() and to its tokens. */
   project(id: string): Project | undefined {
+    if (this.#making.getStore() === id) return this.storedProjects().find((p) => p.id === id)
     return this.#cachedPositive(`project:${id}`, () => { const r = this.#get('SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL', id); return r && toProject(r) })
   }
   listProjects(): Project[] { return this.cache.get('projects', () => this.#all('SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at').map(toProject)) }
@@ -303,11 +328,14 @@ export class AdminStore {
   // ---------- the trash of projects (TES-925; the rules are in src/projects/trash.ts) ----------
   /** The projects in the trash, the last deleted first; of one organization, or of every one. */
   trashedProjects(organizationId?: string): TrashedProject[] {
-    const all = this.cache.get('projects:trash', () => this.#all('SELECT * FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id').map(toTrashed))
-    return organizationId === undefined ? all : all.filter((p) => p.organizationId === organizationId)
+    return this.#hidden().filter((p) => !p.unfinished && (organizationId === undefined || p.organizationId === organizationId))
   }
-  trashedProject(id: string): TrashedProject | undefined { return this.trashedProjects().find((p) => p.id === id) }
-  inTrash(id: string): boolean { return !!this.trashedProject(id) }
+  /** Projects that are being made from a snapshot, or were when their process stopped (the trash job removes those). */
+  unfinishedProjects(): TrashedProject[] { return this.#hidden().filter((p) => p.unfinished) }
+  #hidden(): TrashedProject[] { return this.cache.get('projects:trash', () => this.#all('SELECT * FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id').map(toTrashed)) }
+  /** One project of the trash, an unfinished one too (`unfinished`). */
+  trashedProject(id: string): TrashedProject | undefined { return this.#hidden().find((p) => p.id === id) }
+  inTrash(id: string): boolean { return this.#making.getStore() !== id && !!this.trashedProject(id) }
   /** Move a live project to the trash; false when it is not live (any more). */
   trashProject(id: string, by: string | null, at = nowIso()): boolean {
     return Number(this.#run('UPDATE projects SET deleted_at = ?, deleted_by = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', at, by, nowIso(), id).changes) === 1
@@ -370,9 +398,11 @@ export class AdminStore {
   // ---------- datasets ----------
   /** WS-X: cached; `contentVersion` of the returned datasets is not kept current (use contentVersion()). */
   datasets(projectId: string): Dataset[] {
+    if (this.#making.getStore() === projectId) return this.#all('SELECT * FROM datasets WHERE project_id = ? ORDER BY created_at', projectId).map(toDataset)
     return this.cache.get(`datasets:${projectId}`, () => this.#all(`SELECT * FROM datasets WHERE project_id = ? AND ${notInTrash()} ORDER BY created_at`, projectId).map(toDataset))
   }
   dataset(projectId: string, name: string): Dataset | undefined {
+    if (this.#making.getStore() === projectId) return this.datasets(projectId).find((d) => d.name === name)
     return this.#cachedPositive(`dataset:${projectId}:${name}`, () => { const r = this.#get(`SELECT * FROM datasets WHERE project_id = ? AND name = ? AND ${notInTrash()}`, projectId, name); return r && toDataset(r) })
   }
   createDataset(projectId: string, name: string, visibility: Dataset['visibility']): Dataset {

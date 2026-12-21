@@ -312,7 +312,7 @@ const SUMMARIES = {
   'organization.token.deleted': (d, l) => `Deleted the organization token ${quote(named(d, l, 'label'))}`,
 
   // Projects, datasets and their settings
-  'project.created': (d) => `Created the project ${quote(d.name)}`,
+  'project.created': (d) => `Created the project ${quote(d.name)}${str(d.snapshot) ? ` from a snapshot${str(d.sourceName) ? ` of ${quote(d.sourceName)}` : ''}` : ''}`,
   'project.updated': (d) => `Changed the project${Array.isArray(d.settings) && d.settings.length ? ` settings (${d.settings.join(', ')})` : ''}`,
   'project.trashed': (d) => `Deleted the project ${quote(d.name)}`.trim() + (str(d.restoreUntil) ? ` (it can be restored until ${str(d.restoreUntil)!.slice(0, 10)})` : ''),
   'project.restored': (d) => `Restored the deleted project ${quote(d.name)}`.trim(),

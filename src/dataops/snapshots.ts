@@ -124,7 +124,15 @@ export interface RestoreOptions {
   discussions?: boolean
   /** TES-750: false leaves the datasets' redirects alone (default: a restore of whole datasets puts back the snapshot's redirects). */
   redirects?: boolean
+  /**
+   * TES-925: the snapshot of another project, opened and read by the caller, into a project that is still being made
+   * (src/projects/from-snapshot.ts): nothing of it is in use, so there is no safety snapshot, and the caller revalidates.
+   */
+  source?: SnapshotSource
 }
+
+/** A snapshot the caller opened: whose it is by the server's own records (never by the manifest), and what it holds. */
+export interface SnapshotSource { projectId: string; target: BackupTarget; manifest: SnapshotManifest; docs: Map<string, Doc[]> }
 
 export interface RestoreResult {
   snapshotId: string
@@ -138,6 +146,8 @@ export interface RestoreResult {
     /** TES-850: the restricted and locked documents that got their lists back; `dropped`: people without an account here; `skipped`: restricted lists of documents that would be public */
     access?: { lists: number; dropped: number; skipped: number } })[]
   assetsDownloaded: number
+  /** TES-925: with `source`: files the snapshot should hold and its target did not have. */
+  assetsMissing?: number
   /** TES-585: the discussions it brought back (merged: nothing newer is removed or changed). */
   discussions?: { categories: number; discussions: number; posts: number; skipped: number; attachments: number }
   /** WS-S (TES-240): settings or roles from the snapshot that were not applied. */
@@ -212,9 +222,13 @@ export class SnapshotService {
 
   open(projectId: string, idOrName = 'local'): { rec: TargetRecord; target: BackupTarget } {
     const rec = this.targetRecord(projectId, idOrName)
+    return { rec, target: this.part(rec, projectId) }
+  }
+
+  /** TES-925: a shared target shows a project its own part only. This is the one place that opens it for a project. */
+  part(rec: TargetRecord, projectId: string): BackupTarget {
     const target = this.build(rec, projectId)
-    // TES-925: a shared target shows a project its own part only. This is the one place that opens it for a project.
-    return { rec, target: rec.organization ? new PrefixedTarget(target, `projects/${projectId}`) : target }
+    return rec.organization ? new PrefixedTarget(target, `projects/${projectId}`) : target
   }
 
   /** The target itself (a connection test of an organization target; everything else goes through `open`). */
@@ -407,7 +421,12 @@ export class SnapshotService {
 
   async manifest(projectId: string, id: string, targetName = 'local'): Promise<SnapshotManifest> {
     if (!isSnapshotId(id)) throw notFound(`Snapshot ${id}`)
-    const { target } = this.open(projectId, targetName)
+    return this.readManifest(this.open(projectId, targetName).target, id)
+  }
+
+  /** The manifest of a snapshot on an opened target. It says what is stored there, never whose it is. */
+  async readManifest(target: BackupTarget, id: string): Promise<SnapshotManifest> {
+    if (!isSnapshotId(id)) throw notFound(`Snapshot ${id}`)
     const raw = await target.get(manifestKey(id))
     if (!raw) throw notFound(`Snapshot ${id}`)
     const m = JSON.parse(Buffer.from(raw).toString('utf8')) as SnapshotManifest
@@ -551,10 +570,12 @@ export class SnapshotService {
   }
 
   async #restore(projectId: string, id: string, opts: RestoreOptions): Promise<RestoreResult> {
-    const { rec, target } = this.open(projectId, opts.target)
-    const snap = await this.#docsOf(projectId, id, rec.id, opts.datasets)
+    const { rec, target } = opts.source ? { rec: null, target: opts.source.target } : this.open(projectId, opts.target)
+    const snap = opts.source ? { schema: opts.source.manifest.schema.definition, datasets: opts.source.docs } : await this.#docsOf(projectId, id, rec!.id, opts.datasets)
     if (opts.datasets?.length) for (const n of opts.datasets) if (!snap.datasets.has(n)) throw new SepareError(404, 'not_found', `Dataset "${n}" is not in snapshot ${id}`)
-    const manifest = await this.manifest(projectId, id, rec.id)
+    const manifest = opts.source?.manifest ?? await this.manifest(projectId, id, rec!.id)
+    // The project the snapshot is of, by this server's records: a signature is checked for it.
+    const sourceId = opts.source?.projectId ?? projectId
     const map = (n: string) => opts.mapDatasets?.[n] ?? n
     const idSet = opts.ids?.length ? new Set(opts.ids.flatMap((x) => { const b = x.replace(/^drafts\./, ''); return [b, `drafts.${b}`] })) : null
     // TES-538: the snapshot's comments per dataset (null: the snapshot holds none, the comments stay as they are). A
@@ -565,7 +586,7 @@ export class SnapshotService {
       const entry = manifest.datasets.find((x) => x.name === name)?.comments
       try {
         const records = await this.datasetComments(target, manifest, name)
-        discussions.set(name, records && { records, trusted: manifest.projectId === projectId && comments(this.app).signedHere(projectId, entry?.sha256, entry?.hmac) })
+        discussions.set(name, records && { records, trusted: manifest.projectId === sourceId && comments(this.app).signedHere(sourceId, entry?.sha256, entry?.hmac) })
       } catch (e) {
         discussions.set(name, null)
         commentWarnings.push(`The comments of ${name} in snapshot ${id} could not be read (${e instanceof SepareError ? e.message : 'unreadable file'}); that dataset's comments were left as they are`)
@@ -576,7 +597,7 @@ export class SnapshotService {
     if (!idSet && opts.discussions !== false && manifest.discussions?.key) {
       try {
         const records = await this.snapshotDiscussions(target, manifest)
-        threads = records && { records, trusted: manifest.projectId === projectId && forum(this.app).signedHere(projectId, manifest.discussions.sha256, manifest.discussions.hmac) }
+        threads = records && { records, trusted: manifest.projectId === sourceId && forum(this.app).signedHere(sourceId, manifest.discussions.sha256, manifest.discussions.hmac) }
       } catch (e) {
         commentWarnings.push(`The discussions in snapshot ${id} could not be read (${e instanceof SepareError ? e.message : 'unreadable file'}); the project's discussions were left as they are`)
       }
@@ -657,8 +678,7 @@ export class SnapshotService {
     plans = buildPlans()
     // Safety snapshot of everything we are about to touch (always, before the first write).
     const affected = plans.map((p) => p.liveName).filter((n) => this.app.admin.dataset(projectId, n))
-    const safety = await this.create(projectId, { target: 'local', datasets: affected.length ? affected : undefined, kind: 'safety', label: `before restore of ${id}`, by: opts.by })
-    result.safetySnapshot = safety.id
+    if (!opts.source) result.safetySnapshot = (await this.create(projectId, { target: 'local', datasets: affected.length ? affected : undefined, kind: 'safety', label: `before restore of ${id}`, by: opts.by })).id
 
     // Asset files the restored documents need.
     for (const a of uniqueAssets(assetFiles(plans.flatMap((p) => p.next)), restoreSchema ? schemaAssetFiles(snap.schema) : [])) {
@@ -673,6 +693,7 @@ export class SnapshotService {
         console.warn(`[separe] restore: ${a.path} does not match its hash; skipped`)
       }
       if (ok) { await commitBlob(this.app, projectId, a.path); result.assetsDownloaded++ } // P: S3
+      else if (opts.source) result.assetsMissing = (result.assetsMissing ?? 0) + 1
     }
     // feat/comment-attachments: the files of the comments it restores, checked against their hash like asset files.
     const commentFiles = new Set<string>()
@@ -719,13 +740,13 @@ export class SnapshotService {
       result.datasets.push(r)
     }
     // TES-585: the discussions that are gone come back (merged; the files the restore has).
-    if (threads) result.discussions = forum(this.app).restoreSnapshot(projectId, threads.records, { trusted: threads.trusted, files: commentFiles })
+    if (threads) result.discussions = forum(this.app).restoreSnapshot(projectId, threads.records, { trusted: threads.trusted, files: commentFiles, copy: !!opts.source })
     // WS-S (TES-240): roles are validated like POST /v1/projects/:pid/roles, after the datasets they may name exist.
     if (settings && manifest) {
       const roles = applyRoles(this.app, projectId, manifest.roles)
       if (roles.warnings.length) result.warnings = [...(result.warnings ?? []), ...roles.warnings]
     }
-    revalidate(this.app, projectId)
+    if (!opts.source) revalidate(this.app, projectId)
     return result
     })
   }

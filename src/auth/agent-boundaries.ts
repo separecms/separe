@@ -54,7 +54,7 @@ const AREAS = {
   datasets: { label: 'Deleting a dataset', project: 'settings/data/datasets' },
   'project-delete': { label: 'Deleting a project', project: 'settings/general' },
   'project-trash': { label: 'Restoring deleted projects and deleting them for good', organization: 'settings/deleted-projects', instance: 'deleted-projects' }, // TES-925
-  snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups' },
+  snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups', organization: 'settings/backups' },
   history: { label: 'Pruning revisions', project: 'settings/retention' },
   trash: { label: 'Deleting permanently from the Trash', project: 'trash' },
   'other-files': { label: 'Deleting other files and orphaned files', project: 'media' },
@@ -211,6 +211,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PATCH', O, ({ body }) => organizationBoundary(body)],
   ['DELETE', O, studio('organization')],
   [W, `${O}/deleted-projects/**`, studio('project-trash')], // TES-925
+  ['POST', `${O}/project-snapshots/:source/:id/new-project`, ({ body }) => (dry(body) ? AGENT : studio('snapshots'))], // TES-925
   [W, `${O}/members/**`, studio('members')], [W, `${O}/invitations/**`, studio('members')], [W, `${O}/roles/**`, studio('members')],
   [W, `${O}/tokens/**`, studio('tokens')], [W, `${O}/agent-connections/**`, studio('tokens')],
   [W, `${O}/two-factor/**`, studio('sign-in')],

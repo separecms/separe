@@ -367,11 +367,12 @@ export class DataOps {
   async restore(projectId: string, id: string, opts: RestoreOptions) {
     const r = await this.snapshots.restore(projectId, id, opts)
     // TES-818: the image sizes of what came back.
-    if (!opts.dryRun) {
-      const project = this.app.project(projectId)
-      for (const d of r.datasets ?? []) { const ds = this.app.admin.dataset(projectId, d.dataset); if (ds) imageWarm(this.app).afterBulk(systemCtx(this.app, project, ds)) }
-    }
+    if (!opts.dryRun) this.warmImages(projectId, (r.datasets ?? []).map((d) => d.dataset))
     return r
+  }
+  warmImages(projectId: string, datasets: string[]) {
+    const project = this.app.project(projectId)
+    for (const name of datasets) { const ds = this.app.admin.dataset(projectId, name); if (ds) imageWarm(this.app).afterBulk(systemCtx(this.app, project, ds)) }
   }
 
   /** Live-vs-live diff between two datasets (promote preview without writing). */
