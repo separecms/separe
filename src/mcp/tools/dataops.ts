@@ -29,11 +29,11 @@ registerToolProvider(({ app, project, access }): Tool[] => [
     name: 'create_snapshot', toolset: 'admin', group: 'ops.backups', title: 'Create snapshot', perm: 'admin',
     annotations: { title: 'Create snapshot', ...ANN.write },
     description: 'Create a point-in-time snapshot (backup) of the project or some datasets: every document incl. drafts, schema, settings, asset files and the documents\' comments. Use before risky bulk edits; a person restores it in the Studio (Settings › Data › Backups; restoring is Studio only).',
-    inputSchema: obj({ label: { type: 'string', description: 'Short note, e.g. "before bulk retagging"' }, datasets: { type: 'array', items: { type: 'string' }, description: 'Default: all datasets' }, target: { type: 'string', description: 'Backup target name (default "local")' } }),
+    inputSchema: obj({ label: { type: 'string', description: 'Short note, e.g. "before bulk retagging"' }, datasets: { type: 'array', items: { type: 'string' }, description: 'Default: all datasets' }, target: { type: 'string', description: 'Backup target name or id (default: "local", the server disk, or the first target of the organization\'s backup policy when one covers the project; only its targets are allowed then)' } }),
     run: async (a) => {
       const s = await dataops(app).snapshots.create(project.id, { label: a.label, datasets: a.datasets, target: a.target, kind: 'manual', actor: access.principal.kind === 'user' ? access.principal.user.email : access.principal.kind === 'token' ? `token:${access.principal.token.label}` : access.principal.kind, by: freezeBy(access), activity: false })
       app.activity.record({ action: 'snapshot.create', projectId: project.id, target: { type: 'snapshot', id: s.id }, details: { target: s.targetId, via: 'mcp', kind: 'manual', label: s.label }, actor: access })
-      return { id: s.id, target: a.target ?? 'local', createdAt: s.createdAt, datasets: s.summary.datasets, assets: s.summary.assets, uploadedAssets: s.uploadedAssets, size: { total: s.summary.totalBytes ?? null, added: s.summary.bytes } }
+      return { id: s.id, target: a.target ?? s.targetId, createdAt: s.createdAt, datasets: s.summary.datasets, assets: s.summary.assets, uploadedAssets: s.uploadedAssets, size: { total: s.summary.totalBytes ?? null, added: s.summary.bytes } }
     },
   },
   {

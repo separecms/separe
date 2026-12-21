@@ -6,6 +6,7 @@ import { RunStore } from '../backups/store.ts'
 import type { DataOpsStore, SnapshotRow } from './store.ts'
 import { SepareError } from '../lib/errors.ts'
 import { SNAPSHOT_KINDS, type SnapshotKind } from './snapshots.ts'
+import { ORGANIZATION_SCHEDULE, ORGANIZATION_SCHEDULE_NAME, organizationBackups } from '../backups/organization.ts' // TES-925
 
 export interface SnapshotCreator {
   /** user: a person; token: an API token; schedule: a backup schedule; system: the server itself (safety snapshots and other operations). */
@@ -41,7 +42,8 @@ export function snapshotViews(app: App, store: DataOpsStore, projectId: string, 
   const older = rows.filter((r) => !r.summary.by && !r.scheduleId && r.kind === 'manual').map((r) => r.id)
   let actors = new Map<string, string>()
   if (older.length) { try { actors = new RunStore(app.admin.db).snapshotActors(projectId, older) } catch { /* the history only */ } }
-  const schedules = new Map(store.schedules(projectId).map((s) => [s.id, s]))
+  const schedules = new Map<string, { name: string }>(store.schedules(projectId).map((s) => [s.id, s]))
+  if (rows.some((r) => r.scheduleId === ORGANIZATION_SCHEDULE) && organizationBackups(app).policyFor(projectId)) schedules.set(ORGANIZATION_SCHEDULE, { name: ORGANIZATION_SCHEDULE_NAME })
   const person = (id: string, fallback: string): SnapshotCreator => {
     const u = app.admin.userById(id)
     return { kind: 'user', id, name: u ? u.name || u.email : fallback }

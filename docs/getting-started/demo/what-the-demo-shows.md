@@ -365,6 +365,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Before the winter edition*, made by the owner.
   - One run of the *Weekly snapshot* schedule. It shows the two sizes: its full size, and the little it added, because the files were already stored by the first one.
   - Click a row to open the snapshot's page: what it holds per dataset, who made it, its sizes and its activity.
+- **Organization backups:** **Organization settings › Backups** has a [backup policy](../../guides/organization-backups.md) that covers the use-case projects.
+  - It runs every Sunday on the server disk, so the page also shows the warning about that. Each project has its first backup.
+  - The *Demo site* is left out, with a reason: it shows what a project sets up for itself.
+  - Open **Settings › Data › Backups** of the *Company website* to see the policy from a project: read-only, with **Back up now**.
 - **Analytics:** synthetic traffic over six months, the last 31 days in detail ([Analytics](../../self-hosting/analytics.md)).
   - **Requests › Slow** lists real slow requests: image uploads and the export script's query.
   - Scanners probing for `.env`, `.git/config` and `*.php` are tagged as scanner traffic and hidden by default. **Studio and scanners hidden › Show scanners** brings them back.

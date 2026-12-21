@@ -48,7 +48,7 @@ test('one organization: no switcher or All organizations; its sections in Server
   const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
   const group = nav.getByTestId('admin-nav-group-organization')
   await expect(group).toBeVisible()
-  expect((await group.getByRole('link').allInnerTexts()).map((x) => x.trim())).toEqual(['General', 'Projects', 'Usage', 'Members', 'Roles', 'Two-factor'])
+  expect((await group.getByRole('link').allInnerTexts()).map((x) => x.trim())).toEqual(['General', 'Projects', 'Usage', 'Members', 'Roles', 'Two-factor', 'Project backups'])
   // No label twice: the server's API, Approvals, Email… hold the organization's part.
   for (const s of ['tokens', 'approvals', 'email', 'ai', 'activity', 'modules']) await expect(nav.getByTestId(`admin-nav-organization-${s}`)).toHaveCount(0)
   await expect(nav.getByTestId('admin-nav-tokens')).toHaveText('API')
@@ -64,6 +64,11 @@ test('one organization: no switcher or All organizations; its sections in Server
   await expect(nav.getByTestId('admin-nav-organization-members')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByTestId('org-settings-page')).toHaveAttribute('data-organization', oid)
   await expect(page.getByTestId('page-breadcrumb')).toContainText('Server admin')
+  // TES-925: the organization's backup policy keeps its sub-pages here.
+  await nav.getByTestId('admin-nav-organization-backups').click()
+  await page.getByTestId('org-backups-tab-policy').click()
+  await expect(page).toHaveURL(/\/admin\/instance\/organization\/backups\/policy$/)
+  await expect(page.getByTestId('org-backups-on')).toBeVisible()
   // TES-881: a page of both is one page: Server admin › API, then the organization's API (#organization). The old
   // addresses (Organization settings, Server admin › Organization) lead there.
   for (const from of [`/admin/organizations/${oid}/settings/tokens`, '/admin/instance/organization/tokens']) {

@@ -82,6 +82,8 @@ export interface PrunePlan { keep: { id: string; createdAt: string; bytes: numbe
 export interface ProjectRow {
   id: string; name: string; organizationId: string | null; archived: boolean; enabled: boolean
   policy: { disabled: true; reason: string; by: string; at: string } | null
+  /** TES-925: the organization's backup policy covers it (its own schedules wait). */
+  organizationPolicy: { nextRunAt: string | null; lastSuccessAt: string | null; error: string | null; late: boolean } | null
   targets: { id: string; name: string; kind: string }[]
   schedules: { id: string; name: string; cron: string; enabled: boolean; target: string; retention: Record<string, number>; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; nextRunAt: string | null }[]
   snapshots: number; bytes: number; lastSnapshotAt: string | null; lastSnapshotKind: string | null; lastFailure: { at: string; error: string | null } | null

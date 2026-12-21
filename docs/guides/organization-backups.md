@@ -1,0 +1,132 @@
+---
+updated: 2026-12-21
+---
+
+# Organization backups
+
+An organization administrator sets the backups of all the organization's projects once. Every project is backed up by that policy, a new one from its first day. A project's admin sees the policy, backs up now and restores, but cannot change, pause or add to it.
+
+Without a policy, each project sets its own backups ([Backups and migration](../self-hosting/backups-and-migration.md#5-schedules-and-retention)).
+
+**On this page**
+
+- [Turn the policy on](#turn-the-policy-on)
+- [What the policy holds](#what-the-policy-holds)
+- [What a project can still do](#what-a-project-can-still-do)
+- [See how it goes](#see-how-it-goes)
+- [Alerts](#alerts)
+- [Restore a project](#restore-a-project)
+- [When something changes](#when-something-changes)
+- [Several websites on one server](#several-websites-on-one-server)
+- [Agents and the API](#agents-and-the-api)
+- [See also](#see-also)
+
+## Turn the policy on
+
+You need the organization role **administrator**, or to be an instance admin.
+
+1. Open **Organization settings › Backups › Policy**. On a server with one organization, an instance admin finds it in **Server admin › Project backups**.
+2. Add a target with **Add target**, and **Test** it. Use storage off this server, such as an S3 bucket or a Hetzner Storage Box ([Backup targets](../reference/backup-targets.md)).
+3. Set the schedule and the retention.
+4. Turn on **Back up every project** and click **Save**.
+
+Before anything is saved, the Studio lists the projects the policy covers. For each one it names the project's own schedules and targets that wait from then on.
+
+They are kept. When you turn the policy off, or leave the project out, they work again as they were. The dialog then also names the projects that nothing backs up any more.
+
+## What the policy holds
+
+- **Targets**, one or more. Every backup goes to each of them.
+  - The kinds are those of a project: S3-compatible, SFTP and FTP. A local directory and rclone need an instance admin.
+  - The credentials belong to the organization. Projects never see them, only a target's name and kind.
+  - Each project writes into its own folder, `projects/<projectId>/`, under the target's prefix. A project never lists or restores another project's snapshots.
+  - **Encrypt snapshots** works as for a project's target ([Encryption at rest](../self-hosting/backups-and-migration.md#encryption-at-rest)).
+- **Server disk**: allowed, with a warning. A lost server or disk loses the websites and their backups together. Use it next to a target off the server, not instead of one.
+- **Schedule**: a preset or a cron in UTC, at most once an hour. The projects do not start together: each has its own minute in the hour after the schedule's time, the same one every day.
+- **Retention**: applied to each project separately, on each target. It removes only the snapshots the policy made ([Retention](../self-hosting/backups-and-migration.md#retention)).
+- **Left out**: projects the policy does not cover, each with a reason. Such a project sets its own backups.
+
+A new project gets its first backup within a day, also with a weekly or monthly schedule.
+
+## What a project can still do
+
+While the policy covers a project, its **Settings › Data › Backups** shows the organization's schedule and targets, the last backup and the next one. The project's admin can:
+
+- **Back up now**: one more snapshot on a target of the policy. The retention does not remove it.
+- **Restore** any snapshot, from the policy or from before it.
+- Download snapshots, compare them, and copy the project to another Separe server.
+
+The project's own schedules, and its targets except other Separe servers, are read-only. A change answers `403 organization_backup_policy` in the Studio, over the API, over MCP and in the CLI.
+
+Snapshots on the organization's targets, and those of the policy on the server disk, are deleted only by an administrator of the organization.
+
+Two things stay as they are without a policy:
+
+- The server takes safety snapshots before a restore, an import or a promotion.
+- An instance admin can turn off the backups of one project. That is above the policy: the project then shows as **Turned off** ([Server backups](../self-hosting/server-backups.md#the-hub-every-projects-backups)).
+
+## See how it goes
+
+**Organization settings › Backups** lists every project, problems first: the last backup, the next one, the size and the error.
+
+- **Failing**: the last backup failed on at least one target. The others were still written. The error names the target.
+- **Late**: the next backup should have run some time ago.
+- **No schedule**: neither the policy nor a schedule of its own backs the project up.
+- **Turned off**: an instance admin turned the project's backups off.
+- **First one due**: covered, and not backed up yet.
+- **Backed up**: the last backup succeeded.
+
+**Run now** on a row backs that project up at once, for example after you repaired a target. **History** lists every backup of the organization's projects, with filters by result, project and time.
+
+## Alerts
+
+When a backup fails or is late, the organization's administrators get a notification and an email. They hear about a project once, until it is backed up again.
+
+- Each administrator can turn it off in **Account › Notifications** (**Organization backups**).
+- A failure is also in the activity log, as `organization.backup.failed`.
+- A suspended organization sends no alerts.
+
+## Restore a project
+
+Open the project's **Settings › Data › Backups** and choose **Restore…** on a snapshot. It works as without a policy, with a dry run and a safety snapshot first ([Restore](../self-hosting/backups-and-migration.md#6-restore)).
+
+## When something changes
+
+- **A target fails**: the other targets still get their backup. The project shows as failing, and the next run tries again.
+- **You delete a target the policy uses**: refused with `409 backup_target_in_use`. Take it out of the policy first. The files on the target stay, but its snapshots are not listed any more.
+- **A project is archived**: it stays covered.
+- **A project moves to another organization**: the new organization's policy covers it from then on. Snapshots on the old organization's targets stay there, and the project cannot reach them. The transfer's preview says so. Take a snapshot on the server disk first if you need them.
+- **The organization is suspended**: backups go on. The policy cannot be changed.
+
+## Several websites on one server
+
+A setup that survives a lost server, for an agency or a company with several websites:
+
+1. **A target off the server for each organization.** A bucket or a storage box at another provider, or at least in another data center. Turn on **Encrypt snapshots** and keep the passphrase outside the server.
+2. **A daily policy** with the default retention: the last 7, and 7 daily, 4 weekly and 6 monthly.
+3. **The server disk as a second target**, if there is room. It makes a restore of yesterday's content quick.
+4. **[Server backups](../self-hosting/server-backups.md) as well**, by the instance admin. They hold what a project's snapshot does not: the accounts, the server's settings and the secret key.
+5. **A restore to try it out.** Restore one project into a test project or server before you need it.
+
+`separe-server doctor` counts the projects a policy covers as backed up. It warns while a policy's only target is the server disk.
+
+## Agents and the API
+
+An agent reads the policy and the state of every project:
+
+```json
+{ "tool": "get_organization", "arguments": { "organizationId": "org_…", "backups": true } }
+```
+
+It needs a connection of an administrator, or an administrator token of the organization. Credentials are never in the answer. Changing the policy and its targets is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+
+On a covered project, `create_snapshot` still works. It uses the policy's first target.
+
+The routes are in [HTTP API: Organization backups](../reference/http-api/organizations.md#organization-backups).
+
+## See also
+
+- [Backups and migration](../self-hosting/backups-and-migration.md): snapshots, restores and a project's own schedules
+- [Backup targets](../reference/backup-targets.md): the kinds and their settings
+- [Server backups](../self-hosting/server-backups.md): the whole server
+- [Organizations](organizations.md): roles, transfers, suspension

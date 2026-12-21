@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # HTTP API: datasets and data operations
@@ -482,7 +482,7 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
 | GET, POST | `/v1/projects/:projectId/backup/schedules` | List; create `{ name, cron, target, datasets?, retention?, enabled? }` (`400 bad_schedule`). |
 | PATCH, DELETE | `/v1/projects/:projectId/backup/schedules/:id` | Change or remove a schedule. |
 | POST | `/v1/projects/:projectId/backup/schedules/:id/run` | Run it now. |
-| GET | `/v1/projects/:projectId/backup/policy` | `{ enabled, policy: { reason, at } \| null, hint }`: whether an instance admin turned this project's backups off ([Server backups](../../self-hosting/server-backups.md#the-hub-every-projects-backups)). |
+| GET | `/v1/projects/:projectId/backup/policy` | `{ enabled, policy, hint, organization, organizationAdmin }`: who decides about the project's backups ([below](#project-backup-policy)). |
 | POST | `/v1/projects/:projectId/datasets/:name/promote` | Copy `:name` into another dataset: `{ to, mode?: "published" \| "all" (default published), deleteMissing?, ids?, dryRun?, createTarget?, redirects? }`. `redirects` (default `true` without `ids`) carries the managed redirects. |
 | POST | `/v1/projects/:projectId/copy-to-server` | Copy to another server: push a snapshot to another Separe server and restore it there: `{ target (a "separe" target), datasets?, snapshotId?, schema?, settings?, dryRun? }`. |
 | POST | `/v1/projects/:projectId/migrate/rename-field` | `{ type, from, to, datasets?, schema?, dryRun? }`: rename a field in every document (and the schema), after a snapshot. |
@@ -498,6 +498,11 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
 - **POST `/v1/projects/:projectId/migrate/rename-field`**: `from` is a name or a path (`seo.title`, `steps[].title`, `sections[hero].title`); `type` may be a reusable group. The answer lists the places in `sites`. A new name that is in use is `409 conflict` (`422 invalid_schema` when an including type has it). See [Renaming a field](../../self-hosting/backups-and-migration.md#10-renaming-a-field).
 - **GET, HEAD, PUT, DELETE `/v1/projects/:projectId/backup/store/*`**: A `PUT` answers `507 insufficient_storage` when it would leave less free disk than the larger of 1 GiB and 5 % of the disk, and `409 quota_exceeded` when the organization has a `storageBytes` quota and its assets plus the stores of its projects would pass it.
 
+- <a id="project-backup-policy"></a>**GET `/v1/projects/:projectId/backup/policy`**:
+  - `enabled`, `policy: { reason, at } | null` and `hint`: whether an instance admin turned the project's backups off ([Server backups](../../self-hosting/server-backups.md#the-hub-every-projects-backups)).
+  - `organization`: the organization's [backup policy](../../guides/organization-backups.md) while it covers the project, else `null`: `status`, `cron`, `retention`, `targets` (names and kinds), `lastRunAt`, `lastStatus`, `lastSuccessAt`, `nextRunAt`.
+  - `organizationAdmin`: whether you administer the organization.
+  - While a policy covers the project, changing its schedules and targets, snapshots on other targets and deleting what the organization keeps answer `403 organization_backup_policy`. `POST …/snapshots` without `target` uses the policy's first target.
 - **GET, POST `/v1/projects/:projectId/backup/targets`**: list targets, or create `{ name, kind, config, encrypt? }`.
   - `kind` is `local`, `s3`, `sftp`, `ftp`, `rclone` or `separe`. `GET …/backup/kinds` lists each kind's fields (`name`, `label`, `type`: `string`, `text`, `number`, `boolean` or `select`, `required`, `secret`, `options`, `default`, `showIf`, `warn`, `operatorOnly`) and the kind's `scopes`, `operatorOnly` and `network`.
   - `409 target_exists`.

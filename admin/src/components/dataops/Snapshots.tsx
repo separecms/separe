@@ -31,7 +31,7 @@ export function useDataops() {
 }
 
 /** A snapshot as the actions need it (a list row or the page's detail). */
-export type SnapshotRef = Pick<Snapshot, 'id' | 'targetId' | 'createdAt' | 'label'> & { summary: { datasets: { name: string; documents: number }[] } }
+export type SnapshotRef = Pick<Snapshot, 'id' | 'targetId' | 'createdAt' | 'label' | 'scheduleId'> & { summary: { datasets: { name: string; documents: number }[] } }
 
 const KIND_ICON: Record<string, LucideIcon> = { manual: Archive, scheduled: CalendarClock, safety: ShieldCheck, deploy: Send, migration: Wand2 }
 const KIND_TONE: Record<string, Tone> = { manual: 'none', scheduled: 'violet', safety: 'plain', deploy: 'plain', migration: 'plain' }
@@ -60,9 +60,14 @@ export function useSnapshotActions({ targets, onChanged, onDeleted }: { targets:
     if (!(await confirmDialog({ title: `Delete snapshot ${s.id}?`, description: 'Its documents are removed from the target. Asset files shared with other snapshots stay until pruned.', confirmLabel: 'Delete snapshot', destructive: true }))) return
     try { await d.deleteSnapshot(s.id, s.targetId); toast.success('Snapshot deleted'); onChanged(); onDeleted?.(s) } catch (e) { toastError(e) }
   }
-  const others = (s: SnapshotRef) => targets.filter((t) => t.id !== s.targetId)
+  // TES-925: what the organization's policy keeps is its administrators' to delete, and a copy goes where a snapshot may go.
+  const p = useProject()
+  const policy = useQuery({ queryKey: dkeys.policy(p.pid), queryFn: d.policy, enabled: p.can('admin') }).data
+  const plan = policy?.organization
+  const canRemove = (s: SnapshotRef) => !!policy?.organizationAdmin || !(targets.find((t) => t.id === s.targetId)?.organization || (plan && s.targetId === 'local' && s.scheduleId === 'organization'))
+  const others = (s: SnapshotRef) => targets.filter((t) => t.id !== s.targetId && (t.builtin || t.kind === 'separe' || (plan ? plan.targets.some((x) => x.id === t.id) : !t.organization)))
   return {
-    compare: setDiffing, restore: setRestoring, copy: setCopying, remove, others,
+    compare: setDiffing, restore: setRestoring, copy: setCopying, remove, canRemove, others,
     downloadUrl: (s: SnapshotRef) => d.downloadUrl(s.id, s.targetId),
     dialogs: (
       <>
@@ -86,8 +91,7 @@ export function SnapshotMenu({ s, actions, extra, label }: { s: SnapshotRef; act
         <DropdownMenuItem onSelect={() => actions.restore(s)}><RotateCcw />Restore…</DropdownMenuItem>
         <DropdownMenuItem asChild><a href={actions.downloadUrl(s)} download><Download />Download .tar.gz</a></DropdownMenuItem>
         {actions.others(s).length > 0 && <DropdownMenuItem onSelect={() => actions.copy(s)}><Copy />Copy to another target…</DropdownMenuItem>}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(s)}><Trash2 />Delete…</DropdownMenuItem>
+        {actions.canRemove(s) && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => actions.remove(s)}><Trash2 />Delete…</DropdownMenuItem></>}
       </DropdownMenuContent>
     </DropdownMenu>
   )

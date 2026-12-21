@@ -715,6 +715,25 @@ export function quotaNearEmail(o: { to: string; organization: string; quota: str
   })
 }
 
+/** TES-925: backups of the organization's policy failed or are late. `projects`: the first ones, `more`: how many are not listed. */
+export function organizationBackupsEmail(o: { to: string; organization: string; projects: { name: string; status: 'failing' | 'late'; lastSuccess: string | null; error: string | null }[]; more: number; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
+  const n = o.projects.length + o.more
+  const what = `${n} ${n === 1 ? 'project' : 'projects'}`
+  return render(o.to, subjectOf(`Backups of ${what} need attention · ${o.organization}`), 'organizations.backups', {
+    details: o.details,
+    preheader: o.projects.map((p) => p.name).join(', ').slice(0, 120),
+    heading: `Backups of ${what} need attention`,
+    paragraphs: [
+      `The backup policy of ${o.organization} could not back up ${n === 1 ? 'this project' : 'these projects'}:`,
+      ...o.projects.map((p) => `${p.name}: ${p.status === 'late' ? 'the backup is late' : `failed${p.error ? ` (${p.error.slice(0, 200)})` : ''}`}. ${p.lastSuccess ? `Last success ${p.lastSuccess}.` : 'No backup yet.'}`),
+      ...(o.more ? [`And ${o.more} more.`] : []),
+    ],
+    button: { label: 'Open the backups', url: o.url },
+    footer: `You receive this because you administer ${o.organization}. It is sent once per project until its backup succeeds again.`,
+    ...(o.manage ? { manage: manageOf(o.manage, 'Turn off these emails') } : {}),
+  })
+}
+
 // ------------------------------------------------------------------------------------------------ TES-530 (0.77)
 
 /** A whole date and time in UTC, for deadlines and certificates ("2026-11-24 10:00 UTC"). */

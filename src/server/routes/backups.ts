@@ -24,6 +24,16 @@ function withoutPeople(x: unknown): unknown {
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, PERSON_KEYS.has(k) ? null : withoutPeople(v)]))
 }
 
+/** The query of a backup history (kind, project, status, source, from, to and the paging), checked: the server's and an organization's (TES-925). */
+export function historyFilter(q: Record<string, string | undefined>): Parameters<ReturnType<typeof serverBackups>['history']>[0] {
+  if (q.kind && !KINDS.includes(q.kind)) throw new SepareError(400, 'bad_request', `kind must be ${KINDS.join(' or ')}`)
+  if (q.status && !STATUSES.includes(q.status)) throw new SepareError(400, 'bad_request', `status must be one of ${STATUSES.join(', ')}`)
+  for (const k of ['from', 'to'] as const) if (q[k] && Number.isNaN(Date.parse(q[k]))) throw new SepareError(400, 'bad_request', `${k} must be a date (2026-11-01 or an ISO time)`)
+  const paging = historyPaging(q) // TES-539
+  return { kind: q.kind as RunKind | undefined, projectId: q.project || undefined, status: q.status as RunStatus | undefined, source: q.source || undefined,
+    from: q.from ? new Date(q.from).toISOString() : undefined, to: q.to ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? `${q.to}T23:59:59.999Z` : q.to).toISOString() : undefined, paging }
+}
+
 export function registerBackups(http: Http, app: App, h: Helpers) {
   const B = '/v1/instance/backups'
   const svc = () => serverBackups(app)
@@ -166,12 +176,7 @@ export function registerBackups(http: Http, app: App, h: Helpers) {
   http.get(`${B}/history`, (c) => {
     const out = ops(c)
     const q = c.req.query()
-    if (q.kind && !KINDS.includes(q.kind)) throw new SepareError(400, 'bad_request', `kind must be ${KINDS.join(' or ')}`)
-    if (q.status && !STATUSES.includes(q.status)) throw new SepareError(400, 'bad_request', `status must be one of ${STATUSES.join(', ')}`)
-    for (const k of ['from', 'to'] as const) if (q[k] && Number.isNaN(Date.parse(q[k]))) throw new SepareError(400, 'bad_request', `${k} must be a date (2026-11-01 or an ISO time)`)
-    const paging = historyPaging(q) // TES-539
-    return c.json(out(svc().history({ kind: q.kind as RunKind | undefined, projectId: q.project || undefined, status: q.status as RunStatus | undefined, source: q.source || undefined,
-      from: q.from ? new Date(q.from).toISOString() : undefined, to: q.to ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? `${q.to}T23:59:59.999Z` : q.to).toISOString() : undefined, paging })))
+    return c.json(out(svc().history(historyFilter(q))))
   })
   http.get(`${B}/usage`, (c) => c.json(ops(c)(svc().usage())))
 }

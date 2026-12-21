@@ -64,6 +64,15 @@ Backup targets hold credentials, so they are [Studio only](../../../docs/referen
 - Hetzner Storage Box: `sftp`, host `uXXXXX.your-storagebox.de`, port `23`, user `uXXXXX`. A NAS on the local network: a project target needs `SEPARE_ALLOW_PRIVATE_NETWORK=1` (else `400 private_address`); server backups can use it directly.
 - FTP: keep `tls` at `explicit` (or `implicit`); `tls: none` sends everything unencrypted, so suggest it only on request and with `encrypt: true`.
 
+## Organization backups
+
+An organization's administrators can set one backup policy for every project ([Organization backups](../../../docs/guides/organization-backups.md)). Read it before you talk about a project's backups.
+
+1. `get_organization { backups: true }`: the policy (targets by name, schedule, retention, projects left out, `warnings`) and each project's `status`, last backup, next run and `error`, problems first. It needs an administrator's connection.
+2. Report `failing` and `late` with their error, `none` as projects nothing backs up, and a policy whose only target is `local` as unsafe: a lost server loses the backups too.
+3. Changing the policy, its targets and running it are Studio only: send the person to Organization settings › Backups.
+4. `403 organization_backup_policy` on a project means the policy covers it: do not look for another way. `create_snapshot` still works there (leave `target` out), and so does the dry run of a restore. A schedule of its own is possible only when an administrator leaves the project out.
+
 ## Server backups
 
 Backups of the whole server: every database, media, the redacted configuration and, in an encrypted archive, the secret key. Instance admins only. They are always available; nothing runs on a schedule until `update_settings` (`scope: "instance"`, `section: "backups"`) sets a `frequency` (it is `off` by default). Guide: [Server backups](../../../docs/self-hosting/server-backups.md).
