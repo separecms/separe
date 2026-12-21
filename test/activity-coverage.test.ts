@@ -17,7 +17,7 @@ const CONTENT = 'onContentCommit' // the content hook: document.* and asset.* ev
 /** Routes their handler or service records: [route pattern, a string the source must contain (the action)]. */
 const RECORDED: [RegExp, string][] = [
   // TES-517 (B18): the routes the route rules recorded until 0.68, now recorded by their handlers and services.
-  [/^POST \/v1\/projects$/, "'project.created'"], [/^PATCH \/v1\/projects\/:pid$/, "'project.updated'"], [/^DELETE \/v1\/projects\/:pid$/, "'project.deleted'"],
+  [/^POST \/v1\/projects$/, "'project.created'"], [/^PATCH \/v1\/projects\/:pid$/, "'project.updated'"], [/^DELETE \/v1\/projects\/:pid$/, "'project.trashed'"],
   [/^POST \/v1\/projects\/:pid\/tokens$/, "'token.created'"], [/^DELETE \/v1\/projects\/:pid\/tokens\/:id$/, "'token.deleted'"],
   [/^(PUT|DELETE) \/v1\/projects\/:pid\/brand\/:slot$/, "'project.brand_updated'"], [/^(PUT|DELETE) \/v1\/organizations\/:oid\/brand\/:slot$/, "'organization.brand_updated'"], // TES-830
   [/^POST \/v1\/projects\/:pid\/cors$/, "'cors.added'"], [/^DELETE \/v1\/projects\/:pid\/cors\/:id$/, "'cors.removed'"],
@@ -120,6 +120,7 @@ const RECORDED: [RegExp, string][] = [
   [/^PATCH \/v1\/instance\/sign-in-methods$/, "'instance.sign_in_methods_updated'"],
   [/^POST \/v1\/auth\/step-up\/link$/, "'auth.step_up_link_sent'"], [/^POST \/v1\/auth\/step-up\/verify$/, "'auth.step_up'"], // TES-537: the step-up confirmation
   [/^POST \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remembered'"], [/^DELETE \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remember_ended'"], // TES-693
+  [/^POST \/v1\/organizations\/:oid\/deleted-projects\/:id\/restore$/, "'project.restored'"], [/^DELETE \/v1\/organizations\/:oid\/deleted-projects\/:id$/, "'project.deleted'"], [/^PATCH \/v1\/instance\/deleted-projects$/, "'instance.project_trash_updated'"], // TES-925
   [/^POST \/v1\/projects\/:pid\/(archive|unarchive)$/, "'project.archived'"], [/^PATCH \/v1\/projects\/:pid\/tokens\/:id$/, "'token.policy_changed'"],
   [/^PATCH \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.updated'"],
   [/^(POST|DELETE) \/v1\/projects\/:pid\/datasets\/:name\/operation-freeze(\/:id)?$/, "'dataset.updated'"], // TES-531
