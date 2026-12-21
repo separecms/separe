@@ -198,6 +198,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
   - Two invitations wait under **Pending**: `new.writer@example.com` as contributor and `jakob@example.com` as Translator.
 - **Welcome and tour:** every demo login sees the welcome on its first visit to the Demo site, with copy for its role: sign in as Kenji (`kenji@example.com`, editor), a developer or the owner to compare. Then the **Connect your agent** step and the tour. **Help › Welcome and tour** shows them again; **Settings › Members › ⋯ › Show the welcome again** does it for someone else ([Your first minutes](../../guides/studio.md#your-first-minutes)).
 - **Custom role:** **Settings › Members › Roles** has *Translator*: posts, pages and guide pages in `production`, never published.
+- **Pinned tools:** signed in as `demo@example.com`, your sidebar has **Presentation**, **Translations** and **Submissions** under **Pinned**, below your role's tools. Pins are per person: Mira's sidebar has none. Pin another tool from **More**, or open a pinned row's ⋯ to move or unpin it ([Pins](../../guides/studio.md#pins)).
 - **Organization role:** **Organization settings › Roles** of the Demo organization has *Client editor*: pages only, published. It is offered in every project of the organization; in the Demo site Nora has it, and **Settings › Members › Roles** lists it with the source *Organization* ([Organization custom roles](../../guides/access-control/members.md#organization-custom-roles)).
 - **Bulk changes:** in **Settings › Members**, tick a few people, then **Change role…** shows who gets what before anything changes. **Invite** takes a pasted list of addresses ([Bulk changes](../../guides/access-control/members.md#bulk-changes)).
 - **Private content:** the private types, the private post *Internal roadmap* and the private dataset `staging`. The Next.js read token reads none of them, and the Form export token reads the submissions only ([Private types in the demo](../demo.md#private-types-in-the-demo)).
@@ -394,6 +395,15 @@ The demo organization has eight more projects, one per use case on [separe.dev](
 - **Two are private.** The team wiki and the agent knowledge base have a private dataset: anonymous visitors and other projects' tokens get nothing.
 - **A dashboard of its own.** Each opens with a dashboard made for it, defined in code: an [Intro](../../guides/dashboards.md#intro) about the company, what the project shows and what to try first, with buttons to the best screens, then three to six widgets that fit its work. The private projects' intros have no picture: their pictures are private files.
 - **The team talks.** Discussions and Notes are on in every project but the agent knowledge base: a few threads (one pinned, one answered) and a team notebook with a shared note and a personal one ([Discussions](../../guides/discussions.md), [Notes](../../guides/notes.md)).
+- **Pinned tools.** The owner (`demo@example.com`, or the admin who ran `separe demo --organization`) finds a few tools of **More** pinned in each project, a different few in each ([Pins](../../guides/studio.md#pins)). A tool that is off in a project is not pinned there:
+  - Company website: **Discussions** and **SEO**.
+  - News magazine: **Calendar** and **Discussions**.
+  - Product docs: **SEO** and **Query**.
+  - Team wiki: **Notes** and **Trash**.
+  - Agent knowledge base: **Query** and **Schema**.
+  - Careers site: **Submissions** and **Notes**.
+  - Shop content: **Translations** and **Automations**.
+  - Real estate: **Submissions** and **Calendar**.
 - **A writing canvas.** The main writing types open in the article editor: the title, the lead and the text in a reading column, the other fields in panels of the sidebar or below ([Article layout and sidebar](../../guides/studio/editor.md#article-layout-and-sidebar)). The team wiki keeps its Notion-style pages.
 
 `separe demo --organization <name>` creates them too, and `--refresh` brings them current ([Refresh the demo](../../reference/cli/server.md#refresh-the-demo)).

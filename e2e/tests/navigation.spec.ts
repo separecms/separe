@@ -77,10 +77,13 @@ async function openMore(page: Page) {
   await expect(more).toBeVisible()
   return more
 }
-/** The tool keys (data-nav) of the sidebar's rows, once the rows are there (More is the last). */
+/**
+ * The tool keys (data-nav) of the sidebar's rows, once the rows are there (More is the last). The pinned rows are left
+ * out: the demo admin has the Demo site's pins (src/cli/seed/pins.ts), and other specs pin and unpin.
+ */
 async function rowsOf(nav: Locator) {
   await expect(nav.getByTestId('nav-tools').locator('[data-nav="more"]')).toBeAttached()
-  return nav.getByTestId('nav-tools').locator('[data-nav]').evaluateAll((els) => els.map((el) => el.getAttribute('data-nav')))
+  return nav.getByTestId('nav-tools').locator('[data-nav]').evaluateAll((els) => els.map((el) => el.getAttribute('data-nav')).filter((k) => !k?.startsWith('pin:')))
 }
 /** The `more-<key>` links of one section of More. */
 const moreKeys = (more: Locator, section: string) => more.getByRole('group', { name: section, exact: true }).locator('[data-more-link]')
@@ -171,6 +174,8 @@ test.describe('sidebar', () => {
     const rows = await rowsOf(nav)
     expect(rows[0]).toBe('dashboard')
     expect(rows).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'more'])
+    // The demo's pins (TES-779): Presentation, Translations and Submissions under Pinned.
+    if (!isPhone(page)) await expect(nav.getByTestId('nav-pinned').getByRole('link')).toHaveText([/^Presentation/, /^Translations/, /^Submissions/])
     await expect(nav.locator('[data-nav="settings"]')).toBeVisible()
     await expect(nav.locator('[data-nav-section]')).toHaveCount(0)
     await expect(nav.getByRole('link', { name: 'Agent guide' })).toHaveCount(0)

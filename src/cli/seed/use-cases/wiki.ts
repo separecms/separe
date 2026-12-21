@@ -896,6 +896,7 @@ export const wiki: UseCase = {
   summary: 'Kestrel Labs, a 14-person software company: a private wiki of Notion-style pages in a tree with covers, owners and review dates, teams and a staff directory, projects on a board and a timeline, meeting notes on a calendar, HR policies the Contractor role cannot read, comments on the text, a team forum and notes.',
   private: true,
   modules: ['comments', 'discussions', 'notes', 'ai'],
+  pins: ['notes', 'trash'],
   members: { priya: 'admin', sam: 'developer', sofia: 'editor', rahul: 'editor', elif: 'editor', amara: 'editor', kenji: 'editor', ines: 'viewer' },
   settings: { timeZone: 'Europe/Berlin' },
   async seed(k) {

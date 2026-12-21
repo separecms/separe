@@ -1,0 +1,6 @@
+Summary:
+- The demo pins a few sidebar tools for the person who opens the Studio, a different few in every demo project.
+
+### Changed
+- **Demo: pinned tools.** The owner of the demo (`demo@example.com`, or the admin who ran `separe-server demo --organization`) finds one to three tools of **More** pinned to the sidebar of each demo project, chosen for the project: Presentation, Translations and Submissions in the Demo site; Discussions and SEO in the Company website; Calendar and Discussions in the News magazine; SEO and Query in Product docs; Notes and Trash in the Team wiki; Query and Schema in the Agent knowledge base; Submissions and Notes in the Careers site; Translations and Automations in Shop content; Submissions and Calendar in Real estate. A tool that is off in a project (its module or plugin off, no preview, one language) is not pinned there. The pins are written through the pins service, like the Studio's pin button ([What the demo shows](docs/getting-started/demo/what-the-demo-shows.md#team-and-access)).
+- **`separe-server demo --organization … --refresh` adds the demo's pins** where the owner lacks them. The owner's own pins, and the label and place of every pin, stay as they are; nothing is pinned past the limit of 7. The report has a `Pins:` line ([Refresh the demo](docs/reference/cli/server.md#refresh-the-demo)).

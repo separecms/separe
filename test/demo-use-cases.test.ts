@@ -1,7 +1,8 @@
 // The demo organization's use-case projects (src/cli/seed/use-cases/): next to the Demo site, one project per use case
 // separe.dev communicates. Each must look like a real customer's project: its own schema, published content, drafts,
 // a desk structure, saved views, people at work and something in the owner's inbox; a dashboard of its own that opens
-// with an Intro; the team's discussions and notes where the modules are on; the article editor on its writing types. The private ones (the team wiki
+// with an Intro; the team's discussions and notes where the modules are on; the article editor on its writing types; a
+// few tools pinned to the owner's sidebar, a different few in each. The private ones (the team wiki
 // and the agent knowledge base) show nothing to anonymous visitors or read tokens.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -20,6 +21,8 @@ import type { Ctx } from '../src/content/service.ts'
 import { Dashboards } from '../src/dashboards/service.ts'
 import { discussions as discussionService } from '../src/discussions/service.ts'
 import { NOTE_TYPE, NOTEBOOK_TYPE } from '../src/notes/model.ts'
+import { Pins } from '../src/views/pins.ts'
+import { DEMO_SITE_PINS, demoPinToolOn } from '../src/cli/seed/pins.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-use-cases-'))
@@ -170,4 +173,26 @@ test('the Company website\'s pages are a tree: sections with their pages, paths 
   const top = pages.filter((p) => depth(p) === 0).length
   assert.ok(top <= 6, `${top} pages at the top level`)
   for (const [child, parent] of [['page-about', 'page-company'], ['page-schools', 'page-solutions']]) assert.equal(byId.get(child)?.parent?._ref, parent, child)
+})
+
+test('TES-779: the owner has one to three tools pinned in each project, tools that are on there, a different set in each', () => {
+  const caller = { principal: { kind: 'user' as const, user: owner }, access: (pid: string) => resolveAccess({ kind: 'user', user: owner }, pid, () => 'owner'), need: () => {}, instanceAdmin: () => {} }
+  const pinsOf = (pid: string) => new Pins(app).list(caller, `project:${pid}`).views
+  const sets = new Map<string, string>([['Demo site', pinsOf(seeded.project.id).map((v) => v.target).sort().join()]])
+  for (const uc of USE_CASES) {
+    const pid = seeded.useCases.find((u) => u.key === uc.key)!.projectId
+    const pins = pinsOf(pid)
+    assert.ok(uc.pins.length >= 1 && uc.pins.length <= 3, `${uc.name}: ${uc.pins.length} pins`)
+    assert.deepEqual(pins.map((v) => v.target), uc.pins.map((t) => `tool:${t}`), `${uc.name}: the owner's pins, in order`)
+    assert.deepEqual(seeded.useCases.find((u) => u.key === uc.key)!.pins, uc.pins.map((t) => `tool:${t}`))
+    for (const t of uc.pins) assert.ok(demoPinToolOn(app, app.project(pid), t), `${uc.name}: ${t} is on`)
+    assert.ok(pins.every((v) => v.available && v.label && !v.label.includes('/')), `${uc.name}: labelled like the Studio's pin button`)
+    sets.set(uc.name, pins.map((v) => v.target).sort().join())
+  }
+  assert.equal(new Set(sets.values()).size, sets.size, `a different set in every project: ${JSON.stringify(Object.fromEntries(sets))}`)
+  assert.equal(sets.get('Demo site'), DEMO_SITE_PINS.map((t) => `tool:${t}`).sort().join())
+  // A tool that is off is never pinned: the Agent knowledge base has no forms, so Submissions is off there.
+  const kb = seeded.useCases.find((u) => u.key === 'agent-knowledge')!.projectId
+  assert.equal(demoPinToolOn(app, app.project(kb), 'submissions'), false)
+  assert.equal(demoPinToolOn(app, app.project(kb), 'discussions'), false)
 })

@@ -638,6 +638,7 @@ export const docs: UseCase = {
   summary: 'Ledgerline, an invented invoicing app, and its help centre: 22 docs pages in a tree with nested URLs, owners and review dates, release notes, a "Was this page helpful?" form linked to each page, redirects kept when pages moved, and the next version waiting in a scheduled release.',
   private: false,
   modules: ['forms', 'comments', 'ai', 'discussions', 'notes'],
+  pins: ['seo/seo', 'query'],
   members: { priya: 'admin', lena: 'editor', kenji: 'editor', sam: 'developer', rahul: 'contributor', ines: 'viewer' },
   settings: {
     timeZone: 'Europe/Berlin',
