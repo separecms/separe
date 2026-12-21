@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-21
 ---
 
 # Live content
@@ -165,6 +165,10 @@ A site that checks signatures expires nothing for unsigned events. The Next.js s
 ## Studio
 
 The Studio keeps one stream per open project and dataset, with perspective `raw` and the session cookie.
+
+Only the browser tab in front holds it. A browser opens at most six connections to a server over HTTP/1.1, shared by all its tabs, so a hidden tab closes its streams. When you come back to it, it connects again and shows what changed meanwhile.
+
+If you work with several Studio windows side by side, serve Separe over HTTPS with HTTP/2 ([Deployment](../self-hosting/deployment.md)): the six-connection limit does not apply there. Each visible window holds two streams, this one and the Inbox's.
 
 - **Lists** refresh when documents of their type change elsewhere: the Content lists, the dashboard overview, the issues report and the history view.
 - **The open document** follows edits made in another tab, by another user or by an agent. A quiet bar under the header says who changed it, such as "Jana updated this document · just now" or "You (another tab)". The form shows the new version. The tab's own autosaves never show the bar.

@@ -458,7 +458,7 @@ test('events: Resend (Svix) valid, invalid, replayed and stale; a bounce suppres
   const detail = await call('GET', `${E}/messages/${m.id}`)
   assert.deepEqual(detail.json.events.map((e: any) => e.type), ['delivered', 'bounced'])
   assert.equal((await ev('pigeon', '{}')).status, 404)
-  assert.equal((await call('POST', `/p/nope/v1/email/events/resend`, { anonymous: true, raw: delivered, headers: svix('msg_6', delivered) })).status, 401, 'unknown project: the same 401')
+  assert.equal((await call('POST', `/p/nope/v1/email/events/resend`, { anonymous: true, raw: delivered, headers: svix('msg_6', delivered) })).status, 404, 'unknown project: the answer of a project the caller cannot see (TES-915)')
   // A malformed secret decodes to an empty key: an event signed with the empty key must not pass.
   const junk = await put({ provider: 'resend', from: 'Acme <hello@acme.test>', resend: { apiKey: 're_key_abcdefghijklmnop', webhookSecret: 'whsec_!!!' } })
   assert.equal(junk.status, 200, junk.text)

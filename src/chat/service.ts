@@ -268,6 +268,7 @@ export class ChatService {
     if (!(await ad.verify(conn, req, { allowPrivate: this.#private() }))) {
       throw new SepareError(401, 'chat_signature_invalid', 'The request is not signed by the chat platform for this connection', { hint: ad.required(conn).length ? 'The connection is not set up yet: add the Cloud project number in Settings › AI › Chat channels' : 'Check the connection\'s Cloud project number, and that the Chat app\'s authentication audience is "Project number"' })
     }
+    if (req.tooLarge) throw new SepareError(413, 'payload_too_large', 'The event is too large', { hint: `At most ${MAX_EVENT_BYTES} bytes` })
     let body: unknown
     try { body = JSON.parse(req.raw) } catch { throw new SepareError(400, 'bad_request', 'The body is not JSON') }
     const e = ad.parse(body)

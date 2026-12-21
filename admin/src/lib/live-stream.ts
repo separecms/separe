@@ -2,6 +2,7 @@
 // reconnects, polling when there is no stream, and a pause that keeps new rows in a buffer. The screens say what to
 // load first, which URL to open, what each event means and how to poll; this file opens, reconnects and cleans up.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { onTabVisible, tabVisible } from './tab-visible'
 
 export type StreamMode = 'off' | 'connecting' | 'live' | 'reconnecting' | 'polling'
 
@@ -13,7 +14,10 @@ export interface StreamSetup {
   url: () => string
   /** Named SSE events and what to do with their data; an event that throws is skipped. */
   on: Record<string, (data: string, event: MessageEvent) => void>
-  /** One poll, every `pollMs` while the tab is visible, when there is no stream; a failure waits for the next one. */
+  /**
+   * One poll: every `pollMs` while the tab is visible when there is no stream (a failure waits for the next one), and once
+   * when a tab that was hidden comes back, for what it missed.
+   */
   poll: () => Promise<unknown>
   pollMs: number
 }
@@ -22,7 +26,8 @@ export interface StreamSetup {
  * Opens the stream `setup` describes while `setup` is given; `key` reconnects when it changes. The server's `reconnect`
  * event (the connection's maximum age) opens a new stream from the cursor; `goaway` (signed out, shutting down) and a
  * refused stream (the stream limit) switch to polling. `alive()` is false once this connection is replaced or closed,
- * so a late answer for old filters is dropped.
+ * so a late answer for old filters is dropped. A hidden tab holds no stream (lib/tab-visible.ts): it closes, and coming
+ * back polls once and opens the stream again.
  */
 export function useEventStream(setup: ((alive: () => boolean) => StreamSetup) | null, key: string): StreamMode {
   const [mode, setMode] = useState<StreamMode>(setup ? 'connecting' : 'off')
@@ -33,6 +38,9 @@ export function useEventStream(setup: ((alive: () => boolean) => StreamSetup) | 
     const make = ref.current
     if (!make) { setMode('off'); return }
     let stop = false
+    let started = false
+    /** Counts the times the tab came and went, so a slow `start` or `poll` never opens the stream of a tab that left. */
+    let turn = 0
     let es: EventSource | null = null
     let timer: ReturnType<typeof setInterval> | null = null
     const s = make(() => !stop)
@@ -57,8 +65,18 @@ export function useEventStream(setup: ((alive: () => boolean) => StreamSetup) | 
         if (cur.readyState === EventSource.CLOSED) { cur.close(); es = null; poll() } else setMode('reconnecting')
       }
     }
-    ;(s.start ? s.start() : Promise.resolve()).then(() => { if (!stop) connect() }, () => { if (!stop) connect() })
-    return () => { stop = true; es?.close(); if (timer) clearInterval(timer) }
+    const show = () => {
+      if (es || timer) return
+      const mine = ++turn
+      const open = () => { if (!stop && mine === turn) connect() }
+      const before = started ? s.poll() : s.start ? s.start() : Promise.resolve()
+      started = true
+      before.then(open, open)
+    }
+    const hide = () => { turn++; if (es) { es.close(); es = null; setMode('connecting') } }
+    const off = onTabVisible((visible) => { if (visible) show(); else hide() })
+    if (tabVisible()) show()
+    return () => { stop = true; off(); es?.close(); if (timer) clearInterval(timer) }
   }, [enabled, key])
   return mode
 }

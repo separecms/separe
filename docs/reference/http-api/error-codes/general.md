@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Error codes: general, content and delivery
@@ -90,7 +90,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `host_not_allowed` | `Host` header not allowed by `SEPARE_ALLOWED_HOSTS`. |
 | 403 | `instance_admin_required` | Backup targets that reach the server (`local`, `rclone`, `env:` references) set by a project admin; changing your own email address (`POST /v1/auth/email`) without being an instance admin. |
 | 403 | `secret_env_forbidden` | An `env:` reference to one of Separe's own secrets, or outside `SEPARE_TARGET_ENV_ALLOW`. |
-| 404 | `not_found` | Unknown route, project, dataset, document, type, revision, webhook or asset; bad API version. Also every refusal of a caller outside the project (not a member, a token of another project, an organization token of another organization), on the management and the delivery API: "Project <id> not found", the answer for an unknown id ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
+| 404 | `not_found` | Unknown route, project, dataset, document, type, revision, webhook or asset; bad API version. Also every refusal or malformed request of a caller outside the project (not a member, a token of another project, an organization token of another organization), on the management and the delivery API: "Project <id> not found", the answer for an unknown id ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
 | 404 | `skill_not_found`, `skill_file_not_found` | `/v1/skills/:name` with an unknown skill or file. |
 | 409 | `already_setup` | Setup after the first user exists. |
 | 409 | `user_exists` | Creating a user with an existing email. |

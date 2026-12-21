@@ -16,6 +16,7 @@ import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { can } from '../../auth/permissions.ts'
+import { hookNotFound } from '../../auth/project-boundary.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
 import { readPaging, pageInfo, type Paging } from '../../lib/paging.ts' // TES-364
 import { RUN_SORTS } from '../../automations/store.ts'
@@ -66,8 +67,6 @@ async function readJson(c: Context<Env>, max: number): Promise<unknown> {
   return parseJson(await readRaw(c, max))
 }
 
-// The same answer whatever is wrong (project, automation, key), so a probe learns nothing.
-const NOT_FOUND = () => new SepareError(404, 'not_found', 'Not found', { hint: 'Check the hook URL: a rotated key, a disabled automation or one without an incoming trigger answers 404' })
 
 /** One error shape for invalid definitions, whether static validation or the engine's runtime checks refused them. */
 function normalized(e: unknown): unknown {
@@ -291,12 +290,14 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   // The key authenticates. Unknown project, unknown or disabled automation, a non-incoming trigger, a wrong key and an
   // archived project all get the same 404, so the endpoint reveals nothing; the service compares keys in constant time.
   http.post('/p/:pid/:ver/automations/:id/hooks/:key', async (c) => {
-    if (!/^v(1|\d{4}-\d{2}-\d{2})$/.test(c.req.param('ver'))) throw NOT_FOUND()
-    const raw = await readRaw(c, LIMITS.hookBodyBytes)
-    const input = parseJson(raw)
+    if (!/^v(1|\d{4}-\d{2}-\d{2})$/.test(c.req.param('ver'))) throw hookNotFound()
+    // TES-915: a body that is too large or not JSON is refused once the key matched: before, the 404 is all there is.
+    let raw: Buffer = Buffer.alloc(0), unreadable: unknown = null
+    try { raw = await readRaw(c, LIMITS.hookBodyBytes) } catch (e) { unreadable = e }
+    const input = () => { if (unreadable) throw unreadable; return parseJson(raw) }
     const pid = c.req.param('pid')
     c.header('Cache-Control', 'no-store')
-    if (!app.admin.project(pid) || app.admin.isArchived(pid)) throw NOT_FOUND()
+    if (!app.admin.project(pid) || app.admin.isArchived(pid)) throw hookNotFound()
     const svc = automations(app)
     try {
       // TES-589: the raw bytes and the headers, for a trigger that verifies the sender's signature.
@@ -308,7 +309,7 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
     } catch (e) {
       // After the key matched, signature, input and rate-limit errors are the caller's to see; anything else is the generic 404.
       if (e instanceof SepareError && [400, 401, 413, 422, 429].includes(e.status) && e.code !== 'not_found') throw e
-      if (e instanceof SepareError) throw NOT_FOUND()
+      if (e instanceof SepareError) throw hookNotFound()
       throw e
     }
   })

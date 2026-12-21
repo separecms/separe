@@ -200,8 +200,8 @@ test('data of a widget the caller may not see, and of a project the token cannot
   assert.equal(other.status, 201, other.text)
   const token = await h.token(['content:read'], {}, other.json.project.id)
   const r = await call('GET', `${P}/widgets/recently-edited/data`, { token })
-  assert.equal(r.status, 403, r.text)
-  assert.equal((await call('GET', P, { token })).status, 403)
+  assert.equal(r.status, 404, r.text) // TES-915: as for an unknown project
+  assert.equal((await call('GET', P, { token })).status, 404)
   // A token of this project acts for nobody: it reads the dashboard.
   const reader = await h.token(['content:read'])
   const g = await call('GET', P, { token: reader })

@@ -4,6 +4,8 @@
 // OO: asset changes refresh the media library, the asset detail (which keeps unsaved metadata edits), pickers and
 // image fields.
 // The list queries themselves are not touched: only their TanStack keys are invalidated.
+// TES-920: only a tab in front holds the stream (lib/tab-visible.ts). A tab that comes back resumes from the last event
+// it saw (`lastEventId`), so it gets what changed meanwhile, or a `restart` when that is no longer kept.
 import { useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { qk } from './queries'
@@ -11,6 +13,7 @@ import { isOwnTransaction } from './api'
 import { invalidateDesk } from '@/components/structure/api'
 import { PRESENCE_SESSION, emitPresence, emitWelcome, type PresenceEvent } from './realtime/presence' // TES-434
 import { applyListPresence, seedListPresence } from './realtime/list-presence' // TES-434: avatars in document lists
+import { onTabVisible, tabVisible } from './tab-visible'
 
 /** A change event (docs/reference/http-api/querying.md#live-content). */
 export interface LiveChange {
@@ -72,6 +75,12 @@ export function useLiveUpdates(pid: string, ds: string | undefined, enabled = tr
     let retry: ReturnType<typeof setTimeout> | undefined
     let flushTimer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
+    /** The newest event this tab knows of: where the stream resumes. */
+    let lastId = ''
+    /** The tab was hidden before it had a position to resume from: its data may be older than the stream. */
+    let behind = !tabVisible()
+    /** The server ended the stream for good (signed out, shutting down). */
+    let gone = false
     const queue: LiveChange[] = []
     let all = false
 
@@ -97,8 +106,13 @@ export function useLiveUpdates(pid: string, ds: string | undefined, enabled = tr
     const connect = () => {
       // TES-361: EventSource cannot send X-Separe-Tag. TES-434: presence events for this tab's session (the documents it
       // has open) and, for the document lists, who is in the other documents of the dataset (presence=dataset).
-      es = new EventSource(`/p/${encodeURIComponent(pid)}/v1/data/live/${encodeURIComponent(ds)}?perspective=raw&tag=studio.live&presence=dataset&session=${PRESENCE_SESSION}`)
-      es.addEventListener('welcome', () => { emitWelcome(); seedListPresence(pid, ds) })
+      es = new EventSource(`/p/${encodeURIComponent(pid)}/v1/data/live/${encodeURIComponent(ds)}?perspective=raw&tag=studio.live&presence=dataset&session=${PRESENCE_SESSION}${lastId ? `&lastEventId=${encodeURIComponent(lastId)}` : ''}`)
+      es.addEventListener('welcome', (m) => {
+        // `welcome` names the newest event; the ones missed since `lastId` follow it.
+        if (!lastId) try { lastId = (JSON.parse((m as MessageEvent).data) as { lastEventId?: string }).lastEventId ?? '' } catch { /* no position: the next return refreshes everything */ }
+        if (behind) { behind = false; all = true; schedule() }
+        emitWelcome(); seedListPresence(pid, ds)
+      })
       es.addEventListener('presence', (m) => {
         let e: PresenceEvent
         try { e = JSON.parse((m as MessageEvent).data) as PresenceEvent } catch { return }
@@ -106,18 +120,30 @@ export function useLiveUpdates(pid: string, ds: string | undefined, enabled = tr
         applyListPresence(e)
       })
       es.onmessage = (m) => {
+        if (m.lastEventId) lastId = m.lastEventId
         try { queue.push(JSON.parse(m.data) as LiveChange) } catch { return }
         schedule()
       }
       // Missed changes (server restarted, or offline too long): refresh every list.
-      es.addEventListener('restart', () => { all = true; schedule() })
-      es.addEventListener('goaway', () => { es?.close() })
+      es.addEventListener('restart', (m) => {
+        try { lastId = (JSON.parse((m as MessageEvent).data) as { lastEventId?: string }).lastEventId ?? lastId } catch { /* keep the position */ }
+        all = true; schedule()
+      })
+      es.addEventListener('goaway', () => { gone = true; es?.close() })
       es.onerror = () => {
         // EventSource retries on its own while the connection drops; a refused stream (401, 429) ends in CLOSED.
         if (es?.readyState === EventSource.CLOSED && !stopped) { clearTimeout(retry); retry = setTimeout(connect, 15_000) }
       }
     }
-    connect()
-    return () => { stopped = true; es?.close(); clearTimeout(retry); clearTimeout(flushTimer) }
+    const off = onTabVisible((visible) => {
+      if (gone) return
+      clearTimeout(retry)
+      es?.close()
+      es = null
+      if (visible) connect()
+      else if (!lastId) behind = true
+    })
+    if (tabVisible()) connect()
+    return () => { stopped = true; off(); es?.close(); clearTimeout(retry); clearTimeout(flushTimer) }
   }, [pid, ds, enabled, qc])
 }

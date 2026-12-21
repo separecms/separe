@@ -93,7 +93,10 @@ export function mailgunSignature(key: string, timestamp: string, token: string) 
 function mailgun(req: EventRequest, ctx: EventContext): ParsedEvents {
   const key = ctx.secret('mailgun.webhookSigningKey')
   if (!key) throw denied('Set the Mailgun webhook signing key in Settings › Email › Delivery (delivery events)')
-  const b = parseJson(req.rawBody)
+  // The signature is in the body: one that is not JSON is not verified (401, as for a wrong signature), so nobody
+  // without the key learns that this project uses Mailgun (TES-915).
+  let b: any
+  try { b = JSON.parse(req.rawBody) } catch { throw denied('Mailgun events are JSON and carry signature { timestamp, token, signature }') }
   const s = b?.signature ?? {}
   if (typeof s.timestamp !== 'string' || typeof s.token !== 'string' || typeof s.signature !== 'string') throw denied('Mailgun events carry signature { timestamp, token, signature }')
   if (!fresh(Number(s.timestamp), ctx.now)) throw denied('The event timestamp is outside the 5-minute window (replayed or the clock is off)')

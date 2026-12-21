@@ -21,7 +21,7 @@ export function registerSavedViews(http: Http, app: App, h: Helpers) {
   const svc = new SavedViews(app)
   const caller = (c: Context<Env>): ViewCaller => ({
     principal: c.get('principal'),
-    access: (pid) => h.access(c, pid),
+    access: (pid) => h.accessInside(c, pid),
     need: (a, perm, dataset) => h.need(a, perm as never, dataset),
     instanceAdmin: () => { h.instanceAdmin(c) },
   })

@@ -57,7 +57,7 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
       return { scope, id: caller.organization.id, principal: p, person: caller.user?.id ?? null, superadmin: caller.superadmin, organization: caller }
     }
     if (scope === 'project') {
-      const a = h.access(c, id)
+      const a = h.accessInside(c, id)
       if (!a.perms.size) h.need(a, 'content:read') // 403: no access to the project at all
       const project = app.project(a.projectId)
       const wanted = c.req.query('dataset') || undefined
