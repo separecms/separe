@@ -24,6 +24,7 @@ import { DOCS_DATASET, type Citation } from './store.ts'
 import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, type SchemaOp } from '../schema-change.ts'
 import { PROPOSAL_KINDS } from '../../schema/type-editor.ts'
 import { RunStore } from '../runtime/store.ts'
+import { continuesFrom } from '../runtime/continue.ts' // TES-932
 import { READ_RESULT_PAGE } from '../runtime/results.ts'
 import { noteUntrusted } from '../../lib/read-tracker.ts'
 
@@ -266,7 +267,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
 
 /**
  * TES-551 (M3): one page of a stored result, for the run that may read it: the run that stored it, or a run of the same
- * conversation by the same person (an assistant thread). 404 result_not_found otherwise, the same as for a ref that
+ * conversation by the same person (an assistant thread), or a run that goes on with it. 404 result_not_found otherwise, the same as for a ref that
  * does not exist.
  */
 export function readStoredResult(app: ToolContext['app'], ctx: Ctx, env: ToolRunEnv, ref: string, offset: unknown): { text: string; summary: string } {
@@ -276,7 +277,7 @@ export function readStoredResult(app: ToolContext['app'], ctx: Ctx, env: ToolRun
   const own = runs.get(env.runId)
   const of = art ? runs.get(art.runId) : null
   if (!art || !own || !of || art.projectId !== ctx.project.id || of.projectId !== own.projectId) throw notFound()
-  const sameRun = of.id === own.id
+  const sameRun = continuesFrom(runs, own, of) // TES-932: a continued run reads what the run it goes on with stored
   const sameThread = !!own.threadId && of.threadId === own.threadId && own.starter === of.starter && !!own.userId && own.userId === of.userId
   if (!sameRun && !sameThread) throw notFound()
   // TES-551 (M3, security review): a stored result that was untrusted taints its reader too (the read tracker).

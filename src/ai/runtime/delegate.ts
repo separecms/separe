@@ -25,6 +25,7 @@ import type { Tool, ToolContext } from '../../mcp/registry.ts'
 import { ANN, registerToolProvider } from '../../mcp/registry.ts'
 import { inDatasetScope, intersectScope } from '../../auth/permissions.ts'
 import { SepareError } from '../../lib/errors.ts'
+import { stopOf } from './turn-end.ts' // TES-932
 import { isObj } from '../../lib/json.ts'
 import { moduleEnabled } from '../../modules.ts'
 import { getAgent, listAgents, agentOfProject, type AgentProfile } from '../agents.ts'
@@ -208,13 +209,15 @@ export function startChild(app: App, host: DelegationHost, o: {
 export function childReport(app: App, child: Run): Record<string, unknown> {
   const agent = child.agentId ? agentOfProject(app, child.projectId, child.agentId) : null
   const r = (isObj(child.result) ? child.result : {}) as { answer?: string; proposals?: string[]; writes?: number }
+  const stopped = stopOf(child) // TES-932
   const answer = typeof r.answer === 'string' ? r.answer : ''
   return {
     runId: child.id, agent: agent?.slug ?? null, status: child.status,
     answer: answer.length > DELEGATION.maxAnswerChars ? `${answer.slice(0, DELEGATION.maxAnswerChars)} …(cut at ${DELEGATION.maxAnswerChars} characters)` : answer,
     proposals: r.proposals?.length ?? 0, writes: r.writes ?? child.writes, costUsd: child.costUsd,
     ...(child.error ? { error: { code: child.error.code, message: child.error.message } } : {}),
-    ...(child.status !== 'succeeded' ? { hint: 'The other agent did not finish: do the task yourself or report what is left' } : {}),
+    ...(stopped ? { stoppedAt: stopped.limit, ...(stopped.left ? { left: stopped.left } : {}), hint: 'It stopped at a limit before it finished; what it saved or proposed stays. Do the part that is left yourself, hand it over again as a smaller task, or report it as not done' }
+      : child.status !== 'succeeded' ? { hint: 'The other agent did not finish: do the task yourself or report what is left' } : {}),
   }
 }
 

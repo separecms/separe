@@ -1,0 +1,15 @@
+subject: Writer stopped before it finished · Demo site
+tag: agents.run
+to: a@example.com
+
+An agent run stopped
+
+The AI agent “Writer” in Demo site did not finish the run you started. Stopped at the output limit (12,000 tokens per model call) before the task was finished. It left 2 changes.
+
+Continue it on the run page: it goes on where it stopped, with a fresh allowance, and does not repeat what is done.
+
+Open the run: https://cms.example.com/admin/p/p1/production/settings/ai/calls/run_1
+
+--
+You receive this because you started this agent run in Demo site.
+Turn off agent run emails: https://cms.example.com/admin/account/notifications

@@ -21,7 +21,7 @@ import { overBudget } from '../budget.ts'
 import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
 import { knowledgeSources } from '../knowledge.ts'
-import { builtinAgent, type AgentProfile } from '../agents.ts'
+import { ASSISTANT_LIMITS, builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
 import { instancePersonas, personasAt, pickPersona, type Persona, type PersonaView } from '../personas.ts'
 import { promptUser } from '../memory.ts'
@@ -59,9 +59,7 @@ import { argsSummary } from './tools.ts'
 import { catalogText, DRY_RUN_SAFE, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
 
 /** Tool rounds per turn (a round = one model call that asked for tools): the assistant agent's limits. */
-export const MAX_STEPS = 8
-/** Output tokens per model call. */
-export const MAX_OUTPUT_TOKENS = 4096
+export const MAX_STEPS = ASSISTANT_LIMITS.maxSteps
 export { PROPOSAL_TTL_MS }
 /**
  * TES-551 (M3): the history budget is counted against the model's context window (src/ai/runtime/context.ts): at
@@ -801,7 +799,7 @@ export class AssistantService {
     }
     const out = r.value
     addUsage(totals, { inputTokens: out.totals.inputTokens, outputTokens: out.totals.outputTokens, cachedInputTokens: out.totals.cachedTokens, costUsd: out.totals.costUsd })
-    const { error, transcript, steps, model } = out
+    const { error, transcript, steps, model, stopped } = out // TES-932: `stopped`: it answered, but hit a limit first
     // 2026-11-24: held calls keep their card on their step; the newest load_tools step records the loaded toolsets.
     if (loaded.join(',') !== loadedBefore) { const last = [...steps].reverse().find((x) => x.tool === 'load_tools' && x.status === 'ok'); if (last) last.toolsets = [...loaded] }
     const calls = [...held.values()].map((h) => h.view.approvalId)
@@ -832,14 +830,14 @@ export class AssistantService {
     }
     const saved = this.store.addMessage({ id: messageId, conversationId: conv.id, role: 'assistant', content, steps, proposals, citations, transcript,
       ...totals, callIds, model, error, context, runId: run.id })
-    this.runs.finish(run.id, error ? (error.code === 'client_closed' ? 'cancelled' : 'failed') : 'succeeded', { result: { messageId, proposals: proposals.map((x) => x.id), citations: citations.length, ...(calls.length ? { calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}) }, error })
+    this.runs.finish(run.id, error ? (error.code === 'client_closed' ? 'cancelled' : 'failed') : stopped ? 'failed' : 'succeeded', { result: { messageId, proposals: proposals.map((x) => x.id), citations: citations.length, ...(calls.length ? { calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}) }, error: error ?? stopped })
     const after = this.store.get(conv.id)!
     this.app.activity.record({
       action: 'ai.assistant_message', category: 'agents', projectId: scope.projectId, dataset: scope.dataset || null, actor: scope.actor,
-      target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' }, outcome: error ? 'failed' : 'success',
-      summary: `Asked ${agent.name}${steps.length ? ` (${steps.length} tool call${steps.length === 1 ? '' : 's'})` : ''}${proposals.length ? `, ${proposals.length} proposal${proposals.length === 1 ? '' : 's'}` : ''}${calls.length ? `, ${calls.length} call${calls.length === 1 ? '' : 's'} waiting for a click` : ''}${error ? `, failed: ${error.code}` : ''}`,
+      target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' }, outcome: error || stopped ? 'failed' : 'success',
+      summary: `Asked ${agent.name}${steps.length ? ` (${steps.length} tool call${steps.length === 1 ? '' : 's'})` : ''}${proposals.length ? `, ${proposals.length} proposal${proposals.length === 1 ? '' : 's'}` : ''}${calls.length ? `, ${calls.length} call${calls.length === 1 ? '' : 's'} waiting for a click` : ''}${error ? `, failed: ${error.code}` : stopped ? ', stopped at a limit' : ''}`,
       details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, scope: scope.kind, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
-        documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen?.id ?? null, label: asked.screen?.label ?? null, path: asked.path?.split('?')[0] ?? null } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error ? { error: error.code } : {}) },
+        documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen?.id ?? null, label: asked.screen?.label ?? null, path: asked.path?.split('?')[0] ?? null } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error || stopped ? { error: (error ?? stopped)!.code } : {}) },
     })
     if (error) yield { type: 'error', ...error }
     if (retitled) yield { type: 'title', id: conv.id, title: retitled }

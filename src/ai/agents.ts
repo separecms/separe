@@ -30,7 +30,7 @@ export const MODULE_AGENTS = { digest: 'digests' } as const satisfies Record<str
 export type BuiltinAgent = (typeof BUILTIN_AGENTS)[number] | keyof typeof MODULE_AGENTS
 const isBuiltinSlug = (s: string): s is BuiltinAgent => (BUILTIN_AGENTS as readonly string[]).includes(s) || s in MODULE_AGENTS
 
-export interface AgentLimits { maxSteps: number; maxToolCalls: number; maxOutputTokens: number; maxRunMinutes: number; maxWritesPerRun: number; runsPerDay: number; /** TES-551 (M2): a run's own budget (USD); 0 = none (the built-in agents) */ maxRunUsd: number
+export interface AgentLimits { maxSteps: number; maxToolCalls: number; maxOutputTokens: number; maxRunMinutes: number; maxWritesPerRun: number; runsPerDay: number; /** TES-551 (M2): a run's own budget (USD); 0 = none (the built-in agents of single calls); the assistant's: of one message */ maxRunUsd: number
   /** TES-551 (M6): tasks one run may hand to other agents (delegate_to_agent), 0 to 3; 0 = it never delegates. */
   maxDelegations: number }
 export interface AgentProfile {
@@ -71,8 +71,11 @@ export interface TemplateBase {
   budget: AgentProfile['budget']; limits: Partial<AgentLimits>; instructions: string
 }
 
-/** The assistant's loop limits (they were constants of the assistant service). */
-export const ASSISTANT_LIMITS: AgentLimits = { maxSteps: 8, maxToolCalls: 24, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 0, runsPerDay: 0, maxRunUsd: 0, maxDelegations: 0 }
+/**
+ * The assistant's loop limits for one message. TES-932: enough for writing an article or checking a type; what one
+ * message may cost (maxRunUsd) is the guard, the counts only stop a loop that goes nowhere.
+ */
+export const ASSISTANT_LIMITS: AgentLimits = { maxSteps: 20, maxToolCalls: 60, maxOutputTokens: 12_000, maxRunMinutes: 10, maxWritesPerRun: 0, runsPerDay: 0, maxRunUsd: 1, maxDelegations: 0 }
 const ACTION_LIMITS: AgentLimits = { maxSteps: 1, maxToolCalls: 0, maxOutputTokens: 16000, maxRunMinutes: 5, maxWritesPerRun: 20, runsPerDay: 0, maxRunUsd: 0, maxDelegations: 0 }
 /** TES-551 (M6): a custom agent's delegations per run when its stored limits do not say (agents made before M6). */
 export const DEFAULT_MAX_DELEGATIONS = 3
@@ -92,7 +95,9 @@ const fromRow = (r: Row): AgentProfile => ({
   id: String(r.id), projectId: String(r.project_id), slug: String(r.slug), name: String(r.name), description: String(r.description ?? ''), icon: (r.icon as string | null) ?? null,
   kind: r.kind as AgentKind, enabled: r.enabled === 1 || r.enabled === true || r.enabled === '1', identity: r.identity === 'own' ? 'own' : 'delegated', credentialId: (r.credential_id as string | null) ?? null,
   tools: parseJsonColumn(r.tools, { toolsets: [] }), scope: parseJsonColumn(r.scope, {}), models: parseJsonColumn(r.models, null), autonomy: (AUTONOMY_LEVELS as readonly unknown[]).includes(r.autonomy) ? r.autonomy as Autonomy : 'approve',
-  requireApproval: parseJsonColumn(r.require_approval, []), budget: parseJsonColumn(r.budget, null), limits: { ...ASSISTANT_LIMITS, ...(r.kind === 'custom' ? { maxDelegations: DEFAULT_MAX_DELEGATIONS } : {}), ...parseJsonColumn<Partial<AgentLimits>>(r.limits, {}) },
+  requireApproval: parseJsonColumn(r.require_approval, []), budget: parseJsonColumn(r.budget, null),
+  // TES-932: nobody can change the limits of a built-in agent, so they are the server's, not the ones stored when the project was new.
+  limits: r.kind !== 'custom' && isBuiltinSlug(String(r.slug)) ? DEFAULTS[r.slug as BuiltinAgent].limits : { ...ASSISTANT_LIMITS, maxDelegations: DEFAULT_MAX_DELEGATIONS, ...parseJsonColumn<Partial<AgentLimits>>(r.limits, {}) },
   version: Number(r.version ?? 1), createdAt: String(r.created_at), updatedAt: String(r.updated_at),
   role: r.role === 'viewer' || r.role === 'contributor' || r.role === 'editor' ? r.role : null, ownerId: (r.owner_id as string | null) ?? null, paused: parseJsonColumn(r.paused, null),
   template: parseJsonColumn<AgentTemplateRef | null>(r.template, null),

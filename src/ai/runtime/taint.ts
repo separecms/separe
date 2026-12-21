@@ -20,7 +20,7 @@ import type { RunStore } from './store.ts'
 import { UNTRUSTED_DRAFT } from '../../lib/read-tracker.ts'
 
 /** What tainted a run: the tool (untrustedOutput) or the private type of a document a tool returned. */
-export interface TaintSource { tool: string; reason: 'untrusted_output' | 'private_content' | 'conversation' | 'automation_trigger' | 'eval_case' | 'parent_run' | 'child_run' | 'attachment' | /** TES-770: Continue in chat */ 'run_context' | /** TES-772: a replay of a tainted run */ 'replay'; type?: string }
+export interface TaintSource { tool: string; reason: 'untrusted_output' | 'private_content' | 'conversation' | 'automation_trigger' | 'eval_case' | 'parent_run' | 'child_run' | 'attachment' | /** TES-770: Continue in chat */ 'run_context' | /** TES-772: a replay of a tainted run */ 'replay' | /** TES-932: goes on with a tainted run */ 'continue'; type?: string }
 
 /** Does this call send data out of Separe (the tool's marks and the call's own effects)? */
 export function sendsOut(tool: Pick<Tool, 'egress' | 'annotations'>, effects: { egress?: boolean; exposes?: boolean }): boolean {
@@ -83,6 +83,7 @@ export function recordTaint(runs: RunStore, runId: string, source: TaintSource):
     : source.reason === 'attachment' ? `the person attached ${source.tool} (a file is untrusted input)` // TES-770
     : source.reason === 'run_context' ? `the chat is about ${source.tool}, which had read untrusted input` // TES-770
     : source.reason === 'replay' ? `a replay of run ${source.tool}, which had read untrusted input` // TES-772
+    : source.reason === 'continue' ? `it goes on with run ${source.tool}, which had read untrusted input`
     : source.reason === 'conversation' ? 'an earlier turn of the conversation read untrusted input' : `${source.tool}: untrusted output`
   const step = runs.startStep(runId, 'note', 'tainted', why)
   runs.finishStep(runId, step.seq, { status: 'ok' })

@@ -298,8 +298,10 @@ defineStepRunner('ai.agent', async (ctx, input) => {
   }
   const result = (isObj(run.result) ? run.result : {}) as { answer?: string; proposals?: string[]; writes?: number }
   if (run.status !== 'succeeded') {
-    throw new SepareError(502, 'ai_run_failed', `The agent run ${run.status === 'timed_out' ? 'ran out of time' : run.status}${run.error ? `: ${run.error.message}` : ''}`, { details: { runId: run.id, status: run.status, error: run.error },
-      hint: `GET /v1/projects/${ctx.ctx.project.id}/ai/runs/${run.id} (MCP list_ai_runs { id }) shows its steps` })
+    const { stopOf } = await import('../../ai/runtime/turn-end.ts')
+    const stopped = stopOf(run) // TES-932: it hit a limit: the work is not done, and a person can continue the run
+    throw new SepareError(502, 'ai_run_failed', `The agent run ${stopped ? 'did not finish' : run.status === 'timed_out' ? 'ran out of time' : run.status}${run.error ? `: ${run.error.message}` : ''}`, { details: { runId: run.id, status: run.status, error: run.error, ...(stopped ? { stopped } : {}) },
+      hint: `${stopped ? 'Continue the run on its page (this automation does not wait for it), or raise the agent\'s limit and retry the automation run. ' : ''}GET /v1/projects/${ctx.ctx.project.id}/ai/runs/${run.id} (MCP list_ai_runs { id }) shows its steps` })
   }
   return { runId: run.id, status: run.status, answer: result.answer ?? '', proposals: result.proposals ?? [], writes: result.writes ?? 0, costUsd: run.costUsd }
 }, { mock: (input) => ({ runId: 'run_dry', status: 'succeeded', answer: '', proposals: [], writes: 0, costUsd: 0, agent: typeof input.agent === 'string' ? input.agent : null, mocked: true }),

@@ -76,7 +76,7 @@ test('the result summary of a plain tool result', () => {
   assert.equal(resultSummary({ dryRun: true, results: [{ id: 'a', operation: 'publish' }, { id: 'b', operation: 'publish' }] }), 'Checked: 2 changes')
 })
 
-test('a run the step limit stopped says so: a note in the timeline, "Stopped at the step limit" and outcome failed in its report', async () => {
+test('a run the step limit stopped says so: a note in the timeline, "Stopped at the step limit" and outcome stopped in its report', async () => {
   const u = await call('PUT', `${A}/helper`, { body: { limits: { maxSteps: 2 } } })
   assert.equal(u.status, 200, u.text)
   fake.script = [
@@ -88,10 +88,11 @@ test('a run the step limit stopped says so: a note in the timeline, "Stopped at 
   await runner.runToEnd(id)
   const d = await call('GET', `${R}/${id}`, as(editor))
   assert.equal(d.status, 200, d.text)
-  assert.equal(d.json.run.status, 'succeeded')
+  assert.equal(d.json.run.status, 'failed')
+  assert.deepEqual(d.json.run.stopped, { limit: 'steps', max: 2, setting: 'limits.maxSteps', left: null })
   const notes = (d.json.steps as any[]).filter((s) => s.kind === 'note' && s.name === 'step_limit')
   assert.equal(notes.length, 1, 'one note, at the round the limit forced the answer')
-  assert.equal(d.json.report.outcome, 'failed', 'nothing done because the limit stopped it is not "nothing changed"')
+  assert.equal(d.json.report.outcome, 'stopped', 'nothing done because the limit stopped it is not "nothing changed"')
   assert.match(d.json.report.line, /^Stopped at the step limit$/)
   assert.equal((await call('PUT', `${A}/helper`, { body: { limits: { maxSteps: 8 } } })).status, 200)
 })
@@ -139,7 +140,7 @@ test('a run in the timeline: step detail and cost, the report (changed, waits, f
   // Cancel: the report says so; nothing waits any more.
   assert.equal((await call('POST', `${R}/${id}/cancel`, as(editor))).status, 200)
   const c = await call('GET', `${R}/${id}`, as(editor))
-  assert.equal(c.json.report.outcome, 'done', 'it changed a document before it was cancelled')
+  assert.equal(c.json.report.outcome, 'cancelled', 'whatever it changed before')
   assert.match(c.json.report.line, /^Cancelled · Created 1 document/)
   assert.equal(c.json.report.waiting.approvals, 0)
   // The list with report lines.
