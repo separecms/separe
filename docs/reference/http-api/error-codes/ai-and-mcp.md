@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Error codes: agents, AI and MCP
@@ -130,6 +130,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 429 | `ai_memory_limit` | The assistant offered more than 3 "Remember this?" cards in one answer. The model reads it and offers the most useful one. |
 | 409 | `approval_mismatch` | The stored arguments of a held call differ from the ones it was held with. It was not run; ask the assistant again. |
 | 409 | `proposal_decided` | Applying or discarding a proposal that was already applied or discarded (also from another tab). AI action proposals too. Nothing to do. |
+| 409 | `proposal_pending` | Running or approving a call that publishes a document while a proposed change to it is undecided in the same conversation or run. `details.proposals` names the changes. Apply or discard them first, or send their ids in `apply` when you run an assistant call. |
+| 409 | `proposal_replaced` | Applying or discarding a proposal that a newer one for the same document replaced (`details.replacedBy`). Decide the newer one. |
 | 410 | `proposal_expired` | A proposal older than 30 minutes (on its stored time; a restart does not expire it). AI action proposals too. Ask again for the change. |
 | 499 | `client_closed` | The request was cancelled while the model was answering (the panel's Stop button, a closed tab). The partial answer is kept. |
 | 400 | `approval_unavailable` | A call the agent policy holds, outside projects, that nobody could ever decide. |
@@ -150,7 +152,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 400 | `replace_unsupported` | `update_settings` with `mode: "replace"` on a section that only merges. Use `mode: "merge"`. |
 | 400 | `read_only_section` | `update_settings` on a section that is read-only there (the firewall: a person changes it in the Studio). |
 | 403 | `human_required` | `decide_task`: approving or rejecting a tool call. Only a person signed in to the Studio decides those; the agent that asked may `cancel`. Other routes: [General](general.md#general-content-and-delivery). |
-| 409 | `task_closed` | `decide_task` on a request or automation step that is already decided, cancelled or expired. `list_tasks` with `status: "closed"` shows the outcome. |
+| 409 | `review_cannot_undo` | Rejecting an agent's draft when there is nothing to undo: somebody changed the same fields since (`details.reason: "edited"`), or the change was not recorded (`not_recorded`). Nothing changed. Decide the text in the editor, then approve to close the task. |
+| 409 | `task_closed` | `decide_task` on a request or automation step that is already decided, cancelled or expired, or on a proposal that a newer one replaced or whose run was reverted. `list_tasks` with `status: "closed"` shows the outcome. |
 
 - **`not_an_image`, `no_image`**: Upload the image first. `not_an_image` is `400` from the image editor and the near-duplicate search on an asset that is not an image.
 - **`ai_instruction_not_found`**: Inherited instructions are changed at their own level.

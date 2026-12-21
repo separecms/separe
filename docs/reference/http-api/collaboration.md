@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # HTTP API: comments, discussions, notes and the Inbox
@@ -528,5 +528,5 @@ An event carries the person's own counts only, never an item, an id or anything 
 - Errors: `400 invalid_approval_rules` with `details.field`.
 - The activity log records `project.approval_rules_updated`.
 
-Covered tasks carry `approval: { need, by, rules, approvers, mayApprove, reason? }` in `GET …/tasks`. Approving through `POST …/tasks/decide` records the approval (`task.approval_recorded`) until the count is reached; the last approval decides the task. Errors: `409 already_approved`, `403 approval_rule_forbids`, `403 human_required`. A dry run of the decision says which one happens.
+Covered tasks carry `approval: { need, by, rules, approvers, mayApprove, reason? }` in `GET …/tasks`. Approving through `POST …/tasks/decide` records the approval (`task.approval_recorded`) until the count is reached; the last approval decides the task. A draft review has two: `approval` for `approve` (rule action `content`) and `publish.approval` for `publish` (rule action `publish`); a change to the draft starts them again. Errors: `409 already_approved`, `403 approval_rule_forbids`, `403 human_required`. A dry run of the decision says which one happens.
 

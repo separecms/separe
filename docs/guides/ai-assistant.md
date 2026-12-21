@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # AI assistant
@@ -474,7 +474,8 @@ Rules:
 - Proposals are stored in the project's one store of AI proposals, with the conversation and the run. A server restart does not end them.
 - After 30 minutes, **Apply** answers `410 proposal_expired`. Ask the assistant to propose the change again.
 - A proposal is applied or discarded once. A second **Apply**, for example from another tab, answers `409 proposal_decided`. The panel then shows the outcome the store has (*Already applied to the draft*) instead of an error.
-- The outcome stays in the conversation: **Applied to the draft**, **Discarded** or **Expired**.
+- A newer proposal for the same document replaces the older one you did not decide. The old card reads **Replaced by a newer proposal: nothing was applied**, and applying it answers `409 proposal_replaced`. Decide the newer card.
+- The outcome stays in the conversation: **Applied to the draft**, **Discarded**, **Expired** or **Replaced by a newer proposal**.
 - Only you can apply your proposals.
 - The history of an applied change names you and the assistant ("<you> via AI").
 - The activity log records `ai.proposal_applied` with the document revision, or `ai.proposal_discarded`.
@@ -499,7 +500,8 @@ When the assistant makes such a call, the call is **held**:
 3. A red **Run** marks a call that deserves a second look: deleting or publishing, reaching outside Separe, and changes to people, tokens, settings, the schema, AI, automations or the server.
 4. **Run** makes exactly that call once, with your access. The card then says **Ran** with the result in words (internal ids such as a run's are left out), or **Failed** with the error.
 5. **Cancel** drops it. It never runs.
-6. After **Run** the assistant goes on by itself: it reads the outcome and answers, once. You do not need to type "go on". After **Cancel** it waits for your next message.
+6. When the assistant also proposed a change to the document a call publishes, and you did not decide it yet, the button reads **Apply and publish**. It applies the whole change to the draft, then publishes. To keep only some fields, apply them on the change's own card first; the button then reads **Run**. The server refuses the publish alone (`409 proposal_pending`).
+7. After **Run** the assistant goes on by itself: it reads the outcome and answers, once. You do not need to type "go on". After **Cancel** it waits for your next message.
 
 Rules:
 

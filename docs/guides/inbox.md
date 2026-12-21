@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Inbox
@@ -71,7 +71,7 @@ When nothing needs you and you have unread updates, the bell shows a dot instead
 
 - **All**: every open task, with a search and filters (kind, who asked, document type, how long it has waited). Select several to approve or reject them together.
 - **AI proposals**: what AI agents propose and ask for, held agent calls and proposed instructions.
-- **Agent drafts**: drafts written by agent tokens, to publish or discard.
+- **Agent drafts**: what agents changed in drafts. Keep the change, undo it, or publish the draft ([Agent drafts](ai-agents.md#agent-drafts)).
 - **Requests**: agent tool calls that wait for an approval.
 - **Automations**: approval steps of automations (with the automations module on). **Show** picks **For me**, **All open** or **Closed**.
 - **Failed schedules**: scheduled publishes that failed.
@@ -174,7 +174,7 @@ To add one:
 
 A rule covers a task when every part it sets matches:
 
-- **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps. None ticked covers every kind.
+- **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps. None ticked covers every kind. An agent's draft has two decisions: **Content changes** covers **Approve** (the change stays in the draft), **Publishing** covers **Publish**. Each counts its own approvals.
 - **Document types** and **Datasets**: picked from the project's schema and datasets; none picked covers all.
 - **Risk**: high (publish, schema, delete), medium (other changes), low (agent instructions).
 
@@ -187,7 +187,8 @@ When several rules cover a task, it needs the highest count, from people every n
 
 The server enforces the rules on every approval: the Studio, the HTTP API and `decide_task`.
 
-- The first approvals are recorded and the task stays open, showing **1 of 2 approvals**.
+- The first approvals are recorded and the task stays open, showing **1 of 2 approvals** (on an agent's draft under a publishing rule: **1 of 2 approvals to publish**).
+- Approvals of an agent's draft count for the draft as it was: when it changes, they start again.
 - The last approval decides the task.
 - The same person approving twice gets `409 already_approved`.
 - Someone a rule does not name gets `403 approval_rule_forbids`.

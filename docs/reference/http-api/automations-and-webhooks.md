@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -459,37 +459,44 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
   - `requestedBy`: a comma list of `requestedBy.id` values: the agents, tokens or people that asked;
   - `olderThanDays`: only tasks that have waited at least this many days (`0` to `3650`; anything else is `400 bad_request`);
   - `sort`: `time` (the default), `kind`, `status` or `title`, with `order`;
-  - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview`, and an AI proposal's `view` and `refs` (`GET …/tasks/:id` always has them);
+  - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview`, an AI proposal's `view` and `refs`, and a draft review's `changes` and `refs` (`GET …/tasks/:id` always has them);
   - [paging](../http-api.md#paged-lists): `pageSize` defaults to 100.
 
   Agents see only their own tool calls. Automation steps appear only while the automations module is on: all of them with `automations:read`, otherwise the ones you may decide.
 
-- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, dryRun? }`.
+- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, revs?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
-  - `decision`: `approve`, `reject` or `cancel`.
+  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews only).
+  - `revs`: `{ "<task id>": "<details.rev>" }`, for draft reviews: the revision you looked at. A draft that changed since answers `409 revision_mismatch`.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
   - `fields`, `values` and `learn` are for AI work (`ai_proposal`, `ai_call`, `ai_instruction`, below). On other kinds they answer `400 bad_request`.
-  - `dryRun: true` (or `?dryRun=true`) decides nothing. Each result says what the decision would do (`outcome`, such as `The draft is published`) or carries the error it would answer. The Studio's bulk Approve and Reject show this before you confirm.
+  - `dryRun: true` (or `?dryRun=true`) decides nothing. Each result says what the decision would do (`outcome`, such as `The agent's change stays in the draft. Nothing is published.`) or carries the error it would answer. The Studio's bulk Approve and Reject show this before you confirm.
   - The answer is `{ dryRun?, decision, ok, failed, results: [{ id, ok, task?, outcome?, error? }] }`. `ok` and `failed` count the results. Each task is decided on its own; one failure does not stop the others.
+  - A decided draft review's `task.outcome` says what happened, in the same words.
   - `error.status` is the HTTP status that task's failure has.
 
 A task:
 
 ```text
 { id, kind, status, title, summary, createdAt, requestedBy: { kind, id, label } | null,
-  document?: { id, type, dataset, title }, canDecide, details }
+  document?: { id, type, dataset, title }, canDecide, publish?: { canDecide, approval? }, details }
 ```
 
 - `status` is `open`, `approved`, `rejected`, `failed`, `cancelled` or `expired`.
-- `details` is the record of the kind: the draft's changed fields (`changedFields`, the keys, and `changedFieldTitles`, the field titles for people) and validation counts, the request's tool, arguments and result, the automation task, or the failed schedule (`{ schedule, scheduledBy, mine }`).
+- `details` is the record of the kind: the agent's change to a draft (below), the request's tool, arguments and result, the automation task, or the failed schedule (`{ schedule, scheduledBy, mine }`).
 - A `schedule_failed` task is a single-document schedule that could not run, for example because the draft no longer validates. It is open while the schedule is failed: moving it (it is pending again) or cancelling it closes the task. `requestedBy` is the person who scheduled it, and `summary` holds the error.
 
 Each kind of task, its id, and what approving, rejecting and cancelling it does:
 
 - **`draft_review`** (`review:<dataset>:<documentId>`):
-  - **Approve**: Publishes the draft (`content:publish` on the dataset).
-  - **Reject**: Discards the draft (`content:write`).
+  - **Approve**: Keeps the agent's change in the draft and closes the task; nothing is published. A person needs `content:write` on the type, an agent or token `content:publish`.
+  - **Reject**: Undoes the agent's change (`content:write`). What it does is in `details.reject`. When there is nothing it can undo: `409 review_cannot_undo`, and the task stays open.
+  - **Publish**: Publishes the whole draft (`content:publish`). It answers what publishing answers, such as `400 validation_failed`.
   - **Cancel**: not available (`400 bad_request`).
+  - `details.changes`: what the agent changed, `[{ path, label, before, after, edited? }]`. `edited: true`: somebody changed the field after the agent. `changedFields` has the paths, `changedFieldTitles` the titles.
+  - `details.reject`: `{ does, text, reason?, kept? }`. `does` is `undo` (the agent's fields go back), `discard` (the draft holds nothing else), `trash` or `delete` (the agent created the document), or `none` with `reason`: `edited` or `not_recorded`. `kept` lists fields that stay because somebody changed them since.
+  - `details.publishes`: the titles of the fields that would go live. `details.problems`: the validation errors that stop it.
+  - `details.created`: the agent created the document. `details.recorded: false`: its change was not recorded, so `changes` compares the draft with the published version.
 - **`tool_call`** (`call:<approvalId>`):
   - **Approve**: Runs the call as the agent: a person signed in to the Studio who has the tool's permission. Agents and tokens: `403 human_required`.
   - **Reject**: The same person drops it (`comment` is stored as the reason).
@@ -506,6 +513,7 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - **Approve**: The run runs the held call as its next step, once, with exactly the approved arguments: a person signed in to the Studio who has the tool's permission. Agents and tokens: `403 human_required`.
   - **Reject**: The same person: the run goes on without the call (`comment` reaches the agent). With `learn: true` and a `comment`, the reason also becomes a proposed instruction for the agent (`details.instructionId`, `details.instructionTaskId`).
   - **Cancel**: not available (`400`: cancel the run instead).
+  - A call that publishes a document while the run's proposed change to it is undecided: `409 proposal_pending`.
 - **`ai_proposal`** (`aiprop:<proposalId>`):
   - **Approve**: Applies an agent's proposal (autonomy `suggest`) to the draft: a person signed in to the Studio with `content:write` on its type (agents and tokens: `403 human_required`). A schema change (`details.view.kind: "schema"`, from `propose_schema_change` at any autonomy) needs `schema:write` on every type (a rename: `admin`); `input: { "force": true }` when documents would no longer validate.
     - `fields`: the paths to apply, some of `details.view.changes[].path` (unknown paths: `400 bad_request` with `details.fields`). The others stay as they are.
@@ -513,7 +521,7 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
     - Not for a schema change (`400`).
   - **Reject**: Discards it. `comment` is stored as the reason (`details.decision.reason`), and the run shows it. With `learn: true` and a `comment`, the reason becomes a proposed instruction titled *Avoid: …* for the agent (`details.decision.instructionId`).
   - **Cancel**: not available (`400`).
-  - `details.decision` of a decided proposal: `{ reason?, appliedPaths?, skippedPaths?, editedPaths?, instructionId? }`. `details.run`: the run it came from, `{ id, status, task? }` (the task only for the run's starter and admins). `details.refs`: the documents and images the changes name, as you may see them: `{ <id>: { title, type, url? } }`.
+  - `details.decision` of a decided proposal: `{ reason?, appliedPaths?, skippedPaths?, editedPaths?, instructionId?, replacedBy?, reverted? }`. A proposal a newer one replaced (`replacedBy`), or whose run was reverted (`reverted`), has the status `cancelled`. `details.run`: the run it came from, `{ id, status, task? }` (the task only for the run's starter and admins). `details.refs`: the documents and images the changes name, as you may see them: `{ <id>: { title, type, url? } }`.
 - **`ai_instruction`** (`aiinstr:<instructionId>`): an instruction an agent proposed ([Proposed instructions](../../guides/ai-instructions.md#proposed-instructions)). Project, dataset and agent levels are listed for admins; a preference (level `user`) only for its person, in every project.
   - **Approve**: Accepts it: a person signed in to the Studio (`403 ai_proposal_needs_person` otherwise), an admin for project, dataset and agent instructions. `values` edits it first: `title`, `body`, `activation` and the other fields of an instruction.
   - **Reject**: Deletes it. `comment` goes to the activity log as the reason.
@@ -530,7 +538,7 @@ curl "$SEPARE/v1/projects/$PROJECT/tasks?mine=1" -H "Authorization: Bearer $TOKE
 # Agent drafts of posts that have waited a week or longer (the Studio's All tasks › All uses the same parameters)
 curl "$SEPARE/v1/projects/$PROJECT/tasks?kind=draft_review&type=post&olderThanDays=7" -H "Authorization: Bearer $TOKEN"
 
-# Approve an agent's draft: it is published
+# Keep an agent's change in the draft ("publish" instead makes the draft live)
 curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \

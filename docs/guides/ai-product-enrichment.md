@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # AI product enrichment
@@ -219,12 +219,13 @@ Translation jobs estimate before they run too: a dry run counts segments and cha
 
 The automation writes with its run-as credential, a token. Drafts written by a token are **agent drafts**, so each product waits in **All tasks › Agent drafts** ([Tasks](ai-agents.md#tasks)):
 
-- Each task lists the fields that differ from the published version.
-- **Approve** publishes the draft. **Reject** discards it.
+- Each task shows what the automation changed, field by field.
+- **Approve** keeps the change in the draft. **Reject** undoes it. Neither publishes.
+- **Publish…** makes one product live. For many, select them in the products list and use its bulk action **Publish**.
 - Editing the draft in the editor first is fine. The task notes the person's edit.
 - Publishing or discarding in the editor closes the task too.
 
-Approving needs `content:publish`, rejecting `content:write`. Agents list the drafts with `list_tasks` (`kind: ["draft_review"]`) and tell the user what waits.
+Approving and rejecting need `content:write`, publishing `content:publish`. Agents list the drafts with `list_tasks` (`kind: ["draft_review"]`) and tell the user what waits.
 
 ## 7. Translate the approved products
 
