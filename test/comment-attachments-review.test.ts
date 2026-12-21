@@ -115,7 +115,7 @@ test('6. an edit by someone else is refused before its { url } is fetched; a fai
   } finally { delete process.env.SEPARE_ALLOW_PRIVATE_NETWORK }
 })
 
-test('4. deleting a dataset, then a project, deletes their comment files', async () => {
+test('4. deleting a dataset, then a project for good, deletes their comment files', async () => {
   assert.ok((await h.call('POST', `${V}/datasets`, { body: { name: 'side', visibility: 'private' } })).status < 300)
   await h.call('POST', `${P}/data/mutate/side`, { body: { mutations: [{ create: { _id: 'drafts.s1', _type: 'page', title: 'S' } }] } })
   const up = await upload(as(editor), text('side file unique 123'), 's.txt', 'side', 's1')
@@ -141,6 +141,11 @@ test('4. deleting a dataset, then a project, deletes their comment files', async
   assert.equal(h.app.privateBlobs.exists(attachmentBlobKey(pb, beeFile)), true)
   const d = await h.call('DELETE', `/v1/projects/${pb}?confirm=${pb}`)
   assert.equal(d.status, 200, d.text)
+  await commentAttachments(h.app).idle()
+  // TES-925: in the trash the project keeps its files, so that a restore brings them back; deleted for good, they go.
+  assert.equal(h.app.privateBlobs.exists(attachmentBlobKey(pb, beeFile)), true, 'a project in the trash keeps its files')
+  const gone = await h.call('DELETE', `/v1/organizations/${d.json.organizationId}/deleted-projects/${pb}?confirm=Bee`)
+  assert.equal(gone.status, 200, gone.text)
   await commentAttachments(h.app).idle()
   assert.equal(h.app.privateBlobs.exists(attachmentBlobKey(pb, beeFile)), false, 'the project\'s files are gone')
 })

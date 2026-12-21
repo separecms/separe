@@ -235,8 +235,11 @@ test('the block handle: "+" opens the slash menu below, the grip menu turns, mov
   }).toPass({ timeout: 10_000 })
   await page.keyboard.press('ControlOrMeta+Shift+ArrowUp')
   await expect.poll(async () => (await editor(page).locator('[data-slot="pt-block"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-block-key'))))[0]).toBe('a')
-  await page.keyboard.press('ControlOrMeta+/')
-  await expect(gm).toBeVisible()
+  // The moved block gets the caret back a moment later; a key pressed before that (on a busy machine) reaches no block.
+  await expect(async () => {
+    if (!(await gm.isVisible())) await page.keyboard.press('ControlOrMeta+/')
+    await expect(gm).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
   await page.keyboard.press('Escape')
   await expect(gm).toBeHidden()
 
