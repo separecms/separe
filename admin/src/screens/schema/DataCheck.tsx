@@ -17,6 +17,7 @@ import {
   INTEGRITY_KINDS, KIND_INFO, integrityApi, integrityKeys, kindsText, type CleanUpReport, type CleanedVersion, type IntegrityCounts, type IntegrityDocument, type IntegrityKind, type IntegrityReport,
 } from '@/lib/integrity'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Label } from '@/components/ui/label'
@@ -247,12 +248,11 @@ function CleanUpDialog({ type, ds, kinds, onClose, onDone }: { type: TypeDef; ds
                   </ul>
                 )}
                 {skipped.length > 0 && (
-                  <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs" data-testid="clean-up-skipped">
-                    <p className="flex items-center gap-1.5 text-sm font-medium"><ShieldAlert className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />{preview.skipped} {preview.skipped === 1 ? 'version is' : 'versions are'} skipped</p>
-                    <ul className="max-h-32 space-y-1 overflow-y-auto">
-                      {skipped.map((d) => <li key={d.id}><code className="font-mono font-medium break-all">{d.id}</code> <span className="text-muted-foreground">{d.reason?.message}{d.reason?.hint ? ` ${d.reason.hint}` : ''}</span></li>)}
+                  <Notice icon={ShieldAlert} title={<>{preview.skipped} {preview.skipped === 1 ? 'version is' : 'versions are'} skipped</>} data-testid="clean-up-skipped">
+                    <ul className="max-h-32 space-y-1 overflow-y-auto text-xs">
+                      {skipped.map((d) => <li key={d.id}><code className="font-mono font-medium break-all text-foreground">{d.id}</code> <span>{d.reason?.message}{d.reason?.hint ? ` ${d.reason.hint}` : ''}</span></li>)}
                     </ul>
-                  </div>
+                  </Notice>
                 )}
               </div>
             )}

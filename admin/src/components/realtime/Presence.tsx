@@ -12,6 +12,7 @@ import { Bot, Pencil, Users, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Avatar } from '@/fields/UserInput'
 import { cn } from '@/lib/utils'
 import { presenceName, type PresenceEntry } from '@/lib/realtime/presence'
@@ -140,14 +141,12 @@ export function FieldPresence({ field, path }: { field: string; path?: string })
 export function ConflictNotice({ fields, who, onUseTheirs, onDismiss }: { fields: { field: string; label: string }[]; who: string; onUseTheirs: () => void; onDismiss: () => void }) {
   const names = fields.map((f) => f.label)
   return (
-    <div data-testid="merge-conflict" role="status" aria-live="polite"
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-amber-50 px-3 py-2 text-xs text-amber-950 sm:px-4 dark:bg-amber-950/40 dark:text-amber-100 animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none">
-      <p className="min-w-0 flex-1"><span className="font-medium">{who}</span> changed {names.join(', ')} at the same time. Your version was kept.</p>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button variant="ghost" size="sm" className="h-7 text-current hover:bg-amber-100 dark:hover:bg-amber-900/60" onClick={onUseTheirs} data-testid="merge-conflict-theirs">Use theirs</Button>
-        <Button variant="ghost" size="icon-sm" className="size-7 text-current hover:bg-amber-100 dark:hover:bg-amber-900/60" aria-label="Dismiss" onClick={onDismiss}><X className="size-3.5" /></Button>
-      </div>
-    </div>
+    <Notice bar="top" size="sm" className="animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none" data-testid="merge-conflict" actions={<>
+      <Button variant="ghost" size="sm" className="h-7" onClick={onUseTheirs} data-testid="merge-conflict-theirs">Use theirs</Button>
+      <Button variant="ghost" size="icon-sm" className="size-7" aria-label="Dismiss" onClick={onDismiss}><X className="size-3.5" /></Button>
+    </>}>
+      <span className="font-medium">{who}</span> changed {names.join(', ')} at the same time. Your version was kept.
+    </Notice>
   )
 }
 

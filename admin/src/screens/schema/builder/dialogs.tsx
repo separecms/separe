@@ -3,7 +3,7 @@
 // (describe a type, or ask for more fields).
 import { useEffect, useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Sparkles } from 'lucide-react'
+import { Loader2, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { FIELD_NAME_HINT, camelName, uniqueName, type Json } from '@separecms/type-editor'
 import { FIELD_NAME_RE, typeNameProblem } from '@separecms/schema-builder'
@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toastError } from '@/lib/toast'
@@ -134,11 +134,9 @@ export function RemoveDialog({ type, field, candidate, onOpenChange, onConfirm }
           : dry.isError ? <Problem error={dry.error} />
           : !dry.data ? <Skeleton className="h-20" />
           : count > 0 ? (
-            <Alert className="border-amber-500/40 text-amber-800 dark:text-amber-300 [&>svg]:text-amber-600" data-testid="remove-impact">
-              <AlertTriangle />
-              <AlertTitle>{plural(count, 'document has', 'documents have')} a value in this field</AlertTitle>
-              <AlertDescription>The values are kept in the documents and stay readable in queries, but editors no longer see them and the schema no longer describes them. To keep the content under another name, cancel and use Rename instead.{failing > 0 && ` ${plural(failing, 'document')} would fail validation afterwards.`}</AlertDescription>
-            </Alert>
+            <Notice title={<>{plural(count, 'document has', 'documents have')} a value in this field</>} data-testid="remove-impact">
+              The values are kept in the documents and stay readable in queries, but editors no longer see them and the schema no longer describes them. To keep the content under another name, cancel and use Rename instead.{failing > 0 && ` ${plural(failing, 'document')} would fail validation afterwards.`}
+            </Notice>
           ) : <p role="status" data-testid="remove-impact" className="rounded-lg border bg-muted/30 p-3 text-sm">No document has a value in this field. Nothing is lost.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

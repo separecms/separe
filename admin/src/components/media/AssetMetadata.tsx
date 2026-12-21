@@ -11,6 +11,7 @@ import { useProject } from '@/lib/project'
 import { imageVariant } from '@/lib/asset-urls'
 import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -69,10 +70,9 @@ export function AssetFacts({ detail }: { detail: AssetDetail }) {
   return (
     <div className="@container space-y-3">
       {m.sanitized && (
-        <p className="flex gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 text-xs text-emerald-800 dark:text-emerald-300">
-          <ShieldCheck className="mt-px size-4 shrink-0" />
-          <span>Made safe on upload: removed {[...m.sanitized.removedElements.map((e) => `<${e}>`), ...m.sanitized.removedAttributes].slice(0, 6).join(', ') || 'nothing visible'}{m.sanitized.externalReferences ? `, ${m.sanitized.externalReferences} external reference(s)` : ''}.</span>
-        </p>
+        <Notice tone="ok" size="sm" icon={ShieldCheck}>
+          Made safe on upload: removed {[...m.sanitized.removedElements.map((e) => `<${e}>`), ...m.sanitized.removedAttributes].slice(0, 6).join(', ') || 'nothing visible'}{m.sanitized.externalReferences ? `, ${m.sanitized.externalReferences} external reference(s)` : ''}.
+        </Notice>
       )}
       {/* Two columns of label and value from a 32 rem wide area (the page's main column), one in a narrow panel. */}
       <dl className="grid gap-x-8 gap-y-2 text-sm @lg:grid-cols-2" data-testid="asset-facts">
@@ -339,10 +339,9 @@ export function ChangedElsewhereNote() {
   const m = useMeta()
   if (!m.changedElsewhere || !m.dirty) return null
   return (
-    <div role="status" data-testid="asset-changed-elsewhere" className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-      <span className="flex-1">This file was changed elsewhere. Your unsaved edits are kept; saving them replaces the fields you changed.</span>
-      <Button type="button" size="sm" variant="outline" onClick={m.loadLatest}>Discard mine and load</Button>
-    </div>
+    <Notice size="sm" data-testid="asset-changed-elsewhere" actions={<Button type="button" size="sm" variant="outline" onClick={m.loadLatest}>Discard mine and load</Button>}>
+      This file was changed elsewhere. Your unsaved edits are kept; saving them replaces the fields you changed.
+    </Notice>
   )
 }
 

@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { CircleAlert, CircleCheck, Loader2, RotateCw, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { CodeBlock } from '@/components/app/common'
 import { describeError } from '@/lib/api'
 import { docSlug } from '@/lib/docs'
@@ -122,10 +122,10 @@ export function PreviewProblem({ result, pid, ds, settingsHref, docsHref, demoHr
   const admin = !!settingsHref
   const demo = local && bad.some((c) => c.notRunning) ? result.demoWebsite : undefined
   return (
-    <Alert className={cn('relative max-h-[45svh] shrink-0 overflow-y-auto rounded-none border-x-0 border-t-0 pr-10 lg:max-h-[55%]', hard ? 'border-destructive/30 bg-destructive/5' : 'border-amber-500/40 bg-amber-500/5')} data-testid="preview-problem">
-      {hard ? <CircleAlert className="text-destructive" /> : <TriangleAlert className="text-amber-600" />}
-      <AlertTitle data-testid="preview-problem-title">Preview is not available: {editorLead(bad[0])}</AlertTitle>
-      <AlertDescription className="min-w-0 space-y-3">
+    <Notice bar="top" role="alert" tone={hard ? 'bad' : 'warn'} className="max-h-[45svh] items-start overflow-y-auto *:[svg]:translate-y-0.5 lg:max-h-[55%]" data-testid="preview-problem"
+      title={<span data-testid="preview-problem-title">Preview is not available: {editorLead(bad[0])}</span>}
+      actions={<Button size="icon-sm" variant="ghost" className="-my-1" onClick={onDismiss} aria-label="Dismiss"><X /></Button>}>
+      <div className="min-w-0 space-y-3">
         <p>
           {admin ? 'Ask the person who runs the website to start it or set up previews, or check the preview settings.' : 'Ask the person who runs the website, or a project admin, to start it or set up previews.'}
         </p>
@@ -151,8 +151,7 @@ export function PreviewProblem({ result, pid, ds, settingsHref, docsHref, demoHr
             {admin && <Button size="sm" variant="ghost" className="-ml-2" asChild><Link to={docsHref}>How to fix it</Link></Button>}
           </div>
         </details>
-      </AlertDescription>
-      <Button size="icon-sm" variant="ghost" className="absolute top-2 right-2" onClick={onDismiss} aria-label="Dismiss"><X /></Button>
-    </Alert>
+      </div>
+    </Notice>
   )
 }

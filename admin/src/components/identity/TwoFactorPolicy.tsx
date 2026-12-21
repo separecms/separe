@@ -21,6 +21,7 @@ import { useWelcomeState, welcomeStore, welcomeSwitchedOff } from '@/lib/welcome
 import { toastError } from '@/lib/toast'
 import { daysText, deadlineDate, twoFactorApi, type TwoFactorRequirement } from '@/lib/two-factor'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AuthCard, AuthFrame } from '@/components/app/AuthFrame'
@@ -173,15 +174,11 @@ export function AgentCredentialsNotice({ what = 'New agent tokens and app connec
   const [setup, setSetup] = useState(false)
   if (!r) return null
   return (
-    <div role="status" data-testid="agent-credentials-two-factor" className={cn('flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm', TONE_CLASS.warn, className)}>
-      <KeyRound className={cn('mt-0.5 size-4 shrink-0', TONE_TEXT.warn)} aria-hidden />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-medium">{what} wait for two-factor authentication.</p>
-        <PolicyLead r={r} className="text-muted-foreground" />
-        <p className="text-muted-foreground">Set it up first; the agent tokens and connected apps you already have keep working.{r.deadline && <> Set it up by <strong className="font-semibold text-foreground">{deadlineDate(r.deadline)}</strong>.</>}</p>
-      </div>
-      <Button size="sm" onClick={() => setSetup(true)} className="shrink-0" data-testid="agent-credentials-set-up">Set up now</Button>
+    <Notice icon={KeyRound} title={<>{what} wait for two-factor authentication.</>} className={className} data-testid="agent-credentials-two-factor"
+      actions={<Button size="sm" onClick={() => setSetup(true)} data-testid="agent-credentials-set-up">Set up now</Button>}>
+      <PolicyLead r={r} />
+      <p>Set it up first; the agent tokens and connected apps you already have keep working.{r.deadline && <> Set it up by <strong className="font-semibold text-foreground">{deadlineDate(r.deadline)}</strong>.</>}</p>
       <TwoFactorSetupDialog open={setup} onOpenChange={setSetup} />
-    </div>
+    </Notice>
   )
 }

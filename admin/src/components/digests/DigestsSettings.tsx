@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -211,15 +211,11 @@ function PauseNotice({ base, level, pause, canManage, onChange }: { base: string
     try { await api(`${base}/digests/pause`, { method: 'PUT', body: { paused: false } }); toast.success('Digests resumed'); onChange() } catch (e) { toastError(e) }
   }
   return (
-    <Alert variant="warn" data-testid="digests-paused">
-      <Pause />
-      <AlertTitle>Every digest {own ? 'here' : `of the ${LEVEL_WORD[p.level]}`} is paused {untilLabel(p.until)}</AlertTitle>
-      <AlertDescription>
-        <p>Scheduled digests are skipped and each person's next digest covers the time since their last one. Sending now is refused; a test to yourself still works.
-          {!own && ` An ${p.level === 'instance' ? 'instance admin' : 'administrator of the organization'} resumes them.`}</p>
-        {own && canManage && <Button size="sm" variant="outline" className="mt-2" onClick={() => void resume()}><Play />Resume now</Button>}
-      </AlertDescription>
-    </Alert>
+    <Notice icon={Pause} title={<>Every digest {own ? 'here' : `of the ${LEVEL_WORD[p.level]}`} is paused {untilLabel(p.until)}</>} data-testid="digests-paused"
+      actions={own && canManage && <Button size="sm" variant="outline" onClick={() => void resume()}><Play />Resume now</Button>}>
+      Scheduled digests are skipped and each person's next digest covers the time since their last one. Sending now is refused; a test to yourself still works.
+          {!own && ` An ${p.level === 'instance' ? 'instance admin' : 'administrator of the organization'} resumes them.`}
+    </Notice>
   )
 }
 

@@ -14,7 +14,7 @@
 import { createContext, lazy, Suspense, useContext, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useEditor, useEditorSelector, type BlockObjectRenderProps, type InlineObjectRenderProps } from '@portabletext/editor'
 import * as selectors from '@portabletext/editor/selectors'
-import { ArrowDown, ArrowUp, Code2, Copy, FileIcon, ImageIcon, Hash, Loader2, Maximize2, MessageSquarePlus, MoreHorizontal, Music, Pencil, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, Code2, Copy, FileIcon, ImageIcon, Hash, Loader2, Maximize2, MessageSquarePlus, MoreHorizontal, Music, Pencil, Trash2, type LucideIcon } from 'lucide-react'
 import { ImageLightbox, assetLightboxImage } from '@/components/media/ImageLightbox'
 import { useDocumentComments } from '@/lib/comments' // feat/comment-attachments
 import { CommentMarker, useBlockThreads } from '@/components/comments/inline'
@@ -27,6 +27,7 @@ import type { FieldDef, MemberDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
@@ -473,15 +474,11 @@ function PastedImageState({ blockKey, onChoose, children }: { blockKey?: string;
     </div>
   )
   return (
-    <div role="alert" className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/[0.07] p-3 pr-24 sm:flex-row sm:items-start" data-testid="pt-pasted-image" data-state="failed">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-sm font-medium">The pasted image was not added</p>
-        <p className="text-sm text-muted-foreground" data-testid="pt-pasted-image-reason">{s.reason}</p>
-        <p className="truncate text-xs text-muted-foreground" title={s.src.startsWith('data:') ? undefined : s.src}>{src}</p>
-      </div>
-      {onChoose && <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onChoose}>Choose image</Button>}
-    </div>
+    <Notice role="alert" title="The pasted image was not added" className="pr-24" data-testid="pt-pasted-image" data-state="failed"
+      actions={onChoose && <Button type="button" size="sm" variant="outline" onClick={onChoose}>Choose image</Button>}>
+      <p data-testid="pt-pasted-image-reason">{s.reason}</p>
+      <p className="truncate text-xs" title={s.src.startsWith('data:') ? undefined : s.src}>{src}</p>
+    </Notice>
   )
 }
 

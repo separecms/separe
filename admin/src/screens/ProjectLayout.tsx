@@ -9,6 +9,7 @@ import { qk } from '@/lib/queries'
 import { useAuth } from '@/lib/auth'
 import { storage } from '@/lib/hooks'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -215,11 +216,10 @@ function SuspendedBanner() {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <div role="status" data-testid="suspended-banner" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm">
-      <Ban className="size-4 shrink-0 text-warning" aria-hidden />
-      <span className="min-w-0 flex-1"><span className="font-medium">{SUSPENDED_TEXT.title}{p.organization ? ` (${p.organization.name})` : ''}.</span> <span className="text-muted-foreground">{SUSPENDED_TEXT.description}</span></span>
-      {me?.user.isInstanceAdmin && p.organization && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={lift}>{busy ? <Loader2 className="animate-spin" /> : null}Lift suspension</Button>}
-    </div>
+    <Notice bar="top" icon={Ban} data-testid="suspended-banner"
+      actions={me?.user.isInstanceAdmin && p.organization && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={lift}>{busy ? <Loader2 className="animate-spin" /> : null}Lift suspension</Button>}>
+      <span className="font-medium">{SUSPENDED_TEXT.title}{p.organization ? ` (${p.organization.name})` : ''}.</span> <span className="text-muted-foreground">{SUSPENDED_TEXT.description}</span>
+    </Notice>
   )
 }
 
@@ -238,11 +238,10 @@ function ArchivedBanner() {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <div role="status" data-testid="archived-banner" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm">
-      <Archive className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-      <span className="min-w-0 flex-1"><span className="font-medium">This project is archived.</span> <span className="text-muted-foreground">It is read-only; queries and the delivery API keep working.</span></span>
-      {p.can('admin') && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={unarchive}>{busy ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}Unarchive</Button>}
-    </div>
+    <Notice bar="top" icon={Archive} data-testid="archived-banner"
+      actions={p.can('admin') && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={unarchive}>{busy ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}Unarchive</Button>}>
+      <span className="font-medium">This project is archived.</span> <span className="text-muted-foreground">It is read-only; queries and the delivery API keep working.</span>
+    </Notice>
   )
 }
 

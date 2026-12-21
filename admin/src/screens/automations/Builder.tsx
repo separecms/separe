@@ -3,7 +3,7 @@
 // panel dry-runs what is on screen. TES-825: the canvas is the one step editor (below 768 px the steps outline stands
 // in for it); the JSON is an advanced view in a sheet (⋯ › Edit as JSON). Tabs: steps (the canvas), settings, runs and
 // versions; a run opens on its own page (RunPage).
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -21,6 +21,7 @@ import {
   type AutomationDefinition, type AutomationRecord, type AutomationVersion, type Run, type Step, type StepStatus,
 } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -282,28 +283,28 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
           </div>
         </header>
 
-        {automation.paused && <Banner tone="amber" icon={<PauseCircle className="size-4" />} testId="paused-banner">
+        {automation.paused && <Notice bar="top" tone="warn" icon={PauseCircle} data-testid="paused-banner">
           <span className="font-medium">Paused {ago(automation.paused.at)}.</span> {automation.paused.message}. Its runs used a credential limited to that person's permissions. {p.can('admin') ? 'Review the steps, then enable it: the run-as credential is bound to you.' : 'A project admin enables it again.'}
-        </Banner>}
-        {automation.alert?.state === 'open' && !automation.paused && <Banner tone="red" icon={<BellRing className="size-4" />} testId="alert-banner"
+        </Notice>}
+        {automation.alert?.state === 'open' && !automation.paused && <Notice bar="top" tone="bad" role="status" icon={BellRing} data-testid="alert-banner"
           actions={<>
             <Button size="xs" variant="outline" className="bg-background" onClick={() => navigate(p.to('automations', id, 'runs', automation.alert?.lastRunId ?? undefined))}>{automation.alert.lastRunId ? 'Last run' : 'See runs'}</Button>
             {canWrite && <Button size="xs" variant="destructive" disabled={!!busy} onClick={() => void acknowledge()} data-testid="acknowledge-alert">{busy === 'ack' ? <Loader2 className="animate-spin" /> : null}Acknowledge</Button>}
           </>}>
           <span className="font-medium">Runs are failing.</span> {automation.alert.failures} failed run{automation.alert.failures === 1 ? '' : 's'} in a row since {ago(automation.alert.since)}{automation.alert.error?.message ? <>: {automation.alert.error.message}</> : '.'}
-        </Banner>}
-        {pending && <Banner tone="amber" icon={<ShieldAlert className="size-4" />} testId="approval-banner">
+        </Notice>}
+        {pending && <Notice bar="top" tone="warn" icon={ShieldAlert} data-testid="approval-banner">
           <span className="font-medium">Waiting for approval.</span> Enabling was requested {automation.approval?.requestedBy ? `by ${automation.approval.requestedBy} ` : ''}{ago(automation.approval?.at)}; it has external or destructive steps, so a person approves it under All tasks › Requests, or turns it on here.
-        </Banner>}
-        {rejected && <Banner tone="red" icon={<ShieldX className="size-4" />}><span className="font-medium">Enabling was rejected.</span> Change the steps or ask an admin, then enable again.</Banner>}
+        </Notice>}
+        {rejected && <Notice bar="top" tone="bad" role="status" icon={ShieldX}><span className="font-medium">Enabling was rejected.</span> Change the steps or ask an admin, then enable again.</Notice>}
         {automation.enabled && automation.hasChanges && !pending && (
-          <Banner tone="sky" icon={<GitCompareArrows className="size-4" />} testId="draft-differs"
+          <Notice bar="top" tone="info" icon={GitCompareArrows} data-testid="draft-differs"
             actions={<>
               <Button size="xs" variant="outline" className="bg-background" onClick={() => setView('versions')}>Compare</Button>
               {canWrite && <Button size="xs" disabled={!!busy} onClick={() => void enable(dirty ? undefined : automation.draftVersion)}>Turn on the changes</Button>}
             </>}>
             <span className="font-medium">You have saved changes that are not on yet.</span> Runs use version {automation.activeVersion} until you turn on version {automation.draftVersion}.
-          </Banner>
+          </Notice>
         )}
 
         {/* views */}
@@ -353,15 +354,6 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
       <HookKeyDialog hook={hookKey} onClose={() => setHookKey(null)} />
       {runOpen && <Suspense fallback={null}><RunAutomationDialog automation={automation} open={runOpen} onOpenChange={setRunOpen} /></Suspense>}
     </BuilderCtx.Provider>
-  )
-}
-
-function Banner({ tone, icon, children, actions, testId }: { tone: 'amber' | 'sky' | 'red'; icon: ReactNode; children: ReactNode; actions?: ReactNode; testId?: string }) {
-  const cls = { amber: 'border-amber-500/30 bg-amber-500/10 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400', sky: 'border-sky-500/30 bg-sky-500/10 [&>svg]:text-sky-600 dark:[&>svg]:text-sky-400', red: 'border-destructive/30 bg-destructive/10 [&>svg]:text-destructive' }[tone]
-  return (
-    <div role="status" data-testid={testId} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-sm', cls)}>
-      {icon}<span className="min-w-0 flex-1">{children}</span>{actions && <span className="flex gap-2">{actions}</span>}
-    </div>
   )
 }
 
@@ -480,9 +472,9 @@ function AlertSettings() {
         <Switch checked={on} onCheckedChange={(v) => setAlerts(v ? { afterFailures: 1, notify: { roles: ['admin'] } } : undefined)} disabled={!canWrite} aria-label="Alert when runs fail" data-testid="alerts-enabled" />
       </div>
       {state && state.state !== 'resolved' && (
-        <p className={cn('rounded-md border p-2.5 text-sm', state.state === 'open' ? 'border-destructive/30 bg-destructive/5' : 'bg-muted/30')}>
-          {state.state === 'open' ? <><span className="font-medium text-destructive">Open alert:</span> {state.failures} failed run{state.failures === 1 ? '' : 's'} in a row since {ago(state.since)}.</> : <>Alert acknowledged{state.acknowledgedBy ? ` by ${state.acknowledgedBy}` : ''} {ago(state.acknowledgedAt)}; it resolves with the next successful run.</>}
-        </p>
+        <Notice role="note" tone={state.state === 'open' ? 'bad' : 'muted'} size="sm">
+          {state.state === 'open' ? <><span className="font-medium">Open alert:</span> {state.failures} failed run{state.failures === 1 ? '' : 's'} in a row since {ago(state.since)}.</> : <>Alert acknowledged{state.acknowledgedBy ? ` by ${state.acknowledgedBy}` : ''} {ago(state.acknowledgedAt)}; it resolves with the next successful run.</>}
+        </Notice>
       )}
       {on && (
         <div className="space-y-4 rounded-lg border p-3 sm:p-4">
@@ -509,11 +501,9 @@ function AlertSettings() {
             </p>
           </div>
           {secretMissing && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs" data-testid="alert-secret-missing">
-              <TriangleAlert className="size-3.5 shrink-0 text-amber-600" />
-              <span className="min-w-0 flex-1">The webhook is not sent until the project has the automation secret <code>ALERTS_WEBHOOK_SECRET</code>; it signs the request.</span>
-              {canWrite && <Button size="xs" variant="outline" className="bg-background" onClick={newSecret}>Add the secret</Button>}
-            </div>
+            <Notice size="sm" data-testid="alert-secret-missing" actions={canWrite && <Button size="xs" variant="outline" className="bg-background" onClick={newSecret}>Add the secret</Button>}>
+              The webhook is not sent until the project has the automation secret <code>ALERTS_WEBHOOK_SECRET</code>; it signs the request.
+            </Notice>
           )}
           {nobody && <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400"><TriangleAlert className="size-3.5" />Nobody is notified yet: pick a role, a person or a webhook.</p>}
           {issues.filter((i) => !i.path.startsWith('settings.alerts.webhook') && !(secretMissing && i.code === 'alert_secret_missing')).map((i, n) => <p key={n} className={cn('text-xs', i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')}>{i.message}</p>)}

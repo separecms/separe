@@ -3,12 +3,12 @@
 // connection" (connects and logs in, sends nothing). Neither saves anything; the form below only edits and saves.
 // TES-692: both answer named steps; the verdict agrees with them (CheckSteps.tsx).
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, PlugZap, Send } from 'lucide-react'
+import { Loader2, PlugZap, Send } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import type { TestResult, VerifyResult } from '@/lib/email'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { EmailStatusBadge } from './EmailLog'
 import { Field } from './fields'
 import { TransportError } from './TransportForm'
@@ -65,15 +65,11 @@ function Checked({ verify: v, prefix }: { verify: VerifyResult; prefix: string }
   const steps = v.steps ?? []
   const warn = (v.status ?? verdictOf(steps)) === 'warn'
   return (
-    <Alert className={warn ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/30 bg-emerald-500/5'} data-testid={`${prefix}-email-result`} data-result="verify" data-verdict={warn ? 'warn' : 'ok'}>
-      {warn ? <AlertTriangle className="text-amber-600" /> : <CheckCircle2 className="text-emerald-600" />}
-      <AlertTitle>{checkTitle(steps)}</AlertTitle>
-      <AlertDescription>
-        {steps.length ? <CheckSteps steps={steps} prefix={prefix} /> : <p>{v.summary}</p>}
-        <p className="mt-1 text-muted-foreground">Nothing was sent. Send a test email to check delivery and the sender address.</p>
-        <Transcript lines={v.transcript} prefix={prefix} />
-      </AlertDescription>
-    </Alert>
+    <Notice tone={warn ? 'warn' : 'ok'} data-testid={`${prefix}-email-result`} data-result="verify" data-verdict={warn ? 'warn' : 'ok'} title={checkTitle(steps)}>
+      {steps.length ? <CheckSteps steps={steps} prefix={prefix} /> : <p>{v.summary}</p>}
+      <p>Nothing was sent. Send a test email to check delivery and the sender address.</p>
+      <Transcript lines={v.transcript} prefix={prefix} />
+    </Notice>
   )
 }
 
@@ -88,16 +84,12 @@ function Sent({ test: t, prefix }: { test: TestResult; prefix: string }) {
     )
   }
   return (
-    <Alert className="border-emerald-500/30 bg-emerald-500/5" data-testid={`${prefix}-email-result`} data-result="test">
-      <CheckCircle2 className="text-emerald-600" />
-      <AlertTitle>{captured ? 'The test email is in the dev inbox' : 'The test email went out'}</AlertTitle>
-      <AlertDescription>
-        <p className="flex flex-wrap items-center gap-2">
-          <EmailStatusBadge status={t.message.status} provider={t.message.provider} className="h-5 text-[10px]" />
-          {captured ? <>Nothing was delivered: this transport keeps emails on the server (see the log below).</> : <>Sent to {t.message.to.join(', ')}{t.message.from ? <> from {t.message.from}</> : null}. Check the inbox, and the spam folder.</>}
-        </p>
-        <Transcript lines={t.transcript ?? []} prefix={prefix} />
-      </AlertDescription>
-    </Alert>
+    <Notice tone="ok" data-testid={`${prefix}-email-result`} data-result="test" title={captured ? 'The test email is in the dev inbox' : 'The test email went out'}>
+      <p className="flex flex-wrap items-center gap-2">
+        <EmailStatusBadge status={t.message.status} provider={t.message.provider} className="h-5 text-[10px]" />
+        {captured ? <>Nothing was delivered: this transport keeps emails on the server (see the log below).</> : <>Sent to {t.message.to.join(', ')}{t.message.from ? <> from {t.message.from}</> : null}. Check the inbox, and the spam folder.</>}
+      </p>
+      <Transcript lines={t.transcript ?? []} prefix={prefix} />
+    </Notice>
   )
 }

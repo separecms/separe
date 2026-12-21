@@ -13,10 +13,11 @@
 import { useEffect } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Ban, Building2, Plus, ShieldCheck, UserPlus } from 'lucide-react'
+import { Ban, Building2, Plus, ShieldCheck, UserPlus } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -113,10 +114,7 @@ function OrgHome({ o, serverToo }: { o: OrgOverview; serverToo: boolean }) {
           {o.can.createProject && <Button asChild><Link to={newProjectPath(oid)} data-testid="org-home-new-project"><Plus />New project</Link></Button>}
         </>} />
       {s && (
-        <div role="status" className="-mt-2 flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/5 p-4 text-sm" data-testid="org-home-suspended">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-          <div className="min-w-0"><p className="font-medium">{SUSPENDED_TEXT.title}</p><p className="text-muted-foreground">{SUSPENDED_TEXT.description}</p></div>
-        </div>
+        <Notice className="-mt-2" title={SUSPENDED_TEXT.title} data-testid="org-home-suspended">{SUSPENDED_TEXT.description}</Notice>
       )}
       <ArrangedDashboard a={a} label="Organization dashboard" testId="org-dashboard" toolbarTop="top-15" />
     </>

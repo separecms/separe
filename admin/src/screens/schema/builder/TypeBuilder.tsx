@@ -13,7 +13,7 @@
 // Changes are staged as before: a bar at the bottom says how many and holds Review and save.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Code2, DatabaseZap, Eye, GitMerge, ListTree, Loader2, Lock, Redo2, RotateCcw, Save, Settings2, Sparkles, Undo2, Unlock, UsersRound } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Code2, DatabaseZap, Eye, GitMerge, ListTree, Loader2, Lock, Redo2, RotateCcw, Save, Settings2, Sparkles, Undo2, Unlock, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   acceptProposed, addField, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
@@ -27,6 +27,7 @@ import { qk } from '@/lib/queries'
 import { ApiError, api } from '@/lib/api'
 import type { SchemaSaveResult, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -359,49 +360,41 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
       </Tabs>
 
       {conflict && !readOnly && (
-        <div role="alert" data-testid="builder-conflict" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm sm:px-6">
-          <UsersRound className="size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
-          <p className="min-w-0 flex-1 basis-64"><span className="font-medium">This type was changed while you were editing.</span>{' '}
-            <span className="text-muted-foreground">Someone else, or an agent, saved it (schema version {conflict.version}). Saving now would replace their change. Merge keeps both: your changes go on top of theirs.</span></p>
-          <div className="flex gap-2">
+        <Notice role="alert" bar="top" icon={UsersRound} className="sm:px-6" data-testid="builder-conflict" actions={<>
             <Button variant="outline" size="sm" onClick={() => void (async () => { if (await confirmDialog({ title: 'Reload the saved type?', description: 'Your changes in the builder are dropped and the type is shown as it is saved now.', confirmLabel: 'Reload', destructive: true })) reloadTheirs() })()}><RotateCcw />Reload</Button>
             <Button size="sm" onClick={mergeMine} data-testid="builder-merge"><GitMerge />Merge my changes</Button>
-          </div>
-        </div>
+        </>}>
+          <span className="font-medium">This type was changed while you were editing.</span>{' '}
+          <span className="text-muted-foreground">Someone else, or an agent, saved it (schema version {conflict.version}). Saving now would replace their change. Merge keeps both: your changes go on top of theirs.</span>
+        </Notice>
       )}
 
       {merged && merged.length > 0 && !conflict && !readOnly && (
-        <div role="status" data-testid="builder-merged" className="border-b border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-sm sm:px-6">
-          <p><span className="font-medium">Merged. {merged.length === 1 ? '1 place was' : `${merged.length} places were`} changed on both sides; yours were kept:</span> <span className="text-muted-foreground">{merged.join(', ')}.</span>{' '}
-            <Button variant="link" size="xs" className="h-auto p-0" onClick={() => setMerged(null)}>Hide</Button></p>
-        </div>
+        <Notice bar="top" icon={GitMerge} className="sm:px-6" data-testid="builder-merged" actions={<Button variant="ghost" size="xs" onClick={() => setMerged(null)}>Hide</Button>}>
+          <span className="font-medium">Merged. {merged.length === 1 ? '1 place was' : `${merged.length} places were`} changed on both sides; yours were kept:</span> <span className="text-muted-foreground">{merged.join(', ')}.</span>
+        </Notice>
       )}
 
       {!readOnly && !draft.isNew && type && draft.def.type === 'document' && !isForm && <StructureNotice type={type as never} />}
 
       {proposed > 0 && !readOnly && (
-        <div role="status" data-testid="builder-proposal" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-primary/30 bg-primary/5 px-4 py-2.5 text-sm sm:px-6">
-          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
-          <div className="min-w-0 flex-1 basis-64">
+        <Notice bar="top" tone="brand" icon={Sparkles} className="sm:px-6" data-testid="builder-proposal" actions={<>
+          <Button variant="outline" size="sm" onClick={() => { apply(discardProposed(draft)); setProposal(null) }}>Discard</Button>
+          <Button size="sm" onClick={() => { apply(acceptProposed(draft)); setProposal(null) }}>Accept</Button>
+        </>}>
             <p><span className="font-medium">AI proposed {proposed} {proposed === 1 ? 'field' : 'fields'}.</span> <span className="text-muted-foreground">They are marked in the list. Change or remove any of them; they are saved with the type unless you discard them.</span></p>
             {proposal?.notes && <p className="mt-0.5 text-xs text-muted-foreground">{proposal.notes}</p>}
             {!!proposal?.skipped.length && <details className="mt-0.5 text-xs text-muted-foreground"><summary className="cursor-pointer">{proposal.skipped.length} left out</summary><ul className="mt-1 list-disc pl-5">{proposal.skipped.map((s, i) => <li key={i}>{s}</li>)}</ul></details>}
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => { apply(discardProposed(draft)); setProposal(null) }}>Discard</Button>
-            <Button size="sm" onClick={() => { apply(acceptProposed(draft)); setProposal(null) }}>Accept</Button>
-          </div>
-        </div>
+        </Notice>
       )}
 
       {showIssues && (issues.length > 0 || serverIssues.length > 0) && (
-        <div role="alert" data-testid="builder-issues" className="border-b border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm sm:px-6">
-          <p className="flex items-center gap-2 font-medium text-destructive"><CircleAlert className="size-4" aria-hidden />{serverIssues.length ? 'The server found a problem in the definition' : issues.length === 1 ? '1 problem to fix before saving' : `${issues.length} problems to fix before saving`}</p>
-          <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-xs">
+        <Notice bar="top" tone="bad" className="items-start sm:px-6 *:[svg]:translate-y-0.5" title={serverIssues.length ? 'The server found a problem in the definition' : issues.length === 1 ? '1 problem to fix before saving' : `${issues.length} problems to fix before saving`} data-testid="builder-issues">
+          <ul className="max-h-28 space-y-0.5 overflow-y-auto text-xs text-foreground">
             {issues.map((i, n) => <li key={`c${n}`}>{i.key ? <button type="button" className="text-left underline decoration-destructive/40 underline-offset-2 hover:decoration-destructive" onClick={() => select(i.key)}>{i.message}</button> : i.message}</li>)}
             {serverIssues.map((i, n) => <li key={`s${n}`}><code className="font-mono">{i.path}</code>: {i.message}{i.hint && <span className="block text-muted-foreground" data-testid="builder-issue-hint">{withCode(i.hint)}</span>}</li>)}
           </ul>
-        </div>
+        </Notice>
       )}
 
       <div className="flex min-h-0 flex-1">

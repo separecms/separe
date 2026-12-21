@@ -13,6 +13,7 @@ import { fullDate } from '@/lib/time'
 import { ITEM_STATUS, SCOPE_LABEL, trKeys, translationApi, type ItemStatus, type Job, type JobItem } from '@/lib/translation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError, Page, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
@@ -168,12 +169,12 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
                     </div>
                     {i.error && <p className="flex gap-1.5 text-xs text-destructive"><AlertTriangle className="mt-0.5 size-3 shrink-0" />{i.error}</p>}
                     {i.issues.length > 0 && (
-                      <ul className="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs" aria-label="Issues" data-testid="job-item-issues">
+                      <Notice size="sm" role="note" data-testid="job-item-issues"><ul className="space-y-1" aria-label="Issues">
                         {i.issues.slice(0, 20).map((x, n) => (
-                          <li key={n} className="flex gap-1.5 text-amber-800 dark:text-amber-300"><AlertTriangle className="mt-0.5 size-3 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{x.message}{x.segment && <span className="ml-1 font-mono text-muted-foreground">{x.segment}</span>}</span></li>
+                          <li key={n}>{x.message}{x.segment && <span className="ml-1 font-mono text-muted-foreground">{x.segment}</span>}</li>
                         ))}
                         {i.issues.length > 20 && <li className="text-muted-foreground">and {i.issues.length - 20} more</li>}
-                      </ul>
+                      </ul></Notice>
                     )}
                   </li>
                 )

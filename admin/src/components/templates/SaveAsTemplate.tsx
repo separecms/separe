@@ -9,6 +9,7 @@ import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
 import { templatesApi, useTemplates } from '@/lib/templates'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -88,13 +89,7 @@ export function TemplateBanner({ typeDef, id, hrefFor, flush }: { typeDef: TypeD
   const unit = unitOf(typeDef)
   const run = async (what: string, fn: () => Promise<unknown>) => { setBusy(what); try { await fn() } catch (e) { toastError(e) } finally { setBusy(null) } }
   return (
-    <div role="note" data-testid="template-banner" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-primary/5 px-3 py-2 text-xs sm:px-4">
-      <LayoutTemplate className="size-3.5 shrink-0 text-primary" aria-hidden />
-      <p className="min-w-0 flex-1">
-        <span className="font-medium text-foreground">Template</span>{isDefault && <span className="ml-1.5 inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300"><Star className="size-3 fill-current" />Default</span>}
-        <span className="text-muted-foreground"> · New {unit}s made from it start as a copy{typeDef.tree ? ' with its child pages' : ''}. In dates, people and references, <code className="font-mono">@today</code>, <code className="font-mono">@me</code> and <code className="font-mono">$parent</code> fill in on use. Never on the website.</span>
-      </p>
-      <div className="flex shrink-0 flex-wrap gap-1">
+    <Notice role="note" bar="top" size="sm" tone="brand" icon={LayoutTemplate} data-testid="template-banner" actions={<>
         <Button variant="ghost" size="sm" className="h-7" onClick={() => setAll(true)} data-testid="template-banner-all">All templates</Button>
         <Button variant="ghost" size="sm" className="h-7" disabled={!!busy} onClick={() => run('default', () => actions.setDefault(isDefault ? null : id))} data-testid="template-banner-default">
           {busy === 'default' ? <Loader2 className="animate-spin" /> : <Star />}{isDefault ? 'Remove default' : 'Make default'}
@@ -103,9 +98,11 @@ export function TemplateBanner({ typeDef, id, hrefFor, flush }: { typeDef: TypeD
           onClick={() => run('use', async () => { await flush?.(); const nid = await actions.use(id); toast.success(`New ${unit} created from the template`); navigate(hrefFor(nid)) })}>
           {busy === 'use' ? <Loader2 className="animate-spin" /> : <LayoutTemplate />}Use template
         </Button>
-      </div>
-      <TemplatesDialog typeDef={typeDef} open={all} onOpenChange={setAll} select={id} hrefFor={hrefFor}
-        onUse={async (t) => { const nid = await actions.use(t.id); setAll(false); navigate(hrefFor(nid)) }} onCreated={(nid) => { setAll(false); navigate(hrefFor(nid)) }} />
-    </div>
+      </>}>
+      <span className="font-medium">Template</span>{isDefault && <span className="ml-1.5 inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300"><Star className="size-3 fill-current" />Default</span>}
+      <span className="text-muted-foreground"> · New {unit}s made from it start as a copy{typeDef.tree ? ' with its child pages' : ''}. In dates, people and references, <code className="font-mono">@today</code>, <code className="font-mono">@me</code> and <code className="font-mono">$parent</code> fill in on use. Never on the website.</span>
+    <TemplatesDialog typeDef={typeDef} open={all} onOpenChange={setAll} select={id} hrefFor={hrefFor}
+      onUse={async (t) => { const nid = await actions.use(t.id); setAll(false); navigate(hrefFor(nid)) }} onCreated={(nid) => { setAll(false); navigate(hrefFor(nid)) }} />
+    </Notice>
   )
 }

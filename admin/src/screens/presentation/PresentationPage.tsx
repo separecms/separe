@@ -19,6 +19,7 @@ import { usePerspective, useReleases } from '@/lib/releases'
 import { isSafePath, postDraftMode, fillTemplate, previewApi, previewKeys, sendToSite, trustedSiteMessage, VIEWPORTS, type PageDoc, type PreviewConfig, type Viewport } from '@/lib/presentation'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -332,10 +333,10 @@ function Presentation({ cfg, sp, setSp }: { cfg: PreviewConfig; sp: URLSearchPar
           </div>
         </div>
         {!draftMode && (
-          <p role="status" className="border-b bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+          <Notice bar="top" size="sm">
             {target.url ? 'No preview secret is set, so the site shows published content.' : `${target.label} has no draft-mode URL, so it shows published content.`}{' '}
             {p.can('admin') ? <Link className="underline underline-offset-2" to={p.to('settings')}>Set it up</Link> : 'Ask an admin to set it up.'}
-          </p>
+          </Notice>
         )}
         {check.result && !problemHidden && (
           <PreviewProblem result={check.result} pid={p.pid} ds={p.ds} running={check.running} onRetry={() => runCheck(true)} onDismiss={() => setProblemHidden(true)}

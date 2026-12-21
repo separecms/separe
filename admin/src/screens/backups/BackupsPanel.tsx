@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, CodeBlock, EmptyState, ErrorState, PageHeader } from '@/components/app/common'
@@ -76,19 +77,12 @@ export function Warnings({ v }: { v: BackupsView }) {
   return (
     <div className="space-y-2" data-testid="backups-warnings">
       {red.map((w) => (
-        <Alert key={w.code} variant="destructive" data-code={w.code}>
-          <TriangleAlert /><AlertTitle>{w.message}</AlertTitle>{(w.hint || w.at) && <AlertDescription>{w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</AlertDescription>}
-        </Alert>
+        <Notice key={w.code} tone="bad" icon={TriangleAlert} title={w.message} data-code={w.code}>{(w.hint || w.at) && <>{w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</>}</Notice>
       ))}
       {amber.length === 1 ? (
-        <Alert className="border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400" data-code={amber[0].code}>
-          <TriangleAlert /><AlertTitle>{amber[0].message}</AlertTitle>{(amber[0].hint || amber[0].at) && <AlertDescription>{amber[0].at && `Last one: ${fullDate(amber[0].at)}. `}{amber[0].hint}</AlertDescription>}
-        </Alert>
+        <Notice title={amber[0].message} data-code={amber[0].code}>{(amber[0].hint || amber[0].at) && <>{amber[0].at && `Last one: ${fullDate(amber[0].at)}. `}{amber[0].hint}</>}</Notice>
       ) : amber.length > 1 && (
-        <Alert className="border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
-          <TriangleAlert /><AlertTitle>{amber.length} things to check</AlertTitle>
-          <AlertDescription><ul className="list-disc space-y-1 pl-4">{amber.map((w) => <li key={w.code} data-code={w.code}>{line(w)}</li>)}</ul></AlertDescription>
-        </Alert>
+        <Notice title={<>{amber.length} things to check</>}><ul className="list-disc space-y-1 pl-4">{amber.map((w) => <li key={w.code} data-code={w.code}>{line(w)}</li>)}</ul></Notice>
       )}
     </div>
   )

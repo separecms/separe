@@ -1,8 +1,8 @@
 // Small shared building blocks: status badge, copy button, code block, thumbnails.
 // Page layout (Page, PageHeader, EmptyState, SectionCard, Toolbar) lives in ./layout and is re-exported here.
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, Copy, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Check, Copy, type LucideIcon } from 'lucide-react'
+import { Notice } from '@/components/app/Notice'
 import { Button } from '@/components/ui/button'
 import { ToneBadge, TONE_DOT, type Tone } from './ToneBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -41,12 +41,10 @@ export function SecretOnce({ title = 'Copy the secret now', description = 'It wi
   title?: ReactNode | null; description?: ReactNode; children?: ReactNode; compact?: boolean; className?: string; testId?: string
 }) {
   return (
-    <Alert className={cn('border-warning/50 bg-warning/5 *:[svg]:text-warning', compact && 'gap-x-2 px-2.5 py-2 text-xs', className)} data-testid={testId}>
-      <TriangleAlert aria-hidden />
-      {title !== null && <AlertTitle>{title}</AlertTitle>}
-      <AlertDescription className={cn('col-start-2', compact && 'text-xs')}>{description}</AlertDescription>
-      {children && <div className="col-start-2 mt-1.5 min-w-0">{children}</div>}
-    </Alert>
+    <Notice size={compact ? 'sm' : 'default'} title={title ?? undefined} className={className} data-testid={testId}>
+      {description}
+      {children && <div className="mt-1.5 min-w-0 text-foreground">{children}</div>}
+    </Notice>
   )
 }
 /**

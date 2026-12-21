@@ -7,14 +7,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CircleAlert, Code2, Eye, ListChecks, Loader2, RotateCcw, Save } from 'lucide-react'
+import { ChevronRight, Code2, Eye, ListChecks, Loader2, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ActionError, ErrorState } from '@/components/app/common'
 import { CodeEditor } from '@/components/app/CodeEditor'
@@ -174,16 +174,12 @@ export function StructureSettings() {
       <SourceSummary st={st} code={code} />
 
       {stored.length > 0 && (
-        <Alert variant="destructive" className="border-destructive/40 bg-destructive/5" data-testid="structure-stored-problems">
-          <CircleAlert />
-          <AlertTitle>The {code ? 'deployed' : 'saved'} Structure has {stored.length} problem{stored.length === 1 ? '' : 's'}</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <p>Content skips the items listed under Checks. {code
+        <Notice tone="bad" title={<>The {code ? 'deployed' : 'saved'} Structure has {stored.length} problem{stored.length === 1 ? '' : 's'}</>} data-testid="structure-stored-problems"
+          actions={editableReset && <Button variant="outline" size="sm" disabled={repairing} onClick={repair}>{repairing ? <Loader2 className="animate-spin" /> : <RotateCcw />}Reset to default Structure</Button>}>
+          Content skips the items listed under Checks. {code
               ? <>Fix <code>structure</code> in your site's <code>separe.config.ts</code> and run <code>separe schema deploy</code>, or reset to the default Structure.</>
-              : <>Fix them in the JSON tab, or reset to the default Structure.</>} <StructureDocsLink>Structure docs</StructureDocsLink></p>
-            {editableReset && <Button variant="outline" size="sm" disabled={repairing} onClick={repair}>{repairing ? <Loader2 className="animate-spin" /> : <RotateCcw />}Reset to default Structure</Button>}
-          </AlertDescription>
-        </Alert>
+              : <>Fix them in the JSON tab, or reset to the default Structure.</>} <StructureDocsLink>Structure docs</StructureDocsLink>
+        </Notice>
       )}
 
       {code ? <CodeGuide defaultOpen={st.source === 'default'} /> : (

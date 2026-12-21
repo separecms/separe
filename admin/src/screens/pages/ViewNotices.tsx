@@ -1,17 +1,16 @@
 // C14, TES-527: what the database and the desk pane show above a view's rows: the parts of a saved view that no longer
 // fit the schema, and the unsaved changes with Reset and Save (TES-825: items of the open view's ⋯ in its tab). A module of their own, so the desk pane does not load the
 // full-width database (Database.tsx) to show them.
-import { AlertTriangle, Loader2, Save, Undo2, UserRound } from 'lucide-react'
+import { Loader2, Save, Undo2, UserRound } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Notice } from '@/components/app/Notice'
 import type { ViewState } from './viewState'
 
 /** Parts of a saved view that no longer fit the schema (a removed field), left out by the server. */
 export function Warnings({ warnings }: { warnings?: string[] }) {
   if (!warnings?.length) return null
   return (
-    <p className="flex shrink-0 items-start gap-2 border-b bg-amber-500/10 px-4 py-2 text-xs text-amber-900 dark:text-amber-200" data-testid="view-warnings">
-      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />Parts of this view no longer fit the schema and are left out: {warnings.join('; ')}
-    </p>
+    <Notice bar="top" size="sm" data-testid="view-warnings">Parts of this view no longer fit the schema and are left out: {warnings.join('; ')}</Notice>
   )
 }
 

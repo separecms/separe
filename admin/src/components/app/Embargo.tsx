@@ -3,6 +3,7 @@
 // Who may edit the document lifts the embargo by changing the date: there is no override.
 import { CalendarClock, Hourglass } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ToneBadge } from '@/components/app/ToneBadge'
 import { formatInZone } from '@/lib/releases'
@@ -21,20 +22,16 @@ export function EmbargoNotice({ until, field, scheduledAt, onSchedule }: {
   onSchedule?: () => void
 }) {
   return (
-    <div role="status" data-testid="embargo-notice" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t bg-amber-50 px-3 py-2 text-xs text-amber-950 sm:px-4 dark:bg-amber-950/40 dark:text-amber-100">
-      <Hourglass className="size-3.5 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1">
-        <span className="font-medium">Embargoed until {formatInZone(until)}.</span>{' '}
-        {scheduledAt
-          ? <>Publish is scheduled for {formatInZone(scheduledAt)}.</>
-          : <>Publish is available then, or schedule it. <span className="text-amber-900/80 dark:text-amber-200/80">To lift it, change “{field}”.</span></>}
-      </p>
-      {onSchedule && !scheduledAt && (
-        <Button type="button" size="sm" variant="outline" className="h-7 bg-background" onClick={onSchedule} data-testid="embargo-schedule">
-          <CalendarClock />Schedule for the embargo time
-        </Button>
-      )}
-    </div>
+    <Notice bar="bottom" size="sm" icon={Hourglass} data-testid="embargo-notice" actions={onSchedule && !scheduledAt && (
+      <Button type="button" size="sm" variant="outline" className="h-7 bg-background" onClick={onSchedule} data-testid="embargo-schedule">
+        <CalendarClock />Schedule for the embargo time
+      </Button>
+    )}>
+      <span className="font-medium">Embargoed until {formatInZone(until)}.</span>{' '}
+      {scheduledAt
+        ? <>Publish is scheduled for {formatInZone(scheduledAt)}.</>
+        : <>Publish is available then, or schedule it. <span className="text-muted-foreground">To lift it, change “{field}”.</span></>}
+    </Notice>
   )
 }
 

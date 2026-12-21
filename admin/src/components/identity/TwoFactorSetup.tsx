@@ -13,7 +13,7 @@ import { saveBlob } from '@/lib/download'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CopyButton } from '@/components/app/common'
 import { QrCode } from '@/components/identity/QrCode'
@@ -39,7 +39,7 @@ function printCodes(codes: string[]) {
 export function RecoveryCodes({ codes }: { codes: string[] }) {
   return (
     <div className="space-y-3" data-testid="recovery-codes">
-      <Alert variant="warn"><ShieldCheck /><AlertTitle>Save your recovery codes</AlertTitle><AlertDescription>Each code signs you in once if you lose your device. They are shown only now.</AlertDescription></Alert>
+      <Notice icon={ShieldCheck} title="Save your recovery codes">Each code signs you in once if you lose your device. They are shown only now.</Notice>
       <ol className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-muted/40 p-4 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ol>
       <div className="flex flex-wrap gap-2">
         <CopyButton text={codes.join('\n')} label="Copy codes" />

@@ -4,7 +4,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, type MouseEvent, type ReactNode } from 'react'
 import { useLocation, type To } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
+import { Notice } from '@/components/app/Notice'
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import type { ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -122,13 +123,9 @@ export function ApproximateNote({ items }: { items?: Approximate[] | null }) {
   return (
     <>
       {chosen.length > 0 && (
-        <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" data-testid="approximate-note">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-          <div className="min-w-0 space-y-0.5">
-            <p className="font-medium">Some filters apply to only part of this period</p>
-            <ul className="text-muted-foreground">{chosen.map((a) => <li key={a.filter + a.reason}><span className="font-mono">{a.filter}</span>: {a.reason}</li>)}</ul>
-          </div>
-        </div>
+        <Notice size="sm" title="Some filters apply to only part of this period" data-testid="approximate-note">
+          <ul>{chosen.map((a) => <li key={a.filter + a.reason}><span className="font-mono">{a.filter}</span>: {a.reason}</li>)}</ul>
+        </Notice>
       )}
       {quiet.map((a) => <p key={a.reason} className="text-xs text-muted-foreground" data-testid="approximate-default">{hiddenLabel(hidden)} hidden: {a.reason}.</p>)}
     </>

@@ -15,6 +15,7 @@ import { ApiError } from '@/lib/api'
 import { aiActivityList } from '@/lib/detail-pages'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton, EmptyState, SectionCard } from '@/components/app/common'
 import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, Fact, Facts, When } from '@/components/app/detail-page'
@@ -70,10 +71,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
         </>} />
 
       {(c.errorCode || c.errorMessage) && (
-        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm" data-testid="ai-call-error">
-          {c.errorCode && <p className="font-mono text-xs font-medium">{c.errorCode}</p>}
-          {c.errorMessage && <p className="mt-0.5 text-muted-foreground">{c.errorMessage}</p>}
-        </div>
+        <Notice tone="bad" title={c.errorCode && <span className="font-mono text-xs">{c.errorCode}</span>} data-testid="ai-call-error">{c.errorMessage}</Notice>
       )}
 
       <div className="grid items-start gap-6 @4xl:grid-cols-2">
@@ -128,7 +126,7 @@ function Bodies({ c, body }: { c: AiCall; body: AiCallDetail['body'] }) {
   return (
     <>
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Eye className="mt-px size-3.5 shrink-0" aria-hidden />Opening this call was recorded in the activity log. Secrets and image data are never kept.</p>
-      {truncated && <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300" data-testid="ai-call-truncated">Truncated: the stored body was shortened to fit 256 KB ({formatBytes(body.bytes)} kept). Long texts end with “…[truncated]”.</p>}
+      {truncated && <Notice size="sm" data-testid="ai-call-truncated">Truncated: the stored body was shortened to fit 256 KB ({formatBytes(body.bytes)} kept). Long texts end with “…[truncated]”.</Notice>}
       <div className="grid items-start gap-6 @6xl:grid-cols-2">
         {request && <RequestSection request={request} />}
         {response && <ResponseSection response={response} />}

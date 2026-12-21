@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, FileText, Layers, Loader2, RefreshCw, Search, TriangleAlert, Wrench, X } from 'lucide-react'
+import { ChevronRight, FileText, Layers, Loader2, RefreshCw, Search, Wrench, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { HIDDEN_REASON, PREVIEW_SURFACES, SURFACE_LABEL, instructionKeys, previewApi, useAgents, type PromptPart, type PromptSource, type Surface } from '@/lib/instructions'
@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -128,10 +128,7 @@ export function PromptPreviewView({ instructionHref }: { instructionHref: (id: s
             {d.warnings.length > 0 && (
               <div className="space-y-2">
                 {d.warnings.map((w, n) => (
-                  <Alert key={`${w.code}-${n}`} className="border-amber-500/40 bg-amber-500/5" data-testid="prompt-warning" data-code={w.code}>
-                    <TriangleAlert className="text-amber-600" /><AlertTitle className="text-sm">{w.code === 'ai_instructions_dropped' ? 'Instructions were left out' : w.code === 'ai_instruction_locked' ? 'A replace was ignored' : 'Over the budget'}</AlertTitle>
-                    <AlertDescription className="text-xs">{w.message}</AlertDescription>
-                  </Alert>
+                  <Notice key={`${w.code}-${n}`} title={w.code === 'ai_instructions_dropped' ? 'Instructions were left out' : w.code === 'ai_instruction_locked' ? 'A replace was ignored' : 'Over the budget'} data-testid="prompt-warning" data-code={w.code}>{w.message}</Notice>
                 ))}
               </div>
             )}

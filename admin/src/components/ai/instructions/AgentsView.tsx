@@ -15,6 +15,7 @@ import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { agentsApi, instructionKeys, useInstructionList, type AiAgent, type Instruction, type InstructionDraft, type InstructionScope } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -135,7 +136,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
         </div>
       </header>
       <div className="grid gap-4 px-4 py-4">
-        {!a.enabled && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" data-testid="agent-off-note"><span className="font-medium">Off.</span> {about.off}</p>}
+        {!a.enabled && <Notice size="sm" data-testid="agent-off-note"><span className="font-medium">Off.</span> {about.off}</Notice>}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
           <dt className="text-muted-foreground">Acts as</dt><dd>{a.slug === 'digest' ? 'The digest: it reads only the copy it summarizes' : 'The person who uses it, with their access'}</dd>
           <dt className="text-muted-foreground">Autonomy</dt><dd>{about.autonomy}</dd>

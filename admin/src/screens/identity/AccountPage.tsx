@@ -25,7 +25,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState } from '@/components/app/common'
 import { PageHeader, type Crumb } from '@/components/app/layout'
@@ -539,12 +539,10 @@ function TwoFactorSection({ info }: { info: AccountInfo }) {
       )}
       {/* TES-835 (4): 3 or fewer recovery codes left. */}
       {low && (
-        <Alert variant="warn" className="mt-4" data-testid="recovery-codes-low">
-          <ShieldCheck />
-          <AlertTitle>{tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'}</AlertTitle>
-          <AlertDescription><p>Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.</p>
-            <Button size="sm" variant="outline" className="mt-2" onClick={() => setDialog('regen')}>Make new codes</Button></AlertDescription>
-        </Alert>
+        <Notice icon={ShieldCheck} className="mt-4" title={tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'} data-testid="recovery-codes-low"
+          actions={<Button size="sm" variant="outline" onClick={() => setDialog('regen')}>Make new codes</Button>}>
+          Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.
+        </Notice>
       )}
     </Section>
     <TwoFactorSetupDialog open={dialog === 'enable'} onOpenChange={(o) => setDialog(o ? 'enable' : null)} />

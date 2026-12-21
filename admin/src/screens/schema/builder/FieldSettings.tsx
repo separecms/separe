@@ -5,12 +5,13 @@
 // TES-480: the options a field type declares in its `optionsSchema` (GET /v1/field-types; plugin field types too) get a
 // generated form (TypeOptionsForm), and a saved field renames at any depth (the path goes to rename_field).
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { CircleAlert, Lock, PencilLine, X } from 'lucide-react'
+import { Lock, PencilLine, X } from 'lucide-react'
 import {
   CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, fieldGroups, groupValue, nameFromTitle, privateReason, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
   type BuilderContext, type Draft, type DraftField, type Found, type Json, type OptionControl,
 } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -292,9 +293,7 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
     <div data-testid="field-settings" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <Head field={f} ctx={ctx} onClose={onClose} />
       {problems.length > 0 && (
-        <ul role="alert" className="mx-4 mt-3 space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-xs text-destructive">
-          {problems.map((m, i) => <li key={i} className="flex gap-1.5"><CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden />{m}</li>)}
-        </ul>
+        <Notice tone="bad" size="sm" className="mx-4 mt-3 w-auto"><ul className="space-y-1">{problems.map((m, i) => <li key={i}>{m}</li>)}</ul></Notice>
       )}
       <fieldset disabled={readOnly} className="min-w-0 border-0 p-0 [&>section:first-child]:border-t-0">
         <Section title="Basics">
