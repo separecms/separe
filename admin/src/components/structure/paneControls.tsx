@@ -2,8 +2,9 @@
 // the desk (or at phone width) they render nothing, so the list, tree and editor headers stay usable anywhere.
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PanelToggle } from '@/components/app/PanelToggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /** One open desk pane: collapse it to a strip. */
@@ -37,13 +38,7 @@ export const useStructureCrumbs = () => useContext(DeskStructureCtx)
 export function PaneCollapseButton() {
   const pane = useContext(DeskPaneCtx)
   if (!pane) return null
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label={`Collapse ${pane.title}`} onClick={pane.collapse} data-pane-collapse="">
-        <PanelLeftClose />
-      </Button>
-    </TooltipTrigger><TooltipContent>Collapse pane</TooltipContent></Tooltip>
-  )
+  return <PanelToggle open label={`Collapse ${pane.title}`} tooltip="Collapse pane" className="-mr-1" onClick={pane.collapse} data-pane-collapse="" />
 }
 
 /** In the editor header: show the collapsed pane next to the editor, or go back to it when only the editor fits. */
@@ -52,12 +47,11 @@ export function DeskBackButton() {
   if (ctx?.lead) return <>{ctx.lead}</>
   const prev = ctx?.previous
   if (!prev) return null
-  const label = prev.show ? `Show ${prev.title}` : `Back to ${prev.title}`
+  if (prev.show) return <PanelToggle open={false} label={`Show ${prev.title}`} className="-ml-1" onClick={prev.show} data-testid="desk-show-previous" />
+  const label = `Back to ${prev.title}`
   return (
     <Tooltip><TooltipTrigger asChild>
-      {prev.show
-        ? <Button variant="ghost" size="icon-sm" className="-ml-1 shrink-0" aria-label={label} onClick={prev.show} data-testid="desk-show-previous"><PanelLeftOpen /></Button>
-        : <Button variant="ghost" size="icon-sm" className="-ml-1 shrink-0" aria-label={label} asChild data-testid="desk-show-previous"><Link to={prev.href}><ArrowLeft /></Link></Button>}
+      <Button variant="ghost" size="icon-sm" className="-ml-1 shrink-0" aria-label={label} asChild data-testid="desk-show-previous"><Link to={prev.href}><ArrowLeft /></Link></Button>
     </TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
   )
 }

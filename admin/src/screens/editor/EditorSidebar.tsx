@@ -7,12 +7,10 @@
 // sidebar opens over the text as a sheet, never as a squeezed column. While a plugin panel or the comments are open, they take the right side and the sidebar
 // waits as the rail.
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
-import { PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { PanelToggle } from '@/components/app/PanelToggle'
 import { useMediaQuery } from '@/lib/hooks'
 import { useChoice } from './FieldPanel'
-import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DeskEditorCtx, useDeskEditorExtra } from '@/components/structure/paneControls'
 import { useForm } from '@/fields/context'
 import { pathSegments } from '@/lib/schema'
@@ -87,12 +85,10 @@ export function EditorSidebar({ title, columnWidth, other, fields, errorCount = 
   if (!docked) return (
     <>
       <div className="flex w-11 shrink-0 flex-col items-center border-l bg-background py-1.5" data-testid="editor-sidebar-rail">
-        <Tooltip><TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="relative text-muted-foreground" aria-label={errorCount ? `Show sidebar: ${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Show sidebar'} aria-expanded={false} aria-controls={`${id}-panel`} onClick={show} data-testid="editor-sidebar-toggle">
-            <PanelRightOpen />
-            {errorCount > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white tabular-nums" data-testid="editor-sidebar-errors">{errorCount}</span>}
-          </Button>
-        </TooltipTrigger><TooltipContent side="left">{errorCount ? `Show sidebar · ${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Show sidebar'}</TooltipContent></Tooltip>
+        <PanelToggle side="right" open={false} label={errorCount ? `Show sidebar: ${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Show sidebar'} tooltip={errorCount ? `Show sidebar · ${errorCount} error${errorCount === 1 ? '' : 's'}` : undefined} tooltipSide="left"
+          className="relative" aria-controls={`${id}-panel`} onClick={show} data-testid="editor-sidebar-toggle">
+          {errorCount > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white tabular-nums" data-testid="editor-sidebar-errors">{errorCount}</span>}
+        </PanelToggle>
       </div>
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent side="right" className="w-[22rem] max-w-[90vw] gap-0 p-0" data-testid="editor-sidebar" data-mode="sheet" data-editor-form={formAttr}>
@@ -110,11 +106,7 @@ export function EditorSidebar({ title, columnWidth, other, fields, errorCount = 
         className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:bg-transparent after:transition-colors hover:after:bg-ring/50 focus-visible:after:bg-ring" />
       <div className="flex h-10 shrink-0 items-center gap-2 border-b pr-1.5 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
-        <Tooltip><TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Hide sidebar" aria-expanded aria-controls={`${id}-panel`} onClick={() => setChoice(false)} data-testid="editor-sidebar-toggle">
-            <PanelRightClose />
-          </Button>
-        </TooltipTrigger><TooltipContent side="left">Hide sidebar</TooltipContent></Tooltip>
+        <PanelToggle side="right" open label="Hide sidebar" tooltipSide="left" aria-controls={`${id}-panel`} onClick={() => setChoice(false)} data-testid="editor-sidebar-toggle" />
       </div>
       <div className={cn('min-h-0 flex-1 overflow-y-auto', className)} {...formProps}>{children}</div>
     </aside>

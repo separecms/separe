@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -48,6 +48,7 @@ import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, SETTINGS_SECTIONS, navSho
 import { PageTrail, type Crumb } from '@/components/app/layout' // TES-880
 import { groupNav, toolTabs, topTools, type NavSectionId } from '@/lib/nav-sections' // 2026-11-16: the tools' sections (sidebar order, More); TES-517: tools with tabs
 import { SkipLink } from '@/components/app/SkipLink'
+import { PanelToggle } from '@/components/app/PanelToggle'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher' // 0.18 (WS-O2)
 import { SUSPENDED_TEXT, lastOrgStore, orgApi, orgKeys, projectOrgId, showOrgSwitcher, useOrganizations } from '@/lib/organizations' // 0.18 (WS-O2)
 import { PrivateIcon } from '@/components/app/Private'
@@ -330,21 +331,10 @@ function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: b
             { key: 'settings', href: `${base}/settings`, label: 'Settings', icon: Settings, active: section === 'settings', badge: 0 },
           ])}
         </div>
-        {onToggle && <SidebarToggle collapsed={collapsed} onToggle={onToggle} />}
+        {/* As a Content pane's in its header. */}
+        {onToggle && <PanelToggle open={!collapsed} label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} tooltipSide="right" onClick={onToggle} data-testid="sidebar-toggle" />}
       </div>
     </nav>
-  )
-}
-
-/** The sidebar's collapse button, beside Settings (as a Content pane's in its header); icons only when collapsed. */
-function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" onClick={onToggle} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-toggle">
-        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-      </Button>
-    </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
   )
 }
 
