@@ -511,6 +511,7 @@ Near its last rounds the agent hears how many are left and that they are for wri
 
 - It has the same task, documents and dataset, knows everything the first run read and did, and gets a fresh allowance of every limit.
 - It does not repeat what is saved or proposed. A call that had not run is not run by itself; the agent decides again.
+- Its new proposal for a document replaces the first run's undecided one, and a publish it asks for waits until the first run's proposal for that document is decided.
 - It needs what starting a run needs: `ai:use`, an agent within your access, and room in the budgets and in the runs per day. Only the run's starter or a project admin continues it.
 - What held for the first run still holds: a dry run stays a dry run, and a run that read untrusted input stays tainted.
 - A run is continued once. To go further, continue the new run.

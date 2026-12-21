@@ -54,8 +54,10 @@ export function CallCard({ call: c, busy, appliesFirst = [], secrets, onRun, onC
       {pending ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground" data-testid="call-expires"><Clock className="size-3" aria-hidden />Run by {timeOnly(c.expiresAt)}</span>
+          <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={!!busy} data-testid="call-cancel">{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <X />}Cancel</Button>
           <Button size="sm" variant={c.destructive ? 'destructive' : 'default'} onClick={onRun} disabled={!!busy} data-testid="call-run">{busy === 'run' ? <Loader2 className="animate-spin" /> : <Play />}{!appliesFirst.length ? 'Run' : c.tool === 'schedule_document' ? 'Apply and schedule' : 'Apply and publish'}</Button>
+          </div>
         </div>
       ) : (
         <div className="mt-2 text-xs" role="status" data-testid="call-outcome">
