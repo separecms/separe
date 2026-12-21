@@ -501,6 +501,7 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - **Approve**: Runs the call as the agent: a person signed in to the Studio who has the tool's permission. Agents and tokens: `403 human_required`.
   - **Reject**: The same person drops it (`comment` is stored as the reason).
   - **Cancel**: Only the agent that asked (`403 forbidden` for others).
+  - `details.preview`: [the description of the call](#the-description-of-a-held-call).
 - **`automation_step`** (`step:<automationTaskId>`):
   - **Approve**: The run continues with `approved`: an assignee, owner or admin; an agent credential only when the step sets `allowAgents` and it has `automations:run` (`403 approval_needs_person`).
   - **Reject**: The run continues with `rejected`.
@@ -514,6 +515,7 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - **Reject**: The same person: the run goes on without the call (`comment` reaches the agent). With `learn: true` and a `comment`, the reason also becomes a proposed instruction for the agent (`details.instructionId`, `details.instructionTaskId`).
   - **Cancel**: not available (`400`: cancel the run instead).
   - A call that publishes a document while the run's proposed change to it is undecided: `409 proposal_pending`.
+  - `details.preview`: [the description of the call](#the-description-of-a-held-call), with `check`. A question of the agent (`details.reason: "escalation"`) has none.
 - **`ai_proposal`** (`aiprop:<proposalId>`):
   - **Approve**: Applies an agent's proposal (autonomy `suggest`) to the draft: a person signed in to the Studio with `content:write` on its type (agents and tokens: `403 human_required`). A schema change (`details.view.kind: "schema"`, from `propose_schema_change` at any autonomy) needs `schema:write` on every type (a rename: `admin`); `input: { "force": true }` when documents would no longer validate.
     - `fields`: the paths to apply, some of `details.view.changes[].path` (unknown paths: `400 bad_request` with `details.fields`). The others stay as they are.
@@ -562,3 +564,25 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
 ```
 
 MCP: `list_tasks`, `decide_task` ([MCP tools: approvals](../mcp-tools/policies.md#approvals)). Scripts: [`separe api` or `fetch`](../sdk/client.md#scripts-and-the-management-api). CLI: `separe api GET tasks` and `separe api POST tasks/decide`.
+
+### The description of a held call
+
+`preview` says what a held call would do. Tasks (`details.preview`), a run's `approvals`, the approvals outside projects and the assistant's `call` events all have it:
+
+```text
+{ title, about, effect: "read" | "change" | "destructive", external, dryRun?,
+  headline?, consequence?, subject?: { label, to }, points?: [string],
+  documents?: [{ id, dataset, title, type, typeTitle }],
+  facts: [{ name, label, value }],
+  check?: { ok, text, problems: [string] },
+  notes?: [string] }
+```
+
+- `title` and `about` are the tool's title and the first sentence of what it does. `effect` and `external` say how strong it is.
+- `headline` is what will happen, `consequence` what it means. A tool without words of its own has neither.
+- `documents` are the first 10 documents the call names. `title` is `null` for one that is gone or that the reader may not read.
+- `facts` are the arguments as labelled text of at most 200 characters, in one line.
+- `check` is the dry run Separe made before it asked ([The check](../../guides/approvals.md#the-check)). Without `check`, nothing was checked. A problem in a document or private field the reader may not see is named without its details.
+- `notes` say what is not in the description: shortened values, documents not listed, arguments the tool does not know.
+- It is computed for the reader at each request. A reader who may not see what the call changes gets only `title`, `about`, `effect`, `external` and an empty `facts`.
+- Titles and values come from content and from the model. Show them as text.

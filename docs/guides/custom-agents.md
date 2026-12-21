@@ -259,7 +259,9 @@ The services check again on their own: inside a run, a delete no person approved
 
 An agent's credential is never an automation's run-as credential (`run_as_agent_credential`): run an agent from an automation with the `ai.agent` step. An automation a run starts (`run_automation`, or a content trigger of the agent's write) runs as its own credential; its writes are not the run's.
 
-**A held call** waits in **All tasks** (kind `ai_call`) until a person approves or rejects it. What each decision does and who may approve: [Approvals](approvals.md#held-calls-of-agent-runs).
+**A held call** waits in **All tasks** (kind `ai_call`) until a person approves or rejects it. It says what the call would do and what its dry run found ([What a card says](approvals.md#what-a-card-says)). What each decision does and who may approve: [Approvals](approvals.md#held-calls-of-agent-runs).
+
+**A dry run** of a document or schema tool runs without a person, also when the tool is on the ask-first list: it has no effect ([the tools](approvals.md#the-check)). A dry run of any other tool on the list waits like the call itself.
 
 ### Trust per action
 
@@ -452,7 +454,7 @@ A run's page shows:
 - The task, the input and the agent's answer.
 - **The timeline**: every step in order ([The run timeline](#the-run-timeline)).
 - Tokens, cost and the reserved budget.
-- The held calls with links to All tasks, and the documents the run wrote.
+- The held calls, each as its card says it, with links to All tasks, and the documents the run wrote.
 
 **Continue in chat** opens the assistant about the run, to ask follow-ups or correct it ([Continue a run in the chat](ai-assistant.md#continue-a-run-in-the-chat)).
 

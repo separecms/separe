@@ -11,6 +11,7 @@ Agent policies are on [Agent policies, AI actions and Tasks](ai-agents.md#agent-
 **On this page**
 
 - [Agent calls held by a policy](#agent-calls-held-by-a-policy)
+- [What a card says](#what-a-card-says)
 - [Approvals outside projects](#approvals-outside-projects)
 - [Held calls of agent runs](#held-calls-of-agent-runs)
 - [Automation approval steps](#automation-approval-steps)
@@ -20,11 +21,7 @@ Agent policies are on [Agent policies, AI actions and Tasks](ai-agents.md#agent-
 A call to a tool the policy covers does not run. Instead:
 
 1. The agent gets `status: "approval_required"` with the request (`approval.id`).
-2. The request appears in **All tasks › Requests**, as the task `call:<id>`. The card says what you are deciding:
-   - the call in one line, for example **Turn on the automation “Welcome email”**, with a link to what it acts on;
-   - how strong it is: **Reads only**, **Changes data** or **Hard to undo**, and **Reaches outside Separe** for email, HTTP and AI calls;
-   - what the tool does, and what happens when you approve. For an automation: when it runs, and each step;
-   - the arguments as labelled values. **Raw arguments** shows the JSON.
+2. The request appears in **All tasks › Requests**, as the task `call:<id>`. The card says what you are deciding ([What a card says](#what-a-card-says)).
 3. A person decides:
    - **Approve** runs it as the agent. The agent's permissions and policy are checked again at that moment, and you must be allowed to do the same yourself.
    - **Reject** drops it.
@@ -41,10 +38,34 @@ A dry run (`dryRun: true`) never waits for approval, because it saves nothing. O
 
 Agents follow their requests with `list_tasks` (`kind: ["tool_call"]`):
 
-- Each request has the same preview as the card, in `details.preview`: `title`, `about`, `effect` (`read`, `change` or `destructive`), `external` and `facts` (`[{ name, label, value }]`).
-- When the tool describes its calls, the preview also has `headline`, `subject` (`{ label, to }`) and `points`.
-- A reader who may not see the arguments gets no `facts`, `headline`, `subject` or `points`.
+- Each request has the same description as the card, in `details.preview` ([its fields](../reference/http-api/automations-and-webhooks.md#the-description-of-a-held-call)).
+- A reader who may not see the arguments gets only what the tool is: `title`, `about`, `effect` and `external`.
 - An agent withdraws its own request with `decide_task` and `decision: "cancel"`. It cannot approve or reject (`403 human_required`).
+
+## What a card says
+
+Every call an AI asks a person to decide is described the same way: on the assistant's card, in **All tasks**, on the run's page, in **Approvals** and in a chat channel. Separe writes the description, not the model.
+
+- **What will happen**, in one line: **Publish 1 post now**, **Turn on the automation “Welcome email”**. A tool without a line of its own shows its title and what it does.
+- **What it means**, in one sentence: *What readers see changes at once.*
+- **How strong it is:** **Reads only**, **Changes data** or **Hard to undo**, **Reaches outside Separe** for email, HTTP and AI calls, and **Dry run**.
+- **The documents**, by title and type, with a link.
+- **The values**, with the titles of the fields. Text from the call is shown as plain text on one line.
+- **Checked:** the result of the dry run Separe made before it asked, with the problems it found ([The check](#the-check)).
+- **What is not shown:** the card says when values are shortened, when documents are not listed, and when the call has an argument the tool does not know.
+- **The whole call** opens the call as it was made. Secrets stay hidden.
+
+You see only what you may read. A document you may not read shows its id without a title.
+
+### The check
+
+For a call that changes documents or document types, Separe makes the dry run itself and puts the result on the card. You decide once, with the result in front of you.
+
+- It runs for the assistant's cards and for the held calls of agent runs. Calls held by a connection's policy have no check; the agent can make a dry run itself.
+- It runs with the access the call would run with, and it refuses what the call would refuse.
+- It says what was true when the agent asked. The call is checked again when it runs.
+- Only tools whose dry run is known to have no effect are checked: `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, `run_document_actions`, `add_to_release`, `upsert_documents`, `run_bulk_action`, `restore_revision`, `upsert_type` and `delete_type`. The list is fixed on the server.
+- There is no check when a proposed change is applied first (**Apply and publish**): the result would be about the draft as it is now.
 
 ## Approvals outside projects
 
@@ -60,7 +81,7 @@ Who decides:
 
 - **Organization settings › Approvals**: the organization's administrators, and instance admins.
 - **Server admin › Approvals**: instance admins only.
-- The card is the one of **All tasks › Requests**: the call in one line, how strong it is, the arguments, **Approve** and **Reject**. **Approve** runs the call with the agent's own access at that moment; a call that fails then shows **Failed** with the message.
+- The card is the one of **All tasks › Requests** ([What a card says](#what-a-card-says)), with **Approve** and **Reject**. **Approve** runs the call with the agent's own access at that moment; a call that fails then shows **Failed** with the message.
 - Nobody else sees these queues. Members of the organization get `403 forbidden`, people outside it `404 organization_not_found`.
 
 The email:
@@ -92,7 +113,7 @@ POST /v1/instance/approvals/:id/decide
 
 A custom agent's run holds a call that its ask-first list or the fixed floor covers ([Autonomy and approvals](custom-agents.md#autonomy-and-approvals)).
 
-**A held call** waits in **All tasks** (kind `ai_call`) for 7 days:
+**A held call** waits in **All tasks** (kind `ai_call`) for 7 days. The card says what it would do and what the dry run found ([What a card says](#what-a-card-says)):
 
 - **Approve**: the run continues and runs the call once, with exactly the arguments you approved.
 - **Reject**: the run continues without it; your comment reaches the agent.

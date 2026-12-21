@@ -328,7 +328,7 @@ Agent calls that a connection's policy holds and that act on no project: they wa
     decidedBy, decidedAt, createdAt, expiresAt, url, preview, canDecide }
   ```
   - `status` is `pending`, `approved`, `rejected`, `failed`, `cancelled` or `expired`. Requests expire after 7 days.
-  - `preview` is the one of a project's held call ([Approvals](../../guides/ai-agents.md#approvals)). `args` and `result` have secrets redacted.
+  - `preview` is [the description of the call](automations-and-webhooks.md#the-description-of-a-held-call). `args` and `result` have secrets redacted.
   - `url` is the Studio page where it is decided.
 - **Approve** runs the call as the agent at that moment, with its credential, permissions and policy checked again. A call that fails then is `failed`, with the error in `result.error`; the answer is still `200`.
 - **Who may not**:
