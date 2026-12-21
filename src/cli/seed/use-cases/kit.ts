@@ -26,6 +26,7 @@ import type { Principal } from '../../../auth/permissions.ts'
 import { discussions as discussionService, type DCtx } from '../../../discussions/service.ts'
 import { notes as noteService } from '../../../notes/service.ts'
 import { Dashboards, projectPlace } from '../../../dashboards/service.ts'
+import type { DemoPinTool } from '../pins.ts'
 
 /** The demo people a project can name (src/cli/seed/people.ts DEMO_TEAM keys), plus `admin`: the demo's owner. */
 export type PersonKey = 'admin' | 'mira' | 'leo' | 'sam' | 'lena' | 'henrik' | 'priya' | 'jonas' | 'elif' | 'amara' | 'kenji' | 'sofia' | 'ines' | 'rahul' | 'anna'
@@ -46,6 +47,11 @@ export interface UseCase {
   modules: ModuleName[]
   /** Plugins this project turns on (the ones off in new projects, such as `og` or `menus`). */
   plugins?: string[]
+  /**
+   * The tools pinned to the sidebar of the person who opens the Studio (the project's owner), one to three that fit
+   * the project and differ from the other projects' (../pins.ts). A tool that is off in the project is left out.
+   */
+  pins: readonly DemoPinTool[]
   /** The demo people who work in it and their role. The demo's owner is the project's owner. */
   members: Partial<Record<Exclude<PersonKey, 'admin'>, Role>>
   /** The project's settings (sites, languages and URLs, time zone) written before the schema. */

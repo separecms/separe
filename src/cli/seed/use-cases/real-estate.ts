@@ -540,6 +540,7 @@ export const realEstate: UseCase = {
   private: false,
   modules: ['forms', 'automations', 'comments', 'discussions', 'notes', 'ai'],
   plugins: ['og'],
+  pins: ['submissions', 'calendar'],
   members: { priya: 'admin', mira: 'editor', henrik: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer' },
   settings: {
     timeZone: TZ,

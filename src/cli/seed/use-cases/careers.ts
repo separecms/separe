@@ -386,6 +386,7 @@ export const careers: UseCase = {
   private: false,
   modules: ['forms', 'automations', 'comments', 'discussions', 'notes', 'ai'],
   plugins: ['og'],
+  pins: ['submissions', 'notes'],
   members: { mira: 'editor', elif: 'editor', jonas: 'editor', amara: 'editor', kenji: 'editor', leo: 'contributor', priya: 'admin' },
   settings: {
     timeZone: TZ,

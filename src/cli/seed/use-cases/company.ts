@@ -398,6 +398,7 @@ export const company: UseCase = {
   private: false,
   modules: ['forms', 'comments', 'ai', 'discussions', 'notes'],
   plugins: ['og'],
+  pins: ['discussions', 'seo/seo'],
   members: { mira: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer', priya: 'admin' },
   settings: {
     timeZone: 'Europe/Prague',

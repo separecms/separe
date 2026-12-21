@@ -381,9 +381,10 @@ Dry run: the refresh would bring the Demo site "Demo site" (7cr5wa0e) of the org
               1 document made by hand and 45 form submissions stay; 0 files added, 38 files the site has stay as they are
   Accounts:   none created; every existing account, member and role stays as it is
   Brand:      would set the Demo site's mark; brand images and names set by hand stay as they are
+  Pins:       would pin translations to your sidebar
 
   The use-case projects of the organization:
-  Company website (p4w0c2ld): schema unchanged; 0 documents added, 0 reset to the seed, 0 removed; 0 made by hand and 7 form submissions stay
+  Company website (p4w0c2ld): schema unchanged; 0 documents added, 0 reset to the seed, 0 removed; 0 made by hand and 7 form submissions stay; pins: your sidebar has the demo's, yours stay as they are
   …
   Real estate: missing, would be created as the seed makes it
 ```
@@ -402,6 +403,7 @@ The use-case projects are found by their names (**Company website**, **Team wiki
 - The schema gets the demo's types, and keeps the types added by hand.
 - The [brand](../../guides/branding.md) of the Demo site and of its organization (logos, marks, the brand name) gets the demo's images where one is missing. One set or changed by hand stays.
 - The [dashboards](../../guides/dashboards.md): each project's dashboard is deployed again from the demo's code (the report's `Dashboard:` line). A project dashboard someone arranged in the Studio stays. The organization's home gets the demo's dashboard while it has no [Intro](../../guides/dashboards.md#intro); a home with one stays as it is.
+- The [pins](../../guides/studio.md#pins): the tools the demo pins to your sidebar in each project are pinned again where you lack them (the report's `Pins:` line). Your own pins, and the label and place of every pin, stay as they are. Nothing is pinned past the limit of 7.
 
 Before it writes, the refresh takes a snapshot of the project (**Settings › Data › Backups** restores it). Like the first run it is quiet: no emails, no notifications. Values that depend on the day (publish dates, embargoes) differ between runs, so a second refresh resets the few documents that have them.
 

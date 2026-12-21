@@ -543,6 +543,7 @@ export const blog: UseCase = {
   private: false,
   modules: ['feeds', 'comments', 'forms', 'ai', 'discussions', 'notes'],
   plugins: ['og'],
+  pins: ['calendar', 'discussions'],
   members: { mira: 'editor', kenji: 'editor', sofia: 'contributor', leo: 'contributor', sam: 'developer', priya: 'admin', ines: 'viewer' },
   settings: {
     timeZone: TZ,

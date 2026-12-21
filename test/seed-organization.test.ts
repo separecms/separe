@@ -240,3 +240,40 @@ test('refresh brings the dashboards current: the projects\' dashboards from code
   const again = await refreshDemo(app, { organization: 'Internal demo' })
   assert.deepEqual([again.dashboard, again.organizationDashboard], ['unchanged', 'kept'])
 })
+
+test('TES-779: the instance admin finds the demo pins; refresh adds the missing ones and leaves the admin\'s own and changed pins', async () => {
+  const { DEMO_SITE_PINS, demoPinToolOn } = await import('../src/cli/seed/pins.ts')
+  const { Pins } = await import('../src/views/pins.ts')
+  const admin = app.admin.userByEmail('owner@company.test')!
+  const caller = { principal: { kind: 'user' as const, user: admin }, access: (pid: string) => resolveAccess({ kind: 'user', user: admin }, pid, () => 'owner'), need: () => {}, instanceAdmin: () => {} }
+  const svc = new Pins(app)
+  const pid = demoProject().id
+  const scope = `project:${pid}`
+  const list = () => svc.list(caller, scope).views.map((v) => ({ target: v.target, label: v.label, position: v.position }))
+  // The Demo site's pins of the tools that are on here.
+  const on = DEMO_SITE_PINS.filter((t) => demoPinToolOn(app, app.project(pid), t))
+  assert.ok(on.length >= 2, on.join())
+  assert.deepEqual(list().map((p) => p.target), on.map((t) => `tool:${t}`))
+  const kb = app.admin.listProjects().find((p) => p.organizationId === app.project(pid).organizationId && p.name === USE_CASES.find((u) => u.key === 'agent-knowledge')!.name)!
+  assert.deepEqual(svc.list(caller, `project:${kb.id}`).views.map((v) => v.target), ['tool:query', 'tool:schema'])
+
+  // The admin unpins the first, renames and moves the second and pins a tool of their own.
+  const [first, second] = svc.list(caller, scope).views
+  svc.delete(caller, first.id, { scope })
+  svc.save(caller, second.id, { label: 'My languages', position: 0 }, { scope })
+  svc.save(caller, undefined, { target: 'tool:trash' }, { scope })
+  const changed = list()
+
+  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  assert.deepEqual(dry.pins, [first.target])
+  assert.deepEqual(dry.useCases.find((u) => u.key === 'agent-knowledge')!.pins, [])
+  assert.deepEqual(list(), changed, 'a dry run pins nothing')
+  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  assert.deepEqual(r.pins, [first.target])
+  const after = list()
+  assert.deepEqual(after.slice(0, changed.length), changed, 'the changed pin and the admin\'s own stay as they are')
+  assert.deepEqual(after.map((p) => p.target).sort(), [...new Set([...changed.map((p) => p.target), first.target])].sort(), 'no duplicates')
+  assert.equal(after.find((p) => p.target === second.target)!.label, 'My languages')
+  // Current now: the next refresh pins nothing.
+  assert.deepEqual((await refreshDemo(app, { organization: 'Internal demo', dryRun: true })).pins, [])
+})

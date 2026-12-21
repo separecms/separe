@@ -25,7 +25,7 @@ async function sidebarTools(page: Page): Promise<string[]> {
   await expect(more).toBeVisible()
   const items = await more.locator('[data-testid^="more-"]').evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').slice('more-'.length)))
   await page.keyboard.press('Escape')
-  return [...rows.filter((k) => k !== 'more'), ...items.filter((k) => !k.startsWith('pin-') && !k.startsWith('/'))].sort()
+  return [...rows.filter((k) => k !== 'more' && !k.startsWith('pin:')), ...items.filter((k) => !k.startsWith('pin-') && !k.startsWith('/'))].sort()
 }
 
 for (const p of PEOPLE.filter((x) => x.nav)) {
