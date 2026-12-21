@@ -200,7 +200,8 @@ test('Server admin › Sign-in methods › Sessions: the limits with their sourc
     await page.getByTestId('session-settings-save').click()
     await expect(page.getByText('Session settings saved')).toBeVisible()
     expect((await (await page.request.get('/v1/instance/sessions')).json()).settings.maxDays).toBe(91)
-    await page.getByRole('button', { name: 'Reset to defaults' }).click()
+    // From the keyboard: the "saved" toast at the bottom right can lie over the form's last row.
+    await page.getByRole('button', { name: 'Reset to defaults' }).press('Enter')
     await expect(max).toHaveValue('90')
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
   } finally {
