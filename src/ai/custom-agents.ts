@@ -39,8 +39,13 @@ import { people, FORMER_MEMBER, UNNAMED_MEMBER } from '../content/people.ts' // 
 
 export const AGENT_ROLES = ['viewer', 'contributor', 'editor'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
-/** Per-run limits of a new custom agent: on by default (runaway spend is the main risk). */
-export const CUSTOM_LIMITS: AgentLimits = { maxSteps: 10, maxToolCalls: 30, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }
+/**
+ * Per-run limits of a new custom agent. TES-932: the run's budget (maxRunUsd) guards what it spends; the counts are high
+ * enough for an article or a translation (which took 40 rounds and 12,000 output tokens per call for about 0.01 USD) and
+ * stop a run that goes nowhere. maxOutputTokens includes the model's reasoning. The Studio shows the same numbers
+ * (admin/src/lib/ai-agents.ts DEFAULT_LIMITS).
+ */
+export const CUSTOM_LIMITS: AgentLimits = { maxSteps: 40, maxToolCalls: 120, maxOutputTokens: 12_000, maxRunMinutes: 20, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }
 /** The allowed range of each limit. */
 export const LIMIT_RANGES: Record<keyof AgentLimits, [number, number]> = {
   maxSteps: [1, 50], maxToolCalls: [1, 200], maxOutputTokens: [256, 32_000], maxRunMinutes: [1, 120], maxWritesPerRun: [0, 500], runsPerDay: [1, 1000], maxRunUsd: [0.01, 100], maxDelegations: [0, 3],

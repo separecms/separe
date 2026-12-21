@@ -6,7 +6,8 @@
 //   - The Researcher (a recipe agent: role viewer, it changes nothing) is turned on, with four runs over the last days:
 //     three answered with a report (model calls, the documents it searched and read), one failed when the provider did
 //     not answer in time. TES-844: two more runs of the demo admin: one paused (Resume or Take over on its page) and
-//     one the demo admin took over, whose page lists the step it had planned next.
+//     one the demo admin took over, whose page lists the step it had planned next. TES-932: one more stopped at the
+//     output limit in the middle of its answer: its page says so, and Continue goes on with it.
 //   - One assistant conversation of the demo admin (demo@example.com) about SEO descriptions: two turns, the handbook
 //     page the answer cites, and the posts it found.
 //   - AI actions and translations of the team in the AI log: alt text, SEO fields, a summary, a release summary, a
@@ -23,7 +24,8 @@ import { builtinAgent, listAgents } from '../../ai/agents.ts'
 import { updateCustomAgent } from '../../ai/custom-agents.ts'
 import { recordAiUsage, type AiCallRecord } from '../../ai/log.ts'
 import { RunStore, type Run } from '../../ai/runtime/store.ts'
-import { agentRunner } from '../../ai/runtime/runner.ts' // TES-844: pause and take over, as a person does
+import { agentRunner, initialState, type LoopState } from '../../ai/runtime/runner.ts' // TES-844: pause and take over, as a person does
+import { limitError } from '../../ai/runtime/turn-end.ts' // TES-932
 import { ConversationStore, type Citation, type StepView } from '../../ai/assistant/store.ts'
 import { studioPath } from '../../ai/knowledge.ts'
 import { HANDBOOK_PAGES, handbookId } from './handbook-pages.ts'
@@ -40,6 +42,8 @@ export const DEMO_RESEARCH_TASKS = [
 /** TES-844: the demo admin's paused run of the Researcher, and the run the demo admin took over. */
 export const DEMO_PAUSED_TASK = 'Which posts still link to the old pricing page?'
 export const DEMO_TAKEN_OVER_TASK = 'Check the handbook page "Our two sites" against what the latest posts say.'
+/** TES-932: the demo admin's run of the Researcher that stopped at the output limit before it was done. */
+export const DEMO_STOPPED_TASK = 'List every claim in our last seven posts with its source, one table per post.'
 /** The demo admin's assistant conversation (its first message is its title). */
 export const DEMO_CONVERSATION = 'How long can an SEO description be?'
 /** The models the made-up history names (no model ran): the large one for agents and the assistant, the small one for actions. */
@@ -99,7 +103,7 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
 
   // ---------------------------------------------------------------- the runs' and the conversation's times
   /** Steps and model calls of one run on a clock of their own; `close` moves the run and its steps to those times. */
-  const timeline = (run: Run, start: number, who: { principal: AiCallRecord['principal']; principalLabel: string; feature: 'agent' | 'assistant'; agentId: string; conversationId?: string; messageId?: string }) => {
+  const timeline = (run: Run, start: number, who: { principal: AiCallRecord['principal']; principalLabel: string; feature: 'agent' | 'assistant'; agentId: string; conversationId?: string; messageId?: string }, model: string = DEMO_MODELS.large) => {
     let t = start + 400
     const times: [number, number, number][] = []
     const callIds: string[] = []
@@ -107,10 +111,10 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
     return {
       callIds, totals, get t() { return t },
       model(input: number, output: number, latencyMs: number, fail?: { code: string; message: string }) {
-        const st = runs.startStep(run.id, 'model', DEMO_MODELS.large)
-        const usd = fail ? 0 : cost(DEMO_MODELS.large, input, output)
+        const st = runs.startStep(run.id, 'model', model)
+        const usd = fail ? 0 : cost(model, input, output)
         const id = recordAiUsage(app, { projectId: pid, ...who, provider: 'demo', dataset: 'production', runId: run.id, stepSeq: st.seq, ts: iso(t), requestId: null,
-          modelRequested: DEMO_MODELS.large, modelAnswered: fail ? null : DEMO_MODELS.large, usage: fail ? null : { inputTokens: input, outputTokens: output, costUsd: usd }, latencyMs,
+          modelRequested: model, modelAnswered: fail ? null : model, usage: fail ? null : { inputTokens: input, outputTokens: output, costUsd: usd }, latencyMs,
           status: fail ? 'error' : 'ok', errorCode: fail?.code ?? null, errorMessage: fail?.message ?? null, details: { demo: true } })
         out.calls++
         callIds.push(id)
@@ -134,7 +138,7 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
     }
   }
 
-  // ---------------------------------------------------------------- the Researcher: on, with four runs
+  // ---------------------------------------------------------------- the Researcher: on, with five runs
   const researcher = moduleEnabled(app, 'agents', pid) ? listAgents(app, pid).find((a) => a.slug === DEMO_AGENT_ON) : undefined
   if (researcher) {
     const ownerAccess = resolveAccess({ kind: 'user', user: o.owner }, pid, () => 'owner')
@@ -143,13 +147,14 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
     out.agentId = agent.id
     const who = { principal: `agent:${agent.id}`, principalLabel: agent.name, feature: 'agent' as const, agentId: agent.id }
     const page = (id: string) => HANDBOOK_PAGES.find((p) => p.id === id)?.title ?? id
-    const research = (start: number, starter: User, task: string, work: (tl: ReturnType<typeof timeline>) => { answer: string; toolCalls: number } | { error: { code: string; message: string; hint?: string } }) => {
-      const run = runs.createQueued({ projectId: pid, dataset: 'production', trigger: 'studio', starter: `user:${starter.id}`, userId: starter.id, starterAs: { kind: 'user', id: starter.id }, state: {},
+    const research = (start: number, starter: User, task: string, work: (tl: ReturnType<typeof timeline>) => { answer: string; toolCalls: number } | { answer?: string; toolCalls?: number; error: { code: string; message: string; hint?: string; details?: unknown } }, state: Partial<LoopState> = {}, model: string = DEMO_MODELS.large) => {
+      const run = runs.createQueued({ projectId: pid, dataset: 'production', trigger: 'studio', starter: `user:${starter.id}`, userId: starter.id, starterAs: { kind: 'user', id: starter.id }, state,
         agentId: agent.id, agentVersion: agent.version, task, autonomy: agent.autonomy, budgetUsd: 0.2, reservedUsd: 0 })
-      const tl = timeline(run, start, who)
+      const tl = timeline(run, start, who, model)
       const r = work(tl)
-      if ('error' in r) runs.finishAny(run.id, 'failed', { error: r.error })
-      else runs.finishAny(run.id, 'succeeded', { result: { answer: r.answer, proposals: [], writes: 0, toolCalls: r.toolCalls, model: DEMO_MODELS.large } })
+      const result = r.answer ? { answer: r.answer, proposals: [], writes: 0, toolCalls: r.toolCalls, model } : null
+      if ('error' in r) runs.finishAny(run.id, 'failed', { error: r.error, ...(result ? { result } : {}) })
+      else runs.finishAny(run.id, 'succeeded', { result })
       tl.close()
       out.runIds.push(run.id)
     }
@@ -183,6 +188,24 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
       tl.model(0, 0, 60_000, { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds' })
       return { error: { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds', hint: 'Run it again; if it keeps failing, check the connection in Server admin › AI' } }
     })
+
+    // TES-932: stopped at the output limit in the middle of the third table. Its state is what the model had read and
+    // written, so Continue (with a model connected) goes on with that table.
+    const latest = (app.content.query(o.ctx, '*[_type == "post"] | order(publishedAt desc)[0...7]{ _id, title, excerpt }', {}, 'published').result ?? []) as { _id: string; title: string; excerpt?: string }[]
+    const table = (p: { _id: string; title: string }, rows: string[]) => `**${p.title}** (${p._id})\n\n| Claim | Source |\n|---|---|\n${rows.join('\n')}`
+    const partial = latest.slice(0, 2).map((p) => table(p, ['| The lead of the post | the post names no source |', '| The date it gives | the post\'s own date field |'])).join('\n\n') + (latest[2] ? `\n\n**${latest[2].title}** (${latest[2]._id})\n\n| Claim | Sou` : '')
+    const q = { id: 'call_claims_1', name: 'query', arguments: { query: '*[_type == "post"] | order(publishedAt desc)[0...7]{ _id, title, excerpt }' } }
+    research(at(1, 10, 25), o.owner, DEMO_STOPPED_TASK, (tl) => {
+      tl.model(2100, 160, 2400)
+      tl.tool('query', q.arguments, 170, { summary: `${latest.length} documents`, target: 'Post' }, JSON.stringify(latest).length)
+      tl.model(5200, agent.limits.maxOutputTokens, 41_000)
+      tl.model(5900, agent.limits.maxOutputTokens, 39_000)
+      return { toolCalls: 1, answer: partial, error: limitError('output_tokens', agent.limits.maxOutputTokens) }
+    }, { ...initialState(), round: 1, toolCalls: 1, answer: [partial], model: DEMO_MODELS.small, final: true, messages: [
+      { role: 'assistant', content: '', toolCalls: [q] },
+      { role: 'tool', toolCallId: q.id, name: q.name, content: JSON.stringify({ result: latest }) },
+      { role: 'assistant', content: partial },
+    ] }, DEMO_MODELS.small)
 
     // TES-844: the demo admin paused a run after its first search, and took over another one: its page lists the
     // document the agent meant to read next. Both through the runner, as the run page's buttons do (no model call).

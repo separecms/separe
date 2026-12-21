@@ -25,6 +25,7 @@ import { comments } from '../comments/service.ts'
 import { listUpdates, markUpdatesRead, markUpdatesUnread, type UpdateNotice } from './sources.ts'
 import { releases } from '../releases/service.ts'
 import { RunStore } from '../ai/runtime/store.ts'
+import { stopOf } from '../ai/runtime/turn-end.ts'
 import { documentTitle } from '../schema/title.ts'
 import { moduleEnabled } from '../modules.ts'
 import { createHash } from 'node:crypto'
@@ -321,8 +322,8 @@ export function myWork(app: App, access: Access, project: Project) {
     const recent = new Date(Date.now() - 7 * 864e5).toISOString()
     for (const r of new RunStore(app.admin.db).list(project.id, { starter: me, background: true, limit: 50 })) {
       const active = ['queued', 'running', 'waiting'].includes(r.status)
-      if (!active && !(r.status === 'failed' && r.updatedAt >= recent)) continue
-      runs.push({ id: r.id, title: r.task.slice(0, 120) || 'Agent run', summary: r.status === 'waiting' ? 'Waits for a person' : r.status === 'failed' ? `Failed${r.error ? `: ${r.error.message}` : ''}` : r.status === 'queued' ? 'Queued' : 'Running',
+      if (!active && !((r.status === 'failed' || r.status === 'timed_out') && r.updatedAt >= recent)) continue
+      runs.push({ id: r.id, title: r.task.slice(0, 120) || 'Agent run', summary: r.status === 'waiting' ? 'Waits for a person' : stopOf(r) ? r.error!.message /* TES-932 */ : r.status === 'failed' ? `Failed${r.error ? `: ${r.error.message}` : ''}` : r.status === 'queued' ? 'Queued' : 'Running',
         at: r.updatedAt, path: `settings/ai/calls/${encodeURIComponent(r.id)}`, dataset: r.dataset ?? project.settings.defaultDataset, status: r.status })
       if (runs.length >= 20) break
     }

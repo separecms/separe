@@ -70,7 +70,8 @@ import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { documentTitle } from '../../schema/title.ts' // TES-772: the handed documents' titles
 import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
 import { workUnderLease } from '../../lib/leased-work.ts'
-import { PROCESS_ID, RunStore, isPaused, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
+import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, leftOf, limitError, noTries, continueHint, roundsLeftNote, stopLine, stopOf, type RunLimit, type TurnTries } from './turn-end.ts' // TES-932
+import { PROCESS_ID, RunStore, isPaused, startOrigin, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
 import { AGENT_INSTRUCTIONS_SLUG } from '../agent-template-lock.ts' // TES-772: a replay's instructions
 import { quietUntil } from './quiet.ts' // TES-773
 import { suggestionMode } from '../settings.ts' // TES-773
@@ -109,8 +110,19 @@ export interface LoopState {
   proposals: string[]
   /** TES-551 (M3): the summary of the rounds compaction folded (the model reads it after the task), or null. */
   summary?: string | null
+  /** TES-932: model calls in a row that did not finish (cut off at the output limit, or empty). */
+  tries?: TurnTries
+  /** TES-932: the next text goes on where the output limit cut the last one. */
+  joins?: boolean
+  /** TES-932: the limit the run hit: it ends as stopped there, not as done. The first one counts. */
+  limit?: { limit: Exclude<RunLimit, 'cost' | 'minutes'>; max: number } | null
+  /** TES-932: the model was told that the end is near and how to say what is left; `last`: it was asked for its last message. */
+  near?: boolean
+  last?: boolean
+  /** TES-932: the smaller budget the starter asked for (budgetUsd): a continued run keeps it. */
+  askedUsd?: number
 }
-const initialState = (): LoopState => ({ messages: [], pending: [], round: 0, toolCalls: 0, writes: 0, answer: [], model: null, final: false, proposals: [] })
+export const initialState = (): LoopState => ({ messages: [], pending: [], round: 0, toolCalls: 0, writes: 0, answer: [], model: null, final: false, proposals: [] })
 
 export interface StartRunInput {
   agent: string
@@ -129,7 +141,7 @@ export interface StartRunInput {
    */
   taintedBy?: string | null
   /** Why it starts tainted (default: an automation's trigger). */
-  taintReason?: 'automation_trigger' | 'eval_case' | 'replay'
+  taintReason?: 'automation_trigger' | 'eval_case' | 'replay' | 'continue'
   /**
    * TES-772 ("Delegate to an agent…"): documents of the dataset the run is handed as context, by id (drafts. ignored).
    * The starter must be able to read each one; the run names them in its task and reads them with its own access.
@@ -140,8 +152,11 @@ export interface StartRunInput {
    * standing goal run at suggest, so every change waits as a proposal.
    */
   autonomy?: Autonomy
-  /** TES-772, TES-773: a replay of another run, or a standing goal's fixes. */
+  /** TES-772, TES-773: a replay of another run, or a standing goal's fixes. TES-932: a continued run. */
   origin?: RunOrigin | null
+  /** TES-932: the state a continued run goes on from, and a check made in the transaction that creates it. */
+  state?: LoopState
+  check?: () => void
 }
 
 /** TES-772: documents one run is handed at most. */
@@ -300,10 +315,10 @@ export class AgentRunner {
     if (pErr) throw withScope(pErr, 'project')
     // TES-773: a run nobody started by hand waits for the end of the agent's quiet hours.
     const dueAt = isAutomation ? quietUntil(agent.quietHours, this.now()) : null
-    const run = this.reserveAndCreate(agent, reserve, () => this.runs.createQueued({ projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: input.trigger ?? (access.principal.kind === 'user' ? 'studio' : 'api'),
+    const run = this.reserveAndCreate(agent, reserve, () => (input.check?.(), this.runs.createQueued({ projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: input.trigger ?? (access.principal.kind === 'user' ? 'studio' : 'api'),
       // The key every check compares with (read, cancel, revert): principalKey (a personal credential's per-project view is token:<id>).
       automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: input.autonomy ? lowerAutonomy(agent.autonomy, input.autonomy) : agent.autonomy,
-      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids, origin: input.origin ?? null, ...(dueAt ? { dueAt } : {}) }))
+      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: { ...(input.state ?? initialState()), ...(input.budgetUsd !== undefined ? { askedUsd: input.budgetUsd } : {}) }, documents: handed.ids, origin: input.origin ?? null, ...(dueAt ? { dueAt } : {}) })))
     if (dueAt) { const st = this.runs.startStep(run.id, 'note', 'quiet_hours', `Waits for the end of the agent's quiet hours (${agent.quietHours!.to} ${agent.quietHours!.timezone})`); this.runs.finishStep(run.id, st.seq, { status: 'ok' }) }
     if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
     else {
@@ -539,7 +554,7 @@ export class AgentRunner {
     const more = beyond(app, pid, runAcc, starterAcc)
     if (more.length) { this.#end(run, 'failed', { error: err('ai_agent_exceeds_starter', `The agent can now do more than whoever started the run: ${more.join('; ')}`, 'Start the run again as someone with that access') }); return 'stop' }
     if (run.activeMs >= agent.limits.maxRunMinutes * 60_000) {
-      this.#end(run, 'timed_out', { error: err('ai_run_limit', `The run worked longer than ${agent.limits.maxRunMinutes} minutes`, 'Raise limits.maxRunMinutes or give the agent a smaller task', { limit: 'minutes', max: agent.limits.maxRunMinutes }) })
+      this.#end(run, 'timed_out', { error: limitError('minutes', agent.limits.maxRunMinutes) }, state)
       return 'stop'
     }
     const dsName = run.dataset ?? app.project(pid).settings.defaultDataset
@@ -557,12 +572,19 @@ export class AgentRunner {
     const inherited = above.flatMap((p) => (p.agentId ? agentOfProject(app, pid, p.agentId)?.requireApproval ?? [] : []))
     // TES-773: trust per action raises a run above its autonomy only when nothing started it lower (a delegated run, a
     // replay as proposals, a goal's fixes as proposals keep only the trust entries that lower: propose).
-    const lowered = autonomy !== agent.autonomy || !!run.parentRunId || (run.origin?.kind === 'replay' && run.origin.mode === 'proposals') || (run.origin?.kind === 'goal' && run.origin.mode === 'propose')
+    const from = startOrigin(run.origin)
+    const lowered = autonomy !== agent.autonomy || !!run.parentRunId || (from?.kind === 'replay' && from.mode === 'proposals') || (from?.kind === 'goal' && from.mode === 'propose')
     const trust = lowered ? Object.fromEntries(Object.entries(agent.trust ?? {}).filter(([, v]) => v === 'propose')) : agent.trust
     const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, trust, requireApproval: [...new Set([...agent.requireApproval, ...inherited])] } : autonomy !== agent.autonomy || lowered ? { ...agent, autonomy, trust } : agent
     let r: 'continue' | 'stop' | 'wait'
     if (state.pending.length) r = await this.#toolStep(run, eff, ctx, tools, state, starterAcc)
-    else if (state.final) { this.#end(run, 'succeeded', { result: this.#result(run, state) }, state); return 'stop' }
+    else if (state.final) {
+      // TES-932: a run that hit a limit, or whose agent says that work is left because it is near one, is not done.
+      const left = state.near ? leftOf(state.answer.at(-1) ?? '') : null
+      const hit = state.limit ?? (left ? { limit: 'steps' as const, max: agent.limits.maxSteps } : null)
+      this.#end(run, hit ? 'failed' : 'succeeded', { error: hit ? limitError(hit.limit, hit.max, left) : null }, state)
+      return 'stop'
+    }
     else r = await this.#modelStep(run, eff, ctx, tools, state)
     if (r === 'stop') return 'stop'
     const saved = this.runs.saveState(id, this.holder, state, { activeMs: Date.now() - t0, writes: state.writes - writesBefore, until: iso(this.now() + RUNNER.leaseMs) })
@@ -573,7 +595,8 @@ export class AgentRunner {
   #provider(agent: AgentProfile, access: Access, run?: Run): LlmProvider {
     const governed = aiProvider(this.app, access, 'agent', { details: { agent: agent.slug } })
     // TES-772: a replay with another model (one the project may use, checked when it started).
-    const m = run?.origin?.kind === 'replay' ? run.origin.model : null
+    const from = startOrigin(run?.origin ?? null)
+    const m = from?.kind === 'replay' ? from.model : null
     if (m && !agentServices(this.app).hasOverride) {
       const p = providerForProjectModels(this.app, [{ provider: m.provider, model: m.model }] as never)
       if (!p) throw new SepareError(409, 'ai_model_unavailable', `The model ${m.provider}/${m.model} is no longer configured`, { hint: 'Replay the run again with another model (Server admin › AI lists the connections)' })
@@ -600,17 +623,25 @@ export class AgentRunner {
     // TES-551 (M6): what its delegated runs spent (or still hold) counts toward the run's budget too.
     const spent = this.runs.treeSpend(run.id).heldUsd
     if (run.reservedUsd > 0 && spent >= run.reservedUsd) {
-      this.#end(run, 'failed', { error: err('ai_budget_exceeded', `The run spent its budget (${spent.toFixed(4)} of ${run.reservedUsd.toFixed(2)} USD${spent > run.costUsd ? ', with the runs it delegated to' : ''})`, run.parentRunId ? 'The agent that delegated the task gave it this slice of its budget: report what is left' : 'Start it again with a larger budgetUsd (up to the agent\'s limits.maxRunUsd), or give it a smaller task', { scope: 'run', spentUsd: spent, limitUsd: run.reservedUsd }) }, state)
+      this.#end(run, 'failed', { error: err('ai_budget_exceeded', `The run spent its budget (${spent.toFixed(4)} of ${run.reservedUsd.toFixed(2)} USD${spent > run.costUsd ? ', with the runs it delegated to' : ''})`, run.parentRunId ? 'The agent that delegated the task gave it this slice of its budget: report what is left' : continueHint('cost'), { scope: 'run', spentUsd: spent, limitUsd: run.reservedUsd }) }, state)
       return 'stop'
     }
     let provider: LlmProvider
     try { provider = this.#provider(agent, ctx.access, run) } catch (e) { const se = e as SepareError; this.#end(run, 'failed', { error: err(se.code ?? 'ai_unavailable', se.message, se.hint) }, state); return 'stop' }
     if (typeof provider.chat !== 'function') { this.#end(run, 'failed', { error: err('llm_chat_unavailable', 'The configured model does not support chat', 'Add a chat model in Server admin › AI') }, state); return 'stop' }
-    const forced = state.round >= agent.limits.maxSteps
-    if (forced) state.messages.push({ role: 'user', content: `[Separe] The step limit of ${agent.limits.maxSteps} rounds is reached. Finish now with your report; do not call tools.` })
-    // A run stopped by the step limit says so in its timeline and its report (src/ai/runtime/report.ts), not only to the model.
-    if (forced && state.round === agent.limits.maxSteps) { const n = this.runs.startStep(run.id, 'note', 'step_limit', `stopped at the step limit of ${agent.limits.maxSteps} rounds`); this.runs.finishStep(run.id, n.seq, { status: 'ok' }) }
-    const { compiled, offered } = agentRunPrompt(app, agent, ctx, tools, new Date(this.now()), { instructions: run.origin?.kind === 'replay' ? run.origin.instructions : undefined })
+    // TES-932: past a limit the model gets one last message without tools, and the run ends as stopped at that limit.
+    const over = state.round >= agent.limits.maxSteps ? 'steps' as const : state.limit?.limit === 'tool_calls' ? 'tool_calls' as const : null
+    if (over && !state.last) {
+      state.last = state.near = true
+      state.limit ??= { limit: over, max: agent.limits.maxSteps }
+      state.messages.push({ role: 'user', content: lastMessageNote(over, state.limit.limit === over ? state.limit.max : agent.limits.maxSteps) })
+      // The timeline says where it happened (the tool call limit shows on the call it refused).
+      if (over === 'steps') { const n = this.runs.startStep(run.id, 'note', 'step_limit', `stopped at the step limit of ${agent.limits.maxSteps} rounds`); this.runs.finishStep(run.id, n.seq, { status: 'ok' }) }
+    }
+    const near = over ? null : roundsLeftNote(state.round, agent.limits.maxSteps)
+    if (near) state.near = true
+    const origin = startOrigin(run.origin)
+    const { compiled, offered } = agentRunPrompt(app, agent, ctx, tools, new Date(this.now()), { instructions: origin?.kind === 'replay' ? origin.instructions : undefined })
     const system = compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache }))
     const from = run.parentRunId ? this.runs.get(run.parentRunId) : null
     const fromAgent = from?.agentId ? agentOfProject(app, run.projectId, from.agentId) : null
@@ -622,7 +653,7 @@ export class AgentRunner {
     const history = state.messages.map(plain)
     const last = history.length - 1
     if (last >= 0 && history[last].role === 'tool') history[last] = { ...history[last], cache: true } as ChatMessage
-    const messages: ChatMessage[] = [{ role: 'user', content: withContext(compiled, taskText) }, ...history]
+    const messages: ChatMessage[] = [{ role: 'user', content: withContext(compiled, taskText) }, ...history, ...(near ? [{ role: 'user' as const, content: near }] : [])]
     const defs = chatTools(offered)
     const prefixVersion = prefixVersionOf(system, defs)
     const step = this.runs.startStep(run.id, 'model', provider.model)
@@ -641,7 +672,7 @@ export class AgentRunner {
         : { error: { code: o.error?.code ?? 'error', message: o.error?.message ?? 'failed' }, stopReason: 'error' }),
     })
     try {
-      for await (const ev of provider.chat!({ system, messages, tools: defs, maxTokens: agent.limits.maxOutputTokens, cacheKey: run.projectId })) if (ev.type === 'done') result = ev.result
+      for await (const ev of provider.chat!({ system, messages, tools: defs, maxTokens: agent.limits.maxOutputTokens, cacheKey: run.projectId, ...(state.tries?.cut ? { effort: 'low' as const } : {}) })) if (ev.type === 'done') result = ev.result
       if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without an answer')
     } catch (e) {
       const se = e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message ?? 'The model call failed')
@@ -653,17 +684,25 @@ export class AgentRunner {
     const callId = record({ result })
     this.runs.finishStep(run.id, step.seq, { status: result.stopReason === 'refusal' ? 'error' : 'ok', callId, name: result.model, ...(result.stopReason === 'refusal' ? { error: 'agent_refused' } : {}) })
     state.model = result.model
-    if (result.message.content) state.answer.push(result.message.content)
-    if (result.stopReason === 'refusal') { this.#end(run, 'failed', { error: err('agent_refused', 'The model declined this task', 'Rephrase the task') }, state); return 'stop' }
-    const calls = result.message.toolCalls ?? []
-    if (forced || !calls.length) {
-      // A model that still asks for tools after the step limit gets none: its calls are dropped from the transcript.
-      state.messages.push({ ...plain(result.message), toolCalls: undefined, native: undefined } as ChatMessage)
-      state.final = true
-    } else {
+    addAnswer(state.answer, result.message.content, !!state.joins)
+    state.joins = false
+    const worked = state.writes > 0 || state.proposals.length > 0 || this.runs.subtree(run.id).slice(1).some((c) => c.writes > 0 || !!(c.result as { proposals?: string[] } | null)?.proposals?.length)
+    const end = endOfTurn(result, { tries: (state.tries ??= noTries()), maxOutputTokens: agent.limits.maxOutputTokens, last: !!over, worked })
+    if (end.kind === 'refused') { this.#end(run, 'failed', { error: err('agent_refused', 'The model declined this task', 'Rephrase the task') }, state); return 'stop' }
+    if (end.kind === 'empty') { this.#end(run, 'failed', { error: { ...EMPTY_ANSWER } }, state); return 'stop' }
+    if (end.kind === 'tools') {
       state.messages.push(plain(result.message))
-      state.pending = calls
+      state.pending = end.calls
       state.round++
+    } else if (end.kind === 'again') {
+      if (end.message) state.messages.push(end.message)
+      state.messages.push({ role: 'user', content: end.prompt })
+      state.joins = end.joins
+    } else {
+      // The end. Calls of a model that may not call tools any more (or whose message was cut) are dropped from the transcript.
+      if (result.message.content.trim()) state.messages.push(closed(result.message))
+      if (end.kind === 'cut') state.limit ??= { limit: 'output_tokens', max: agent.limits.maxOutputTokens }
+      state.final = true
     }
     return 'continue'
   }
@@ -728,6 +767,8 @@ export class AgentRunner {
     const step = this.runs.startStep(run.id, 'tool', tc.name, argsSummary(tc.arguments ?? {}))
     const result = (content: string, summary: string, isError: boolean, chars = 0): { content: string; summary: string; isError: boolean; chars: number; ref?: string; data?: unknown; taint?: TaintSource | null; cited?: string[]; childRunId?: string } => ({ content, summary, isError, chars })
     const fail = (code: string, message: string, summary?: string) => result(wrapData(`tool:${tc.name}`, JSON.stringify({ error: code, message })), (summary ?? `${code}: ${message}`).slice(0, 200), true)
+    // TES-932: a call refused for a limit of the run: whatever the model says next, the run ends as stopped there.
+    const limited = (limit: 'tool_calls' | 'writes', max: number, message: string, summary: string) => { state.limit ??= { limit, max }; return fail('ai_run_limit', message, summary) }
     let out: ReturnType<typeof result> | null = null
     let floorApproved = false
     let wrote = false
@@ -738,7 +779,8 @@ export class AgentRunner {
       const r = this.#delegate(run, agent, ctx, tc.arguments, callKey, starterAcc, step.seq, state)
       if (r === 'wait') return 'stop'
       out = r
-    } else if (state.toolCalls >= agent.limits.maxToolCalls) out = fail('ai_run_limit', `The run reached its limit of ${agent.limits.maxToolCalls} tool calls; finish with what you have`, 'Skipped: tool call limit')
+    } else if (tc.cut) out = cutCall(tc.name, agent.limits.maxOutputTokens) // TES-932: its arguments may be incomplete
+    else if (state.toolCalls >= agent.limits.maxToolCalls) out = limited('tool_calls', agent.limits.maxToolCalls, `The run reached its limit of ${agent.limits.maxToolCalls} tool calls; finish with what you have`, 'Skipped: tool call limit')
     else if (tc.invalidArguments !== undefined) out = fail('invalid_arguments', 'The arguments were not valid JSON')
     else if (!tool) out = fail('unknown_tool', `${tc.name} is not one of your tools`)
     else if ((refused = callRefusal(tool, tc.arguments, app, run.projectId))) out = refusedOut(tc.name, refused) // TES-711: never held only to be refused
@@ -798,7 +840,7 @@ export class AgentRunner {
       // agent that only proposes may delegate too; its ask-first list can still hold it ("delegation").
       const delegating = tool.name === DELEGATE_TOOL
       if (delegating && d.kind === 'propose') d = { kind: 'run' }
-      if (!facts.readOnly && !tool.proposes && !delegating && state.writes >= agent.limits.maxWritesPerRun) out = fail('ai_run_limit', `The run reached its limit of ${agent.limits.maxWritesPerRun} changes; finish with a report`, 'Skipped: write limit')
+      if (!facts.readOnly && !tool.proposes && !delegating && state.writes >= agent.limits.maxWritesPerRun) out = limited('writes', agent.limits.maxWritesPerRun, `The run reached its limit of ${agent.limits.maxWritesPerRun} changes; finish with a report`, 'Skipped: write limit')
       else if (d.kind === 'propose') out = fail('proposal_only', `You propose changes and do not run ${tool.name}; use propose_edit or propose_create`, 'Not run: proposals only')
       else {
         let go = d.kind === 'run'
@@ -900,7 +942,8 @@ export class AgentRunner {
       return 'wait'
     }
     const report = childReport(app, child)
-    return { content: wrapData(`tool:${DELEGATE_TOOL}`, JSON.stringify(report)), summary: `${String(report.agent ?? 'agent')}: ${child.status}`, isError: child.status !== 'succeeded', chars: 0,
+    const childStop = stopOf(child)
+    return { content: wrapData(`tool:${DELEGATE_TOOL}`, JSON.stringify(report)), summary: `${String(report.agent ?? 'agent')}: ${childStop ? stopLine(childStop).toLowerCase() : child.status}`, isError: child.status !== 'succeeded', chars: 0,
       taint: child.tainted ? { tool: child.id, reason: 'child_run' } : null, childRunId: child.id }
   }
 
@@ -988,7 +1031,7 @@ export class AgentRunner {
 
   /** End a run this process works on, then notify, send webhooks and wake its automation. */
   #end(run: Run, status: Exclude<RunStatus, 'queued' | 'running' | 'waiting'>, o: { result?: unknown; error?: Run['error'] }, state?: LoopState) {
-    const result = o.result ?? this.#result(run, state ?? null)
+    const result = o.result ?? this.#result(run, state)
     if (!this.runs.finishHeld(run.id, this.holder, status, { result, error: o.error ?? null })) return
     const done = this.runs.get(run.id)!
     this.#after(done)
@@ -1001,9 +1044,10 @@ export class AgentRunner {
     // for the one email about the tree.
     const tree = TERMINAL.includes(run.status) && !run.parentRunId ? this.runs.delegatedUnder(run.id) : []
     if (TERMINAL.includes(run.status)) {
+      const stopped = stopOf(run) // TES-932
       runApprovals(app.admin.db).cancelForRun(run.id)
       app.activity.record({ action: 'ai.run_finished', category: 'agents', projectId: run.projectId, dataset: run.dataset, target: { type: 'ai_run', id: run.id, label: 'AI run' }, outcome: run.status === 'succeeded' ? 'success' : 'failed',
-        summary: `An agent run ${run.status === 'succeeded' ? 'finished' : run.status.replace('_', ' ')}${run.error ? `: ${run.error.code}` : ''}`, details: { runId: run.id, agentId: run.agentId, status: run.status, costUsd: run.costUsd, writes: run.writes, ...(run.error ? { error: run.error.code } : {}) } })
+        summary: stopped ? `An agent run ${stopLine(stopped).toLowerCase()}` : `An agent run ${run.status === 'succeeded' ? 'finished' : run.status.replace('_', ' ')}${run.error ? `: ${run.error.code}` : ''}`, details: { runId: run.id, agentId: run.agentId, status: run.status, ...(stopped ? { stoppedAt: stopped.limit } : {}), costUsd: run.costUsd, writes: run.writes, ...(run.error ? { error: run.error.code } : {}) } })
       // TES-551 (M6): the runs it delegated to end with it (a person cancelled it, a kill switch, a failure); the run
       // that delegated to it wakes and reads its report.
       for (const c of this.runs.children(run.id)) {
@@ -1081,7 +1125,7 @@ export function runNotFound(id: string, projectId: string): SepareError {
  * no untrusted input and the agent's ask-first list does not hold edits. Every changed field must say the same.
  */
 function suggestionRule(app: App, run: Run, agent: AgentProfile, c: Ctx, x: { actions: unknown[]; view: Record<string, unknown>; schema?: unknown }): 'show' | 'hide' | 'apply' {
-  if (x.schema || x.view.created || run.origin?.kind === 'replay') return 'show'
+  if (x.schema || x.view.created || startOrigin(run.origin)?.kind === 'replay') return 'show'
   const rules = projectAiSettings(app, run.projectId).suggestions
   const changes = Array.isArray(x.view.changes) ? x.view.changes as { path?: unknown }[] : []
   if (!rules.length || !changes.length || typeof x.view.type !== 'string') return 'show'
@@ -1113,7 +1157,7 @@ export function treeSummary(app: App, run: Run, tree: Run[], current: (id: strin
     const held = before.status === 'waiting' && before.waiting?.kind === 'approval'
     if (held) unfinished.push({ agent: name, what: 'waited for an approval in the Inbox when the run ended' })
     else if (c.status === 'failed' || c.status === 'timed_out' || (c.status === 'cancelled' && c.error?.code !== 'ai_parent_run_ended')) {
-      unfinished.push({ agent: name, what: `${c.status === 'timed_out' ? 'ran out of time' : c.status === 'failed' ? 'failed' : 'stopped'}${c.error?.message ? `: ${c.error.message}` : ''}` })
+      unfinished.push({ agent: name, what: stopOf(c) ? c.error!.message.replace(/^S/, 's') : `${c.status === 'timed_out' ? 'ran out of time' : c.status === 'failed' ? 'failed' : 'stopped'}${c.error?.message ? `: ${c.error.message}` : ''}` })
     }
   }
   return { runs: tree.length, proposals, writes, unfinished: unfinished.slice(0, 10) }
@@ -1143,7 +1187,7 @@ function notifyRun(app: App, run: Run, approval: RunApproval | null, tree: Run[]
   const delegatedBy = run.parentRunId ? ((parent?.agentId ? agentOfProject(app, run.projectId, parent.agentId)?.name : null) ?? 'other') : null
   void import('../../email/notices.ts').then(({ notifyPerson, projectUrl }) => import('../../email/templates.ts').then(({ agentRunEmail }) => notifyPerson(app, {
     user, kind: 'agents.run', projectId: run.projectId, source: 'notification', ref: { runId: run.id }, key: `ai-run:${run.id}:${status}${approval ? `:${approval.id}` : ''}`,
-    message: (to, manage) => agentRunEmail({ to, project: project.name, agent: agent?.name ?? 'An agent', status: status as 'waiting' | 'failed' | 'succeeded' | 'timed_out', error: run.error?.message ?? null,
+    message: (to, manage) => agentRunEmail({ to, project: project.name, agent: agent?.name ?? 'An agent', status: status as 'waiting' | 'failed' | 'succeeded' | 'timed_out', error: run.error?.message ?? null, stopped: !!stopOf(run) && !!run.background,
       proposals, writes, delegatedBy, delegated: sum ? { runs: sum.runs, unfinished: sum.unfinished } : null,
       url: projectUrl(app, run.projectId, run.dataset ?? project.settings.defaultDataset, status === 'waiting' ? tasksView('review') : `settings/ai/calls/${encodeURIComponent(run.id)}`), brand: app.email.brand(run.projectId), manage }),
   }))).catch((e) => console.error('[separe] agent run notice:', (e as Error).message))
@@ -1160,7 +1204,7 @@ function runWebhook(app: App, run: Run, approval: RunApproval | null) {
   const result = run.result as { proposals?: string[] } | null
   const body = JSON.stringify({ _operation: op, run: { id: run.id, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, status: run.status, trigger: run.trigger, dataset: run.dataset,
     parentRunId: run.parentRunId, rootRunId: run.rootRunId, depth: run.depth,
-    dryRun: run.dryRun, costUsd: run.costUsd, writes: run.writes, proposals: result?.proposals?.length ?? 0, error: run.error ? { code: run.error.code } : null, createdAt: run.createdAt, finishedAt: run.finishedAt },
+    dryRun: run.dryRun, costUsd: run.costUsd, writes: run.writes, proposals: result?.proposals?.length ?? 0, error: run.error ? { code: run.error.code } : null, stopped: stopOf(run), createdAt: run.createdAt, finishedAt: run.finishedAt },
     ...(approval ? { approval: { id: approval.id, tool: approval.tool, reason: approval.reason, expiresAt: approval.expiresAt } } : {}) })
   for (const h of hooks) app.admin.enqueueDelivery({ webhookId: h.id, transactionId: `airun-${run.id}-${run.status}${approval ? `-${approval.id}` : ''}`, documentId: run.id, operation: op, body }, h.debounceSeconds)
 }

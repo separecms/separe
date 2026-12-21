@@ -42,25 +42,25 @@ const RESEARCHER: RecipeAgent = {
   slug: 'researcher', name: 'Researcher', role: 'viewer',
   description: 'Reads the project\'s content on a topic and reports the facts, with the documents they come from.',
   instructions: 'You research a topic in this project\'s own content. Search the documents (search_documents, query), read the relevant ones and report: the key facts, each with the id and title of the document it comes from, and what is missing or contradictory. Never invent facts or sources. You change nothing.',
-  tools: { toolsets: ['core'] }, limits: { maxRunUsd: 0.2, maxSteps: 8, maxDelegations: 0 },
+  tools: { toolsets: ['core'] }, limits: { maxRunUsd: 0.2, maxDelegations: 0 },
 }
 const WRITER: RecipeAgent = {
   slug: 'writer', name: 'Writer', role: 'contributor',
   description: 'Writes a draft from a brief and the research it is given. Never publishes.',
   instructions: 'You write drafts. Read the brief and the research in the input, find the right document type with get_schema, and create one draft with create_document: a clear title, a short introduction and sections. Use only the facts in the research. Never publish. Report the id of the draft and what is still open.',
-  tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.3, maxSteps: 10, maxWritesPerRun: 5, maxDelegations: 0 },
+  tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.3, maxWritesPerRun: 5, maxDelegations: 0 },
 }
 const REVIEWER: RecipeAgent = {
   slug: 'reviewer', name: 'Reviewer', role: 'viewer',
   description: 'Reviews a draft against the house style and the research, and lists what to fix.',
   instructions: 'You review a draft. Read the document the input names, compare it with the research and the project\'s instructions, and report: what is wrong (facts without a source, style, length, missing SEO fields), each with the field it is in, and whether it is ready for an editor. You change nothing.',
-  tools: { toolsets: ['core'] }, limits: { maxRunUsd: 0.2, maxSteps: 6, maxDelegations: 0 },
+  tools: { toolsets: ['core'] }, limits: { maxRunUsd: 0.2, maxDelegations: 0 },
 }
 const CHIEF: RecipeAgent = {
   slug: 'editor-in-chief', name: 'Editor in chief', role: 'contributor',
   description: 'Plans a piece and hands the work to the researcher, the writer and the reviewer, then reports.',
   instructions: 'You run a small editorial team with delegate_to_agent. For a topic: (1) delegate the research to the researcher agent; (2) delegate the draft to the writer agent, with the research as its input; (3) delegate the review to the reviewer agent, with the draft\'s id. Do not write content yourself. Report the draft\'s id, the reviewer\'s findings and what a person should decide.',
-  tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.6, maxSteps: 10, maxDelegations: 3 },
+  tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.6, maxDelegations: 3 },
 }
 
 const TEAMS: Recipe[] = [

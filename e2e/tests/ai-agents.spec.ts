@@ -31,6 +31,12 @@ function reply(body: any): { content: string; toolCalls?: { id: string; name: st
   const tools = messages.filter((m) => m.role === 'tool').length
   const text = messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n')
   const doc = /publish the draft ([a-z0-9-]+)/i.exec(text)?.[1] ?? 'missing'
+  // TES-932: one round of tools is not enough to count; the continued run finishes.
+  if (/count the posts/i.test(text)) {
+    if (/was continued with a fresh allowance/.test(text)) return { content: 'Counted every post.' }
+    if (tools === 0) return { content: '', toolCalls: [{ id: 'call_count', name: 'query_content', arguments: JSON.stringify({ query: 'count(*[_type == "post"])' }) }] }
+    return { content: 'I counted one part.\n\nNot finished: the posts of the second half' }
+  }
   if (tools === 0) return { content: 'I will publish the draft.', toolCalls: [{ id: 'call_publish', name: 'publish', arguments: JSON.stringify({ ids: [doc] }) }] }
   return { content: `Published **${doc}** after a person approved it.` }
 }
@@ -133,7 +139,7 @@ test('agents: create an agent, run it from an automation, approve its held call 
     // advanced parts (single tools, limits per run) are folded with a summary.
     await expect(editor.getByTestId('agent-name-error')).toHaveCount(0)
     await expect(editor.getByTestId('agent-check')).toHaveAttribute('data-state', 'incomplete')
-    await expect(editor.getByTestId('agent-limits')).toContainText('10 model calls')
+    await expect(editor.getByTestId('agent-limits')).toContainText('40 model calls')
     await expect(editor.getByTestId('agent-limit-maxSteps')).toHaveCount(0)
     await editor.getByTestId('agent-save').click()
     await expect(editor.getByTestId('agent-name-error')).toHaveText('Give the agent a name.')
@@ -250,6 +256,41 @@ test('agents: create an agent, run it from an automation, approve its held call 
     if (mobile) await noOverflow(page)
     await revert.getByRole('button', { name: 'Cancel' }).click()
     await expect(revert).toBeHidden()
+  } finally {
+    await api.dispose()
+    await context.close()
+  }
+})
+
+test('agents: a run that stops at a limit says so, and Continue goes on with it (TES-932)', async ({ browser }, info) => {
+  const { context, page } = await signedIn(browser, info.project.name === 'mobile')
+  const api = await apiOf()
+  const slug = uid('counter-').toLowerCase()
+  try {
+    const made = await api.post(`/v1/projects/${PID}/ai/agents`, { data: { name: slug, slug, role: 'viewer', instructions: 'Count things.', tools: { toolsets: ['core'] }, limits: { maxSteps: 1 }, enabled: true } })
+    expect(made.status(), await made.text()).toBe(201)
+    const started = await api.post(`/v1/projects/${PID}/ai/runs`, { data: { agent: slug, task: 'Count the posts', dataset: 'production' } })
+    expect(started.status(), await started.text()).toBe(202)
+    const id = (await started.json()).run.id as string
+
+    // Its page names the limit and what is left; the limit opens on the agent's page with the field focused.
+    await page.goto(studio(`/settings/ai/calls/${id}`))
+    const run = page.getByTestId('run-page')
+    await expect(run.getByTestId('run-report')).toHaveAttribute('data-outcome', 'stopped', { timeout: 30_000 })
+    await expect(run.getByTestId('run-report')).toContainText('step limit')
+    await expect(run.getByTestId('run-stopped-left')).toContainText('the posts of the second half')
+    await run.getByTestId('run-stopped-setting').click()
+    await expect(page.getByTestId('agent-limit-maxSteps')).toBeFocused()
+    await page.goBack()
+
+    // Continue opens the run that goes on; the stopped one links to it and does not offer Continue again.
+    await run.getByTestId('run-continue').click()
+    await expect(page).not.toHaveURL(new RegExp(id))
+    await expect(run).toHaveAttribute('data-status', 'succeeded', { timeout: 30_000 })
+    await expect(run.getByTestId('run-answer')).toContainText('Counted every post.')
+    await page.goto(studio(`/settings/ai/calls/${id}`))
+    await expect(run.getByTestId('run-continuation')).toBeVisible()
+    await expect(run.getByTestId('run-continue')).toHaveCount(0)
   } finally {
     await api.dispose()
     await context.close()

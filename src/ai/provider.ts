@@ -123,7 +123,8 @@ export function transcriptionUnavailable(models: { provider: string; model: stri
 // ------------------------------------------------------------------------------------------------ chat (0.37, TES-373)
 /** A tool the model may call: JSON Schema parameters (an object schema). */
 export interface ChatTool { name: string; description: string; parameters: object }
-export interface ChatToolCall { id: string; name: string; arguments: Record<string, unknown>; /** set when the arguments were not valid JSON */ invalidArguments?: string }
+export interface ChatToolCall { id: string; name: string; arguments: Record<string, unknown>; /** set when the arguments were not valid JSON */ invalidArguments?: string
+  /** TES-932: the output limit cut the message at this call (src/ai/runtime/turn-end.ts): its arguments may be incomplete, so it never runs. */ cut?: true }
 /**
  * TES-551: a cache hint. On a message: the prefix up to and including it is worth caching (the end of the history, the
  * newest tool result). Adapters map it to what their provider supports (Anthropic cache_control breakpoints; OpenAI and
@@ -151,7 +152,7 @@ export interface ChatRequest {
   system: SystemSegment[]
   messages: ChatMessage[]
   tools?: ChatTool[]
-  /** Output tokens per call (default 4096). */
+  /** Output tokens per call, reasoning included (default 4096). */
   maxTokens?: number
   signal?: AbortSignal
   /** TES-551: groups requests that share a prefix (the project id): OpenAI's prompt_cache_key. */
@@ -213,12 +214,14 @@ export async function* readSse(res: Response, signal?: AbortSignal): AsyncGenera
   }
 }
 
-function parseArgs(raw: string): { args: Record<string, unknown>; invalid?: string } {
-  if (!raw.trim()) return { args: {} }
+/** A tool call's arguments from the JSON the model streamed; text that is no JSON object is kept as `invalidArguments`. */
+function callArgs(raw: string): Pick<ChatToolCall, 'arguments' | 'invalidArguments'> {
+  if (!raw.trim()) return { arguments: {} }
   try {
     const v = JSON.parse(raw)
-    return v && typeof v === 'object' && !Array.isArray(v) ? { args: v } : { args: {}, invalid: raw.slice(0, 2000) }
-  } catch { return { args: {}, invalid: raw.slice(0, 2000) } }
+    if (v && typeof v === 'object' && !Array.isArray(v)) return { arguments: v }
+  } catch { /* cut off or not JSON */ }
+  return { arguments: {}, invalidArguments: raw.slice(0, 2000) }
 }
 const streamError = (message: string, details?: unknown) => new SepareError(502, 'agent_provider_error', `The LLM provider stream failed: ${message.slice(0, 300)}`, { details: details ?? null, hint: 'Try again; when it keeps failing, check the model in Server admin › AI' })
 
@@ -321,9 +324,9 @@ export class AnthropicProvider implements LlmProvider {
         case 'content_block_stop': {
           const b = blocks[j.index]
           if (b?.type === 'tool_use') {
-            const { args, invalid } = parseArgs(partial.get(j.index) ?? '')
-            b.input = args
-            yield { type: 'tool_call', call: { id: String(b.id), name: String(b.name), arguments: args, ...(invalid !== undefined ? { invalidArguments: invalid } : {}) } }
+            const args = callArgs(partial.get(j.index) ?? '')
+            b.input = args.arguments
+            yield { type: 'tool_call', call: { id: String(b.id), name: String(b.name), ...args } }
           }
           break
         }
@@ -340,10 +343,11 @@ export class AnthropicProvider implements LlmProvider {
     if (!stop) throw streamError('the stream ended before the message was complete')
     const kept = blocks.filter(Boolean)
     const text = kept.filter((b) => b.type === 'text').map((b) => b.text).join('')
-    const toolCalls: ChatToolCall[] = kept.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), arguments: b.input ?? {} }))
+    // TES-932: arguments that did not parse stay marked in the final message too: both loops decide from it.
+    const toolCalls: ChatToolCall[] = blocks.flatMap((b, index) => (b?.type === 'tool_use' ? [{ id: String(b.id), name: String(b.name), ...callArgs(partial.get(index) ?? '') }] : []))
     const cached = (usage.cache_read_input_tokens ?? 0)
     const result: ChatResult = {
-      stopReason: stop === 'end_turn' || stop === 'stop_sequence' ? 'end' : stop === 'tool_use' ? 'tool_use' : stop === 'max_tokens' ? 'max_tokens' : stop === 'refusal' ? 'refusal' : 'other',
+      stopReason: stop === 'end_turn' || stop === 'stop_sequence' ? 'end' : stop === 'tool_use' ? 'tool_use' : stop === 'max_tokens' || stop === 'model_context_window_exceeded' ? 'max_tokens' : stop === 'refusal' ? 'refusal' : 'other',
       message: { role: 'assistant', content: text, ...(toolCalls.length ? { toolCalls } : {}), native: { provider: 'anthropic', model, blocks: kept } },
       usage: { inputTokens: (usage.input_tokens ?? 0) + cached + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens ?? 0, cachedInputTokens: cached },
       model, provider: this.name, raw: { stopReason: stop, usage: stopDetails ? { ...usage, stop_details: stopDetails } : usage },
@@ -537,14 +541,13 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     if (!finish && !calls.size && !text && !refusal) throw streamError('the stream ended without an answer')
     const toolCalls: ChatToolCall[] = []
     for (const [i, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
-      const { args, invalid } = parseArgs(c.args)
-      const call: ChatToolCall = { id: c.id || `call_${i}`, name: c.name, arguments: args, ...(invalid !== undefined ? { invalidArguments: invalid } : {}) }
+      const call: ChatToolCall = { id: c.id || `call_${i}`, name: c.name, ...callArgs(c.args) }
       toolCalls.push(call)
       yield { type: 'tool_call', call }
     }
     const cost = typeof rawUsage?.cost === 'number' && Number.isFinite(rawUsage.cost) ? { costUsd: rawUsage.cost } : {}
     const cached = rawUsage?.prompt_tokens_details?.cached_tokens
-    const stopReason: ChatStopReason = refusal || finish === 'content_filter' ? 'refusal' : toolCalls.length ? 'tool_use' : finish === 'length' ? 'max_tokens' : finish === 'stop' || finish === null ? 'end' : 'other'
+    const stopReason: ChatStopReason = refusal || finish === 'content_filter' ? 'refusal' : finish === 'length' ? 'max_tokens' : toolCalls.length ? 'tool_use' : finish === 'stop' || finish === null ? 'end' : 'other'
     yield { type: 'done', result: {
       stopReason, model, provider: this.name,
       message: { role: 'assistant', content: text || (refusal && !text ? refusal : ''), ...(toolCalls.length ? { toolCalls } : {}) },

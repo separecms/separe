@@ -336,7 +336,7 @@ const WIDGETS: DashboardWidgetDef[] = [
       }
       return {
         period: p, total: runs.length, done: count('succeeded'), failed: count('failed', 'timed_out'), waiting: count('waiting'), running: count('queued', 'running'),
-        last: runs.slice(0, 3).map((x) => ({ id: x.id, status: x.status, agent: x.agent?.name ?? null, task: typeof x.task === 'string' ? x.task.slice(0, 120) : null, createdAt: x.createdAt, costUsd: x.costUsd ?? 0 })),
+        last: runs.slice(0, 3).map((x) => ({ id: x.id, status: x.status, stopped: x.stopped?.limit ?? null, agent: x.agent?.name ?? null, task: typeof x.task === 'string' ? x.task.slice(0, 120) : null, createdAt: x.createdAt, costUsd: x.costUsd ?? 0 })),
         budget,
       }
     },

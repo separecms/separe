@@ -646,9 +646,9 @@ export function publishFailedEmail(o: { to: string; project: string; action: 'pu
  * of a top-level run that ended: how many runs it handed tasks to (proposals and writes count the whole tree) and the
  * ones that did not finish, each named with what happened.
  */
-export function agentRunEmail(o: { to: string; project: string; agent: string; status: 'waiting' | 'failed' | 'succeeded' | 'timed_out'; /** the run's error message */ error: string | null; proposals: number; writes: number; url: string; brand?: Brand; manage?: Manage; details?: EmailDetail[]
+export function agentRunEmail(o: { to: string; project: string; agent: string; status: 'waiting' | 'failed' | 'succeeded' | 'timed_out'; /** the run's error message */ error: string | null; /** TES-932: it stopped at a limit and can be continued */ stopped?: boolean; proposals: number; writes: number; url: string; brand?: Brand; manage?: Manage; details?: EmailDetail[]
   delegatedBy?: string | null; delegated?: { runs: number; unfinished: { agent: string; what: string }[] } | null }): EmailMessage {
-  const what = o.status === 'waiting' ? 'waits for an approval' : o.status === 'succeeded' ? 'finished' : o.status === 'timed_out' ? 'ran out of time' : 'failed'
+  const what = o.status === 'waiting' ? 'waits for an approval' : o.stopped ? 'stopped before it finished' : o.status === 'succeeded' ? 'finished' : o.status === 'timed_out' ? 'ran out of time' : 'failed'
   const done = [o.writes ? `${o.writes} change${o.writes === 1 ? '' : 's'}` : '', o.proposals ? `${o.proposals} proposal${o.proposals === 1 ? '' : 's'} to review` : ''].filter(Boolean).join(' and ')
   const tree = o.delegated?.runs ? `It handed ${o.delegated.runs} task${o.delegated.runs === 1 ? '' : 's'} to other agents${done ? '; the counts include their work' : ''}.${o.delegated.unfinished.length ? ` ${o.delegated.unfinished.length === 1 ? 'One' : o.delegated.unfinished.length} of them did not finish (below).` : ''}` : ''
   const details = [...(o.delegatedBy ? [{ label: 'Delegated by', value: `the ${o.delegatedBy} agent` }] : []), ...(o.delegated?.unfinished ?? []).map((u) => ({ label: u.agent, value: u.what })), ...(o.details ?? [])]
@@ -659,10 +659,11 @@ export function agentRunEmail(o: { to: string; project: string; agent: string; s
     paragraphs: [
       o.status === 'waiting' ? `The AI agent “${o.agent}” in ${o.project} holds a call that needs a person. Approve or reject it in the Inbox; the run goes on after the decision.`
         : o.status === 'succeeded' ? `The AI agent “${o.agent}” in ${o.project} finished the run you started${done ? `, with ${done}` : ''}.`
+          : o.stopped ? `The AI agent “${o.agent}” in ${o.project} did not finish the run you started. ${o.error}.${done ? ` It left ${done}.` : ''}`
           : `The AI agent “${o.agent}” in ${o.project} stopped before it finished${o.error ? `: ${o.error}` : '.'}`,
       ...(o.delegatedBy ? [`It works on a task the “${o.delegatedBy}” agent handed it, and that run waits for it.`] : []),
       ...(tree ? [tree] : []),
-      o.status === 'waiting' ? 'If nobody decides within 7 days, the run goes on without the call.' : 'The run page shows each step, its cost and what it changed; a run can be undone there.',
+      o.status === 'waiting' ? 'If nobody decides within 7 days, the run goes on without the call.' : o.stopped ? 'Continue it on the run page: it goes on where it stopped, with a fresh allowance, and does not repeat what is done.' : 'The run page shows each step, its cost and what it changed; a run can be undone there.',
     ],
     button: { label: o.status === 'waiting' ? 'Open the Inbox' : 'Open the run', url: o.url },
     footer: o.delegatedBy ? `You receive this because you started the agent run that handed it this task in ${o.project}.` : `You receive this because you started this agent run in ${o.project}.`,

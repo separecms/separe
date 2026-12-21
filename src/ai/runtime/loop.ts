@@ -5,7 +5,7 @@
 // (src/ai/autonomy.ts), never the model. Tool results are shaped to the tool's limit (structured, never cut mid-JSON)
 // and wrapped as data. The caller (the assistant service) owns the thread, the history and what happens with the result.
 import type { Ctx } from '../../content/service.ts'
-import type { ChatAttachment, ChatMessage, ChatResult, ChatTool, ChatToolCall, LlmProvider, LlmUsage, SystemSegment } from '../provider.ts'
+import type { ChatAttachment, ChatMessage, ChatResult, ChatTool, LlmProvider, LlmUsage, SystemSegment } from '../provider.ts'
 import type { Tool, ToolRunEnv } from '../../mcp/registry.ts'
 import type { AgentLimits } from '../agents.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -23,6 +23,7 @@ import { callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../m
 import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import type { App } from '../../server/context.ts'
 import { isObj } from '../../lib/json.ts'
+import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, leftOf, limitError, noTries, roundsLeftNote, type RunLimit } from './turn-end.ts' // TES-932
 import { stepInput, stepOutput, stepTarget } from './step-detail.ts'
 
 import type { HeldCall, StepView, Totals } from '../assistant/store.ts'
@@ -75,7 +76,8 @@ export interface LoopInput<E> {
   tools: Tool[] | (() => Tool[])
   /** The runtime env each tool gets (without the step; the loop adds run, seq and key). */
   env: Omit<ToolRunEnv, 'seq' | 'idempotencyKey'>
-  limits: Pick<AgentLimits, 'maxSteps' | 'maxToolCalls' | 'maxOutputTokens'>
+  /** `maxRunUsd`: what one message may cost (0: only the budgets hold it). */
+  limits: Pick<AgentLimits, 'maxSteps' | 'maxToolCalls' | 'maxOutputTokens' | 'maxRunUsd'>
   autonomy: Autonomy
   requireApproval?: string[]
   signal?: AbortSignal
@@ -115,6 +117,8 @@ export interface LoopResult {
   steps: StepView[]
   callIds: string[]
   error: { code: string; message: string; hint?: string } | null
+  /** TES-932: the run stopped at a limit (./turn-end.ts): it answered, but did not finish. The person says "continue". */
+  stopped: { code: string; message: string; hint?: string; details?: unknown } | null
 }
 
 /** The tool definitions a model gets: sorted by name, so the bytes (and the provider's cache) stay stable. */
@@ -148,11 +152,17 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
   let error: LoopResult['error'] = null
   let toolCalls = 0, rounds = 0
   let tainted = !!i.tainted
+  // TES-932: turns that did not finish, the limit the run hit first, and whether the model was told that the end is near.
+  const tries = noTries()
+  let hit: { limit: RunLimit; max: number } | null = null
+  let joins = false, near = false, over = false, extras = false
 
   /** The request: history (marked at its end), the task, this run's rounds (the newest tool result marked). */
   const messagesNow = (): ChatMessage[] => {
     const tail = transcript.length && transcript[transcript.length - 1].role === 'tool' ? [...transcript.slice(0, -1), mark(transcript[transcript.length - 1])] : transcript
-    return [...history, { role: 'user', content: i.message, ...(i.attachments?.length ? { attachments: i.attachments } : {}) }, ...tail]
+    const note = over ? null : roundsLeftNote(rounds, i.limits.maxSteps)
+    if (note) near = true
+    return [...history, { role: 'user', content: i.message, ...(i.attachments?.length ? { attachments: i.attachments } : {}) }, ...tail, ...(note ? [{ role: 'user' as const, content: note }] : [])]
   }
   /** TES-551 (M3): where a long result of step `seq` is stored (only when the model can read it back with read_result). */
   const artifacts = (seq: number): ArtifactTarget => ({ runs: i.runs, runId: i.runId, projectId: i.ctx?.project.id ?? '', seq, readable: !!i.ctx && byName.has('read_result') })
@@ -168,7 +178,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
     let result: ChatResult | undefined
     let text = ''
     try {
-      for await (const ev of i.provider.chat!({ system: i.system, messages, tools: defs, maxTokens: i.limits.maxOutputTokens, signal: i.signal, cacheKey: i.cacheKey, ...(i.effort ? { effort: i.effort } : {}) })) {
+      for await (const ev of i.provider.chat!({ system: i.system, messages, tools: defs, maxTokens: i.limits.maxOutputTokens, signal: i.signal, cacheKey: i.cacheKey, ...(tries.cut ? { effort: 'low' as const } : i.effort ? { effort: i.effort } : {}) })) {
         if (ev.type === 'text') { text += ev.text; yield { type: 'text', text: ev.text } }
         else if (ev.type === 'done') result = ev.result
       }
@@ -193,18 +203,28 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
   try {
     for (;;) {
       const c = yield* call()
-      if (c.text) answer.push(c.text)
-      transcript.push(plain(c.result.message))
-      if (c.result.stopReason === 'refusal') {
-        finishModel(c)
-        throw new SepareError(422, 'agent_refused', 'The model declined this request', { hint: 'Rephrase the request' })
+      addAnswer(answer, c.text, joins)
+      joins = false
+      // What the person has besides an answer: changes, proposals and cards that wait for a click.
+      const worked = extras || steps.some((x) => x.status !== 'error' && (x.held || x.memory || (x.status === 'ok' && !x.read)))
+      const end = endOfTurn(c.result, { tries, maxOutputTokens: i.limits.maxOutputTokens, last: over, worked })
+      if (end.kind !== 'tools') finishModel(c)
+      if (end.kind === 'refused') { transcript.push(plain(c.result.message)); throw new SepareError(422, 'agent_refused', 'The model declined this request', { hint: 'Rephrase the request' }) }
+      if (end.kind === 'empty') throw new SepareError(502, EMPTY_ANSWER.code, 'The model returned an empty answer, twice', { hint: 'Ask again, or pick another model' })
+      if (end.kind === 'again') {
+        if (end.message) transcript.push(end.message)
+        transcript.push({ role: 'user', content: end.prompt })
+        joins = end.joins
+        continue
       }
-      const calls: ChatToolCall[] = c.result.message.toolCalls ?? []
-      if (!calls.length) {
-        finishModel(c)
-        if (c.result.stopReason === 'max_tokens') answer.push('\n\n_(The answer was cut off at the length limit.)_')
+      if (end.kind !== 'tools') {
+        // The end. Calls of a model that may not call tools any more (or whose message was cut) are dropped from the transcript.
+        transcript.push(over || end.kind === 'cut' ? closed(c.result.message) : plain(c.result.message))
+        if (end.kind === 'cut') hit ??= { limit: 'output_tokens', max: i.limits.maxOutputTokens }
         break
       }
+      transcript.push(plain(c.result.message))
+      const calls = end.calls
       rounds++
       const toolResults: unknown[] = []
       for (const tc of calls) {
@@ -223,7 +243,8 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         let refused: SepareError | null = null
         const tool = byName.get(tc.name)
         const fail = (code: string, message: string, summary: string) => ({ content: wrapData(`tool:${tc.name}`, JSON.stringify({ error: code, message })), summary, isError: true, chars: 0 })
-        if (++toolCalls > i.limits.maxToolCalls) out = { content: '{"error":"tool_limit","message":"Too many tool calls in this turn; answer with what you have"}', summary: 'Skipped: tool call limit', isError: true, chars: 0 }
+        if (tc.cut) out = cutCall(tc.name, i.limits.maxOutputTokens)
+        else if (++toolCalls > i.limits.maxToolCalls) { hit ??= { limit: 'tool_calls', max: i.limits.maxToolCalls }; out = { content: '{"error":"tool_limit","message":"Too many tool calls in this turn; answer with what you have"}', summary: 'Skipped: tool call limit', isError: true, chars: 0 } }
         else if (tc.invalidArguments !== undefined) out = { content: '{"error":"invalid_arguments","message":"The arguments were not valid JSON"}', summary: 'Invalid arguments', isError: true, chars: 0 }
         else if (!tool) out = fail('unknown_tool', `Unknown tool ${tc.name}`, `unknown_tool: Unknown tool ${tc.name}`)
         else if ((refused = callRefusal(tool, tc.arguments, i.app, i.ctx?.project.id))) out = refusedOut(tc.name, refused) // TES-711: before any hold
@@ -272,20 +293,19 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         if (taint) { tainted = true; recordTaint(i.runs, i.runId, taint) }
         transcript.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: out.content, ...(out.isError ? { isError: true } : {}) })
         toolResults.push({ toolCallId: tc.id, name: tc.name, content: out.content, isError: !!out.isError })
-        for (const ev of i.drain()) yield { type: 'extra', event: ev }
+        for (const ev of i.drain()) { extras = true; yield { type: 'extra', event: ev } }
         const { id: _i, tool: _t, title: _ti, args: _a, status: _s, summary: _su, held: _h, toolsets: _ts, ...detail } = view
         yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: view.status, summary: view.summary, ...detail }
       }
       finishModel(c, toolResults)
-      if (rounds >= i.limits.maxSteps) {
-        // The step cap: one last call that must answer (tools stay declared so the history is valid for every provider).
-        transcript.push({ role: 'user', content: `[Separe] The tool step limit of ${i.limits.maxSteps} rounds for this message is reached. Answer now with what you found; do not call tools.` })
-        const last = yield* call()
-        // A model that still asks for tools gets no more: its calls are dropped from the stored transcript.
-        transcript.push({ ...plain(last.result.message), toolCalls: undefined, native: undefined } as ChatMessage)
-        finishModel(last)
-        if (last.text) answer.push(last.text)
-        break
+      // Past a limit: one last message that must answer (tools stay declared so the history is valid for every provider).
+      const spent = i.limits.maxRunUsd > 0 && totals.costUsd >= i.limits.maxRunUsd
+      const reached: 'steps' | 'tool_calls' | 'cost' | null = rounds >= i.limits.maxSteps ? 'steps' : hit?.limit === 'tool_calls' ? 'tool_calls' : spent ? 'cost' : null
+      if (reached) {
+        over = near = true
+        const max: number = reached === 'steps' ? i.limits.maxSteps : reached === 'cost' ? i.limits.maxRunUsd : i.limits.maxToolCalls
+        hit ??= { limit: reached, max }
+        transcript.push({ role: 'user', content: lastMessageNote(reached, max) })
       }
     }
   } catch (e) {
@@ -295,7 +315,16 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
       ? { code, message: 'The reply was stopped before it finished', hint: 'Send the message again to get a full answer' }
       : { code: code === 'error' ? 'internal_error' : code, message: typeof se?.message === 'string' && se.message ? se.message : 'The run failed', ...(typeof se?.hint === 'string' && se.hint ? { hint: se.hint } : {}) }
   }
-  return { transcript, answer, model, totals, rounds, steps, callIds, error }
+  // TES-932: a run that hit a limit, or whose model says that work is left because it is near one, did not finish.
+  const left = near ? leftOf(answer.at(-1) ?? '') : null
+  if (!hit && left) hit = { limit: 'steps', max: i.limits.maxSteps }
+  const stopped = !error && hit ? { ...limitError(hit.limit, hit.max, left), hint: 'Say "continue" in the conversation to go on' } : null
+  if (stopped) {
+    const note = `${answer.length ? '\n\n' : ''}_(${stopped.message}. Say "continue" to go on.)_`
+    answer.push(note.trim())
+    yield { type: 'text', text: note }
+  }
+  return { transcript, answer, model, totals, rounds, steps, callIds, error, stopped }
 }
 
 /** TES-711: a call its tool refused before any decision (src/mcp/server.ts callRefusal), as the model reads it: code, message and hint. */

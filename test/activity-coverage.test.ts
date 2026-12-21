@@ -205,6 +205,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/take-over$/, "'ai.run_taken_over'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/revert$/, "'ai.run_reverted'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/replay$/, "'ai.run_replayed'"], // TES-772
+  [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/continue$/, "'ai.run_continued'"], // TES-932
   // TES-773: standing goals of custom agents (src/ai/goals/service.ts).
   [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals$/, "'ai.goal_created'"], [/^PUT \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal$/, "'ai.goal_updated'"],
   [/^DELETE \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal$/, "'ai.goal_deleted'"], [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal\/check$/, "'ai.goal_checked'"],

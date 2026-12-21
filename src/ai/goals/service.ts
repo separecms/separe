@@ -44,6 +44,8 @@ import { agentAccess, agentTokenOf, parseRef, refAccess } from '../custom-agents
 import { agentsStopped } from '../kill.ts'
 import { estimateCost, plainText } from '../estimate.ts'
 import { agentRunner, MAX_RUN_DOCUMENTS } from '../runtime/runner.ts'
+import type { RunStatus } from '../runtime/store.ts'
+import { stopOf } from '../runtime/turn-end.ts' // TES-932
 import { GoalStore, type Goal, type GoalEvent, type GoalFields, type GoalMode, type GoalSchedule, type GoalSpec, type GoalTrigger, type Report } from './store.ts'
 import { GOAL_CHECK_KINDS, runCheck } from './check.ts'
 
@@ -205,17 +207,24 @@ export function validateGoal(app: App, agent: AgentProfile, b: Record<string, un
 
 // ------------------------------------------------------------------------------------------------ views
 
-const reportSummary = (r: Report) => ({
+/** TES-932: the fix run a report led to, with how it ended; when it stopped at a limit and was continued, the run that goes on with it. */
+function fixRunOf(app: App, r: Report): { id: string; status: RunStatus; stopped: ReturnType<typeof stopOf> } | null {
+  const runs = agentRunner(app).runs
+  let run = r.fixRunId ? runs.get(r.fixRunId) : null
+  for (let next = run && stopOf(run) ? runs.continuation(run.id) : null; next; next = stopOf(next) ? runs.continuation(next.id) : null) run = next
+  return run ? { id: run.id, status: run.status, stopped: stopOf(run) } : null
+}
+const reportSummary = (app: App, r: Report) => ({
   id: r.id, trigger: r.trigger, status: r.status, examined: r.examined, missing: r.missing, sample: r.data.documents.slice(0, GOALS.sample),
-  error: r.data.error, plan: r.data.plan, estimate: r.data.estimate, fixRunId: r.fixRunId, createdAt: r.createdAt, autoFix: r.data.autoFix ?? null,
+  error: r.data.error, plan: r.data.plan, estimate: r.data.estimate, fixRunId: r.fixRunId, fixRun: fixRunOf(app, r), createdAt: r.createdAt, autoFix: r.data.autoFix ?? null,
 })
-export const reportView = (r: Report) => ({ ...reportSummary(r), goalId: r.goalId, dataset: r.data.dataset, ms: r.data.ms, documents: r.data.documents, truncated: r.data.truncated, fix: r.data.fix ?? null, sample: undefined })
+export const reportView = (app: App, r: Report) => ({ ...reportSummary(app, r), goalId: r.goalId, dataset: r.data.dataset, ms: r.data.ms, documents: r.data.documents, truncated: r.data.truncated, fix: r.data.fix ?? null, sample: undefined })
 
-export function goalView(g: Goal, agent: AgentProfile, last: Report | null) {
+export function goalView(app: App, g: Goal, agent: AgentProfile, last: Report | null) {
   return {
     id: g.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, title: g.title, check: g.spec, fix: g.fix, dataset: g.dataset, schedule: g.schedule, events: g.events,
     enabled: g.enabled, mode: g.mode, nextCheckAt: g.nextCheckAt, lastCheckedAt: g.lastCheckedAt, pending: !!g.pendingSince, createdAt: g.createdAt, updatedAt: g.updatedAt,
-    lastReport: last ? reportSummary(last) : null,
+    lastReport: last ? reportSummary(app, last) : null,
   }
 }
 
@@ -241,7 +250,7 @@ export function listGoals(app: App, access: Access, agent: AgentProfile) {
   assertGoalReader(app, access, agent)
   const goals = store(app).ofAgent(agent.id)
   const last = store(app).latest(goals.map((g) => g.id))
-  return { goals: goals.map((g) => goalView(g, agent, last.get(g.id) ?? null)), modes: [...GOAL_MODES], max: GOALS.perAgent }
+  return { goals: goals.map((g) => goalView(app, g, agent, last.get(g.id) ?? null)), modes: [...GOAL_MODES], max: GOALS.perAgent }
 }
 
 export function getGoal(app: App, access: Access, agent: AgentProfile, id: string) {
@@ -249,7 +258,7 @@ export function getGoal(app: App, access: Access, agent: AgentProfile, id: strin
   const g = store(app).get(agent.projectId, id)
   if (!g || g.agentId !== agent.id) throw goalNotFound(id, agent)
   const reports = store(app).reports(g.id, 10)
-  return { goal: goalView(g, agent, reports[0] ?? null), reports: reports.map(reportSummary) }
+  return { goal: goalView(app, g, agent, reports[0] ?? null), reports: reports.map((r) => reportSummary(app, r)) }
 }
 
 export function createGoal(app: App, access: Access, agent: AgentProfile, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}) {
@@ -260,13 +269,13 @@ export function createGoal(app: App, access: Access, agent: AgentProfile, body: 
   }
   if (opts.dryRun) {
     const now = nowIso()
-    return { goal: goalView({ id: '(new)', projectId: agent.projectId, agentId: agent.id, ...f, lastCheckedAt: null, pendingSince: null, createdBy: principalKey(access.principal), createdAt: now, updatedAt: now }, agent, null), created: true, dryRun: true }
+    return { goal: goalView(app, { id: '(new)', projectId: agent.projectId, agentId: agent.id, ...f, lastCheckedAt: null, pendingSince: null, createdBy: principalKey(access.principal), createdAt: now, updatedAt: now }, agent, null), created: true, dryRun: true }
   }
   const g = store(app).insert(agent.projectId, agent.id, f, principalKey(access.principal))
   forget(app, agent.projectId)
   app.activity.record({ action: 'ai.goal_created', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
     summary: `Gave the ${agent.name} agent the goal "${g.title}"${g.enabled ? '' : ' (off)'}`, details: { agent: agent.slug, goal: g.id, check: g.spec.kind, enabled: g.enabled, mode: g.mode } })
-  return { goal: goalView(g, agent, null), created: true }
+  return { goal: goalView(app, g, agent, null), created: true }
 }
 
 function goalOf(app: App, agent: AgentProfile, id: string): Goal {
@@ -284,20 +293,20 @@ export function updateGoal(app: App, access: Access, agent: AgentProfile, id: st
   const changed = FIELDS.filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]))
   const last = store(app).reports(g.id, 1)[0] ?? null
   if (!changed.length || opts.dryRun) {
-    return { goal: goalView({ ...g, title: f.title, spec: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled, nextCheckAt: f.nextCheckAt, mode: f.mode, actBy: f.actBy }, agent, last), changed, ...(opts.dryRun ? { dryRun: true } : {}) }
+    return { goal: goalView(app, { ...g, title: f.title, spec: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled, nextCheckAt: f.nextCheckAt, mode: f.mode, actBy: f.actBy }, agent, last), changed, ...(opts.dryRun ? { dryRun: true } : {}) }
   }
   const saved = store(app).update(g, f)
   forget(app, agent.projectId)
   app.activity.record({ action: 'ai.goal_updated', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: saved.title },
     summary: `Changed the goal "${saved.title}" of the ${agent.name} agent (${changed.join(', ')})`, details: { agent: agent.slug, goal: g.id, fields: changed, enabled: saved.enabled, mode: saved.mode } })
-  return { goal: goalView(saved, agent, last), changed }
+  return { goal: goalView(app, saved, agent, last), changed }
 }
 
 export function deleteGoal(app: App, access: Access, agent: AgentProfile, id: string, opts: { dryRun?: boolean } = {}) {
   assertManager(app, access, agent)
   const g = goalOf(app, agent, id)
   const reports = store(app).reports(g.id, 1000).length
-  if (opts.dryRun) return { deleted: false, dryRun: true, goal: goalView(g, agent, null), reports }
+  if (opts.dryRun) return { deleted: false, dryRun: true, goal: goalView(app, g, agent, null), reports }
   store(app).delete(g.id)
   forget(app, agent.projectId)
   app.activity.record({ action: 'ai.goal_deleted', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
@@ -312,7 +321,7 @@ export function getReport(app: App, access: Access, agent: AgentProfile, goalId:
   if (!r || r.goalId !== g.id) {
     throw new SepareError(404, 'ai_goal_report_not_found', `No report ${JSON.stringify(reportId)} of this goal`, { hint: `GET …/ai/agents/${agent.slug}/goals/${g.id} lists its newest reports (MCP list_ai_goals { agent, goal })` })
   }
-  return { report: reportView(r), goal: goalView(g, agent, null) }
+  return { report: reportView(app, r), goal: goalView(app, g, agent, null) }
 }
 
 // ------------------------------------------------------------------------------------------------ the check and its report
@@ -409,7 +418,7 @@ export function checkGoalNow(app: App, access: Access, agent: AgentProfile, id: 
   const r = checkGoal(app, agent, g, 'manual')
   app.activity.record({ action: 'ai.goal_checked', category: 'agents', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
     summary: `Checked the goal "${g.title}" of the ${agent.name} agent: ${r.status === 'error' ? 'the check failed' : `${r.missing} of ${r.examined} miss it`}`, details: { agent: agent.slug, goal: g.id, report: r.id, missing: r.missing } })
-  return { report: reportView(r), goal: goalView(store(app).get(g.projectId, g.id)!, agent, r) }
+  return { report: reportView(app, r), goal: goalView(app, store(app).get(g.projectId, g.id)!, agent, r) }
 }
 
 // ------------------------------------------------------------------------------------------------ the fixes
@@ -448,7 +457,7 @@ export function fixGoal(app: App, access: Access, agent: AgentProfile, id: strin
   ids = ids.filter(readable).slice(0, batchOf(agent))
   if (!ids.length) throw new SepareError(409, 'ai_goal_nothing_to_fix', 'None of the report\'s documents exists any more or you can read it', { hint: 'Check the goal again for a new report' })
   const run = startFixes(app, access, agent, g, report, ids, { mode: 'propose', auto: false })
-  return { run: { id: run.id, status: run.status, autonomy: run.autonomy, documents: ids }, report: reportView(store(app).report(agent.projectId, report.id)!) }
+  return { run: { id: run.id, status: run.status, autonomy: run.autonomy, documents: ids }, report: reportView(app, store(app).report(agent.projectId, report.id)!) }
 }
 
 /** Start one fix run of a report (a person's click, or the goal's mode after an automatic check). */
@@ -477,7 +486,7 @@ function afterCheck(app: App, agent: AgentProfile, g: Goal, r: Report) {
   if (g.mode === 'dry_run') return
   const note = (code: string, message: string) => { const cur = store(app).report(g.projectId, r.id); if (cur) store(app).setAutoFix(cur, { code, message }) }
   // One fix run of the goal at a time: a run of an earlier report that is still active holds the next.
-  const active = store(app).reports(g.id, GOALS.reportsKept).some((x) => x.fixRunId && ['queued', 'running', 'waiting'].includes(agentRunner(app).runs.get(x.fixRunId)?.status ?? ''))
+  const active = store(app).reports(g.id, GOALS.reportsKept).some((x) => ['queued', 'running', 'waiting'].includes(fixRunOf(app, x)?.status ?? ''))
   if (active) return note('ai_goal_fix_active', 'The fixes of an earlier report are still running')
   const ref = parseRef(g.actBy)
   const access = ref ? refAccess(app, ref, g.projectId) : null

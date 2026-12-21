@@ -36,6 +36,8 @@ import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { ModuleOff } from '@/components/app/ModuleOff'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
+import { isActive } from '@/lib/ai-agents'
+import { RunStatusBadge } from './parts'
 import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts'
 
 // ------------------------------------------------------------------------------------------------ schedules
@@ -169,7 +171,9 @@ function LastReport({ report: r, onOpen }: { report: GoalReportSummary | null; o
           : r.missing ? <span><span className="font-semibold tabular-nums">{r.missing.toLocaleString()}</span> of {plural(r.examined, 'document')} miss it</span>
           : <span>All {plural(r.examined, 'document')} meet it</span>}
         <span className="text-xs text-muted-foreground">{GOAL_TRIGGER_LABEL[r.trigger]} · <TimeAgo date={r.createdAt} /></span>
-        {r.fixRunId && <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">Fixes started</Badge>}
+        {r.fixRunId && (!r.fixRun || isActive(r.fixRun.status) || r.fixRun.status === 'succeeded'
+          ? <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">{r.fixRun?.status === 'succeeded' ? 'Fixes run done' : 'Fixes started'}</Badge>
+          : <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">Fixes: <RunStatusBadge status={r.fixRun.status} stopped={r.fixRun.stopped} className="h-5 text-[11px]" /></span>)}
         <span className="flex-1" />
         <span className="flex items-center gap-0.5 text-xs text-muted-foreground group-hover:text-foreground">Full report<ChevronRight className="size-3.5" aria-hidden /></span>
       </span>
@@ -431,7 +435,7 @@ function ReportDialog({ agent, target, canWrite, onClose, onChanged }: { agent: 
             </>}
         </div>
         <DialogFooter className="border-t px-6 py-3">
-          {r?.fixRunId && <Button variant="outline" size="sm" asChild className="mr-auto"><Link to={p.to('settings', 'ai', 'calls', r.fixRunId)} data-testid="goal-report-run">Open the run</Link></Button>}
+          {r?.fixRunId && <Button variant="outline" size="sm" asChild className="mr-auto"><Link to={p.to('settings', 'ai', 'calls', r.fixRun?.id ?? r.fixRunId)} data-testid="goal-report-run">Open the run</Link></Button>}
           <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
           {canWrite && r && r.status === 'ok' && r.missing > 0 && !r.fixRunId && (
             <Button size="sm" onClick={() => fix(r)} disabled={fixing || !r.plan?.canFix} title={r.plan?.blocked?.message} data-testid="goal-report-fix">
