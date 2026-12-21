@@ -39,6 +39,20 @@ test('project create (local): a new project with its dataset, the id and the nex
   assert.ok(JSON.parse((await run(['list', '--json'])).out).projects.some((p: { id: string }) => p.id === id))
 })
 
+test('project list --deleted: the projects in the trash, locally and with an organization token (TES-925)', async () => {
+  assert.match((await run(['list', '--deleted'])).out, /No deleted projects/)
+  const p = h.app.admin.createProject({ name: 'Gone' })
+  h.app.admin.trashProject(p.id, null, new Date().toISOString())
+  const l = await run(['list', '--deleted'])
+  assert.equal(l.code, 0, l.err)
+  assert.match(l.out, new RegExp(`${p.id} +Gone`))
+  assert.doesNotMatch((await run(['list'])).out, /Gone/)
+  const { secret } = (await h.call('POST', `/v1/organizations/${p.organizationId}/tokens`, { body: { label: 'cli', role: 'administrator', currentPassword: 'owner-password-1' } })).json
+  const remote = await run(['list', '--deleted', '--json', '--url', 'http://cms.test', '--token', secret], { fetch: viaHttp as typeof fetch })
+  assert.equal(remote.code, 0, remote.err)
+  assert.deepEqual(JSON.parse(remote.out).projects.map((x: { id: string }) => x.id), [p.id])
+})
+
 test('project create: input errors and wrong calls exit 1 with a hint', async () => {
   const none = await run(['create'])
   assert.equal(none.code, 1)

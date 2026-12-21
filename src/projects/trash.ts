@@ -17,6 +17,7 @@ import type { TrashedProject } from '../store/sqlite/admin-store.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { projectNotFound } from '../auth/project-boundary.ts'
 import { tx } from '../store/sqlite/db.ts'
+import { SERVER_RESTORED_KEY } from '../store/live-projects.ts'
 import { acquireLease, holderId, releaseLease, renewLease } from '../store/leases.ts'
 import { newId } from '../lib/ids.ts'
 import { blobDelete } from '../media/media.ts'
@@ -31,6 +32,7 @@ import { missedWork, type Missed } from './missed.ts'
 export const PROJECT_TRASH_DAYS = 90
 export const PROJECT_TRASH_MAX_DAYS = 3650
 const SETTINGS_KEY = 'project_trash'
+const RESTORE_GRACE_DAYS = 7
 const DAY = 864e5
 const LEASE_MS = 5 * 60_000
 
@@ -48,7 +50,7 @@ export function projectTrashDays(app: App): number {
 export interface ProjectTrashSettings { days: number; default: number; projects: number; /** Projects whose time is over with these days: the next pass of the job deletes them for good. */ due: number }
 export function projectTrashSettings(app: App, days = projectTrashDays(app), now = Date.now()): ProjectTrashSettings {
   const all = app.admin.trashedProjects()
-  return { days, default: PROJECT_TRASH_DAYS, projects: all.length, due: all.filter((p) => isDue(p, days, now)).length }
+  return { days, default: PROJECT_TRASH_DAYS, projects: all.length, due: all.filter((p) => isDue(app, p, days, now)).length }
 }
 export function setProjectTrashDays(app: App, days: unknown, o: { dryRun?: boolean } = {}): ProjectTrashSettings {
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > PROJECT_TRASH_MAX_DAYS) {
@@ -58,7 +60,16 @@ export function setProjectTrashDays(app: App, days: unknown, o: { dryRun?: boole
   return projectTrashSettings(app, days)
 }
 
-const isDue = (p: TrashedProject, days: number, now: number) => !!p.purgeStartedAt || Date.parse(p.deletedAt) + days * DAY <= now
+/**
+ * When a project's time in the trash is over. After a server restore no project ends for RESTORE_GRACE_DAYS: the archive
+ * may be older than the period, and somebody may have restored it to get exactly this project back.
+ */
+function endsAt(app: App, p: TrashedProject, days: number): number {
+  const restored = Date.parse(app.admin.settings.get<string>(SERVER_RESTORED_KEY) ?? '')
+  const end = Date.parse(p.deletedAt) + days * DAY
+  return Number.isNaN(restored) || Date.parse(p.deletedAt) > restored ? end : Math.max(end, restored + RESTORE_GRACE_DAYS * DAY)
+}
+const isDue = (app: App, p: TrashedProject, days: number, now: number) => !!p.purgeStartedAt || endsAt(app, p, days) <= now
 
 // ------------------------------------------------------------------------------------------------------------- list
 
@@ -105,7 +116,7 @@ export interface TrashedProjectView {
 }
 
 export function trashedProjectView(app: App, p: TrashedProject, now = Date.now()): TrashedProjectView {
-  const until = Date.parse(p.deletedAt) + projectTrashDays(app) * DAY
+  const until = endsAt(app, p, projectTrashDays(app))
   const org = app.identity.orgs.get(p.organizationId)
   const by = p.deletedBy ? app.admin.userById(p.deletedBy) : undefined
   return {
@@ -283,7 +294,7 @@ export async function purgeDueProjects(app: App, now = Date.now()): Promise<{ de
   const days = projectTrashDays(app)
   const deleted: string[] = [], failed: string[] = []
   for (const p of app.admin.trashedProjects()) {
-    if (!isDue(p, days, now)) continue
+    if (!isDue(app, p, days, now)) continue
     try { await purgeProject(app, p.id, { actor: JOB }); deleted.push(p.id) } catch (e) {
       const code = (e as SepareError).code
       if (code === 'project_trash_busy' || code === 'not_found') continue // another process has it, or finished it

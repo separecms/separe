@@ -22,6 +22,7 @@ import { RunStore } from './store.ts'
 import { dumpPostgres, restorePostgres, sqliteProblem } from './database.ts'
 import { secretKeyFile } from '../setup/secret-key.ts'
 import { S3BlobStorage } from '../media/s3-blobs.ts'
+import { SERVER_RESTORED_KEY } from '../store/live-projects.ts'
 
 export interface RestorePlanItem { path: string; action: 'replace' | 'create' | 'postgres' | 'upload' | 'check'; detail?: string }
 export interface RestoreReport {
@@ -161,6 +162,8 @@ export function settleArchiveRun(dbFile: string, m: ServerManifest, bytes: numbe
       id: m.id, source: 'adopted', startedAt: m.createdAt, finishedAt: m.finishedAt ?? m.createdAt, bytes, originalBytes: m.totals?.size ?? null, media: m.media?.included ?? null,
       details: { file: archiveFileName(m.id, m.createdAt, !!m.encrypted), encrypted: !!m.encrypted, secretKey: !!m.secretKey, compression: m.compression ?? null, database: m.database, separeVersion: m.separeVersion, entries: m.totals?.files ?? null, mediaInfo: m.media ?? null },
     })
+    // TES-925: projects in the trash of the archive get time to be restored before the job deletes them for good.
+    db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(SERVER_RESTORED_KEY, JSON.stringify(new Date().toISOString()))
     // The copy may be in WAL mode: only the main file is moved into place.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     return true

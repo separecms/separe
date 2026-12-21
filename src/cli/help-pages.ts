@@ -130,11 +130,13 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
     usage: [
       ['separe project create <name> [--dataset <name>] [--organization <id>]', 'a new, empty project with its first dataset (default production). It goes into your only organization; name one with --organization when the server has several. Prints the project id and the next steps.'],
       ['separe project list [--archived include|only]', 'the projects, with their organization and whether they are archived'],
+      ['separe project list --deleted', 'the deleted projects an administrator can still restore in the Studio, and until when'],
     ],
     options: [
       ['--dataset <name>', 'create: the first dataset (default production)'],
       ['--organization <id>', 'create: the organization (separe project list shows each project\'s organization)'],
       ['--archived <which>', 'list: include or only the archived projects'],
+      ['--deleted', 'list: the projects in the trash instead'],
     ],
     examples: ['separe project create "Marketing site"', 'separe project list --json'],
     target: ['this machine\'s data, as the instance admin; or --url <server> --token <an organization token or an organization admin\'s personal token>. Guide: docs/guides/projects.md#new-projects'],

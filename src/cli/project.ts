@@ -16,7 +16,7 @@ export async function projectServerCli(argv: string[], print: (line: string) => 
   try {
     ({ values: v, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       url: { type: 'string' }, token: { type: 'string' }, dataset: { type: 'string' }, organization: { type: 'string' },
-      archived: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      archived: { type: 'string' }, deleted: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } }))
   } catch (e) { printError(e); return 2 }
   const [sub, ...args] = pos
@@ -43,6 +43,22 @@ export async function projectServerCli(argv: string[], print: (line: string) => 
       close = local.close
       request = (method, path, body, query) => local.request(method, path, body, query)
       label = 'this server'
+    }
+
+    if (sub === 'list' && v.deleted) { // TES-925
+      type Deleted = { id: string; name: string; organization?: { name: string } | null; deletedAt: string; restoreUntil: string; state: string }
+      let projects: Deleted[]
+      try { ({ projects } = await request<{ projects: Deleted[] }>('GET', '/v1/instance/deleted-projects')) } catch (e) {
+        if ((e as { status?: number })?.status !== 403) throw e
+        const { organizations } = await request<{ organizations: { id: string; role?: string | null }[] }>('GET', '/v1/organizations')
+        projects = []
+        for (const o of organizations.filter((o) => o.role === 'administrator')) projects.push(...(await request<{ projects: Deleted[] }>('GET', `/v1/organizations/${encodeURIComponent(o.id)}/deleted-projects`)).projects)
+      }
+      if (json) { print(JSON.stringify({ projects }, null, 2)); return 0 }
+      if (!projects.length) { print(`No deleted projects on ${label}.`); return 0 }
+      printTable(projects.map((p) => [p.id, p.name, p.organization?.name ?? '', p.deletedAt.slice(0, 10), p.state === 'deleting' ? 'being deleted for good' : p.restoreUntil.slice(0, 10)]), { header: ['ID', 'NAME', 'ORGANIZATION', 'DELETED', 'RESTORE UNTIL'], print })
+      print('\nAn administrator restores one in the Studio: Organization settings › Deleted projects, or Server admin › Deleted projects')
+      return 0
     }
 
     if (sub === 'list') {

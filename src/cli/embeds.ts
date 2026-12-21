@@ -6,6 +6,7 @@ import { refreshEmbeds } from '../media/embed-refresh.ts'
 import { fieldServices } from '../server/routes/fields.ts'
 import { CliError, printError } from '../../sdk/cli/tty.ts'
 import { str, numberFlag } from '../../sdk/cli/args.ts'
+import { unknownProject } from './local.ts'
 import { helpText } from './help.ts'
 
 export async function embedsCli(argv: string[]): Promise<number> {
@@ -29,7 +30,7 @@ export async function embedsCli(argv: string[]): Promise<number> {
 
 export async function refreshEmbedsCli(app: App, opts: { project?: string; dataset?: string; olderThanDays?: number; limit?: number; dryRun?: boolean }) {
   const pid = opts.project
-  if (!pid || !app.admin.project(pid)) throw new CliError(pid ? `Unknown project ${pid}` : 'Pass --project <id>', { code: 'bad_request', hint: 'separe embeds refresh --project <id>; separe embeds --help shows the options' })
+  if (!pid || !app.admin.project(pid)) { const u = pid ? unknownProject(app, pid, 'separe embeds refresh --project <id>; separe embeds --help shows the options') : { message: 'Pass --project <id>', hint: 'separe embeds refresh --project <id>; separe embeds --help shows the options' }; throw new CliError(u.message, { code: 'bad_request', hint: u.hint }) }
   const project = app.project(pid)
   const ds = app.dataset(project, opts.dataset)
   return refreshEmbeds(app, systemCtx(app, project, ds, 'embeds-refresh'), { olderThanDays: opts.olderThanDays, limit: opts.limit, dryRun: !!opts.dryRun }, { resolver: fieldServices.embed })

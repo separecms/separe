@@ -15,3 +15,6 @@ export const notInTrash = (column = 'project_id'): string => `(${column} IS NULL
  */
 export const parentNotInTrash = (column: string, table: 'datasets' | 'webhooks' | 'chat_connections' | 'notification_channels' | 'digests'): string =>
   `(${column} IS NULL OR ${column} NOT IN (SELECT tpar.id FROM ${table} tpar JOIN projects tp ON tp.id = tpar.project_id WHERE tp.deleted_at IS NOT NULL))`
+
+/** The setting with the time of the last server restore, written into the database the restore puts in place (src/backups/restore.ts); the trash of projects waits a few days after it (src/projects/trash.ts). */
+export const SERVER_RESTORED_KEY = 'project_trash.server_restored'

@@ -8,6 +8,8 @@ import { securityHarness, type CallOpts } from './security-helpers.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { png } from './dataops-helpers.ts'
 import { purgeDueProjects, purgeProject, restoreProject, setProjectTrashDays } from '../src/projects/trash.ts'
+import { SERVER_RESTORED_KEY } from '../src/store/live-projects.ts'
+import { localProjectId, unknownProject } from '../src/cli/local.ts'
 import { acquireLease, holderId } from '../src/store/leases.ts'
 
 process.env.SEPARE_SECRET_KEY ??= 'project-trash-test-key'
@@ -168,6 +170,35 @@ test('for good: by typing the name, or by the job when the time is over; files, 
   }
   const last = activityEvents(app, { projectId: old.id, action: 'project.deleted' })[0]
   assert.deepEqual([last.actor?.kind ?? (last as any).actorKind, (last.details as any).keptSnapshots?.[0]?.snapshots], ['system', 1])
+})
+
+test('after a server restore the job waits a week, so a project the archive brought back can be restored', async () => {
+  const p = await project('Archived')
+  await trash(p.id); age(p.id, 100 * DAY)
+  app.admin.settings.set(SERVER_RESTORED_KEY, new Date(Date.now() - DAY).toISOString()) // what a restore writes into the database
+  assert.deepEqual(await purgeDueProjects(app), { deleted: [], failed: [] })
+  assert.equal((await ok('GET', TRASH)).projects.find((x: any) => x.id === p.id).daysLeft, 6)
+  assert.deepEqual(await purgeDueProjects(app, Date.now() + 6 * DAY + 1000), { deleted: [p.id], failed: [] })
+  app.admin.settings.set(SERVER_RESTORED_KEY, null)
+})
+
+test('agents and the command line see that a project is deleted, and until when', async () => {
+  const p = await project('Seen')
+  await trash(p.id)
+  const org = (await ok('POST', `/v1/organizations/${ORG}/tokens`, { body: { label: 'agent 2', role: 'administrator', currentPassword: 'owner-password-1' } })).secret as string
+  const dev = (await ok('POST', `/v1/organizations/${ORG}/tokens`, { body: { label: 'agent 3', role: 'developer', currentPassword: 'owner-password-1' } })).secret as string
+  const list = async (token: string, args: object) => (await ok('POST', '/mcp', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_projects', arguments: args } } })).result.structuredContent
+  assert.equal('deletedProjects' in await list(org, {}), false)
+  const seen = (await list(org, { deleted: true })).deletedProjects
+  assert.deepEqual([seen.length, seen[0].id, seen[0].daysLeft], [1, p.id, 90])
+  assert.match(seen[0].studioUrl, /\/admin\/organizations\/[^/]+\/settings\/deleted-projects$/)
+  assert.deepEqual((await list(dev, { deleted: true })).deletedProjects, [])
+
+  const u = unknownProject(app, p.id, 'x')
+  assert.match(u.message, /is deleted/)
+  assert.equal(unknownProject(app, 'nosuchid', 'x').message, 'Unknown project nosuchid')
+  assert.throws(() => localProjectId(app, p.id), /is deleted/)
+  await ok('DELETE', `${TRASH}/${p.id}?confirm=Seen&snapshots=delete`)
 })
 
 test('deleting for good can be interrupted, and two processes do not get in each other\'s way', async () => {

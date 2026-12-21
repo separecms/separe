@@ -6,6 +6,7 @@ process.env.SEPARE_SECRET_KEY ??= 'test-secret-key-for-server-backups-0123456789
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 import { onlyModules, setInstanceModules } from '../src/modules.ts'
 import { test, after } from 'node:test'
+import { SERVER_RESTORED_KEY } from '../src/store/live-projects.ts'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, statSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
@@ -233,6 +234,7 @@ test('server backup: contents, encryption with the secret key, retention, verify
     assert.equal(readFileSync(join(fresh, 'secret.key'), 'utf8').trim(), process.env.SEPARE_SECRET_KEY)
     const restored = new App(loadConfig({ dataDir: fresh, publicUrl: 'http://cms.test' }))
     assert.equal(restored.admin.project(project.id)?.name, project.name)
+    assert.ok(restored.admin.settings.get(SERVER_RESTORED_KEY), 'TES-925: projects in the trash of the archive get time to be restored')
     assert.ok(readdirSync(join(fresh, 'blobs'), { recursive: true }).length > 0, 'media restored')
     assert.ok(restored.store.load(restored.dataset(restored.project(project.id), 'production')).has('post-1'))
 

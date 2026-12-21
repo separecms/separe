@@ -10,6 +10,8 @@ import { SepareError } from '../../lib/errors.ts'
 import type { App } from '../../server/context.ts'
 import type { McpCredential } from '../credential.ts'
 import type { Principal } from '../../auth/permissions.ts'
+import type { TrashedProjectView } from '../../projects/trash.ts'
+import { studioUrl } from '../../auth/agent-boundaries.ts'
 import { organizationsOf } from '../../server/routes/organizations.ts'
 import { organizationCounts } from '../../organizations/access.ts' // TES-714
 import { str, bool } from './_api.ts'
@@ -24,6 +26,21 @@ export function canCreateIn(app: App, cred: McpCredential): { id: string; name: 
   if (!p || (p.kind === 'user' && p.organizationReadOnly === true)) return []
   return organizationsOf(app, p).filter((o) => (o.role === 'administrator' || o.role === 'developer') && !o.organization.suspendedAt && !(p.kind === 'user' && organizationReadOnlyIn(p, o.organization.id)))
     .map((o) => ({ id: o.organization.id, name: o.organization.name }))
+}
+
+/** TES-925: the projects in the trash of the organizations the credential administers, for list_projects { deleted: true }. Read only: the rest is a person's. */
+export async function deletedProjects(app: App, cred: McpCredential): Promise<Record<string, unknown>> {
+  const p = principalOf(cred)
+  const orgs = p ? organizationsOf(app, p).filter((o) => o.role === 'administrator') : []
+  if (!orgs.length) return { deletedProjects: [], deletedHint: 'Only administrators of an organization see its deleted projects; ask one to look in the Studio: Organization settings › Deleted projects' }
+  const out: Record<string, unknown>[] = []
+  for (const { organization: o } of orgs) {
+    if (!app.admin.trashedProjects(o.id).length) continue
+    const r = await callApi<{ projects: TrashedProjectView[] }>(app, p!, { method: 'GET', path: `/v1/organizations/${encodeURIComponent(o.id)}/deleted-projects` })
+    const studio = studioUrl(app, 'project-trash', { organizationId: o.id })
+    for (const x of r.projects) out.push({ id: x.id, name: x.name, organization: x.organization, deletedAt: x.deletedAt, deletedBy: x.deletedBy?.name ?? null, restoreUntil: x.restoreUntil, daysLeft: x.daysLeft, state: x.state, studioUrl: studio })
+  }
+  return { deletedProjects: out, ...(out.length ? { deletedHint: 'Other tools do not know these projects. An administrator restores one, or deletes it for good, at its studioUrl; agents cannot' } : {}) }
 }
 
 const noPrincipal = () => new SepareError(403, 'forbidden', 'Organization tools need an organization token or a personal agent token', { details: { required: 'organization' }, hint: 'Project tokens act in their project only; call_api reaches the project routes' })
