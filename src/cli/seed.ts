@@ -56,6 +56,7 @@ import { seedComments } from './seed/comments.ts' // feat/comment-attachments
 import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
 import { seedInbox } from './seed/inbox.ts' // TES-771
+import { DEMO_SITE_PINS, seedPins } from './seed/pins.ts' // TES-779
 import { seedAgentWork } from './seed/agent-work.ts' // TES-772, TES-773
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedRestricted, seedLocked } from './seed/restricted.ts' // TES-556, TES-852
@@ -1316,6 +1317,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
   if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name })
+  // TES-779: tools of More pinned to the owner's sidebar (Presentation, Translations, Submissions); each use case pins others (src/cli/seed/pins.ts).
+  seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).
   await runScan(app, project.id)
 

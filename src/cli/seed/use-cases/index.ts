@@ -11,6 +11,7 @@ import type { User } from '../../../store/types.ts'
 import { MODULES, setProjectModules } from '../../../modules.ts'
 import { DEMO_TEAM } from '../people.ts'
 import { useCaseKit, type PersonKey, type UseCase } from './kit.ts'
+import { seedPins } from '../pins.ts'
 import { company } from './company.ts'
 import { blog } from './blog.ts'
 import { docs } from './docs.ts'
@@ -25,7 +26,7 @@ export type { UseCase } from './kit.ts'
 /** The use-case projects, in the order the organization lists them. */
 export const USE_CASES: readonly UseCase[] = [company, blog, docs, wiki, agentKnowledge, careers, shop, realEstate]
 
-export interface SeededUseCase { key: string; name: string; projectId: string; private: boolean }
+export interface SeededUseCase { key: string; name: string; projectId: string; private: boolean; /** The owner's pinned tools (targets). */ pins: string[] }
 
 /**
  * Creates every use-case project in the organization, owned by `owner`, with the demo people who work in it. `only`
@@ -47,7 +48,8 @@ export async function seedUseCases(app: App, opts: { organizationId: string; own
     const store = app.identity.store
     for (const [k, role] of Object.entries(uc.members)) { const u = people[k as PersonKey]; if (u && u.id !== opts.owner.id) store.setMember(project.id, u.id, role!, null) }
     await uc.seed(useCaseKit(app, app.project(project.id), opts.owner, people, opts.now))
-    out.push({ key: uc.key, name: uc.name, projectId: project.id, private: uc.private })
+    const pins = seedPins(app, app.project(project.id), opts.owner, uc.pins) // TES-779: the owner's pinned tools of this project (../pins.ts)
+    out.push({ key: uc.key, name: uc.name, projectId: project.id, private: uc.private, pins })
   }
   return out
 }

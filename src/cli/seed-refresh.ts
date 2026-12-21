@@ -11,6 +11,8 @@
 // set where they are missing; one someone set or changed stays.
 // The dashboards: a project dashboard the seed deploys from code is deployed again (one arranged in the Studio stays),
 // and the organization's home gets the seed's dashboard while it has no Intro banner (one with an Intro stays).
+// The pins (TES-779): the tools the seed pins to the owner's sidebar in each project are added where the owner lacks
+// them (src/cli/seed/pins.ts); the owner's own pins, and the label and place of every pin, stay as they are.
 // Accounts, memberships, roles, invitations, profiles, settings, comments, tokens and everything else stay as they are.
 // The use-case projects of the organization (./seed/use-cases/) are found by their names and get the same treatment:
 // documents, files and schema from the seed, form submissions and documents made by hand stay. A use-case project the
@@ -43,7 +45,8 @@ import { DEMO_FORM_TYPES } from './seed/forms.ts'
 import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_TEAM, demoPasswordHash, demoPeopleWithoutLogin, seedNameParts } from './seed/people.ts'
 import { organizationSlug, seed } from './seed.ts'
 import { seedDemoBrand, type DemoBrandResult } from './seed/brand.ts'
-import { seedUseCases } from './seed/use-cases/index.ts'
+import { USE_CASES, seedUseCases } from './seed/use-cases/index.ts'
+import { DEMO_SITE_PINS, seedPins } from './seed/pins.ts'
 import { saveDemoOrgDashboard } from './seed/dashboard.ts'
 import { Dashboards, projectPlace } from '../dashboards/service.ts'
 import { layoutOf, storedDefinition } from '../dashboards/definition.ts'
@@ -85,6 +88,8 @@ export interface DemoRefreshResult {
   dashboard?: DashboardRefresh
   /** The organization's home: the seed's dashboard (`updated`) while it has no Intro banner; else `kept`. */
   organizationDashboard?: 'updated' | 'kept'
+  /** TES-779: the tools pinned (or that would be) to the owner's sidebar of the Demo site, as targets (`tool:calendar`). */
+  pins: string[]
 }
 
 export type DashboardRefresh = 'updated' | 'unchanged' | 'kept'
@@ -101,6 +106,8 @@ export interface UseCaseRefresh {
   safetySnapshot?: string
   /** The project dashboard, as for the Demo site. */
   dashboard?: DashboardRefresh
+  /** The owner's pins added (or that would be), as for the Demo site. */
+  pins: string[]
 }
 
 type DatasetReport = DemoRefreshResult['datasets'][number]
@@ -221,9 +228,10 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
       const ids = userIds()
       return {
         dryRun: true, ...base, brand: await seedDemoBrand(app, project, ownerActor, { organization: true, dryRun: true }), datasets: demo.report(demo.plan(ids)),
+        pins: seedPins(app, project, owner, DEMO_SITE_PINS, { dryRun: true }),
         useCases: cases.map(({ u, copy, target }) => copy && target
-          ? { key: u.key, name: u.name, created: false, project: { id: target.id, name: target.name }, schema: { changes: copy.schemaChanges, keptTypes: copy.keptTypes }, datasets: copy.report(copy.plan(ids)) }
-          : { key: u.key, name: u.name, created: true, project: null, schema: { changes: 0, keptTypes: [] }, datasets: [] }),
+          ? { key: u.key, name: u.name, created: false, project: { id: target.id, name: target.name }, schema: { changes: copy.schemaChanges, keptTypes: copy.keptTypes }, datasets: copy.report(copy.plan(ids)), pins: seedPins(app, target, owner, pinsOf(u.key), { dryRun: true }) }
+          : { key: u.key, name: u.name, created: true, project: null, schema: { changes: 0, keptTypes: [] }, datasets: [], pins: pinsOf(u.key).map((t) => `tool:${t}`) }),
       }
     }
 
@@ -234,20 +242,24 @@ export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<D
       if (copy && target) {
         const r = await copy.apply(userIds, owner)
         useCases.push({ key: u.key, name: u.name, created: false, project: { id: target.id, name: target.name }, schema: { changes: copy.schemaChanges, keptTypes: copy.keptTypes }, ...r,
-          dashboard: refreshDashboard(app, scratch.project(u.projectId), target, owner) })
+          dashboard: refreshDashboard(app, scratch.project(u.projectId), target, owner), pins: seedPins(app, app.project(target.id), owner, pinsOf(u.key)) })
       } else {
         const [made] = await seedUseCases(app, { organizationId: org.id, owner, only: [u.key] })
         const ds = app.admin.datasets(made.projectId).map((d) => ({ dataset: d.name, diff: diffDocs([], [...app.store.load(d).values()]), kept: 0, files: { added: 0, kept: 0 }, submissions: 0 }))
-        useCases.push({ key: u.key, name: u.name, created: true, project: { id: made.projectId, name: made.name }, schema: { changes: 0, keptTypes: [] }, datasets: ds })
+        useCases.push({ key: u.key, name: u.name, created: true, project: { id: made.projectId, name: made.name }, schema: { changes: 0, keptTypes: [] }, datasets: ds, pins: made.pins })
       }
     }
     const dashboard = refreshDashboard(app, from, project, owner)
-    return { dryRun: false, ...base, brand, ...done, useCases, dashboard, organizationDashboard: refreshOrgDashboard(app, project, owner) }
+    const pins = seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
+    return { dryRun: false, ...base, brand, ...done, useCases, dashboard, organizationDashboard: refreshOrgDashboard(app, project, owner), pins }
   } finally {
     mail.quiet = wasQuiet
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+/** The tools a use case pins (src/cli/seed/use-cases/<key>.ts). */
+const pinsOf = (key: string) => USE_CASES.find((u) => u.key === key)?.pins ?? []
 
 /**
  * The project dashboard the seed deployed from code (`seeded`, in the throwaway instance), deployed to `target` as
@@ -370,6 +382,9 @@ function createAccounts(app: App, emails: string[], at: { organizationId: string
   })
 }
 
+/** The pins a refresh adds, in words: `would pin Calendar, Trash`, or that the sidebar has them. */
+const pinWords = (pins: string[], dryRun: boolean) => pins.length ? `${dryRun ? 'would pin' : 'pinned'} ${pins.map((t) => t.slice('tool:'.length)).join(', ')} to your sidebar` : 'your sidebar has the demo\'s, yours stay as they are'
+
 /** The CLI's report of a refresh or its dry run. */
 export function printRefresh(r: DemoRefreshResult) {
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
@@ -388,11 +403,12 @@ export function printRefresh(r: DemoRefreshResult) {
   lines.push(`  Brand:      ${brand.length ? `${r.dryRun ? 'would set' : 'set'} ${brand.join('; ')}` : 'complete'}; brand images and names set by hand stay as they are`)
   if (r.safetySnapshot) lines.push(`  Snapshot:   ${r.safetySnapshot} (taken before the refresh; Settings › Data › Backups restores it)`)
   if (r.dashboard) lines.push(`  Dashboard:  ${DASHBOARD_WORDS[r.dashboard]}${r.organizationDashboard ? `; the organization's home ${r.organizationDashboard === 'updated' ? 'set to the demo\'s' : 'has an Intro and stays as it is'}` : ''}`)
+  lines.push(`  Pins:       ${pinWords(r.pins, r.dryRun)}`)
   if (r.useCases.length) lines.push('', `  The use-case projects of the organization:`)
   for (const u of r.useCases) {
     if (u.created) { lines.push(`  ${u.name}: ${r.dryRun ? 'missing, would be created' : `created (${u.project?.id})`} as the seed makes it`); continue }
     const docs = u.datasets.reduce((a, d) => ({ added: a.added + d.diff.added, changed: a.changed + d.diff.changed, removed: a.removed + d.diff.removed, kept: a.kept + d.kept, submissions: a.submissions + d.submissions }), { added: 0, changed: 0, removed: 0, kept: 0, submissions: 0 })
-    lines.push(`  ${u.name} (${u.project?.id}): schema ${u.schema.changes ? n(u.schema.changes, 'change') : 'unchanged'}; ${n(docs.added, 'document')} added, ${docs.changed} reset to the seed, ${docs.removed} removed; ${docs.kept} made by hand and ${n(docs.submissions, 'form submission')} stay${u.dashboard ? `; dashboard ${DASHBOARD_WORDS[u.dashboard]}` : ''}${u.safetySnapshot ? `; snapshot ${u.safetySnapshot}` : ''}`)
+    lines.push(`  ${u.name} (${u.project?.id}): schema ${u.schema.changes ? n(u.schema.changes, 'change') : 'unchanged'}; ${n(docs.added, 'document')} added, ${docs.changed} reset to the seed, ${docs.removed} removed; ${docs.kept} made by hand and ${n(docs.submissions, 'form submission')} stay${u.dashboard ? `; dashboard ${DASHBOARD_WORDS[u.dashboard]}` : ''}; pins: ${pinWords(u.pins, r.dryRun)}${u.safetySnapshot ? `; snapshot ${u.safetySnapshot}` : ''}`)
   }
   if (r.dryRun) lines.push(`\n  Run it without --dry-run to refresh.`)
   console.log(lines.join('\n') + '\n')

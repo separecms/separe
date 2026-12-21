@@ -1855,3 +1855,21 @@ test('TES-861: agents act for demo people: personal tokens of Mira, Leo and Priy
   assert.equal(c.oauth?.key, DEMO_OAUTH_GRANT.key)
   assert.ok(c.oauth?.accessToken, 'Freya\'s OAuth access token')
 })
+
+test('TES-779: the demo admin finds Presentation, Translations and Submissions pinned in the Demo site; Mira has no pins', async () => {
+  const { DEMO_SITE_PINS, demoPinToolOn } = await import('../src/cli/seed/pins.ts')
+  const http = createHttpApp(app)
+  const pinsOf = async (email: string) => {
+    const res = await http.request('http://localhost:4400/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: DEMO_ADMIN.password }) })
+    const cookie = res.headers.get('set-cookie')!.split(';')[0]
+    const r = await http.request(`http://localhost:4400/v1/views/pin?scope=project:${pid}`, { headers: { cookie } })
+    assert.equal(r.status, 200)
+    return ((await r.json()) as { views: { target: string; label: string; available: boolean }[] }).views
+  }
+  const mine = await pinsOf(DEMO_ADMIN.email)
+  assert.deepEqual(mine.map((v) => v.target), DEMO_SITE_PINS.map((t) => `tool:${t}`))
+  assert.deepEqual(mine.map((v) => v.label), ['Presentation', 'Translations', 'Submissions'])
+  assert.ok(mine.every((v) => v.available))
+  for (const t of DEMO_SITE_PINS) assert.ok(demoPinToolOn(app, app.project(pid), t), `${t} is on in the Demo site`)
+  assert.deepEqual(await pinsOf('mira@example.com'), [], 'pins are the admin\'s own')
+})
