@@ -10,6 +10,7 @@ import { useInstanceModuleOn } from '@/lib/modules'
 import { useUrlFilters } from '@/lib/url-filters'
 import { SECURITY_FILTER_SPEC, securityApi, securityKeys, type SecurityScreen } from '@/lib/security'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState, PageHeader } from '@/components/app/layout'
 import { Kbd } from '@/components/app/common'
@@ -182,7 +183,7 @@ function Traffic() {
     <div className="space-y-4" data-testid="traffic-page">
       <PageHeader title="Live traffic" description={PAGE_DESCRIPTION}
         actions={<>
-          <Button size="sm" variant="outline" onClick={() => setBansOpen(true)} data-testid="open-bans"><Ban />Bans{bans.data?.length ? <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{bans.data.length}</span> : null}</Button>
+          <Button size="sm" variant="outline" onClick={() => setBansOpen(true)} data-testid="open-bans"><Ban />Bans{bans.data?.length ? <CountPill count={bans.data.length} /> : null}</Button>
           <SecuritySettingsButton traffic />
         </>} />
       <PageTabs current="traffic" />

@@ -10,6 +10,7 @@ import type { TypeDef } from '@/lib/types'
 import { useProject } from '@/lib/project'
 import { useStoredState } from '@/lib/hooks'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { TypeLockIcon } from '@/components/app/TypeLock' // TES-684
 import { structureIcon, FolderIcon } from '@/components/structure/icons'
@@ -78,7 +79,7 @@ export function TypeList({ sections, byName, selected, hrefOf, onNavigate, class
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {isPrivate(t) && <PrivateIcon inline />}
           <TypeLockIcon type={name} inline />
-          {!!stray?.get(name) && <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[11px] font-semibold text-amber-700 tabular-nums dark:text-amber-400" data-testid="type-stray-count" title={`${stray.get(name)} stored document versions hold data the schema does not describe (Data check)`}>{stray.get(name)}<span className="sr-only"> stored document versions with stray data</span></span>}
+          {!!stray?.get(name) && <CountPill count={stray.get(name)!} tone="warn" data-testid="type-stray-count" title={`${stray.get(name)} stored document versions hold data the schema does not describe (Data check)`}>{stray.get(name)}<span className="sr-only"> stored document versions with stray data</span></CountPill>}
         </Link>
       </li>
     )

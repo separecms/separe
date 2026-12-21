@@ -9,6 +9,7 @@ import { qk } from '@/lib/queries'
 import { useAuth } from '@/lib/auth'
 import { storage } from '@/lib/hooks'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -304,13 +305,12 @@ function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: b
     const cls = cn('relative flex h-8 items-center gap-2.5 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
       collapsed ? 'w-8 justify-center' : 'w-full px-2.5', e.active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
     const { icon: Icon, badge, label, key } = e
-    const count = badge > 99 ? '99+' : String(badge)
     // TES-779: a count is a pill; a count a person does not act on (every tool but the Inbox) is a quiet number in the Calm
     // style and has no dot when collapsed (CSS: data-quiet-count, data-calm-hide).
     const body = <><Icon className="size-4 shrink-0" /><span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
       {badge > 0 && (collapsed
         ? <span className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden data-calm-hide={e.quiet ? '' : undefined} />
-        : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined}>{count}</span>)}
+        : <CountPill count={badge} max={99} tone="primary" className="ml-auto" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined} />)}
       {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'need you'}</span>}</>
     const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key} data-tour={`nav-${key}`}>{body}</Link>
     if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>

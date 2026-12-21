@@ -16,6 +16,7 @@ import { ago, fullDate } from '@/lib/time'
 import { plural } from '@/lib/format'
 import { helpHref } from '@/lib/docs'
 import { InstanceDashboard } from '@/components/dashboard/InstanceDashboard'
+import { CountPill } from '@/components/app/CountPill'
 import { CHECK_STATUS, areaIcon, type CheckStatus, type HealthCallResult, type HealthCheck, type HealthReport } from '@/lib/health'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -162,7 +163,7 @@ function QuietSection({ status, checks, areas, title, description, testId }: { s
         <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 sm:px-5" data-testid={`${testId}-toggle`}>
           <s.icon className={cn('size-4 shrink-0', s.text)} aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2 text-sm font-medium">{title}<span className="rounded-full bg-muted px-2 py-px text-xs font-normal tabular-nums text-muted-foreground">{checks.length}</span></span>
+            <span className="flex items-center gap-2 text-sm font-medium">{title}<CountPill count={checks.length} /></span>
             <span className="block text-xs font-normal text-muted-foreground">{description}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" aria-hidden />
@@ -294,7 +295,7 @@ export function HealthPanel() {
           <StatusHeader r={r} offline={offline} setOffline={setOffline} running={q.isFetching} onRun={() => q.refetch()} />
           {attention.length ? (
             <section aria-labelledby="health-attention-title" className="space-y-3">
-              <SectionTitle id="health-attention-title" aside="Failures first, then warnings">Needs attention <span className="ml-1 rounded-full bg-muted px-2 py-px text-xs font-normal tabular-nums text-muted-foreground">{attention.length}</span></SectionTitle>
+              <SectionTitle id="health-attention-title" aside="Failures first, then warnings">Needs attention <CountPill count={attention.length} className="ml-1" /></SectionTitle>
               <ul className="space-y-3" data-testid="health-attention">
                 {attention.map((c) => <AttentionItem key={c.id} c={c} areaTitle={areaTitle(c.area)} call={{ run: (x) => call.mutate(x), pending: call.isPending ? call.variables?.id ?? null : null }} />)}
               </ul>

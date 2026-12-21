@@ -27,6 +27,7 @@ import { qk } from '@/lib/queries'
 import { ApiError, api } from '@/lib/api'
 import type { SchemaSaveResult, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -345,7 +346,7 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
             <TabsTrigger value="settings"><Settings2 />Settings</TabsTrigger>
             <TabsTrigger value="preview"><Eye />Preview</TabsTrigger>
             {!type?.plugin && <TabsTrigger value="code"><Code2 />Code</TabsTrigger>}
-            {hasData && <TabsTrigger value="data" data-testid="builder-tab-data" aria-label={stray ? `Data check: ${stray} stored document versions hold data the schema does not describe` : 'Data check'}><DatabaseZap />Data check{!!stray && <span className="rounded-full bg-amber-500/15 px-1.5 text-[11px] font-semibold text-amber-700 tabular-nums dark:text-amber-400" data-testid="builder-data-count">{stray}</span>}</TabsTrigger>}
+            {hasData && <TabsTrigger value="data" data-testid="builder-tab-data" aria-label={stray ? `Data check: ${stray} stored document versions hold data the schema does not describe` : 'Data check'}><DatabaseZap />Data check{!!stray && <CountPill count={stray} tone="warn" data-testid="builder-data-count" />}</TabsTrigger>}
           </TabsList>
           {!readOnly && (
             <div className="flex items-center gap-1.5 py-2">

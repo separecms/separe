@@ -3,6 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ChevronRight, ExternalLink, MoreHorizontal, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CountPill, type CountTone } from '@/components/app/CountPill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionItems } from '@/components/app/ActionItems'
 import { useProject } from '@/lib/project'
@@ -17,23 +18,13 @@ import { safeHref } from '@/lib/urls'
 import type { ResolvedBadge, ResolvedItem } from './api'
 import { FileTextIcon, FolderIcon, ListFilterIcon, PuzzleIcon, SettingsIcon, structureIcon } from './icons'
 
-const TONE: Record<string, string> = {
-  default: 'bg-muted text-muted-foreground',
-  accent: 'bg-primary text-primary-foreground',
-  success: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-  warning: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
-  danger: 'bg-destructive text-white',
-}
+/** The tones of a Structure badge (its schema names) as the tones of the shared pill. */
+const TONE: Record<string, CountTone> = { default: 'muted', accent: 'primary', success: 'ok', warning: 'warn', danger: 'bad' }
 
 export function CountBadge({ badge, className }: { badge: ResolvedBadge; className?: string }) {
   // Accent/danger counters only draw attention when there is something to look at.
   const tone = badge.count === 0 && (badge.tone === 'accent' || badge.tone === 'danger') ? 'default' : badge.tone
-  return (
-    <span className={cn('inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-medium tabular-nums', TONE[tone] ?? TONE.default, className)}
-      aria-label={`${badge.count} items`}>
-      {badge.count > 999 ? '999+' : badge.count}
-    </span>
-  )
+  return <CountPill count={badge.count} tone={TONE[tone] ?? 'muted'} className={className} aria-label={`${badge.count} items`} />
 }
 
 export function itemIcon(item: Pick<ResolvedItem, 'icon' | 'kind' | 'opens' | 'type'>, typeIcon?: (type: string) => any) {

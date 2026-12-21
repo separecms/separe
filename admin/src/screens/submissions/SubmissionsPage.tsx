@@ -16,6 +16,7 @@ import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
 import { canAddInStudio, formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAllSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
 import { Pagination, useTableState } from '@/components/app/data-table'
+import { CountPill } from '@/components/app/CountPill'
 import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -152,7 +153,7 @@ function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () =>
       {!indent && <Icon className="size-4 shrink-0" />}
       {/* TES-820: a long form name wraps to a second line instead of losing its end ("Consultation req…"). */}
       <span className="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]" title={title}>{title}</span>
-      {unread > 0 && <span className="max-w-28 shrink-0 truncate rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="submissions-unread">{unread} {newLabel}</span>}
+      {unread > 0 && <CountPill count={unread} tone="primary" className="max-w-28" data-testid="submissions-unread"><span className="truncate leading-4">{unread} {newLabel}</span></CountPill>}
       <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title={`${count} ${count === 1 ? 'submission' : 'submissions'} in total`}>{count}<span className="sr-only"> in total</span></span>
     </Link>
   )

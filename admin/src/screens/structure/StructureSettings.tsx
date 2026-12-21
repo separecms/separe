@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Notice } from '@/components/app/Notice'
@@ -191,7 +192,7 @@ export function StructureSettings() {
           <TabsTrigger value="preview"><Eye className="size-3.5" />Preview</TabsTrigger>
           <TabsTrigger value="json"><Code2 className="size-3.5" />JSON</TabsTrigger>
           <TabsTrigger value="checks" data-testid="structure-tab-checks"><ListChecks className="size-3.5" />Checks
-            {issues.length > 0 && <span className="ml-0.5 rounded-full bg-amber-500/15 px-1.5 text-[11px] font-medium text-amber-700 tabular-nums dark:text-amber-400">{issues.length}</span>}
+            {issues.length > 0 && <CountPill count={issues.length} tone="warn" />}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="preview" className="mt-4">
