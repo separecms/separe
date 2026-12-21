@@ -97,6 +97,13 @@ const notificationRows = () => ['comment_notifications', 'mention_notifications'
 let source: Promise<DemoSource> | undefined
 after(async () => (await source)?.close())
 const refresh = async (o: { dryRun?: boolean } = {}) => refreshDemo(app, { organization: 'Internal demo', source: await (source ??= demoSource(app, { organization: 'Internal demo' })), ...o })
+/** What `fn` writes to the console. */
+async function consoleOf<T>(fn: () => Promise<T>): Promise<{ result: T; lines: string[] }> {
+  const lines: string[] = []
+  const was = { log: console.log, warn: console.warn, error: console.error }
+  console.log = console.warn = console.error = (...a: unknown[]) => { lines.push(a.join(' ')) }
+  try { return { result: await fn(), lines } } finally { Object.assign(console, was) }
+}
 const demoProject = () => app.admin.listProjects().find((p) => p.name === 'Demo site')!
 const demoCtx = () => { const project = app.project(demoProject().id); const owner = app.admin.userByEmail('owner@company.test')!; return { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: owner }, project.id, () => 'owner') } }
 const raw = () => app.store.load(app.dataset(app.project(demoProject().id)))
@@ -170,7 +177,9 @@ test('refresh: content back to the seed, hand-made content kept, every account a
   // Every file the documents use is there.
   for (const d of raw().values()) if (isAssetDoc(d) && typeof d.path === 'string' && /^(images|files)\//.test(d.path)) assert.ok(existsSync(app.blobs.path(app.blobKey(pid, d.path))), d.path)
   // A second refresh only moves the values the seed dates from its own run (publish times, an embargo, AI stamps).
-  const again = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  const { result: again, lines } = await consoleOf(() => refreshDemo(app, { organization: 'Internal demo', dryRun: true }))
+  // TES-928: this server has no email transport and the plugins are on: the throwaway seed reports neither mail nor plugin work.
+  assert.deepEqual(lines, [])
   const timed = new Set(['updatedAt', 'publishedAt', 'embargoUntil', 'liveUpdates', 'seo', '_ai'])
   for (const c of again.datasets.find((d) => d.dataset === 'production')!.diff.changes) assert.ok(c.op === 'changed' && c.fields?.length && c.fields.every((f) => timed.has(f)), `${c.op} ${c.id} ${c.fields}`)
 })
@@ -283,4 +292,18 @@ test('TES-779: the instance admin finds the demo pins; refresh adds the missing 
   assert.equal(after.find((p) => p.target === second.target)!.label, 'My languages')
   // Current now: the next refresh pins nothing.
   assert.deepEqual((await refresh({ dryRun: true })).pins, [])
+})
+
+test('TES-928: a use-case project the refresh creates keeps its form notifications on this server, and the console stays quiet', async () => {
+  const uc = USE_CASES.find((u) => u.key === 'company')!
+  const own = app.admin.listProjects().find((p) => p.organizationId === app.project(demoProject().id).organizationId && p.name === uc.name)!
+  app.admin.deleteProject(own.id)
+  // The throwaway instance was made after this one: what runs per process must still answer for the App it is called for.
+  const { result: r, lines } = await consoleOf(async () => { const r = await refresh(); await app.plugins.idle(); return r })
+  const made = r.useCases.find((u) => u.key === 'company')!
+  assert.equal(made.created, true)
+  assert.deepEqual(lines, [])
+  const mails = emailService(app).store.listMessages({ projectId: made.project!.id, source: ['form'], limit: 100 })
+  assert.ok(mails.length > 0, 'the notifications are in the email log of the project')
+  assert.ok(mails.every((m) => m.status === 'suppressed' && m.error?.code === 'email_demo_seed'), JSON.stringify(mails[0]))
 })

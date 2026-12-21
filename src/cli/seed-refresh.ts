@@ -204,6 +204,9 @@ export async function demoSource(app: App, opts: Pick<DemoRefreshOptions, 'organ
   const close = () => rmSync(dir, { recursive: true, force: true })
   try {
     const scratch = new App({ ...app.config, dataDir: dir, databaseUrl: undefined, databaseSchema: undefined, s3: undefined, mediaUrl: undefined })
+    // Its content is only copied out: no mail, no plugin work on published documents (share cards, tags) (TES-928).
+    emailService(scratch).quiet = true
+    scratch.plugins.detachedHooks = false
     // The modules and plugins as the Demo site has them, so the seed writes what this Demo site can show.
     setInstanceModules(scratch, Object.fromEntries(MODULES.map((m) => [m, moduleEnabled(app, m, project.id)])), { replace: true })
     await scratch.plugins.loadFromEnv()

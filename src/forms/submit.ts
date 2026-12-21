@@ -330,7 +330,7 @@ async function store(app: App, project: Project, ds: Dataset, t: ReturnType<type
     formNotifier().notify({
       projectId: project.id, projectName: project.name, dataset: ds.name, type: t.name, typeTitle: t.title ?? t.name, formTitle: meta.formTitle,
       documentId: id, receivedAt, to: emails, fields, studioUrl: projectUrl(app, project.id, ds.name, `submissions/${encodeURIComponent(t.name)}/${encodeURIComponent(id)}`), // TES-530: the dataset of the form
-    }).catch((e) => console.error('[separe] form notification failed:', (e as Error).message))
+    }, app).catch((e) => console.error('[separe] form notification failed:', (e as Error).message))
   }
   return { id, status: 201 }
 }

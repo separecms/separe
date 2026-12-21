@@ -1003,7 +1003,7 @@ test('notifications go through the WS-B mailer when it delivers; erasures land i
   // A delivering transport (name ≠ log/memory) that records instead of sending.
   const mem = { name: 'smtp', sent: [] as unknown[], async send(m: unknown) { this.sent.push(m); return {} } }
   mailer.transport = mem
-  installForms(app)
+  installForms()
   try {
     const r = await submit('lead', contact({ email: 'mail@x.test', _formTitle: 'Hi\r\nBcc: evil@x.test' }))
     assert.equal(r.status, 201)

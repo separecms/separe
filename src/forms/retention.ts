@@ -16,8 +16,8 @@ interface FormsAuditEvent { action: 'submissions.erased'; projectId: string; dat
   access?: Access }
 
 // Wired to the WS-B audit log in src/forms/wire.ts; the default only logs counts (never content).
-let auditSink = (e: FormsAuditEvent) => console.log(`[separe] audit ${e.action} ${e.projectId}/${e.dataset} ${e.type}: ${e.count} (${e.reason}, ${e.actor})`)
-export function setFormsAuditSink(fn: (e: FormsAuditEvent) => void) { auditSink = fn }
+let auditSink = (e: FormsAuditEvent, _app: App): void => console.log(`[separe] audit ${e.action} ${e.projectId}/${e.dataset} ${e.type}: ${e.count} (${e.reason}, ${e.actor})`)
+export function setFormsAuditSink(fn: (e: FormsAuditEvent, app: App) => void) { auditSink = fn }
 
 /**
  * Commit server-managed changes to private documents (status changes, erasure). Unlike systemCommit this never
@@ -78,7 +78,7 @@ export function eraseSubmissions(app: App, ctx: Ctx, type: string, ids: string[]
   app.store.purgeHistory(ctx.ds, [...targets, ...orphaned])
   eraseClientDetails(app, 'submission', [...new Set([...targets].map((x) => submissionRef(ctx.ds.id, x)))]) // TES-700: the client details go with it
   const count = [...targets].filter((x) => !x.startsWith('drafts.')).length || targets.size
-  auditSink({ action: 'submissions.erased', projectId: ctx.project.id, dataset: ctx.ds.name, type, count, reason, actor: ctx.access.author, at: nowIso(), access: reason === 'retention' ? undefined : ctx.access })
+  auditSink({ action: 'submissions.erased', projectId: ctx.project.id, dataset: ctx.ds.name, type, count, reason, actor: ctx.access.author, at: nowIso(), access: reason === 'retention' ? undefined : ctx.access }, app)
   return count
 }
 
