@@ -48,7 +48,7 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
     putBody = route.request().postDataJSON()
     await route.fulfill({ json: { ...view, dryRun: true, verify: { ok: false, provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5', ms: 812, usage: { inputTokens: 30, outputTokens: 9, costUsd: 0.00042 }, summary: 'anthropic/claude-sonnet-5-5 answered in 812 ms. 0 of 1 fallback answered.', results: [
       { index: 0, role: 'main', providerId: 'openrouter', provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5', ok: true, ms: 812, answer: 'Hello, I am Claude Sonnet 5.5', usage: { inputTokens: 30, outputTokens: 9, costUsd: 0.00042 } },
-      { index: 1, role: 'fallback', providerId: 'custom', provider: 'openai-compatible', model: 'llama3.3:70b', ok: false, ms: 15, error: { code: 'agent_provider_unreachable', message: 'LLM provider unreachable: connect ECONNREFUSED', hint: 'Check the base URL and that this server can make outbound HTTPS requests', response: null } },
+      { index: 1, role: 'fallback', providerId: 'custom', provider: 'openai-compatible', model: 'llama3.3:70b', ok: false, ms: 15, error: { code: 'agent_provider_unreachable', message: 'The AI provider could not be reached', hint: 'Check the base URL and that this server can make outbound HTTPS requests', response: null } },
     ] } } })
   })
 

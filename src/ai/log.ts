@@ -13,6 +13,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
 import { NONE, filtersSql, invalidFilterValue, numRange, rangeHint, rangeSql, type FilterGrammar, type Filters, type SqlDim, type SqlTerm } from '../lib/filters.ts'
 import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
+import { SETUP_CAUSES, SETUP_ERROR } from './provider-errors.ts'
 import { isObj, parseJsonColumn } from '../lib/json.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
@@ -224,6 +225,8 @@ export interface AiCallFilter {
   conversationId?: string | null
   /** An automation run or an agent run (run_…). */
   runId?: string | null
+  /** false: the reader may not change the server's AI settings, so a text search does not match those causes. */
+  causes?: boolean
 }
 /** The dimension filters of `f` with its shorthands folded in. */
 const dimsOf = (f: AiCallFilter): Filters<AiCallDim> => ({
@@ -248,11 +251,19 @@ const AI_DIM_SQL: Record<AiCallDim, SqlDim> = {
   cost: { col: 'c.cost_usd', term: (v) => rangeOf('c.cost_usd', v) },
   latency: { col: 'c.latency_ms', term: (v) => rangeOf('c.latency_ms', v) },
   // Text in the call's metadata (never in the prompt or response: readers of the log without admin do not see those).
-  q: { col: 'c.id', term: (v) => {
-    const cols = ['c.id', 'c.feature', 'c.principal_label', 'c.model_answered', 'c.model_requested', 'c.provider', 'c.error_code', 'c.error_message', 'c.request_id', 'c.conversation_id', 'c.run_id']
-    return { sql: `(${cols.map((x) => `${nn(x)} LIKE ? ${LIKE_ESCAPE}`).join(' OR ')})`, args: cols.map(() => `%${likeEscape(v)}%`), nullSafe: true }
-  } },
+  q: textDim('c.error_code', 'c.error_message'),
 }
+function textDim(code: string, message: string): SqlDim {
+  const cols = ['c.id', 'c.feature', 'c.principal_label', 'c.model_answered', 'c.model_requested', 'c.provider', code, message, 'c.request_id', 'c.conversation_id', 'c.run_id']
+  return { col: 'c.id', term: (v) => ({ sql: `(${cols.map((x) => `${nn(x)} LIKE ? ${LIKE_ESCAPE}`).join(' OR ')})`, args: cols.map(() => `%${likeEscape(v)}%`), nullSafe: true }) }
+}
+// TES-934: a cause about the server's account (the key, the credit, the model) is for instance admins. A project's
+// administrators read "needs attention from an administrator" in their log, and searching it does not tell more.
+const isCause = `c.error_code IN (${SETUP_CAUSES.map((x) => `'${x}'`).join(', ')})`
+const Q_WITHOUT_CAUSES = textDim(`CASE WHEN ${isCause} THEN '${SETUP_ERROR.code}' ELSE c.error_code END`, `CASE WHEN ${isCause} THEN '${SETUP_ERROR.message}' ELSE c.error_message END`)
+/** A call as somebody who may not change the AI settings reads it. */
+export const withoutCause = (c: AiCall): AiCall => (SETUP_CAUSES.includes(c.errorCode ?? '') ? { ...c, errorCode: SETUP_ERROR.code, errorMessage: SETUP_ERROR.message } : c)
+
 /** A number range on a nullable column: a call without the value (an unknown cost) is outside every range. */
 const rangeOf = (col: string, v: string): SqlTerm => {
   const t = rangeSql(col, numRange(v)!)
@@ -278,7 +289,7 @@ function where(f: AiCallFilter): { sql: string; params: unknown[] } {
   if (f.to) { w.push('c.ts <= ?'); p.push(f.to) }
   if (f.conversationId) { w.push('c.conversation_id = ?'); p.push(f.conversationId) }
   if (f.runId) { w.push('(c.run_id = ? OR c.automation_run_id = ?)'); p.push(f.runId, f.runId) }
-  const d = filtersSql(dimsOf(f), AI_CALL_DIMS, (dim) => AI_DIM_SQL[dim], { nullable: true })
+  const d = filtersSql(dimsOf(f), AI_CALL_DIMS, (dim) => (dim === 'q' && f.causes === false ? Q_WITHOUT_CAUSES : AI_DIM_SQL[dim]), { nullable: true })
   w.push(...d.w); p.push(...d.a)
   return { sql: w.length ? `WHERE ${w.join(' AND ')}` : '', params: p }
 }
@@ -338,12 +349,17 @@ export function getAiCall(app: App, id: string): AiCall | null {
   return r ? toCall(r) : null
 }
 
-/** `answer: false` leaves out the provider's own words about a failed call (they may tell about the server's account; TES-934). */
-export function getAiCallBody(app: App, id: string, o: { answer?: boolean } = {}): { body: unknown; bytes: number; truncated: boolean } | null {
+/** `causes: false` leaves out what a failed call tells about the server's account: the cause and the provider's own words (TES-934). */
+export function getAiCallBody(app: App, id: string, o: { causes?: boolean } = {}): { body: unknown; bytes: number; truncated: boolean } | null {
   const r = stmt(db(app), 'SELECT body, bytes, truncated FROM ai_call_bodies WHERE call_id = ?').get(id) as Row | undefined
   const body = r ? parseJsonColumn<unknown | null>(r.body, null) ?? r.body : null
   const response = isObj(body) && isObj(body.response) ? body.response : null
-  if (o.answer === false && response && isObj(response.error)) delete response.error.answer
+  if (o.causes === false && response && isObj(response.error)) {
+    const e = response.error
+    delete e.answer
+    if (SETUP_CAUSES.includes(String(e.code))) { e.code = SETUP_ERROR.code; e.message = SETUP_ERROR.message }
+    if (Array.isArray(e.attempts)) for (const x of e.attempts) if (isObj(x) && SETUP_CAUSES.includes(String(x.code))) { x.code = SETUP_ERROR.code; x.message = SETUP_ERROR.message }
+  }
   return r ? { body, bytes: num(r.bytes), truncated: !!num(r.truncated) } : null
 }
 

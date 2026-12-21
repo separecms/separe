@@ -70,6 +70,13 @@ for (const kind of Object.keys(CAUSE) as ProviderFailure[]) {
     assert.doesNotMatch(row.errorMessage ?? '', SECRETS)
     const forAdmin = await call('GET', `/v1/projects/${pid}/ai/calls/${row.id}`, admin)
     assert.equal(forAdmin.json.body.body.response.error.answer, undefined, 'the provider\'s words are for instance admins')
+    const inLog = (await call('GET', `/v1/projects/${pid}/ai/calls?pageSize=1`, admin)).json.calls[0]
+    assert.deepEqual([inLog.errorCode, forAdmin.json.call.errorCode, forAdmin.json.body.body.response.error.code], Array(3).fill(e.code), 'their project\'s log says the same')
+    if (setup) {
+      assert.doesNotMatch(forAdmin.text, new RegExp(CAUSE[kind]))
+      const found = async (who: Record<string, unknown>) => (await call('GET', `/v1/projects/${pid}/ai/calls?q=${CAUSE[kind]}`, who)).json.total
+      assert.deepEqual([await found(admin), await found({}) > 0], [0, true], 'and a search does not tell')
+    }
     const forBoss = await call('GET', `/v1/projects/${pid}/ai/calls/${row.id}`)
     assert.equal(typeof forBoss.json.body.body.response.error.answer, 'string')
     assert.doesNotMatch(forBoss.json.body.body.response.error.answer, /sk-|wxyz|10\.0\.0\.7|:9000|\.internal/, 'no key and no address, not even there')

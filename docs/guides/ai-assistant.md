@@ -62,8 +62,9 @@ The header names the assistant. Under the name: **Project** or **Server**, the p
 
 ### While it answers
 
+- One line says what it is doing now, in words: *Searching the content for “pricing”*, *Preparing: Publish 2 documents now*. The finished steps are above it. A screen reader hears the line at a calm pace, not every step.
 - The answer streams in as it is written.
-- **Stop** (the square in the message box) ends the reply. What came so far stays, marked **Stopped**.
+- **Stop** (the square in the message box) ends the reply. What came so far stays, marked **Stopped**, with **Ask again**.
 - Scroll up to read while it streams: the chat stays where you are, and **Latest** brings you back down.
 
 Under each answer:
@@ -75,10 +76,22 @@ Under each answer:
 
 A failed answer says what went wrong and what to do next:
 
-- **Send again** sends your question once more. It shows when the model or the network failed, or after too many messages in a minute.
-- **Test the models** opens **Settings › AI** when the model failed and you are a project admin. Everyone else is told to ask a project admin.
-- **Open AI settings** shows on a spent budget, for project admins. Everyone else is told who can raise it.
+- **Send again** sends your question once more. It shows when trying again can help: the AI service was busy, too slow or not reachable, the network failed, or you sent too many messages in a minute.
+- **The AI service needs an administrator.** The key, the credit or the model is wrong, so trying again does not help. Only instance admins read which one, with **Open Server admin › AI**.
 - An error about your access names who can change it. It has no **Send again**.
+
+**Details** has the error code for whoever helps you. The provider's own answer is in the AI log, for instance admins ([When the provider fails](ai/operations.md#when-the-provider-fails)).
+
+### When it is paused
+
+The assistant stays where it is when it cannot answer for a while:
+
+- **The project's AI budget is spent.** The note says until when, in your time. An instance admin gets **Raise the budget**.
+- **The server has no AI model.** An instance admin gets **Set up a model**.
+
+A note takes the place of the message box. Your conversations stay to read and search, and what you typed is kept. Cards that wait for you can still be applied, run or cancelled. The message box comes back by itself, at the latest a minute after the assistant can answer again.
+
+People who may not use the assistant do not see it, paused or not.
 
 ### Keep the chat open while you work
 
@@ -150,9 +163,10 @@ Only what the chips show is sent.
 
 An empty chat suggests three questions for the screen you are on: the document in the editor, the list of a type, Media, the schema, Releases, Server admin › Health, and so on. Click one to send it.
 
-The suggestions follow what you may do:
+The suggestions are questions the assistant can answer for you. Each one that needs a tool shows only when the assistant has that tool for you:
 
-- No edits for someone who only reads, no schema changes without `schema:write`.
+- No edits for someone who only reads, no schema changes without `schema:write`, nothing about members or who edited what without access to them.
+- Nothing about a module that is off, such as Forms.
 - Outside projects, server questions only for instance admins; organization questions only for organization admins.
 - A persona's own starters replace them ([Personas](#personas)).
 
@@ -315,7 +329,7 @@ The **✦ Ask** button is on every screen outside projects too: the project list
 
 It works like the project assistant, with these differences:
 
-- **The model** is the server's, from Server admin › AI. Without one, the assistant is hidden. An instance admin sees it with **Open Server admin › AI** to set one up.
+- **The model** is the server's, from Server admin › AI. Without one, an instance admin sees the assistant with **Open Server admin › AI** to set one up. Someone with conversations here can still read them. For everyone else it is hidden.
 - **The `ai` module** must be on for the server (Server admin › Modules & plugins).
 - **There is no project budget.** Each call is in the AI log without a project, with its cost (Server admin › AI › Activity).
 - **No documents or proposals.** Every change is a card with **Run** and **Cancel**.
@@ -723,6 +737,8 @@ The assistant talks to people: in the Studio, or through a person's own connecti
 
 The budget is checked before every model call of a turn.
 
+With a spent budget or no model, the people who may use the assistant see it [paused](#when-it-is-paused).
+
 ## The assistant agent
 
 Every project has a built-in agent called `assistant`. Its kind is `assistant`, it acts with your access, and its autonomy is `suggest`: it reads and proposes, and nothing is written until you apply a proposal or click **Run** on a card.
@@ -943,10 +959,10 @@ The events:
 
 - **`text`**: `{ text }`, a piece of the answer.
 
-- **`tool`**: a step starts, then ends. `title` is the tool's title. A held call ends with `held`.
+- **`tool`**: a step starts, then ends. `title` is the tool's title. `doing` comes with `running`: what the step does, in words. A held call ends with `held`.
 
   ```text
-  { id, name, title?, args, status: "running" | "ok" | "error" | "held", summary? }
+  { id, name, title?, args, status: "running" | "ok" | "error" | "held", doing?, summary? }
   ```
 
 - **`proposal`**: a proposed change for the user to apply.

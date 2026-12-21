@@ -30,7 +30,7 @@ import { describeProjectModels, detectProjectVision, instanceConnections, instan
 import { aiStatus, isInstanceAdmin, projectAiSettings } from '../../ai/access.ts'
 import { applyAiPatch, validateProjectModels, type ProjectAiSettings } from '../../ai/settings.ts'
 import { budgetState, budgetStates } from '../../ai/budget.ts'
-import { AI_CALL_DIMS, AI_CALL_GRAMMAR, AI_CALL_SORTS, AI_FACET_DIMS, aiCallFacets, aiUsage, getAiCall, getAiCallBody, listAiCalls, type AiCallFilter, type AiCallSort, type AiFacetDim } from '../../ai/log.ts'
+import { AI_CALL_DIMS, AI_CALL_GRAMMAR, AI_CALL_SORTS, AI_FACET_DIMS, aiCallFacets, aiUsage, getAiCall, getAiCallBody, listAiCalls, withoutCause, type AiCallFilter, type AiCallSort, type AiFacetDim } from '../../ai/log.ts'
 import { parseCompare, parseFilters } from '../../lib/filters.ts'
 import { parseRange } from '../../analytics/filters.ts'
 import { queryInt, type Env, type Http, type Helpers } from './shared.ts'
@@ -223,7 +223,9 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     const a = h.access(c, c.req.param('pid'))
     if (!projectAdmin(a) && !can(a, 'activity:read') && !isInstanceAdmin(a)) throw forbidden('admin or activity:read')
     c.header('Cache-Control', 'private, no-store')
-    return c.json(listAiCalls(app, filterOf(c, a.projectId, 30), pageOf(c)))
+    if (isInstanceAdmin(a)) return c.json(listAiCalls(app, filterOf(c, a.projectId, 30), pageOf(c)))
+    const r = listAiCalls(app, { ...filterOf(c, a.projectId, 30), causes: false }, pageOf(c)) // TES-934
+    return c.json({ ...r, calls: r.calls.map(withoutCause) })
   })
 
   /** The values of the log's dimensions with their calls under the other filters (the Studio's filter suggestions). Before /calls/:id. */
@@ -231,7 +233,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     const a = h.access(c, c.req.param('pid'))
     if (!projectAdmin(a) && !can(a, 'activity:read') && !isInstanceAdmin(a)) throw forbidden('admin or activity:read')
     c.header('Cache-Control', 'private, no-store')
-    return c.json(aiCallFacets(app, filterOf(c, a.projectId, 30), facetDims(c, false), facetLimit(c)))
+    return c.json(aiCallFacets(app, { ...filterOf(c, a.projectId, 30), causes: isInstanceAdmin(a) }, facetDims(c, false), facetLimit(c)))
   })
 
   http.get('/v1/projects/:pid/ai/calls/:id', (c) => {
@@ -241,7 +243,8 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     if (!call || call.projectId !== a.projectId) throw new SepareError(404, 'not_found', `AI call ${c.req.param('id')} not found`, { hint: 'GET …/ai/calls (MCP list_ai_calls) lists the calls of this project; calls older than logRetentionDays are deleted' })
     app.activity.record({ action: 'ai.log_viewed', projectId: a.projectId, actor: a, target: { type: 'ai_call', id: call.id, label: call.feature }, details: { callId: call.id, feature: call.feature, principal: call.principal.label } })
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ call, body: getAiCallBody(app, call.id, { answer: isInstanceAdmin(a) }) })
+    const causes = isInstanceAdmin(a)
+    return c.json({ call: causes ? call : withoutCause(call), body: getAiCallBody(app, call.id, { causes }) })
   })
 
   // ---------------------------------------------------------------- instance

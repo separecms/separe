@@ -19,16 +19,20 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 402 | `ai_budget_exceeded` | The project's spend in the budget's current period reached its limit. |
 | 403 | `ai_private_media` | An AI feature that sends a file (alt text, AI focal points, image edits, AI tags, transcripts). |
 | 400 | `invalid_ai_settings` | `PATCH /v1/projects/:pid/ai`: an unknown field or an invalid value (`details.field`). |
-| 502 | `agent_provider_auth` | The LLM provider rejected the API key. Check the key in Server admin › AI. |
-| 503 | `agent_provider_rate_limited` | The provider answered `429`. Retry shortly, or add a fallback model in [Server admin › AI](../../../guides/ai/models.md#models-and-fallbacks) so another model answers meanwhile. |
+| 502 | `agent_provider_auth` | Instance admins only: the AI provider rejected the API key. Check or replace the key in Server admin › AI. |
+| 502 | `agent_provider_setup` | The AI service of the server needs an administrator (the key, the credit or the model). Trying again does not help. Instance admins get the cause instead: `agent_provider_auth`, `agent_provider_no_credit` or `agent_provider_model_unknown`. |
+| 502 | `agent_provider_no_credit` | Instance admins only: the account at the AI provider has no credit left. Add credit or raise the limit at the provider, or choose another provider. |
+| 502 | `agent_provider_model_unknown` | Instance admins only: the AI provider does not know the chosen model. Choose another model in Server admin › AI; for an OpenAI-compatible endpoint also check the base URL. |
+| 503 | `agent_provider_rate_limited` | The AI provider is busy (`429`, or it answers that it is overloaded). Wait for `Retry-After`, or add a fallback model in [Server admin › AI](../../../guides/ai/models.md#models-and-fallbacks) so another model answers meanwhile. |
+| 504 | `agent_provider_timeout` | The AI provider did not answer in time. Try again, or ask for less at once. |
 | 422 | `invalid_llm_settings` | `PATCH /v1/instance/ai`: a field is invalid or missing (`details.field`; an incomplete setting also lists `details.missing`), or the stored key cannot be decrypted. |
 | 422 | `llm_test_failed` | `PATCH /v1/instance/ai` with `verify: true` (a model failed; nothing was saved) or `POST /v1/instance/ai/test` (the main model failed). |
 | 422 | `llm_models_unavailable` | `POST /v1/instance/ai/models` (MCP `list_ai_models`). |
 | 422 | `llm_vision_unavailable` | A request with images (alt text, `ctx.llm.vision`, the `altText` action, an image attached in the assistant) while no model in Server admin › AI accepts images. |
 | 422 | `llm_pdf_unavailable` | A PDF attached in the assistant has no text Separe can read (a scan), and the model does not read PDF files (Anthropic, OpenAI and OpenRouter do). |
 | 409 | `llm_not_configured` | The server has no LLM: AI actions, AI translation, automation steps, plugins' `ctx.llm`, `POST /v1/instance/ai/test` (MCP `test_ai`). |
-| 502 | `agent_provider_unreachable` | The provider could not be reached (DNS, network, timeout). Check the base URL in Server admin › AI and outbound access. |
-| 502 | `agent_provider_error` | The provider answered with another HTTP error (`details` has its body). Retry; check the provider's status page. |
+| 502 | `agent_provider_unreachable` | The AI provider could not be reached (DNS, network, a refused address). Try again; an instance admin checks the base URL in Server admin › AI and outbound access. |
+| 502 | `agent_provider_error` | The AI provider has a problem and did not answer. Try again in a few minutes. |
 | 422 | `agent_refused` | The model declined the request. Rephrase the instruction, or edit the content yourself. |
 | 502 | `agent_output_truncated` | The output hit the model's token limit. Ask for fewer fields or shorter text at once. |
 | 422, 502 | `agent_output_invalid` | The model returned no JSON, no usable values (`502`), or values that fail validation (`422`, `details` lists the issues). Also the error of an agent run whose model answered nothing twice. Run the action again, or narrow `paths`. |

@@ -51,7 +51,7 @@ function useColumns(scope: AiScope, projectName: (id: string) => string | undefi
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5"><span className="truncate font-medium">{callWho(c)}</span><span className="text-xs text-muted-foreground">{featureLabel(c.feature)}</span></div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground @sm:hidden"><span>{fmtDateTime(c.ts, false)}</span><span className="tabular-nums">{fmtUsd(c.costUsd)}</span><span className="tabular-nums">{fmtMs(c.latencyMs)}</span><AiStatusBadge status={c.status} className="h-4 px-1 text-[10px]" /></div>
           <p className="truncate font-mono text-[11px] text-muted-foreground @md:hidden">{c.modelAnswered ?? c.modelRequested ?? ''}</p>
-          {c.errorMessage && <p className="line-clamp-1 text-xs text-red-700 dark:text-red-400" title={c.errorMessage}>{c.errorCode ? `${c.errorCode}: ` : ''}{c.errorMessage}</p>}
+          {c.errorMessage && <p className="line-clamp-1 text-xs text-red-700 dark:text-red-400" title={c.errorCode ?? undefined}>{c.errorMessage}</p>}
           {scope.kind === 'instance' && <p className="truncate text-xs text-muted-foreground @lg:hidden">{callProject(c, projectName)}</p>}
         </div>
       ) },

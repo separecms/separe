@@ -95,7 +95,7 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
   call(at(10, 10, 12), person('lena'), { feature: 'translate', status: 'refused', errorCode: 'ai_forbidden', errorMessage: 'Your role cannot use AI in this project', latencyMs: null, details: { sourceLocale: 'en', targetLocale: 'de', segments: 9 } })
   call(at(8, 14, 20), person('amara'), { feature: 'action', tokens: [4210, 160], latencyMs: 3300, details: { action: 'summarize', documentId: 'how-we-review-posts' } })
   // A provider error, then the same action again a minute later.
-  call(at(6, 11, 2), person('kenji'), { feature: 'action', status: 'error', errorCode: 'agent_provider_error', errorMessage: 'The provider answered 529: overloaded. Try again in a minute.', latencyMs: 30_000, details: { action: 'generate', documentId: 'plain-words-for-experts' } })
+  call(at(6, 11, 2), person('kenji'), { feature: 'action', status: 'error', errorCode: 'agent_provider_rate_limited', errorMessage: 'The AI provider is busy and cannot take more requests right now', latencyMs: 30_000, details: { action: 'generate', documentId: 'plain-words-for-experts' } })
   call(at(6, 11, 4), person('kenji'), { feature: 'action', tokens: [2980, 410], latencyMs: 5200, details: { action: 'generate', documentId: 'plain-words-for-experts' } })
   call(at(4, 8, 55), person('mira'), { feature: 'action', tokens: [1790, 58], latencyMs: 1900, details: { action: 'altText', documentId: 'video-on-a-fast-website' } })
   if (o.releaseId) call(at(3, 15, 40), o.owner, { feature: 'action', model: DEMO_MODELS.large, tokens: [5600, 240], latencyMs: 6100, details: { purpose: 'release_summary', releaseId: o.releaseId, documents: 3 } })
@@ -185,8 +185,8 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
     research(at(1, 14, 50), person('mira'), DEMO_RESEARCH_TASKS[3], (tl) => {
       tl.model(2050, 130, 2200)
       tl.tool('search_documents', { query: 'structured content' }, 290, { summary: '4 documents', target: '“structured content”' }, 2410)
-      tl.model(0, 0, 60_000, { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds' })
-      return { error: { code: 'agent_provider_error', message: 'The provider did not answer within 60 seconds', hint: 'Run it again; if it keeps failing, check the connection in Server admin › AI' } }
+      tl.model(0, 0, 60_000, { code: 'agent_provider_timeout', message: 'The AI provider did not answer in time' })
+      return { error: { code: 'agent_provider_timeout', message: 'The AI provider did not answer in time', hint: 'Try again, or ask for less at once' } }
     })
 
     // TES-932: stopped at the output limit in the middle of the third table. Its state is what the model had read and

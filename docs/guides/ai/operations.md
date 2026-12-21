@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Server AI: security, agents and troubleshooting
@@ -128,6 +128,25 @@ These keep working: content, media, translating by hand or with a translation pr
 
 Turning AI off with the module is different from `enabled: false` in [Projects](projects.md#projects): that keeps the AI settings visible to admins and answers `403 ai_disabled`; the module removes AI from the project altogether.
 
+## When the provider fails
+
+A failed call says in plain words what happened and what to do next. It is the same in the assistant, AI actions, translation, agents' runs and over MCP. No answer has the key, an address, or the provider's full response.
+
+**Trying again helps**, for everyone:
+
+- `agent_provider_rate_limited`: the provider is busy. Wait a minute.
+- `agent_provider_timeout`: it did not answer in time. Try again, or ask for less at once.
+- `agent_provider_unreachable`: it could not be reached.
+- `agent_provider_error`: it has a problem of its own.
+
+**An administrator has to fix it.** Everyone reads `agent_provider_setup`: the AI service needs attention from an administrator. Instance admins read the cause:
+
+- `agent_provider_auth`: the provider rejected the key. Replace it in Server admin › AI and test the connection.
+- `agent_provider_no_credit`: the account has no credit left. Add credit at the provider, or choose another one.
+- `agent_provider_model_unknown`: the provider does not know the model. Choose another model. For a custom endpoint also check the base URL.
+
+The AI log keeps every failed call. The provider's own answer is there in one line, for instance admins. Project admins read `agent_provider_setup` in their project's log.
+
 ## Troubleshooting
 
 - **`module_disabled` (404) with `details.module: "ai"`.** The AI module is off for the server, the organization or the project. See [Turn it off](#turn-it-off) for where to turn it on again.
@@ -139,7 +158,8 @@ Turning AI off with the module is different from `enabled: false` in [Projects](
   - It also appears when a stored secret cannot be decrypted. Enter it again.
 - **`llm_test_failed` with `agent_provider_auth`.** The provider refused the key. For a gateway, check the key and its extra headers.
 - **`llm_test_failed` with `agent_provider_unreachable`.** The base URL is wrong, or the server cannot reach it (firewall, DNS, no outbound HTTPS). For Ollama in Docker, `localhost` is the container. Use the host's address.
-- **`llm_test_failed` with `agent_provider_error`.** Often a wrong model id, or a base URL without `/v1`. The result's `response` has the provider's answer.
+- **`llm_test_failed` with `agent_provider_model_unknown`.** A wrong model id, or a base URL without `/v1`.
+- **`llm_test_failed` with `agent_provider_error`.** The provider has a problem of its own. The result's `response` has its answer.
 - **`llm_test_failed` with `agent_output_invalid`.** The endpoint answered, but not with JSON. It does not support JSON schema output. Choose another model or server. The OpenRouter list shows `structuredOutputs`.
 - **`llm_models_unavailable`.** The provider refused the key, or the endpoint has no model list (`details.status: 404`, common for gateways). Type the model id, and use **Test connection**.
 - **`llm_vision_unavailable`.** A request with images, and no model accepts them. Set **Accepts images** on a model that can see images, or add one as a fallback.

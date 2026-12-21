@@ -94,6 +94,10 @@ export function storedErrorFor<E extends { code: string; message: string; hint?:
   return Object.hasOwn(WORDS, e.code) && WORDS[e.code as ProviderErrorCode].setup && !changesAiSettings(who) ? SETUP : e
 }
 
+/** The codes only instance admins read; in the project's AI log everyone else reads SETUP (src/ai/log.ts `causes: false`). */
+export const SETUP_CAUSES: readonly string[] = Object.entries(WORDS).filter(([, w]) => w.setup).map(([code]) => code)
+export const SETUP_ERROR: Readonly<typeof SETUP> = SETUP
+
 /** The fields of an AI log row for a failed call: the cause, its plain words and the HTTP status. */
 export function callErrorLog(e: unknown): { errorCode: string; errorMessage: string } {
   const x = e as { code?: unknown; message?: unknown } | null
