@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { CircleAlert, CircleCheck, CircleMinus, CircleX, Database, History, Loader2, Play, ShieldAlert, Terminal, Wrench, type LucideIcon } from 'lucide-react'
 import { maintenanceApi, maintenanceKey, seconds, useMaintenance, type MaintenanceActionView, type MaintenanceLastRun, type MaintenanceRun, type MaintenanceTargetView, type RunStatus } from '@/lib/database'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -71,8 +72,7 @@ export function DatabaseMaintenance() {
       {!v && q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !v ? <MaintenanceSkeleton /> : (
         <div className="space-y-6" data-testid="db-maintenance-page" data-engine={v.engine}>
           {/* A failed poll keeps the last answer on screen (a heavy action can make one request slow or refused). */}
-          {q.error && <p role="status" className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-900 dark:text-amber-200" data-testid="db-maintenance-stale">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />The page could not refresh just now; it shows the last answer and tries again.</p>}
+          {q.error && <Notice data-testid="db-maintenance-stale">The page could not refresh just now; it shows the last answer and tries again.</Notice>}
           {v.running && <RunningCard r={v.running} />}
           {v.targets.map((t) => <TargetCard key={t.id} t={t} busy={!!v.running || light.isPending} onRun={(a) => void ask(t, a)} />)}
           <RecentCard runs={v.recent} />
@@ -105,7 +105,7 @@ function ActionFacts({ t, a }: { t: MaintenanceTargetView; a: MaintenanceActionV
         <div><dt className="inline font-medium text-foreground">Takes: </dt><dd className="inline">{seconds(a.estimateSeconds)} for {formatBytes(t.engine === 'postgres' ? t.bytes : t.usedBytes ?? t.bytes)} ({a.estimateBasis === 'last run' ? 'from the last run' : 'from the size'})</dd></div>
         {a.needs.freeBytes !== null && <div><dt className="inline font-medium text-foreground">Needs free: </dt><dd className="inline">{formatBytes(a.needs.freeBytes)}{t.disk ? `; ${formatBytes(t.disk.freeBytes)} is free` : ''}</dd></div>}
       </dl>
-      {a.warning && <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-amber-900 dark:text-amber-200" data-testid="db-maintenance-warning"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{a.warning}</p>}
+      {a.warning && <Notice role="note" size="sm" icon={ShieldAlert} data-testid="db-maintenance-warning">{a.warning}</Notice>}
     </div>
   )
 }

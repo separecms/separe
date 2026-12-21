@@ -7,15 +7,17 @@ import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/lib/queries'
 import { toast } from 'sonner'
-import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Layers, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Settings2, Trash2, UserRound } from 'lucide-react'
+import { Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Layers, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Settings2, Trash2, UserRound } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { api, studioHeaders } from '@/lib/api'
 import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
 import { canAddInStudio, formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAllSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
 import { Pagination, useTableState } from '@/components/app/data-table'
+import { BackButton } from '@/components/app/BackButton'
+import { CountPill } from '@/components/app/CountPill'
 import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -152,7 +154,7 @@ function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () =>
       {!indent && <Icon className="size-4 shrink-0" />}
       {/* TES-820: a long form name wraps to a second line instead of losing its end ("Consultation req…"). */}
       <span className="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]" title={title}>{title}</span>
-      {unread > 0 && <span className="max-w-28 shrink-0 truncate rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="submissions-unread">{unread} {newLabel}</span>}
+      {unread > 0 && <CountPill count={unread} tone="primary" className="max-w-28" data-testid="submissions-unread"><span className="truncate leading-4">{unread} {newLabel}</span></CountPill>}
       <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title={`${count} ${count === 1 ? 'submission' : 'submissions'} in total`}>{count}<span className="sr-only"> in total</span></span>
     </Link>
   )
@@ -332,7 +334,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to forms"><Link to={p.to('submissions')}><ArrowLeft /></Link></Button>
+        <BackButton to={p.to('submissions')} label="Back to forms" className="lg:hidden" />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{summary.title}<span className="ml-2 font-normal text-muted-foreground tabular-nums">{allCount}</span></h2>
         {canAddInStudio(typeDef, p.can) && <AddSubmissionButton typeDef={typeDef} />}
         <DropdownMenu>
@@ -502,7 +504,7 @@ function AllFormsList({ forms, selected }: { forms: FormSummary[]; selected?: st
   return (
     <div className="flex h-full flex-col" data-testid="submissions-all-forms">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to forms"><Link to={p.to('submissions')}><ArrowLeft /></Link></Button>
+        <BackButton to={p.to('submissions')} label="Back to forms" className="lg:hidden" />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{mine ? 'Assigned to me' : 'All forms'}{total !== undefined && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{total}</span>}</h2>
       </div>
       <div className="shrink-0 space-y-2 border-b px-2 pt-2 pb-2">
@@ -589,7 +591,7 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
     <div className="flex h-full min-w-0 flex-col">
       {/* TES-820: a container, so in a narrow detail pane the actions drop their labels and the name is not cut short. */}
       <header className="@container/submission flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 sm:px-4">
-        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to list"><Link to={p.to('submissions', typeDef.name)}><ArrowLeft /></Link></Button>
+        <BackButton to={p.to('submissions', typeDef.name)} label="Back to list" className="lg:hidden" />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={h.title}>{h.title}</h2>
         {m.test && <span className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground" title="Sent with “Send a test submission”, not by a visitor"><FlaskConical className="size-3.5" />Test</span>}
         {/* The submission's actions sit next to its name: export it, open it in the editor; the menu keeps the destructive one. */}
@@ -617,7 +619,7 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
             <div className="space-y-1"><span className="block text-xs text-muted-foreground">Follow up</span><FollowUpInput value={m.followUp ?? null} onChange={(followUp) => update({ followUp }, 'Could not set the follow-up date')} disabled={!canEdit} /></div>
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border bg-muted/20 p-4 text-sm sm:gap-x-6">
-            <Meta label="Received">{fullDate(m.receivedAt ?? d._createdAt)} <span className="text-muted-foreground">· {ago(m.receivedAt ?? d._createdAt)}</span></Meta>
+            <Meta label="Received">{fullDate(m.receivedAt ?? d._createdAt)} <span className="text-muted-foreground">· <TimeAgo date={m.receivedAt ?? d._createdAt} /></span></Meta>
             {m.formTitle && <Meta label="Heading shown">{m.formTitle}</Meta>}
             {m.page && <Meta label="Page"><span className="break-all">{m.page}</span></Meta>}
             {d._sites && <Meta label="Site">{(d._sites as string[]).map((s) => p.sites.find((x) => x.id === s)?.name ?? s).join(', ')}</Meta>}

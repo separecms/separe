@@ -3,8 +3,9 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
 import { CircleCheck, CircleX, KeyRound, Lock, Mail, ShieldAlert, UserX } from 'lucide-react'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { cn } from '@/lib/utils'
-import { ago, formatDate, timeOnly } from '@/lib/time'
+import { formatDate, timeOnly } from '@/lib/time'
 import { HITS, RESULT, SECURITY_DIM, securityValueLabel, type Hit, type SecurityDim, type SecurityEvent, type SecurityScreen } from '@/lib/security'
 import type { UrlFiltersApi } from '@/lib/url-filters'
 
@@ -109,7 +110,7 @@ export function When({ iso, count, last }: { iso: string; count?: number; last?:
   return (
     <span className="flex flex-col leading-tight" title={`${exactTime(iso)}${count && count > 1 && last ? `\nRepeated ${count} times until ${exactTime(last)}` : ''}`}>
       <time dateTime={iso} className="font-mono text-xs whitespace-nowrap tabular-nums">{today ? timeOnly(d, { seconds: true }) : formatDate(d, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time>
-      <span className="text-[11px] whitespace-nowrap text-muted-foreground">{ago(iso)}{count && count > 1 ? ` · ${count}×` : ''}</span>
+      <span className="text-[11px] whitespace-nowrap text-muted-foreground"><TimeAgo date={iso} />{count && count > 1 ? ` · ${count}×` : ''}</span>
     </span>
   )
 }

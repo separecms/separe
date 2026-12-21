@@ -32,7 +32,7 @@ import type { DocumentView } from '@/lib/types'
 import { dashboardApi, dashboardKey, ownTabKey, tabsOf, targetKey, type CatalogWidget, type DashboardLayout, type DashboardTarget, type DashboardWidget, type DefinitionItem, type DefinitionSection, type DefinitionTab } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { confirmDialog } from '@/components/app/confirm'
 import { ActionError, ErrorState } from '@/components/app/common'
 import { missingSettings, type JsonSchema } from './WidgetSettingsForm'
 import { TemplateGallery } from './TemplateGallery'
@@ -87,7 +87,6 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
   const [saving, setSaving] = useState(false)
   const [picker, setPicker] = useState<{ section: string } | null>(null)
   const [editing, setEditing] = useState<{ key: string; fresh?: boolean } | null>(null)
-  const [confirm, setConfirm] = useState<'cancel' | 'reset' | null>(null)
   const [gallery, setGallery] = useState(false)
   const [saveAs, setSaveAs] = useState(false)
   const [problem, setProblem] = useState<{ key: string | null; error: ApiError } | null>(null)
@@ -187,13 +186,22 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
     } finally { setSaving(false) }
   }
   const reset = async () => {
-    setSaving(true)
-    try {
-      await dashboardApi.reset(target)
-      await refresh()
-      toast.success('The dashboard is back to the default')
-      onDone()
-    } catch (e) { toastError(e) } finally { setSaving(false); setConfirm(null) }
+    const done = await confirmDialog({
+      title: 'Reset the dashboard to the default?', confirmLabel: 'Reset to default', testId: 'dashboard-editor-confirm', confirmTestId: 'dashboard-editor-confirm-ok',
+      description: `The sections, widgets and settings set here go away for everyone, and the ${org ? 'organization' : 'project'} shows the built-in dashboard again.`,
+      run: async () => {
+        await dashboardApi.reset(target)
+        await refresh()
+        toast.success('The dashboard is back to the default')
+      },
+    })
+    if (done) onDone()
+  }
+  const cancel = async () => {
+    if (!dirty || await confirmDialog({
+      title: 'Discard your changes?', description: 'The dashboard stays as it was saved.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing',
+      testId: 'dashboard-editor-confirm', confirmTestId: 'dashboard-editor-confirm-ok',
+    })) onDone()
   }
   useShortcut('form.save', (e) => { e.preventDefault(); void save() }, dirty && !saving)
   /** ⌘Z / ⇧⌘Z outside text fields (they keep their own undo). */
@@ -273,7 +281,7 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
       <EditorToolbar dirty={dirty} saving={saving} canSave={!saving && (dirty || !custom)} canUndo={history.past.length > 0} canRedo={history.future.length > 0}
         canAdd={total < LIMITS.widgets} saveable={saveable} custom={custom} top={toolbarTop}
         onUndo={undo} onRedo={redo} onAdd={() => setPicker({ section: sections[sections.length - 1].key })} onTemplates={() => setGallery(true)}
-        onSaveTemplate={() => setSaveAs(true)} onReset={() => setConfirm('reset')} onCancel={() => (dirty ? setConfirm('cancel') : onDone())} onSave={() => void save()} />
+        onSaveTemplate={() => setSaveAs(true)} onReset={() => void reset()} onCancel={() => void cancel()} onSave={() => void save()} />
 
       {problem && <ActionError error={problem.error} data-testid="dashboard-editor-problem" />}
 
@@ -351,25 +359,6 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
             if (next || !editing.fresh) focusTile(key)
           }} />
       )}
-
-      <AlertDialog open={!!confirm} onOpenChange={(v) => !v && setConfirm(null)}>
-        <AlertDialogContent data-testid="dashboard-editor-confirm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirm === 'reset' ? 'Reset the dashboard to the default?' : 'Discard your changes?'}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm === 'reset'
-                ? `The sections, widgets and settings set here go away for everyone, and the ${org ? 'organization' : 'project'} shows the built-in dashboard again.`
-                : 'The dashboard stays as it was saved.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{confirm === 'reset' ? 'Cancel' : 'Keep editing'}</AlertDialogCancel>
-            <AlertDialogAction onClick={(e) => { if (confirm === 'reset') { e.preventDefault(); void reset() } else onDone() }} data-testid="dashboard-editor-confirm-ok">
-              {confirm === 'reset' ? 'Reset to default' : 'Discard changes'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

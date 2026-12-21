@@ -19,7 +19,7 @@ import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, Hand, HandHelping, History, ListTodo, Loader2, MessageSquare, MoreHorizontal, Repeat, SearchX, Undo2, Workflow,
+  Bot, CornerLeftUp, FilePen, FilePlus2, FlaskConical, Hand, HandHelping, History, ListTodo, Loader2, MessageSquare, MoreHorizontal, Repeat, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -38,6 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -170,19 +171,15 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
 
       {/* TES-844: a run taken over ends with ai_run_taken_over; the Taken over card above says it, not an error box. */}
       {r.error && r.error.code !== 'ai_run_taken_over' && (
-        <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm" role="alert" data-testid="run-error" data-code={r.error.code}>
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          {r.error.code === 'llm_not_configured' ? (
-            // TES-772: a plain sentence and the next step instead of the server's message.
-            <div className="min-w-0 space-y-1">
-              <p className="font-medium">The agent could not start: no AI model is set up for this project.</p>
-              <p className="text-muted-foreground">{p.can('admin') ? 'Pick a model in Settings › AI, then replay the run.' : 'Ask a project admin to pick a model in Settings › AI.'}</p>
-              {p.can('admin') && <Button variant="outline" size="sm" asChild className="mt-1"><Link to={p.to('settings', 'ai')} data-testid="run-error-settings">Open Settings › AI</Link></Button>}
-            </div>
-          ) : (
-            <div className="min-w-0 space-y-0.5"><p className="font-medium [overflow-wrap:anywhere]">{r.error.message}</p><p className="font-mono text-xs text-muted-foreground">{r.error.code}</p>{r.error.hint && <p className="text-muted-foreground">{r.error.hint}</p>}</div>
-          )}
-        </div>
+        r.error.code === 'llm_not_configured' ? (
+          // TES-772: a plain sentence and the next step instead of the server's message.
+          <Notice tone="bad" title="The agent could not start: no AI model is set up for this project." data-testid="run-error" data-code={r.error.code}
+            actions={p.can('admin') && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai')} data-testid="run-error-settings">Open Settings › AI</Link></Button>}>
+            {p.can('admin') ? 'Pick a model in Settings › AI, then replay the run.' : 'Ask a project admin to pick a model in Settings › AI.'}
+          </Notice>
+        ) : (
+          <Notice tone="bad" title={r.error.message} data-testid="run-error" data-code={r.error.code}><p className="font-mono text-xs">{r.error.code}</p>{r.error.hint && <p>{r.error.hint}</p>}</Notice>
+        )
       )}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-6">

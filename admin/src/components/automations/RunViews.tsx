@@ -11,13 +11,14 @@ import { useSearchParams } from '@/lib/search-params'
 import { AlertCircle, AlertTriangle, Ban, Check, ChevronRight, CircleDashed, Clock, CornerDownRight, FlaskConical, History, Loader2, MinusCircle, Radio, Repeat, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { toast } from 'sonner'
-import { ago, fullDate, timeOnly } from '@/lib/time'
+import { fullDate, timeOnly } from '@/lib/time'
 import {
   RUN_STATUS, automationsApi, autoKeys, durationLabel, isActive, runDuration, runTriggerWords, useRuns, useTask, useTriggerTypes, waitingSummary,
   type Automation, type Run, type RunStatus, type StepRun, type StepStatus, type StepTypeMeta,
 } from '@/lib/automations'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -340,22 +341,17 @@ export function WaitingNotice({ pid, run, automation }: { pid: string; run: Run;
   const eventType = (step?.with as { event?: { type?: string } } | undefined)?.event?.type
   const eventTitle = eventType ? triggerTypes.data?.find((t) => t.type === eventType)?.title ?? eventType : undefined
   const text = waitingSummary(run, { taskTitle: task.data?.title, eventTitle })
-  const Icon = w.kind === 'approval' ? ShieldCheck : w.kind === 'event' ? Radio : Clock
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-violet-500/30 bg-violet-500/10 p-2.5 text-sm" data-testid="run-waiting" data-kind={w.kind ?? 'delay'}>
-      <Icon className={cn('mt-0.5 size-4 shrink-0', TONE_TEXT.violet)} />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium break-words">{text}</p>
-        <p className="text-xs text-muted-foreground">
-          At the step “{automation?.draft?.steps.find((x) => x.id === w.stepId)?.title || automation?.draft?.steps.find((x) => x.id === w.stepId)?.type || w.stepId}”
-          {w.kind === 'approval' && task.data?.dueAt ? <> · due {ago(task.data.dueAt)}</> : null}
-          {w.kind !== 'event' && w.kind !== 'approval' && w.until ? <> · until {fullDate(w.until)}</> : null}
-          {w.event?.filter ? <> · when <span className="[overflow-wrap:anywhere]">{conditionWords(w.event.filter, [])}</span></> : null}
-        </p>
-        {w.event && <WaitMisses misses={w.event.misses} />}
-      </div>
-      {w.kind === 'approval' && w.taskId && <Button size="xs" variant="outline" className="bg-background" asChild><Link to={taskTo(p.to, w.taskId)} data-testid="open-task">Open task</Link></Button>}
-    </div>
+    <Notice tone="violet" icon={w.kind === 'approval' ? ShieldCheck : w.kind === 'event' ? Radio : Clock} title={text} data-testid="run-waiting" data-kind={w.kind ?? 'delay'}
+      actions={w.kind === 'approval' && w.taskId && <Button size="xs" variant="outline" className="bg-background" asChild><Link to={taskTo(p.to, w.taskId)} data-testid="open-task">Open task</Link></Button>}>
+      <p className="text-xs">
+        At the step “{automation?.draft?.steps.find((x) => x.id === w.stepId)?.title || automation?.draft?.steps.find((x) => x.id === w.stepId)?.type || w.stepId}”
+        {w.kind === 'approval' && task.data?.dueAt ? <> · due <TimeAgo date={task.data.dueAt} /></> : null}
+        {w.kind !== 'event' && w.kind !== 'approval' && w.until ? <> · until {fullDate(w.until)}</> : null}
+        {w.event?.filter ? <> · when <span className="[overflow-wrap:anywhere]">{conditionWords(w.event.filter, [])}</span></> : null}
+      </p>
+      {w.event && <WaitMisses misses={w.event.misses} />}
+    </Notice>
   )
 }
 

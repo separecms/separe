@@ -9,10 +9,10 @@ import {
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
-import { ago } from '@/lib/time'
 import { absoluteTime, datasetKey, datasetsApi, freezeText, type DatasetDetail as Detail, type DatasetOperation } from '@/lib/datasets'
 import { dataopsApi, dkeys, KIND_LABEL } from '@/lib/dataops'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -125,8 +125,8 @@ function DetailBody({ d }: { d: Detail }) {
           <Snowflake aria-hidden />
           <AlertTitle>This dataset is read-only</AlertTitle>
           <AlertDescription className="space-y-2">
-            <p>Frozen {freezeText(ds.frozen)} since <span title={absoluteTime(ds.frozen.at)}>{ago(ds.frozen.at)}</span>. Every write is refused: editing, publishing, uploads, imports, form submissions and agents. Reads and the website keep working.</p>
-            {ds.frozen.operation && <p>If that operation stopped, the freeze ends by itself {ago(ds.frozen.operation.expiresAt)}; an admin can unfreeze it now.</p>}
+            <p>Frozen {freezeText(ds.frozen)} since <TimeAgo date={ds.frozen.at} title={absoluteTime(ds.frozen.at)} />. Every write is refused: editing, publishing, uploads, imports, form submissions and agents. Reads and the website keep working.</p>
+            {ds.frozen.operation && <p>If that operation stopped, the freeze ends by itself <TimeAgo date={ds.frozen.operation.expiresAt} />; an admin can unfreeze it now.</p>}
             {ops.unfreeze && (ops.unfreeze.allowed
               ? <Button variant="outline" size="sm" disabled={busy === 'unfreeze'} data-testid="dataset-unfreeze"
                 onClick={() => run('unfreeze', () => api.update(ds.name, { frozen: false }), `${ds.name} is writable again`)}>{busy === 'unfreeze' && <Loader2 className="animate-spin" />}Unfreeze</Button>
@@ -174,7 +174,7 @@ function DetailBody({ d }: { d: Detail }) {
       <SectionCard title="Activity and storage">
         <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
           <Fact label="Last write">
-            {d.lastWrite ? <><span title={absoluteTime(d.lastWrite.at)}>{ago(d.lastWrite.at)}</span>{d.lastWrite.author && <> by <span className="font-medium">{d.lastWrite.author.name}</span>{d.lastWrite.author.kind === 'token' && ' (token)'}</>}
+            {d.lastWrite ? <><TimeAgo date={d.lastWrite.at} title={absoluteTime(d.lastWrite.at)} />{d.lastWrite.author && <> by <span className="font-medium">{d.lastWrite.author.name}</span>{d.lastWrite.author.kind === 'token' && ' (token)'}</>}
               <span className="block text-xs text-muted-foreground">{absoluteTime(d.lastWrite.at)}</span></> : <span className="text-muted-foreground">Nothing written yet</span>}
           </Fact>
           <Fact label="Storage on disk">
@@ -335,7 +335,7 @@ function BackupRow({ op, name }: { op: DatasetOperation; name: string }) {
             : <ul className="space-y-1 text-sm">
               {snaps.data.map((s) => {
                 const x = s.summary.datasets.find((y) => y.name === name)
-                return <li key={`${s.targetId}:${s.id}`} className="flex flex-wrap items-baseline gap-x-2"><span title={absoluteTime(s.createdAt)}>{ago(s.createdAt)}</span><span className="text-muted-foreground">{KIND_LABEL[s.kind] ?? s.kind}{s.label ? ` · ${s.label}` : ''}{x ? ` · ${n(x.documents)} documents` : ''}</span></li>
+                return <li key={`${s.targetId}:${s.id}`} className="flex flex-wrap items-baseline gap-x-2"><TimeAgo date={s.createdAt} title={absoluteTime(s.createdAt)} /><span className="text-muted-foreground">{KIND_LABEL[s.kind] ?? s.kind}{s.label ? ` · ${s.label}` : ''}{x ? ` · ${n(x.documents)} documents` : ''}</span></li>
               })}
             </ul>}
           <Link to={p.to('settings', 'data', 'backups')} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">All backups<ExternalLink className="size-3" aria-hidden /></Link>

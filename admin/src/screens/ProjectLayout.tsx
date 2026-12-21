@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, Check, ChevronsUpDown, Database, FolderKanban, Menu, Settings } from 'lucide-react'
 import { projectApi } from '@/lib/api'
 import { ProjectCtx, useProject, type ProjectCtxValue } from '@/lib/project'
 import { qk } from '@/lib/queries'
 import { useAuth } from '@/lib/auth'
 import { storage } from '@/lib/hooks'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -48,6 +50,7 @@ import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, SETTINGS_SECTIONS, navSho
 import { PageTrail, type Crumb } from '@/components/app/layout' // TES-880
 import { groupNav, toolTabs, topTools, type NavSectionId } from '@/lib/nav-sections' // 2026-11-16: the tools' sections (sidebar order, More); TES-517: tools with tabs
 import { SkipLink } from '@/components/app/SkipLink'
+import { PanelToggle } from '@/components/app/PanelToggle'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher' // 0.18 (WS-O2)
 import { SUSPENDED_TEXT, lastOrgStore, orgApi, orgKeys, projectOrgId, showOrgSwitcher, useOrganizations } from '@/lib/organizations' // 0.18 (WS-O2)
 import { PrivateIcon } from '@/components/app/Private'
@@ -214,11 +217,10 @@ function SuspendedBanner() {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <div role="status" data-testid="suspended-banner" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm">
-      <Ban className="size-4 shrink-0 text-warning" aria-hidden />
-      <span className="min-w-0 flex-1"><span className="font-medium">{SUSPENDED_TEXT.title}{p.organization ? ` (${p.organization.name})` : ''}.</span> <span className="text-muted-foreground">{SUSPENDED_TEXT.description}</span></span>
-      {me?.user.isInstanceAdmin && p.organization && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={lift}>{busy ? <Loader2 className="animate-spin" /> : null}Lift suspension</Button>}
-    </div>
+    <Notice bar="top" icon={Ban} data-testid="suspended-banner"
+      actions={me?.user.isInstanceAdmin && p.organization && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={lift}>{busy ? <Loader2 className="animate-spin" /> : null}Lift suspension</Button>}>
+      <span className="font-medium">{SUSPENDED_TEXT.title}{p.organization ? ` (${p.organization.name})` : ''}.</span> <span className="text-muted-foreground">{SUSPENDED_TEXT.description}</span>
+    </Notice>
   )
 }
 
@@ -237,11 +239,10 @@ function ArchivedBanner() {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <div role="status" data-testid="archived-banner" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm">
-      <Archive className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-      <span className="min-w-0 flex-1"><span className="font-medium">This project is archived.</span> <span className="text-muted-foreground">It is read-only; queries and the delivery API keep working.</span></span>
-      {p.can('admin') && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={unarchive}>{busy ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}Unarchive</Button>}
-    </div>
+    <Notice bar="top" icon={Archive} data-testid="archived-banner"
+      actions={p.can('admin') && <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={unarchive}>{busy ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}Unarchive</Button>}>
+      <span className="font-medium">This project is archived.</span> <span className="text-muted-foreground">It is read-only; queries and the delivery API keep working.</span>
+    </Notice>
   )
 }
 
@@ -304,13 +305,12 @@ function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: b
     const cls = cn('relative flex h-8 items-center gap-2.5 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
       collapsed ? 'w-8 justify-center' : 'w-full px-2.5', e.active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
     const { icon: Icon, badge, label, key } = e
-    const count = badge > 99 ? '99+' : String(badge)
     // TES-779: a count is a pill; a count a person does not act on (every tool but the Inbox) is a quiet number in the Calm
     // style and has no dot when collapsed (CSS: data-quiet-count, data-calm-hide).
     const body = <><Icon className="size-4 shrink-0" /><span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
       {badge > 0 && (collapsed
         ? <span className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden data-calm-hide={e.quiet ? '' : undefined} />
-        : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined}>{count}</span>)}
+        : <CountPill count={badge} max={99} tone="primary" className="ml-auto" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined} />)}
       {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'need you'}</span>}</>
     const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key} data-tour={`nav-${key}`}>{body}</Link>
     if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>
@@ -330,21 +330,10 @@ function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: b
             { key: 'settings', href: `${base}/settings`, label: 'Settings', icon: Settings, active: section === 'settings', badge: 0 },
           ])}
         </div>
-        {onToggle && <SidebarToggle collapsed={collapsed} onToggle={onToggle} />}
+        {/* As a Content pane's in its header. */}
+        {onToggle && <PanelToggle open={!collapsed} label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} tooltipSide="right" onClick={onToggle} data-testid="sidebar-toggle" />}
       </div>
     </nav>
-  )
-}
-
-/** The sidebar's collapse button, beside Settings (as a Content pane's in its header); icons only when collapsed. */
-function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" onClick={onToggle} aria-label={label} aria-expanded={!collapsed} data-testid="sidebar-toggle">
-        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-      </Button>
-    </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
   )
 }
 
@@ -425,17 +414,17 @@ function Topbar() {
       <span className="hidden min-w-0 items-center lg:flex"><OrgSwitcher currentId={organization?.id} />{/* TES-335: shrinks (and truncates) only when the bar runs out of room */}{orgSwitcherShown && <span className="text-muted-foreground/40" aria-hidden>/</span>}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="max-w-32 gap-1.5 px-2 font-medium sm:max-w-44" data-tour="project-switcher" data-testid="project-switcher">
+          <Button variant="ghost" size="sm" className="max-w-32 min-w-0 shrink gap-1.5 px-2 font-medium sm:max-w-56 xl:max-w-80" title={project.name} data-tour="project-switcher" data-testid="project-switcher">
             {/* TES-830: the project's mark (its organization's without one of its own), as in the menu below */}
             <EntityMark brand={brand?.effective} name={project.name} className="size-4 rounded-[4px]" fallback={null} />
-            <span className="truncate">{project.name}</span><ChevronsUpDown className="size-3.5 opacity-50" /></Button>
+            <span className="min-w-0 truncate">{project.name}</span><ChevronsUpDown className="size-3.5 shrink-0 opacity-50" /></Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuContent align="start" className="max-w-[min(28rem,calc(100vw-1rem))] min-w-64">{/* TES-921: as wide as the longest name needs */}
           <DropdownMenuLabel className="truncate text-xs text-muted-foreground" data-testid="project-menu-label">{organization ? `Projects in ${organization.name}` : 'Projects'}</DropdownMenuLabel>
           {(me?.projects ?? []).filter((p) => (!p.archivedAt || p.id === pid) && (!organization || !projectOrgId(p) || projectOrgId(p) === organization.id)).map((p) => ( /* WS-G (TES-209): archived projects stay off the switcher; 0.18: projects of this organization */
             <DropdownMenuItem key={p.id} onSelect={() => (needsDocumentLoad(p.id, p.settings) ? window.location.assign(`/admin/p/${p.id}`) : navigate(`/p/${p.id}`))} data-testid={`project-switcher-${p.id}`}>
               <EntityMark brand={p.brand} name={p.name} className="size-4 rounded-[4px]" fallback={<FolderKanban className="size-4 shrink-0" />} />{/* TES-830 */}
-              <span className="flex-1 truncate">{p.name}</span><span className="font-mono text-xs text-muted-foreground">{p.id}</span>{p.id === pid && <Check />}
+              <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span><span className="max-w-40 shrink-0 truncate font-mono text-xs text-muted-foreground">{p.id}</span>{p.id === pid && <Check />}
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />

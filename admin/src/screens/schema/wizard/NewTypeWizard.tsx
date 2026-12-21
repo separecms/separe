@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, FileCode2, FileText, Inbox, Loader2, Lock, Plus, Unlock } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CircleAlert, FileCode2, FileText, Inbox, Loader2, Lock, Plus, Unlock } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   KIND_INFO, buildType, camelName, draftProblems, fieldProblems, fitDraft, newDraft, structureItemFor, typeModule, withFields,
@@ -35,6 +35,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -332,14 +333,10 @@ function ServerCheck({ state, live, canWrite }: { state: Check; live: boolean; c
   if (state.status === 'invalid') return <Problems list={state.issues} title="The server refuses this type" />
   const w = state.result.warnings ?? []
   return (
-    <div role="status" className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm" data-testid="wizard-check-ok">
-      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-      <div className="min-w-0">
-        <p className="font-medium">The server accepts this type</p>
-        <p className="text-xs text-muted-foreground">{live ? 'Checked with a dry run; nothing is saved until you create it.' : <>Checked like <code>separe schema deploy</code> would (a dry run; nothing is written).</>}</p>
+    <Notice tone="ok" title="The server accepts this type" data-testid="wizard-check-ok">
+        <p className="text-xs">{live ? 'Checked with a dry run; nothing is saved until you create it.' : <>Checked like <code>separe schema deploy</code> would (a dry run; nothing is written).</>}</p>
         {w.map((x, i) => <p key={i} className="mt-1 text-xs text-amber-700 dark:text-amber-300">{x.message}</p>)}
-      </div>
-    </div>
+    </Notice>
   )
 }
 
@@ -408,17 +405,13 @@ function Created({ created, added, onAdded, onClose }: { created: { name: string
   const addToStructure = async () => { if (await reach.add()) onAdded() }
   return (
     <div className="space-y-4" data-testid="wizard-created">
-      <div className="flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
-        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-        <div className="min-w-0 space-y-1 text-sm">
-          <p className="font-medium">{created.title} (<code className="font-mono">{created.name}</code>) is saved.</p>
-          <p className="text-muted-foreground">{isForm ? 'Submissions arrive in the Submissions screen. Set up notifications and allowed websites in its form settings.'
+      <Notice tone="ok" title={<>{created.title} (<code className="font-mono">{created.name}</code>) is saved.</>}>
+        {isForm ? 'Submissions arrive in the Submissions screen. Set up notifications and allowed websites in its form settings.'
             : st.isPending ? 'Checking the Content structure…'
             : !custom ? 'It is in Content already: the default structure lists every type.'
             : reached || added ? 'It is in the Content structure.'
-            : 'This project has its own Content structure, which does not open the new type yet.'}</p>
-        </div>
-      </div>
+            : 'This project has its own Content structure, which does not open the new type yet.'}
+      </Notice>
       <div className="flex flex-wrap gap-2">
         {!isForm && custom && !reached && !added && (p.can('admin')
           ? <Button onClick={addToStructure} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Plus />}Add to Content</Button>

@@ -8,13 +8,12 @@
 import { Link } from 'react-router'
 import { AlertTriangle, ArrowRight, Check, Code2, Loader2, Lock, Send, Shapes, X } from 'lucide-react'
 import type { Proposal, SchemaCard, SchemaCardChange, SchemaCardType } from '@/lib/assistant'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { confirmDialog } from '@/components/app/confirm'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CodeBlock } from '@/components/app/common'
 import { ActionError } from '@/components/app/StateScreen'
 import { cn } from '@/lib/utils'
-import { useState } from 'react'
 import { plural } from '@/lib/format'
 import { timeOnly } from '@/lib/time'
 import { ToneBadge } from '@/components/app/ToneBadge'
@@ -122,11 +121,16 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
   onApply: (o: { force: boolean }) => void; onDiscard: () => void; onRequest: () => void
 }) {
   const card = p.schema
-  const [confirm, setConfirm] = useState(false)
   const code = card.owner === 'code'
   const pending = p.status === 'pending'
   const ask = card.destructive || card.forceRequired
-  const apply = () => (ask ? setConfirm(true) : onApply({ force: false }))
+  const apply = async () => {
+    if (ask && !await confirmDialog({
+      title: 'Apply this schema change?', destructive: true, confirmLabel: card.forceRequired ? 'Apply anyway' : 'Apply', confirmTestId: 'proposal-apply-confirm',
+      description: `${card.destructive ? 'It removes fields, options or item types, or changes what a field stores. ' : ''}${card.forceRequired ? 'Some documents would no longer validate until someone fixes them. ' : ''}Stored values are never deleted: they stay readable in GROQ.`,
+    })) return
+    onApply({ force: card.forceRequired })
+  }
   return (
     <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Schema change: ${p.title}`} data-testid="assistant-schema-proposal" data-status={p.status} data-owner={card.owner}>
       <header className="mb-2 flex min-w-0 items-start gap-2">
@@ -162,7 +166,7 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
             <Button size="sm" variant="outline" onClick={onRequest} disabled={!!busy} data-testid="proposal-request">{busy === 'request' ? <Loader2 className="animate-spin" /> : <Send />}Send for approval</Button>
           )}
           {!code && card.apply.can && (
-            <Button size="sm" variant={ask ? 'destructive' : 'default'} onClick={apply} disabled={!!busy} data-testid="proposal-apply">
+            <Button size="sm" variant={ask ? 'destructive' : 'default'} onClick={() => void apply()} disabled={!!busy} data-testid="proposal-apply">
               {busy === 'apply' ? <Loader2 className="animate-spin" /> : <Check />}{card.forceRequired ? 'Apply anyway' : 'Apply'}
             </Button>
           )}
@@ -174,22 +178,6 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
           {p.sentToTasks && <Link to={tasksHref} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-task">Open All tasks</Link>}
         </p>
       )}
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Apply this schema change?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {card.destructive ? 'It removes fields, options or item types, or changes what a field stores. ' : ''}
-              {card.forceRequired ? 'Some documents would no longer validate until someone fixes them. ' : ''}
-              Stored values are never deleted: they stay readable in GROQ.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => onApply({ force: card.forceRequired })} data-testid="proposal-apply-confirm">{card.forceRequired ? 'Apply anyway' : 'Apply'}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </section>
   )
 }

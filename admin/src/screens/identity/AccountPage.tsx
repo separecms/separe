@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth'
 import { accountApi, revokedText, type AccountInfo } from '@/lib/identity'
 import { nameDraft, namesBody, sameDraft, type NameDraft } from '@/lib/names'
 import { NameFields, nameErrorOf } from '@/components/identity/NameFields'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { accessKeys } from '@/lib/agent' // TES-597
 import { useCurrentOrg, useOrganizations, useSingleOrganization, orgHomePath } from '@/lib/organizations'
 import { SessionList, SignInHistory } from '@/components/identity/sign-ins' // TES-377
@@ -25,7 +26,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState } from '@/components/app/common'
 import { PageHeader, type Crumb } from '@/components/app/layout'
@@ -193,7 +194,7 @@ function ProfileCard({ info, profile }: { info: AccountInfo; profile?: AccountPr
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1.5"><Mail className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{u.email}</span></span>
             <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5 shrink-0" aria-hidden />Member since {fullDate(u.createdAt)}</span>
-            {u.lastLoginAt && <span className="flex items-center gap-1.5"><Clock className="size-3.5 shrink-0" aria-hidden />Last sign-in {ago(u.lastLoginAt)}</span>}
+            {u.lastLoginAt && <span className="flex items-center gap-1.5"><Clock className="size-3.5 shrink-0" aria-hidden />Last sign-in <TimeAgo date={u.lastLoginAt} /></span>}
           </div>
         </div>
         <Button variant="outline" size="sm" asChild><Link to={accountPath('profile')} data-testid="account-edit-profile"><Pencil />Edit profile</Link></Button>
@@ -539,12 +540,10 @@ function TwoFactorSection({ info }: { info: AccountInfo }) {
       )}
       {/* TES-835 (4): 3 or fewer recovery codes left. */}
       {low && (
-        <Alert variant="warn" className="mt-4" data-testid="recovery-codes-low">
-          <ShieldCheck />
-          <AlertTitle>{tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'}</AlertTitle>
-          <AlertDescription><p>Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.</p>
-            <Button size="sm" variant="outline" className="mt-2" onClick={() => setDialog('regen')}>Make new codes</Button></AlertDescription>
-        </Alert>
+        <Notice icon={ShieldCheck} className="mt-4" title={tf.recoveryCodesLeft ? `Only ${tf.recoveryCodesLeft} recovery code${tf.recoveryCodesLeft === 1 ? '' : 's'} left` : 'No recovery codes left'} data-testid="recovery-codes-low"
+          actions={<Button size="sm" variant="outline" onClick={() => setDialog('regen')}>Make new codes</Button>}>
+          Make new codes so you can still sign in if you lose your authenticator. The old ones stop working.
+        </Notice>
       )}
     </Section>
     <TwoFactorSetupDialog open={dialog === 'enable'} onOpenChange={(o) => setDialog(o ? 'enable' : null)} />

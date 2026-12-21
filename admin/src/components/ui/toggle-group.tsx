@@ -88,4 +88,7 @@ function ToggleGroupItem({
   )
 }
 
-export { ToggleGroup, ToggleGroupItem }
+/** An item of a group that wraps to several rows (roles, days, countries): a small chip, tinted while it is on. With `spacing={1}`. */
+const TOGGLE_CHIP = "h-7 rounded-md px-2.5 text-xs font-normal data-[state=on]:border-primary/50 data-[state=on]:bg-primary/10 dark:data-[state=on]:bg-primary/20"
+
+export { ToggleGroup, ToggleGroupItem, TOGGLE_CHIP }

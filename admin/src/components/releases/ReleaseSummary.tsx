@@ -9,10 +9,10 @@ import { Loader2, Pencil, ScrollText, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAgentStatus } from '@/lib/agent'
-import { ago } from '@/lib/time'
 import { releasesApi, type Release, type SummaryDraft } from '@/lib/releases'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError } from '@/components/app/common'
@@ -73,7 +73,7 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
         <div className="space-y-2 rounded-xl border p-3">
           <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="release-summary-stored">{stored.text}</p>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{stored.model ? `Drafted with ${stored.model}` : 'Written by hand'} · updated {ago(stored.updatedAt)}</span>
+            <span>{stored.model ? `Drafted with ${stored.model}` : 'Written by hand'} · updated <TimeAgo date={stored.updatedAt} /></span>
             {editable && <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => save(null)} disabled={saving} aria-label="Remove the summary"><Trash2 />Remove</Button>}
           </div>
         </div>

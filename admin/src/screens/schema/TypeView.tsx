@@ -9,6 +9,7 @@ import { ChevronsDownUp, ChevronsUpDown, Code2, DatabaseZap, Eye, FileText, More
 import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { CountPill } from '@/components/app/CountPill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -69,7 +70,7 @@ export function TypeView({ type, stored, onEdit, canEdit, onDataCheck, stray }: 
             {onEdit && <Button variant={canEdit ? 'default' : 'outline'} size="sm" onClick={onEdit} data-testid="edit-fields">{canEdit ? <PencilRuler /> : <Eye />}{canEdit ? 'Edit fields' : 'Open in builder'}</Button>}
             {/* TES-517 (A9): one primary action per type. The Data check shows as a button only while it has something to
                 report; the rest is in the menu (the code is also the builder's Code tab). */}
-            {onDataCheck && type.type === 'document' && !!stray && <Button variant="outline" size="sm" onClick={onDataCheck} data-testid="open-data-check"><DatabaseZap />Data check<span className="rounded-full bg-amber-500/15 px-1.5 text-[11px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">{stray}</span></Button>}
+            {onDataCheck && type.type === 'document' && !!stray && <Button variant="outline" size="sm" onClick={onDataCheck} data-testid="open-data-check"><DatabaseZap />Data check<CountPill count={stray} tone="warn" /></Button>}
             {(opensInContent || !type.plugin || (onDataCheck && type.type === 'document' && !stray)) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label={`More for ${typeTitle(type)}`} data-testid="type-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>

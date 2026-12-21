@@ -164,12 +164,15 @@ test('the connection: the browser’s offline wins, a request without an answer 
 // and an optional Retry, red only on the icon. The patterns below are the old hand-made boxes. The places that keep
 // one are validation and status displays (not a server's answer to an action), each with its number of lines.
 const ACTION_KEPT: Record<string, [number, string]> = {
-  'components/ai/agents/RunPage.tsx': [1, 'a status: how an agent run ended (no model set up gets its next step)'],
+  'components/ai/AiCallPage.tsx': [1, 'a status: how a recorded AI call ended'],
+  'components/ai/AiConversationPage.tsx': [1, 'a status: the error stored with a message of a conversation'],
+  'components/ai/agents/RunPage.tsx': [2, 'a status: how an agent run ended (no model set up gets its next step)'],
   'components/ai/runs/RunReport.tsx': [1, 'the tint of the run report’s Failed outcome (a status)'],
   'components/app/AuthFrame.tsx': [1, 'the danger tone of the sign-in frame’s icon'],
   'components/branding/BrandCard.tsx': [1, 'the rule an uploaded brand image breaks, under its drop zone (a field validation)'],
   'components/app/CommandPaletteDialog.tsx': [1, 'a one-line note in the palette’s result list'],
   'components/app/DocumentPeek.tsx': [1, 'the one-line note of the small hover peek; the large one shows ErrorState'],
+  'components/app/Notice.tsx': [1, 'the shared note box: the `bad` tone of its surface'],
   'components/automations/Canvas.tsx': [1, 'a step badge on the canvas'],
   'components/automations/RunViews.tsx': [3, 'a failed step in a run’s timeline (a status): its mark, its row and its error in one line; its ActionError is in the step'],
   'components/automations/StepDialog.tsx': [1, 'a row of the issues list that opens its step'],
@@ -190,8 +193,10 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'lib/tone.ts': [1, 'the shared tone classes'],
   'screens/Auth.tsx': [1, 'a status: signed in as another person'],
   'screens/Projects.tsx': [1, 'a project card’s issue link'],
+  'screens/activity/EventPage.tsx': [1, 'a status: the failure an audit event recorded'],
   'screens/automations/AutomationsPage.tsx': [1, 'the failing automations banner (a status of past runs)'],
-  'screens/automations/Builder.tsx': [2, 'the circuit breaker state and its tone classes'],
+  'screens/automations/Builder.tsx': [3, 'statuses: runs that keep failing (the banner and the alert setting) and a rejected approval'],
+  'screens/backups/BackupsPanel.tsx': [1, 'a status: what is wrong with the backups'],
   'screens/backups/RestoreDialog.tsx': [1, 'a status: the server has not come back yet after a restore'],
   'screens/dataops/SnapshotPage.tsx': [1, 'a status: the snapshot is missing'],
   'screens/editor/DataIntegrity.tsx': [1, 'invalid values found in the content (validation)'],
@@ -222,7 +227,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
 }
 
 test('failed actions use the one ActionError, not hand-made red boxes', () => {
-  const alert = /Alert variant="destructive"/
+  const alert = /Alert variant="destructive"|<Notice\b[^>]*\btone=(?:"bad"|\{[^}]*'bad')/
   const box = /(?:^|[^:\w\-[])bg-destructive\/(?:5|10)\b/
   const message = /describeError\(|\b(?:err|error|e)\??\.(?:message|title)\b|\.error\??\.message\b|as Error\)\.message/
   const found = new Map<string, number>()
@@ -230,7 +235,7 @@ test('failed actions use the one ActionError, not hand-made red boxes', () => {
     const rel = relative(ADMIN, p)
     if (rel.startsWith('components/ui/') || rel === 'components/app/StateScreen.tsx') continue
     for (const line of readFileSync(p, 'utf8').split('\n')) {
-      // A destructive Alert, a red-tinted box, or a red line that shows an error's message.
+      // A destructive Alert, a Notice in the `bad` tone, a red-tinted box, or a red line that shows an error's message.
       if (alert.test(line) || box.test(line) || (/text-destructive/.test(line) && message.test(line) && /<(p|span|div|li|dd)\b/.test(line))) found.set(rel, (found.get(rel) ?? 0) + 1)
     }
   }

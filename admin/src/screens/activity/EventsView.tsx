@@ -11,6 +11,7 @@ import { fmtClock, fmtCount, fmtDateTime, fmtMonth } from '@/lib/analytics-filte
 import { useOptionalProject } from '@/lib/project'
 import { changedFields, fieldLabel } from '@/lib/detail-pages'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { cn } from '@/lib/utils'
@@ -61,11 +62,10 @@ export function EventsView() {
       <ActivityFilterBar density={density} count={list.data ? `${list.data.total.toLocaleString()} ${f.archive ? 'events' : 'rows'}` : undefined}
         live={{ on: liveOn, disabled: !!f.archive, onChange: (v) => set({ live: v ? '1' : null }), hint: f.archive ? 'Off while you search an archived month.' : 'New events stream in as they happen.' }} />
       {f.archive && (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-sm" data-testid="archive-banner">
-          <Archive className="size-4 shrink-0 text-sky-700 dark:text-sky-400" aria-hidden />
-          <span className="min-w-0 flex-1">Searching the archived events of <span className="font-medium">{fmtMonth(f.archive, true)}</span>. Read-only; the period and live mode do not apply.</span>
-          <Button size="sm" variant="ghost" className="h-7" onClick={() => set({ archive: null })}><X />Back to recent events</Button>
-        </div>
+        <Notice tone="info" icon={Archive} className="items-center px-3 py-2 *:[svg]:translate-y-0" data-testid="archive-banner"
+          actions={<Button size="sm" variant="ghost" className="h-7" onClick={() => set({ archive: null })}><X />Back to recent events</Button>}>
+          Searching the archived events of <span className="font-medium">{fmtMonth(f.archive, true)}</span>. Read-only; the period and live mode do not apply.
+        </Notice>
       )}
       {liveOn && <LiveBar mode={live.mode} paused={live.paused} waiting={live.waiting.length} count={live.events.length} onPause={live.pause} onResume={live.resume} page={t.page} onFirst={() => t.setPage(1)} />}
       <DataTable label="Activity" columns={columns} rows={rows} total={list.data?.total} rowKey={(e) => e.id} state={t} itemLabel={f.archive ? 'events' : 'rows'} dense={density.value === 'compact'} pageKeys maxHeight="calc(100svh - 14rem)"

@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bot, ChevronDown, ChevronRight, Copy, Workflow, Loader2, Play, Plus, Puzzle, TriangleAlert } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Copy, Workflow, Loader2, Play, Plus, Puzzle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -16,6 +16,7 @@ import { AUTONOMY_LABEL, ROLE_LABEL, aiAgentKeys, aiRunsApi, customAgentsApi, us
 import { instructionKeys } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -130,9 +131,7 @@ function AgentCard({ agent: a, canWrite, onRun }: { agent: AgentView; canWrite: 
         </div>
       </div>
       {a.paused && (
-        <p className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" data-testid="custom-agent-paused">
-          <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden /><span><span className="font-medium">Turned off by Separe.</span> {a.paused.message}. Turn it on again to make yourself its owner.</span>
-        </p>
+        <Notice size="sm" className="mx-4 mb-3 w-auto" data-testid="custom-agent-paused"><span className="font-medium">Turned off by Separe.</span> {a.paused.message}. Turn it on again to make yourself its owner.</Notice>
       )}
       <footer className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t px-4 py-2">
         <span className="mr-auto truncate text-xs text-muted-foreground">{a.owner ? `Set up by ${a.owner.label}` : 'No owner'}</span>

@@ -12,7 +12,7 @@ import { emailApi, emailKeys, useEmailSettings, providerLabel, STATUS_META, SOUR
 import { detailHref } from '@/lib/detail-pages'
 import { clearListView } from '@/lib/list-view'
 import { Button } from '@/components/ui/button'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
@@ -93,11 +93,9 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
   return (
     <div className="space-y-4" data-testid="email-log">
       {capture && scope === 'project' && (
-        <Alert className="border-violet-500/30 bg-violet-500/5">
-          <Inbox className="text-violet-600 dark:text-violet-300" />
-          <AlertTitle>Dev inbox</AlertTitle>
-          <AlertDescription>Emails stay here and are not delivered. Open one to see it as the recipient would. {onConfigure ? <>Before going live, choose a provider in <button type="button" className="underline underline-offset-2" onClick={onConfigure}>Delivery</button>.</> : <>Before going live, an instance admin sets up the server's email.</>}</AlertDescription>
-        </Alert>
+        <Notice tone="violet" icon={Inbox} title="Dev inbox">
+          Emails stay here and are not delivered. Open one to see it as the recipient would. {onConfigure ? <>Before going live, choose a provider in <button type="button" className="underline underline-offset-2" onClick={onConfigure}>Delivery</button>.</> : <>Before going live, an instance admin sets up the server's email.</>}
+        </Notice>
       )}
       <LogList testId="email-list" label="Emails" columns={columns} rows={list.data?.messages} total={list.data?.total} rowKey={(m) => m.id} state={t} itemLabel="emails" maxHeight={null} pageKeys dense={density.value === 'compact'}
         loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}

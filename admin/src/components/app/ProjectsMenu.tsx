@@ -39,7 +39,7 @@ export function ProjectsMenu({ orgId, icon }: { /** the organization the page is
           <FolderKanban className="size-4 opacity-60" aria-hidden />Projects{icon ?? <ChevronDown className="size-3.5 opacity-60" aria-hidden />}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0" data-testid="projects-menu">
+      <PopoverContent align="start" className="w-80 p-0" data-testid="projects-menu">
         <Command>
           {projects.length >= SEARCH_FROM && <CommandInput placeholder="Search projects…" aria-label="Search projects" />}
           <CommandList className="max-h-[min(30rem,70svh)]">
@@ -54,7 +54,7 @@ export function ProjectsMenu({ orgId, icon }: { /** the organization the page is
               {projects.map((p) => (
                 <CommandItem key={p.id} value={`${p.name} ${p.id}`} onSelect={() => openProject(p)} className="gap-2" data-testid={`projects-menu-${p.id}`}>
                   <EntityMark brand={p.brand} name={p.name} className="size-4 rounded-[4px]" fallback={<FolderKanban className="size-4 shrink-0" />} />{/* TES-830 */}
-                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
                   {(p.customRole?.name ?? p.role) && <span className="shrink-0 text-xs text-muted-foreground">{p.customRole?.name ?? roleTitle(String(p.role))}</span>}
                 </CommandItem>
               ))}

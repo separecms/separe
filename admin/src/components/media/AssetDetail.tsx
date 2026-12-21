@@ -9,10 +9,11 @@
 // ←/→ move between files where there is a list; on the page Esc goes back to the library.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, FileArchive, FileUp, History, Link2, Maximize2, MoreHorizontal, Search, SquarePen, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, FileArchive, FileUp, History, Link2, Maximize2, MoreHorizontal, Search, SquarePen, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -70,7 +71,7 @@ export function AssetDetailView({ id, variant, nav, back, onUse, onGone, fullPag
     const missing = (q.error as { status?: number }).status === 404
     return (
       <div className="flex h-full flex-col" data-testid="asset-detail-error">
-        {back && <div className="border-b px-3 py-2"><BackLink back={back} /></div>}
+        {back && <div className="border-b px-3 py-2"><AssetBack back={back} /></div>}
         {missing
           ? <EmptyState icon={Search} title="File not found" className="py-16" action={back && <Button variant="outline" asChild><RouterLink to={back.to}>{back.label}</RouterLink></Button>}>It may have been deleted or replaced by a new file.</EmptyState>
           : <ErrorState error={q.error} onRetry={() => q.refetch()} className="py-16" />}
@@ -200,15 +201,9 @@ function SideSection({ s }: { s: ResolvedSection }) {
   )
 }
 
-function BackLink({ back }: { back: NonNullable<AssetDetailProps['back']> }) {
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Button size="sm" variant="ghost" asChild className="-ml-1 shrink-0 px-2" data-testid="asset-back">
-        <RouterLink to={back.to} onClick={(e) => { e.preventDefault(); back.onBack() }}><ArrowLeft />{back.label}</RouterLink>
-      </Button>
-    </TooltipTrigger><TooltipContent>{back.label} <Kbd className="ml-1">Esc</Kbd></TooltipContent></Tooltip>
-  )
-}
+const AssetBack = ({ back }: { back: NonNullable<AssetDetailProps['back']> }) => (
+  <BackButton to={back.to} onClick={(e) => { e.preventDefault(); back.onBack() }} className="-ml-1 shrink-0" tooltip={<>{back.label} <Kbd className="ml-1">Esc</Kbd></>} data-testid="asset-back">{back.label}</BackButton>
+)
 
 function DetailHeader({ detail, page, nav, back, canWrite, onUse, fullPageHref, onClose, onEdit, onReplace, onDelete }: {
   detail: Detail; page: boolean; nav?: AssetNav; back?: AssetDetailProps['back']; canWrite: boolean; onUse?: (d: Detail) => void; fullPageHref?: string; onClose?: () => void
@@ -224,7 +219,7 @@ function DetailHeader({ detail, page, nav, back, canWrite, onUse, fullPageHref, 
     ? 'Animated images cannot be edited here: the editor works on one frame and would drop the animation. Edit the frames in an image tool, then use Replace file.' : null
   return (
     <header className={cn('flex min-h-14 shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4', !page && 'pr-12 sm:pr-14')}>
-      {back && <><BackLink back={back} /><span className="h-6 w-px shrink-0 bg-border" aria-hidden /></>}
+      {back && <><AssetBack back={back} /><span className="h-6 w-px shrink-0 bg-border" aria-hidden /></>}
       <span className="hidden size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 sm:flex"><KindIcon className="size-4 text-muted-foreground" /></span>
       <div className="min-w-0 flex-1">
         {page ? <h1 className="truncate text-base font-semibold" data-testid="asset-detail-title">{assetName(a)}</h1> : <h2 className="truncate text-sm font-semibold sm:text-base" data-testid="asset-detail-title">{assetName(a)}</h2>}

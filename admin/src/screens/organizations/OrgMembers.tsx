@@ -2,6 +2,7 @@
 // invitations, invite by email with a role, change a role, remove. The server refuses to remove or demote the last
 // administrator (409 last_administrator); the page explains that next to the table.
 import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (third review)
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
 import { useSearchParams } from '@/lib/search-params'
@@ -11,7 +12,6 @@ import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { ORG_ROLES, ORG_ROLE_INFO, isLastAdminError, orgApi, orgKeys, type OrgMember, type OrgRole } from '@/lib/organizations'
-import { ago } from '@/lib/time'
 import { useMediaQuery } from '@/lib/hooks'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -150,7 +150,7 @@ export function OrgMembers() {
               <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
                 <span className="min-w-0 flex-1 truncate font-medium">{i.email}</span>
                 <Badge variant="secondary">{ORG_ROLE_INFO[i.role]?.title ?? i.role}</Badge>
-                {i.createdAt && <span className="text-xs text-muted-foreground">Invited {ago(i.createdAt)}</span>}
+                {i.createdAt && <span className="text-xs text-muted-foreground">Invited <TimeAgo date={i.createdAt} /></span>}
               </li>
             ))}
           </ul>

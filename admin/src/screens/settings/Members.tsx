@@ -5,6 +5,7 @@
 import { cn } from '@/lib/utils'
 import { TONE_TEXT } from '@/lib/tone'
 import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (third review)
+import { InviteLinkCard, type InviteLink } from '@/components/identity/InviteLinkCard'
 import { ChangeRoleDialog, ROLE_DESC, RolePicker, canChangeRole, useRoleOptions, type RoleOptions } from '@/components/identity/ChangeRoleDialog'
 import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useEffect, useState } from 'react'
@@ -321,7 +322,7 @@ function BulkMembers({ mode, members, roles, onClose, onDone }: { mode: 'role' |
 function InvitationsTable({ q }: { q: ReturnType<typeof useQuery<Invitation[]>> }) {
   const p = useProject()
   const qc = useQueryClient()
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null)
+  const [link, setLink] = useState<InviteLink | null>(null)
   const reload = () => qc.invalidateQueries({ queryKey: ['invitations', p.pid] })
   const stepUp = useAdminRoleStepUp()
   const resend = async (i: Invitation) => {
@@ -341,7 +342,7 @@ function InvitationsTable({ q }: { q: ReturnType<typeof useQuery<Invitation[]>> 
   return (
     <div className="space-y-4">
       {stepUp.dialog}
-      {link && <div className="space-y-2 rounded-xl border bg-card p-4"><div className="text-sm font-medium">Invite link for {link.email}</div><CodeBlock code={link.url} /><Button size="sm" variant="ghost" onClick={() => setLink(null)}>Dismiss</Button></div>}
+      <InviteLinkCard link={link} onDismiss={() => setLink(null)} />
       <DataTable label="Invitations" rows={q.data} rowKey={(i) => i.id} loading={q.isLoading} maxHeight={null} hidePager
         empty={<EmptyState icon={Mail} title="No invitations yet">People you invite appear here until they accept.</EmptyState>}
         columns={[

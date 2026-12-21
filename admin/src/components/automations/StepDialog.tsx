@@ -3,11 +3,13 @@
 // retries, skipping it, its id, expressions). On the right: what the step does, the values it can use, and its result
 // in the last test. A validation issue focuses its field here.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, ChevronDown, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { automationsApi, summarizeTrigger, type Step, type Trigger, type TriggerType, type TriggerTypeMeta } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
+import { BackButton } from '@/components/app/BackButton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -181,7 +183,7 @@ function TriggerEditor() {
         aside={<>
           <section className="space-y-1.5"><h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">About</h3><p>{meta?.summary ?? meta?.description}</p></section>
           <ValuesHelp groups={groups} />
-          {t.type === 'schedule' && b.extras.nextFireAt && <p className="text-muted-foreground">Next run {ago(b.extras.nextFireAt)} ({fullDate(b.extras.nextFireAt)}).</p>}
+          {t.type === 'schedule' && b.extras.nextFireAt && <p className="text-muted-foreground">Next run <TimeAgo date={b.extras.nextFireAt} /> ({fullDate(b.extras.nextFireAt)}).</p>}
         </>}
         footer={<><span className="text-xs text-muted-foreground">Changes apply to the draft; save to keep them.</span><Button className="ml-auto" onClick={() => b.select(null)} data-testid="step-done">Done</Button></>}>
         {choosing || !meta ? (
@@ -224,7 +226,7 @@ function TriggerPicker({ current, onPick, onCancel }: { current: string; onPick:
   return (
     <div className="space-y-5" data-testid="trigger-picker">
       <div className="flex items-center gap-2">
-        {onCancel && <Button size="icon-sm" variant="ghost" onClick={onCancel} aria-label="Back"><ArrowLeft /></Button>}
+        {onCancel && <BackButton onClick={onCancel} />}
         <div><p className="font-medium">What starts this automation?</p><p className="text-xs text-muted-foreground">Pick one; you set the details next.</p></div>
       </div>
       {TRIGGER_CATEGORIES.map((c) => {

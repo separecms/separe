@@ -17,13 +17,14 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { CircleAlert, CircleCheck, Lock, SearchX, ServerCog } from 'lucide-react'
+import { CircleAlert, Lock, SearchX, ServerCog } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { documentTypes } from '@/lib/schema'
 import { fmtUsd, PERIOD_NOUN, REASON_LABEL, resetAtText, untilText, useProjectAi, type AiScope, type ProjectAiView } from '@/lib/ai-governance'
 import { aiActivityKindOf, searchWithout, type AiActivityKind } from '@/lib/detail-pages'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/app/common'
@@ -228,14 +229,10 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   if (!over && e.canUse) return null
   const models = e.models.map((m) => m.model ?? m.key).filter(Boolean) as string[]
   return (
-    <Alert data-testid="ai-state" data-state={over ? 'budget' : 'on'} className={over ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/30 bg-emerald-500/5'}>
-      {over ? <CircleAlert className="text-amber-600" /> : <CircleCheck className="text-emerald-600" />}
-      <AlertTitle>{over ? `AI is on, but the budget for ${PERIOD_NOUN[u.period]} is spent` : 'AI is on for this project'}</AlertTitle>
-      <AlertDescription>
-        <p className="mb-1!">Models: {e.source === 'project' ? 'a custom set, ' : 'the instance default, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
-        <p className="mb-0! text-muted-foreground" data-testid="ai-state-you">{e.canUse ? 'You can use AI here.' : `You cannot use AI here: ${e.reason ? REASON_LABEL[e.reason]?.toLowerCase() ?? e.message : e.message}.`}{over && ` AI resumes ${untilText(u.resetsAt)} (${resetAtText(u.resetsAt)}), or when an instance admin raises the limit.`}</p>
+    <Notice tone={over ? 'warn' : 'ok'} title={over ? `AI is on, but the budget for ${PERIOD_NOUN[u.period]} is spent` : 'AI is on for this project'} data-testid="ai-state" data-state={over ? 'budget' : 'on'}>
+        <p>Models: {e.source === 'project' ? 'a custom set, ' : 'the instance default, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
+        <p data-testid="ai-state-you">{e.canUse ? 'You can use AI here.' : `You cannot use AI here: ${e.reason ? REASON_LABEL[e.reason]?.toLowerCase() ?? e.message : e.message}.`}{over && ` AI resumes ${untilText(u.resetsAt)} (${resetAtText(u.resetsAt)}), or when an instance admin raises the limit.`}</p>
         {instanceLink}
-      </AlertDescription>
-    </Alert>
+    </Notice>
   )
 }

@@ -2,7 +2,7 @@
 // suspended notice, the role badge and a usage bar.
 import { Ban, Gauge } from 'lucide-react'
 import { ActionError } from '@/components/app/StateScreen'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { SUSPENDED_TEXT, quotaMessage } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
 
@@ -11,9 +11,7 @@ export function QuotaAlert({ error, className }: { error: unknown; className?: s
   const m = quotaMessage(error)
   if (!m) return null
   return (
-    <Alert className={cn('border-warning/50 bg-warning/5', className)} data-testid="quota-alert">
-      <Gauge className="text-warning" /><AlertTitle>{m.title}</AlertTitle><AlertDescription>{m.description}</AlertDescription>
-    </Alert>
+    <Notice role="alert" icon={Gauge} title={m.title} className={className} data-testid="quota-alert">{m.description}</Notice>
   )
 }
 
@@ -25,9 +23,7 @@ export function QuotaOrActionError({ error, className }: { error: unknown; class
 
 export function SuspendedNotice({ className }: { className?: string }) {
   return (
-    <Alert className={cn('border-warning/50 bg-warning/5', className)} data-testid="org-suspended-notice">
-      <Ban className="text-warning" /><AlertTitle>{SUSPENDED_TEXT.title}</AlertTitle><AlertDescription>{SUSPENDED_TEXT.description}</AlertDescription>
-    </Alert>
+    <Notice icon={Ban} title={SUSPENDED_TEXT.title} className={className} data-testid="org-suspended-notice">{SUSPENDED_TEXT.description}</Notice>
   )
 }
 

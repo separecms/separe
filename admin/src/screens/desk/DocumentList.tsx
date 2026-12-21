@@ -15,12 +15,13 @@
 // and the search, language, visibility, sort, the view's filters, the view and the date in the URL (lib/content-screens.ts;
 // row links keep them). TES-803: the count sits in the toolbar.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
+import { BackButton } from '@/components/app/BackButton'
 import { templatesFor } from '@/lib/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Plus, FileArchive } from 'lucide-react'
+import { CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Plus, FileArchive } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useDocPages, type ListSort, type ListSpec } from '@/lib/doclist'
 import { useShortcut } from '@/lib/hooks'
@@ -262,7 +263,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
       {/* TES-820: a container; in a narrow pane New keeps its label for screen readers only and the list's name may wrap
           to a second line, so "Contact requests" is not cut to "Contact r…". */}
       <div className="@container/list flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={pane?.backHref ?? p.to('content')}><ArrowLeft /></Link></Button>
+        <BackButton to={pane?.backHref ?? p.to('content')} className="lg:hidden" />
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <h2 className="min-w-0 truncate text-sm font-semibold @max-sm/list:line-clamp-2 @max-sm/list:leading-tight @max-sm/list:whitespace-normal" title={typeof listTitle === 'string' ? listTitle : undefined}>{listTitle}</h2>

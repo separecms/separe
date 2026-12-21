@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import { EyeOff, Plus, Trash2 } from 'lucide-react'
 import { camelName, inGroup, type BuilderContext, type Draft, type Json, type Section as SectionKind } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -102,7 +103,7 @@ export function TypeSettings(p: TypeSettingsProps) {
         </nav>
       )}
       <div className="@container min-w-0 flex-1">
-        {problems.length > 0 && <ul role="alert" className="mb-6 space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-xs text-destructive">{problems.map((m, i) => <li key={i}>{m}</li>)}</ul>}
+        {problems.length > 0 && <Notice tone="bad" size="sm" className="mb-6"><ul className="space-y-1">{problems.map((m, i) => <li key={i}>{m}</li>)}</ul></Notice>}
         <KindSection t={t} saved={p.saved} readOnly={readOnly} update={(patch) => update(patch)} />
         <SettingsSection id="about" testId="type-about" title="About" hint={`What this ${what === 'Profile fields' ? 'group' : what.toLowerCase()} is, for editors and for agents.`}>
           {readOnly ? (

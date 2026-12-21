@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { STATE_STYLE, formatInZone, invalidateReleases, relative, releaseKeys, releasesApi, useMembership, useReleases, type Release } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
@@ -146,17 +147,15 @@ export function VersionBanner({ release, inRelease, action, onAdd, onDraft, canW
     </div>
   )
   return (
-    <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-violet-500/5 px-3 py-2 text-sm sm:px-4" data-testid="version-banner">
-      <Layers2 className="size-4 shrink-0 text-violet-600 dark:text-violet-300" />
-      <span className="min-w-0 flex-1">
-        {action === 'unpublish'
-          ? <>Release <Link className="font-medium underline-offset-2 hover:underline" to={p.to('releases', release.id)}>{release.title}</Link> takes this document offline.</>
-          : <>Editing the version in <Link className="font-medium underline-offset-2 hover:underline" to={p.to('releases', release.id)}>{release.title}</Link>. The draft and the published document are not changed.</>}
-      </span>
+    <Notice bar="top" tone="violet" icon={Layers2} data-testid="version-banner" actions={<>
       {/* TES-825: the state only when it changes what happens (scheduled); an open release is the normal case. */}
       {release.state !== 'active' && <ToneBadge tone={s.tone} className="gap-1.5"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}{release.state === 'scheduled' && ` · ${formatInZone(release.publishAt, release.timezone)}`}</ToneBadge>}
       <Button size="xs" variant="ghost" onClick={onDraft}><X />Back to draft</Button>
-    </div>
+    </>}>
+        {action === 'unpublish'
+          ? <>Release <Link className="font-medium underline-offset-2 hover:underline" to={p.to('releases', release.id)}>{release.title}</Link> takes this document offline.</>
+          : <>Editing the version in <Link className="font-medium underline-offset-2 hover:underline" to={p.to('releases', release.id)}>{release.title}</Link>. The draft and the published document are not changed.</>}
+    </Notice>
   )
 }
 

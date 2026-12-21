@@ -1,6 +1,7 @@
 // TES-486: Submissions as a work queue: who works on a submission (assignee), when to look at it again (follow-up date)
 // and internal notes. The server keeps them in `_submission` like the status (PATCH …/submissions, …/notes).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { YouMarker } from '@/components/app/UserAvatar'
 import { useState } from 'react'
 import { CalendarClock, Check, ChevronsUpDown, Loader2, StickyNote, Trash2, UserRound, Workflow, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -62,7 +63,7 @@ export function AssigneePicker({ value, onChange, disabled, compact, label = 'As
                   {list.map((m) => (
                     <CommandItem key={m.id} value={`${m.name} ${m.email} ${m.id}`} onSelect={() => pick(m.id)} data-testid="assignee-option">
                       <Avatar id={m.id} name={m.name || m.email} className="size-5 text-[9px]" />
-                      <span className="min-w-0 flex-1 truncate">{m.id === me?.user.id ? `${m.name || m.email} (you)` : m.name || m.email}</span>
+                      <span className="flex min-w-0 flex-1 items-center gap-1"><span className="truncate">{m.name || m.email}</span>{m.id === me?.user.id && <YouMarker />}</span>
                       <Check className={cn('size-4', value === m.id ? 'opacity-100' : 'opacity-0')} />
                     </CommandItem>
                   ))}

@@ -5,6 +5,7 @@ import { useMemo } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { AlertCircle, ArrowRight, CornerDownRight, Loader2, TriangleAlert } from 'lucide-react'
 import { useProject } from '@/lib/project'
+import { Notice } from '@/components/app/Notice'
 import type { SchemaDef, Site } from '@/lib/types'
 import {
   documentPaths, placePath, routingConfig, categoryDocsQuery, routeDocsQuery, routingKeys, typeRouteInfo,
@@ -176,10 +177,9 @@ function Impact({ impact }: { impact: UrlImpact }) {
         </p>
       ))}
       {impact.conflicts.length > 0 && (
-        <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-destructive">
-          <p className="flex items-center gap-1.5 font-medium"><AlertCircle className="size-3.5" />{impact.conflicts.length} URL conflict{impact.conflicts.length === 1 ? '' : 's'}</p>
-          <ul className="mt-1 space-y-0.5">{impact.conflicts.slice(0, 4).map((c) => <li key={`${c.site}${c.path}${c.id}`} className="font-mono text-[11px]">{c.path} <span className="font-sans text-destructive/80">{c.type} “{c.id}” vs {c.conflictsWith.type} “{c.conflictsWith.id}”</span></li>)}</ul>
-        </div>
+        <Notice tone="bad" size="sm" title={<>{impact.conflicts.length} URL conflict{impact.conflicts.length === 1 ? '' : 's'}</>}>
+          <ul className="space-y-0.5">{impact.conflicts.slice(0, 4).map((c) => <li key={`${c.site}${c.path}${c.id}`} className="font-mono text-[11px]">{c.path} <span className="font-sans">{c.type} “{c.id}” vs {c.conflictsWith.type} “{c.conflictsWith.id}”</span></li>)}</ul>
+        </Notice>
       )}
     </div>
   )

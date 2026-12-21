@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, History, Loader2, Minus, Plus, RefreshCw, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -189,7 +190,7 @@ function CheckDialog({ check, titles, fw, onClose, onApplied }: { check: ListsCh
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl" data-testid="fw-lists-diff">
         <DialogHeader>
           <DialogTitle>Changes to the curated lists</DialogTitle>
-          <DialogDescription>Checked {ago(check.checkedAt)}. Nothing changes until you apply: {changesText(check.counts)}.</DialogDescription>
+          <DialogDescription>Checked <TimeAgo date={check.checkedAt} />. Nothing changes until you apply: {changesText(check.counts)}.</DialogDescription>
         </DialogHeader>
         <ul className="space-y-1.5 text-xs">
           {check.sources.map((s) => (

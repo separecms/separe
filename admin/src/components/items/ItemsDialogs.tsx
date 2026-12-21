@@ -13,6 +13,7 @@ import { ApiError, api, getCsrf, studioHeaders } from '@/lib/api'
 import { qk } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -291,11 +292,11 @@ function Plan({ result, done, loading, onNavigate }: { result: ImportResult; don
         ))}
       </ul>
       {(result.warnings.length > 0 || blocked) && (
-        <div role="status" className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
-          {result.warnings.map((w) => <p key={w} className="flex gap-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" aria-hidden />{w}</p>)}
-          {blocked && !done && <p className="flex gap-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" aria-hidden />Invalid documents are left out of a published import. Import as drafts to fix them in the editor.</p>}
-          {result.missingReferences.slice(0, 5).map((m) => <p key={`${m.from}>${m.to}`} className="pl-5.5 break-all text-muted-foreground">{m.from} → {m.to} (missing)</p>)}
-        </div>
+        <Notice size="sm">
+          {result.warnings.map((w) => <p key={w}>{w}</p>)}
+          {blocked && !done && <p>Invalid documents are left out of a published import. Import as drafts to fix them in the editor.</p>}
+          {result.missingReferences.slice(0, 5).map((m) => <p key={`${m.from}>${m.to}`} className="break-all text-muted-foreground">{m.from} → {m.to} (missing)</p>)}
+        </Notice>
       )}
       <ul className="divide-y rounded-lg border" aria-label="Items">
         {items.map((i) => {

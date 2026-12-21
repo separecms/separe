@@ -4,9 +4,10 @@ import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router'
 import { Check, Clock, ShieldCheck, X, Workflow } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { documentAutomations, useAutomations, useTasks, type Automation, type AutomationTask } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { taskTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
@@ -77,7 +78,7 @@ export function DocumentTasks({ documentId, documentTitle }: { documentId: strin
                 <p className="break-words"><span className="font-medium">Approval needed:</span> {t.title}</p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   {title(t) && <span className="inline-flex items-center gap-1"><Workflow className="size-3" />{title(t)}</span>}
-                  {t.dueAt && <span className={cn('inline-flex items-center gap-1', overdue && 'text-destructive')} title={fullDate(t.dueAt)}><Clock className="size-3" />{overdue ? 'was due' : 'due'} {ago(t.dueAt)}</span>}
+                  {t.dueAt && <span className={cn('inline-flex items-center gap-1', overdue && 'text-destructive')} title={fullDate(t.dueAt)}><Clock className="size-3" />{overdue ? 'was due' : 'due'} <TimeAgo date={t.dueAt} /></span>}
                   <Link className="underline-offset-2 hover:text-foreground hover:underline" to={taskTo(p.to, t.id)}>Open in All tasks</Link>
                 </p>
               </div>

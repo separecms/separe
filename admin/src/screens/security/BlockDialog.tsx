@@ -5,14 +5,14 @@
 // (TES-856: agents cannot block or unblock).
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Loader2, TriangleAlert } from 'lucide-react'
+import { Ban, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, describeError } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
 import { useProjects } from '@/lib/queries'
 import { fullDate } from '@/lib/time'
 import { securityApi, securityKeys, type BlockBody, type Duration } from '@/lib/security'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -119,18 +119,14 @@ export function BlockDialog({ target, open, onOpenChange }: { target: BlockTarge
               )}
           </section>
           {(offered || mode) && (
-            <Alert variant="default" className="border-amber-500/40" data-testid="block-mode">
-              <TriangleAlert className="text-amber-600 dark:text-amber-400" />
-              <AlertTitle>{(p?.plan.modeChange?.from ?? p?.mode) === 'monitor' ? 'The firewall only records here' : 'The firewall is off here'}</AlertTitle>
-              <AlertDescription className="space-y-2">
+            <Notice title={(p?.plan.modeChange?.from ?? p?.mode) === 'monitor' ? 'The firewall only records here' : 'The firewall is off here'} data-testid="block-mode">
                 <p>{mode ? `It will be turned on in ${mode === 'enforce' ? 'enforce' : 'monitor'} mode with this block.` : 'Nothing is blocked until it enforces its rules.'}</p>
                 <ToggleGroup type="single" variant="outline" size="sm" value={mode ?? 'keep'} onValueChange={(v) => v && setMode(v === 'keep' ? null : (v as 'enforce' | 'monitor'))} aria-label="Firewall mode">
                   <ToggleGroupItem value="enforce" className="px-2.5 text-xs">Turn on (enforce)</ToggleGroupItem>
                   <ToggleGroupItem value="monitor" className="px-2.5 text-xs">Monitor only</ToggleGroupItem>
                   <ToggleGroupItem value="keep" className="px-2.5 text-xs">Leave it</ToggleGroupItem>
                 </ToggleGroup>
-              </AlertDescription>
-            </Alert>
+              </Notice>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

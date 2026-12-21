@@ -1,9 +1,9 @@
 // 0.22 (TES-336) / 0.38 (TES-383): the result of a model test, one row per model with its time and answer. Server admin › AI
 // (the server's models) and a project's model set (Server admin › AI › Projects › a project) show the same component.
-import { CheckCircle2, CircleX, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, CircleX } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { KIND_LABEL, type LlmChainTest, type LlmEntryTest, type LlmTestResult } from '@/lib/ai'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { ActionError } from '@/components/app/common'
 
 const kindLabel = (k: string | null) => (k && KIND_LABEL[k]) ?? k ?? ''
@@ -40,11 +40,9 @@ export function TestResult({ r, testId = 'instance-ai-result' }: { r: LlmTestRes
   }
   const partial = !r.ok
   return (
-    <Alert className={partial ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/30 bg-emerald-500/5'} data-testid={testId} data-result={partial ? 'partial' : 'ok'}>
-      {partial ? <TriangleAlert className="text-amber-600" /> : <CheckCircle2 className="text-emerald-600" />}
-      <AlertTitle>{partial ? 'Some fallbacks did not answer' : r.results.length > 1 ? 'Every model answered' : 'The connection works'}</AlertTitle>
-      <AlertDescription className="min-w-0"><p>{r.summary}</p><Results results={r.results} testId={testId} /><PurposeResults purposes={r.purposes} testId={testId} /></AlertDescription>
-    </Alert>
+    <Notice tone={partial ? 'warn' : 'ok'} title={partial ? 'Some fallbacks did not answer' : r.results.length > 1 ? 'Every model answered' : 'The connection works'} data-testid={testId} data-result={partial ? 'partial' : 'ok'}>
+      <p>{r.summary}</p><Results results={r.results} testId={testId} /><PurposeResults purposes={r.purposes} testId={testId} />
+    </Notice>
   )
 }
 

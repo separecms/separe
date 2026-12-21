@@ -174,7 +174,7 @@ export function ProjectRow({ p, cols }: { p: ProjectWithStatus; cols: Cols }) {
             ? <><span className="tabular-nums">{st.members}</span><span className="lg:hidden"> member{st.members === 1 ? '' : 's'}</span></>
             : <span className="hidden lg:inline" title="Only the project's admins see its members">—</span>}</span>}
           <span title="Languages">{locales.join(' · ') || '—'}</span>
-          <span className="lg:hidden">Created {ago(p.createdAt)}</span>
+          <span className="lg:hidden">Created <TimeAgo date={p.createdAt} /></span>
         </div>
         <TimeAgo date={p.createdAt} className="hidden text-right text-xs text-muted-foreground lg:block" />
       </div>

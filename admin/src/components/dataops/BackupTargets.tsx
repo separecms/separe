@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { confirmDialog } from '@/components/app/confirm'
@@ -207,7 +208,7 @@ export function TargetDialog({ target, kinds, scope, api, onOpenChange, onDone, 
                 <SelectContent>{kinds?.filter((k) => instanceAdmin || !k.operatorOnly || k.kind === 'local').map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent></Select></div>
           </div>
           {!spec && existing && kinds ? (
-            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">The {existing.kind} target kind no longer exists. Configure an rclone remote for this storage on the server (see the backup targets reference), add an rclone (advanced) target and delete this one.</p>
+            <Notice tone="bad">The {existing.kind} target kind no longer exists. Configure an rclone remote for this storage on the server (see the backup targets reference), add an rclone (advanced) target and delete this one.</Notice>
           ) : !spec ? <Skeleton className="h-40" /> : fields.map((f) => <FieldInput key={f.name} id={`${p}-${f.name}`} f={f} value={values[f.name]} onChange={(v) => set(f.name, v)}
             stored={existing?.secrets[f.name]} secretKeyConfigured={secretKeyConfigured} />)}
           {spec && encryptable && (

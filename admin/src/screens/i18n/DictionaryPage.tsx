@@ -24,7 +24,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -270,14 +270,10 @@ function KeyForm({ entry, langs, defaultLanguage, existing, readOnly, back, onCl
     <form id="dict-entry" className="space-y-5 rounded-xl border bg-card p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); if (!keyErr && key && !readOnly) save() }}>
       <fieldset disabled={readOnly} className="space-y-5">
         {isNewString && (
-          <Alert className="border-sky-500/30 bg-sky-500/5">
-            <Sparkles className="text-sky-600" />
-            <AlertTitle>New string</AlertTitle>
-            <AlertDescription>
+          <Notice tone="info" icon={Sparkles} title="New string">
               <p>{SOURCE_LABEL[base?.source ?? ''] ?? 'Registered automatically'}{base?.createdAt ? ` ${ago(base.createdAt)}` : ''}. Check the default text, add the translations, then mark it reviewed.</p>
               {!readOnly && <label className="mt-2 flex items-center gap-2 text-foreground"><Checkbox checked={markReviewed} onCheckedChange={(v) => setMarkReviewed(v === true)} aria-label="Mark reviewed when saving" />Mark reviewed when saving</label>}
-            </AlertDescription>
-          </Alert>
+          </Notice>
         )}
         {isNew && (
           <div className="space-y-1.5">

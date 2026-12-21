@@ -238,7 +238,7 @@ function Actors({ d }: { d: QueryDetail }) {
             <li key={`${c.actorKind}:${c.actor ?? ''}`} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{c.label ?? (c.actorKind === 'anonymous' ? 'Anonymous (no token)' : c.actor)}</div>
-                <div className="truncate text-xs text-muted-foreground">{ACTOR_KIND_LABEL[c.actorKind] ?? c.actorKind} · avg {fmtMs(c.avgMs)}{c.errors ? <span className="text-red-700 dark:text-red-400"> · {fmtCount(c.errors)} failed</span> : null} · {ago(c.lastSeen)}</div>
+                <div className="truncate text-xs text-muted-foreground">{ACTOR_KIND_LABEL[c.actorKind] ?? c.actorKind} · avg {fmtMs(c.avgMs)}{c.errors ? <span className="text-red-700 dark:text-red-400"> · {fmtCount(c.errors)} failed</span> : null} · <TimeAgo date={c.lastSeen} /></div>
               </div>
               <div className="w-24 shrink-0 text-right">
                 <div className="font-medium tabular-nums">{fmtCount(c.count)}</div>

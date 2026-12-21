@@ -3,9 +3,9 @@
 import { BookmarkPlus, LayoutTemplate, Loader2, MoreHorizontal, Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { UnsavedStatus } from '@/components/app/SaveBar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { modKey } from '@/components/app/common'
-import { TONE_DOT } from '@/lib/tone'
 import { Tip } from './tip'
 
 export function EditorToolbar({ dirty, saving, canSave, canUndo, canRedo, canAdd, saveable, custom, top, onUndo, onRedo, onAdd, onTemplates, onSaveTemplate, onReset, onCancel, onSave }: {
@@ -21,9 +21,9 @@ export function EditorToolbar({ dirty, saving, canSave, canUndo, canRedo, canAdd
       <div className="mr-auto flex min-w-0 items-center gap-3 pl-1">
         <div className="min-w-0">
           <p className="text-sm font-semibold">Editing the dashboard</p>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status" data-testid="dashboard-editor-status">
-            {dirty ? <><span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT.warn)} aria-hidden />Unsaved changes</> : 'No changes yet'}
-          </p>
+          <div className="text-xs text-muted-foreground" role="status" data-testid="dashboard-editor-status">
+            {dirty ? <UnsavedStatus role={undefined} /> : 'No changes yet'}
+          </div>
         </div>
       </div>
       <div className="flex items-center">

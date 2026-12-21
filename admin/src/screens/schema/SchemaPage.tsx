@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, CircleAlert, Code2, Component, DatabaseZap, Layers, ListTree, Loader2, Lock, Pencil, Plus, RotateCcw, Save, Sparkles, Tags, Undo2, Unlock } from 'lucide-react'
+import { ChevronDown, Code2, Component, DatabaseZap, Layers, ListTree, Loader2, Lock, Pencil, Plus, RotateCcw, Save, Sparkles, Tags, Undo2, Unlock } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -17,8 +17,9 @@ import { ApiError } from '@/lib/api'
 import { clone } from '@/lib/schema'
 import type { SchemaDef, SchemaSaveResult } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { UnsavedStatus } from '@/components/app/SaveBar'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -38,7 +39,6 @@ import { useOwnerChange } from './owner'
 import { toastError } from '@/lib/toast'
 import { integrityApi, integrityKeys, kindsText, type IntegritySummary } from '@/lib/integrity'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
-import { ToneBadge } from '@/components/app/ToneBadge'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 // The wizard (and the schema builder it bundles) loads when it is opened.
@@ -246,31 +246,26 @@ function DataNotice({ summary, known, hrefOf }: { summary: IntegritySummary; kno
   const affected = summary.datasets.filter((d) => d.affected > 0)
   if (!affected.length) return null
   return (
-    <div>
-      <div role="note" data-testid="schema-data-notice" className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
-        <DatabaseZap className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1">
-          <p><span className="font-medium">Data check</span> <span className="text-muted-foreground">· Stored documents hold data this schema does not describe. Nothing is removed until you clean it up.</span></p>
-          <ul className="space-y-1 text-muted-foreground">
-            {affected.map((d) => {
-              const gone = d.types.filter((t) => !known.has(t.type))
-              const here = d.dataset === p.ds
-              return (
-                <li key={d.dataset} data-dataset={d.dataset}>
-                  <span className="font-medium text-foreground">{d.dataset}</span>: {d.affected} document {d.affected === 1 ? 'version' : 'versions'} ({kindsText(d.kinds)}).{' '}
-                  {d.types.filter((t) => known.has(t.type)).map((t, i) => (
-                    <span key={t.type}>{i ? ', ' : ''}{here
-                      ? <Link className="font-medium text-foreground underline decoration-foreground/25 underline-offset-2 hover:decoration-foreground" to={hrefOf(t.type)}>{known.get(t.type)?.title ?? t.type} {t.affected}</Link>
-                      : <span>{known.get(t.type)?.title ?? t.type} {t.affected}</span>}</span>
-                  ))}
-                  {gone.length > 0 && <span data-testid="schema-removed-types">{d.types.length > gone.length ? '. ' : ''}Of types the schema no longer has: {gone.map((t) => `${t.type} ${t.affected}`).join(', ')} (add the type back, or delete the documents).</span>}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      </div>
-    </div>
+    <Notice role="note" icon={DatabaseZap} className="px-3 py-2" data-testid="schema-data-notice">
+      <p><span className="font-medium">Data check</span> <span className="text-muted-foreground">· Stored documents hold data this schema does not describe. Nothing is removed until you clean it up.</span></p>
+      <ul className="space-y-1 text-muted-foreground">
+        {affected.map((d) => {
+          const gone = d.types.filter((t) => !known.has(t.type))
+          const here = d.dataset === p.ds
+          return (
+            <li key={d.dataset} data-dataset={d.dataset}>
+              <span className="font-medium text-foreground">{d.dataset}</span>: {d.affected} document {d.affected === 1 ? 'version' : 'versions'} ({kindsText(d.kinds)}).{' '}
+              {d.types.filter((t) => known.has(t.type)).map((t, i) => (
+                <span key={t.type}>{i ? ', ' : ''}{here
+                  ? <Link className="font-medium text-foreground underline decoration-foreground/25 underline-offset-2 hover:decoration-foreground" to={hrefOf(t.type)}>{known.get(t.type)?.title ?? t.type} {t.affected}</Link>
+                  : <span>{known.get(t.type)?.title ?? t.type} {t.affected}</span>}</span>
+              ))}
+              {gone.length > 0 && <span data-testid="schema-removed-types">{d.types.length > gone.length ? '. ' : ''}Of types the schema no longer has: {gone.map((t) => `${t.type} ${t.affected}`).join(', ')} (add the type back, or delete the documents).</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </Notice>
   )
 }
 
@@ -283,15 +278,11 @@ function SchemaNotices() {
   return (
     <div className="mt-3 space-y-3">
       {structureProblems.length > 0 && (
-        <Alert variant="destructive" className="border-destructive/40 bg-destructive/5" data-testid="structure-problems">
-          <CircleAlert />
-          <AlertTitle>The Structure points at {missing.length === 1 ? 'a missing document type' : `${missing.length} missing document types`}</AlertTitle>
-          <AlertDescription className="space-y-2">
+        <Notice tone="bad" title={<>The Structure points at {missing.length === 1 ? 'a missing document type' : `${missing.length} missing document types`}</>} data-testid="structure-problems">
             <p>{structureProblems.length} item{structureProblems.length === 1 ? '' : 's'} name{structureProblems.length === 1 ? 's' : ''} {missing.map((t, i) => <span key={t}>{i ? ', ' : ''}<code>{t}</code></span>)}, which this schema does not have. Content skips {structureProblems.length === 1 ? 'it' : 'them'}.
               {' '}{p.schemaOwner === 'live' ? 'Fix or reset the Structure in Settings › Structure.' : <>Update <code>structure</code> in your site's <code>separe.config.ts</code> and run <code>separe schema deploy</code>.</>}</p>
             <p><Link className="underline underline-offset-4" to={p.to('settings', 'structure')}>Open Settings › Structure</Link> to see every problem.</p>
-          </AlertDescription>
-        </Alert>
+        </Notice>
       )}
     </div>
   )
@@ -359,7 +350,7 @@ function LiveEditor() {
         </ActionError>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty && <ToneBadge tone="warn" className="mr-auto">Unsaved changes</ToneBadge>}
+        {dirty && <UnsavedStatus className="mr-auto text-sm" />}
         <Button variant="outline" disabled={!dirty} onClick={reset}><RotateCcw />Reset</Button>
         <Button disabled={!dirty || !!busy} onClick={startReview}>{busy === 'review' ? <Loader2 className="animate-spin" /> : <Save />}Review & save</Button>
       </div>

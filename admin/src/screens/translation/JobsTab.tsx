@@ -5,9 +5,9 @@ import { Link, useLocation } from 'react-router'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { Bot, ChevronRight, Languages, Sparkles } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { ago } from '@/lib/time'
 import { JOB_STATUS, trKeys, translationApi, type Job, type Overview } from '@/lib/translation'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
@@ -67,7 +67,7 @@ export function JobsTab({ overview, onNew }: { overview: UseQueryResult<Overview
                     <Badge variant="outline" className="font-mono text-[10px] uppercase">{j.sourceLocale} → {j.targetLocales.join(', ')}</Badge>
                     <Badge variant="secondary" className="text-[10px]">{j.provider === 'agent' ? <><Bot className="size-3" />agent</> : j.provider}</Badge>
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{j.createdByLabel} · {ago(j.createdAt)}{j.error ? ` · ${j.error}` : ''}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{j.createdByLabel} · <TimeAgo date={j.createdAt} />{j.error ? ` · ${j.error}` : ''}</span>
                 </span>
                 <span className="grid gap-1"><Progress job={j} /><span className="text-xs text-muted-foreground tabular-nums">{j.progress.done} of {j.total}{j.counts.translated ? ` · ${j.counts.translated} to review` : ''}</span></span>
                 <span className="sm:justify-self-end"><JobStatusBadge status={j.status} /></span>

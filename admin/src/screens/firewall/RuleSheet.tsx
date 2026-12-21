@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { ACTION_LABEL, GROUP_LABEL, LAYER_LABEL, PRINCIPAL_LABEL, type Action, type Catalog, type Layer, type Match, type Rule } from './api'
 import { ActionError } from '@/components/app/common'
@@ -76,7 +76,7 @@ function Field({ label, hint, htmlFor, children, className }: { label: string; h
 function Chips({ value, options, onChange, label }: { value: string[]; options: { id: string; label: string }[]; onChange: (v: string[]) => void; label: string }) {
   return (
     <ToggleGroup type="multiple" variant="outline" size="sm" value={value} onValueChange={onChange} aria-label={label} className="flex w-full flex-wrap justify-start gap-1.5" spacing={1}>
-      {options.map((o) => <ToggleGroupItem key={o.id} value={o.id} className="h-7 rounded-md px-2.5 text-xs data-[state=on]:border-primary/50 data-[state=on]:bg-primary/10">{o.label}</ToggleGroupItem>)}
+      {options.map((o) => <ToggleGroupItem key={o.id} value={o.id} className={TOGGLE_CHIP}>{o.label}</ToggleGroupItem>)}
     </ToggleGroup>
   )
 }

@@ -2,7 +2,7 @@
 // schema). Sections are cards; every field says where its value comes from and can be reset (the instance falls back
 // to the default, a project to the server's value); keys the server's separe.config sets are locked ("Set in code");
 // secrets are write-only. A sticky save bar appears with unsaved changes, ⌘S saves, and leaving the page with unsaved
-// changes asks first (useUnsavedChangesGuard).
+// changes asks first (the shared SaveBar).
 //
 // Owner, same day ("designed for non-humans"): each setting is a row with a plain label, what it does, why it matters
 // (`options.details`), the recommended value, what the plugin will do with the current value (`options.effect`), a
@@ -10,7 +10,7 @@
 // picture cards, segmented controls, sliders with units, colour pickers showing the colour in use, font specimens,
 // the grouped type list). `options.advanced` fields fold into an "Advanced" group per section.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BookOpen, ChevronDown, Inbox, KeyRound, Lightbulb, Loader2, Lock, MessageSquareText, RotateCcw, Save, Server, Users } from 'lucide-react'
+import { BookOpen, ChevronDown, Inbox, KeyRound, Lightbulb, Lock, MessageSquareText, RotateCcw, Server, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { ApiError, projectApi, type ProjectApi } from '@/lib/api'
@@ -25,11 +25,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FormCtx, type FormContextValue } from '@/fields/context'
 import { FieldInput, FieldList, IssueList } from '@/fields/Field'
-import { SectionCard, modKey } from '@/components/app/common'
+import { SectionCard } from '@/components/app/common'
 import { noAutofill } from '@/lib/autofill'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { SaveBar } from '@/components/app/SaveBar'
 import { usePluginField } from './PluginsProvider'
 import { SettingsChoices, SettingsColor, SettingsDatasetList, SettingsFontPicker, SettingsNumber, SettingsTypeList, choiceLayout, choicesOf, hintOf } from './settings-widgets'
 
@@ -79,7 +79,6 @@ export function PluginSettingsForm({ view, onSave, context, aside }: {
   const changedKeys = plainNames.filter((k) => resets.has(k) || !same(values[k], initial[k]))
   const changedSecrets = Object.entries(secretDraft).filter(([, v]) => v === null || (typeof v === 'string' && v !== '')).map(([k]) => k)
   const dirty = changedKeys.length + changedSecrets.length > 0
-  useUnsavedChangesGuard(dirty && !readOnly)
 
   const titleOf = (k: string) => byName.get(k)?.title ?? k
   const discard = () => { setValues(initial); setResets(new Set()); setSecretDraft({}); setIssues(new Map()) }
@@ -190,15 +189,16 @@ export function PluginSettingsForm({ view, onSave, context, aside }: {
   const side = aside?.(values)
   return (
     <form className="space-y-6" data-testid="plugin-settings-form" data-scope={view.scope} data-page={view.page.id} noValidate
-      onSubmit={(e) => { e.preventDefault(); void save() }}
-      onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() } }}>
+      onSubmit={(e) => { e.preventDefault(); void save() }}>
       {side ? (
         <div className="@container"><div className="grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] @4xl:items-start @6xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
           <div className="w-full max-w-lg min-w-0 @4xl:sticky @4xl:top-4 @4xl:order-last @4xl:max-w-none">{side}</div>
           {formBody}
         </div></div>
       ) : formBody}
-      {!readOnly && <SaveBar dirty={dirty} saving={saving} changed={[...changedKeys, ...changedSecrets].map((k) => (k === SITES ? 'Per website' : titleOf(k)))} onDiscard={discard} />}
+      {!readOnly && <SaveBar dirty={dirty} saving={saving} onReset={discard} resetLabel="Discard" status={`Unsaved changes to ${[...changedKeys, ...changedSecrets].map((k) => (k === SITES ? 'Per website' : titleOf(k))).join(', ')}`}
+        testId="settings-save-bar" saveTestId="settings-save" resetTestId="settings-discard"
+        className={cn('-mx-4 px-4 sm:mx-0 sm:rounded-xl sm:border', !dirty && 'static border-transparent bg-transparent backdrop-blur-none')} />}
     </form>
   )
 }
@@ -408,18 +408,6 @@ function SecretRow({ field, info, project, value, onChange, readOnly, issues }: 
       {project && (info.source === 'instance' || info.source === 'config') && !editing && <p className="text-xs text-muted-foreground">The server's separe.config sets it for every project. Enter a key to use this project's own.</p>}
       {!info.set && !project && <p className="text-xs text-muted-foreground">Stored encrypted. Nobody can read it back, not even admins; replace it when it changes.</p>}
       {issues?.map((i, n) => <p key={n} className="text-xs text-destructive">{i.message}</p>)}
-    </div>
-  )
-}
-
-/** Sticky at the bottom of the page while there are unsaved changes; quiet otherwise. */
-function SaveBar({ dirty, saving, changed, onDiscard }: { dirty: boolean; saving: boolean; changed: string[]; onDiscard: () => void }) {
-  return (
-    <div className={cn('sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border',
-      !dirty && 'static border-transparent bg-transparent backdrop-blur-none')} data-testid="settings-save-bar" data-dirty={dirty || undefined}>
-      {dirty && <span className="mr-auto min-w-0 text-sm text-muted-foreground" aria-live="polite">Unsaved changes: {changed.join(', ')}</span>}
-      {dirty && <Button type="button" variant="ghost" onClick={onDiscard} disabled={saving} data-testid="settings-discard"><RotateCcw />Discard</Button>}
-      <Button type="submit" disabled={!dirty || saving} data-testid="settings-save" title={`Save (${modKey}S)`}>{saving ? <Loader2 className="animate-spin" /> : <Save />}Save</Button>
     </div>
   )
 }

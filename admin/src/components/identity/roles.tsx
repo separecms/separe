@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from '@/components/ui/select'
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
@@ -204,7 +204,7 @@ const summary = (p: MemberPlan) => {
 }
 
 /**
- * The preview of a bulk role change: an AlertDialog with the dry run's plans; Confirm applies them (one request). While
+ * The preview of a bulk role change: a ConfirmDialog with the dry run's plans; Confirm applies them (one request). While
  * the dry run loads it shows skeletons, an error shows with Retry. Confirm stays off when nothing would change.
  */
 export function BulkPreviewDialog({ open, onOpenChange, title, description, plans, loading, error, onRetry, confirmLabel, destructive, busy, onConfirm, children }: {
@@ -217,32 +217,20 @@ export function BulkPreviewDialog({ open, onOpenChange, title, description, plan
   const blocked = (plans ?? []).filter((p) => !p.ok).length
   const err = error ? describeError(error) : null
   return (
-    <AlertDialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
-      <AlertDialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl" data-testid="bulk-preview">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription asChild><div>{description ?? 'Check who gets what. Nothing has changed yet.'}</div></AlertDialogDescription>
-        </AlertDialogHeader>
-        {children}
-        {err ? (
-          <ErrorState size="compact" error={error} onRetry={onRetry} />
-        ) : loading || !plans ? (
-          <div className="space-y-2" aria-busy="true" aria-label="Loading the preview"><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /></div>
-        ) : (
-          <div className="min-w-0 space-y-4">
-            {plans.map((p) => <MemberPlanView key={p.project.id} plan={p} showProject={many} />)}
-            {many && blocked > 0 && <p className="text-xs text-muted-foreground">Each project changes completely or not at all: {blocked} blocked project{blocked === 1 ? '' : 's'} stay{blocked === 1 ? 's' : ''} as {blocked === 1 ? 'it is' : 'they are'}; the others apply.</p>}
-          </div>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          {/* Not an AlertDialogAction: it must stay open while the request runs. */}
-          <Button variant={destructive ? 'destructive' : 'default'} disabled={busy || loading || !!err || !applies || (!many && blocked > 0)} onClick={onConfirm} data-testid="bulk-confirm">
-            {busy && <Loader2 className="animate-spin" />}{confirmLabel}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog open={open} onOpenChange={onOpenChange} className="max-h-[90svh] overflow-y-auto sm:max-w-xl" testId="bulk-preview" title={title} description={description ?? 'Check who gets what. Nothing has changed yet.'}
+      confirmLabel={confirmLabel} destructive={destructive} confirmTestId="bulk-confirm" busy={busy} disabled={loading || !!err || !applies || (!many && blocked > 0)} onConfirm={onConfirm}>
+      {children}
+      {err ? (
+        <ErrorState size="compact" error={error} onRetry={onRetry} />
+      ) : loading || !plans ? (
+        <div className="space-y-2" aria-busy="true" aria-label="Loading the preview"><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /></div>
+      ) : (
+        <div className="min-w-0 space-y-4">
+          {plans.map((p) => <MemberPlanView key={p.project.id} plan={p} showProject={many} />)}
+          {many && blocked > 0 && <p className="text-xs text-muted-foreground">Each project changes completely or not at all: {blocked} blocked project{blocked === 1 ? '' : 's'} stay{blocked === 1 ? 's' : ''} as {blocked === 1 ? 'it is' : 'they are'}; the others apply.</p>}
+        </div>
+      )}
+    </ConfirmDialog>
   )
 }
 

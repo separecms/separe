@@ -5,16 +5,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Eye, Loader2, Plus, RotateCcw, Save } from 'lucide-react'
+import { Eye, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError, describeError } from '@/lib/api'
 import { agentKeys } from '@/lib/agent'
 import { assistantKeys } from '@/lib/assistant'
-import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { SaveBar } from '@/components/app/SaveBar'
 import { agentsApi, instructionKeys, useInstructionList, type AiAgent, type Instruction, type InstructionDraft, type InstructionScope } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -93,7 +94,6 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
   const [description, setDescription] = useState(a.description)
   useEffect(() => { setName(a.name); setDescription(a.description) }, [a.name, a.description])
   const dirty = name.trim() !== a.name || description.trim() !== a.description
-  useUnsavedChangesGuard(dirty, `The changes to the ${a.name} agent are not saved. Leave without saving?`)
   const [busy, setBusy] = useState<'save' | 'switch' | null>(null)
   const nameBad = !name.trim() || name.trim().length > 60
   const refresh = async () => {
@@ -135,7 +135,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
         </div>
       </header>
       <div className="grid gap-4 px-4 py-4">
-        {!a.enabled && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" data-testid="agent-off-note"><span className="font-medium">Off.</span> {about.off}</p>}
+        {!a.enabled && <Notice size="sm" data-testid="agent-off-note"><span className="font-medium">Off.</span> {about.off}</Notice>}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
           <dt className="text-muted-foreground">Acts as</dt><dd>{a.slug === 'digest' ? 'The digest: it reads only the copy it summarizes' : 'The person who uses it, with their access'}</dd>
           <dt className="text-muted-foreground">Autonomy</dt><dd>{about.autonomy}</dd>
@@ -155,11 +155,8 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
             </div>
           )}
           {canWrite && dirty && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="mr-auto text-xs text-muted-foreground">Unsaved changes</span>
-              <Button type="button" variant="ghost" size="sm" onClick={() => { setName(a.name); setDescription(a.description) }} disabled={!!busy}><RotateCcw />Undo</Button>
-              <Button type="submit" size="sm" disabled={!!busy || nameBad} data-testid="agent-save">{busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save</Button>
-            </div>
+            <SaveBar variant="inline" dirty saving={busy === 'save'} disabled={!!busy || nameBad} onReset={() => { setName(a.name); setDescription(a.description) }} resetLabel="Undo"
+              shortcut={false} guard={`The changes to the ${a.name} agent are not saved. Leave without saving?`} saveTestId="agent-save" />
           )}
         </form>
         <div className="grid gap-2 border-t pt-4">

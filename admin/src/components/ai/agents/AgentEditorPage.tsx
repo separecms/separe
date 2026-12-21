@@ -15,15 +15,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, CheckCircle2, ChevronRight, Copy, Eye, FlaskConical, ListTree, Loader2, Lock, MoreHorizontal, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ToneBadge, TONE_CLASS, TONE_TEXT } from '@/components/app/ToneBadge'
+import { ToneBadge, TONE_TEXT } from '@/components/app/ToneBadge'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
 import { documentTypes } from '@/lib/schema'
-import { ago, browserZone } from '@/lib/time'
+import { browserZone } from '@/lib/time'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { TimeZonePicker } from '@/components/app/filter-bar'
 import { fmtUsd, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
@@ -291,11 +291,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
         </>} />
 
       {agent?.paused && (
-        <Alert variant="warn" role="status" data-testid="agent-paused">
-          <TriangleAlert aria-hidden />
-          <AlertTitle>Separe turned this agent off {ago(agent.paused.at)}</AlertTitle>
-          <AlertDescription>{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</AlertDescription>
-        </Alert>
+        <Notice title={<>Separe turned this agent off <TimeAgo date={agent.paused.at} /></>} data-testid="agent-paused">{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</Notice>
       )}
 
       {agent && <StatusStrip agent={agent} />}
@@ -386,13 +382,9 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
                 </p>
               )}
               {!!agent?.toolList?.leftOut.length && (
-                <div className={cn("flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-xs", TONE_CLASS.warn)} role="status" data-testid="agent-tools-left-out">
-                  <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="font-medium">{agent.toolList.leftOut.length} {agent.toolList.leftOut.length === 1 ? 'tool is' : 'tools are'} left out: a run is offered at most {agent.toolList.max} tools, cut by name</p>
-                    <p className="break-words text-muted-foreground">{agent.toolList.leftOut.join(', ')}. Remove a toolset or never allow tools it does not need.</p>
-                  </div>
-                </div>
+                <Notice size="sm" title={<>{agent.toolList.leftOut.length} {agent.toolList.leftOut.length === 1 ? 'tool is' : 'tools are'} left out: a run is offered at most {agent.toolList.max} tools, cut by name</>} data-testid="agent-tools-left-out">
+                  {agent.toolList.leftOut.join(', ')}. Remove a toolset or never allow tools it does not need.
+                </Notice>
               )}
             </div>
             <Fold title="Single tools" summary={singleSummary} open={singleOpen || !!err('tools')} onOpenChange={setSingleOpen} testId="agent-single-tools">

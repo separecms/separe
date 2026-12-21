@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, CodeBlock, EmptyState, ErrorState, PageHeader } from '@/components/app/common'
@@ -76,19 +77,12 @@ export function Warnings({ v }: { v: BackupsView }) {
   return (
     <div className="space-y-2" data-testid="backups-warnings">
       {red.map((w) => (
-        <Alert key={w.code} variant="destructive" data-code={w.code}>
-          <TriangleAlert /><AlertTitle>{w.message}</AlertTitle>{(w.hint || w.at) && <AlertDescription>{w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</AlertDescription>}
-        </Alert>
+        <Notice key={w.code} tone="bad" icon={TriangleAlert} title={w.message} data-code={w.code}>{(w.hint || w.at) && <>{w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</>}</Notice>
       ))}
       {amber.length === 1 ? (
-        <Alert className="border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400" data-code={amber[0].code}>
-          <TriangleAlert /><AlertTitle>{amber[0].message}</AlertTitle>{(amber[0].hint || amber[0].at) && <AlertDescription>{amber[0].at && `Last one: ${fullDate(amber[0].at)}. `}{amber[0].hint}</AlertDescription>}
-        </Alert>
+        <Notice title={amber[0].message} data-code={amber[0].code}>{(amber[0].hint || amber[0].at) && <>{amber[0].at && `Last one: ${fullDate(amber[0].at)}. `}{amber[0].hint}</>}</Notice>
       ) : amber.length > 1 && (
-        <Alert className="border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
-          <TriangleAlert /><AlertTitle>{amber.length} things to check</AlertTitle>
-          <AlertDescription><ul className="list-disc space-y-1 pl-4">{amber.map((w) => <li key={w.code} data-code={w.code}>{line(w)}</li>)}</ul></AlertDescription>
-        </Alert>
+        <Notice title={<>{amber.length} things to check</>}><ul className="list-disc space-y-1 pl-4">{amber.map((w) => <li key={w.code} data-code={w.code}>{line(w)}</li>)}</ul></Notice>
       )}
     </div>
   )
@@ -154,7 +148,7 @@ function RunningProgress({ p }: { p: NonNullable<BackupsView['running']> }) {
     <div className="space-y-2 rounded-lg border bg-muted/30 p-3" role="status" aria-live="polite" data-testid="backup-progress">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="flex items-center gap-2 font-medium"><Loader2 className="size-4 animate-spin" aria-hidden />{phase[p.phase] ?? p.phase}</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{p.bytes ? formatBytes(p.bytes) : ''} · started {ago(p.startedAt)}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{p.bytes ? formatBytes(p.bytes) : ''} · started <TimeAgo date={p.startedAt} /></span>
       </div>
       <Progress value={pct ?? undefined} aria-label="Backup progress" className={cn(pct === null && 'animate-pulse')} />
       <p className="text-xs text-muted-foreground">{p.message}{p.filesTotal ? ` (${p.files} of ${p.filesTotal})` : ''}</p>
@@ -310,14 +304,14 @@ function RestoreStatusCard({ archives, onRestore }: { archives?: ArchiveRow[]; o
     return (
       <Alert data-testid="restore-pending-card"><RotateCcw /><AlertTitle>A restore waits for the next start</AlertTitle>
         <AlertDescription className="space-y-2">
-          <p>{s.pending.archiveFile} (made {fullDate(s.pending.archiveCreatedAt)}), requested by {s.pending.requestedBy} {ago(s.pending.requestedAt)}. The server answers in maintenance mode until it restarts.</p>
+          <p>{s.pending.archiveFile} (made {fullDate(s.pending.archiveCreatedAt)}), requested by {s.pending.requestedBy} <TimeAgo date={s.pending.requestedAt} />. The server answers in maintenance mode until it restarts.</p>
           {s.supervisor.restartCommand && <CodeBlock code={s.supervisor.restartCommand} label="Restart" lang="bash" />}
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void act(backupsApi.cancelRestore, 'Restore cancelled')}>Cancel the restore</Button>
         </AlertDescription></Alert>
     )
   }
   if (s.job && s.job.phase !== 'failed') {
-    return <Alert role="status"><Loader2 className="animate-spin" /><AlertTitle>A restore is in progress</AlertTitle><AlertDescription>{s.job.message}: {s.job.archiveFile}, started by {s.job.by} {ago(s.job.startedAt)}.</AlertDescription></Alert>
+    return <Alert role="status"><Loader2 className="animate-spin" /><AlertTitle>A restore is in progress</AlertTitle><AlertDescription>{s.job.message}: {s.job.archiveFile}, started by {s.job.by} <TimeAgo date={s.job.startedAt} />.</AlertDescription></Alert>
   }
   const last = s.last
   if (!last || last.confirmedAt) return null
@@ -334,7 +328,7 @@ function RestoreStatusCard({ archives, onRestore }: { archives?: ArchiveRow[]; o
   return (
     <Alert data-testid="restore-last" data-status="ok"><CheckCircle2 className="text-emerald-600" /><AlertTitle>Restored from the backup of {fullDate(last.archiveCreatedAt)}</AlertTitle>
       <AlertDescription className="space-y-2">
-        <p>{last.requestedBy.email} restored {last.archiveFile} {ago(last.appliedAt)}{last.migrated ? `; the databases were migrated to Separe ${last.serverVersion}` : ''}. The state before it is in the safety backup, kept until you confirm. Check the content, then keep the restored state.</p>
+        <p>{last.requestedBy.email} restored {last.archiveFile} <TimeAgo date={last.appliedAt} />{last.migrated ? `; the databases were migrated to Separe ${last.serverVersion}` : ''}. The state before it is in the safety backup, kept until you confirm. Check the content, then keep the restored state.</p>
         {last.warnings.map((w) => <p key={w} className="text-xs">{w}</p>)}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy} onClick={() => void act(backupsApi.confirmRestore, 'The safety backup follows the retention again')} data-testid="restore-keep">Keep the restored state</Button>

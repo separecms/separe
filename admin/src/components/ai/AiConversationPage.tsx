@@ -14,6 +14,7 @@ import { ApiError } from '@/lib/api'
 import { aiActivityList, conversationStats } from '@/lib/detail-pages'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { CopyButton, EmptyState, SectionCard } from '@/components/app/common'
 import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, Fact, Facts, When } from '@/components/app/detail-page'
 import { cn } from '@/lib/utils'
@@ -128,7 +129,7 @@ function MessageItem({ m, pid, ds }: { m: ConversationMessage; pid: string; ds: 
           </p>
         )}
         {m.context && <p className="text-xs text-muted-foreground" data-testid="ai-transcript-context">{m.context.kind === 'summarized' ? `Summarized ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'} to fit the model.` : m.context.kind === 'cleared' ? `Cleared ${m.context.cleared ?? 0} tool result${m.context.cleared === 1 ? '' : 's'} of ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'} to fit the model.` : `Left out ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'}: the summary failed (${m.context.error ?? 'error'}).`}</p>}
-        {m.error && <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs"><span className="font-mono font-medium">{m.error.code}</span> {m.error.message}</div>}
+        {m.error && <Notice tone="bad" size="sm" role="note"><span className="font-mono font-medium">{m.error.code}</span> {m.error.message}</Notice>}
         {m.proposals.map((p) => (
           <div key={p.id} className="space-y-1.5 rounded-lg border px-3 py-2 text-sm" data-testid="ai-transcript-proposal" data-status={p.status}>
             <div className="flex flex-wrap items-center gap-2"><FileText className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-medium">{p.created ? 'New ' : ''}{p.typeTitle ?? p.type}: {p.title}</span><ProposalStatus s={p.status} /></div>

@@ -19,7 +19,7 @@ import { useOptionalProject } from '@/lib/project'
 import { changedFields, changeText, eventChanges, eventSentence, fieldLabel, searchWithout, sentenceText } from '@/lib/detail-pages'
 import { saveBlob } from '@/lib/download'
 import { ApiError } from '@/lib/api'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -199,18 +199,14 @@ function Failure({ e }: { e: ActivityEvent }) {
   const err = e.error
   const words = err?.code ? err.code.replace(/_/g, ' ') : null
   return (
-    <Alert variant={denied ? 'default' : 'destructive'} data-testid="event-error" className={cn(denied && 'border-amber-500/40 bg-amber-500/5')}>
-      {denied ? <ShieldX className="text-amber-700 dark:text-amber-300" /> : <TriangleAlert />}
-      <AlertTitle className="[overflow-wrap:anywhere] whitespace-normal">{err?.message ?? (denied ? `Not allowed${words ? `: ${words}` : ''}` : `It failed${words ? `: ${words}` : ''}`)}</AlertTitle>
-      <AlertDescription>
+    <Notice role="alert" tone={denied ? 'warn' : 'bad'} icon={denied ? ShieldX : TriangleAlert} title={err?.message ?? (denied ? `Not allowed${words ? `: ${words}` : ''}` : `It failed${words ? `: ${words}` : ''}`)} data-testid="event-error">
         {err?.hint && <p className="text-foreground/90" data-testid="event-hint"><span className="font-medium">What to do: </span>{err.hint}</p>}
         <p className="text-xs">
           {err?.code ? <>Error code <code className="font-mono">{err.code}</code></> : 'No error code was recorded'}
           {err?.status ? <> · HTTP {err.status}</> : null}
           {!err?.message && <> · Events recorded before 0.121 keep only the code.</>}
         </p>
-      </AlertDescription>
-    </Alert>
+    </Notice>
   )
 }
 

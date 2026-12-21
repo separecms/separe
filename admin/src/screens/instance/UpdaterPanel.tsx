@@ -8,12 +8,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowUpRight, CircleCheck, Loader2, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react'
 import { api } from '@/lib/api'
-import { ago, timeOnly } from '@/lib/time'
+import { timeOnly } from '@/lib/time'
 import { instanceUpdatesKey, updateNoticeKey, useUpdateNotes, type InstanceUpdates, type UpdateJob, type UpdateOutcome, type UpdatePhase, type UpdatePlan, type UpdaterView } from '@/lib/updates'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CodeBlock, SectionCard } from '@/components/app/common'
 import { ActionError } from '@/components/app/StateScreen'
@@ -72,13 +73,9 @@ function UpdateDialog({ version, current, onClose, onConfirm }: { version: strin
             : n && (
               <>
                 {n.breaking && (
-                  <Alert className="border-amber-500/40" data-testid="update-breaking">
-                    <TriangleAlert className="text-amber-600" />
-                    <AlertTitle>This update has breaking changes</AlertTitle>
-                    <AlertDescription>
-                      <p>{n.upgradeNotes.length ? 'Check the Upgrade notes below before you update.' : 'Read the breaking changes below, and the release notes, before you update.'} Some changes need something from you, before or after the update.</p>
-                    </AlertDescription>
-                  </Alert>
+                  <Notice title="This update has breaking changes" data-testid="update-breaking">
+                    {n.upgradeNotes.length ? 'Check the Upgrade notes below before you update.' : 'Read the breaking changes below, and the release notes, before you update.'} Some changes need something from you, before or after the update.
+                  </Notice>
                 )}
                 {n.upgradeNotes.map((u) => (
                   <section key={u.version} className="rounded-lg border p-3 text-sm" data-testid="update-upgrade-notes" aria-label={`Upgrade notes of ${u.version}`}>
@@ -210,7 +207,7 @@ export function UpdaterSection({ r }: { r: InstanceUpdates }) {
               <span className="font-medium">{j.from ?? '?'} → <span className="font-mono">{j.version}</span></span>
               {j.outcome ? <Badge variant={OUTCOME[j.outcome].variant}>{OUTCOME[j.outcome].label}</Badge>
                 : <Badge variant="secondary" className="gap-1"><Loader2 className="size-3 animate-spin" aria-hidden />{PHASE[j.phase]}</Badge>}
-              <span className="text-muted-foreground">{j.requestedBy ? `asked by ${j.requestedBy}, ` : ''}{ago(j.requestedAt)}</span>
+              <span className="text-muted-foreground">{j.requestedBy ? `asked by ${j.requestedBy}, ` : ''}<TimeAgo date={j.requestedAt} /></span>
             </div>
             {j.outcome && j.message && (
               <Alert variant={j.outcome === 'failed' ? 'destructive' : 'default'}>

@@ -35,6 +35,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -506,14 +507,10 @@ const VIA: Record<string, string> = { assistant: 'the assistant', agent_run: 'an
 function ProposalBanner({ i }: { i: Instruction }) {
   const p = i.proposal
   return (
-    <Alert className="mb-6 border-amber-500/40 bg-amber-500/5" data-testid="instruction-proposal">
-      <Bot className="text-amber-700 dark:text-amber-400" />
-      <AlertTitle>Proposed by {p?.byLabel ?? 'an agent'}{p?.via ? <span className="font-normal text-muted-foreground"> through {VIA[p.via] ?? p.via}</span> : null}</AlertTitle>
-      <AlertDescription className="space-y-1">
-        {p?.reason && <p className="[overflow-wrap:anywhere]">“{p.reason}”</p>}
-        <p>It is in no prompt until you accept it. An AI wrote it: read it as you would a colleague’s suggestion, and change it before you accept.{i.expiresAt ? <> Without a decision it is deleted <TimeAgo date={i.expiresAt} />.</> : null}</p>
-      </AlertDescription>
-    </Alert>
+    <Notice icon={Bot} className="mb-6" title={<>Proposed by {p?.byLabel ?? 'an agent'}{p?.via ? <span className="font-normal text-muted-foreground"> through {VIA[p.via] ?? p.via}</span> : null}</>} data-testid="instruction-proposal">
+      {p?.reason && <p>“{p.reason}”</p>}
+      <p>It is in no prompt until you accept it. An AI wrote it: read it as you would a colleague’s suggestion, and change it before you accept.{i.expiresAt ? <> Without a decision it is deleted <TimeAgo date={i.expiresAt} />.</> : null}</p>
+    </Notice>
   )
 }
 
@@ -535,8 +532,7 @@ function InheritedView({ i, related, canWrite, onStart, own }: { i: Instruction;
         <Alert><Info /><AlertTitle>Read-only</AlertTitle>
           <AlertDescription>{i.level === 'organization' ? "The organization's administrators change these instructions." : i.level === 'instance' ? 'Instance admins change these instructions.' : 'Project admins change the project’s instructions.'}</AlertDescription></Alert>
       ) : i.locked ? (
-        <Alert className="border-brand/30 bg-brand/5"><Lock className="text-brand" /><AlertTitle>Locked by {from}</AlertTitle>
-          <AlertDescription>It applies here as it is: it comes first in every prompt as binding policy, and nothing in this project can replace it or switch it off. Add your own instructions next to it.</AlertDescription></Alert>
+        <Notice tone="brand" icon={Lock} title={<>Locked by {from}</>}>It applies here as it is: it comes first in every prompt as binding policy, and nothing in this project can replace it or switch it off. Add your own instructions next to it.</Notice>
       ) : (
         <Alert><Info /><AlertTitle>Inherited from {LEVEL_LABEL[i.level].toLowerCase()}</AlertTitle>
           <AlertDescription>{from.charAt(0).toUpperCase() + from.slice(1)} change it. This project can replace it with its own text, or switch it off here.{by && <> Here it is {i.state === 'switched_off' ? 'switched off' : 'replaced'} by <span className="font-medium text-foreground">{by.title}</span>.</>}</AlertDescription></Alert>
@@ -580,14 +576,12 @@ function VersionsTab({ scope, instruction: i, canRestore, members, dirty, onRest
       // TES-551 review: the dry run's warnings (over budget, replaces nothing) are part of the question.
       const ok = await confirmDialog({ title: `Restore version ${v.version}?`, confirmLabel: 'Restore',
         description: (
-          <span className="block space-y-2" data-testid="instruction-restore-confirm">
-            <span className="block">Its content becomes version {i.version + 1}; the history keeps every version.{dirty ? ' Your unsaved changes in the editor are discarded.' : ''}</span>
+          <div className="space-y-2" data-testid="instruction-restore-confirm">
+            <p>Its content becomes version {i.version + 1}; the history keeps every version.{dirty ? ' Your unsaved changes in the editor are discarded.' : ''}</p>
             {check.warnings.map((w) => (
-              <span key={w.code} className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200" data-testid="instruction-restore-warning" data-code={w.code}>
-                <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />{w.message}
-              </span>
+              <Notice key={w.code} size="sm" data-testid="instruction-restore-warning" data-code={w.code}>{w.message}</Notice>
             ))}
-          </span>
+          </div>
         ) })
       if (!ok) return
       const r = await instructionsApi(scope).restore(i.id, v.version)

@@ -2,6 +2,7 @@
 // member for people, and a day relative to today (or an exact date) for date comparisons.
 // TES-522: references offer "This page" ("@page": the page a linked view sits in) before the documents.
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { YouMarker } from '@/components/app/UserAvatar'
 import { useAuth } from '@/lib/auth'
 import { useProject } from '@/lib/project'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
@@ -55,7 +56,7 @@ function PersonInput({ value, onChange, label }: { value: string; onChange: (v: 
       <SelectContent>
         <SelectItem value="@me">Me <span className="text-xs text-muted-foreground">whoever views it</span></SelectItem>
         {(members.data?.length ?? 0) > 0 && <SelectSeparator />}
-        {(members.data ?? []).map((m) => <SelectItem key={m.id} value={m.id}>{m.name || m.email}{m.id === me?.user.id ? ' (you)' : ''}</SelectItem>)}
+        {(members.data ?? []).map((m) => <SelectItem key={m.id} value={m.id}>{m.name || m.email}{m.id === me?.user.id && <> <YouMarker /></>}</SelectItem>)}
         {value && value !== '@me' && !members.data?.some((m) => m.id === value) && <SelectItem value={value}>{value}</SelectItem>}
       </SelectContent>
     </Select>

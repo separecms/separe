@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { newKey } from '@/lib/pt'
 import { useOptionalProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/app/common'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -155,7 +156,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
           : !t ? <Skeleton className="h-3.5 w-16" />
           : <Tooltip><TooltipTrigger asChild>
               <span className="flex min-w-0 items-center gap-1">
-                {t.status === 'draft' && <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-label="draft term" />}
+                {t.status === 'draft' && <StatusDot status="draft" label="draft term" />}
                 {crumbs.length > 0 && <span className="hidden truncate text-muted-foreground sm:inline">{crumbs.join(' / ')} /</span>}
                 <span className="truncate font-medium">{termLabel(t, f.locale)}</span>
               </span>
@@ -196,7 +197,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
         </span>
         {t.code && <span className="font-mono text-[11px] text-muted-foreground">{t.code}</span>}
         {blocked && <span className="text-[11px] text-muted-foreground">{t.children} inside</span>}
-        {t.status === 'draft' && <span className="size-1.5 rounded-full bg-amber-500" aria-label="draft" />}
+        {t.status === 'draft' && <StatusDot status="draft" label="draft" />}
       </CommandItem>
     )
   }

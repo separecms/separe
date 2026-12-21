@@ -9,13 +9,12 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { orgAgentApi, type OrgAgentConnection } from '@/lib/agent'
 import { orgKeys } from '@/lib/organizations'
-import { ago } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { SettingsHeader } from '@/screens/settings/shared'
@@ -69,8 +68,8 @@ export function OrgAgentAccess() {
         </div>
       </div>
       {!allowed && (
-        <Alert className="border-amber-500/40 bg-amber-500/5"><ShieldOff className="text-amber-600" /><AlertTitle>Personal agent access is off</AlertTitle>
-          <AlertDescription>Agents connected with people's accounts get <code className="font-mono text-xs">personal_agent_access_disabled</code> here. Use project or organization tokens for automation.</AlertDescription></Alert>
+        <Notice icon={ShieldOff} title="Personal agent access is off">
+          Agents connected with people's accounts get <code className="font-mono text-xs">personal_agent_access_disabled</code> here. Use project or organization tokens for automation.</Notice>
       )}
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <div className="space-y-2" aria-busy="true" aria-label="Loading agent connections"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></div>
         : !q.data!.connections.length ? (
@@ -92,7 +91,7 @@ export function OrgAgentAccess() {
                     <div className="text-xs text-muted-foreground">
                       <TimeAgo date={c.lastUsedAt} prefix="Used " fallback="Never used" />
                       {c.expiresAt && <> · <TimeAgo date={c.expiresAt} prefix="expires " /></>}
-                      {c.revokedAt && <> · revoked {ago(c.revokedAt)}{c.revokedBy ? ` by ${c.revokedBy}` : ''}</>}
+                      {c.revokedAt && <> · revoked <TimeAgo date={c.revokedAt} />{c.revokedBy ? ` by ${c.revokedBy}` : ''}</>}
                     </div>
                   </div>
                   {canManage && c.status !== 'revoked' && (

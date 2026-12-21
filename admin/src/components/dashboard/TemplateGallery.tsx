@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { confirmDialog } from '@/components/app/confirm'
 import { ErrorState } from '@/components/app/common'
 import { copy } from '@/components/app/StateScreen'
 
@@ -54,42 +54,44 @@ export function TemplateGallery({ target, open, onOpenChange, dirty, onApplied, 
   const q = useQuery({ queryKey: ['dashboard-templates', ...targetKey(target)], queryFn: () => dashboardApi.templates(target), enabled: open, staleTime: 0 })
   const cat = useQuery({ queryKey: ['dashboard-catalog', ...targetKey(target)], queryFn: () => dashboardApi.catalog(target), enabled: open, staleTime: 60_000 })
   const [busy, setBusy] = useState<string | null>(null)
-  const [plan, setPlan] = useState<{ template: DashboardTemplate; mode: 'replace' | 'append'; dry: TemplateApplied } | null>(null)
-  const [removing, setRemoving] = useState<DashboardTemplate | null>(null)
   const titleOf = (id: string) => cat.data?.widgets.find((w) => w.id === id)?.title ?? id
   const code = q.data?.dashboard.owner === 'code'
   const everyone = org ? 'Everyone in the organization' : 'Everyone in the project'
 
-  const preview = async (t: DashboardTemplate, mode: 'replace' | 'append') => {
-    setBusy(`${t.id}:${mode}`)
-    try { setPlan({ template: t, mode, dry: await dashboardApi.applyTemplate(target, t.id, { mode, dryRun: true, ...(tab ? { tab: tab.key } : {}) }) }) } catch (e) { toastError(e) } finally { setBusy(null) }
-  }
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: dashboardKey(target.scope, target.id) }), qc.invalidateQueries({ queryKey: ['dashboard-definition', target.scope, target.id] }),
     qc.invalidateQueries({ queryKey: ['dashboard-widget-data', target.scope, target.id] }), qc.invalidateQueries({ queryKey: ['dashboard-templates', target.scope, target.id] }),
   ])
-  const apply = async () => {
-    if (!plan) return
-    setBusy('apply')
-    try {
-      await dashboardApi.applyTemplate(target, plan.template.id, { mode: plan.mode, ...(tab ? { tab: tab.key } : {}) })
-      await refresh()
-      toast.success(plan.mode === 'replace' ? `${tab ? `The ${tab.title} tab` : 'The dashboard'} starts from ${plan.template.title} now` : `Added the sections of ${plan.template.title}`)
-      setPlan(null)
-      onOpenChange(false)
-      onApplied?.()
-    } catch (e) { toastError(e) } finally { setBusy(null) }
+  const apply = async (t: DashboardTemplate, mode: 'replace' | 'append') => {
+    const at = tab ? { tab: tab.key } : {}
+    let dry: TemplateApplied
+    setBusy(`${t.id}:${mode}`)
+    try { dry = await dashboardApi.applyTemplate(target, t.id, { mode, dryRun: true, ...at }) } catch (e) { toastError(e); return } finally { setBusy(null) }
+    const applied = await confirmDialog({
+      title: mode === 'append' ? `Add the sections of ${t.title}${tab ? ` to ${tab.title}` : ''}?` : tab ? `Replace the ${tab.title} tab with ${t.title}?` : `Replace the dashboard with ${t.title}?`,
+      description: <>
+        {changeSummary(dry)}. {tab ? `Whoever sees the ${tab.title} tab sees the change` : `${everyone} sees the new dashboard`}; each person sees the widgets their role allows.{dirty ? ' Your unsaved changes in the editor are discarded.' : ''}
+        {!!dry.skipped.length && <p className="mt-3 text-xs">Left out: {dry.skipped.map((s) => s.title).join(', ')}.</p>}
+      </>,
+      confirmLabel: mode === 'append' ? 'Add sections' : tab ? 'Replace tab' : 'Replace dashboard',
+      testId: 'dashboard-template-confirm', confirmTestId: 'dashboard-template-apply',
+      run: async () => {
+        await dashboardApi.applyTemplate(target, t.id, { mode, ...at })
+        await refresh()
+        toast.success(mode === 'replace' ? `${tab ? `The ${tab.title} tab` : 'The dashboard'} starts from ${t.title} now` : `Added the sections of ${t.title}`)
+      },
+    })
+    if (applied) { onOpenChange(false); onApplied?.() }
   }
-  const remove = async () => {
-    if (!removing) return
-    setBusy('remove')
-    try {
-      await dashboardApi.deleteTemplate(target, removing.id)
+  const remove = (t: DashboardTemplate) => confirmDialog({
+    title: `Delete the template ${t.title}?`, description: "The organization's projects no longer offer it. Dashboards that started from it stay as they are.",
+    confirmLabel: 'Delete template', destructive: true, testId: 'dashboard-template-delete-confirm', confirmTestId: 'dashboard-template-delete-ok',
+    run: async () => {
+      await dashboardApi.deleteTemplate(target, t.id)
       await qc.invalidateQueries({ queryKey: ['dashboard-templates', target.scope, target.id] })
-      toast.success(`Deleted the template ${removing.title}`)
-      setRemoving(null)
-    } catch (e) { toastError(e) } finally { setBusy(null) }
-  }
+      toast.success(`Deleted the template ${t.title}`)
+    },
+  })
   const copyCode = async (t: DashboardTemplate) => {
     setBusy(`${t.id}:code`)
     try { await copy(await dashboardApi.templateCode(target.id, t.id, target.dataset), 'Copied. Add it to separe.config.ts as dashboard and run separe schema deploy') } catch (e) { toastError(e) } finally { setBusy(null) }
@@ -116,8 +118,8 @@ export function TemplateGallery({ target, open, onOpenChange, dirty, onApplied, 
                 {ordered.map((t) => (
                   <li key={t.id} className="min-w-0">
                     <TemplateCard t={t} titleOf={titleOf} code={code} busy={busy} includes={(t.includes ?? []).map((id) => q.data!.templates.find((x) => x.id === id)?.title ?? id)}
-                      onReplace={() => void preview(t, 'replace')} onAppend={() => void preview(t, 'append')} onCode={() => void copyCode(t)}
-                      onDelete={q.data!.saveable && t.saved ? () => setRemoving(t) : undefined} />
+                      onReplace={() => void apply(t, 'replace')} onAppend={() => void apply(t, 'append')} onCode={() => void copyCode(t)}
+                      onDelete={q.data!.saveable && t.saved ? () => void remove(t) : undefined} />
                   </li>
                 ))}
               </ul>
@@ -129,41 +131,6 @@ export function TemplateGallery({ target, open, onOpenChange, dirty, onApplied, 
           )}
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={!!plan} onOpenChange={(v) => !v && setPlan(null)}>
-        <AlertDialogContent data-testid="dashboard-template-confirm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{plan?.mode === 'append' ? `Add the sections of ${plan.template.title}${tab ? ` to ${tab.title}` : ''}?` : tab ? `Replace the ${tab.title} tab with ${plan?.template.title}?` : `Replace the dashboard with ${plan?.template.title}?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {plan && <>{changeSummary(plan.dry)}. {tab ? `Whoever sees the ${tab.title} tab sees the change` : `${everyone} sees the new dashboard`}; each person sees the widgets their role allows.{dirty ? ' Your unsaved changes in the editor are discarded.' : ''}</>}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {plan && !!plan.dry.skipped.length && (
-            <p className="text-xs text-muted-foreground">Left out: {plan.dry.skipped.map((s) => s.title).join(', ')}.</p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={(e) => { e.preventDefault(); void apply() }} disabled={busy === 'apply'} data-testid="dashboard-template-apply">
-              {busy === 'apply' && <Loader2 className="animate-spin" />}{plan?.mode === 'append' ? 'Add sections' : tab ? 'Replace tab' : 'Replace dashboard'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)}>
-        <AlertDialogContent data-testid="dashboard-template-delete-confirm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete the template {removing?.title}?</AlertDialogTitle>
-            <AlertDialogDescription>The organization&apos;s projects no longer offer it. Dashboards that started from it stay as they are.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={(e) => { e.preventDefault(); void remove() }} disabled={busy === 'remove'} data-testid="dashboard-template-delete-ok">
-              {busy === 'remove' && <Loader2 className="animate-spin" />}Delete template
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   )
 }

@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { structureItemFor } from '@separecms/schema-builder'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { structureKeys, useStructureState, type StructureItem } from '@/components/structure/api'
 import { toastError } from '@/lib/toast'
 
@@ -57,12 +58,10 @@ export function StructureNotice({ type }: { type: { name: string; title?: unknow
   if (reach.pending || reach.reached) return null
   const title = String(type.title ?? type.name)
   return (
-    <div role="note" data-testid="builder-structure" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-muted/30 px-4 py-2.5 text-sm sm:px-6">
-      <FolderTree className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <p className="min-w-0 flex-1 basis-64 text-muted-foreground"><span className="font-medium text-foreground">{title} is not in Content yet.</span> This project has its own Content structure, and it does not open this type.</p>
-      {p.can('admin')
+    <Notice role="note" bar="top" tone="muted" icon={FolderTree} className="sm:px-6" data-testid="builder-structure" actions={p.can('admin')
         ? <Button variant="outline" size="sm" disabled={reach.busy} onClick={() => void reach.add()}>{reach.busy ? <Loader2 className="animate-spin" /> : <Plus />}Add to Content</Button>
-        : <span className="text-xs text-muted-foreground">Ask an admin to add it in <Link className="underline underline-offset-4" to={p.to('settings', 'structure')}>Settings › Structure</Link>.</span>}
-    </div>
+        : <span className="text-xs text-muted-foreground">Ask an admin to add it in <Link className="underline underline-offset-4" to={p.to('settings', 'structure')}>Settings › Structure</Link>.</span>}>
+      <span className="font-medium">{title} is not in Content yet.</span> <span className="text-muted-foreground">This project has its own Content structure, and it does not open this type.</span>
+    </Notice>
   )
 }

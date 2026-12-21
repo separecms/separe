@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ChevronDown, Loader2, LockKeyhole, LockKeyholeOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useOptionalProject } from '@/lib/project'
 import { UNLOCK_PRESETS, lockSourceText, lockedNow, typeLocksApi, typeLocksKey, unlockEndsAt, untilText } from '@/lib/type-locks'
@@ -41,9 +42,8 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
   // Locking again: back to the schema's lock when the schema locks the type, else the Studio's lock.
   const lockAgain = () => run(`${name} is locked`, () => (lock?.schema ? api.reset(type) : api.set(type, { locked: true })))
 
-  const Icon = locked ? LockKeyhole : LockKeyholeOpen
   const text = locked
-    ? <><span className="font-medium">This type is locked.</span> Documents cannot be edited. <span className="text-amber-900/80 dark:text-amber-200/80">{lock ? lockSourceText(lock) : 'Locked'}.</span></>
+    ? <><span className="font-medium">This type is locked.</span> Documents cannot be edited. <span className="text-muted-foreground">{lock ? lockSourceText(lock) : 'Locked'}.</span></>
     : until
       ? <><span className="font-medium">Unlocked until {untilText(until)}</span>, then locked again.{lock?.override?.by?.label ? <span className="text-muted-foreground"> Unlocked by {lock.override.by.label}{lock.override.note ? ` (${lock.override.note})` : ''}.</span> : null}</>
       : overridden
@@ -65,19 +65,16 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
     </DropdownMenu>
   )
   return (
-    <div role="status" data-testid="type-lock-notice" data-state={locked ? 'locked' : until ? 'unlocked-until' : overridden ? 'overridden' : 'unlocked'}
-      className={cn('flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs',
-        variant === 'bar' ? 'border-b px-3 py-2 sm:px-4' : 'rounded-md border px-3 py-2',
-        locked ? 'bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100' : 'bg-muted/40 text-foreground')}>
-      <Icon className="size-3.5 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1">{text}</p>
-      {admin && (
-        <div className="flex shrink-0 gap-1.5">
+    <Notice bar={variant === 'bar' ? 'top' : undefined} size="sm" tone={locked ? 'warn' : 'muted'} icon={locked ? LockKeyhole : LockKeyholeOpen} className={cn(variant === 'panel' && 'items-center *:[svg]:translate-y-0')}
+      data-testid="type-lock-notice" data-state={locked ? 'locked' : until ? 'unlocked-until' : overridden ? 'overridden' : 'unlocked'}
+      actions={admin && (
+        <>
           {locked && unlockMenu}
           {(until || overridden) && <Button size="sm" variant="outline" className="h-7 bg-background" disabled={busy} onClick={lockAgain} data-testid="type-lock-again">{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Lock now</Button>}
-        </div>
-      )}
-    </div>
+        </>
+      )}>
+      {text}
+    </Notice>
   )
 }
 

@@ -223,7 +223,7 @@ html[data-calm] [data-settings-nav] a > svg,
 html[data-calm] [data-calm-hide] { display: none; }
 /* Only counts a person acts on are pills (Tasks, the bell); a count in a tab is a quiet number. */
 html[data-calm] [data-slot=tabs-trigger] [data-slot=badge] { background: transparent; border-color: transparent; color: var(--text-3); padding-inline: 0.125rem; }
-html[data-calm] [data-quiet-count] { background: transparent; border-color: transparent; color: var(--text-2); font-weight: 450; padding-inline: 0; }
+html[data-calm] [data-quiet-count] { background: transparent; border-color: transparent; color: var(--text-2); font-weight: 450; padding-inline: 0; min-width: 0; }
 /* No decorative dots: a status chip says its state in its word and tint. Status dots on their own stay. */
 html[data-calm] [data-slot=badge] > span.rounded-full.size-1\.5:empty { display: none; }
 /* TES-804: the sign-in family's frame (components/app/AuthFrame.tsx): the page one surface step down, the card on the

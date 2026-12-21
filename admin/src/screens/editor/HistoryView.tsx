@@ -6,10 +6,10 @@
 // and can be restored as the draft. TES-482 (N4): rich text is compared block by block with the words that changed
 // (PtDiffView), and one field or one block can be restored into the draft (onRestorePart).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { ArrowLeft, Bot, Braces, ChevronRight, Hash, History, Loader2, MoreHorizontal, RotateCcw, SearchX } from 'lucide-react'
+import { Bot, Braces, ChevronRight, Hash, History, Loader2, MoreHorizontal, RotateCcw, SearchX } from 'lucide-react'
 import { agentLabel } from '@/lib/agent' // WS-D
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
@@ -19,6 +19,7 @@ import { fieldTitle } from '@/lib/schema'
 import { fieldDiff } from '@/lib/diff'
 import type { Doc, FieldDef, Revision, RevisionGroup, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/app/BackButton'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -84,7 +85,7 @@ export function HistoryView({ id, typeDef, title, currentRev, current, canWrite,
   return (
     <div className="@container/history flex h-full min-w-0 flex-col" data-testid="history-view" data-tab={tab} data-selected={selected ?? undefined}>
       <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-1.5 sm:px-4">
-        <Button variant="ghost" size="sm" asChild className="-ml-1.5 shrink-0"><Link to={closeTo} data-testid="history-back" aria-label="Back to the document"><ArrowLeft /><span className="hidden @md/history:inline">Back to the document</span></Link></Button>
+        <BackButton to={closeTo} label="Back to the document" className="-ml-1.5 shrink-0" data-testid="history-back"><span className="hidden @md/history:inline">Back to the document</span></BackButton>
         <h2 className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
           <History className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="shrink-0">History</span>
           {title && <span className="min-w-0 truncate font-normal text-muted-foreground">· {title}</span>}
@@ -212,7 +213,7 @@ function Compare({ id, typeDef, rev, meta, currentRev, current, canWrite, who, o
   const restore = async () => {
     if (await confirmDialog({ title: 'Restore this revision?', description: `The version from ${at ? fullDate(at) : 'this revision'} becomes the current draft. Nothing is published until you publish.`, confirmLabel: 'Restore' })) onRestore(rev)
   }
-  const back = <Button variant="ghost" size="sm" className="-ml-1.5 @3xl/history:hidden" onClick={onBack}><ArrowLeft />All revisions</Button>
+  const back = <BackButton className="-ml-1.5 @3xl/history:hidden" onClick={onBack}>All revisions</BackButton>
   if (snap.error) {
     const missing = snap.error instanceof ApiError && snap.error.status === 404
     return (

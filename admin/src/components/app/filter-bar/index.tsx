@@ -13,6 +13,7 @@
 // A DimSource describes the dimensions (label, hint, closed value sets, monospace, prefix matching), how values read
 // and where suggestions come from (facets of the current filters, with counts).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { CountPill } from '@/components/app/CountPill'
 import { browserZone, dateRange, fullDate } from '@/lib/time'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -133,7 +134,7 @@ export function AddFilter({ source, value, onApply, count, shortcut = false, com
       <PopoverTrigger asChild>
         <Button variant="outline" size={compact && !count ? 'icon-sm' : 'sm'} className={cn(!!count && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="add-filter" data-filters={count ?? undefined}>
           <Filter className="opacity-60" /><span className={compact ? 'sr-only' : undefined}>Filter</span>
-          {count ? <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums" aria-hidden>{count}</span> : !compact && <Plus className="size-3.5 opacity-60" />}
+          {count ? <CountPill count={count} tone="primary" aria-hidden /> : !compact && <Plus className="size-3.5 opacity-60" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">

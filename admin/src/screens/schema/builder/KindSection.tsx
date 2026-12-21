@@ -10,6 +10,7 @@ import { Tags } from 'lucide-react'
 import { KIND_INFO, KIND_KEYS, TYPE_KINDS, kindChangeProblem, kindOfType, type TypeKind } from '@separecms/schema-builder'
 import { kindPatch, type Json } from '@separecms/type-editor'
 import { Label } from '@/components/ui/label'
+import { Notice } from '@/components/app/Notice'
 import { Switch } from '@/components/ui/switch'
 import { structureIcon } from '@/components/structure/icons'
 import { useProject } from '@/lib/project'
@@ -57,12 +58,12 @@ export function KindSection({ t, saved, readOnly, update }: { t: Json; saved?: J
             </div>
           )}
           {changed && (
-            <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-2.5 text-xs text-amber-800 dark:text-amber-300" data-testid="type-kind-changed">
+            <Notice size="sm" data-testid="type-kind-changed">
               {KIND_INFO[was as TypeKind].title} becomes {title} when you save. {kind === 'singleton'
                 ? <>One per site keeps one document, with the id <code className="font-mono">{String(t.name)}</code>; documents with other ids stay stored. </>
                 : was === 'singleton' ? 'The one document stays and new ones can be added. ' : ''}
               The review before saving shows the documents this type has and whether any would fail.
-            </p>
+            </Notice>
           )}
         </>
       )}

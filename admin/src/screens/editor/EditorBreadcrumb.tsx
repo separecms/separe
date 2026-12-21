@@ -9,8 +9,9 @@
 // document opens that list wide. A back button left of the block goes one level up; a wide trail shows every crumb.
 import { Fragment, useContext, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, Maximize2 } from 'lucide-react'
+import { Maximize2 } from 'lucide-react'
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
+import { BackButton } from '@/components/app/BackButton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -100,7 +101,7 @@ export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: E
   const up = parent
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
-      {up && <BackButton to={up} />}
+      {up && <LevelUp to={up} />}
     <div className="flex min-w-0 flex-1 flex-col justify-center" data-testid="editor-title-block">
       {parent && (
         <div className="flex min-w-0 items-center gap-2">
@@ -130,16 +131,9 @@ export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: E
 }
 
 /** One level up from the document (the parent's list, or the level above the list open beside it), as its tooltip says. From 1024 px: below that the header's own Back to list does it. */
-function BackButton({ to }: { to: EditorCrumb }) {
+function LevelUp({ to }: { to: EditorCrumb }) {
   // The desk's own Back to (a list that does not fit beside the editor) is the one arrow then.
   const desk = useContext(DeskEditorCtx)
   if (desk?.lead || (desk?.previous && !desk.previous.show)) return null
-  return (
-    <Tooltip><TooltipTrigger asChild>
-      <Link to={to.href} aria-label={`Back to ${to.title}`} data-testid="editor-back"
-        className="hidden size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground lg:flex transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-        <ArrowLeft className="size-4" />
-      </Link>
-    </TooltipTrigger><TooltipContent>Back to {to.title}</TooltipContent></Tooltip>
-  )
+  return <BackButton to={to.href} label={`Back to ${to.title}`} className="hidden size-7 shrink-0 text-muted-foreground lg:inline-flex" data-testid="editor-back" />
 }

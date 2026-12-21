@@ -10,6 +10,7 @@ import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { ArrowUpRight, ChevronDown, Lock, SearchX, Settings2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { CountPill } from '@/components/app/CountPill'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -100,7 +101,7 @@ export function ModulesPluginsLayout({ modules, plugins, defaultTab = 'modules' 
   const params = useCatalogParams()
   const tab: CatalogTab = (params.tab === 'plugins' || (!params.tab && defaultTab === 'plugins')) && plugins ? 'plugins' : 'modules'
   const spec = tab === 'plugins' ? plugins! : modules
-  const count = (s: CatalogTabSpec | null) => (s?.rows ? <span className="ml-1 rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground group-data-[state=active]/tab:bg-primary/10 group-data-[state=active]/tab:text-primary">{s.rows.length}</span> : null)
+  const count = (s: CatalogTabSpec | null) => (s?.rows ? <CountPill count={s.rows.length} className="ml-1 group-data-[state=active]/tab:bg-primary/10 group-data-[state=active]/tab:text-primary" /> : null)
   return (
     <div className="space-y-4" data-testid="modules-plugins" data-tab={tab}>
       {/* manual: a click both presses and focuses a trigger, and automatic activation would push the tab twice (Back would stay). */}

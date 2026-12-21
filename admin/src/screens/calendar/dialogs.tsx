@@ -1,6 +1,7 @@
 // TES-501: the calendar's dialogs: move an entry to a day and time (the keyboard path next to dragging), plan a draft
 // on a day, and the private iCal feeds of this person in this project (listed and revoked here; TES-517 C11).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -201,7 +202,7 @@ export function FeedDialog({ open, onOpenChange, filter }: { open: boolean; onOp
                     <Rss className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{f.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">{f.dataset} · made {ago(f.createdAt)} · {f.lastUsedAt ? `read ${ago(f.lastUsedAt)}` : 'never read'}</div>
+                      <div className="truncate text-xs text-muted-foreground">{f.dataset} · made <TimeAgo date={f.createdAt} /> · {f.lastUsedAt ? `read ${ago(f.lastUsedAt)}` : 'never read'}</div>
                     </div>
                     <Button variant="ghost" size="icon-sm" aria-label={`Revoke ${f.name}`} onClick={() => revoke(f.id, f.name)} data-testid="calendar-feed-revoke"><Trash2 /></Button>
                   </li>

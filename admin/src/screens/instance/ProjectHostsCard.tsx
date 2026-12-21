@@ -6,9 +6,9 @@ import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, CircleAlert, Loader2, Network, PowerOff, Save, SearchCheck } from 'lucide-react'
 import { toast } from 'sonner'
-import { ago } from '@/lib/time'
 import { siteAddressApi, siteAddressKey, type BaseDomainChange, type Reauth, type SiteAddressView } from '@/lib/siteAddress'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -64,7 +64,7 @@ export function ProjectHostsCard({ view: v }: { view: SiteAddressView }) {
             {ph.domain && <Badge variant="secondary" className="gap-1">{SOURCE[ph.source]}</Badge>}
           </dd>
           {ph.pattern && <><dt className="text-muted-foreground">Project API</dt><dd className="break-all font-mono" data-testid="project-hosts-pattern">{ph.pattern}/v1</dd></>}
-          {ph.updatedAt && ph.source === 'stored' && <><dt className="text-muted-foreground">Changed</dt><dd>{ago(ph.updatedAt)}</dd></>}
+          {ph.updatedAt && ph.source === 'stored' && <><dt className="text-muted-foreground">Changed</dt><dd><TimeAgo date={ph.updatedAt} /></dd></>}
         </dl>
         <form className="space-y-4" onSubmit={submit} data-testid="project-hosts-form">
           <div className="space-y-2">

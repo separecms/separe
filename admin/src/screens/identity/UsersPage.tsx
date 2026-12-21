@@ -15,6 +15,7 @@ import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { membersApi, roleBody, type Invitation, type InviteResult, type MemberPlan, type UserRow } from '@/lib/identity'
 import { BulkPreviewDialog } from '@/components/identity/roles' // feat/org-roles
+import { InviteLinkCard, type InviteLink } from '@/components/identity/InviteLinkCard'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { ago, fullDate } from '@/lib/time'
@@ -182,14 +183,14 @@ function UserMenu({ user, self }: { user: UserRow; self: boolean }) {
 
 function InstanceInvitations({ q }: { q: ReturnType<typeof useQuery<Invitation[]>> }) {
   const qc = useQueryClient()
-  const [link, setLink] = useState<string | null>(null)
+  const [link, setLink] = useState<InviteLink | null>(null)
   const reload = () => qc.invalidateQueries({ queryKey: ['instance-invitations'] })
   const stepUp = useStepUpRetry() // TES-596: a new link of an instance admin invitation
   const resend = async (i: Invitation) => { try {
     const r = await stepUp.run({ action: 'instance-admin', title: `Resend the invitation for ${i.email}?`, description: 'It makes them an instance admin. The new link replaces the old one.', confirmLabel: 'Resend' },
       (proof) => api<InviteResult>(`/v1/instance/invitations/${i.id}/resend`, { method: 'POST', body: proof }))
     if (!r) return
-    toast.success(r.emailSent ? `Invitation re-sent to ${i.email}` : 'New invite link created'); if (r.inviteUrl) setLink(r.inviteUrl); reload() } catch (e) { toastError(e) } }
+    toast.success(r.emailSent ? `Invitation re-sent to ${i.email}` : 'New invite link created'); if (r.inviteUrl) setLink({ email: i.email, url: r.inviteUrl }); reload() } catch (e) { toastError(e) } }
   const revoke = async (i: Invitation) => {
     if (!(await confirmDialog({ title: `Revoke the invitation for ${i.email}?`, description: 'The invite link stops working.', confirmLabel: 'Revoke', destructive: true }))) return
     try { await api(`/v1/instance/invitations/${i.id}`, { method: 'DELETE' }); toast.success('Invitation revoked'); reload() } catch (e) { toastError(e) }
@@ -198,7 +199,7 @@ function InstanceInvitations({ q }: { q: ReturnType<typeof useQuery<Invitation[]
   return (
     <div className="space-y-4">
       {stepUp.dialog}
-      {link && <div className="space-y-2 rounded-xl border bg-card p-4"><div className="text-sm font-medium">New invite link</div><CodeBlock code={link} /><Button size="sm" variant="ghost" onClick={() => setLink(null)}>Dismiss</Button></div>}
+      <InviteLinkCard link={link} onDismiss={() => setLink(null)} />
       <DataTable label="Invitations" rows={q.data} rowKey={(i) => i.id} loading={q.isLoading} maxHeight={null} hidePager
         empty={<EmptyState icon={Mail} title="No invitations">Users you invite without a password appear here until they accept.</EmptyState>}
         columns={[

@@ -9,7 +9,7 @@ import { Fragment, useId, useMemo, useRef, useState, useSyncExternalStore, type 
 import { Bot, CheckCircle2, ChevronDown, MessageSquareQuote, MoreHorizontal, Pencil, RotateCcw, Trash2, Unlink, UserRound, TextCursorInput } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { commentsApi, useCommentsApi, getActiveThread, setActiveThread, subscribeActiveThread, toEditable, type Comment, type CommentAnchor, type Thread } from '@/lib/comments'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { undoable } from '@/lib/undo'
 import { Button } from '@/components/ui/button'
@@ -123,7 +123,7 @@ export function ThreadCard({ thread, documentId, anchorLabel, onJump, onChanged,
           {composing && <CommentComposer documentId={documentId} autoFocus placeholder="Reply…" submitLabel="Reply" busy={busy} testId="comment-reply-composer" onSubmit={reply} onCancel={() => setReplying(false)} />}
         </div>
       )}
-      {resolved && thread.resolved && <p className="text-xs text-muted-foreground">Resolved by {thread.resolved.by.name} {ago(thread.resolved.at)}</p>}
+      {resolved && thread.resolved && <p className="text-xs text-muted-foreground">Resolved by {thread.resolved.by.name} <TimeAgo date={thread.resolved.at} /></p>}
       {!composing && (
         <div className="flex flex-wrap items-center gap-1">
           {!resolved && <Button variant="ghost" size="sm" onClick={() => setReplying(true)} data-testid="comment-reply">Reply</Button>}

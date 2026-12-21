@@ -3,7 +3,7 @@
 // saves nothing) with its outcome, and Reset. The tests of the transport in use are in the Transport card (TransportTest.tsx). Each screen brings its API call, its texts and the
 // frame around the form; a project's Settings › Email has its own settings model (EmailSettings.tsx).
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Save } from 'lucide-react'
+import { Loader2, RotateCcw, Save } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { KIND_INFO, type CheckStep, type InstanceEmailSettings, type InstanceKind, type SecretState, type VerifyResult } from '@/lib/email'
 import { clone } from '@/lib/schema'
@@ -12,7 +12,7 @@ import { toastError } from '@/lib/toast'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Notice } from '@/components/app/Notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingRow } from '@/screens/settings/shared'
 import { Field, SecretInput } from './fields'
@@ -232,14 +232,10 @@ export function OutcomePanel<V extends { verify?: VerifyResult | null }>({ outco
   // TES-692: a check that passed with a warning says what is limited (the steps), else its one-line summary.
   const warn = verdictOf(v.verify?.steps) === 'warn'
   return (
-    <Alert className={warn ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/30 bg-emerald-500/5'} data-testid={`${prefix}-email-result`} data-result="saved" data-verdict={warn ? 'warn' : 'ok'}>
-      {warn ? <AlertTriangle className="text-amber-600" /> : <CheckCircle2 className="text-emerald-600" />}
-      <AlertTitle>{warn ? `Saved. ${checkTitle(v.verify?.steps)}` : 'Saved'}</AlertTitle>
-      <AlertDescription>
-        {v.verify && (warn ? <CheckSteps steps={v.verify.steps ?? []} prefix={prefix} /> : <p>{v.verify.summary}</p>)}
-        <p className="text-muted-foreground">The new transport is in use. Send a test email from the Transport card above to check delivery.</p>
-        <Transcript lines={v.verify?.transcript ?? []} prefix={prefix} />
-      </AlertDescription>
-    </Alert>
+    <Notice tone={warn ? 'warn' : 'ok'} data-testid={`${prefix}-email-result`} data-result="saved" data-verdict={warn ? 'warn' : 'ok'} title={warn ? `Saved. ${checkTitle(v.verify?.steps)}` : 'Saved'}>
+      {v.verify && (warn ? <CheckSteps steps={v.verify.steps ?? []} prefix={prefix} /> : <p>{v.verify.summary}</p>)}
+      <p className="text-muted-foreground">The new transport is in use. Send a test email from the Transport card above to check delivery.</p>
+      <Transcript lines={v.verify?.transcript ?? []} prefix={prefix} />
+    </Notice>
   )
 }

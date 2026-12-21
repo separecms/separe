@@ -95,7 +95,7 @@ export function TeamTrash({ kind, tabs, header }: { kind: TeamKind; tabs: ReactN
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {onLabel(it) && <span className="truncate">{onLabel(it)}</span>}
             {it.author && <span>by {it.author}</span>}
-            <span className="@sm:hidden">· deleted {ago(it.deletedAt)}</span>
+            <span className="@sm:hidden">· deleted <TimeAgo date={it.deletedAt} /></span>
           </div>
         </div>
       ),

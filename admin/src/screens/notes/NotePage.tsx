@@ -6,6 +6,7 @@
 // engine, numbered threads, reactions and files), with or without the comments module. ?history opens the versions
 // full width (the editor's HistoryView).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
@@ -390,7 +391,7 @@ function Reminders({ note, onReplace }: { note: NoteDetail; onReplace: (n: NoteD
         ))}
         {sent.map((r) => (
           <li key={r.id} className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="note-reminder-sent">
-            <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="min-w-0 flex-1">Sent {ago(r.sentAt!)}{r.text ? ` · ${r.text}` : ''}</span>
+            <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="min-w-0 flex-1">Sent <TimeAgo date={r.sentAt!} />{r.text ? ` · ${r.text}` : ''}</span>
           </li>
         ))}
         {!pending.length && !sent.length && !adding && <li className="text-sm text-muted-foreground">No reminders. A reminder notifies the subscribers once, at the time you pick.</li>}

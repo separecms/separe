@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Archive, ArchiveRestore, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleAlert, CircleOff,
+  AlertCircle, Archive, ArchiveRestore, CalendarClock, CalendarX2, Check, ChevronDown, ChevronRight, CircleOff,
   Copy, FilePen, FilePlus2, Layers2, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, SquareTerminal, Trash2, Upload, Share2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,6 +19,8 @@ import {
   type FieldChange, type Release, type ReleaseDoc, type ReleaseState,
 } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
+import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -41,6 +43,8 @@ import { PeekButton } from '@/components/app/PeekHost'
 import { ReleaseSummarySection } from '@/components/releases/ReleaseSummary' // TES-770
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 import { AddDocumentsDialog } from '@/components/releases/AddDocumentsDialog' // TES-827
+
+const Checking = ({ className }: { className?: string }) => <Loader2 className={cn('animate-spin', className)} aria-hidden />
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -261,10 +265,9 @@ function ReleaseDetail({ id }: { id: string }) {
         )}
 
         {open_ && r.documents.length > 0 && (
-          <div className={cn('flex items-center gap-2 rounded-lg border p-3 text-sm', report.isLoading ? 'text-muted-foreground' : valid ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5')} aria-live="polite" data-testid="release-validation">
-            {report.isLoading ? <Loader2 className="size-4 animate-spin" /> : valid ? <Check className="size-4 text-emerald-600" /> : <CircleAlert className="size-4 text-amber-600" />}
-            <span>{report.isLoading ? 'Validating the release…' : valid ? (r.documents.length === 1 ? 'Ready to publish: its document is valid.' : `Ready to publish: all ${r.documents.length} documents are valid together.`) : report.data?.error ? report.data.error.message : `${invalidCount} of ${r.documents.length} document${r.documents.length === 1 ? '' : 's'} would not publish.`}</span>
-          </div>
+          <Notice tone={report.isLoading ? 'muted' : valid ? 'ok' : 'warn'} icon={report.isLoading ? Checking : undefined} data-testid="release-validation">
+            {report.isLoading ? 'Validating the release…' : valid ? (r.documents.length === 1 ? 'Ready to publish: its document is valid.' : `Ready to publish: all ${r.documents.length} documents are valid together.`) : report.data?.error ? report.data.error.message : `${invalidCount} of ${r.documents.length} document${r.documents.length === 1 ? '' : 's'} would not publish.`}
+          </Notice>
         )}
 
         <ReleaseSummarySection release={r} editable={open_ && canWrite} onSaved={refresh} />
@@ -298,7 +301,7 @@ function ReleaseDetail({ id }: { id: string }) {
                       <TIcon className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{d.title || <span className="text-muted-foreground italic">Untitled</span>}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{typeLabel(p.schema, d.type)} · edited {ago(d.updatedAt)}</span>{/* TES-820: the type's title, no document id */}
+                        <span className="block truncate text-xs text-muted-foreground">{typeLabel(p.schema, d.type)} · edited <TimeAgo date={d.updatedAt} /></span>{/* TES-820: the type's title, no document id */}
                       </span>
                       {d.outdated && open_ && <Tooltip><TooltipTrigger asChild><ToneBadge tone="warn" className="hidden sm:inline-flex">Outdated</ToneBadge></TooltipTrigger><TooltipContent className="max-w-64">The published document changed after this version was made. Publishing overwrites it.</TooltipContent></Tooltip>}
                       <ChangeBadge status={d.status} />

@@ -6,8 +6,8 @@
 // places the sidebar and the page beside it.
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArrowLeft, type LucideIcon } from 'lucide-react'
+import { PanelToggle } from '@/components/app/PanelToggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { storage } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
@@ -143,18 +143,11 @@ export function CollapsibleSidebar({ storageKey, heading, children, footer, test
       {footer ? (
         <div className={cn('border-t py-2', collapsed ? 'flex flex-col items-center gap-0.5 px-2' : 'flex items-center gap-1 px-2.5')}>
           <div className={collapsed ? undefined : 'min-w-0 flex-1'}>{footer(collapsed)}</div>
-          <Tooltip><TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" onClick={toggle} aria-label={label} aria-expanded={!collapsed}>
-              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-            </Button>
-          </TooltipTrigger><TooltipContent side="right">{label}</TooltipContent></Tooltip>
+          <PanelToggle open={!collapsed} label={label} tooltipSide="right" onClick={toggle} />
         </div>
       ) : (
         <div className={cn('border-t p-2', collapsed ? 'flex justify-center' : 'px-2.5')}>
-          <Button variant="ghost" size="sm" onClick={toggle} aria-label={label} title={label}
-            aria-expanded={!collapsed} className={cn('h-8 text-muted-foreground', collapsed ? 'w-8 px-0' : 'w-full justify-start gap-2.5 px-2.5 font-normal')}>
-            {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" />Collapse</>}
-          </Button>
+          <PanelToggle open={!collapsed} label={label} tooltipSide="right" onClick={toggle} text={collapsed ? undefined : 'Collapse'} className={collapsed ? undefined : 'w-full justify-start gap-2.5 px-2.5 font-normal'} />
         </div>
       )}
     </aside>

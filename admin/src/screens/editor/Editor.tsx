@@ -1,13 +1,14 @@
 // Document editor: schema-driven form, autosave, lifecycle footer, issues popover, history view, references.
 import { fieldGroups, inGroup } from '@separecms/groups' // TES-859
 import { TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
+import { BackButton } from '@/components/app/BackButton'
 import { EmbargoNotice, embargoReason } from '@/components/app/Embargo' // TES-559
 import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Eye, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
+import { AlertCircle, Eye, CloudOff, LayoutTemplate, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
@@ -25,6 +26,7 @@ import { typeIcon } from '@/lib/icons'
 import { ago, fullDate } from '@/lib/time'
 import type { Doc, DocInfo, TypeDef, ValidationIssue } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -994,7 +996,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         {/* TES-335: a container, so the toolbar can drop its text labels in a narrow desk column and stay on one line.
             TES-350: the title block keeps at least 10rem; below that the toolbar wraps to a row of its own. */}
         <header className="@container/editor-header relative flex min-h-12 shrink-0 items-center gap-x-3 gap-y-2 border-b px-3 py-1.5 sm:flex-wrap sm:px-4">
-          {(nav.crumbs || !typeDef.singleton) && <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to list"><Link to={nav.listHref}><ArrowLeft /></Link></Button>}
+          {(nav.crumbs || !typeDef.singleton) && <BackButton to={nav.listHref} label="Back to list" className="lg:hidden" />}
           <DeskBackButton />{/* TES-415: show the collapsed pane next to the editor */}
           <EditorBreadcrumb className="min-w-0 flex-1 sm:min-w-40"
             crumbs={[...(nav.crumbs ? nav.crumbs.map((c) => ({ title: c.title, href: c.href, icon: c.icon ? structureIcon(c.icon) : null }))
@@ -1203,18 +1205,13 @@ function KeptEditsNotice({ edits, typeDef, onRestore, onDiscard }: { edits: Unsa
   const names = Object.keys(edits.fields).map((k) => typeDef.fields.find((f) => f.name === k)?.title ?? k)
   const at = new Date(edits.at).toISOString()
   return (
-    <div data-testid="kept-edits" role="status" aria-live="polite"
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-amber-50 px-3 py-2 text-xs text-amber-950 sm:px-4 dark:bg-amber-950/40 dark:text-amber-100 animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none">
-      <History className="size-3.5 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1">
+    <Notice bar="top" size="sm" icon={History} className="animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none" data-testid="kept-edits" actions={<>
+      <Button variant="ghost" size="sm" className="h-7" onClick={onDiscard}>Discard</Button>
+      <Button size="sm" className="h-7" onClick={onRestore} data-testid="kept-edits-restore">Restore</Button>
+    </>}>
         <span className="font-medium">Unsaved changes from before you were signed out</span>{' '}
         ({names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}, <TimeAgo date={at} />).
-      </p>
-      <div className="flex shrink-0 gap-1.5">
-        <Button variant="ghost" size="sm" className="h-7 text-current hover:bg-amber-100 dark:hover:bg-amber-900/60" onClick={onDiscard}>Discard</Button>
-        <Button size="sm" className="h-7" onClick={onRestore} data-testid="kept-edits-restore">Restore</Button>
-      </div>
-    </div>
+    </Notice>
   )
 }
 
@@ -1230,24 +1227,18 @@ function lockedLine(phrase: string): string {
 /** TES-820: the one line a read-only editor shows, above the fields. */
 function ReadOnlyLine({ reason }: { reason: string }) {
   return (
-    <div role="status" data-testid="editor-read-only" className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground sm:px-4">
-      <Eye className="size-3.5 shrink-0" aria-hidden /><p className="min-w-0 flex-1"><span className="font-medium text-foreground">Read only.</span> {reason}</p>
-    </div>
+    <Notice bar="top" size="sm" tone="muted" icon={Eye} data-testid="editor-read-only"><span className="font-medium">Read only.</span> <span className="text-muted-foreground">{reason}</span></Notice>
   )
 }
 
 function RemoteChangeNotice({ change, onDismiss }: { change: RemoteChange; onDismiss: () => void }) {
   return (
-    <div data-testid="remote-change" data-kept={change.kept || undefined} role="status" aria-live="polite"
-      className="flex shrink-0 items-center gap-2 border-b bg-sky-50 px-3 py-1.5 text-xs text-sky-900 sm:px-4 dark:bg-sky-950/40 dark:text-sky-100 animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none">
-      <RefreshCw className="size-3.5 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1">
+    <Notice bar="top" size="sm" tone="info" icon={RefreshCw} className="animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none" data-testid="remote-change" data-kept={change.kept || undefined}
+      actions={<Button variant="ghost" size="icon-sm" className="-my-1 size-6" aria-label="Dismiss" onClick={onDismiss}><X className="size-3.5" /></Button>}>
         <span className="font-medium">{change.who}</span>{' '}
         {change.kept ? 'changed this document while you were editing. Your edits are kept and saved on top of it.' : <>updated this document · <TimeAgo date={change.at} /></>}
-        {!!change.fields?.length && <span className="text-sky-800/80 dark:text-sky-200/80" data-testid="remote-change-fields"> · {change.fields.length > 3 ? `${change.fields.slice(0, 3).join(', ')} and ${change.fields.length - 3} more` : change.fields.join(', ')}</span>}
-      </p>
-      <Button variant="ghost" size="icon-sm" className="-my-1 size-6 shrink-0 text-current hover:bg-sky-100 dark:hover:bg-sky-900/60" aria-label="Dismiss" onClick={onDismiss}><X className="size-3.5" /></Button>
-    </div>
+        {!!change.fields?.length && <span className="text-muted-foreground" data-testid="remote-change-fields"> · {change.fields.length > 3 ? `${change.fields.slice(0, 3).join(', ')} and ${change.fields.length - 3} more` : change.fields.join(', ')}</span>}
+    </Notice>
   )
 }
 

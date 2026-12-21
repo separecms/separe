@@ -8,10 +8,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Database, Eraser, Loader2, Lock, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ago } from '@/lib/time'
 import { analyticsKeys, fmtCount, type EraseResult, type Settings } from '@/lib/analytics'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -77,7 +78,7 @@ function RecordingSettings() {
   return (
     <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); save() }}>
       {!canEdit && <p className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground"><Lock className="size-4" />Only project admins can change these settings.</p>}
-      {!inst.enabled && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">The analytics module is off. Nothing new is recorded.</p>}
+      {!inst.enabled && <Notice>The analytics module is off. Nothing new is recorded.</Notice>}
       <fieldset disabled={!canEdit || busy} className="space-y-4">
         <Panel title="Recording">
           <div className="space-y-5">
@@ -133,7 +134,7 @@ function RecordingSettings() {
             <span className="flex items-center gap-1.5"><Database className="size-4 text-muted-foreground" /><span className="tabular-nums">{fmtCount(st.rows.requests)}</span> logged requests</span>
             <span><span className="tabular-nums">{fmtCount(st.rows.rollup_minute + st.rows.rollup_hour)}</span> rollup rows</span>
             <span><span className="tabular-nums">{fmtCount(st.rows.queries)}</span> query fingerprints</span>
-            {st.oldestRequest && <span className="text-muted-foreground">oldest request {ago(st.oldestRequest)}</span>}
+            {st.oldestRequest && <span className="text-muted-foreground">oldest request <TimeAgo date={st.oldestRequest} /></span>}
           </div>
         )}
       </Panel>

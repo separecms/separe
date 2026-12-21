@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronsDownUp, ChevronsUpDown, Code2, CornerDownRight, Download, FileUp, GitMerge, IndentDecrease, IndentIncrease, Layers, Loader2, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Code2, CornerDownRight, Download, FileUp, GitMerge, IndentDecrease, IndentIncrease, Layers, Loader2, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { storage } from '@/lib/hooks'
@@ -14,13 +14,15 @@ import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { deletedVersions } from '@/lib/content-screens'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/app/common'
+import { BackButton } from '@/components/app/BackButton'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, NoMatches, ErrorState, statusDot } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { HoverActions } from '@/components/app/HoverActions'
@@ -187,7 +189,7 @@ export function TaxonomyManager({ typeDef, selected, title, backHref }: { typeDe
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={backHref ?? p.to('content')}><ArrowLeft /></Link></Button>
+        <BackButton to={backHref ?? p.to('content')} className="lg:hidden" />
         <Icon className="size-4 text-muted-foreground" />
         <h2 className="flex-1 truncate text-sm font-semibold">{title ?? typeDef.title ?? tax}{treeQ.data && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{total - aliases}</span>}</h2>
         {canWrite && <Button size="sm" onClick={() => setAdding({ parent: null, value: '' })}><Plus />New</Button>}
@@ -269,7 +271,7 @@ function TermRow(props: RowProps) {
   const title = termLabel(t, locale)
   return (
     <>
-      <Tooltip><TooltipTrigger asChild><span className={cn('mx-1 size-1.5 shrink-0 rounded-full', statusDot(t.status))} aria-label={t.status} /></TooltipTrigger><TooltipContent side="left">{t.status === 'changed' ? 'Published, with unpublished changes' : t.status === 'draft' ? 'Draft: not published yet' : 'Published'}</TooltipContent></Tooltip>
+      <Tooltip><TooltipTrigger asChild><StatusDot status={t.status} label={t.status} className="mx-1" /></TooltipTrigger><TooltipContent side="left">{t.status === 'changed' ? 'Published, with unpublished changes' : t.status === 'draft' ? 'Draft: not published yet' : 'Published'}</TooltipContent></Tooltip>
       {editing !== null ? (
         <Input autoFocus value={editing} aria-label="Term title" className="h-7 flex-1" onChange={(e) => props.onEditChange(e.target.value)} onFocus={(e) => e.target.select()}
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') props.onEditDone(editing); if (e.key === 'Escape') props.onEditDone(null) }} onBlur={() => props.onEditDone(editing)} />
@@ -326,7 +328,7 @@ function UsageBadge({ t, tapi, pid }: { t: TermNode; tapi: ReturnType<typeof tax
                 <li key={d.id}>
                   <Link to={p.to('content', d.type, d.id)} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">
                     <DocIcon className="size-3.5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{d.title}</span>
-                    <span className={cn('size-1.5 shrink-0 rounded-full', statusDot(d.status))} />
+                    <StatusDot status={d.status} />
                   </Link>
                 </li>
               )
