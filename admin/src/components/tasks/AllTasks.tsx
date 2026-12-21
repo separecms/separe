@@ -8,14 +8,14 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { tasksApi, taskKeys, type Task, type TaskKind } from '@/lib/tasks'
+import { shownApproval, tasksApi, taskKeys, type Task, type TaskKind } from '@/lib/tasks'
 import { taskTo, tasksTo, type TasksView } from '@/lib/inbox'
 import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
 import type { ListDisplaySpec } from '@/lib/list-view'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { BulkDecideButtons } from './BulkDecide' // TES-796
+import { BulkDecideButtons, targetsOf } from './BulkDecide' // TES-796
 import { ApprovalProgress } from './ReviewInbox' // TES-771
 import { TaskRowActions } from './TaskRowActions' // TES-771
 
@@ -81,7 +81,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
     { id: 'title', header: 'Task', primary: true, className: 'max-w-0', sortable: true, firstOrder: 'asc', cell: (task) => (
       <span className="flex min-w-0 items-start gap-2">
         <span className="block min-w-0 flex-1"><span className="block truncate font-medium">{task.title}</span>{task.summary && <span className="block truncate text-xs text-muted-foreground">{task.summary}</span>}</span>
-        {task.approval && <ApprovalProgress a={task.approval} />}
+        {shownApproval(task) && <ApprovalProgress {...shownApproval(task)!} />}
       </span>
     ) },
     // The Task column takes what the others leave (about 320 px at 1280): their widths are fixed and small, the document
@@ -102,7 +102,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
         refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
         count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'task' : 'tasks'}` : undefined}
         selection={{ count: chosen.length, total: decidable.length, onSelectAll: () => setSelected(new Set(decidable.map((task) => task.id))), onClear: () => setSelected(new Set()), testId: 'tasks-selection',
-          actions: <BulkDecideButtons tasks={chosen} onDone={() => setSelected(new Set())} /> }} />
+          actions: <BulkDecideButtons tasks={targetsOf(chosen)} onDone={() => setSelected(new Set())} /> }} />
       <DataTable label="Open tasks" testId="tasks-all-list" rows={rows} rowKey={(task) => task.id} columns={[...display.columns(columns), actions]} state={t} hidePager pageKeys dense={density.value === 'compact'}
         selection={{ selected, onChange: setSelected, disabled: (task) => !task.canDecide, label: (task) => `Select ${task.title}`, allLabel: 'Select all tasks you may decide' }}
         group={display.group ? { id: display.group, key: groupKey[display.group], label: (k) => (display.group === 'kind' ? TASK_KIND_LABEL[k as TaskKind] ?? k : k || (display.group === 'type' ? 'No document' : 'Unknown')) } : undefined}

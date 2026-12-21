@@ -32,7 +32,7 @@ Project admins moderate the project's [discussions](../../../docs/guides/discuss
 
 ## Approval rules
 
-Who must approve what in All tasks, and how many people ([Approval rules](../../../docs/guides/inbox.md#approval-rules)). Read them with `get_settings { section: "approvals" }`. Changing them is Studio only (Settings › Members › Approvals): `update_settings { section: "approvals" }` answers `403 studio_only`; describe the rules the user wants (actions and how many approvers) and give them `details.url`. Rules decide who approves and how many; whether an agent's call is held at all is its autonomy. A person's email choice per notification kind: `call_api` `PATCH /v1/auth/notifications { delivery: { "<kind>": "immediate" | "daily" | "off" } }` with their credential.
+Who must approve what in All tasks, and how many people ([Approval rules](../../../docs/guides/inbox.md#approval-rules)). Read them with `get_settings { section: "approvals" }`. On an agent's draft, the action `publish` covers the decision `publish` and `content` covers `approve`, which publishes nothing. Changing them is Studio only (Settings › Members › Approvals): `update_settings { section: "approvals" }` answers `403 studio_only`; describe the rules the user wants (actions and how many approvers) and give them `details.url`. Rules decide who approves and how many; whether an agent's call is held at all is its autonomy. A person's email choice per notification kind: `call_api` `PATCH /v1/auth/notifications { delivery: { "<kind>": "immediate" | "daily" | "off" } }` with their credential.
 
 ## Members
 

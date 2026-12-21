@@ -131,8 +131,8 @@ const SUMMARIES = {
   'mcp.read': (d) => toolSummary(d, true),
   'request.denied': (d) => `Was not allowed to ${d.method ?? 'call'} ${d.route ?? ''}${d.required ? `: needs ${d.required}` : typeof d.message === 'string' && d.message ? `: ${clip(d.message, 160)}` : d.error ? `: ${String(d.error).replace(/_/g, ' ')}` : ''}`.replace(/\s+/g, ' ').trim(),
   'agent.action': (d) => `Ran the agent action ${d.details?.action ?? d.action ?? ''}`.trim(),
-  'agent.review_approved': (d) => `Approved an agent draft${d.details?.proposedBy ? ` by ${d.details.proposedBy}` : ''}`,
-  'agent.review_rejected': (d) => `Rejected an agent draft${d.details?.proposedBy ? ` by ${d.details.proposedBy}` : ''}`,
+  'agent.review_approved': (d) => `Approved an agent's change${d.details?.proposedBy ? ` by ${d.details.proposedBy}` : ''}`,
+  'agent.review_rejected': (d) => `Rejected an agent's change${d.details?.proposedBy ? ` by ${d.details.proposedBy}` : ''}`,
   ...family('agent_approval', {
     approved: (d) => `Approved a held agent call${str(d.tool) ? ` to ${d.tool}` : ''}${str(d.agent) ? ` by ${quote(d.agent)}` : ''}`,
     rejected: (d) => `Rejected a held agent call${str(d.tool) ? ` to ${d.tool}` : ''}${str(d.agent) ? ` by ${quote(d.agent)}` : ''}`,

@@ -403,7 +403,7 @@ export class ChatService {
         } else if (e.type === 'text') { text += e.text; await flush(false) }
         else if (e.type === 'call') {
           // Decisions happen in a direct message; a shared space gets a link to the conversation in Separe.
-          if (direct) { await flush(true); await card({ text: `Waits for your click: ${e.call.title || e.call.tool}`, card: callCard(e.call, conversationId!, url('')) }) }
+          if (direct) { await flush(true); await card({ text: `Waits for your click: ${e.call.title || e.call.tool}`, card: callCard(e.call, conversationId!, url(''), null, svc.changesBefore(ctx, conversationId!, e.call.approvalId)) }) }
           else notes.push(`A call waits for your click: ${e.call.title || e.call.tool}. Decide it in a direct message with me, or in Separe.`)
         } else if (e.type === 'proposal') {
           if (direct) { await flush(true); await card({ text: `A proposed change: ${e.proposal.title}`, card: proposalCard(e.proposal, conversationId!, url(`content/${encodeURIComponent(e.proposal.type)}/${encodeURIComponent(e.proposal.documentId.replace(/^drafts\./, ''))}`)) }) }
@@ -446,14 +446,14 @@ export class ChatService {
       if (decision === 'reject' && !reason) return { text: 'Write a reason in the field, then click Reject again.', card: taskCard(task, url(taskPath(task)), { project: ctx.project.name }) }
       try {
         task = await decideTask(this.app, ctx.access, task.id, { decision, ...(reason ? { comment: reason } : {}) })
-        return show(task.status === 'open' ? `Your approval is recorded; it waits for more approvals (${who.user.name || who.user.email}).` : `${decision === 'approve' ? 'Approved' : 'Rejected'} by ${who.user.name || who.user.email}${reason ? `: ${reason}` : ''}.`)
+        return show(task.status === 'open' ? `Your approval is recorded; it waits for more approvals (${who.user.name || who.user.email}).` : `${decision === 'approve' ? 'Approved' : 'Rejected'} by ${who.user.name || who.user.email}${reason ? `: ${reason}` : ''}.${task.outcome ? ` ${task.outcome}` : ''}`)
       } catch (err) { return { card: { ...taskCard(task, url(taskPath(task)), { project: ctx.project.name }), outcome: failed(err) } } }
     }
     if (e.action === CARD_ACTIONS.call) {
       const decision = p.decision === 'run' || p.decision === 'cancel' ? p.decision : null
       if (!decision || !p.conversation || !p.call) return refuse('This card is not valid any more.')
       try {
-        const r = await assistant(this.app).decideCall(ctx, p.conversation, p.call, decision, `chat:${conn.platform}`)
+        const r = await assistant(this.app).decideCall(ctx, p.conversation, p.call, decision, `chat:${conn.platform}`, p.apply ? p.apply.split(',') : [])
         const note = 'secrets' in r && r.secrets?.length ? ' It returned a secret, which is not sent to chat: open the conversation in Separe to see it once.' : ''
         // The assistant tells the person what happened, in the thread (the Studio does the same after a click).
         void this.#track(this.#continue(conn, e.threadId, who.user, ctx, p.call))

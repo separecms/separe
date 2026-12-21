@@ -5,7 +5,9 @@ import { OAUTH_RATE_LIMIT } from './oauth.ts'
 import type { Ctx } from '../content/service.ts'
 import type { AgentTag, ApiToken, PreparedWrite } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
-import { AgentStore } from './store.ts'
+import { AgentStore, type Proposal } from './store.ts'
+import type { Doc } from '../query/index.ts'
+import { approvalFor } from '../ai/provenance.ts'
 import { OAuthServer } from './oauth.ts'
 import { AgentActions } from './actions.ts'
 import { RateLimiter, perMinute } from '../lib/rate-limit.ts'
@@ -17,6 +19,8 @@ import { SepareError } from '../lib/errors.ts'
 import { documentRef } from '../activity/content.ts'
 import { docName } from '../activity/summary.ts'
 import { baseOf, isDraftId } from '../lib/names.ts'
+import { addChange, changedFields, isGone } from './draft-change.ts' // TES-931
+import { approvalSettings, clearApprovals } from '../inbox/rules.ts'
 
 
 export class AgentService {
@@ -147,6 +151,7 @@ export class AgentService {
       if (!isDraftId(id)) continue
       const p = this.store.resolveProposal(ctx.ds.id, baseOf(id))
       if (!p) continue
+      clearApprovals(this.app, pid, `review:${ctx.ds.name}:${baseOf(id)}`)
       const kind = w.kinds.get(id)
       const outcome = kind === 'publish' ? 'approved' : 'rejected'
       // 0.121 (H): the agent publishing or discarding its own draft is no review: the publish (or discard) event says it.
@@ -159,17 +164,59 @@ export class AgentService {
         details: { kind: kind ?? 'delete', proposedBy: p.actorLabel, agent: p.agent, edits: p.edits, humanEdited: p.humanEdited, transactionId: w.transactionId },
       })
     }
+    const drafts = w.upserts.filter((d) => isDraftId(d._id) && !ASSET_TYPES.has(d._type))
+    if (!drafts.length || (tag && !tag.tokenId)) return
+    const open = this.store.proposalsOf(ctx.ds.id, drafts.map((d) => baseOf(d._id)))
+    if (!tag && !open.size) return
+    const schema = this.app.schemas.get(pid)
+    // An approval given under a rule was for the draft as it was then (TES-931).
+    const rules = open.size > 0 && approvalSettings(this.app, pid).rules.length > 0
+    const forgetApprovals = (id: string) => { if (rules) clearApprovals(this.app, pid, `review:${ctx.ds.name}:${id}`) }
     if (!tag) {
-      for (const d of w.upserts) if (isDraftId(d._id)) this.store.markHumanEdit(ctx.ds.id, baseOf(d._id))
+      for (const d of drafts) {
+        const id = baseOf(d._id)
+        const p = open.get(id)
+        if (!p || !changedFields(schema, d._type, w.previous?.get(d._id) ?? null, d).size) continue
+        forgetApprovals(id)
+        // Nothing of the agent's change is left (undone by hand, or by the revert of its run): nothing to decide.
+        if (p.change && isGone(p.change, d)) this.store.resolveProposal(ctx.ds.id, id)
+        else this.store.markHumanEdit(ctx.ds.id, id)
+      }
       return
     }
-    // Drafts written by a token (directly, or through an agent action it called) are proposals for human review.
-    if (!tag.tokenId) return
+    // Drafts written by a token (directly, or through an agent action it called) are proposals for human review: what
+    // the write changed against the draft before it, or against the published version when it made the draft.
     const actorLabel = this.label(w.author, tag)
-    for (const d of w.upserts) {
-      if (!isDraftId(d._id) || ASSET_TYPES.has(d._type)) continue
-      this.store.upsertProposal({ datasetId: ctx.ds.id, projectId: pid, documentId: baseOf(d._id), type: d._type, agent: tag, actor: w.author, actorLabel, transactionId: w.transactionId })
+    const raw = this.app.store.load(ctx.ds)
+    const approved = !!approvalFor(tag)
+    for (const d of drafts) {
+      const id = baseOf(d._id)
+      const p = open.get(id)
+      const before = w.previous?.get(d._id) ?? (w.previous?.has(id) ? w.previous.get(id) : raw.get(id)) ?? null
+      if (!before && w.kinds.get(d._id) === 'restore') continue // it brought a deleted document back: its content is not the agent's
+      if (p) forgetApprovals(id)
+      // A person approved this very change already (a proposal, a held call): it does not wait a second time, and what it
+      // wrote over is settled too.
+      if (approved) {
+        if (!p?.change) continue
+        const fields = { ...p.change.fields }
+        for (const path of changedFields(schema, d._type, before, d).keys()) delete fields[path]
+        if (!Object.keys(fields).length) this.store.resolveProposal(ctx.ds.id, id)
+        else this.store.upsertProposal({ ...p, transactionId: w.transactionId, change: { fields } })
+        continue
+      }
+      this.propose(ctx, { before, after: d, tag, actor: w.author, actorLabel, transactionId: w.transactionId }, p ?? null)
     }
+  }
+
+  /** Put an agent's change to a draft (`before` → `after`) in the review queue, joined with what of it waits there already. */
+  propose(ctx: Ctx, c: { before: Doc | null; after: Doc; tag: AgentTag; actor: string; actorLabel: string; transactionId: string }, open?: Proposal | null) {
+    const id = baseOf(c.after._id)
+    const p = open === undefined ? this.store.proposalsOf(ctx.ds.id, [id]).get(id) ?? null : open
+    // A change that was not recorded (proposed by an earlier release) stays unknown.
+    const change = p && !p.change ? null : addChange(p?.change ?? null, changedFields(this.app.schemas.get(ctx.project.id), c.after._type, c.before, c.after), !c.before)
+    if (change && isGone(change, c.after)) { if (p) this.store.resolveProposal(ctx.ds.id, id); return }
+    this.store.upsertProposal({ datasetId: ctx.ds.id, projectId: ctx.project.id, documentId: id, type: c.after._type, agent: c.tag, actor: c.actor, actorLabel: c.actorLabel, transactionId: c.transactionId, change })
   }
 }
 

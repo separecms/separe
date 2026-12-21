@@ -521,14 +521,17 @@ export class TranslationService {
     let targetId: string
     let revert: { fields?: Obj; localized?: { path: string; value: unknown }[] } | null = null
     let createdDraft: boolean
+    let before: Doc | null
     if (p.mode === 'document' && !p.target) {
       const r = this.app.content.actions(ctx, [{ actionType: 'translate', id: item.documentId, lang: item.targetLocale, attributes: fields }], writeOpts)
+      before = null
       targetId = baseOf(r.results.find((x) => x.operation === 'create')?.id ?? `${item.documentId}--${item.targetLocale}`)
       createdDraft = true
     } else {
       targetId = String((p.mode === 'document' ? p.target! : p.source)._id)
       const current = (p.mode === 'document' ? p.target! : p.source) as Obj
       createdDraft = !raw.has(`drafts.${targetId}`)
+      before = raw.get(`drafts.${targetId}`) ?? raw.get(targetId) ?? null
       revert = p.mode === 'document'
         ? { fields: Object.fromEntries(Object.keys(fields).map((k) => [k, current[k] === undefined ? null : current[k]])) }
         : { localized: values.map(({ unit }) => ({ path: unit.id, value: unit.target === undefined ? null : unit.target })) }
@@ -541,7 +544,8 @@ export class TranslationService {
     // Mirror into the agent review queue (Agents → Review). Token writes are queued by the agent service already.
     if (!tag.tokenId) {
       try {
-        agents(this.app).store.upsertProposal({ datasetId: ctx.ds.id, projectId: ctx.project.id, documentId: targetId, type: p.type.name, agent: tag, actor: ctx.access.author, actorLabel: tag.label ?? 'Translation', transactionId: job.id })
+        const after = this.app.store.load(ctx.ds).get(`drafts.${targetId}`)
+        if (after) agents(this.app).propose(ctx, { before, after, tag, actor: ctx.access.author, actorLabel: tag.label ?? 'Translation', transactionId: job.id })
       } catch { /* the review queue is a convenience mirror */ }
     }
     return { targetId, issues }

@@ -3,7 +3,7 @@
 // this call once, with the person's access; nothing happens before the click. Content edits are proposals instead
 // (ProposalCard). TES-825: no tool-name chip and no internal ids in the outcome (data-tool keeps the tool for tests).
 import { AlertCircle, Check, Clock, Loader2, Play, ShieldAlert, Wrench, X } from 'lucide-react'
-import { plainResult, type HeldCall } from '@/lib/assistant'
+import { plainResult, type HeldCall, type Proposal } from '@/lib/assistant'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -22,7 +22,7 @@ const REASON: Record<string, string> = {
 /** "Ran" and the call's outcome in plain words (no internal ids). */
 export const ranText = (result?: string | null) => { const r = result ? plainResult(result) : ''; return r && r !== 'Done' ? `Ran: ${r}` : 'Ran' }
 
-export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: HeldCall; busy: 'run' | 'cancel' | null; secrets?: { path: string; value: string }[]; onRun: () => void; onCancel: () => void }) {
+export function CallCard({ call: c, busy, appliesFirst = [], secrets, onRun, onCancel }: { call: HeldCall; busy: 'run' | 'cancel' | null; /** TES-931: proposed changes to the documents it publishes, still undecided: Run applies them first */ appliesFirst?: Proposal[]; secrets?: { path: string; value: string }[]; onRun: () => void; onCancel: () => void }) {
   const Icon = c.destructive ? ShieldAlert : Wrench
   const pending = c.status === 'pending'
   return (
@@ -48,11 +48,16 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
           ))}
         </dl>
       )}
+      {pending && appliesFirst.length > 0 && (
+        <p className="mt-2 text-xs" data-testid="call-applies-first">Applies the proposed change to {appliesFirst.map((x) => `“${x.title}”`).join(', ')} first, all of its fields. To keep only some, decide the change on its own card, then come back here.</p>
+      )}
       {pending ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground" data-testid="call-expires"><Clock className="size-3" aria-hidden />Run by {timeOnly(c.expiresAt)}</span>
+          <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={!!busy} data-testid="call-cancel">{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <X />}Cancel</Button>
-          <Button size="sm" variant={c.destructive ? 'destructive' : 'default'} onClick={onRun} disabled={!!busy} data-testid="call-run">{busy === 'run' ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
+          <Button size="sm" variant={c.destructive ? 'destructive' : 'default'} onClick={onRun} disabled={!!busy} data-testid="call-run">{busy === 'run' ? <Loader2 className="animate-spin" /> : <Play />}{!appliesFirst.length ? 'Run' : c.tool === 'schedule_document' ? 'Apply and schedule' : 'Apply and publish'}</Button>
+          </div>
         </div>
       ) : (
         <div className="mt-2 text-xs" role="status" data-testid="call-outcome">

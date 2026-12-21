@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Agent policies, AI actions and Tasks
@@ -378,7 +378,7 @@ The other views, one per kind, have the list header too: a search over the rows 
 In **All**, **AI proposals** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
 
 1. Click **Approve** or **Reject** in the bulk bar.
-2. Read the check. Before anything changes, the dialog lists each task with what will happen, such as *The draft is published*, or why it cannot be decided. Those are skipped.
+2. Read the check. Before anything changes, the dialog lists each task with what will happen, such as *The agent's change stays in the draft. Nothing is published.*, or why it cannot be decided. Those are skipped.
 3. When rejecting, write an optional reason. It is stored with each task.
 4. Confirm. Each task is decided on its own: one that fails does not stop the others, and the summary says how many were decided.
 
@@ -386,9 +386,10 @@ Agents do the same with `decide_task` and `ids`, checking first with `dryRun: tr
 
 The views per kind:
 
-- **Agent drafts** (kind `draft_review`): a draft written by a token or OAuth connection, directly or through `run_agent_action`. Each shows the agent, when it changed, which fields differ from the published version, validation errors, and whether a person has edited it since.
-  - **Approve** publishes the draft (`content:publish`). Invalid drafts cannot be approved.
-  - **Reject** discards the draft (`content:write`). A never-published document disappears, and history keeps a copy.
+- **Agent drafts** (kind `draft_review`): a draft that a token or OAuth connection changed, directly or through `run_agent_action` ([Agent drafts](#agent-drafts)).
+  - **Approve** keeps the agent's change in the draft and closes the task. Nothing is published.
+  - **Reject** undoes the agent's change and nothing else.
+  - **Publish** is a separate step.
 - **Requests** (kind `tool_call`): a tool call the agent's policy holds for approval, with its arguments ([Approvals](#approvals)).
   - **Approve** runs the call as the agent. A person who may run the tool decides.
   - **Reject** drops the call.
@@ -401,6 +402,27 @@ The views per kind:
 
 - **AI proposals** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([AI proposals](#ai-proposals)).
 
+### Agent drafts
+
+Each card in **All tasks › Agent drafts** shows the document, the agent, and what the agent changed: each field with its text before and after. What people wrote in the same draft is not listed as the agent's.
+
+**Approve** keeps the change in the draft and closes the task. Nothing is published. On a type that needs [human review](ai-disclosure.md#require-a-persons-review), it also marks the draft reviewed.
+
+**Reject** undoes only the agent's change. The dialog says what will happen:
+
+- The fields the agent changed go back to what they were. Everything people wrote, before or after, stays.
+- A field somebody changed after the agent stays as it is, and the dialog names it.
+- A draft that holds nothing but the agent's change is discarded. The published version stays.
+- A document the agent created, and nobody edited, moves to the **Trash**. A private document has no Trash, so it is deleted.
+
+When somebody changed every field after the agent, **Reject** is off and the card says why. Choose **Open in the editor** to decide the text there, then **Approve** to close the task.
+
+**Publish…** makes the whole draft live, not only the agent's change. It is shown to people who may publish. The dialog names the document, lists the fields that go live and shows validation errors; with errors it cannot publish.
+
+A draft that changed since you opened the list is not decided unseen: the answer is `409 revision_mismatch`, and the list shows the new text.
+
+A review made before the server recorded what the agent changed says **The whole draft against the published version**. It can be approved or published. To undo it, use the document's history.
+
 ### AI proposals
 
 <a id="needs-you"></a>**All tasks › AI proposals** is the review inbox for AI work. It is not a content type's [human review](ai-disclosure.md#require-a-persons-review) (`ai.requireHumanReview`): an agent's draft of such a type waits in **Agent drafts**. Nothing in it happens until a person decides. It lists:
@@ -411,6 +433,12 @@ The views per kind:
 - **Instructions and memory** (`ai_instruction`): an instruction an agent proposed for the project, a dataset or an agent ([Proposed instructions](ai-instructions.md#proposed-instructions)), and your own preferences an AI proposed to remember.
 
 Items are grouped by the run they come from, with the agent, the run's task and a link to the run. Items without a run are grouped by document, then by kind.
+
+**One proposal per document.** When the same run or conversation proposes another change to a document, the older undecided proposal closes: it reads **A newer proposal for the same document replaced this one** and cannot be applied. Decide the newer one.
+
+**A reverted run.** Reverting a run closes what it left open: its proposals, its held calls and the reviews of its drafts.
+
+**Publishing waits for the change.** A held call that publishes a document cannot be approved while the same run's proposed change to it is undecided (`409 proposal_pending`). Decide the proposal first.
 
 **The field diff.** A proposal shows each field it changes, the current value above the proposed one:
 
@@ -470,7 +498,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
 
 ### Who may decide
 
-- **Agent drafts:** `content:publish` on the dataset approves, `content:write` rejects. Publishing or discarding the draft anywhere else (editor, API, CLI) also closes the task.
+- **Agent drafts:** a person with `content:write` on the document's type approves and rejects. Publishing needs `content:publish`. An agent or token needs `content:publish` to approve. When the agent changed a private field you may not see, someone who may see it decides. Publishing or discarding the draft anywhere else (editor, API, CLI) also closes the task.
 - **Requests:** only a person signed in to the Studio, with the permission the tool needs, in the dataset and the document type the call names. Agents and API tokens get `403 human_required`. The agent that asked may `cancel` its own request.
 
 Who sees a request:
@@ -492,11 +520,17 @@ Over HTTP ([Tasks routes](../reference/http-api/automations-and-webhooks.md#task
 curl "$SEPARE/v1/projects/$PROJECT/tasks?kind=draft_review&dataset=production" \
   -H "Authorization: Bearer $TOKEN"
 
-# Approve one (publishes it).
+# Approve one: the agent's change stays in the draft, nothing is published.
 curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{ "ids": ["review:production:hello-world"], "decision": "approve" }'
+
+# Publish one: a decision of its own.
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["review:production:hello-world"], "decision": "publish" }'
 
 # Check what rejecting them would do: nothing changes, each result has its outcome or error.
 curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
@@ -530,7 +564,7 @@ Every task has:
 - `status`: `open`, `approved`, `rejected`, `failed`, `cancelled` or `expired`;
 - `title`, `summary`, `createdAt` and `requestedBy`;
 - `document`, when it is about one;
-- `canDecide`;
+- `canDecide`, and on an agent's draft `publish: { canDecide, approval? }`;
 - `details`: the record of its kind.
 
 ## Activity feed

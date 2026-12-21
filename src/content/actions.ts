@@ -108,7 +108,7 @@ export function planActions(svc: ContentService, ctx: Ctx, actions: Action[]): A
       case 'setVisibility': setVisibility(p, a, id); break
       case 'useTemplate': useTemplate(p, a); break // TES-482 (N1)
       case 'saveAsTemplate': saveAsTemplate(p, a, id); break
-      case 'review': review(p, id); break // TES-560
+      case 'review': review(p, id, a.draftOnly); break // TES-560
       case 'addCorrection': addCorrection(p, a, id); break // TES-567
       default:
         throw new SepareError(400, 'bad_request', `Unknown actionType "${(a as { actionType: string }).actionType}"`,
@@ -443,7 +443,7 @@ function duplicate(p: Planner, a: ActionOf<'duplicate'>, id: string | undefined)
  * published version when the caller may publish. Only a person signed in to the Studio: agents, tokens, automations
  * and the scheduler can never review. Versions without unreviewed AI content are left as they are.
  */
-function review(p: Planner, id: string | undefined) {
+function review(p: Planner, id: string | undefined, draftOnly = false) {
   const { ctx, mutations, kinds, current, need } = p
   if (!id) throw new SepareError(400, 'bad_request', 'review needs id')
   if (!isPerson(ctx.access)) throw new SepareError(403, 'human_required', 'Only a person signed in to the Studio can mark AI-written content as reviewed', { details: { id }, hint: REVIEW_HINT })
@@ -451,7 +451,7 @@ function review(p: Planner, id: string | undefined) {
   const draft = current(draftOf(id)), published = current(id)
   if (!draft && !published) throw documentNotFound(id)
   let marked = false
-  for (const [vid, doc] of [[draftOf(id), draft], [id, published]] as const) {
+  for (const [vid, doc] of [[draftOf(id), draft], [id, draftOnly ? undefined : published]] as const) {
     const s = doc && stampOf(doc._ai)
     if (!s || s.reviewedAt) continue
     if (vid === id && !can(ctx.access, 'content:publish', ctx.ds.name)) continue // the published version needs content:publish

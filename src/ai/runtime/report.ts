@@ -1,10 +1,11 @@
 // TES-772: the short report of an AI run, computed from its records (no model call): what it changed (the documents it
-// wrote, the proposals a person applied), what waits for a person (pending proposals and held calls, delegated runs
+// wrote, the proposals a person applied), what waits for a person (drafts to review, pending proposals and held calls, delegated runs
 // still working) and what failed (the run itself, its failed steps and delegated runs). The run page shows it at the
 // top, list_ai_runs { id } returns it, and the agent page lists each recent run's one-line `line`.
 import type { DatabaseSync } from 'node:sqlite'
 import { proposalStore } from '../proposals.ts'
 import { runApprovals } from './approvals.ts'
+import { AgentStore } from '../../agent/store.ts'
 import type { Run, RunStep, RunStore } from './store.ts'
 import { stopLine, stopOf, type RunStop } from './turn-end.ts' // TES-932
 
@@ -26,7 +27,7 @@ export interface RunReport {
   changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number; title?: string | null }[] }
   /** An approval of a background run is decided in Tasks (`taskId`); one the assistant held in a chat is decided on its
    *  card in that conversation (`conversationId`). */
-  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; conversationId?: string }[] }
+  waiting: { /** TES-931: drafts it wrote whose review is open in the Inbox */ drafts: number; proposals: number; approvals: number; runs: number; items: { kind: 'draft' | 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; conversationId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 
@@ -63,6 +64,8 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   // in the chat: TES-839), delegated runs still working.
   const pendingProposals = proposals.filter((p) => status(p) === 'pending')
   const approvals = run.projectId ? runApprovals(db).list(run.projectId, { runId: run.id }).filter((a) => a.status === 'pending' && a.expiresAt > now) : []
+  // TES-931: the drafts it wrote that still wait for a decision: the same open reviews the Inbox lists.
+  const drafts = run.projectId ? new AgentStore(db).openReviews(run.projectId, writes) : []
   const chat = !run.background && run.threadId ? run.threadId : null
   const children = run.background ? runs.children(run.id) : []
   const activeChildren = children.filter((c) => ACTIVE.includes(c.status))
@@ -86,12 +89,13 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
     parts.push(created === writes.length ? `Created ${plural(created, 'document')}` : created ? `Changed ${plural(writes.length, 'document')} (${created} new)` : `Changed ${plural(writes.length, 'document')}`)
   }
   if (applied) parts.push(`${plural(applied, 'proposal')} applied`)
+  if (drafts.length) parts.push(`${plural(drafts.length, 'draft')} ${drafts.length === 1 ? 'waits' : 'wait'} for review`)
   if (pendingProposals.length) parts.push(`${plural(pendingProposals.length, 'proposal')} ${pendingProposals.length === 1 ? 'waits' : 'wait'} for review`)
   if (approvals.length) parts.push(`${plural(approvals.length, 'call')} ${approvals.length === 1 ? 'waits' : 'wait'} for approval`)
   if (activeChildren.length && !active) parts.push(`${plural(activeChildren.length, 'delegated run')} still working`)
   if (failedSteps.length) parts.push(`${plural(failedSteps.length, 'step')} failed`)
   if (failedChildren.length) parts.push(`${plural(failedChildren.length, 'delegated run')} failed`)
-  const waits = pendingProposals.length + approvals.length + activeChildren.length
+  const waits = drafts.length + pendingProposals.length + approvals.length + activeChildren.length
   const outcome: ReportOutcome = active ? 'working' : stopped ? 'stopped' : runFailed ? 'failed' : run.status === 'cancelled' ? 'cancelled' : waits ? 'review' : writes.length || applied ? 'done' : 'nothing'
   if (!parts.length) parts.push(run.status === 'succeeded' ? 'Nothing changed' : run.status)
 
@@ -104,8 +108,9 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
       items: writes.slice(0, REPORT_ITEMS),
     },
     waiting: {
-      proposals: pendingProposals.length, approvals: approvals.length, runs: activeChildren.length,
+      drafts: drafts.length, proposals: pendingProposals.length, approvals: approvals.length, runs: activeChildren.length,
       items: [
+        ...drafts.map((d) => ({ kind: 'draft' as const, id: d.documentId, label: `Its change to ${d.documentId}`, documentId: d.documentId, dataset: d.dataset, taskId: `review:${d.dataset}:${d.documentId}` })),
         ...pendingProposals.map((p) => ({ kind: 'proposal' as const, id: p.id, label: p.summary || `A change to ${p.documentId}`, documentId: p.documentId, dataset: p.dataset })),
         ...approvals.map((a) => ({ kind: 'approval' as const, id: a.id, label: a.summary || a.tool, ...(chat ? { conversationId: chat } : { taskId: `aicall:${a.id}` }) })),
         ...activeChildren.map((c) => ({ kind: 'run' as const, id: c.id, label: c.task.slice(0, 120) })),

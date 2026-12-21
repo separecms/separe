@@ -1,5 +1,6 @@
 // 0.17 (WS-C): one Tasks queue for everything that waits for a person, like Sanity's Tasks.
-//   draft_review    a draft an agent wrote (agent_proposals): approve = publish, reject = discard
+//   draft_review    an agent's change to a draft (agent_proposals; ./draft-review.ts): approve = the change stays in the
+//                   draft, reject = it is undone, publish = the draft goes live (a decision of its own; TES-931)
 //   tool_call       an MCP tool call the agent policy holds for approval (agent_approvals): approve = run it
 //   automation_step an automation's approval step (automation_tasks; the automations module): the run continues
 //   schedule_failed a single-document schedule that could not run (document_schedules, state failed; TES-528): the
@@ -23,9 +24,9 @@ import type { Doc } from '../query/index.ts'
 import type { Permission, User } from '../store/types.ts'
 import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
 import { agents } from './index.ts'
+import { checkReview, decideReview, getReview, reviewTasks } from './draft-review.ts' // TES-931
 import type { ApprovalRequest } from './credentials.ts'
 import { documentTitle } from '../schema/title.ts'
-import { fieldTitle, humanize } from '../schema/builtins.ts' // TES-791
 import { redact } from '../lib/redact.ts'
 import { assertWritable } from '../content/archive.ts'
 import { moduleEnabled } from '../modules.ts'
@@ -40,7 +41,8 @@ import { callEffects } from '../ai/runtime/classify.ts'
 import { runApprovals, type RunApproval } from '../ai/runtime/approvals.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { agentRunner } from '../ai/runtime/runner.ts'
-import { keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts'
+import { closedReason, keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts'
+import { blockingProposals, publishBlocked, publishTargets } from '../ai/publish-order.ts' // TES-931
 import { applySchemaProposal, cardFor, schemaApplyBlock, schemaPlanOf, withoutImpact } from '../ai/schema-change.ts' // TES-456
 import { isObj } from '../lib/json.ts'
 import { isScopedAccess, principalKey } from '../auth/permissions.ts'
@@ -66,8 +68,12 @@ export interface Task {
   /** Who or what asked: the agent credential, or the automation. */
   requestedBy: { kind: string; id: string | null; label: string } | null
   document?: { id: string; type: string; dataset: string; title: string }
-  /** Whether the caller may decide it now. */
+  /** Whether the caller may decide it now (a draft review: approve it). */
   canDecide: boolean
+  /** TES-931, draft reviews: publishing the draft is a decision of its own, with its own permission and approval rules. */
+  publish?: { canDecide: boolean; approval?: TaskApproval }
+  /** What the decision did, on the task a decision returns. */
+  outcome?: string
   /** The record of its kind (review item, approval request, automation task). */
   details: Record<string, unknown>
   /** TES-771: while an approval rule covers the open task: approvals needed and given, and whether the caller may give one. */
@@ -90,7 +96,13 @@ export interface TaskFilter { status?: TaskView; kind?: TaskKind[]; dataset?: st
 /** TES-364: sort keys of the task list. */
 export const TASK_SORTS = ['time', 'kind', 'status', 'title'] as const
 export type TaskSort = typeof TASK_SORTS[number]
-export interface TaskDecisionInput { decision: 'approve' | 'reject' | 'cancel'; comment?: string; input?: unknown
+/** `publish` is for draft reviews only: approving one keeps the change in the draft (TES-931). */
+export const TASK_DECISIONS = ['approve', 'reject', 'publish', 'cancel'] as const
+export type TaskDecision = (typeof TASK_DECISIONS)[number]
+export const DECISION_WORDS = 'decision must be "approve", "reject", "publish" (draft reviews) or "cancel"'
+export interface TaskDecisionInput { decision: TaskDecision; comment?: string; input?: unknown
+  /** TES-931: the draft revision the caller looked at (details.rev of a draft review); a draft changed since is not decided. */
+  rev?: string
   /** TES-771: an AI proposal's fields to apply (default all). */
   fields?: unknown
   /** TES-771: edited values: an AI proposal's fields by path, a proposed instruction's title, body, … */
@@ -106,55 +118,6 @@ const isPerson = (a: Access) => a.principal.kind === 'user' && !a.principal.agen
 
 /** The agent credential behind an access, for "my" tool calls. */
 const credentialIdOf = (a: Access): string | null => (a.principal.kind === 'token' ? a.principal.token.id : a.principal.kind === 'personal' ? a.principal.credential.id : null)
-
-// ---------------------------------------------------------------- draft reviews
-/** Drafts proposed by agents in one dataset, with what changed and validation counts (the old review queue). */
-export function reviewItems(app: App, ctx: Ctx) {
-  const svc = agents(app)
-  const raw = app.store.load(ctx.ds)
-  const schema = app.schemas.get(ctx.project.id)
-  const locale = ctx.project.settings.i18n.defaultLanguage
-  const items = []
-  for (const p of svc.store.proposals(ctx.ds.id)) {
-    const draft = raw.get(`drafts.${p.documentId}`)
-    if (!draft) { svc.store.resolveProposal(ctx.ds.id, p.documentId); continue }
-    if (!app.content.canRead(ctx, draft)) continue // outside the principal's type scope
-    const published = raw.get(p.documentId)
-    const type = schema.get(draft._type)
-    const v = app.content.validateDocs(ctx, [draft], { forPublish: true })[0]
-    const changed = published ? [...new Set([...Object.keys(draft), ...Object.keys(published)])].filter((k) => !k.startsWith('_') && JSON.stringify(draft[k]) !== JSON.stringify(published[k])) : Object.keys(draft).filter((k) => !k.startsWith('_'))
-    // TES-791: people read the fields by their schema titles ("Published at"); agents keep the keys in changedFields.
-    const titles = changed.map((k) => { const f = type?.fields?.find((x) => x.name === k); return f ? fieldTitle(f) : humanize(k) })
-    items.push({
-      id: p.documentId, type: draft._type as string, typeTitle: type?.title ?? draft._type, title: documentTitle(type, draft, locale) || documentTitle(type, published, locale),
-      status: published ? 'changed' : 'draft', changedFields: changed, changedFieldTitles: titles, errors: v.errors.length, warnings: v.warnings.length,
-      agent: p.agent, actor: p.actor, proposedBy: p.actorLabel, edits: p.edits, humanEdited: p.humanEdited, createdAt: p.createdAt, updatedAt: (draft._updatedAt as string) ?? p.updatedAt, rev: draft._rev,
-    })
-  }
-  return items
-}
-
-function reviewTasks(app: App, access: Access, filter: TaskFilter): Task[] {
-  if (filter.status === 'closed') return [] // a review closes by publishing or discarding the draft
-  const project = app.project(access.projectId)
-  const out: Task[] = []
-  for (const ds of app.admin.datasets(project.id)) {
-    if (filter.dataset && ds.name !== filter.dataset) continue
-    if (!inDatasetScope(access, ds.name) || !can(access, 'content:read', ds.name)) continue
-    const ctx: Ctx = { project, ds, access }
-    for (const it of reviewItems(app, ctx)) {
-      if (filter.mine && it.actor !== access.author) continue
-      out.push({
-        id: `review:${ds.name}:${it.id}`, kind: 'draft_review', status: 'open', title: it.title || it.id,
-        summary: `${it.status === 'changed' ? 'Changed' : 'New'} ${it.typeTitle}${it.changedFieldTitles.length ? `: ${it.changedFieldTitles.slice(0, 5).join(', ')}${it.changedFieldTitles.length > 5 ? ` and ${it.changedFieldTitles.length - 5} more` : ''}` : ''}`,
-        createdAt: it.createdAt, requestedBy: { kind: 'agent', id: it.actor ?? null, label: it.proposedBy },
-        document: { id: it.id, type: it.type, dataset: ds.name, title: it.title },
-        canDecide: can(access, 'content:publish', ds.name) && it.errors === 0, details: { ...it, dataset: ds.name },
-      })
-    }
-  }
-  return out
-}
 
 // ---------------------------------------------------------------- tool calls
 const CALL_STATUS: Record<ApprovalRequest['status'], TaskStatus> = { pending: 'open', approved: 'approved', rejected: 'rejected', failed: 'failed', cancelled: 'cancelled', expired: 'expired' }
@@ -442,6 +405,11 @@ function aiCallOf(app: App, access: Access, id: string, ref: string): RunApprova
     !new RunStore(app.admin.db).get(r.runId)?.background) throw taskNotFound(id)
   return r
 }
+/** TES-931: when the run also proposed a change to a document the held call publishes, that change is decided first. */
+function assertPublishOrder(app: App, r: RunApproval) {
+  const blocked = publishBlocked(blockingProposals(app.admin.db, { runId: r.runId }, r.dataset, publishTargets(r.tool, r.args), r.runId), 'Approve or reject this run\'s proposal first (list_tasks { kind: ["ai_proposal"] })')
+  if (blocked) throw blocked
+}
 async function decideAiCall(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): Promise<Task> {
   const r = aiCallOf(app, access, id, ref)
   if (d.decision === 'cancel') throw badRequest('A held agent call is approved or rejected; cancel the run instead (POST …/ai/runs/<id>/cancel)')
@@ -451,6 +419,7 @@ async function decideAiCall(app: App, access: Access, id: string, ref: string, d
   if (lacking || !aiCallArgsVisible(app, access, r)) throw forbidden(lacking ?? 'content:read')
   const run = new RunStore(app.admin.db).get(r.runId)
   if (!run || !['waiting', 'queued', 'running'].includes(run.status)) throw new SepareError(409, 'task_closed', 'The run ended', { hint: 'Nothing to decide; the run page shows how it ended' })
+  if (d.decision === 'approve') assertPublishOrder(app, r)
   const user = (access.principal as { user: { id: string } }).user
   const comment = d.comment ? String(d.comment).slice(0, 500) : null
   if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
@@ -473,7 +442,8 @@ function aiProposalTask(app: App, access: Access, p: StoredProposal): Task {
   const view = (isObj(p.result) ? p.result : {}) as { type?: string; title?: string; summary?: string; changes?: unknown[]; created?: boolean }
   const agent = p.tag.agentId ? agentOfProject(app, p.projectId, p.tag.agentId) : null
   const st = proposalStore(app.admin.db).statusOf(p)
-  const status: TaskStatus = st === 'pending' ? 'open' : st === 'applied' ? 'approved' : st === 'discarded' ? 'rejected' : 'expired'
+  // TES-931: closed without a person (a newer proposal, its run reverted) is cancelled, not rejected.
+  const status: TaskStatus = st === 'pending' ? 'open' : st === 'applied' ? 'approved' : st === 'discarded' ? (closedReason(p.decision) ? 'cancelled' : 'rejected') : 'expired'
   // TES-456: a schema change: applying needs schema:write on every type (renames: admin), never content:write alone.
   const plan = schemaPlanOf(p)
   if (plan) {
@@ -538,7 +508,7 @@ async function decideAiProposal(app: App, access: Access, id: string, ref: strin
   if (d.decision === 'cancel') throw badRequest('A proposal is approved (applied to the draft) or rejected (discarded)')
   if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Applying or discarding an AI agent\'s proposal needs a person signed in to the Studio', { hint: 'Ask a person (Studio → Inbox)' })
   const store = proposalStore(app.admin.db)
-  if (store.statusOf(p) !== 'pending') throw new SepareError(409, 'task_closed', `This proposal is ${store.statusOf(p)}`, { hint: 'Nothing to do' })
+  if (store.statusOf(p) !== 'pending') throw new SepareError(409, 'task_closed', closedReason(p.decision) ?? `This proposal is ${store.statusOf(p)}`, { ...(p.decision?.replacedBy ? { details: { replacedBy: `aiprop:${p.decision.replacedBy}` } } : {}), hint: p.decision?.replacedBy ? 'Decide the newer proposal' : 'Nothing to do' })
   const type = isObj(p.result) && typeof (p.result as { type?: unknown }).type === 'string' ? String((p.result as { type: string }).type) : undefined
   const plan = schemaPlanOf(p)
   // TES-456: a schema change needs schema:write on every type (a rename: admin) to apply or discard.
@@ -640,9 +610,9 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
 
 /**
  * 0.121: a task in a list: its record without the parts that describe it for a person deciding it (a held call's
- * approval preview, an AI proposal's view). They are the largest part of a list; GET …/tasks/:id and full: true have them.
+ * approval preview, an AI proposal's view, the values an agent changed in a draft). They are the largest part of a list; GET …/tasks/:id and full: true have them.
  */
-const LIST_OMIT = ['preview', 'view', 'refs']
+const LIST_OMIT = ['preview', 'view', 'refs', 'changes']
 function shortTask(t: Task): Task {
   if (!LIST_OMIT.some((k) => k in t.details)) return t
   return { ...t, details: Object.fromEntries(Object.entries(t.details).filter(([k]) => !LIST_OMIT.includes(k))) }
@@ -691,7 +661,12 @@ export function getTask(app: App, access: Access, id: string): Task {
 function withApprovals(app: App, access: Access, tasks: Task[]): void {
   const rules = approvalSettings(app, access.projectId).rules
   if (!rules.length) return
-  for (const t of tasks) { const a = approvalOf(app, access, t, rules); if (a) t.approval = a }
+  for (const t of tasks) {
+    const a = approvalOf(app, access, t, rules)
+    if (a) t.approval = a
+    const p = t.publish ? approvalOf(app, access, t, rules, 'publish') : null
+    if (p) t.publish!.approval = p
+  }
 }
 
 function getTaskRaw(app: App, access: Access, id: string): Task {
@@ -713,14 +688,14 @@ function getTaskRaw(app: App, access: Access, id: string): Task {
     if (!r || r.projectId !== access.projectId || (own && r.credential.id !== own) || !can(access, 'content:read') || !callVisible(app, access, r)) throw taskNotFound(id)
     return callTask(app, access, r)
   }
-  const t = reviewTasks(app, access, { dataset: p.dataset }).find((x) => x.id === `review:${p.dataset}:${p.ref}`)
-  if (!t) throw new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'The draft was published or discarded, or it is outside your access' })
+  const t = getReview(app, access, p.dataset!, p.ref)
+  if (!t) throw reviewGone(id)
   return t
 }
+const reviewGone = (id: string) => new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'The draft was decided, published or discarded, the agent\'s change was undone, or it is outside your access' })
 
 /** TES-796: what a decision does to a task of each kind, as the dry run says it. */
-const OUTCOME: Record<TaskKind, Record<'approve' | 'reject' | 'cancel', string>> = {
-  draft_review: { approve: 'The draft is published', reject: 'The draft is discarded', cancel: '' },
+const OUTCOME: Record<Exclude<TaskKind, 'draft_review'>, Record<'approve' | 'reject' | 'cancel', string>> = {
   tool_call: { approve: 'The tool call runs now, as the agent', reject: 'The tool call is refused', cancel: 'Your request is withdrawn' },
   automation_step: { approve: 'The automation run continues', reject: 'The automation run takes the rejected path', cancel: '' },
   schedule_failed: { approve: '', reject: 'The schedule is cancelled', cancel: 'The schedule is cancelled' },
@@ -735,11 +710,17 @@ const OUTCOME: Record<TaskKind, Record<'approve' | 'reject' | 'cancel', string>>
  * changes. The decision itself checks again (the task may move in between).
  */
 export function checkTaskDecision(app: App, access: Access, id: string, d: TaskDecisionInput): { task: Task; outcome: string } {
-  if (!d || !['approve', 'reject', 'cancel'].includes(d.decision)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+  if (!d || !TASK_DECISIONS.includes(d.decision)) throw badRequest(DECISION_WORDS)
   const p = parseId(id)
   const task = getTask(app, access, id)
   if (task.status !== 'open') throw taskClosed(`This task is ${task.status}`)
   if (!(p.kind === 'tool_call' && d.decision !== 'approve')) assertWritable(app.admin, access.projectId)
+  if (p.kind === 'draft_review') {
+    onlyForAi(p.kind, d)
+    const { outcome } = checkReview(app, access, p.dataset!, p.ref, d, () => reviewGone(id))
+    return { task, outcome: d.decision === 'approve' || d.decision === 'publish' ? gateOutcome(app, access, task, d, outcome) : outcome }
+  }
+  if (d.decision === 'publish') throw notPublishable(p.kind)
   let outcome = OUTCOME[p.kind][d.decision]
   if (!outcome) {
     throw new SepareError(400, 'bad_request', `A task of kind ${p.kind} cannot be ${d.decision === 'cancel' ? 'cancelled' : d.decision === 'approve' ? 'approved' : 'rejected'}`, {
@@ -761,44 +742,51 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   } else if (p.kind === 'ai_call') {
     if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
     wantsLearn(d)
+    if (d.decision === 'approve') assertPublishOrder(app, runApprovals(app.admin.db).get(p.ref)!)
   } else if (p.kind === 'ai_instruction') {
     if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Inbox › All tasks › AI proposals); an agent may reject it' })
     if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
     return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
-  } else if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) {
-    throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${p.kind}`, undefined, 'Leave them out')
-  }
-  // A draft may be rejected (discarded) by whoever may write it, also while it has validation errors.
-  const mayReject = p.kind === 'draft_review' && d.decision === 'reject' && !!task.document && can(access, 'content:write', task.document.dataset)
-  if (!task.canDecide && !mayReject) throw new SepareError(403, 'forbidden', `You may not ${d.decision} this task`, { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
+  } else onlyForAi(p.kind, d)
+  if (!task.canDecide) throw new SepareError(403, 'forbidden', `You may not ${d.decision} this task`, { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
   if (d.decision === 'approve') outcome = gateOutcome(app, access, task, d, outcome)
   return { task, outcome }
 }
 
-/** TES-771: what an approval does under the approval rules (throws when the caller may not approve). */
-function gateOutcome(app: App, access: Access, task: Task, d: TaskDecisionInput, outcome: string): string {
-  const g = approvalGate(app, access, task, d.comment ?? null, true)
-  return g.outcome === 'recorded' && g.approval ? `Your approval is recorded (${g.approval.by.length + 1} of ${g.approval.need}); the task waits for ${g.approval.need - g.approval.by.length - 1} more` : outcome
+const notPublishable = (kind: TaskKind) => new SepareError(400, 'bad_request', `A task of kind ${kind} cannot be published`, { hint: 'publish is for draft reviews (review:<dataset>:<id>); approve or reject this one' })
+function onlyForAi(kind: TaskKind, d: TaskDecisionInput) {
+  if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${kind}`, undefined, 'Leave them out')
 }
 
+/** TES-771: what an approval does under the approval rules (throws when the caller may not approve). */
+function gateOutcome(app: App, access: Access, task: Task, d: TaskDecisionInput, outcome: string): string {
+  const g = approvalGate(app, access, task, d.comment ?? null, true, d.decision === 'publish' ? 'publish' : 'approve')
+  return g.outcome === 'recorded' && g.approval ? recorded(g.approval.need, g.approval.by.length + 1) : outcome
+}
+const recorded = (need: number, have: number) => `Your approval is recorded (${have} of ${need}); the task waits for ${need - have} more`
+
 /**
- * Decide one task. Draft reviews: approve publishes (content:publish), reject discards (content:write). Tool calls:
+ * Decide one task. Draft reviews: approve keeps the agent's change in the draft, reject undoes it (content:write),
+ * publish publishes the draft (content:publish; ./draft-review.ts). Tool calls:
  * a person who may run the tool approves (it runs now, as the agent) or rejects; the requesting agent may cancel.
  * Automation steps: the automation's assignees (and agents when the step allows them).
  */
 export async function decideTask(app: App, access: Access, id: string, d: TaskDecisionInput): Promise<Task> {
-  if (!d || !['approve', 'reject', 'cancel'].includes(d.decision)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+  if (!d || !TASK_DECISIONS.includes(d.decision)) throw badRequest(DECISION_WORDS)
   // TES-771: approval rules. An approval that does not complete what the rules ask is recorded and the task stays open.
-  if (d.decision === 'approve' && approvalSettings(app, access.projectId).rules.length) {
+  const gated = d.decision === 'publish' ? 'publish' : 'approve'
+  if ((d.decision === 'approve' || d.decision === 'publish') && approvalSettings(app, access.projectId).rules.length) {
     const open = getTask(app, access, id)
-    if (open.status === 'open' && open.approval) {
-      if (!open.canDecide && open.kind !== 'automation_step') throw new SepareError(403, 'forbidden', 'You may not approve this task', { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
+    const approval = gated === 'publish' ? open.publish?.approval : open.approval
+    if (open.status === 'open' && approval) {
+      if (open.kind === 'draft_review') checkTaskDecision(app, access, id, d) // the permission, the revision and the draft's problems
+      else if (!open.canDecide && open.kind !== 'automation_step') throw new SepareError(403, 'forbidden', 'You may not approve this task', { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
       assertWritable(app.admin, access.projectId)
-      const g = approvalGate(app, access, open, d.comment ?? null)
+      const g = approvalGate(app, access, open, d.comment ?? null, false, gated)
       if (g.outcome === 'recorded') {
         app.activity.record({ action: 'task.approval_recorded', projectId: access.projectId, dataset: open.document?.dataset ?? null, actor: access, target: { type: 'task', id, label: open.title },
-          details: { kind: open.kind, have: g.approval!.by.length, need: g.approval!.need, rules: g.approval!.rules, ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}) } })
-        return getTask(app, access, id)
+          details: { kind: open.kind, ...(open.kind === 'draft_review' ? { decision: d.decision } : {}), have: g.approval!.by.length, need: g.approval!.need, rules: g.approval!.rules, ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}) } })
+        return { ...getTask(app, access, id), outcome: recorded(g.approval!.need, g.approval!.by.length) }
       }
     }
   }
@@ -811,28 +799,18 @@ async function decideTaskNow(app: App, access: Access, id: string, d: TaskDecisi
   const p = parseId(id)
   // An archived project is read-only: only rejecting or cancelling an agent's tool call (taking work away) goes through.
   if (!(p.kind === 'tool_call' && d.decision !== 'approve')) assertWritable(app.admin, access.projectId)
+  if (p.kind !== 'draft_review' && d.decision === 'publish') throw notPublishable(p.kind)
   if (p.kind === 'ai_call') return decideAiCall(app, access, id, p.ref, d) // TES-551 (M2)
   if (p.kind === 'ai_proposal') return decideAiProposal(app, access, id, p.ref, d)
   if (p.kind === 'ai_instruction') return decideInstruction(app, access, id, instructionOf(app, access, id, p.ref, taskNotFound), d, taskNotFound) // TES-771
-  if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${p.kind}`, undefined, 'Leave them out')
+  onlyForAi(p.kind, d)
+  if (p.kind === 'draft_review') return decideReview(app, access, p.dataset!, p.ref, d, () => reviewGone(id))
   if (p.kind === 'schedule_failed') {
     // TES-528: a failed schedule is moved (reschedule_document, the calendar) or given up: reject or cancel cancels it.
     if (d.decision === 'approve') throw new SepareError(400, 'bad_request', 'A failed schedule is not approved: move it to a new time, or reject it to cancel the schedule', { hint: 'Move it to a new time in the calendar (reschedule_calendar_entry with entry "schedule:<id>"), or reject it and make a new one with schedule_document' })
     const { ctx, task } = failedSchedule(app, access, id, p.ref)
     releases(app).cancelSchedule(ctx, p.ref)
     return { ...task, status: 'cancelled', canDecide: false }
-  }
-  if (p.kind === 'draft_review') {
-    if (d.decision === 'cancel') throw badRequest('Draft reviews are approved (published) or rejected (discarded)')
-    const project = app.project(access.projectId)
-    const ds = app.admin.dataset(project.id, p.dataset!)
-    if (!ds) throw taskNotFound(id)
-    const ctx: Ctx = { project, ds, access }
-    const before = getTask(app, access, id)
-    if (d.decision === 'approve' && !can(access, 'content:publish', ds.name)) throw forbidden('content:publish')
-    if (d.decision === 'reject' && !can(access, 'content:write', ds.name)) throw forbidden('content:write')
-    app.content.actions(ctx, [{ actionType: d.decision === 'approve' ? 'publish' : 'discard', id: p.ref }])
-    return { ...before, status: d.decision === 'approve' ? 'approved' : 'rejected', canDecide: false }
   }
   if (p.kind === 'tool_call') {
     const store = agents(app).credentials

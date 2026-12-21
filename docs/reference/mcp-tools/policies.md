@@ -196,6 +196,8 @@ Content-Type: application/json
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
 
+`decide_task` on a draft review takes `approve` (the agent's change stays in the draft), `reject` (undoes only that change) or `publish` (its own decision, and in the policy group of publishing). The answer's `outcome` says what happened; `dryRun: true` says what would. `409 review_cannot_undo`: somebody changed the same fields since, so a person decides in the editor.
+
 `decide_task` takes the review inbox's choices too, with the same permissions as the Studio:
 
 - `fields`: apply some fields of an `ai_proposal` (paths of `details.view.changes`);

@@ -169,7 +169,7 @@ export interface RunReportLine { outcome: ReportOutcome; line: string }
 /** TES-772: the report of a run, computed on the server from its records. */
 export interface RunReport extends RunReportLine {
   changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number; title?: string | null }[] }
-  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; /** TES-839: a call the assistant held in a chat, decided on its card there */ conversationId?: string }[] }
+  waiting: { /** TES-931: drafts it wrote whose review is open in the Inbox */ drafts: number; proposals: number; approvals: number; runs: number; items: { kind: 'draft' | 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string; /** TES-839: a call the assistant held in a chat, decided on its card there */ conversationId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number

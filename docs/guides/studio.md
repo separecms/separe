@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Studio
@@ -707,7 +707,7 @@ Its views, picked with **View**:
 
 - **All**: every open task in one table.
 - **AI proposals**: what AI agents wait for you to decide: proposals with a field diff (apply some fields, edit before you apply), held calls, requests and proposed instructions, grouped by run. `J`, `K`, `A`, `R` and `E` triage it from the keyboard ([AI proposals](ai-agents.md#ai-proposals)).
-- **Agent drafts**: drafts written by tokens or AI actions. **Approve** publishes. **Reject** discards.
+- **Agent drafts**: what tokens and AI actions changed in drafts. **Approve** keeps the change, **Reject** undoes it, **Publish…** makes the draft live.
 - **Requests**: tool calls an agent policy holds for approval. **Approve** runs the call as the agent. **Reject** drops it.
 - **Automations**: approval steps, while the automations module is on.
   - It has **For me**, **All open** (with `automations:read`) and **Closed**.

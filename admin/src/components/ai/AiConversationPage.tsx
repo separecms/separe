@@ -132,7 +132,7 @@ function MessageItem({ m, pid, ds }: { m: ConversationMessage; pid: string; ds: 
         {m.error && <Notice tone="bad" size="sm" role="note"><span className="font-mono font-medium">{m.error.code}</span> {m.error.message}</Notice>}
         {m.proposals.map((p) => (
           <div key={p.id} className="space-y-1.5 rounded-lg border px-3 py-2 text-sm" data-testid="ai-transcript-proposal" data-status={p.status}>
-            <div className="flex flex-wrap items-center gap-2"><FileText className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-medium">{p.created ? 'New ' : ''}{p.typeTitle ?? p.type}: {p.title}</span><ProposalStatus s={p.status} /></div>
+            <div className="flex flex-wrap items-center gap-2"><FileText className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-medium">{p.created ? 'New ' : ''}{p.typeTitle ?? p.type}: {p.title}</span><ProposalStatus s={p.status} replaced={!!p.replacedBy} /></div>
             {p.summary && <p className="text-xs text-muted-foreground">{p.summary}</p>}
             {p.changes.length > 0 && (
               <ul className="space-y-1">
@@ -162,6 +162,6 @@ function MessageItem({ m, pid, ds }: { m: ConversationMessage; pid: string; ds: 
 
 const preview = (v: unknown): ReactNode => (v === null || v === undefined || v === '' ? <span className="text-muted-foreground italic no-underline">empty</span> : typeof v === 'string' ? v : JSON.stringify(v))
 const PROPOSAL: Record<string, string> = { pending: 'Not decided', applied: 'Applied to the draft', discarded: 'Discarded', expired: 'Expired' }
-function ProposalStatus({ s }: { s: string }) {
-  return <Badge variant="outline" className={cn('font-normal', s === 'applied' && 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400', s === 'discarded' && 'text-muted-foreground')}>{PROPOSAL[s] ?? s}</Badge>
+function ProposalStatus({ s, replaced }: { s: string; replaced?: boolean }) {
+  return <Badge variant="outline" className={cn('font-normal', s === 'applied' && 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400', s === 'discarded' && 'text-muted-foreground')}>{replaced ? 'Replaced by a newer proposal' : PROPOSAL[s] ?? s}</Badge>
 }

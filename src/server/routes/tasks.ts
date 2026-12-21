@@ -6,7 +6,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, badRequest, clientError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
-import { TASK_KINDS, TASK_SORTS, TASK_VIEWS, checkTaskDecision, decideTask, getTask, listTasks, type TaskDecisionInput, type TaskKind, type TaskView } from '../../agent/tasks.ts'
+import { DECISION_WORDS, TASK_DECISIONS, TASK_KINDS, TASK_SORTS, TASK_VIEWS, checkTaskDecision, decideTask, getTask, listTasks, type TaskDecisionInput, type TaskKind, type TaskView } from '../../agent/tasks.ts'
 import { readPaging } from '../../lib/paging.ts' // TES-364
 import { type Env, type Http, type Helpers } from './shared.ts'
 
@@ -19,8 +19,8 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
     return a
   }
   const decision = (b: unknown): TaskDecisionInput => {
-    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "cancel", "comment"?: string, "input"?: { … }, "fields"?: [path], "values"?: { path: value }, "learn"?: boolean }')
-    if (!['approve', 'reject', 'cancel'].includes(b.decision as string)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "publish" | "cancel", "comment"?: string, "input"?: { … }, "fields"?: [path], "values"?: { path: value }, "learn"?: boolean }')
+    if (!(TASK_DECISIONS as readonly unknown[]).includes(b.decision)) throw badRequest(DECISION_WORDS)
     if (b.comment !== undefined && b.comment !== null && typeof b.comment !== 'string') throw badRequest('comment must be a string')
     // TES-771: fields (some of an AI proposal's fields), values (edited values), learn (the reason as a proposed instruction).
     return { decision: b.decision as TaskDecisionInput['decision'], ...(typeof b.comment === 'string' ? { comment: b.comment } : {}), ...(b.input !== undefined ? { input: b.input } : {}),
@@ -44,24 +44,27 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
   })
   http.get('/v1/projects/:pid/tasks/:id', (c) => c.json({ task: getTask(app, acc(c), c.req.param('id')) }))
   /**
-   * One or several tasks with one decision; each is processed on its own. { ids, decision, comment?, input?, dryRun? }
+   * One or several tasks with one decision; each is processed on its own. { ids, decision, comment?, input?, revs?, dryRun? }
    * → { results }. TES-796: dryRun (body or ?dryRun=true) decides nothing: each result says what would happen (`outcome`)
-   * or the error the decision would answer.
+   * or the error the decision would answer. TES-931: revs { taskId: rev } names the draft revision the caller looked at
+   * (details.rev of a draft review): a draft that changed since answers 409 revision_mismatch.
    */
   http.post('/v1/projects/:pid/tasks/decide', async (c) => {
     const a = acc(c)
     const b = await h.body(c)
     const ids = isObj(b) && Array.isArray(b.ids) ? [...new Set((b.ids as unknown[]).map(String))] : []
-    if (!ids.length || ids.length > 100) throw badRequest('ids must list 1 to 100 task ids', undefined, 'Body: { "ids": ["step:…"], "decision": "approve" | "reject" | "cancel" }; GET …/tasks lists the ids')
-    const d = decision(b)
+    if (!ids.length || ids.length > 100) throw badRequest('ids must list 1 to 100 task ids', undefined, 'Body: { "ids": ["step:…"], "decision": "approve" | "reject" | "publish" | "cancel" }; GET …/tasks lists the ids')
+    const one = decision(b)
     const dryRun = h.bool(c.req.query('dryRun')) || (isObj(b) && b.dryRun === true)
+    const revs = isObj(b) && isObj(b.revs) ? b.revs : {}
     const results: { id: string; ok: boolean; task?: unknown; outcome?: string; error?: unknown }[] = []
     for (const id of ids) {
+      const d = typeof revs[id] === 'string' ? { ...one, rev: revs[id] as string } : one
       try {
         if (dryRun) { const r = checkTaskDecision(app, a, id, d); results.push({ id, ok: true, task: r.task, outcome: r.outcome }) }
-        else results.push({ id, ok: true, task: await decideTask(app, a, id, d) })
+        else { const task = await decideTask(app, a, id, d); results.push({ id, ok: true, task, ...(task.outcome ? { outcome: task.outcome } : {}) }) }
       } catch (e) { results.push({ id, ok: false, error: { ...clientError(e, 'task decision'), status: e instanceof SepareError ? e.status : 500 } }) } // status: what the request for this one task would answer
     }
-    return c.json({ ...(dryRun ? { dryRun: true } : {}), decision: d.decision, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results })
+    return c.json({ ...(dryRun ? { dryRun: true } : {}), decision: one.decision, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results })
   })
 }

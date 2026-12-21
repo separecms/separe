@@ -243,7 +243,11 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           return { ...t, steps: exists ? t.steps.map((s) => (s.id === e.id ? { ...s, ...step } : s)) : [...t.steps, step] }
         })
         else if (e.type === 'call') patchAssistant((t) => ({ ...t, steps: t.steps.map((s) => (s.id === e.stepId ? { ...s, held: e.call } : s)) }))
-        else if (e.type === 'proposal') patchAssistant((t) => ({ ...t, proposals: [...t.proposals, e.proposal] }))
+        else if (e.type === 'proposal') {
+          const { id, replaces } = e.proposal // TES-931: the older undecided cards of the same document close
+          if (replaces?.length) setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (replaces.includes(x.id) ? { ...x, status: 'discarded' as const, replacedBy: id } : x)) })))
+          patchAssistant((t) => ({ ...t, proposals: [...t.proposals, e.proposal] }))
+        }
         else if (e.type === 'context') patchAssistant((t) => ({ ...t, context: e.context }))
         else if (e.type === 'error') patchAssistant((t) => (STOPPED_CODES.has(e.code) ? { ...t, stopped: true } : { ...t, error: { code: e.code, message: e.message, hint: e.hint } }))
         else if (e.type === 'done') {
@@ -310,6 +314,10 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         toast.error('This proposal expired', { description: 'Proposals can be applied for 30 minutes. Ask the assistant to propose the change again.' })
       } else if (code === 'schema_proposal_stale') {
         toast.error('The schema changed since this proposal', { description: 'Nothing was applied. Ask the assistant again for the change on the schema as it is now.' })
+      } else if (code === 'proposal_replaced') {
+        const by = err instanceof ApiError ? (err.details as { replacedBy?: string } | undefined)?.replacedBy : undefined
+        setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (x.id === pr.id ? { ...x, status: 'discarded' as const, replacedBy: by ?? 'newer' } : x)) })))
+        toast.info('A newer proposal replaced this one', { description: 'Nothing was applied. Decide the newer card.' })
       } else if (code === 'proposal_decided') {
         // Decided elsewhere (another tab): the store knows how; show that outcome instead of the stale buttons.
         const fresh = await aapi.conversation(convId).catch(() => null)
@@ -328,11 +336,16 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
 
   const setCall = (id: string, patch: Partial<HeldCall>) => setTurns((ts) => ts.map((t) => ({ ...t, steps: t.steps.map((s) => (s.held?.approvalId === id ? { ...s, held: { ...s.held, ...patch } } : s)) })))
   /** 2026-11-24: Run (once, with your access) or Cancel a call the assistant holds for you. */
+  /** TES-931: the changes that wait for the documents a call publishes: its button applies them first (the server refuses the publish alone). */
+  const appliesFirst = (c: HeldCall) => (c.publishes?.length ? turns.flatMap((t) => t.proposals).filter((x) => x.status === 'pending' && x.kind !== 'schema' && c.publishes!.includes(x.documentId)) : [])
   const decideCall = async (c: HeldCall, kind: 'run' | 'cancel') => {
     if (!convId) return
     setBusy({ id: c.approvalId, kind })
     try {
-      const r = await aapi.decideCall(convId, c.approvalId, kind)
+      const first = kind === 'run' ? appliesFirst(c) : []
+      if (doc && c.publishes?.includes(doc.id) && kind === 'run' && !(await doc.flush())) throw new Error('Save your changes first (the draft could not be saved).')
+      const r = await aapi.decideCall(convId, c.approvalId, kind, first.map((x) => x.id))
+      for (const id of r.applied ?? []) setProposal(id, 'applied')
       setCall(c.approvalId, r.call)
       // Secrets the call returned (a new token, a hook key) are shown on the card once; they are not stored.
       if (r.secrets?.length) setSecrets((m) => ({ ...m, [c.approvalId]: r.secrets! }))
@@ -500,7 +513,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                         {t.role === 'user' && !!t.attachments?.length && <MessageAttachments items={t.attachments} urlOf={aapi.attachmentUrl} />}
                         {t.role === 'user'
                           ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
-                          : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} secrets={secrets} memory={memory}
+                          : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} appliesFirst={appliesFirst} secrets={secrets} memory={memory}
                               rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)}
                               errorWho={errorWho} onRetry={!streaming && i === turns.length - 1 ? () => retry(t) : undefined} />}
                       </li>
@@ -643,7 +656,7 @@ function CopyAnswer({ text }: { text: string }) {
   return <CopyButton text={text} size="icon-xs" variant="ghost" className="text-muted-foreground [&_svg]:size-3.5" label="Copy the answer" toast="Answer copied" testId="assistant-copy" />
 }
 
-function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
+function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, appliesFirst, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; appliesFirst: (c: HeldCall) => Proposal[]; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
   const running = t.steps.some((s) => s.status === 'running')
   const card = (stepId: string | null, c: MemoryCard, editable = false) => (
     <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
@@ -661,7 +674,7 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
         ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} />
         : <ProposalCard key={pr.id} proposal={pr} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => onDecide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => onDecide(pr, 'discard')} />)}
       {t.steps.filter((s) => s.held).map((s) => (
-        <CallCard key={s.held!.approvalId} call={s.held!} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
+        <CallCard key={s.held!.approvalId} call={s.held!} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => onCall(s.held!, 'run')} onCancel={() => onCall(s.held!, 'cancel')} />
       ))}
       {t.citations.length > 0 && <Sources citations={t.citations} />}

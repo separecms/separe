@@ -128,9 +128,9 @@ export function checkApprovalSettings(body: unknown): ApprovalSettings {
  * Saves the settings (or, dryRun, checks them and says which open tasks they would cover). Returns the settings and, for
  * a dry run, `affected`: the open tasks the rules cover now, by rule.
  */
-export function saveApprovalSettings(app: App, access: Access, body: unknown, o: { dryRun: boolean; openTasks: () => { id: string; title: string; facts: TaskFacts }[] }) {
+export function saveApprovalSettings(app: App, access: Access, body: unknown, o: { dryRun: boolean; openTasks: () => { id: string; title: string; facts: TaskFacts[] }[] }) {
   const next = checkApprovalSettings(body)
-  const affected = next.rules.map((r) => ({ rule: r.id, tasks: o.openTasks().filter((t) => matches(r, t.facts)).slice(0, 20).map((t) => ({ id: t.id, title: t.title })) }))
+  const affected = next.rules.map((r) => ({ rule: r.id, tasks: o.openTasks().filter((t) => t.facts.some((f) => matches(r, f))).slice(0, 20).map((t) => ({ id: t.id, title: t.title })) }))
   if (o.dryRun) return { dryRun: true, approvals: next, affected }
   const project = app.project(access.projectId)
   app.admin.updateProject(project.id, { settings: { approvals: (next.rules.length || next.remindAfterHours !== undefined ? next : null) as ApprovalSettings } })
@@ -142,8 +142,12 @@ const PUBLISH_TOOL = /publish|release/i
 const SCHEMA_TOOL = /schema|upsert_type|delete_type|field_member|rename_type|rename_field/i
 const DESTROY_TOOL = /delete|purge|unpublish|discard|remove|revoke/i
 
-/** What a rule looks at: the task's kind, action, document type, dataset and risk. */
-export function taskFacts(t: { kind: string; document?: { type?: string; dataset?: string }; details: Record<string, unknown> }): TaskFacts {
+/** TES-931: a draft review is approved (the change stays in the draft) or published, and each counts its own approvals. */
+export type GatedDecision = 'approve' | 'publish'
+const approvalKey = (taskId: string, decision: GatedDecision) => (decision === 'publish' ? `${taskId}#publish` : taskId)
+
+/** What a rule looks at: the task's kind, action, document type, dataset and risk, for one decision on it. */
+export function taskFacts(t: { kind: string; document?: { type?: string; dataset?: string }; details: Record<string, unknown> }, decision: GatedDecision = 'approve'): TaskFacts {
   const d = t.details
   const view = isObj(d.view) ? d.view as { kind?: string; type?: string } : null
   const args = isObj(d.args) ? d.args as Record<string, unknown> : null
@@ -152,7 +156,7 @@ export function taskFacts(t: { kind: string; document?: { type?: string; dataset
   const dataset = t.document?.dataset || (typeof d.dataset === 'string' ? d.dataset : null) || (typeof args?.dataset === 'string' ? args.dataset : null) || null
   let action: RuleAction | null = null
   switch (t.kind) {
-    case 'draft_review': action = 'publish'; break
+    case 'draft_review': action = decision === 'publish' ? 'publish' : 'content'; break
     case 'ai_proposal': action = view?.kind === 'schema' ? 'schema' : 'content'; break
     case 'ai_instruction': action = 'instruction'; break
     case 'automation_step': action = 'automation'; break
@@ -161,6 +165,9 @@ export function taskFacts(t: { kind: string; document?: { type?: string; dataset
   const risk: Risk = action === 'publish' || action === 'schema' || DESTROY_TOOL.test(tool) ? 'high' : action === 'instruction' ? 'low' : 'medium'
   return { kind: t.kind, action, type: type || null, dataset: dataset || null, risk }
 }
+
+/** The facts of every decision a rule can gate on a task. */
+export const allFacts = (t: Parameters<typeof taskFacts>[0]): TaskFacts[] => (t.kind === 'draft_review' ? [taskFacts(t), taskFacts(t, 'publish')] : [taskFacts(t)])
 
 /** Does the rule cover a task with these facts? */
 export function matches(r: ApprovalRule, f: TaskFacts): boolean {
@@ -205,13 +212,13 @@ const words = (a: NonNullable<ApprovalRule['approvers']>, app: App) => [...(a.ro
  * The rule state of a task for a viewer, or null when no rule covers it. `rules` lets a list reuse one read of the
  * settings for many tasks.
  */
-export function approvalOf(app: App, access: Access, task: { id: string; kind: string; status: string; document?: { type?: string; dataset?: string }; details: Record<string, unknown> }, rules = approvalSettings(app, access.projectId).rules): TaskApproval | null {
+export function approvalOf(app: App, access: Access, task: { id: string; kind: string; status: string; document?: { type?: string; dataset?: string }; details: Record<string, unknown> }, rules = approvalSettings(app, access.projectId).rules, decision: GatedDecision = 'approve'): TaskApproval | null {
   if (!rules.length || task.status !== 'open') return null
-  const facts = taskFacts(task)
+  const facts = taskFacts(task, decision)
   const hit = rules.filter((r) => matches(r, facts))
   if (!hit.length) return null
   const need = Math.max(...hit.map((r) => r.count ?? 1))
-  const by = approvalsOf(app, access.projectId, task.id).map((x) => ({ id: x.userId, name: app.admin.userById(x.userId)?.name || 'A member', at: x.at }))
+  const by = approvalsOf(app, access.projectId, approvalKey(task.id, decision)).map((x) => ({ id: x.userId, name: app.admin.userById(x.userId)?.name || 'A member', at: x.at }))
   const named = hit.filter((r) => r.approvers)
   const me = personId(access)
   let reason: TaskApproval['reason']
@@ -229,8 +236,8 @@ export function approvalOf(app: App, access: Access, task: { id: string; kind: s
  * rules ask (or no rule covers the task), 'recorded' when it was stored and more are needed. Throws when the caller may
  * not approve. `dryRun` checks without storing.
  */
-export function approvalGate(app: App, access: Access, task: Parameters<typeof approvalOf>[2], comment: string | null, dryRun = false): { outcome: 'decide' | 'recorded'; approval: TaskApproval | null } {
-  const a = approvalOf(app, access, task)
+export function approvalGate(app: App, access: Access, task: Parameters<typeof approvalOf>[2], comment: string | null, dryRun = false, decision: GatedDecision = 'approve'): { outcome: 'decide' | 'recorded'; approval: TaskApproval | null } {
+  const a = approvalOf(app, access, task, undefined, decision)
   if (!a) return { outcome: 'decide', approval: null }
   if (a.reason === 'not_a_person') throw new SepareError(403, 'human_required', 'An approval rule covers this task: only people signed in to the Studio approve it', { details: { rules: a.rules }, hint: 'Ask a person to approve it in the Studio (Inbox › Needs you); agents and API tokens never count as approvers' })
   if (a.reason === 'already_approved') throw new SepareError(409, 'already_approved', `You approved this task already: it needs ${a.need - a.by.length} more approval${a.need - a.by.length === 1 ? '' : 's'} from other people`, { details: { need: a.need, have: a.by.length, rules: a.rules }, hint: 'Ask another approver; the Inbox shows who approved' })
@@ -239,13 +246,13 @@ export function approvalGate(app: App, access: Access, task: Parameters<typeof a
   if (!dryRun) {
     const me = personId(access)!
     const inserted = stmt(app.admin.db, 'INSERT INTO task_approvals (project_id, task_id, user_id, rule_id, comment, created_at) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING')
-      .run(access.projectId, task.id, me, a.rules[0], comment ? comment.slice(0, 500) : null, nowIso())
+      .run(access.projectId, approvalKey(task.id, decision), me, a.rules[0], comment ? comment.slice(0, 500) : null, nowIso())
     if (!Number(inserted.changes)) throw new SepareError(409, 'already_approved', 'You approved this task already', { hint: 'Ask another approver' })
   }
-  return { outcome: 'recorded', approval: approvalOf(app, access, task) ?? a }
+  return { outcome: 'recorded', approval: approvalOf(app, access, task, undefined, decision) ?? a }
 }
 
 /** Forget a task's approvals (it was decided, rejected or closed). */
 export function clearApprovals(app: App, projectId: string, taskId: string): void {
-  stmt(app.admin.db, 'DELETE FROM task_approvals WHERE project_id = ? AND task_id = ?').run(projectId, taskId)
+  stmt(app.admin.db, 'DELETE FROM task_approvals WHERE project_id = ? AND task_id IN (?, ?)').run(projectId, taskId, approvalKey(taskId, 'publish'))
 }

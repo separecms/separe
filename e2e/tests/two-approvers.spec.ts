@@ -1,8 +1,8 @@
 // TES-843: two approvers on a shared project (desktop). An approval rule asks two people to approve a publish; an agent
-// writes a draft, so a "draft to publish" task waits in both people's Inbox. The owner approves it in All tasks › All
-// (1 of 2: the draft stays a draft, and approving again is refused). The second person's Inbox, open the whole time,
+// writes a draft, so its review waits in both people's Inbox. The owner publishes it from Agent drafts (1 of 2: the
+// draft stays a draft, and publishing again is refused). The second person's Inbox, open the whole time,
 // shows "1 of 2 approvals" without a reload (the live Inbox stream), and the owner's no longer lists it. The second
-// person approves, and the draft is published. The spec starts its own throwaway server: an approval rule on the shared project
+// person publishes, and the draft is published. TES-931: the rule covers Publish; Approve keeps the change in the draft. The spec starts its own throwaway server: an approval rule on the shared project
 // would hold every other spec's publish.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -72,18 +72,18 @@ async function signIn(browser: Browser, as: 'owner' | 'second'): Promise<Page> {
   return context.newPage()
 }
 
-/** All tasks › All (TES-879: the Inbox's tasks tab): select the task and approve it (the confirm step says what happens). */
-async function approve(page: Page) {
-  await page.goto(studio('/inbox?tab=tasks'))
-  await page.getByRole('checkbox', { name: `Select ${TITLE}` }).check()
-  await page.getByTestId('tasks-bulk-approve').click()
-  const dialog = page.getByTestId('tasks-bulk-dialog')
-  await expect(dialog.getByTestId('tasks-bulk-item')).toHaveAttribute('data-ok', 'true')
-  await dialog.getByTestId('tasks-bulk-confirm').click()
-  await expect(page.getByText('Approved 1 task')).toBeVisible()
+/** All tasks › Agent drafts: Publish… on the draft's card, and its confirm step. */
+async function publish(page: Page, last: boolean) {
+  await page.goto(studio('/inbox?tab=tasks&view=drafts'))
+  await page.getByTestId('review-publish').click()
+  const dialog = page.getByTestId('review-publish-dialog')
+  await expect(dialog).toContainText(TITLE)
+  await expect(dialog.getByTestId('review-publish-approvals')).toHaveCount(last ? 0 : 1)
+  await dialog.getByTestId('review-publish-confirm').click()
+  await expect(page.getByText(last ? `Published “${TITLE}”` : 'Your approval is recorded').first()).toBeVisible()
 }
 
-test('two approvers: the first approval waits for a second person, whose approval publishes; the Inbox follows live', async ({ browser }, info) => {
+test('two approvers: the first approval waits for a second person, who publishes; the Inbox follows live', async ({ browser }, info) => {
   test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
   test.setTimeout(120_000)
   const first = await signIn(browser, 'owner')
@@ -98,30 +98,26 @@ test('two approvers: the first approval waits for a second person, whose approva
     // Both Inboxes: the draft waits, with the rule's 0 of 2. The second person's stays open from here on.
     await first.goto(studio('/inbox'))
     const item = first.getByTestId('inbox-item').filter({ hasText: TITLE })
-    await expect(item.getByTestId('inbox-approvals')).toHaveText('0 of 2 approvals')
+    await expect(item.getByTestId('inbox-approvals')).toHaveText('0 of 2 approvals to publish')
     await second.goto(studio('/inbox'))
     const waiting = second.getByTestId('inbox-item').filter({ hasText: TITLE })
-    await expect(waiting.getByTestId('inbox-approvals')).toHaveText('0 of 2 approvals')
+    await expect(waiting.getByTestId('inbox-approvals')).toHaveText('0 of 2 approvals to publish')
 
     // The first approval: recorded, not published; the same person cannot approve it again.
-    await approve(first)
-    await expect(first.getByTestId('task-approvals').first()).toHaveText('1 of 2 approvals')
+    await publish(first, false)
+    await expect(first.getByTestId('task-approvals').first()).toHaveText('1 of 2 approvals to publish')
     expect(await published()).toBe(false)
-    await first.getByRole('checkbox', { name: `Select ${TITLE}` }).check()
-    await first.getByTestId('tasks-bulk-approve').click()
-    await expect(first.getByTestId('tasks-bulk-item')).toHaveAttribute('data-ok', 'false')
-    await expect(first.getByTestId('tasks-bulk-item')).toContainText('Skipped')
-    await first.keyboard.press('Escape')
+    await expect(first.getByTestId('review-publish')).toBeDisabled()
 
     // The second person's open Inbox shows 1 of 2 without a reload (the live Inbox stream; without it the list polls
     // every 30 s). The owner's Inbox no longer lists it: they approved, and it waits for someone else.
-    await expect(waiting.getByTestId('inbox-approvals')).toHaveText('1 of 2 approvals', { timeout: 10_000 })
+    await expect(waiting.getByTestId('inbox-approvals')).toHaveText('1 of 2 approvals to publish', { timeout: 10_000 })
     await first.goto(studio('/inbox'))
     await expect(first.getByLabel('Loading the Inbox')).toHaveCount(0)
     await expect(item).toHaveCount(0)
 
     // The second approval publishes.
-    await approve(second)
+    await publish(second, true)
     await expect.poll(published, { timeout: 10_000 }).toBe(true)
   } finally {
     await first.context().close()

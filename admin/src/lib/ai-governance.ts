@@ -159,7 +159,7 @@ export interface ConversationStep { id: string; tool: string; title?: string; ar
 export interface ConversationProposal {
   id: string; documentId: string; dataset: string; type: string; typeTitle?: string; title: string; created: boolean
   changes: { path: string; label: string; before: unknown; after: unknown }[]
-  summary: string; valid: boolean; errors: number; status: 'pending' | 'applied' | 'discarded' | 'expired'
+  summary: string; valid: boolean; errors: number; status: 'pending' | 'applied' | 'discarded' | 'expired'; /** TES-931 */ replacedBy?: string
 }
 export interface ConversationMessage {
   id: string; conversationId: string; seq: number; role: 'user' | 'assistant'; content: string

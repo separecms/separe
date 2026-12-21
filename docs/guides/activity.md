@@ -110,7 +110,7 @@ Each event has a category:
 - **`agents`**:
   - `mcp.tool`: MCP write calls that changed nothing else, and every failed or denied MCP write attempt;
   - `agent.action`: ✨ AI actions;
-  - `agent.review_approved` and `agent.review_rejected`: a person published or discarded an agent's draft;
+  - `agent.review_approved` and `agent.review_rejected`: a person kept or undid an agent's change to a draft (publishing it records the publish too);
   - `agent_approval.*`;
   - `ai.assistant_message`: one [AI assistant](ai-assistant.md) message, with the tools called and the proposals, never the text;
   - `ai.proposal_applied` and `ai.proposal_discarded`: "<user> via AI", with the revision;
