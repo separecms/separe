@@ -46,7 +46,7 @@ export const HOLDS_SQL = /\b(?:SELECT|INSERT (?:OR \w+ )?INTO|UPDATE \w+ SET|DEL
 export const GLOBAL_INPUTS = [
   'package.json', 'package-lock.json', 'admin/package-lock.json', 'plugins/og/package-lock.json', 'tsconfig.json',
   // The runner and its cache: a change to how passes are recorded re-runs everything.
-  'scripts/run-tests.mjs', 'scripts/gates-deps.mjs', 'scripts/test-trace.mjs', 'scripts/test-reporter.mjs', 'scripts/test-watchdog.mjs',
+  'scripts/run-tests.mjs', 'scripts/gates-deps.mjs', 'scripts/test-trace.mjs', 'scripts/test-reporter.mjs', 'scripts/test-watchdog.mjs', 'scripts/test-database.mjs', 'scripts/test-resolve.mjs',
   // The schema every server under test starts from.
   'src/store/sqlite/migrations/', 'src/store/postgres/migrations/',
 ]

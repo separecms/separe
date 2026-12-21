@@ -1,6 +1,6 @@
 // WS-A (TES-001/002): `separe schema diff | deploy | pull` and the plugins part of `separe deploy`, locally and against a server.
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { schemaCli } from '../sdk/cli/schema.ts'
 import { execFile } from 'node:child_process'
@@ -58,6 +58,8 @@ function localData(name: string): Record<string, string> {
   return { SEPARE_DATA_DIR: data }
 }
 
+// Each test has folders and a data directory of its own and waits for processes most of the time, so four run at once.
+describe('separe schema and deploy', { concurrency: 4 }, () => {
 test('TES-236: schema deploy also deploys the Structure from the config (dry run, deploy, up to date, invalid, skip)', async () => {
   const site = join(dir, 'with-structure')
   mkdirSync(site)
@@ -264,4 +266,5 @@ test('TES-300: a config or schema file that cannot import a package prints the e
   assert.equal(r.code, 1, r.stderr)
   assert.doesNotMatch(r.stderr, /ERR_INVALID_ARG_TYPE/)
   assert.match(flat(r.stderr), /Next: .*npm install @acme\/not-here *$/)
+})
 })

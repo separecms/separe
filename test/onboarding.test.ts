@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, existsSync, statSync, chmodSync, writeFileSync, readdirSync, mkdirSync, symlinkSync, lstatSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
@@ -29,10 +29,16 @@ const dirFor = (name: string) => { const d = join(tmp, name); mkdirSync(d, { rec
 /** TES-360: node_modules/separe in `d` (this checkout), as `npm create separe` installs it. */
 const withSepare = (d: string) => { mkdirSync(join(d, 'node_modules'), { recursive: true }); symlinkSync(resolve(import.meta.dirname, '..'), join(d, 'node_modules', 'separe')) }
 
-/** Run the CLI with a clean environment (no SEPARE_* from the test runner). */
-function cli(args: string[], cwd: string, env: Record<string, string> = {}, input?: string) {
-  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, ...args], { cwd, encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? tmp, NO_COLOR: '1', ...env }, timeout: 60_000 })
-  return { code: r.status, out: r.stdout, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout) } catch { return null } })() }
+// What the runner sets to make every process start faster (the compile cache, its preloads, the migrated database).
+const runnerEnv = Object.fromEntries(['NODE_COMPILE_CACHE', 'NODE_OPTIONS', 'SEPARE_TEST_DATABASE_TEMPLATE'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : [])))
+/** Run the CLI with a clean environment (no other SEPARE_* from the test runner). */
+function cli(args: string[], cwd: string, env: Record<string, string> = {}, input = '') {
+  return new Promise<{ code: number | string | null; out: string; err: string; json: any }>((done) => {
+    const child = execFile(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, ...args], { cwd, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? tmp, NO_COLOR: '1', ...runnerEnv, ...env }, timeout: 60_000, maxBuffer: 16 * 1024 * 1024 },
+      (e, out, err) => done({ code: e ? (e.code ?? null) : 0, out, err, json: (() => { try { return JSON.parse(out) } catch { return null } })() }))
+    child.stdin!.on('error', () => {}) // a command that never reads its input
+    child.stdin!.end(input)
+  })
 }
 /**
  * initCli in this process, for flag refusals: it returns before it reads the working directory or the environment,
@@ -188,11 +194,12 @@ test('deployment files have safe defaults', () => {
 
 // ------------------------------------------------------------------------------------------------ init
 
-describe('separe init', () => {
-  test('local with an admin and a project: .env 0600, data dir 0700; no overwrite; --force keeps a backup and the key', () => {
+// Each test has a folder of its own and waits for processes most of the time, so four run at once.
+describe('separe init', { concurrency: 4 }, () => {
+  test('local with an admin and a project: .env 0600, data dir 0700; no overwrite; --force keeps a backup and the key', async () => {
     const d = dirFor('init-sqlite')
     withSepare(d) // TES-360: the starter schema imports separe/schema, as in a create-separe project
-    const r = cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'owner@init.test', '--project', 'Init site'], d)
+    const r = await cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'owner@init.test', '--project', 'Init site'], d)
     assert.equal(r.code, 0, r.err + r.out)
     const j = r.json
     assert.equal(j.ok, true)
@@ -225,12 +232,12 @@ describe('separe init', () => {
     assert.match(code, /api: \{ url: 'http:\/\/localhost:4499' \}/)
     assert.match(code, /type: 'seoSite'/)
     // Never overwrite silently.
-    const again = cli(['init', '--yes', '--json', '--port', '4499'], d)
+    const again = await cli(['init', '--yes', '--json', '--port', '4499'], d)
     assert.equal(again.code, 1)
     assert.equal(again.json.error.code, 'init_env_exists')
     assert.ok(again.json.error.hint.includes('--force'))
     assert.equal(readFileSync(join(d, '.env'), 'utf8'), env)
-    const forced = cli(['init', '--yes', '--json', '--port', '4499', '--force'], d)
+    const forced = await cli(['init', '--yes', '--json', '--port', '4499', '--force'], d)
     assert.equal(forced.code, 0, forced.out)
     const backup = forced.json.files.find((f: { path: string }) => f.path.endsWith('.env')).backup
     assert.equal(readFileSync(backup, 'utf8'), env)
@@ -245,15 +252,15 @@ describe('separe init', () => {
     assert.equal(readFileSync(join(d, 'separe.config.ts'), 'utf8'), code)
   })
 
-  test('--template blog: post, page, author, category and siteSettings, deployed with a Structure; bad names are 400', () => {
+  test('--template blog: post, page, author, category and siteSettings, deployed with a Structure; bad names are 400', async () => {
     const d = dirFor('init-blog')
     withSepare(d)
-    const plan = cli(['init', '--yes', '--json', '--dry-run', '--port', '4499', '--admin-email', 'blog@init.test', '--project', 'Blog', '--template', 'blog'], d)
+    const plan = await cli(['init', '--yes', '--json', '--dry-run', '--port', '4499', '--admin-email', 'blog@init.test', '--project', 'Blog', '--template', 'blog'], d)
     assert.equal(plan.code, 0, plan.err + plan.out)
     assert.ok(plan.json.files.some((f: { path: string; description: string }) => f.path.endsWith('/init-blog/separe.config.ts') && /post, page, author, category/.test(f.description)))
     assert.ok(plan.json.actions.includes('Deploy the "blog" starter schema to the project'))
     assert.ok(!existsSync(join(d, 'separe.config.ts')), 'the dry run writes nothing')
-    const r = cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'blog@init.test', '--project', 'Blog', '--template', 'blog'], d)
+    const r = await cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'blog@init.test', '--project', 'Blog', '--template', 'blog'], d)
     assert.equal(r.code, 0, r.err + r.out)
     assert.deepEqual(r.json.schema.deployed.types, ['siteSettings', 'post', 'page', 'author', 'category'])
     const app = new App(loadConfig({ dataDir: join(d, 'data'), databaseUrl: undefined }))
@@ -270,7 +277,7 @@ describe('separe init', () => {
     assert.doesNotMatch(written, /(?<![\w/.:-])docs\/[\w/.-]+\.md/)
     assert.match(written, /https:\/\/separe\.dev\/docs\/getting-started\/quick-start/)
     assert.ok(r.json.next.some((n: string) => /npx separe login, then npx separe schema deploy/.test(n)), r.json.next.join('\n'))
-    const bad = cli(['init', '--yes', '--json', '--template', 'shop'], dirFor('init-bad-template'))
+    const bad = await cli(['init', '--yes', '--json', '--template', 'shop'], dirFor('init-bad-template'))
     assert.equal(bad.json.error.code, 'init_invalid_config')
     assert.match(bad.json.error.message, /template must be clean or blog/)
   })
@@ -298,7 +305,7 @@ describe('separe init', () => {
     const d = dirFor('init-commonjs')
     withSepare(d)
     writeFileSync(join(d, 'package.json'), JSON.stringify({ name: 'cms', version: '1.0.0', type: 'commonjs' }))
-    const r = cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'cjs@init.test', '--project', 'CJS'], d)
+    const r = await cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'cjs@init.test', '--project', 'CJS'], d)
     assert.equal(r.code, 0, r.err + r.out)
     assert.equal(realpathSync(r.json.schema.file), realpathSync(join(d, 'separe.config.mts')))
     assert.ok(!existsSync(join(d, 'separe.config.ts')))
@@ -312,7 +319,7 @@ describe('separe init', () => {
     const m = dirFor('init-esm')
     withSepare(m)
     writeFileSync(join(m, 'package.json'), JSON.stringify({ name: 'cms', type: 'module' }))
-    const esm = cli(['init', '--yes', '--json', '--dry-run', '--port', '4499', '--admin-email', 'esm@init.test', '--project', 'ESM'], m)
+    const esm = await cli(['init', '--yes', '--json', '--dry-run', '--port', '4499', '--admin-email', 'esm@init.test', '--project', 'ESM'], m)
     assert.ok(esm.json.files.some((f: { path: string }) => f.path.endsWith('/init-esm/separe.config.ts')), JSON.stringify(esm.json.files))
   })
 
@@ -336,9 +343,9 @@ describe('separe init', () => {
     assert.equal((await loadConfigFile(join(d, 'separe.config.mts'))).config.plugins!.length, 0)
   })
 
-  test('the starter schema is not written where separe does not resolve, and the setup still succeeds', () => {
+  test('the starter schema is not written where separe does not resolve, and the setup still succeeds', async () => {
     const d = dirFor('init-no-separe')
-    const r = cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'x@init.test', '--project', 'P'], d)
+    const r = await cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'x@init.test', '--project', 'P'], d)
     assert.equal(r.code, 0, r.err + r.out)
     assert.equal(r.json.schema.file, null)
     assert.match(r.json.schema.skipped, /npm install separe/)
@@ -347,11 +354,11 @@ describe('separe init', () => {
     assert.equal(app.schemas.get(r.json.project.id).def.types.length, 0, 'nothing deployed that is not in code')
   })
 
-  test('interactive: four questions, a review, then the files; cancelling writes nothing', () => {
+  test('interactive: four questions, a review, then the files; cancelling writes nothing', async () => {
     const d = dirFor('init-interactive')
     withSepare(d)
     // where (local), public URL, admin email, starter schema (2 = blog), confirm
-    const r = cli(['init', '--port', '4499'], d, {}, ['1', 'http://localhost:4499', 'me@int.test', '2', 'y', ''].join('\n'))
+    const r = await cli(['init', '--port', '4499'], d, {}, ['1', 'http://localhost:4499', 'me@int.test', '2', 'y', ''].join('\n'))
     assert.equal(r.code, 0, r.out + r.err)
     assert.match(r.out, /1\/4  Where does it run\?/)
     assert.match(r.out, /3\/4  First admin/)
@@ -364,7 +371,7 @@ describe('separe init', () => {
     assert.equal(mode(join(d, '.env')), '600')
     // "later": the admin is created in the Studio with the setup token.
     const later = dirFor('init-later')
-    const l = cli(['init'], later, {}, ['2', 'https://cms.example.com', '', '', 'y', ''].join('\n'))
+    const l = await cli(['init'], later, {}, ['2', 'https://cms.example.com', '', '', 'y', ''].join('\n'))
     assert.equal(l.code, 0, l.out + l.err)
     const env = readFileSync(join(later, '.env'), 'utf8')
     assert.match(env, /^SEPARE_PUBLIC_URL=https:\/\/cms\.example\.com$/m)
@@ -372,17 +379,17 @@ describe('separe init', () => {
     assert.match(env, /^SEPARE_HOST=127\.0\.0\.1$/m)
     assert.match(l.out, /TLS reverse proxy/)
     // A server needs its public address.
-    const local = cli(['init'], dirFor('init-server-local'), {}, ['2', 'http://localhost:4400', 'https://cms.example.com', '', '', 'n', ''].join('\n'))
+    const local = await cli(['init'], dirFor('init-server-local'), {}, ['2', 'http://localhost:4400', 'https://cms.example.com', '', '', 'n', ''].join('\n'))
     assert.match(local.out, /A server needs the address people use/)
     const d2 = dirFor('init-cancel')
-    const c = cli(['init', '--port', '4499'], d2, {}, ['1', '', '', '', 'n', ''].join('\n'))
+    const c = await cli(['init', '--port', '4499'], d2, {}, ['1', '', '', '', 'n', ''].join('\n'))
     assert.equal(c.code, 130, c.out)
     assert.deepEqual(readdirSync(d2), [])
   })
 
-  test('without an admin: a strong setup token in .env', () => {
+  test('without an admin: a strong setup token in .env', async () => {
     const d = dirFor('init-token')
-    const r = cli(['init', '--yes', '--json', '--port', '4499', '--project', 'Later'], d)
+    const r = await cli(['init', '--yes', '--json', '--port', '4499', '--project', 'Later'], d)
     assert.equal(r.code, 0, r.out + r.err)
     const token = /^SEPARE_SETUP_TOKEN=(\S+)$/m.exec(readFileSync(join(d, '.env'), 'utf8'))?.[1]
     assert.ok(token && assessSecret(token).strong)
@@ -392,9 +399,9 @@ describe('separe init', () => {
     assert.ok(r.json.warnings.some((w: string) => /name it in the Studio/.test(w)))
   })
 
-  test('--with postgres,docker,caddy: dry run writes nothing and redacts the URL', () => {
+  test('--with postgres,docker,caddy: dry run writes nothing and redacts the URL', async () => {
     const d = dirFor('init-pg')
-    const r = cli(['init', '--yes', '--json', '--dry-run', '--with', 'postgres,docker,caddy', '--public-url', 'https://cms.example.com', '--s3-url', 's3://AKIA123:sec%2Fret@fsn1.your-objectstorage.com/media?region=auto&prefix=separe/'], d)
+    const r = await cli(['init', '--yes', '--json', '--dry-run', '--with', 'postgres,docker,caddy', '--public-url', 'https://cms.example.com', '--s3-url', 's3://AKIA123:sec%2Fret@fsn1.your-objectstorage.com/media?region=auto&prefix=separe/'], d)
     assert.equal(r.code, 0, r.out + r.err)
     assert.equal(r.json.dryRun, true)
     assert.equal(r.json.where, 'server', 'a non-local URL is a server')
@@ -410,10 +417,13 @@ describe('separe init', () => {
     for (const gone of ['SEPARE_EMAIL_URL', 'SEPARE_EMAIL_FROM', 'ANTHROPIC_API_KEY', 'SEPARE_LLM_PROVIDER', 'SEPARE_MODULES', 'SEPARE_S3_BUCKET']) assert.ok(!keys.includes(gone), gone)
     assert.deepEqual(r.json.files.map((f: { path: string }) => f.path.split('/').pop()).sort(), ['.env', '.gitignore', 'Caddyfile', 'docker-compose.yml'])
   })
+})
 
+// One at a time: initRefusal replaces the console of this process while it waits.
+describe('separe init: values, URLs and the config file', () => {
   test('the value flags write only the new variable names', async () => {
     const d = dirFor('init-urls')
-    const r = cli(['init', '--yes', '--json', '--no-test', '--port', '4499', '--s3-url', 's3+http://KEY:SECRET@localhost:9000/media?pathStyle=1'], d)
+    const r = await cli(['init', '--yes', '--json', '--no-test', '--port', '4499', '--s3-url', 's3+http://KEY:SECRET@localhost:9000/media?pathStyle=1'], d)
     assert.equal(r.code, 0, r.out + r.err)
     const env = readFileSync(join(d, '.env'), 'utf8')
     assert.match(env, /^SEPARE_S3_URL='?s3\+http:\/\/KEY:SECRET@localhost:9000\/media\?pathStyle=1'?$/m)
@@ -422,14 +432,14 @@ describe('separe init', () => {
     for (const flag of ['--email-url', '--ai-key']) assert.equal((await initRefusal(['--yes', '--json', '--no-test', flag, 'x'])).json.error.code, 'init_invalid_config', flag)
   })
 
-  test('Postgres with an external URL: the live test fails with a hint; --no-test writes it', () => {
+  test('Postgres with an external URL: the live test fails with a hint; --no-test writes it', async () => {
     const d = dirFor('init-pg-ext')
-    const r = cli(['init', '--yes', '--json', '--database-url', 'postgres://u:secret@127.0.0.1:1/db'], d)
+    const r = await cli(['init', '--yes', '--json', '--database-url', 'postgres://u:secret@127.0.0.1:1/db'], d)
     assert.equal(r.code, 1)
     assert.equal(r.json.error.code, 'init_check_failed')
     assert.ok(!JSON.stringify(r.json).includes('secret@'), 'the password is never echoed')
     assert.ok(!existsSync(join(d, '.env')))
-    const w = cli(['init', '--yes', '--json', '--no-test', '--database-url', 'postgres://u:secret@127.0.0.1:1/db'], d)
+    const w = await cli(['init', '--yes', '--json', '--no-test', '--database-url', 'postgres://u:secret@127.0.0.1:1/db'], d)
     assert.equal(w.code, 0, w.out)
     assert.equal(w.json.storage, 'postgres')
     assert.match(readFileSync(join(d, '.env'), 'utf8'), /^SEPARE_DATABASE_URL=postgres:\/\/u:secret@127\.0\.0\.1:1\/db$/m)
@@ -438,7 +448,7 @@ describe('separe init', () => {
   test('config JSON: unknown keys and bad values are listed with paths', async () => {
     const d = dirFor('init-config')
     writeFileSync(join(d, 'setup.json'), JSON.stringify({ where: 'moon', publicUrl: 'cms.example.com', with: ['s3'], s3Url: 'https://x', admin: { email: 'nope', password: 'password1234' }, colour: 'blue', starter: 'blog' }))
-    const r = cli(['init', '--config', 'setup.json', '--json'], d)
+    const r = await cli(['init', '--config', 'setup.json', '--json'], d)
     assert.equal(r.code, 1)
     assert.equal(r.json.error.code, 'init_invalid_config')
     // Unknown keys are reported first, alone.
@@ -493,11 +503,11 @@ describe('separe init', () => {
 
 // ------------------------------------------------------------------------------------------------ doctor (CLI)
 
-describe('separe doctor', () => {
-  test('healthy after init; --json and exit code 0', () => {
+describe('separe doctor', { concurrency: 4 }, () => {
+  test('healthy after init; --json and exit code 0', async () => {
     const d = dirFor('doctor-ok')
-    assert.equal(cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'o@doc.test', '--project', 'Doctor'], d).code, 0)
-    const r = cli(['doctor', '--json', '--offline'], d)
+    assert.equal((await cli(['init', '--yes', '--json', '--port', '4499', '--admin-email', 'o@doc.test', '--project', 'Doctor'], d)).code, 0)
+    const r = await cli(['doctor', '--json', '--offline'], d)
     assert.equal(r.code, 0, r.out)
     const by = Object.fromEntries(r.json.checks.map((c: { id: string; status: string }) => [c.id, c.status]))
     for (const id of ['node', 'config', 'env_file', 'data_dir', 'secret_key', 'database', 'migrations', 'email']) assert.equal(by[id], 'ok', `${id}: ${JSON.stringify(r.json.checks.find((c: { id: string }) => c.id === id))}`)
@@ -508,44 +518,44 @@ describe('separe doctor', () => {
     assert.equal(by.backups, 'warn')
     assert.ok(!r.out.includes(readFileSync(join(d, '.env'), 'utf8').match(/SEPARE_SECRET_KEY=(\S+)/)![1]), 'no secret in the report')
     // Human output: ✓ / ! / – with hints.
-    const h = cli(['doctor', '--offline'], d)
+    const h = await cli(['doctor', '--offline'], d)
     assert.match(h.out, /✓ Secret key/)
     assert.match(h.out, /! Backups/)
     assert.match(h.out, /→ Add one in Settings › Data › Backups/)
   })
-  test('bad .env permissions fail, group-readable warns', () => {
+  test('bad .env permissions fail, group-readable warns', async () => {
     const d = dirFor('doctor-perms')
-    assert.equal(cli(['init', '--yes', '--json', '--port', '4499'], d).code, 0)
+    assert.equal((await cli(['init', '--yes', '--json', '--port', '4499'], d)).code, 0)
     chmodSync(join(d, '.env'), 0o644)
-    const r = cli(['doctor', '--json', '--offline', '--only', 'env_file'], d)
+    const r = await cli(['doctor', '--json', '--offline', '--only', 'env_file'], d)
     assert.equal(r.code, 1)
     assert.equal(r.json.checks[0].status, 'fail')
     assert.match(r.json.checks[0].hint, /^chmod 600 .*doctor-perms\/\.env$/)
     chmodSync(join(d, '.env'), 0o640)
-    assert.equal(cli(['doctor', '--json', '--offline', '--only', 'env_file'], d).json.checks[0].status, 'warn')
+    assert.equal((await cli(['doctor', '--json', '--offline', '--only', 'env_file'], d)).json.checks[0].status, 'warn')
   })
-  test('a weak setup token while nobody has signed up', () => {
+  test('a weak setup token while nobody has signed up', async () => {
     const d = dirFor('doctor-token')
-    const local = cli(['doctor', '--json', '--offline', '--only', 'setup_token'], d, { SEPARE_DATA_DIR: join(d, 'data'), SEPARE_SETUP_TOKEN: 'quickstart-setup' })
+    const local = await cli(['doctor', '--json', '--offline', '--only', 'setup_token'], d, { SEPARE_DATA_DIR: join(d, 'data'), SEPARE_SETUP_TOKEN: 'quickstart-setup' })
     assert.equal(local.json.checks[0].status, 'warn')
-    const pub = cli(['doctor', '--json', '--offline', '--only', 'setup_token,secret_key'], d, { SEPARE_DATA_DIR: join(d, 'data'), SEPARE_SETUP_TOKEN: 'quickstart-setup', SEPARE_PUBLIC_URL: 'https://cms.example.com' })
+    const pub = await cli(['doctor', '--json', '--offline', '--only', 'setup_token,secret_key'], d, { SEPARE_DATA_DIR: join(d, 'data'), SEPARE_SETUP_TOKEN: 'quickstart-setup', SEPARE_PUBLIC_URL: 'https://cms.example.com' })
     assert.equal(pub.code, 1)
     assert.deepEqual(pub.json.checks.map((c: { status: string }) => c.status), ['warn', 'fail'], '(secret_key, setup_token): an unset secret key only warns, the server generates one')
   })
-  test('a broken database URL fails with a hint', () => {
+  test('a broken database URL fails with a hint', async () => {
     const d = dirFor('doctor-db')
-    const r = cli(['doctor', '--json', '--offline', '--only', 'config,database'], d, { SEPARE_DATABASE_URL: 'postgres://u:pw@127.0.0.1:1/db', SEPARE_DATA_DIR: join(d, 'data') })
+    const r = await cli(['doctor', '--json', '--offline', '--only', 'config,database'], d, { SEPARE_DATABASE_URL: 'postgres://u:pw@127.0.0.1:1/db', SEPARE_DATA_DIR: join(d, 'data') })
     assert.equal(r.code, 1)
     const db = r.json.checks.find((c: { id: string }) => c.id === 'database')
     assert.equal(db.status, 'fail')
     assert.ok(db.hint)
     assert.ok(!JSON.stringify(r.json).includes(':pw@'), 'the password is never shown')
-    const bad = cli(['doctor', '--json', '--offline', '--only', 'config'], d, { SEPARE_DATABASE_URL: 'mysql://x', SEPARE_DATA_DIR: join(d, 'data') })
+    const bad = await cli(['doctor', '--json', '--offline', '--only', 'config'], d, { SEPARE_DATABASE_URL: 'mysql://x', SEPARE_DATA_DIR: join(d, 'data') })
     assert.equal(bad.json.checks[0].status, 'fail')
   })
-  test('typos in variable names are flagged', () => {
+  test('typos in variable names are flagged', async () => {
     const d = dirFor('doctor-typo')
-    const r = cli(['doctor', '--json', '--offline', '--only', 'config'], d, { SEPARE_PUBLC_URL: 'x', SEPARE_DATA_DIR: join(d, 'data') })
+    const r = await cli(['doctor', '--json', '--offline', '--only', 'config'], d, { SEPARE_PUBLC_URL: 'x', SEPARE_DATA_DIR: join(d, 'data') })
     assert.match(r.json.checks[0].message, /SEPARE_PUBLC_URL \(did you mean SEPARE_PUBLIC_URL\?\)/)
   })
 })

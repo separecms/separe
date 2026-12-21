@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { loadConfig, type Config } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
+import { quickPasswordHash } from './password-helpers.ts'
 import { BUILTIN_PLUGINS, OPTIONAL_FIRST_PARTY } from '../src/plugins/builtin.ts'
 
 export interface Res { status: number; json: any; text: string; headers: Headers }
@@ -67,11 +68,12 @@ export async function securityHarness(overrides: Partial<Config> = {}, opts: {
   owner.cookie = setup.headers.get('set-cookie')!.split(';')[0]
   owner.csrf = sj.csrfToken
   const pid: string = sj.project.id
+  // The setup route stored a real hash; the confirmations of the tests ask for the same password again and again.
+  app.admin.updateUser(sj.user.id, { passwordHash: quickPasswordHash('owner-password-1') })
 
   /** Create a user with a password and a role in `projectId` (built-in role name or custom role id). */
   async function member(email: string, role: string, projectId = pid) {
-    const { hashPassword } = await import('../src/auth/password.ts')
-    const u = app.admin.createUser({ email, name: email, passwordHash: await hashPassword('member-password-1'), status: 'active' })
+    const u = app.admin.createUser({ email, name: email, passwordHash: quickPasswordHash('member-password-1'), status: 'active' })
     const r = await call('POST', `/v1/projects/${projectId}/members`, { body: { email, role, currentPassword: 'owner-password-1' } }) // TES-596: owner and admin ask for the step-up
     if (r.status >= 300) throw new Error(`member ${email}: ${r.status} ${r.text}`)
     return { user: u, ...(await login(email, 'member-password-1')) }
