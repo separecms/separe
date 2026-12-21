@@ -847,6 +847,7 @@ POST …/trash/:dataset/purge  { "kind": "discussions", "ids": [...] }
 → { results: [{ id, ok, error? }] }
 ```
 
+- **No dry run of a restore:** `dryRun` answers `400 dry_run_unsupported` for these kinds.
 - **What is listed:** what the caller may restore. Comments: their own (a project admin: everyone's), each with the document it is on. Notes: their own deleted notes (a project admin: also the shared ones); someone else's personal note never. Discussions: discussions and replies (`kind: "post"`, `on` is the discussion), their own (a project admin: everyone's). Discussions belong to the project, so every dataset's Trash lists them.
 - **`title`**: a note's or a discussion's title; the start of a comment's or a reply's text, with mentions as names.
 - **Restore**: the author, or a project admin for any comment or discussion and for a shared note. A comment goes back into its thread, a note with its links (its cancelled reminders stay cancelled), a discussion with its replies, a reply into its discussion. Errors are the service's own: `comment_not_yours`, `comment_not_trashed`, `comment_purged`, `discussion_not_trashed`, `note_not_yours`, `404 not_found`.

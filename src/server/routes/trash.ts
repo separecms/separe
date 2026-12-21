@@ -95,14 +95,16 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     const ctx = tctx(c)
     const b = (await body(c, { nullable: true })) ?? {}
     const kind = kindOf(b.kind)
+    const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
     if (kind) {
+      // Never ignored: a call that says dryRun skips an agent's confirmation and approval (src/mcp/server.ts).
+      if (dryRun) throw new SepareError(400, 'dry_run_unsupported', `Restoring ${kind} has no dry run`, { hint: 'Send the request without dryRun; GET /trash/<dataset>?kind=… lists what you may restore' })
       const { ids, single } = idsOf(b)
       return c.json(single ? restoreTeamItem(app, ctx, kind, ids[0]) : eachTeamItem(ids, (id) => restoreTeamItem(app, ctx, kind, id)))
     }
     need(ctx.access, 'content:read', ctx.ds.name)
     if (!can(ctx.access, 'content:write', ctx.ds.name) && !can(ctx.access, 'assets:write', ctx.ds.name)) throw forbidden('content:write')
     if (b.as !== undefined && b.as !== 'auto' && b.as !== 'draft') throw badRequest('as must be "auto" (as it was: published again if it was published) or "draft"')
-    const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
     const { ids, single } = idsOf(b)
     if (single) return c.json(restoreOne(app, ctx, ids[0], { as: b.as, dryRun }))
     return c.json(restoreFromTrash(app, ctx, ids, { as: b.as, dryRun }))

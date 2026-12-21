@@ -48,7 +48,7 @@ registerToolProvider((tc): Tool[] => {
         as: str('auto (default: as it was, published again if it was published) or draft', { enum: ['auto', 'draft'] }),
         dryRun: bool('Check what the restore would do without changing anything'),
       },
-      call: (a) => ({ method: 'POST', path: path(a, '/restore'), body: { ...target(a), ...(team(a) ? { kind: team(a) } : { as: a.as, dryRun: a.dryRun === true }) } }),
+      call: (a) => ({ method: 'POST', path: path(a, '/restore'), body: { ...target(a), ...(team(a) ? { kind: team(a) } : { as: a.as }), dryRun: a.dryRun === true } }),
     }),
   ]
 })

@@ -81,6 +81,21 @@ test('MCP: dryRun on a tool without a dry run does not skip the approval queue o
   assert.ok(!(await call('GET', `${M}/preview-links`)).text.includes('sneaky'))
 })
 
+test('TES-933: a dry run the call would lose on its way is refused: restoring a deleted comment neither skips the approval nor runs', async () => {
+  const held = (await newToken({ label: 'held restorer', permissions: ['admin'], policy: { requireApproval: ['writes'] } })).secret
+  ok(await call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ createIfNotExists: { _id: 'commented', _type: 'post', title: 'Commented' } }] } }), 'doc')
+  const id = ok(await call('POST', `${P}/comments/production`, { body: { documentId: 'commented', body: 'taken back' } }), 'comment').json.comment.id as string
+  ok(await call('DELETE', `${P}/comments/production/${id}`), 'delete')
+  const deleted = async () => ((await call('GET', `${P}/trash/production?kind=comments`)).json.items as { id: string }[]).some((x) => x.id === id)
+  assert.equal(await deleted(), true)
+  assert.equal((await tool(held, 'restore_deleted_document', { kind: 'comments', id, dryRun: true })).data.code, 'dry_run_unsupported')
+  assert.equal((await tool(held, 'call_api', { method: 'POST', path: `${P}/trash/production/restore`, body: { kind: 'comments', id }, dryRun: true })).data.code, 'dry_run_unsupported')
+  assert.equal((await call('POST', `${P}/trash/production/restore?dryRun=1`, { body: { kind: 'comments', id } })).json.error.code, 'dry_run_unsupported')
+  assert.equal(await deleted(), true, 'nothing was restored')
+  assert.equal((await tool(held, 'restore_deleted_document', { kind: 'comments', id })).data.status, 'approval_required')
+  assert.equal(await deleted(), true)
+})
+
 test('MCP: real dry runs keep working without confirm and without approval', async () => {
   const held = (await newToken({ label: 'held writer', permissions: ['content:read', 'content:write', 'content:publish'], policy: { requireApproval: ['writes'] } })).secret
   ok(await call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ create: { _id: 'keep-me', _type: 'post', title: 'Keep' } }] } }), 'doc')
