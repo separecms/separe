@@ -17,7 +17,7 @@ import { SepareError } from '../src/lib/errors.ts'
 import { setInstanceModules } from '../src/modules.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
 import { emailService } from '../src/email/service.ts'
-import { refreshDemo } from '../src/cli/seed-refresh.ts'
+import { demoSource, refreshDemo, type DemoSource } from '../src/cli/seed-refresh.ts'
 import { isAssetDoc } from '../src/dataops/core.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 import { existsSync } from 'node:fs'
@@ -93,6 +93,10 @@ const peopleRows = (except: string[] = []) => Object.fromEntries(PEOPLE_TABLES.m
   .filter((r) => !except.includes(String(r.user_id ?? r.id))).map((r) => JSON.stringify(r)).sort())]))
 const notificationRows = () => ['comment_notifications', 'mention_notifications', 'note_notifications', 'inbox_notifications', 'notification_digest']
   .reduce((n, t) => n + Number((stmt(app.admin.db, `SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n), 0)
+// The refreshes copy from one run of the seed (a run takes seconds); "a second refresh" below makes its own, as the CLI does.
+let source: Promise<DemoSource> | undefined
+after(async () => (await source)?.close())
+const refresh = async (o: { dryRun?: boolean } = {}) => refreshDemo(app, { organization: 'Internal demo', source: await (source ??= demoSource(app, { organization: 'Internal demo' })), ...o })
 const demoProject = () => app.admin.listProjects().find((p) => p.name === 'Demo site')!
 const demoCtx = () => { const project = app.project(demoProject().id); const owner = app.admin.userByEmail('owner@company.test')!; return { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: owner }, project.id, () => 'owner') } }
 const raw = () => app.store.load(app.dataset(app.project(demoProject().id)))
@@ -129,7 +133,7 @@ test('refresh: content back to the seed, hand-made content kept, every account a
   const before = JSON.stringify([...raw().values()])
 
   // The dry run says what would change and changes nothing.
-  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  const dry = await refresh({ dryRun: true })
   assert.equal(dry.dryRun, true)
   assert.equal(dry.project.id, pid)
   assert.deepEqual(dry.accounts, [])
@@ -142,7 +146,7 @@ test('refresh: content back to the seed, hand-made content kept, every account a
   assert.equal(JSON.stringify([...raw().values()]), before, 'a dry run changes nothing')
   assert.deepEqual(peopleRows(), people)
 
-  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  const r = await refresh()
   assert.equal(r.dryRun, false)
   assert.ok(r.safetySnapshot)
   // Not one row of accounts, profiles, memberships, roles or invitations changed, and nobody was notified or mailed.
@@ -150,6 +154,8 @@ test('refresh: content back to the seed, hand-made content kept, every account a
   assert.equal(notificationRows(), notifications)
   assert.equal(emailService(app).quiet, false)
   assert.equal(app.admin.userById(leo.id)!.name, 'Leo, renamed by hand')
+  // The dashboards of two runs of the seed are the same: nothing to deploy.
+  assert.deepEqual([r.dashboard, ...r.useCases.map((u) => u.dashboard)], ['unchanged', ...USE_CASES.map(() => 'unchanged')])
   // The content is the seed's again; what was made by hand stays.
   assert.equal(seededTitle(), title)
   assert.ok(raw().has('type-for-long-articles'))
@@ -174,10 +180,10 @@ test('refresh: a demo person with no account gets one the way the first run make
   const ines = DEMO_TEAM.find((p) => p.key === 'ines')!
   app.admin.deleteUser(app.admin.userByEmail(ines.email)!.id)
   const people = peopleRows()
-  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  const dry = await refresh({ dryRun: true })
   assert.deepEqual(dry.accounts, [{ email: ines.email, name: ines.name, role: 'viewer' }])
   assert.ok(!app.admin.userByEmail(ines.email), 'a dry run creates nobody')
-  await refreshDemo(app, { organization: 'Internal demo' })
+  await refresh()
   const made = app.admin.userByEmail(ines.email)!
   assert.equal(made.name, ines.name)
   assert.equal(await verifyPassword('demo', made.passwordHash!), false, 'cannot sign in')
@@ -199,11 +205,11 @@ test('TES-830: refresh sets the demo brand where it is missing and keeps what wa
   const handLogo = storedBrand(project().settings.brand).logo
   assert.ok(handLogo)
 
-  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  const dry = await refresh({ dryRun: true })
   assert.deepEqual(dry.brand, { project: ['mark'], organization: ['logo', 'logoDark'], name: true })
   assert.ok(!storedBrand(project().settings.brand).mark, 'a dry run sets nothing')
 
-  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  const r = await refresh()
   assert.deepEqual(r.brand, { project: ['mark'], organization: ['logo', 'logoDark'], name: true })
   assert.ok(storedBrand(project().settings.brand).mark)
   assert.ok(storedBrand(org().settings.brand).logo)
@@ -211,7 +217,7 @@ test('TES-830: refresh sets the demo brand where it is missing and keeps what wa
   assert.equal(storedBrand(org().settings.brand).name, DEMO_BRAND.organization.name)
   assert.deepEqual(storedBrand(project().settings.brand).logo, handLogo, 'the logo set by hand stays')
   // Complete now: the next refresh sets nothing.
-  assert.deepEqual((await refreshDemo(app, { organization: 'Internal demo', dryRun: true })).brand, { project: [], organization: [], name: false })
+  assert.deepEqual((await refresh({ dryRun: true })).brand, { project: [], organization: [], name: false })
 })
 
 test('refresh brings the dashboards current: the projects\' dashboards from code again, the organization home while it has no Intro', async () => {
@@ -228,7 +234,7 @@ test('refresh brings the dashboards current: the projects\' dashboards from code
   app.identity.orgs.update(oid, { settings: { ...org.settings, dashboard: { sections: [{ key: 'work', widgets: [{ key: 'projects', widget: 'projects', width: 12 }] }] } } })
   assert.notEqual(first(app.project(pid).settings as never), 'intro')
 
-  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  const r = await refresh()
   assert.deepEqual([r.dashboard, r.organizationDashboard], ['updated', 'updated'])
   assert.equal(first(app.project(pid).settings as never), 'intro')
   assert.equal(first(app.identity.orgs.get(oid)!.settings as never), 'intro')
@@ -238,7 +244,7 @@ test('refresh brings the dashboards current: the projects\' dashboards from code
     assert.equal(first(app.project(u.project!.id).settings as never), 'intro', u.name)
   }
   // Current now: the next refresh deploys nothing, and the home with its Intro stays as it is.
-  const again = await refreshDemo(app, { organization: 'Internal demo' })
+  const again = await refresh()
   assert.deepEqual([again.dashboard, again.organizationDashboard], ['unchanged', 'kept'])
 })
 
@@ -265,16 +271,16 @@ test('TES-779: the instance admin finds the demo pins; refresh adds the missing 
   svc.save(caller, undefined, { target: 'tool:trash' }, { scope })
   const changed = list()
 
-  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  const dry = await refresh({ dryRun: true })
   assert.deepEqual(dry.pins, [first.target])
   assert.deepEqual(dry.useCases.find((u) => u.key === 'agent-knowledge')!.pins, [])
   assert.deepEqual(list(), changed, 'a dry run pins nothing')
-  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  const r = await refresh()
   assert.deepEqual(r.pins, [first.target])
   const after = list()
   assert.deepEqual(after.slice(0, changed.length), changed, 'the changed pin and the admin\'s own stay as they are')
   assert.deepEqual(after.map((p) => p.target).sort(), [...new Set([...changed.map((p) => p.target), first.target])].sort(), 'no duplicates')
   assert.equal(after.find((p) => p.target === second.target)!.label, 'My languages')
   // Current now: the next refresh pins nothing.
-  assert.deepEqual((await refreshDemo(app, { organization: 'Internal demo', dryRun: true })).pins, [])
+  assert.deepEqual((await refresh({ dryRun: true })).pins, [])
 })
