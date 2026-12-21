@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.206.0",
-  "date": "2026-12-19",
+  "version": "0.210.0",
+  "date": "2026-12-21",
   "plugins": [
     {
       "name": "ai-assets",

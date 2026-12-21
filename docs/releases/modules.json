@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.206.0",
-  "date": "2026-12-19",
+  "version": "0.210.0",
+  "date": "2026-12-21",
   "categories": [
     {
       "id": "ai",
@@ -59,7 +59,7 @@
       "name": "agents",
       "title": "AI agents",
       "summary": "Custom AI agents that run in the background, with budgets and approvals",
-      "description": "Custom AI agents that work in the background: each has its own instructions, tools, role, autonomy, budget and limits. Runs start from the Studio, over MCP or the API, or from an automation (the ai.agent step, also on a schedule); calls that need a person wait in Tasks, and a run can be undone. Kill switches pause every agent of the server, an organization or a project. Needs the AI module.",
+      "description": "Custom AI agents that work in the background: each has its own instructions, tools, role, autonomy, budget and limits. Runs start from the Studio, over MCP or the API, or from an automation (the ai.agent step, also on a schedule); calls that need a person wait in the Inbox, and a run can be undone. Kill switches pause every agent of the server, an organization or a project. Needs the AI module.",
       "whenOff": "The Studio assistant, AI actions, saved actions, instructions and agents that connect over MCP keep working; they are part of the AI module. Custom agents and their runs are kept but hidden and do not run; their routes and tools answer 404 module_disabled, and the ai.agent step is not offered.",
       "offSummary": "Custom agents stop running, and their screens, routes and tools are hidden. Their runs and settings are kept, and turning it on again brings everything back.",
       "category": "ai",
@@ -93,7 +93,19 @@
         "path": "docs/guides/forms.md",
         "url": "https://separe.dev/docs/guides/forms"
       },
-      "changelog": []
+      "changelog": [
+        {
+          "version": "0.210.0",
+          "date": "2026-12-21",
+          "notes": "docs/releases/0.210.0.md",
+          "entries": [
+            {
+              "kind": "Breaking",
+              "text": "Form submissions are visitors' personal data, so reading or writing them needs the permission `content:private-fields` as well as `content:read`. Viewers no longer read them; custom roles and tokens need the permission added."
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "automations",
@@ -334,25 +346,6 @@
       "changelog": []
     },
     {
-      "name": "calendar",
-      "title": "Publishing calendar",
-      "summary": "A calendar of scheduled, planned and published content",
-      "description": "A calendar of content by day: scheduled publishes and unpublishes, releases, drafts with a planned date and published content, in month, week and list views with filters, coloured by status; drag to reschedule, plan a draft on a day, the days with nothing planned, the calendar tools for agents and a private iCal feed per person.",
-      "whenOff": "Scheduled publishing, releases and the planned date fields keep working, and schedules run as before. The Calendar screen, its routes and tools are hidden, and calendar feeds answer 404 until it is on again (feeds are kept).",
-      "offSummary": "The Calendar screen and its tools are hidden, and calendar feeds stop answering. Schedules keep running, and turning it on again brings everything back.",
-      "category": "content",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/calendar",
-        "path": "docs/guides/calendar.md",
-        "url": "https://separe.dev/docs/guides/calendar"
-      },
-      "changelog": []
-    },
-    {
       "name": "comments",
       "title": "Comments",
       "summary": "Comment threads on documents, with mentions and notifications",
@@ -427,142 +420,6 @@
         "url": "https://separe.dev/docs/guides/feeds"
       },
       "changelog": []
-    },
-    {
-      "name": "type_locks",
-      "title": "Type locks",
-      "summary": "Lock a document type so its documents are read-only for everyone",
-      "description": "Lock a document type whose documents are finished (published policies, a past event's archive): every write to its documents is refused for everyone, admins, tokens, agents, automations, releases, schedules and imports included (409 document_type_locked), while reads, delivery, comments and discussions keep working. The schema locks a type with options.locked: true; a project admin locks or unlocks it in the Studio (Schema › the type, or the notice on its documents), over the API (PUT /v1/projects/<project>/type-locks/<type>) or MCP (set_type_locked), also for a while (\"unlocked until 15:00\"). Turning the module off unlocks every locked type in effect.",
-      "whenOff": "Every type is writable: no write is refused because of a lock, the Studio shows no padlock, notice or lock control, the type lock routes answer 404 module_disabled and the lock tools are hidden. options.locked stays valid in the schema (a deploy warns that it has no effect), and the Studio's locks are kept: turning the module on again restores them.",
-      "offSummary": "No document type is locked any more: every write to their documents is allowed again. The locks are kept, and turning it on again restores them.",
-      "category": "content",
-      "requires": [],
-      "defaultOn": true,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/content-modeling",
-        "path": "docs/guides/content-modeling.md",
-        "url": "https://separe.dev/docs/guides/content-modeling"
-      },
-      "changelog": []
-    },
-    {
-      "name": "magic_link",
-      "title": "Magic link",
-      "summary": "Sign in with a link sent by email",
-      "description": "Sign in with a link sent by email instead of a password: single use, valid for 15 minutes and only in the browser that asked for it, with two-factor authentication when the account has it. Invitations can be accepted without choosing a password. Needs an email transport that delivers (Server admin › Email). For the whole server only: sign-in happens before any organization or project applies.",
-      "whenOff": "People sign in with their password. Links sent earlier stop working. It cannot be turned off while password sign-in is off (that would lock everyone out): turn password sign-in on first in Server admin › Sign-in methods.",
-      "offSummary": "Sign-in links stop working, and links sent earlier expire at once. People sign in with their password.",
-      "category": "security",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": true,
-      "manage": {
-        "label": "Sign-in methods",
-        "path": "/instance/sign-in"
-      },
-      "docs": {
-        "page": "guides/sign-in-methods",
-        "path": "docs/guides/sign-in-methods.md",
-        "url": "https://separe.dev/docs/guides/sign-in-methods"
-      },
-      "changelog": []
-    },
-    {
-      "name": "reach_probe",
-      "title": "Reachability probe",
-      "summary": "Let other Separe servers check their address from outside through this one",
-      "description": "This server answers POST /v1/reach-probe for other Separe servers: their Check from outside (Server admin › Site address) asks it to fetch http://<their host>/.well-known/separe-check/<token> over IPv4 and IPv6, and gets back only the status, whether the token matched and the time. Public addresses only, port 80 and one redirect to the same path over HTTPS, 5 seconds with the DNS lookup, 10 checks per client network and 20 connections per address in 10 minutes, nothing logged or stored. Turn it on only on a server that should be someone's probe; Separe's own Check from outside does not need it.",
-      "whenOff": "POST /v1/reach-probe answers 404 module_disabled. This server's own Check from outside keeps working with its probe URL (Server admin › Site address).",
-      "offSummary": "Other Separe servers can no longer use this server to check their address from outside. This server's own check keeps working.",
-      "category": "security",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": true,
-      "manage": {
-        "label": "Site address",
-        "path": "/instance/site"
-      },
-      "docs": {
-        "page": "self-hosting/site-address",
-        "path": "docs/self-hosting/site-address.md",
-        "url": "https://separe.dev/docs/self-hosting/site-address"
-      },
-      "changelog": []
-    },
-    {
-      "name": "client_details",
-      "title": "Client details",
-      "summary": "Browser, device, country and a short IP of submissions, activity and token use",
-      "description": "Records more about the client of an event: the browser, operating system and device type (from the user agent), the country (from a trusted proxy's geo header or the local GeoIP database, SEPARE_GEOIP_DB), the IP address truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash, never in full, and the screen size a website sends with a form. Two areas, each with its own switch: forms (each submission, shown in Submissions) and security (device and country of every activity entry made in a request, the country of each session, and the client of the last use of project tokens, personal tokens and OAuth connections). The instance sets the most identifying IP mode and the longest retention; organizations and projects choose within them. Agents read browser, system, device and country, never the address.",
-      "whenOff": "Submissions keep the keyed hash of the sender's IP and the user agent as before, and sign-ins keep their device and the proxy's country in the activity log. Nothing else about the client is recorded and its settings show only the IP address choice, which the activity log, the analytics request log, sessions and token use follow either way; details recorded earlier are still shown and deleted when their retention ends.",
-      "offSummary": "Nothing more about the client is recorded. Details recorded so far stay until their retention ends, and turning it on again shows them.",
-      "category": "security",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/client-details",
-        "path": "docs/guides/client-details.md",
-        "url": "https://separe.dev/docs/guides/client-details"
-      },
-      "changelog": []
-    },
-    {
-      "name": "preview_links",
-      "title": "Preview links",
-      "summary": "Share a draft or a release with someone who has no account, as a read-only page",
-      "description": "A member with the preview:share permission shares the draft of a document, or a content release, with a person who has no account (a client, a reviewer): a link with an expiry that opens a read-only page on this server, without the Studio and without a website. The page shows the document as it reads (rich text, images, fields with their labels, a language switch) or the documents of the release as they will be once it is published. Links are managed per document, per release and for the whole project (Settings › Preview links): label, expiry, revoke, opens. The project sets the default and the longest expiry and whether releases can be shared. Agents use the preview link tools.",
-      "whenOff": "Drafts, releases and draft previews on the website (Presentation, draft mode) keep working. Every preview link answers like an unknown link, the Share preview action, Settings › Preview links and the link tools are hidden, and the preview link routes answer 404 module_disabled. Stored links are kept and still expire; the ones that are still valid open again when the module is on.",
-      "offSummary": "Every preview link stops opening, and sharing, the links screen and the link tools are hidden. Links are kept: the valid ones open again when it is on.",
-      "category": "content",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/preview-links",
-        "path": "docs/guides/preview-links.md",
-        "url": "https://separe.dev/docs/guides/preview-links"
-      },
-      "changelog": []
-    },
-    {
-      "name": "knowledge",
-      "title": "Knowledge bases",
-      "summary": "Compiled knowledge: one clean entry per topic, with an outline agents read first",
-      "description": "Knowledge bases for agents and people: a base (a name, a purpose, its sources as GROQ filters over datasets, a target dataset) holds entries, one clean document per topic, in a tree with a path, a summary, a core or peripheral tag, the body, critical facts and citations of the source passages they state. Agents read the outline (every entry's path, title and summary) first, then open the entries they need, and search them by words; the assistant and custom agents get the outline in their prompt. An entry says when a source it cites changed after it was written. Entries are ordinary documents of the built-in type knowledgeEntry: the editor, history, review and permissions work as for any document.",
-      "whenOff": "Passages, file text and search keep working. The knowledgeEntry type leaves the schema (its documents are kept, unreadable until the module is on again), the Knowledge screen and settings, the knowledge routes (404 module_disabled) and tools are hidden, and no outline goes into a prompt. The knowledge base settings are kept.",
-      "offSummary": "The Knowledge screen, the knowledge tools and the outline in the assistant's prompt are hidden. Entries and settings are kept, and turning it on again brings everything back.",
-      "category": "ai",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/knowledge",
-        "path": "docs/guides/knowledge.md",
-        "url": "https://separe.dev/docs/guides/knowledge"
-      },
-      "changelog": [
-        {
-          "version": "0.204.0",
-          "date": "2026-12-17",
-          "notes": "docs/releases/0.204.0.md",
-          "entries": [
-            {
-              "kind": "Added",
-              "text": "Knowledge bases build themselves: an AI run writes one entry per topic from the sources into a release for review, and rewrites only the topics whose sources changed."
-            },
-            {
-              "kind": "Added",
-              "text": "Sources that disagree become tasks; the value a person keeps is saved as an instruction the next build follows."
-            }
-          ]
-        }
-      ]
     },
     {
       "name": "chat",
