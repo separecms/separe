@@ -113,10 +113,12 @@ function WhatChanged({ run }: { run: Run }) {
             {changes.map((c) => (
               <li key={c.key} className="min-w-0" data-key={c.key}>
                 <p className="text-xs text-muted-foreground">{label(c.key)}</p>
-                <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 [overflow-wrap:anywhere]">
-                  {c.before === undefined ? <span className="text-muted-foreground">Not set</span> : <span className="text-muted-foreground line-through decoration-muted-foreground/50"><ShownValue s={describeValue(c.before, undefined, c.key, 1)} /></span>}
+                {/* TES-926: a value keeps at least 12rem (or the whole row) and wraps below instead: inside a wrapping row a list
+                    value (badges that break anywhere) shrank to one letter a line. */}
+                <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 break-words">
+                  {c.before === undefined ? <span className="text-muted-foreground">Not set</span> : <span className="min-w-[min(100%,12rem)] flex-1 text-muted-foreground line-through decoration-muted-foreground/50"><ShownValue s={describeValue(c.before, undefined, c.key, 1)} /></span>}
                   <ArrowRight className="size-3 shrink-0 self-center text-muted-foreground" aria-label="changed to" />
-                  {c.after === undefined ? <span className="text-muted-foreground">Removed</span> : <ShownValue s={describeValue(c.after, undefined, c.key, 1)} />}
+                  {c.after === undefined ? <span className="text-muted-foreground">Removed</span> : <span className="min-w-[min(100%,12rem)] flex-1"><ShownValue s={describeValue(c.after, undefined, c.key, 1)} /></span>}
                 </p>
               </li>
             ))}

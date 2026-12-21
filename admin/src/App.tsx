@@ -235,8 +235,9 @@ export function App() {
             </AuthProvider>
             </GuardedNavigation>
           </BrowserRouter>
-          {/* 0.31: 112 px clears the editor footer when it wraps to two rows (a toast covered the publish date and Schedule controls) */}
-          <Toaster position="bottom-right" offset={{ bottom: 112, right: 16 }} mobileOffset={{ bottom: 112 }} closeButton />
+          {/* TES-927: toasts at the top centre, just under the top bar. At the bottom right they covered the editor footer, the
+              actions of forms (left-aligned since the width rule) and the minimized assistant. */}
+          <Toaster position="top-center" offset={{ top: 56 }} mobileOffset={{ top: 56 }} closeButton />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
