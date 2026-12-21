@@ -91,19 +91,14 @@ export const useInboxLive = (pid: string) => useSyncExternalStore((cb) => { watc
 /** How often an Inbox query polls: never while the stream is open, else every `ms`. */
 export const usePoll = (pid: string, ms: number): number | false => (useInboxLive(pid) ? false : ms)
 
-/** Is this browser tab in front? */
-const useTabVisible = () => useSyncExternalStore((cb) => { document.addEventListener('visibilitychange', cb); return () => document.removeEventListener('visibilitychange', cb) }, () => document.visibilityState !== 'hidden')
-
 /**
  * TES-843: the project's live Inbox (GET …/inbox/events). `welcome` and `inbox` carry the person's counts; on `inbox`
  * the lists, the bell and Tasks read again. While the stream is down the queries poll as before (60 s and on focus).
- * Only a tab in front holds the stream: a browser opens few connections per server over HTTP/1.1, and every tab already
- * holds the dataset's live stream. A tab that comes back opens it again, and `welcome` brings it up to date.
+ * Only a tab in front holds the stream (lib/tab-visible.ts); `welcome` brings a tab that comes back up to date.
  */
 export function useInboxStream(pid: string, enabled = true) {
   const qc = useQueryClient()
-  const visible = useTabVisible()
-  const mode = useEventStream(enabled && visible ? () => {
+  const mode = useEventStream(enabled ? () => {
     const counts = (data: string) => qc.setQueryData(inboxKeys.counts(pid), (JSON.parse(data) as { counts: InboxCounts }).counts)
     return {
       url: () => `/v1/projects/${enc(pid)}/inbox/events`,

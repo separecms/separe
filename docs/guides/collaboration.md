@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-21
 ---
 
 # Collaboration
@@ -29,7 +29,7 @@ Open a document. When someone else has it open, their avatar shows in the editor
 - In rich text you see the others' carets: a line in their colour with their name, and their selection tinted in that colour. A caret is sent when it rests, about once a second while someone types.
 - Document lists and the full-width views (table, board, gallery) show small avatars on the documents someone else has open. Hover the avatars for the names.
 - Your own other tabs show as "You (another tab)" in the editor. Lists show only the others.
-- People leave the list when they close the document or the tab, and after 45 seconds without a sign of life (a lost connection).
+- People leave the list when they close the document or the tab, a few seconds after they switch to another browser tab, and after 45 seconds without a sign of life (a lost connection).
 
 ## Editing at the same time
 
