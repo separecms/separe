@@ -5,13 +5,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Eye, Loader2, Plus, RotateCcw, Save } from 'lucide-react'
+import { Eye, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError, describeError } from '@/lib/api'
 import { agentKeys } from '@/lib/agent'
 import { assistantKeys } from '@/lib/assistant'
-import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { SaveBar } from '@/components/app/SaveBar'
 import { agentsApi, instructionKeys, useInstructionList, type AiAgent, type Instruction, type InstructionDraft, type InstructionScope } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -94,7 +94,6 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
   const [description, setDescription] = useState(a.description)
   useEffect(() => { setName(a.name); setDescription(a.description) }, [a.name, a.description])
   const dirty = name.trim() !== a.name || description.trim() !== a.description
-  useUnsavedChangesGuard(dirty, `The changes to the ${a.name} agent are not saved. Leave without saving?`)
   const [busy, setBusy] = useState<'save' | 'switch' | null>(null)
   const nameBad = !name.trim() || name.trim().length > 60
   const refresh = async () => {
@@ -156,11 +155,8 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
             </div>
           )}
           {canWrite && dirty && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="mr-auto text-xs text-muted-foreground">Unsaved changes</span>
-              <Button type="button" variant="ghost" size="sm" onClick={() => { setName(a.name); setDescription(a.description) }} disabled={!!busy}><RotateCcw />Undo</Button>
-              <Button type="submit" size="sm" disabled={!!busy || nameBad} data-testid="agent-save">{busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save</Button>
-            </div>
+            <SaveBar variant="inline" dirty saving={busy === 'save'} disabled={!!busy || nameBad} onReset={() => { setName(a.name); setDescription(a.description) }} resetLabel="Undo"
+              shortcut={false} guard={`The changes to the ${a.name} agent are not saved. Leave without saving?`} saveTestId="agent-save" />
           )}
         </form>
         <div className="grid gap-2 border-t pt-4">

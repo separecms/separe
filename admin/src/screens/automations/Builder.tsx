@@ -21,6 +21,7 @@ import {
   type AutomationDefinition, type AutomationRecord, type AutomationVersion, type Run, type Step, type StepStatus,
 } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { UnsavedStatus } from '@/components/app/SaveBar'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -54,7 +55,6 @@ import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { BackLink } from '@/components/app/detail-page'
-import { ToneBadge } from '@/components/app/ToneBadge'
 
 // The canvas and @xyflow/react are their own lazy chunk: phones (steps view) never load them.
 const Canvas = lazy(() => import('@/components/automations/Canvas'))
@@ -256,7 +256,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="truncate text-base font-semibold sm:text-lg">{draft.title || automation.title}</h1>
-              {dirty && <ToneBadge tone="warn" data-testid="unsaved">Unsaved changes</ToneBadge>}
+              {dirty && <UnsavedStatus data-testid="unsaved" />}
             </div>
             <p className="truncate text-xs text-muted-foreground" data-testid="builder-summary">{summarizeTrigger(draft.trigger, triggerTypes.find((t) => t.type === draft.trigger.type)?.title, p.schema)}{automation.enabled && automation.nextFireAt ? <> · next run {ago(automation.nextFireAt)}</> : null}</p>
           </div>

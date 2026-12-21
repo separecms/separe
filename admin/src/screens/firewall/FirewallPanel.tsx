@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpen, ChevronDown, Info, Copy as CopyIcon, Eye, Loader2, MoreHorizontal, Pencil, Plus, Power, ShieldCheck, ShieldOff, Trash2, ArrowUp, ArrowDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { UnsavedStatus } from '@/components/app/SaveBar'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
@@ -117,7 +118,7 @@ export function FirewallPanel({ base, scope, defaultPath, helpTo, intro }: { bas
         <UnsavedChangesGuard dirty={dirty && canWrite} />
       {dirty && canWrite && (
         <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6" role="region" aria-label="Unsaved changes">
-          <p className="text-sm text-muted-foreground">Unsaved firewall changes{saved.mode === 'off' ? ' (the firewall is off)' : ''}</p>
+          <UnsavedStatus className="text-sm">Unsaved firewall changes{saved.mode === 'off' ? ' (the firewall is off)' : ''}</UnsavedStatus>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => { setDraft(saved); setProblem(null) }} disabled={saving}>Discard</Button>
             <Button onClick={save} disabled={saving}>{saving && <Loader2 className="animate-spin" />}Save changes</Button>
