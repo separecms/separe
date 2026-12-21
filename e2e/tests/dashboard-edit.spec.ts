@@ -84,7 +84,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await page.goto(DASHBOARD)
   await page.getByTestId('dashboard-edit').click()
   await expect(editor(page)).toBeVisible()
-  await expect(editor(page).locator('[data-edit-section]')).toHaveCount(2) // the Overview tab's
+  await expect(editor(page).locator('[data-edit-section]')).toHaveCount(3) // the Overview tab's: the Intro, Today and Blog
   expect(await tileKeys(page, 'blog')).toEqual(['stats', 'posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
 
   // A new section with a title.

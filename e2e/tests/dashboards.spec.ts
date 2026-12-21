@@ -236,7 +236,7 @@ test('role-aware: an editor sees the Overview tab without the technical widgets,
     await mira.goto(DASHBOARD)
     await expect(mira.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
     const order = (await widgets(mira)).filter((id) => !SOMETIMES.has(id))
-    expect(order).toEqual(['recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
+    expect(order).toEqual(['intro', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'content-stats', 'query', 'query', 'query', 'query', 'query', 'view'])
     // One tab for her role: no tab bar, and a link to Site health answers the Overview.
     await expect(mira.getByTestId('dashboard-tabs')).toHaveCount(0)
     await mira.goto(`${DASHBOARD}?tab=site-health`)
