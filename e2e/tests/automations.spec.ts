@@ -306,3 +306,47 @@ test('automations: from a template, what changed and restore, retry from a step'
   await expect(page.locator('[data-step="boom"]')).toHaveAttribute('data-status', 'failed')
   await api.patch(`/v1/projects/${PID}/automations/${failing}`, { data: { enabled: false } })
 })
+
+// TES-934: the Input of the AI steps is a text field with the value picker; a stored value it cannot show stays as it is.
+test('automations: the input of an AI step is text with values; expressions and data an agent wrote open as they are', async ({ page, api }) => {
+  const id = uid('e2e-ai-input-')
+  const data = { note: '{{ $trigger.document.name }}', tags: ['a'] }
+  const made = await api.put(`/v1/projects/${PID}/automations/${id}`, { data: { definition: {
+    id, title: `AI input ${id}`, trigger: { type: 'content.changed', events: ['published'], types: ['author'] },
+    steps: [
+      { id: 'sort', type: 'ai.classify', with: { input: 'About ', labels: ['staff', 'guest'] } },
+      { id: 'expr', type: 'ai.classify', with: { input: { expr: 'upper($trigger.document.name)' }, labels: ['staff', 'guest'] } },
+      { id: 'data', type: 'ai.classify', with: { input: data, labels: ['staff', 'guest'] } },
+    ],
+  } } })
+  expect(made.ok(), await made.text()).toBeTruthy()
+  await page.goto(studio(`/automations/${id}`))
+  const builder = page.getByTestId('automation-builder')
+  await expect(builder).toBeVisible()
+
+  let dialog = await openNode(page, 'sort')
+  let field = dialog.locator('[data-field="with.input"]')
+  await expect(field).toContainText('Text to sort')
+  await field.locator('[data-value-text]').click()
+  await page.keyboard.press('End')
+  await field.getByTestId('insert-value').click()
+  await page.locator('[data-testid="value-picker"] [data-value-expr="$trigger.document.name"]').click()
+  await expect(field.locator('[data-value-text] [data-expr="$trigger.document.name"]')).toBeVisible()
+  await dialog.getByTestId('step-done').click()
+
+  dialog = await openNode(page, 'expr')
+  await expect(dialog.locator('[data-field="with.input"]')).toContainText('upper($trigger.document.name)')
+  await dialog.getByTestId('step-done').click()
+  dialog = await openNode(page, 'data')
+  field = dialog.locator('[data-field="with.input"]')
+  await expect(field.getByTestId('value-not-text')).toContainText('"tags"')
+  await expect(field.locator('[data-value-text]')).toHaveCount(0)
+  await dialog.getByTestId('step-done').click()
+
+  await builder.getByTestId('save-draft').click()
+  await expect(builder.getByTestId('unsaved')).toHaveCount(0)
+  const steps = (await (await api.get(`/v1/projects/${PID}/automations/${id}`)).json()).draft.steps
+  expect(steps[0].with.input).toBe('About {{ $trigger.document.name }}')
+  expect(steps[1].with.input).toEqual({ expr: 'upper($trigger.document.name)' })
+  expect(steps[2].with.input).toEqual(data)
+})

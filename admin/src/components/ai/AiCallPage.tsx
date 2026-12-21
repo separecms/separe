@@ -71,7 +71,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
         </>} />
 
       {(c.errorCode || c.errorMessage) && (
-        <Notice tone="bad" title={c.errorCode && <span className="font-mono text-xs">{c.errorCode}</span>} data-testid="ai-call-error">{c.errorMessage}</Notice>
+        <Notice tone="bad" title={c.errorMessage ?? c.errorCode} data-testid="ai-call-error">{c.errorMessage && c.errorCode && <span className="font-mono text-xs">{c.errorCode}</span>}</Notice>
       )}
 
       <div className="grid items-start gap-6 @4xl:grid-cols-2">

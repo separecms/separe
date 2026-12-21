@@ -129,7 +129,7 @@ function MessageItem({ m, pid, ds }: { m: ConversationMessage; pid: string; ds: 
           </p>
         )}
         {m.context && <p className="text-xs text-muted-foreground" data-testid="ai-transcript-context">{m.context.kind === 'summarized' ? `Summarized ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'} to fit the model.` : m.context.kind === 'cleared' ? `Cleared ${m.context.cleared ?? 0} tool result${m.context.cleared === 1 ? '' : 's'} of ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'} to fit the model.` : `Left out ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'}: the summary failed (${m.context.error ?? 'error'}).`}</p>}
-        {m.error && <Notice tone="bad" size="sm" role="note"><span className="font-mono font-medium">{m.error.code}</span> {m.error.message}</Notice>}
+        {m.error && <Notice tone="bad" size="sm" role="note">{m.error.message} <span className="font-mono text-[11px] text-muted-foreground">{m.error.code}</span></Notice>}
         {m.proposals.map((p) => (
           <div key={p.id} className="space-y-1.5 rounded-lg border px-3 py-2 text-sm" data-testid="ai-transcript-proposal" data-status={p.status}>
             <div className="flex flex-wrap items-center gap-2"><FileText className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-medium">{p.created ? 'New ' : ''}{p.typeTitle ?? p.type}: {p.title}</span><ProposalStatus s={p.status} replaced={!!p.replacedBy} /></div>

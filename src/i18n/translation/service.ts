@@ -22,6 +22,7 @@ import { agentProvider, llmProvider, type TranslationProvider } from './provider
 import { compile, singleShot } from '../../ai/compiler.ts' // TES-551
 import { translationPlatform } from '../../ai/platform.ts'
 import { aiAccessContext, aiProvider, aiStatus } from '../../ai/access.ts' // 0.37 (TES-372)
+import { publicErrorCode } from '../../ai/provider-errors.ts'
 import { moduleEnabled } from '../../modules.ts' // 0.54: the AI module
 import type { Actor } from '../../activity/log.ts'
 import { documentTitle } from '../../schema/title.ts'
@@ -445,7 +446,7 @@ export class TranslationService {
         await this.#process(ctx, job, item, provider, state)
       } catch (e) {
         if (state.cancel) break
-        const err = e instanceof SepareError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : String(e)
+        const err = e instanceof SepareError ? `${publicErrorCode(e)}: ${e.message}` : e instanceof Error ? e.message : String(e)
         this.store.setItem(jobId, item.documentId, item.targetLocale, { status: 'failed', error: err.slice(0, 1000) })
         // AI that is off, not allowed or over its budget fails every item: stop early.
         if (e instanceof SepareError && ['mt_not_configured', 'llm_not_configured', 'ai_disabled', 'ai_forbidden', 'ai_budget_exceeded', 'module_disabled'].includes(e.code)) {

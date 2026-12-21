@@ -1174,9 +1174,16 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     defaultPersona, persona,
     limits: { stepsPerTurn, messageChars, messagesPerMinute },
     memory: { options }, attachments: { images, pdf, text, limits: { perMessage, imageBytes, pdfBytes, textBytes } },
-    reason?: { code, message, hint } }
+    tools?: [name], reason?: { code, message, hint },
+    paused?: { reason: "budget" | "model", until, period, canChange } }
   ```
 
+  - `tools` are the names of the tools the assistant can use for you here. They follow your permissions and the modules that are on; the Studio's suggested questions follow them.
+  - `paused` is there when the assistant is yours but cannot answer now. Your conversations stay readable; a turn is refused with `reason.code`.
+    - `reason`: `budget` (the project's AI budget is spent) or `model` (no model on the server).
+    - `until`: when the next budget period starts. `period`: `day`, `week` or `month`. Both are `null` for `model`.
+    - `canChange`: you may raise the budget or set up a model (instance admins).
+    - It is missing when AI is off for the project, your role may not use it, or the assistant is off.
   - `memory.options` is what "Remember" may save for you here, before a chat reads outside content ([Remember this?](#remember-this)).
   - `attachments` says what the model reads: `images` and `pdf` follow the models of Server admin › AI, text files always.
 
@@ -1301,8 +1308,10 @@ The same assistant on the screens outside projects (the project list, organizati
 
   ```text
   { available, scope: "instance", name, role, model?, canPropose: false, canAudit, personas, defaultPersona, persona,
-    limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
+    limits: { stepsPerTurn, messageChars, messagesPerMinute }, tools?, reason?: { code, message, hint }, paused? }
   ```
+
+  - `tools` and `paused` are those of [a project](#ai-assistant). `paused` is always `model`, for instance admins and for people who have conversations here.
 
   - `role` is `instance_admin`, `organization_admin` (an administrator of some organization) or `member`. It decides the tools.
   - `reason.code` is `module_disabled` (the `ai` module is off on the server), `llm_not_configured` (no model in Server admin › AI) or `llm_chat_unavailable`.

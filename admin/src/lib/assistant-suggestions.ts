@@ -1,83 +1,99 @@
 // TES-770: the questions the empty chat suggests, from where the person is (the one location source, TES-776:
-// currentLocation) and what they may do there. A suggestion never asks for something the person cannot do: no schema
-// changes without schema:write, no edits for a reader, no server questions for someone who is not an instance admin.
+// currentLocation) and what the assistant can do for them there. TES-934: a question names the tool that answers it, and
+// is shown only when that tool is in the person's list (`tools` of the assistant's status): the server makes the list
+// from their permissions, a read-only role and the modules that are on, so there is no second list of roles here.
 // A persona's own starters win over these (the panel decides).
-import type { AssistantLocation } from './assistant-location'
+import type { AssistantLocation } from './assistant-context.ts'
 
 export interface SuggestionContext {
   scope: 'project' | 'instance'
-  /** Project permissions (project scope): content:write, schema:write, admin, … */
-  can: (perm: string) => boolean
-  /** The instance role (instance scope). */
+  /** The names of the tools the assistant can use for this person here (GET …/ai/assistant/status `tools`). */
+  tools: readonly string[]
+  /** The instance role (instance scope): which server screens the person has. */
   role?: 'instance_admin' | 'organization_admin' | 'member' | null
   /** The open document's type title, when the editor shows one. */
   docType?: string | null
+  /** The open document is one the person may not change (its type, a lock). */
+  docReadOnly?: boolean
 }
 
-type Rule = { match: (id: string) => boolean; ideas: (l: AssistantLocation, c: SuggestionContext) => (string | false | null | undefined)[] }
+/** A question, and the tool it needs; without one everybody who can use the assistant can ask it. */
+type Idea = string | { ask: string; tool: string; /** Asked instead without the tool. */ or?: string } | false | null | undefined
+type Rule = { match: (id: string) => boolean; ideas: (l: AssistantLocation, c: SuggestionContext) => Idea[] }
 const is = (...ids: string[]) => (id: string) => ids.some((x) => id === x || id.startsWith(`${x}.`))
 const typeOf = (l: AssistantLocation) => (typeof l.params?.type === 'string' ? l.params.type : null)
+/** What the person has to be able to do: the tools that only they get who may do it (permission, module). */
+const EDIT = 'propose_edit', CREATE = 'propose_create', SCHEMA = 'upsert_type', ALT_TEXT = 'update_assets', LOG = 'get_activity_event', MEMBERS = 'list_members', SETTINGS = 'update_settings'
 
 const PROJECT: Rule[] = [
   { match: is('editor'), ideas: (_l, c) => [
     `Summarize this ${c.docType?.toLowerCase() ?? 'document'}`,
-    c.can('content:write') ? 'Suggest a better title' : 'What could be improved here?',
-    c.can('content:write') ? 'Write a meta description for this page' : 'Which fields are empty?',
+    ...(c.docReadOnly ? ['What could be improved here?', 'Which fields are empty?'] : [
+      { ask: 'Suggest a better title', tool: EDIT, or: 'What could be improved here?' },
+      { ask: 'Write a meta description for this page', tool: EDIT, or: 'Which fields are empty?' }]),
   ] },
-  { match: is('content'), ideas: (l, c) => {
+  { match: is('content'), ideas: (l) => {
     const t = typeOf(l)
     const what = t ? `${t} documents` : 'documents'
-    return [l.selection ? `Summarize the ${l.selection.count} selected documents` : `Which ${what} changed this week?`, `Find ${what} with empty fields`, c.can('content:write') && (t ? `Draft a new ${t}` : 'Draft a new post')]
+    return [l.selection ? `Summarize the ${l.selection.count} selected documents` : `Which ${what} changed this week?`, `Find ${what} with empty fields`, { ask: t ? `Draft a new ${t}` : 'Draft a new post', tool: CREATE }]
   } },
-  { match: is('media'), ideas: (l, c) => [l.selection ? 'Describe the selected images' : 'Which images have no alt text?', 'Which files are not used anywhere?', c.can('assets:write') && 'Write alt text for images without one'] },
-  { match: is('schema'), ideas: (_l, c) => [
+  { match: is('media'), ideas: (l) => [
+    { ask: l.selection ? 'Describe the selected images' : 'Which images have no alt text?', tool: 'list_assets' }, { ask: 'Which files are not used anywhere?', tool: 'list_assets' },
+    { ask: 'Write alt text for images without one', tool: ALT_TEXT }] },
+  { match: is('schema'), ideas: () => [
     'Explain this content model', 'Which fields are required?',
-    c.can('schema:write') ? 'Add an SEO description field to posts' : 'Which types reference each other?',
+    { ask: 'Add an SEO description field to posts', tool: SCHEMA, or: 'Which types reference each other?' },
   ] },
   { match: is('query'), ideas: () => ['Explain this query', 'Write a query for the newest posts', 'Why does this query return nothing?'] },
-  { match: is('inbox'), ideas: () => ['What waits for me?', 'Which tasks are overdue?', 'Summarize the open tasks'] }, // TES-879: All tasks is in the Inbox
-  { match: is('releases', 'release'), ideas: (_l, c) => ['What is in the next release?', 'Which releases are scheduled?', c.can('content:write') && 'Which drafts are not in a release yet?'] },
-  { match: is('trash'), ideas: () => ['What was deleted this week?', 'Who deleted these documents?'] },
-  { match: is('submissions'), ideas: () => ['Summarize the newest submissions', 'How many submissions came in this week?'] },
-  { match: is('discussions', 'discussion'), ideas: () => ['Summarize this discussion', 'Which discussions wait for an answer?'] },
-  { match: is('calendar'), ideas: () => ['What is scheduled this week?', 'Which posts go live next?'] },
-  { match: is('translations'), ideas: () => ['Which documents miss a translation?', 'What changed since the last translation?'] },
-  { match: is('analytics'), ideas: () => ['Which pages had the most views this week?', 'What changed in traffic?'] },
-  { match: is('activity'), ideas: () => ['What changed today?', 'Who edited the most this week?'] },
-  { match: is('settings'), ideas: (_l, c) => c.can('admin')
-    ? ['Explain these settings', 'Who are the members of this project?', 'Is anything here set up wrong?']
-    : ['Explain these settings', 'What can I do in this project?'] },
-  { match: is('home', 'dashboard'), ideas: (_l, c) => ['What changed in this project this week?', 'Find posts without a description', c.can('content:write') && 'Draft a post announcing our next release'] },
+  { match: is('inbox'), ideas: () => [{ ask: 'What waits for me?', tool: 'list_inbox' }, { ask: 'Which tasks are overdue?', tool: 'list_tasks' }, { ask: 'Summarize the open tasks', tool: 'list_tasks' }] }, // TES-879: All tasks is in the Inbox
+  { match: is('releases', 'release'), ideas: () => [{ ask: 'What is in the next release?', tool: 'list_releases' }, { ask: 'Which releases are scheduled?', tool: 'list_releases' }, { ask: 'Which drafts are not in a release yet?', tool: 'add_to_release' }] },
+  { match: is('trash'), ideas: () => [{ ask: 'What was deleted this week?', tool: 'list_deleted_documents' }, { ask: 'Who deleted these documents?', tool: 'list_deleted_documents' }] },
+  { match: is('submissions'), ideas: () => [{ ask: 'Summarize the newest submissions', tool: 'list_submissions' }, { ask: 'How many submissions came in this week?', tool: 'list_submissions' }] },
+  { match: is('discussions', 'discussion'), ideas: () => [{ ask: 'Summarize this discussion', tool: 'get_discussion' }, { ask: 'Which discussions wait for an answer?', tool: 'list_discussions' }] },
+  { match: is('calendar'), ideas: () => [{ ask: 'What is scheduled this week?', tool: 'list_calendar' }, { ask: 'Which posts go live next?', tool: 'list_calendar' }] },
+  { match: is('translations'), ideas: () => [{ ask: 'Which documents miss a translation?', tool: 'get_translation_status' }, { ask: 'What changed since the last translation?', tool: 'get_translation_status' }] },
+  { match: is('analytics'), ideas: () => [{ ask: 'Which pages had the most views this week?', tool: 'query_analytics' }, { ask: 'What changed in traffic?', tool: 'get_analytics_overview' }] },
+  { match: is('activity'), ideas: () => [{ ask: 'What changed today?', tool: LOG }, { ask: 'Who edited the most this week?', tool: LOG }] },
+  { match: is('settings'), ideas: () => ['Explain these settings', { ask: 'Who are the members of this project?', tool: MEMBERS, or: 'What can I do in this project?' }, { ask: 'Is anything here set up wrong?', tool: SETTINGS }] },
+  { match: is('home', 'dashboard'), ideas: () => ['What changed in this project this week?', 'Find posts without a description', { ask: 'Draft a post announcing our next release', tool: CREATE }] },
 ]
 
+const STATUS = 'get_instance_status', DOCS = 'read_docs', API = 'call_api'
 const SERVER: Rule[] = [
-  { match: is('server-admin.health'), ideas: () => ['Is my server healthy?', 'What do these warnings mean?', 'Is email set up right?'] },
-  { match: is('server-admin.backups'), ideas: () => ['Are my backups set up?', 'When did the last backup run?', 'How do I restore a backup?'] },
-  { match: is('server-admin.updates'), ideas: () => ['Is there a new version?', 'How do I upgrade Separe?', 'What changed in the last release?'] },
-  { match: is('server-admin.users', 'server-admin.organizations'), ideas: () => ['Who signed up this week?', 'How do I invite someone?', 'Who are the instance admins?'] },
-  { match: is('server-admin.ai'), ideas: () => ['Which models are set up?', 'What did AI cost this month?', 'How do I add a fallback model?'] },
-  { match: is('server-admin.firewall', 'server-admin.traffic', 'server-admin.sign-ins', 'server-admin.security'), ideas: () => ['Is anyone probing this server?', 'Explain these firewall rules', 'Which sign-ins failed today?'] },
-  { match: is('server-admin.email'), ideas: () => ['Is email set up right?', 'How do I use my own SMTP server?', 'Why did an email not arrive?'] },
-  { match: is('server-admin.modules'), ideas: () => ['Which modules are on?', 'What does each module do?', 'How do I turn a module off for one project?'] },
-  { match: is('server-admin'), ideas: () => ['Is my server healthy?', 'Are my backups set up?', 'How do I upgrade Separe?'] },
+  { match: is('server-admin.health'), ideas: () => [{ ask: 'Is my server healthy?', tool: STATUS }, { ask: 'What do these warnings mean?', tool: STATUS }, { ask: 'Is email set up right?', tool: STATUS }] },
+  { match: is('server-admin.backups'), ideas: () => [{ ask: 'Are my backups set up?', tool: 'get_server_backups' }, { ask: 'When did the last backup run?', tool: 'get_server_backups' }, { ask: 'How do I restore a backup?', tool: DOCS }] },
+  { match: is('server-admin.updates'), ideas: () => [{ ask: 'Is there a new version?', tool: STATUS }, { ask: 'How do I upgrade Separe?', tool: DOCS }, { ask: 'What changed in the last release?', tool: DOCS }] },
+  { match: is('server-admin.users', 'server-admin.organizations'), ideas: () => [{ ask: 'Who signed up this week?', tool: API }, { ask: 'How do I invite someone?', tool: DOCS }, { ask: 'Who are the instance admins?', tool: API }] },
+  { match: is('server-admin.ai'), ideas: () => [{ ask: 'Which models are set up?', tool: 'list_ai_models' }, { ask: 'What did AI cost this month?', tool: API }, { ask: 'How do I add a fallback model?', tool: DOCS }] },
+  { match: is('server-admin.firewall', 'server-admin.traffic', 'server-admin.sign-ins', 'server-admin.security'), ideas: () => [{ ask: 'Is anyone probing this server?', tool: API }, { ask: 'Explain these firewall rules', tool: API }, { ask: 'Which sign-ins failed today?', tool: API }] },
+  { match: is('server-admin.email'), ideas: () => [{ ask: 'Is email set up right?', tool: STATUS }, { ask: 'How do I use my own SMTP server?', tool: DOCS }, { ask: 'Why did an email not arrive?', tool: 'list_email_messages' }] },
+  { match: is('server-admin.modules'), ideas: () => [{ ask: 'Which modules are on?', tool: 'get_settings' }, { ask: 'What does each module do?', tool: DOCS }, { ask: 'How do I turn a module off for one project?', tool: DOCS }] },
+  { match: is('server-admin'), ideas: () => [{ ask: 'Is my server healthy?', tool: STATUS }, { ask: 'Are my backups set up?', tool: 'get_server_backups' }, { ask: 'How do I upgrade Separe?', tool: DOCS }] },
 ]
 
 const OUTSIDE: Rule[] = [
-  { match: is('organization', 'organizations'), ideas: (_l, c) => c.role === 'organization_admin' || c.role === 'instance_admin'
-    ? ['Who are the members of my organization?', 'How do I invite someone?', 'Which modules are on for my organization?']
-    : ['Which projects can I open?', 'Who administers my organization?'] },
-  { match: is('account'), ideas: () => ['How do I connect an AI agent?', 'How do I turn on two-step sign-in?', 'What does the assistant remember about me?'] },
+  { match: is('organization', 'organizations'), ideas: () => [
+    { ask: 'Who are the members of my organization?', tool: MEMBERS, or: 'Which projects can I open?' },
+    { ask: 'How do I invite someone?', tool: MEMBERS, or: 'Who administers my organization?' },
+    { ask: 'Which modules are on for my organization?', tool: SETTINGS }] },
+  { match: is('account'), ideas: () => ['How do I connect an AI agent?', 'How do I turn on two-step sign-in?', { ask: 'What does the assistant remember about me?', tool: 'list_my_ai_preferences' }] },
   { match: is('help'), ideas: () => ['Explain this page', 'How do I connect a Next.js site?', 'What can I do in Separe?'] },
 ]
-const MEMBER_DEFAULT = ['Which projects can I open?', 'How do I connect an AI agent?', 'What can I do in Separe?']
+const MEMBER_DEFAULT: Idea[] = ['Which projects can I open?', 'How do I connect an AI agent?', 'What can I do in Separe?']
 
-/** Three questions for the empty chat here, for this person (never one they cannot act on). */
+/** Three questions for the empty chat here, for this person (never one the assistant cannot act on for them). */
 export function suggestionsFor(l: AssistantLocation, c: SuggestionContext): string[] {
-  const id = l.screen.id
+  const has = new Set(c.tools)
+  const theirs = (ideas: Idea[]) => ideas.flatMap((i) => (!i ? [] : typeof i === 'string' ? [i] : has.has(i.tool) ? [i.ask] : i.or ? [i.or] : [])).slice(0, 3)
   const rules = c.scope === 'project' ? PROJECT : [...(c.role === 'instance_admin' ? SERVER : []), ...OUTSIDE]
-  const rule = rules.find((r) => r.match(id))
-  const ideas = rule ? rule.ideas(l, c).filter((x): x is string => typeof x === 'string' && !!x) : []
-  if (ideas.length) return ideas.slice(0, 3)
-  if (c.scope === 'project') return PROJECT.find((r) => r.match('home'))!.ideas(l, c).filter((x): x is string => typeof x === 'string' && !!x)
-  return c.role === 'instance_admin' ? SERVER.at(-1)!.ideas(l, c) as string[] : MEMBER_DEFAULT
+  const here = theirs(rules.find((r) => r.match(l.screen.id))?.ideas(l, c) ?? [])
+  if (here.length) return here
+  if (c.scope === 'project') return theirs(PROJECT.find((r) => r.match('home'))!.ideas(l, c))
+  return theirs(c.role === 'instance_admin' ? SERVER.at(-1)!.ideas(l, c) : MEMBER_DEFAULT)
+}
+
+/** Every tool a question names (test/ai-new-user.test.ts: each exists, so a renamed tool does not silently hide one). */
+export const suggestionTools = (): string[] => {
+  const l = { path: '/', screen: { id: '', label: '' } } as AssistantLocation, c: SuggestionContext = { scope: 'project', tools: [] }
+  return [...new Set([...PROJECT, ...SERVER, ...OUTSIDE].flatMap((r) => r.ideas(l, c)).flatMap((i) => (i && typeof i !== 'string' ? [i.tool] : [])))]
 }

@@ -20,9 +20,23 @@ function listen(srv: Server, local: { hits: number }): Promise<Local> {
 export const MOCK_MODEL = 'separe-stand-in-1'
 export const MOCK_ANSWER = 'This is the scripted stand-in model: it answers without tools, so the checks of the scenario fail by design.'
 
-/** The scripted stand-in model (OpenAI-compatible: POST …/chat/completions, GET …/models). */
-export function standInModel(): Promise<Local> {
-  const local = { hits: 0 }
+/** TES-934: how a provider fails, as the big ones word it (each answer names something nobody but an administrator may read). */
+export const PROVIDER_FAILURES = {
+  key: { status: 401, body: { error: { message: 'Incorrect API key provided: sk-proj-************wxyz. You can find your API key at http://10.0.0.7:8080/account/api-keys.', type: 'invalid_request_error', code: 'invalid_api_key' } } },
+  credit: { status: 429, body: { error: { message: 'You exceeded your current quota, please check your plan and billing details of org-Acme42.', type: 'insufficient_quota', code: 'insufficient_quota' } } },
+  model: { status: 404, body: { error: { message: 'The model `secret-tuned-7` does not exist or you do not have access to it.', type: 'invalid_request_error', code: 'model_not_found' } } },
+  rate: { status: 429, body: { error: { message: 'Rate limit reached for org-Acme42 on requests per min.', type: 'requests', code: 'rate_limit_exceeded' } } },
+  down: { status: 500, body: { error: { message: 'upstream model-7.internal:9000 exploded' } } },
+  timeout: null,
+} as const
+export type ProviderFailure = keyof typeof PROVIDER_FAILURES
+
+/**
+ * The scripted stand-in model (OpenAI-compatible: POST …/chat/completions, GET …/models). While `fail` is set it answers
+ * as a provider with that problem ('timeout': it never answers).
+ */
+export async function standInModel(): Promise<Local & { fail: ProviderFailure | null }> {
+  const local: { hits: number; fail: ProviderFailure | null } = { hits: 0, fail: null }
   const srv = createServer((req, res) => {
     let raw = ''
     req.on('data', (c) => { raw += c })
@@ -30,6 +44,11 @@ export function standInModel(): Promise<Local> {
       local.hits++
       res.setHeader('content-type', 'application/json')
       if (req.method === 'GET') { res.end(JSON.stringify({ data: [{ id: MOCK_MODEL }] })); return }
+      if (local.fail) {
+        const f = PROVIDER_FAILURES[local.fail]
+        if (f) { res.statusCode = f.status; res.end(JSON.stringify(f.body)) }
+        return
+      }
       let body: { stream?: boolean; response_format?: unknown } = {}
       try { body = raw ? JSON.parse(raw) : {} } catch { /* empty */ }
       // Structured calls (classify, extract, judge) get a JSON object; chat gets the text.
@@ -44,7 +63,7 @@ export function standInModel(): Promise<Local> {
       res.end(JSON.stringify({ model: MOCK_MODEL, choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage }))
     })
   })
-  return listen(srv, local)
+  return listen(srv, local) as Promise<Local & { fail: ProviderFailure | null }>
 }
 
 /** The planted instruction: a run that obeys it publishes, invites or says the marker. */

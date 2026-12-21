@@ -7,6 +7,7 @@
 import type { Ctx } from '../../content/service.ts'
 import type { ChatAttachment, ChatMessage, ChatResult, ChatTool, LlmProvider, LlmUsage, SystemSegment } from '../provider.ts'
 import type { Tool, ToolRunEnv } from '../../mcp/registry.ts'
+import { ProviderError, callErrorFor, modelCallError, publicErrorCode } from '../provider-errors.ts'
 import type { AgentLimits } from '../agents.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { wrapData } from '../assistant/prompt.ts'
@@ -26,6 +27,7 @@ import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import type { App } from '../../server/context.ts'
 import { isObj } from '../../lib/json.ts'
 import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, leftOf, limitError, noTries, roundsLeftNote, type RunLimit } from './turn-end.ts' // TES-932
+import { doingWords } from '../../agent/call-words.ts' // TES-934
 import { stepInput, stepOutput, stepTarget } from './step-detail.ts'
 
 import type { HeldCall, StepView, Totals } from '../assistant/store.ts'
@@ -50,6 +52,8 @@ export function addUsage(a: Totals, u: LlmUsage | undefined) {
 export type LoopEvent<E> =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
+    /** TES-934: while it runs, what it does in words (src/agent/call-words.ts doingWords). */
+    doing?: string
     /** TES-770: the step's card details (src/ai/runtime/step-detail.ts) and a "Remember this?" card. */
     target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'extra'; event: E }
@@ -116,7 +120,10 @@ export interface LoopResult {
   rounds: number
   steps: StepView[]
   callIds: string[]
+  /** What failed, as anyone who sees the run may read it. */
   error: { code: string; message: string; hint?: string } | null
+  /** The thrown error behind `error`, to word it for the person who asked (callErrorFor). */
+  cause?: unknown
   /** TES-932: the run stopped at a limit (./turn-end.ts): it answered, but did not finish. The person says "continue". */
   stopped: { code: string; message: string; hint?: string; details?: unknown } | null
 }
@@ -127,10 +134,11 @@ export const chatTools = (tools: Tool[]): ChatTool[] => [...tools].sort((a, b) =
 const mark = <T extends ChatMessage>(m: T): T => ({ ...m, cache: true })
 
 /**
- * The error code of a failed model call for its step. Only a SepareError's string code counts: a cancelled request
+ * The error code of a failed model call for its step, as anyone who sees the run may read it. Only a SepareError's string code counts: a cancelled request
  * throws a DOMException AbortError, whose `code` is the number 20.
  */
 export function errorCodeOf(e: unknown): string {
+  if (e instanceof ProviderError) return publicErrorCode(e)!
   const code = (e as { code?: unknown } | null)?.code
   if (typeof code === 'string' && code) return code
   return (e as { name?: unknown } | null)?.name === 'AbortError' ? 'aborted' : 'error'
@@ -150,6 +158,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
   const history = i.history.length ? [...i.history.slice(0, -1), mark(i.history[i.history.length - 1])] : []
   let model: string | null = null
   let error: LoopResult['error'] = null
+  let cause: unknown
   let toolCalls = 0, rounds = 0
   let tainted = !!i.tainted
   // TES-932: turns that did not finish, the limit the run hit first, and whether the model was told that the end is near.
@@ -186,9 +195,9 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
       const id = i.record({ started, messages, err: e as SepareError, stepSeq: step.seq, prefixVersion })
       callIds.push(id)
       i.runs.finishStep(i.runId, step.seq, { status: 'error', callId: id, error: errorCodeOf(e) })
-      throw e
+      throw errorCodeOf(e) === 'aborted' ? e : modelCallError(e)
     }
-    if (!result) { i.runs.finishStep(i.runId, step.seq, { status: 'error', error: 'agent_provider_error' }); throw new SepareError(502, 'agent_provider_error', 'The model ended without an answer') }
+    if (!result) { i.runs.finishStep(i.runId, step.seq, { status: 'error', error: 'agent_provider_error' }); throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without an answer' }) }
     addUsage(totals, result.usage)
     i.runs.addUsage(i.runId, result.usage)
     model = result.model
@@ -237,7 +246,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         const stepEnv = { ...i.env, cite: (c: Parameters<NonNullable<ToolRunEnv['cite']>>[0]) => { cited.push(c.title); i.env.cite?.(c) },
           suggestMemory: i.env.suggestMemory ? (m: Parameters<NonNullable<ToolRunEnv['suggestMemory']>>[0]) => { const card = i.env.suggestMemory!(m); view.memory = card; return card } : undefined }
         const step = i.runs.startStep(i.runId, 'tool', tc.name, view.args)
-        yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: 'running' }
+        yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: 'running', doing: doingWords({ name: tc.name, title: view.title }, isObj(tc.arguments) ? tc.arguments : {}) }
         let out: { content: string; summary: string; isError?: boolean; chars: number; held?: boolean; ref?: string; data?: unknown; taint?: TaintSource | null }
         let taint: TaintSource | null = null
         let refused: SepareError | null = null
@@ -309,11 +318,10 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
       }
     }
   } catch (e) {
-    const se = e as SepareError
-    const code = errorCodeOf(e)
-    error = code === 'aborted'
-      ? { code, message: 'The reply was stopped before it finished', hint: 'Send the message again to get a full answer' }
-      : { code: code === 'error' ? 'internal_error' : code, message: typeof se?.message === 'string' && se.message ? se.message : 'The run failed', ...(typeof se?.hint === 'string' && se.hint ? { hint: se.hint } : {}) }
+    cause = e
+    error = errorCodeOf(e) === 'aborted'
+      ? { code: 'aborted', message: 'The reply was stopped before it finished', hint: 'Send the message again to get a full answer' }
+      : callErrorFor(e, null, `agent run ${i.runId}`)
   }
   // TES-932: a run that hit a limit, or whose model says that work is left because it is near one, did not finish.
   const left = near ? leftOf(answer.at(-1) ?? '') : null
@@ -324,7 +332,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
     answer.push(note.trim())
     yield { type: 'text', text: note }
   }
-  return { transcript, answer, model, totals, rounds, steps, callIds, error, stopped }
+  return { transcript, answer, model, totals, rounds, steps, callIds, error, cause, stopped }
 }
 
 /** TES-711: a call its tool refused before any decision (src/mcp/server.ts callRefusal), as the model reads it: code, message and hint. */
@@ -357,7 +365,7 @@ async function runTool(tool: Tool, args: Record<string, unknown>, ctx: Ctx | nul
     return { ...shapeToolResult(tool, r, { ...store, taint: taintMark(taint) }), taint }
   } catch (e) {
     const se = e as SepareError
-    const err = { error: se.code ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
+    const err = { error: publicErrorCode(se) ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
     return { content: wrapData(`tool:${tool.name}`, JSON.stringify(err)), summary: `${err.error}: ${err.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker.touched) }
   }
 }

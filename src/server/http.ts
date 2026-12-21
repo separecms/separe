@@ -5,6 +5,7 @@ import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { App } from './context.ts'
 import { SepareError, badRequest, unauthorized, forbidden, isSqliteBusy, databaseBusy, logBusy } from '../lib/errors.ts'
+import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { holdsNul } from '../lib/names.ts' // TES-509
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { allowedWhilePaused } from './read-only.ts' // TES-460
@@ -364,6 +365,8 @@ export function createHttpApp(app: App) {
       err = sessionEndedError(ended, app.admin.sessionLimits())
       deleteCookie(c, cookieName(c, 'separe_session'), { path: '/' })
     }
+    // TES-934: people who may change the AI settings read why the AI provider failed; everyone else what to do next.
+    err = providerErrorFor(err, c.get('principal'))
     if (err instanceof SepareError) {
       // TES-357: the request log keeps what the client was told (and, for 5xx, the server stack).
       noteError(c, { code: err.code, message: err.message, hint: err.hint, details: err.details, stack: err.status >= 500 ? err.stack : undefined })

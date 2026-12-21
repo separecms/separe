@@ -18,6 +18,7 @@ import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
 import { documentTitle } from '../schema/title.ts'
 import { releases } from '../releases/service.ts'
 import { aiStatus } from '../ai/access.ts'
+import { publicErrorCode } from '../ai/provider-errors.ts'
 import { getVisible, publicView, runAction } from '../ai/saved-actions.ts'
 import { assertAgentEnabled } from '../ai/agents.ts'
 import { baseOf, draftOf } from './types.ts'
@@ -42,7 +43,7 @@ const PERM: Record<BulkAction, Permission> = {
 /** Errors that may go away when other selected documents change first (a page with children, references between them). */
 const DEPENDENT = new Set(['reference_integrity', 'page_has_children', 'translation_integrity', 'validation_failed'])
 /** AI refusals that hold for every further document: the run stops and the rest is skipped with the same reason. */
-const AI_STOP = new Set(['ai_budget_exceeded', 'rate_limited', 'ai_disabled', 'ai_forbidden', 'llm_not_configured', 'module_disabled'])
+const AI_STOP = new Set(['ai_budget_exceeded', 'rate_limited', 'ai_disabled', 'ai_forbidden', 'llm_not_configured', 'module_disabled', 'agent_provider_setup'])
 const AI_STATUS: Record<string, number> = { ai_budget_exceeded: 402, llm_not_configured: 409, module_disabled: 404 }
 
 export interface BulkInput { ids?: unknown; action?: unknown; params?: unknown; dryRun?: unknown }
@@ -89,7 +90,7 @@ function asSkip(e: unknown): Partial<BulkOutcome> {
   const first = e.code === 'validation_failed' && Array.isArray(e.details) ? e.details[0] as { path?: unknown; message?: unknown } | undefined : undefined
   const n = Array.isArray(e.details) ? e.details.length : 0
   const message = first ? `${n} validation error${n === 1 ? '' : 's'}${first.message ? `: ${first.path ? `${String(first.path)}: ` : ''}${String(first.message)}` : ''}` : e.message
-  return skip(e.code, message, { ...(e.hint ? { hint: e.hint } : {}), ...(details !== undefined ? { details } : {}) })
+  return skip(publicErrorCode(e) ?? e.code, message, { ...(e.hint ? { hint: e.hint } : {}), ...(details !== undefined ? { details } : {}) })
 }
 
 /** Check the request and run (or dry-run) the action on every document. */

@@ -30,6 +30,8 @@ LLM calls cost money and send content to the provider. Before turning on anythin
 ## Troubleshooting
 
 - AI tools are missing (`run_agent_action` is not listed): no provider is configured (`get_settings` with `scope: "instance"`, `section: "ai"`), the project may not use the server's models, or your credential has no `ai:use` (`get_settings` with `section: "ai"` → `effective.reason`).
+- An AI call fails with `agent_provider_setup`: the key, the credit or the model of the server is wrong. Do not retry. Ask an instance admin to open Server admin › AI; only they (and their own credentials) read the cause: `agent_provider_auth`, `agent_provider_no_credit` or `agent_provider_model_unknown`.
+- `agent_provider_rate_limited`, `agent_provider_timeout`, `agent_provider_unreachable` or `agent_provider_error`: wait a minute and try again.
 - One model fails intermittently: suggest a fallback model of another provider in `models` (Studio only).
 - Translation jobs or the assistant should use a cheaper or stronger model than the rest: suggest `purposes.translation` or `purposes.assistant` (step 7), not the project's `models`.
 - More: [Server AI: troubleshooting](../../../docs/guides/ai/operations.md#troubleshooting).

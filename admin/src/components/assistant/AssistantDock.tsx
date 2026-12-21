@@ -4,7 +4,7 @@
 // knows where to sit; without a bar on screen the docked assistant is the top bar's Ask button.
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
-import { assistantDockStore, assistantLabel, assistantStore, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant'
+import { assistantDockStore, assistantLabel, assistantShown, assistantStore, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -36,7 +36,7 @@ export function AssistantDockButton() {
     assistantDockStore.set((l) => [...l, el])
     return () => assistantDockStore.set((l) => l.filter((x) => x !== el))
   }, [])
-  const here = !!status.data?.available && s.open && s.minimized && s.docked && !!bar && bars.at(-1) === bar
+  const here = assistantShown(status.data) && s.open && s.minimized && s.docked && !!bar && bars.at(-1) === bar
   return (
     <span ref={anchor} className="contents">
       {here && (
