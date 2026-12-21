@@ -184,13 +184,14 @@ const SUMMARIES = {
   'ai.proposal_discarded': () => 'Discarded an AI proposal',
   'ai.proposal_sent_to_tasks': (_d, l) => `Sent an AI schema proposal to the Inbox${l ? `: ${l}` : ''}`,
   'ai.run_started': (d, l) => `Started ${l && l !== 'AI run' ? `the AI agent ${quote(l)}` : 'an AI agent run'}${d.dryRun ? ' (dry run)' : ''}`,
-  'ai.run_finished': (d) => `An AI agent run ended${str(d.status) ? ` (${String(d.status).replace(/_/g, ' ')})` : ''}`,
+  'ai.run_finished': (d) => str(d.stoppedAt) ? 'An AI agent run stopped at a limit before it finished' : `An AI agent run ended${str(d.status) ? ` (${String(d.status).replace(/_/g, ' ')})` : ''}`,
   'ai.run_cancelled': () => 'Cancelled an AI agent run',
   'ai.run_paused': () => 'Paused an AI agent run', // TES-844
   'ai.run_resumed': () => 'Resumed a paused AI agent run', // TES-844
   'ai.run_taken_over': (d) => `Took over an AI agent run${num(d.drafts) ? ` (${d.drafts} ${d.drafts === 1 ? 'draft' : 'drafts'} to finish)` : ''}`, // TES-844
   'ai.run_reverted': (d) => `Reverted ${num(d.step) !== null ? `step ${d.step} of ` : 'the changes of '}an AI agent run`,
   'ai.run_replayed': (d, l) => `Replayed a run of ${l ? `the AI agent ${quote(l)}` : 'an AI agent'}${str(d.mode) ? ` (${String(d.mode).replace(/_/g, ' ')})` : ''}`, // TES-772
+  'ai.run_continued': (_d, l) => `Continued a stopped run of ${l ? `the AI agent ${quote(l)}` : 'an AI agent'}`, // TES-932
   'ai.agent.escalated': (d, l) => `${l ? `The AI agent ${quote(l)}` : 'An AI agent'} asked a person${str(d.reason) ? `: ${String(d.reason)}` : ''}`, // TES-773
   'ai.agent.acted': (d, l) => `${l ? `The AI agent ${quote(l)}` : 'An AI agent'} ran ${str(d.tool) ?? 'a tool'} and notified its starter`, // TES-773
   'ai.run_viewed': () => 'Viewed an AI agent run',
@@ -292,6 +293,10 @@ const SUMMARIES = {
   'organization.plugins': (d) => `Changed the plugins of the organization${switched(d.changes)}`,
   'organization.email_updated': (d) => `Changed the organization's email settings${fields(d.fields)}`,
   'organization.email_reset': () => 'Reset the organization\'s email settings',
+  // TES-925: the organization backup policy
+  'organization.backup.policy': (d) => d.enabled === false ? 'Turned the organization\'s backup policy off' : d.turnedOn ? 'Turned the organization\'s backup policy on' : `Changed the organization's backup policy${fields(d.fields)}`,
+  'organization.backup.failed': (d) => `Backups of ${count(d.projects, 'project')} failed or are late`,
+  ...family('organization.backup.target', { created: 'Added', updated: 'Changed', deleted: 'Deleted' }, (d) => the('organization backup target', d.name, 'an')),
   'organization.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the organization's ${brandSlot(d.slot)}`, // TES-830
   'organization.invite.created': (d, l) => `Invited ${d.email ?? l} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.invite.resent': (d, l) => `Sent the organization invitation to ${d.email ?? l} again`,

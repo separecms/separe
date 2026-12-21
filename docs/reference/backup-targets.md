@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-21
 ---
 
 # Backup targets
@@ -26,8 +26,8 @@ Every target stores the same layout: `snapshots/<id>/…` and content-addressed 
 
 Create a target in one of three ways:
 
-- **The Studio**: **Settings › Data › Backups › Add target** (project snapshots) or **Server admin › Backups › Settings › Add target** (server backups). Both open the same dialog.
-- **The API**: `POST /v1/projects/:pid/backup/targets`.
+- **The Studio**: **Settings › Data › Backups › Add target** (project snapshots), **Organization settings › Backups › Policy › Add target** ([all projects of an organization](../guides/organization-backups.md)) or **Server admin › Backups › Settings › Add target** (server backups). All open the same dialog.
+- **The API**: `POST /v1/projects/:pid/backup/targets`, or `POST /v1/organizations/:oid/backups/targets` for an organization.
 - **The CLI**:
   1. Add the target. Pass the config inline, or from a file with `--config @target.json`:
 
@@ -94,6 +94,8 @@ The answer is `{ ok, message, ms }`. A failure also names its cause in `code` an
 The built-in target `local` always exists. It stores snapshots under `data/snapshots/<projectId>/`.
 
 ### One prefix per project
+
+A target of an [organization](../guides/organization-backups.md) adds `projects/<projectId>` to its prefix for each project by itself. For a project's own target:
 
 Use one target prefix (or bucket or folder) per project. Blob pruning considers every snapshot manifest under the prefix, so sharing a prefix is safe, but listings get slower.
 

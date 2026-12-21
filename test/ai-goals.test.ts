@@ -258,6 +258,7 @@ test('the fixes run as proposals: autonomy suggest, the report\'s documents, not
   assert.equal(f.json.report.fixRunId, f.json.run.id)
   const run = await agentRunner(app).runToEnd(f.json.run.id)
   assert.equal(run!.status, 'succeeded', JSON.stringify(run))
+  assert.deepEqual((await call('GET', `${G}/${g.id}`)).json.goal.lastReport.fixRun, { id: run!.id, status: 'succeeded', stopped: null }, 'TES-932: the report says how its fixes ended')
   const steps = (await call('GET', `/v1/projects/${pid}/ai/runs/${run!.id}`)).json.steps
   assert.match(JSON.stringify(steps.find((x: any) => x.name === 'edit_document')), /proposals only/, 'a direct write is refused at suggest')
   const doc = (await call('GET', `/p/${pid}/v1/data/doc/production/p2`)).json

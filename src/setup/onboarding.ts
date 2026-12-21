@@ -9,6 +9,7 @@ import type { Doc } from '../query/index.ts'
 import { agents } from '../agent/index.ts'
 import { providerName, undeliveredText, type EmailDeliveryStatus } from '../email/status.ts'
 import { describeSchedule, serverBackups } from '../backups/service.ts'
+import { organizationBackups } from '../backups/organization.ts' // TES-925
 import { routeBoundary } from '../auth/agent-boundaries.ts' // TES-875: which steps are a person's
 
 export interface ChecklistItem {
@@ -76,7 +77,10 @@ export function projectHealth(app: App, projectId: string, email?: EmailDelivery
   if (email && (email.mode === 'failing' || email.failed24h > 0)) issues.push({ id: 'email', level: 'error', title: 'Emails are failing', detail: email.failed24h ? `${email.failed24h} failed in the last 24 hours` : email.message, href: 'settings/email/delivery' })
   const hooks = app.admin.hooks(projectId).filter((h) => h.enabled && h.consecutiveFailures > 0)
   if (hooks.length) issues.push({ id: 'webhooks', level: 'warning', title: 'Webhooks are failing', detail: `${hooks.map((h) => `"${h.name}"`).join(', ')} failed ${Math.max(...hooks.map((h) => h.consecutiveFailures))} time(s) in a row`, href: 'settings/api/webhooks' })
-  try {
+  const plan = organizationBackups(app).planOf(projectId) // TES-925: the organization's policy; the project's own schedules wait meanwhile
+  if (plan) {
+    if (plan.status === 'failing' || plan.status === 'late') issues.push({ id: 'backups', level: 'error', title: plan.status === 'late' ? 'Backups are late' : 'Backups are failing', detail: `The organization's backup policy could not back up the project${plan.status === 'late' ? ' on time' : ''}; an administrator of ${plan.organization.name} sees why`, href: 'settings/data/backups' })
+  } else try {
     const failed = app.admin.db.prepare("SELECT name, last_error FROM backup_schedules WHERE project_id = ? AND enabled = 1 AND last_status = 'error'").all(projectId) as { name: string; last_error: string | null }[]
     if (failed.length) issues.push({ id: 'backups', level: 'error', title: 'Backups are failing', detail: `"${failed[0].name}": ${failed[0].last_error ?? 'the last run failed'}`, href: 'settings/data/backups' })
   } catch { /* no backup tables */ }
@@ -134,6 +138,7 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
   try { oauth = agents(app).oauth.grants(projectId).length } catch { /* no OAuth store */ }
   const agentToken = tokens.find((t) => t.lastUsedAt && t.permissions.some((p) => p !== 'content:read' && p !== 'content:create'))
   const schedules = (() => { try { return (app.admin.db.prepare('SELECT enabled FROM backup_schedules WHERE project_id = ?').all(projectId) as { enabled: number }[]).filter((s) => Number(s.enabled) === 1) } catch { return [] } })()
+  const policy = organizationBackups(app).policyFor(projectId) // TES-925
   // TES-652: scheduled server backups cover every project, so the project needs no snapshot schedule of its own.
   const server = (() => { try { const s = serverBackups(app).settings(); return s.frequency === 'off' ? null : describeSchedule(s) } catch { return null } })()
   // TES-298: the project's email settings and its email log, not only the instance transport.
@@ -180,9 +185,9 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
     },
     {
       id: 'backups', title: 'Schedule backups', adminOnly: true, tools: ['create_snapshot', 'call_api'], href: 'settings/data/backups', docs: 'self-hosting/backups-and-migration.md',
-      description: 'Automatic snapshots to S3, a git repository or another server. Scheduled server backups cover the project too.',
-      done: schedules.length > 0 || !!server,
-      detail: [schedules.length ? `${schedules.length} schedule${schedules.length === 1 ? '' : 's'}` : '', server ? `server backups: ${server.charAt(0).toLowerCase()}${server.slice(1)}` : ''].filter(Boolean).join(', ') || 'No snapshot schedule and no scheduled server backups',
+      description: 'Automatic snapshots to S3, a git repository or another server. The organization\'s backup policy and scheduled server backups cover the project too.',
+      done: schedules.length > 0 || !!server || !!policy,
+      detail: [policy ? 'the organization\'s backup policy' : schedules.length ? `${schedules.length} schedule${schedules.length === 1 ? '' : 's'}` : '', server ? `server backups: ${server.charAt(0).toLowerCase()}${server.slice(1)}` : ''].filter(Boolean).join(', ') || 'No snapshot schedule and no scheduled server backups',
     },
     {
       id: 'agent', title: 'Connect an AI agent', adminOnly: true, tools: [], href: 'settings/api/connections', docs: 'getting-started/connect-an-agent.md',

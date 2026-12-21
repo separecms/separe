@@ -37,7 +37,7 @@ const STATUS: Record<ProjectRow['status'], { label: string; icon: typeof CircleC
   off: { label: 'Turned off', icon: CircleSlash, className: 'text-muted-foreground' },
 }
 
-function Stat({ label, value, tone }: { label: string; value: number | string; tone?: string }) {
+export function Stat({ label, value, tone }: { label: string; value: number | string; tone?: string }) {
   return <div className="rounded-xl border px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={cn('text-xl font-semibold tabular-nums', tone)}>{value}</div></div>
 }
 
@@ -63,9 +63,10 @@ export function BackupsProjects() {
       const s = STATUS[p.status]
       return <div className="space-y-0.5"><span className={cn('inline-flex items-center gap-1.5 text-sm', s.className)}><s.icon className="size-4" aria-hidden />{s.label}</span>
         {p.policy?.reason && <div className="max-w-56 truncate text-xs text-muted-foreground" title={p.policy.reason}>{p.policy.reason}</div>}
-        {p.status === 'failing' && p.schedules.find((x) => x.lastStatus === 'error')?.lastError && <div className="max-w-56 truncate text-xs text-destructive" title={p.schedules.find((x) => x.lastStatus === 'error')!.lastError!}>{p.schedules.find((x) => x.lastStatus === 'error')!.lastError}</div>}</div>
+        {p.organizationPolicy?.error && <div className="max-w-56 truncate text-xs text-destructive" title={p.organizationPolicy.error}>{p.organizationPolicy.error}</div>}
+        {p.status === 'failing' && !p.organizationPolicy && p.schedules.find((x) => x.lastStatus === 'error')?.lastError && <div className="max-w-56 truncate text-xs text-destructive" title={p.schedules.find((x) => x.lastStatus === 'error')!.lastError!}>{p.schedules.find((x) => x.lastStatus === 'error')!.lastError}</div>}</div>
     } },
-    { id: 'schedule', header: 'Schedules', showFrom: 'md', className: 'text-sm', cell: (p) => (p.schedules.length ? <ul className="space-y-0.5">{p.schedules.map((s) => (
+    { id: 'schedule', header: 'Schedules', showFrom: 'md', className: 'text-sm', cell: (p) => (p.organizationPolicy ? <span title="Its own schedules wait">Organization policy</span> : p.schedules.length ? <ul className="space-y-0.5">{p.schedules.map((s) => (
       <li key={s.id} className={cn(!s.enabled && 'text-muted-foreground')}>{!s.enabled && <Badge variant="outline" className="mr-1.5 font-normal">Paused</Badge>}{cronWords(s.cron, 'UTC') ? <span title={s.cron}>{cronWords(s.cron, 'UTC')}</span> : <span className="font-mono text-xs">{s.cron}</span>} → {p.targets.find((t) => t.id === s.target)?.name ?? s.target}
         <span className="text-xs text-muted-foreground"> · keep {Object.entries(s.retention).map(([k, n]) => `${n} ${k.replace('keep', '').toLowerCase()}`).join(', ') || 'all'}</span></li>))}</ul>
       : <span className="text-muted-foreground">None</span>) },
@@ -129,7 +130,8 @@ function TurnOffDialog({ project, onOpenChange, onDone }: { project: ProjectRow 
 
 const ALL = '__all'
 
-export function BackupsHistory() {
+/** One timeline of backups. `organization` (TES-925): only that organization's projects, from its own route. */
+export function BackupsHistory({ organization }: { organization?: { id: string; projects: { id: string; name: string }[]; history: typeof backupsApi.history } } = {}) {
   const [kind, setKind] = useState(ALL)
   const [status, setStatus] = useState(ALL)
   const [project, setProject] = useState(ALL)
@@ -142,14 +144,14 @@ export function BackupsHistory() {
     to: p.to !== undefined ? p.to ?? undefined : cur.to, tz: p.tz !== undefined ? p.tz || browserTz : cur.tz }))
   const filters = { kind, status, project, from, to }
   const t = useTableState({ defaultSort: 'started', defaultPageSize: 50, pageSizes: [25, 50, 100, 200], resetOn: JSON.stringify(filters) })
-  const overview = useQuery({ queryKey: bkeys.overview, queryFn: backupsApi.overview })
+  const overview = useQuery({ queryKey: bkeys.overview, queryFn: backupsApi.overview, enabled: !organization })
   const query = { kind: kind === ALL ? undefined : kind, status: status === ALL ? undefined : status, project: project === ALL ? undefined : project, from, to, page: t.page, pageSize: t.pageSize, sort: t.sort, order: t.order }
-  const q = useQuery({ queryKey: bkeys.history(query), queryFn: () => backupsApi.history(query), placeholderData: (p) => p })
-  const projects = overview.data?.groups.flatMap((g) => g.projects) ?? []
+  const q = useQuery({ queryKey: [...bkeys.history(query), organization?.id ?? 'server'], queryFn: () => (organization?.history ?? backupsApi.history)(query), placeholderData: (p) => p })
+  const projects = organization?.projects ?? overview.data?.groups.flatMap((g) => g.projects) ?? []
   const columns: Column<HistoryItem>[] = [
     { id: 'started', header: 'When', sortable: true, primary: true, cell: (r) => <>
       <div className="flex flex-wrap items-center gap-1.5"><TimeAgo date={r.startedAt} className="font-medium" />
-        <Badge variant={r.kind === 'server' ? 'default' : 'secondary'} className="font-normal">{r.kind === 'server' ? 'Server' : 'Project'}</Badge>
+        {!organization && <Badge variant={r.kind === 'server' ? 'default' : 'secondary'} className="font-normal">{r.kind === 'server' ? 'Server' : 'Project'}</Badge>}
         <Badge variant="outline" className="font-normal">{SOURCE_LABEL[r.source] ?? r.source}</Badge></div>
       <div className="truncate text-xs text-muted-foreground">{r.kind === 'project' ? r.projectName ?? r.projectId : 'Whole server'}{r.actorName || r.actor ? ` · ${r.actorName ?? r.actor}` : ''}</div></> },
     { id: 'status', header: 'Result', sortable: true, cell: (r) => <div className="space-y-0.5">
@@ -166,8 +168,8 @@ export function BackupsHistory() {
   return (
     <div className="space-y-4">
       <Toolbar label="Filters">
-        <Select value={kind} onValueChange={setKind}><SelectTrigger size="sm" className="w-36" aria-label="Kind"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value={ALL}>All backups</SelectItem><SelectItem value="server">Server</SelectItem><SelectItem value="project">Projects</SelectItem></SelectContent></Select>
+        {!organization && <Select value={kind} onValueChange={setKind}><SelectTrigger size="sm" className="w-36" aria-label="Kind"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value={ALL}>All backups</SelectItem><SelectItem value="server">Server</SelectItem><SelectItem value="project">Projects</SelectItem></SelectContent></Select>}
         <Select value={status} onValueChange={setStatus}><SelectTrigger size="sm" className="w-36" aria-label="Result"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ALL}>Any result</SelectItem><SelectItem value="ok">Done</SelectItem><SelectItem value="error">Failed</SelectItem><SelectItem value="skipped">Refused</SelectItem><SelectItem value="running">Running</SelectItem></SelectContent></Select>
         <Select value={project} onValueChange={setProject}><SelectTrigger size="sm" className="w-44" aria-label="Project"><SelectValue /></SelectTrigger>

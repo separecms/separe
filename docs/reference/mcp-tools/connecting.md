@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # MCP: connecting and protocol
@@ -232,7 +232,7 @@ Other rules:
 - The answer is `{ resultType: "task", taskId, status, statusMessage?, createdAt, lastUpdatedAt, ttlMs: null, pollIntervalMs }` at once.
 - Without the extension, `start_ai_run` returns its own result (the run, status `queued`).
 - `status`: `working` (queued, running, or a call waits for a person in All tasks: `statusMessage` says so), `completed` or `cancelled`.
-- `tasks/get { taskId }`: the task now. A `completed` task carries `result`, the tool result: `{ run: { id, status, result, error, costUsd, writes, finishedAt } }`, with `isError` unless the run succeeded. A run that failed or ran out of time is `completed` with `isError: true`.
+- `tasks/get { taskId }`: the task now. A `completed` task carries `result`, the tool result: `{ run: { id, status, result, error, stopped, costUsd, writes, finishedAt } }`, with `isError` unless the run succeeded. A run that failed or ran out of time is `completed` with `isError: true`.
 - `tasks/update { taskId, inputResponses }`: acknowledged with an empty result. A run never asks the client for input.
 - `tasks/cancel { taskId }`: acknowledged with an empty result. The run is cancelled unless it already ended.
 - The tasks methods need the extension in the request's capabilities (`400`, `-32021`) and `Mcp-Name: <taskId>`. An unknown task is `-32602`.
@@ -245,9 +245,9 @@ Other rules:
 ```
 
 - `tools/call` with `task` answers `{ task: { taskId, status, statusMessage?, createdAt, lastUpdatedAt, ttl: null, pollInterval } }` at once.
-- `status`: `working` (the run is queued or running), `input_required` (a call waits in All tasks), `completed`, `failed` (also `timed_out`) or `cancelled`.
+- `status`: `working` (the run is queued or running), `input_required` (a call waits in All tasks), `completed`, `failed` (also a run that stopped at a limit: `run.stopped` in the result names it) or `cancelled`.
 - `tasks/get { taskId }`: the task now.
-- `tasks/result { taskId }`: the tool result of a run that ended (`{ run: { id, status, result, error, costUsd, writes, finishedAt } }`, `isError` unless it succeeded, `_meta["io.modelcontextprotocol/related-task"]`). Over stateless HTTP it waits at most 25 seconds; a run still working answers the error `task_working` with the task: poll `tasks/get`. At most 4 calls of one credential wait at once (`too_many_connections`).
+- `tasks/result { taskId }`: the tool result of a run that ended (`{ run: { id, status, result, error, stopped, costUsd, writes, finishedAt } }`, `isError` unless it succeeded, `_meta["io.modelcontextprotocol/related-task"]`). Over stateless HTTP it waits at most 25 seconds; a run still working answers the error `task_working` with the task: poll `tasks/get`. At most 4 calls of one credential wait at once (`too_many_connections`).
 - `tasks/list { cursor? }`: the runs this credential started, newest first, 50 per page (project admins: every background run).
 - `tasks/cancel { taskId }`: cancels the run. A run that ended: `ai_run_finished`.
 - Other tools called with `task` answer `-32602` with `data.code: "task_unsupported"`.

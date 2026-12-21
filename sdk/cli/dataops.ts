@@ -239,7 +239,9 @@ async function importCmd(file: string, v: Vals, r: Remote | null): Promise<numbe
 // ------------------------------------------------------------------------------------------------ backup
 
 async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote | null): Promise<number> {
-  const target = s(v.target) ?? 'local'
+  // Without --target: a snapshot's own target; for a new one, the server disk or the first target of the organization's
+  // backup policy (TES-925). The server decides.
+  const target = s(v.target)
   const dryRun = !!v['dry-run']
   if (['show', 'delete', 'restore'].includes(sub)) need(id, `backup ${sub} <id>`)
   const retention = sub === 'prune' ? retentionFlags(v) : undefined
@@ -248,11 +250,12 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
   const pid = local?.pid ?? r!.project!
   const p = (path: string) => projectPath(r!, path)
   const enc = encodeURIComponent
+  const holds = () => ops!.snapshots.holding(pid, id!, target)
   switch (sub) {
     case 'create': {
       const make = async () => (r ? (await remoteJson(r, 'POST', p('/snapshots'), { body: { target, datasets: list(v.datasets), label: s(v.label) } })).snapshot : await ops!.snapshots.create(pid, { target, datasets: list(v.datasets), label: s(v.label) }))
       const snap = v.json ? await make() : await withProgress('Taking a snapshot', make, 'Took the snapshot')
-      print(v, snap, success(`Created snapshot ${snap.id} on ${target}`) + `\n  ${snap.summary.datasets.map((d: any) => `${d.name} (${plural(d.documents, 'document')})`).join(', ')}, ${plural(snap.summary.assets, 'asset')}` + (snap.uploadedAssets !== undefined ? ` (${snap.uploadedAssets} uploaded, ${snap.reusedAssets} already on the target)` : ''))
+      print(v, snap, success(`Created snapshot ${snap.id} on ${target ?? snap.targetId}`) + `\n  ${snap.summary.datasets.map((d: any) => `${d.name} (${plural(d.documents, 'document')})`).join(', ')}, ${plural(snap.summary.assets, 'asset')}` + (snap.uploadedAssets !== undefined ? ` (${snap.uploadedAssets} uploaded, ${snap.reusedAssets} already on the target)` : ''))
       return 0
     }
     case 'list': {
@@ -267,7 +270,7 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
         const out = outPath(s(v.out)!, `snapshot-${id}.tar.gz`)
         if (r) { const res = await remoteFetch(r, 'GET', p(`/snapshots/${enc(id!)}/download`), { query: { target }, headers: { accept: 'application/gzip' } }); await pipeline(Readable.fromWeb(res.body as never), createWriteStream(out, PRIVATE_FILE)) }
         else {
-          const { source, cleanup } = await ops!.snapshots.exportSource(pid, id!, target)
+          const { source, cleanup } = await ops!.snapshots.exportSource(pid, id!, holds())
           try { const { stream, done } = srv('separe backup show').streamExport(source); await pipeline(stream, createWriteStream(out, PRIVATE_FILE)); await done } finally { cleanup() }
         }
         console.log(`Wrote ${out}`)
@@ -275,11 +278,11 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       }
       const against = s(v.against)
       if (!against) {
-        const x = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}`), { query: { target } }) : await ops!.snapshots.inspect(pid, id!, target)
+        const x = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}`), { query: { target } }) : await ops!.snapshots.inspect(pid, id!, holds())
         print(v, x, renderSnapshot(x))
         return 0
       }
-      const d = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}/diff`), { query: { target, against } }) : await ops!.snapshots.diff(pid, id!, { target, against })
+      const d = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}/diff`), { query: { target, against } }) : await ops!.snapshots.diff(pid, id!, { target: holds(), against })
       print(v, d, `${id} → ${against}: schema ${plural(d.schema.changes, 'change')}${d.schema.breaking ? ' (breaking)' : ''}\n` + d.datasets.map((x: any) => `  ${x.name}: ${x.added} added, ${x.changed} changed, ${x.removed} removed, ${x.unchanged} unchanged\n` +
         x.changes.slice(0, 20).map((c: any) => `    ${c.op.padEnd(8)} ${c.id}${c.fields ? ` (${c.fields.join(', ')})` : ''}`).join('\n')).join('\n'))
       return 0
@@ -288,20 +291,20 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       // TES-467: the one confirmation rule (src/cli/confirm.ts); before 0.59 this exited 2 without --dry-run or --yes.
       if (!(await confirmDestructive(`the content of ${list(v.datasets)?.join(', ') ?? 'the snapshot\'s datasets'} with snapshot ${id} (a safety snapshot is taken first)`, { yes: !!v.yes, dryRun, json: !!v.json, command: 'separe backup restore', preview: true }))) { console.error(CANCELLED); return 1 }
       const body = { target, datasets: list(v.datasets), ids: list(v.ids), schema: v['no-schema'] ? false : undefined, settings: !!v.settings, dryRun, ...(v['no-redirects'] ? { redirects: false } : {}) } // TES-750
-      const res = r ? await remoteJson(r, 'POST', p(`/snapshots/${enc(id!)}/restore`), { body }) : await ops!.restore(pid, id!, { ...body, author: 'cli' })
+      const res = r ? await remoteJson(r, 'POST', p(`/snapshots/${enc(id!)}/restore`), { body }) : await ops!.restore(pid, id!, { ...body, target: holds(), author: 'cli' })
       print(v, res, `${dryRun ? '[dry run] ' : ''}Restore of ${id}: schema ${res.schema}${res.safetySnapshot ? `, safety snapshot ${res.safetySnapshot}` : ''}\n` +
         res.datasets.map((d: any) => `  ${d.dataset}: ${d.upserted} upserted, ${d.deleted} deleted, ${d.unchanged} unchanged${d.comments ? `; comments ${d.comments.restored} restored, ${d.comments.skipped} skipped, ${d.comments.removed} removed` : ''}${d.redirects ? `; redirects ${d.redirects.restored} restored, ${d.redirects.removed} removed, ${d.redirects.unchanged} unchanged` : ''}`).join('\n'))
       return 0
     }
     case 'delete':
-      if (!(await confirmDestructive(`snapshot ${id} on target ${target}`, { yes: !!v.yes, json: !!v.json, command: 'separe backup delete' }))) { console.error(CANCELLED); return 1 }
-      if (r) await remoteJson(r, 'DELETE', p(`/snapshots/${enc(id!)}`), { query: { target } }); else await ops!.snapshots.delete(pid, id!, target)
+      if (!(await confirmDestructive(`snapshot ${id}${target || ops ? ` on target ${target ?? holds()}` : ''}`, { yes: !!v.yes, json: !!v.json, command: 'separe backup delete' }))) { console.error(CANCELLED); return 1 }
+      if (r) await remoteJson(r, 'DELETE', p(`/snapshots/${enc(id!)}`), { query: { target } }); else await ops!.snapshots.delete(pid, id!, holds(), { organizationAdmin: true }) // the server's operator
       console.log(`Deleted ${id}`)
       return 0
     case 'prune': {
-      const what = retention ? `the snapshots on target ${target} beyond ${Object.entries(retention).map(([k, n]) => `${k.replace(/^keep/, 'keep-').toLowerCase()} ${n}`).join(', ')}, and the files no snapshot uses` : `the files on target ${target} that no snapshot uses`
+      const what = retention ? `the snapshots on target ${target ?? 'local'} beyond ${Object.entries(retention).map(([k, n]) => `${k.replace(/^keep/, 'keep-').toLowerCase()} ${n}`).join(', ')}, and the files no snapshot uses` : `the files on target ${target ?? 'local'} that no snapshot uses`
       if (!(await confirmDestructive(what, { yes: !!v.yes, json: !!v.json, command: 'separe backup prune' }))) { console.error(CANCELLED); return 1 }
-      const res = r ? await remoteJson(r, 'POST', p('/snapshots/prune'), { body: { target, retention } }) : { retention: retention ? await ops!.snapshots.enforceRetention(pid, target, retention) : undefined, ...(await ops!.snapshots.prune(pid, target)) }
+      const res = r ? await remoteJson(r, 'POST', p('/snapshots/prune'), { body: { target, retention } }) : await ops!.prune(pid, target ?? 'local', { retention, organizationAdmin: true })
       print(v, res, `${res.retention ? `Deleted ${plural(res.retention.deleted.length, 'snapshot')}; ` : ''}removed ${plural(res.deletedBlobs, 'unreferenced blob')}, kept ${res.keptBlobs}${res.skipped ? ` (${res.skipped})` : ''}`)
       return 0
     }
@@ -353,7 +356,7 @@ async function scheduleCmd(pos: string[], v: Vals, r: Remote | null): Promise<nu
   if (sub === 'run') {
     const x = ops.store.schedule(pid, need(id, 'backup schedule run <id>'))
     if (!x) throw new CliError(`Schedule ${id} not found`, { code: 'not_found', hint: 'separe backup schedule list shows the ids' })
-    const snap = await ops.runSchedule(x)
+    const snap = await ops.runScheduleNow(x)
     print(v, snap, success(`Created snapshot ${snap?.id}`))
     return 0
   }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # CLI: datasets, backups and the database
@@ -165,6 +165,8 @@ npx separe-server backup schedule remove <id> --project $PROJECT
 - `--kind`: `local`, `s3`, `sftp`, `ftp`, `rclone` or `separe`. WebDAV, SMB, Azure and other services go through `rclone` ([recipes](../backup-targets.md#rclone-recipes)).
 - `--config '<json>'` or `--config @target.json`. Secrets may be `env:NAME`, allowed by `SEPARE_TARGET_ENV_ALLOW`.
 - `--encrypt`.
+
+While the [organization's backup policy](../../guides/organization-backups.md) covers the project, `targets add` (except `--kind separe`), `targets remove`, `schedule add`, `schedule run` and `schedule remove` stop with `organization_backup_policy`. `create` without `--target` uses the policy's first target.
 
 **`schedule list|add|run|remove`**: snapshot schedules. Server CLI only; over HTTP the same is `/v1/projects/:projectId/schedules` (`separe api GET schedules`).
 

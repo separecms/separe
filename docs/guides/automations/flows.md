@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Automations: triggers, steps and flow
@@ -169,7 +169,7 @@ The `ai.agent` step starts a background run of a [custom agent](../custom-agents
 - **`with`**: `agent` (its slug or id), `task` (usually an expression), `input?` (data for the task), `dataset?`, `budgetUsd?`, `wait?` (default `true`).
 - **Output**: `{ runId, status, answer, proposals, writes, costUsd }`. `answer` is the agent's report.
 - **Waiting**: the step waits durably until the run ends, like an approval; a restart does not start a second run.
-- **Failure**: a run that fails, is cancelled or runs out of time fails the step with `ai_run_failed`; `onError` decides what follows.
+- **Failure**: a run that fails, is cancelled or stops at a limit fails the step with `ai_run_failed`; `onError` decides what follows.
 - **Permissions**: the run starts as the automation's run-as credential, which must cover the agent's role. Validation adds the role's permissions to what the automation needs, so the credential made on enable has them.
 - **Held calls**: calls of the run that need a person wait in All tasks (kind `ai_call`); the step waits with them.
 - **Schedules**: an automation with a `schedule` trigger and one `ai.agent` step runs an agent on a timetable. `wait: false` ends the step at once with the run id.

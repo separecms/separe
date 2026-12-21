@@ -94,6 +94,7 @@ import { registerTrash } from './routes/trash.ts' // 0.40 (TES-387)
 import { registerStorage } from './routes/storage.ts' // P (TES-013)
 import { registerDatabase } from './routes/database.ts' // Server admin › Database & storage (read-only statistics)
 import { registerBackups } from './routes/backups.ts' // TES-430
+import { registerOrganizationBackups } from './routes/organization-backups.ts' // TES-925
 import { firewall } from '../firewall/index.ts' // WS-W
 import { registerPreview } from './routes/preview.ts' // TES-009
 import { registerAutomations } from './routes/automations.ts' // TES-281 (WS-M)
@@ -946,6 +947,7 @@ export function createHttpApp(app: App) {
   registerStorage(http, app, h) // P (TES-013): database and media backends (instance admins)
   registerDatabase(http, app, h) // Server admin › Database & storage: read-only statistics (sizes by area and table) and maintenance (instance admins)
   registerBackups(http, app, h) // TES-430: server backups (instance admins)
+  registerOrganizationBackups(http, app, h) // TES-925: the organization's backup policy
   registerPreview(http, app, h) // TES-009: preview origins, document preview targets, draft-mode tokens
   registerAutomations(http, app, h) // TES-281 (WS-M): automations API and incoming hooks
   registerAutomationSecrets(http, app, h) // TES-281: automation secrets (write-only values)

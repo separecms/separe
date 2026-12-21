@@ -27,7 +27,7 @@ import { Mutex } from '../lib/mutex.ts'
 import { stableStringify, isObj, type Obj } from '../lib/json.ts'
 import type { SchemaDefinition } from '../schema/types.ts'
 import { maxExpandedBytes, writableSink } from './tar.ts'
-import { buildTarget, type TargetRecord } from './targets/index.ts'
+import { buildTarget, PrefixedTarget, type TargetRecord } from './targets/index.ts'
 import type { BackupTarget } from './targets/types.ts'
 import { DataOpsStore, type SnapshotRow, type SnapshotSummary } from './store.ts'
 import { applyRetention, type Retention } from './retention.ts'
@@ -39,6 +39,7 @@ import type { ExportDataset, ExportSource } from './archive.ts'
 import { foldersUsedBy, mergeDatasetFolders, portableFolders, replaceDatasetFolders, type PortableFolder } from '../media/folders.ts' // TES-546
 import { compressor, decompressor, compressionExt, type Compression } from '../backups/codec.ts' // TES-430
 import { assertProjectBackupsAllowed, projectCompression } from '../backups/policy.ts' // TES-430
+import { organizationBackups } from '../backups/organization.ts' // TES-925: the organization's targets and policy
 import { RunStore } from '../backups/store.ts' // TES-430: the history of every backup
 import { comments, CommentService, type SnapshotComment } from '../comments/service.ts' // TES-538
 import { discussions as forum, DiscussionService } from '../discussions/service.ts' // TES-585
@@ -188,14 +189,37 @@ export class SnapshotService {
     if (idOrName === 'local') {
       return { id: 'local', projectId, name: 'Local (server disk)', kind: 'local', config: { path: this.localRoot(projectId) }, secrets: {}, encrypt: false, builtin: true, createdAt: '', updatedAt: '' }
     }
-    const r = this.store.target(projectId, idOrName)
-    if (!r) throw new SepareError(404, 'not_found', `Backup target "${idOrName}" not found`, { hint: `Targets: local${this.store.targets(projectId).map((t) => `, ${t.name}`).join('')}` })
+    // TES-925: its own targets, then those of its organization (never another one's). While the organization's policy
+    // covers the project, a name both have means the organization's; an id is always one target.
+    const own = this.store.target(projectId, idOrName)
+    const shared = organizationBackups(this.app).targetOf(projectId, idOrName)
+    const r = own && shared && own.id !== idOrName && (shared.id === idOrName || organizationBackups(this.app).policyFor(projectId)) ? shared : own ?? shared
+    if (!r) throw new SepareError(404, 'not_found', `Backup target "${idOrName}" not found`, { hint: `Targets: local${this.targets(projectId).map((t) => `, ${t.name}`).join('')}` })
     return r
+  }
+
+  /** The stored targets of the project: its own, and the organization targets it uses or has snapshots on (TES-925). */
+  targets(projectId: string): TargetRecord[] {
+    return [...this.store.targets(projectId), ...organizationBackups(this.app).targetsSeenBy(projectId, this.store.snapshotTargets(projectId))]
+  }
+
+  /** The target that holds a snapshot: the one named, else where the index has it (the server disk first). */
+  holding(projectId: string, id: string, named?: unknown): string {
+    if (named !== undefined && named !== null && named !== '') return this.targetRecord(projectId, named).id
+    const reachable = new Set(['local', ...this.targets(projectId).map((t) => t.id)])
+    return this.store.snapshots(projectId).filter((s) => s.id === id && reachable.has(s.targetId)).sort((a, b) => Number(b.targetId === 'local') - Number(a.targetId === 'local'))[0]?.targetId ?? 'local'
   }
 
   open(projectId: string, idOrName = 'local'): { rec: TargetRecord; target: BackupTarget } {
     const rec = this.targetRecord(projectId, idOrName)
-    return { rec, target: buildTarget(rec, { fetch: this.fetch, localRoot: this.localRoot(projectId), forbiddenRoots: this.forbiddenRoots(), allowPrivate: allowPrivateNetwork(this.app.config.publicUrl) }) }
+    const target = this.build(rec, projectId)
+    // TES-925: a shared target shows a project its own part only. This is the one place that opens it for a project.
+    return { rec, target: rec.organization ? new PrefixedTarget(target, `projects/${projectId}`) : target }
+  }
+
+  /** The target itself (a connection test of an organization target; everything else goes through `open`). */
+  build(rec: TargetRecord, projectId = rec.projectId): BackupTarget {
+    return buildTarget(rec, { fetch: this.fetch, localRoot: this.localRoot(projectId), forbiddenRoots: this.forbiddenRoots(), allowPrivate: allowPrivateNetwork(this.app.config.publicUrl) })
   }
 
   // ------------------------------------------------------------------ create
@@ -207,6 +231,11 @@ export class SnapshotService {
    */
   async create(projectId: string, opts: { target?: string; datasets?: string[]; label?: string; kind?: SnapshotKind; scheduleId?: string; capture?: Capture; actor?: string; by?: SnapshotBy; activity?: boolean } = {}): Promise<SnapshotRow & { uploadedAssets: number; reusedAssets: number }> {
     const kind = opts.kind ?? 'manual'
+    // TES-925: a policy of the organization decides where snapshots made by hand (and before a code migration) go. The
+    // server's own (safety, deploy) and the policy's are not asked; safety and migration snapshots may use the server disk.
+    const policy = organizationBackups(this.app)
+    if (kind === 'manual') opts = { ...opts, target: this.targetRecord(projectId, opts.target ?? policy.defaultTarget(projectId)).id }
+    if (kind === 'manual' || (kind === 'migration' && opts.target && opts.target !== 'local')) policy.assertSnapshotTarget(projectId, this.targetRecord(projectId, opts.target))
     const startedAt = new Date().toISOString()
     const runs = new RunStore(this.app.admin.db)
     try { assertProjectBackupsAllowed(this.app, projectId, kind) } catch (e) { // TES-430: an instance admin may have turned them off
@@ -342,14 +371,17 @@ export class SnapshotService {
 
   async #trimSafety(projectId: string, targetId: string) {
     const safety = this.store.snapshots(projectId, targetId).filter((s) => s.kind === 'safety')
-    for (const s of safety.slice(SAFETY_KEEP)) await this.delete(projectId, s.id, targetId).catch(() => {})
+    for (const s of safety.slice(SAFETY_KEEP)) await this.#delete(projectId, s.id, targetId).catch(() => {})
   }
 
   // ------------------------------------------------------------------ read
 
   async list(projectId: string, opts: { target?: string; rescan?: boolean } = {}): Promise<SnapshotRow[]> {
     if (opts.rescan) await this.rescan(projectId, opts.target ?? 'local')
-    return this.store.snapshots(projectId, opts.target ? this.targetRecord(projectId, opts.target).id : undefined)
+    if (opts.target) return this.store.snapshots(projectId, this.targetRecord(projectId, opts.target).id)
+    // TES-925: snapshots on a target of an organization the project left are out of its reach.
+    const reachable = new Set(['local', ...this.targets(projectId).map((t) => t.id)])
+    return this.store.snapshots(projectId).filter((s) => reachable.has(s.targetId))
   }
 
   /** Rebuilds the index for one target from what is actually stored there (disaster recovery on a fresh server). */
@@ -700,7 +732,14 @@ export class SnapshotService {
 
   // ------------------------------------------------------------------ delete, prune, retention, copy
 
-  async delete(projectId: string, id: string, targetName = 'local'): Promise<void> {
+  /** `organizationAdmin` (TES-925): the caller may remove what the organization's policy keeps. */
+  async delete(projectId: string, id: string, targetName = 'local', opts: { organizationAdmin?: boolean } = {}): Promise<void> {
+    const rec = this.targetRecord(projectId, targetName)
+    organizationBackups(this.app).assertRemovable(projectId, rec, this.store.snapshot(projectId, id, rec.id), !!opts.organizationAdmin)
+    await this.#delete(projectId, id, rec.id)
+  }
+
+  async #delete(projectId: string, id: string, targetName: string): Promise<void> {
     const { rec, target } = this.open(projectId, targetName)
     if (!isSnapshotId(id)) throw notFound(`Snapshot ${id}`)
     const m = await this.manifest(projectId, id, rec.id).catch(() => null)
@@ -743,7 +782,7 @@ export class SnapshotService {
     const rec = this.targetRecord(projectId, targetName)
     const candidates = this.store.snapshots(projectId, rec.id).filter((s) => (scheduleId ? s.scheduleId === scheduleId : s.kind === 'scheduled'))
     const { remove } = applyRetention(candidates, retention)
-    for (const s of remove) await this.delete(projectId, s.id, rec.id)
+    for (const s of remove) await this.#delete(projectId, s.id, rec.id)
     if (!remove.length) return { deleted: [] }
     const pruned = await this.prune(projectId, rec.id)
     return { deleted: remove.map((s) => s.id), pruned }
@@ -753,6 +792,8 @@ export class SnapshotService {
   async copy(projectId: string, id: string, fromName: string, toName: string): Promise<SnapshotRow> {
     const from = this.open(projectId, fromName)
     const to = this.open(projectId, toName)
+    // TES-925: a copy is one more place that keeps the project's data; the server disk and another server stay allowed.
+    if (to.rec.id !== 'local' && to.rec.kind !== 'separe') organizationBackups(this.app).assertSnapshotTarget(projectId, to.rec)
     const m = await this.manifest(projectId, id, from.rec.id)
     const have = to.target.listable ? new Set((await to.target.list('blobs/')).map((i) => i.key)) : new Set<string>()
     const tmp = mkdtempSync(join(tmpdir(), 'separe-copy-'))

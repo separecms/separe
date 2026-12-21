@@ -10,6 +10,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 **On this page**
 
 - [Organizations](#organizations)
+- [Organization backups](#organization-backups)
 - [Approvals outside projects](#approvals-outside-projects)
 - [Dashboards](#dashboards)
 
@@ -248,6 +249,63 @@ curl -X POST "$SEPARE/v1/organizations/org_default/projects" \
   -H 'Content-Type: application/json' \
   -d '{ "name": "Spring campaign" }'
 ```
+
+## Organization backups
+
+One backup policy for every project of an organization. Guide: [Organization backups](../../guides/organization-backups.md). MCP: `get_organization { backups: true }`.
+
+- Reads are for the organization's administrators, instance admins and their agents. A connection limited to some projects sees those projects only, and not the targets' configuration (`403 limited_to_projects`).
+- Writes are a person's: agents and tokens get `403 studio_only`. In a suspended organization they answer `423 organization_suspended`.
+- Credentials are sealed and never returned.
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/v1/organizations/:oid/backups` | administrator | The policy, a summary and every project's state, problems first. |
+| PATCH | `/v1/organizations/:oid/backups` | administrator (a person) | Change the policy, or preview the change with `dryRun: true`. |
+| GET | `/v1/organizations/:oid/backups/kinds` | administrator | The target kinds with their fields, and `secretKeyConfigured`. |
+| GET | `/v1/organizations/:oid/backups/targets` | administrator | `{ targets, secretKeyConfigured }`; `inPolicy` says whether the policy uses the target. |
+| POST | `/v1/organizations/:oid/backups/targets` | administrator (a person) | `{ name, kind, config, encrypt?, passphrase? }` → `201 { target }`. |
+| PATCH | `/v1/organizations/:oid/backups/targets/:id` | administrator (a person) | The same fields; a secret left out keeps its value → `{ target }`. |
+| DELETE | `/v1/organizations/:oid/backups/targets/:id` | administrator (a person) | `{ ok }`. `409 backup_target_in_use` while the policy uses it. The files stay on the target. |
+| POST | `/v1/organizations/:oid/backups/targets/:id/test` | administrator (a person) | Write, read, list and delete a probe: `{ ok, message, ms?, code?, hint? }`. |
+| POST | `/v1/organizations/:oid/backups/run` | administrator (a person) | `{ projectId }`: back that project up now, on every target. |
+| GET | `/v1/organizations/:oid/backups/history` | administrator | Every backup of the organization's projects, newest first. |
+
+**GET `/v1/organizations/:oid/backups`**, shortened:
+
+```json
+{
+  "policy": {
+    "configured": true, "enabled": true, "cron": "0 3 * * *", "schedule": "…",
+    "targets": [{ "id": "obt_…", "name": "offsite", "kind": "s3", "encrypt": true, "test": { "ok": true, "at": "…" } }],
+    "retention": { "keepLast": 7, "keepDaily": 7, "keepWeekly": 4, "keepMonthly": 6 },
+    "leftOut": [{ "projectId": "38mtb72w", "name": "Archive", "reason": "Its agency backs it up" }],
+    "updatedAt": "…", "updatedBy": "admin@example.com", "warnings": []
+  },
+  "suspended": false,
+  "summary": { "projects": 9, "covered": 8, "failing": 1, "late": 0, "none": 1, "off": 0, "storedBytes": 3565158 },
+  "projects": [{
+    "id": "7cr5wa0e", "name": "Shop", "archived": false, "defaultDataset": "production",
+    "status": "failing", "covered": true, "leftOut": null,
+    "lastSuccessAt": "…", "ageHours": 26, "lastRunAt": "…", "nextRunAt": "…", "error": "offsite: …",
+    "snapshots": 12, "bytes": 361472, "storedBytes": 402100
+  }]
+}
+```
+
+- `status` is `failing`, `late`, `none`, `off`, `waiting` or `ok` ([what they mean](../../guides/organization-backups.md#see-how-it-goes)).
+- `bytes` is what a restore of the last backup brings back; `storedBytes` is what the project's snapshots take on the targets.
+
+**PATCH `/v1/organizations/:oid/backups`**: `{ enabled?, cron?, targets?, retention?, leftOut?, dryRun? }`. Only the fields sent change.
+
+- `targets`: ids of the organization's targets, or `local` for the server disk. A policy that is on needs at least one.
+- `cron`: a cron in UTC, a macro or `@every 6h`, at most once an hour (`400 bad_schedule`).
+- `leftOut`: `[{ projectId, reason }]`; the reason is required.
+- It answers `{ dryRun, plan, policy }`. `plan` holds `covered` and `released`, each project with `isNew`, its own `schedules` and `targets`, `off` and `unprotected` (nothing backs it up after the change), then `leftOut` and `warnings`.
+
+**POST `/v1/organizations/:oid/backups/run`** answers `{ projectId, ok, error, snapshotId, lastSuccessAt, nextRunAt }` once the backup is done. `409 project_not_covered` when the policy does not cover the project; `403 project_backups_disabled` when an instance admin turned its backups off.
+
+**GET `/v1/organizations/:oid/backups/history`** takes `project`, `status`, `source`, `from`, `to` and the paging of [`GET /v1/instance/backups/history`](operations.md#server-backups), and answers in the same shape.
 
 ## Approvals outside projects
 

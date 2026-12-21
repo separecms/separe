@@ -40,8 +40,8 @@ export interface AgentView {
 }
 /** TES-772: an agent's runs of the last `days` (success rate among the finished ones, cost) and its latest runs. */
 export interface AgentActivity {
-  days: number; runs: number; active: number; succeeded: number; failed: number; cancelled: number; successRate: number | null; costUsd: number
-  recent: { id: string; status: RunStatus; trigger: RunTrigger; task: string; costUsd: number; createdAt: string; finishedAt: string | null; dryRun: boolean; report: RunReportLine }[]
+  days: number; runs: number; active: number; succeeded: number; failed: number; /** TES-932: of the failed ones, those stopped at a limit */ stopped: number; cancelled: number; successRate: number | null; costUsd: number
+  recent: { id: string; status: RunStatus; stopped?: RunStop | null; trigger: RunTrigger; task: string; costUsd: number; createdAt: string; finishedAt: string | null; dryRun: boolean; report: RunReportLine }[]
 }
 /** TES-551 (M6): an organization's agent template. */
 export interface AgentTemplate {
@@ -126,13 +126,15 @@ export function actionEffect(a: EffectInput, entry: string): ActionEffect {
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
 export type RunTrigger = 'studio' | 'mcp' | 'api' | 'automation' | 'schedule' | 'chat'
+/** TES-932: the limit that stopped a run before it was done; `setting` is the agent's setting behind it (limits.maxSteps, budget) or null. */
+export interface RunStop { limit: 'output_tokens' | 'steps' | 'tool_calls' | 'writes' | 'minutes' | 'cost'; max: number | null; setting: string | null; left: string | null }
 export interface RunListItem {
   id: string; projectId: string; dataset: string | null; agentId: string | null; agent: { id: string; slug: string; name: string; kind: AgentKind } | null
   trigger: RunTrigger; starter: string; status: RunStatus
   /** What a waiting run waits for; TES-844: `paused` by a person (`by`, `at`); on a running run, a pause it takes after its step. */
   waiting: { kind: string; id: string; by?: string; at?: string } | null; tainted: boolean
   steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; budgetUsd: number | null; reservedUsd: number
-  writes: number; activeMs: number; dryRun: boolean; attempts: number; error: { code: string; message: string; hint?: string } | null
+  writes: number; activeMs: number; dryRun: boolean; attempts: number; error: { code: string; message: string; hint?: string } | null; stopped?: RunStop | null
   createdAt: string; startedAt: string | null; finishedAt: string | null; background: boolean; automationRunId?: string | null; threadId?: string | null
   /** TES-551 (M6): a run another agent delegated to: its parent, the top-level run and its depth (0 for a top-level run). */
   parentRunId?: string | null; rootRunId?: string | null; depth?: number
@@ -142,10 +144,13 @@ export interface RunListItem {
   report?: RunReportLine
   /** TES-772: a replay: the run it replays, and what it changed (mode, model, instructions). */
   replayOf?: string | null; origin?: RunOrigin | null
+  /** TES-932: the stopped run this one goes on with. */
+  continues?: string | null
 }
 export type ReplayMode = 'dry_run' | 'proposals' | 'live'
 export type RunOrigin = { kind: 'replay'; runId: string; mode: ReplayMode; model?: { provider: string; model: string } | null; instructions?: string | null; dropped?: string[] }
   | { kind: 'goal'; goalId: string; reportId: string; mode: 'propose' | 'act' }
+  | { kind: 'continue'; runId: string; from?: RunOrigin | null }
 export interface ReplayOptions {
   run: { id: string; status: RunStatus; task: string; dataset: string | null; documents: string[]; model: string | null }
   agent: { id: string; slug: string; name: string; enabled: boolean } | null
@@ -159,7 +164,7 @@ export const REPLAY_MODE_HINT: Record<ReplayMode, string> = {
   live: 'It works as the run did: it writes what its autonomy allows.',
 }
 /** TES-772: how a run ended for a person, and one plain line of what it did. */
-export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing'
+export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing' | 'stopped' | 'cancelled'
 export interface RunReportLine { outcome: ReportOutcome; line: string }
 /** TES-772: the report of a run, computed on the server from its records. */
 export interface RunReport extends RunReportLine {
@@ -195,7 +200,8 @@ export interface RunApprovalRow {
 export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
 export interface RunChild extends RunListItem { treeCostUsd: number }
 export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; /** TES-772 */ report?: RunReport; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number }
-  /** TES-772: the runs that replay this one */ replays?: RunListItem[] }
+  /** TES-772: the runs that replay this one */ replays?: RunListItem[]
+  /** TES-932: whether Continue is offered, and the run that goes on with this one. */ canContinue?: boolean; continuation?: RunListItem | null }
 export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
 export interface RevertPlan {
   runId: string; dryRun: boolean; /** TES-772: a revert of one step */ step?: number
@@ -298,6 +304,8 @@ export const aiRunsApi = (pid: string) => ({
   pause: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/pause`, { method: 'POST', body: {} }).then((r) => r.run),
   resume: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/resume`, { method: 'POST', body: {} }).then((r) => r.run),
   takeOver: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/take-over`, { method: 'POST', body: {} }).then((r) => r.run),
+  /** TES-932: go on with a run that stopped at a limit (a new run). */
+  continueRun: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/continue`, { method: 'POST', body: {} }).then((r) => r.run),
   revert: (id: string, o: { dryRun?: boolean; confirm?: boolean; /** TES-772: one step */ step?: number }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
   replayOptions: (id: string) => api<ReplayOptions>(`${base(pid)}/runs/${enc(id)}/replay`),
   replay: (id: string, body: { mode: ReplayMode; model?: string; instructions?: string }) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/replay`, { method: 'POST', body }).then((r) => r.run),
@@ -342,7 +350,7 @@ export const LIMIT_FIELDS: { key: keyof AgentLimits; label: string; hint: string
   { key: 'maxDelegations', label: 'Delegations per run', hint: 'Tasks it may hand to other agents, 0 to 3 (0: never)', min: 0, max: 3 },
 ]
 /** What a new agent starts with (the server's CUSTOM_LIMITS, DEFAULT_REQUIRE_APPROVAL and DEFAULT_AGENT_BUDGET). */
-export const DEFAULT_LIMITS: AgentLimits = { maxSteps: 10, maxToolCalls: 30, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }
+export const DEFAULT_LIMITS: AgentLimits = { maxSteps: 40, maxToolCalls: 120, maxOutputTokens: 12_000, maxRunMinutes: 20, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }
 export const DEFAULT_REQUIRE_APPROVAL = ['content.publish', 'admin', 'media', 'automations']
 /** Why a held call waits: the fixed floor's reasons, or the agent's own list ("policy"). */
 export const HOLD_REASON: Record<string, string> = {
@@ -455,6 +463,7 @@ export interface GoalEstimate { model: string | null; usd: number | null; maxUsd
 export interface GoalReportSummary {
   id: string; trigger: 'schedule' | 'event' | 'manual'; status: 'ok' | 'error'; examined: number; missing: number; sample?: GoalReportDocument[]
   error: { code: string; message: string; hint?: string } | null; plan: GoalPlan | null; estimate: GoalEstimate | null; fixRunId: string | null; createdAt: string
+  /** TES-932: how the fixes ended (the run that goes on with them, when they were continued). */ fixRun?: { id: string; status: RunStatus; stopped: RunStop | null } | null
   /** TES-773: why the goal's mode did not start the fixes after this check */ autoFix?: { code: string; message: string } | null
 }
 export interface GoalReport extends GoalReportSummary { goalId: string; dataset: string; ms: number; documents: GoalReportDocument[]; truncated: boolean; fix: { by: string; at: string; documents: number; auto?: boolean } | null }

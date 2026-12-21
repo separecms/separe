@@ -15,9 +15,11 @@ import { neutralize } from '../src/ai/assistant/prompt.ts'
 import { systemString } from '../src/ai/provider.ts'
 import { setBuiltin } from '../src/ai/agents.ts'
 import { proposalStore } from '../src/ai/proposals.ts'
+import { RunStore } from '../src/ai/runtime/store.ts'
+import { stopOf } from '../src/ai/runtime/turn-end.ts'
 import { parseActivityDims } from '../src/activity/filters.ts'
 
-type Step = (req: ChatRequest) => { text?: string; calls?: { name: string; args: Record<string, unknown> }[]; refuse?: boolean }
+type Step = (req: ChatRequest) => { text?: string; calls?: { name: string; args: Record<string, unknown> }[]; refuse?: boolean; /** TES-932 */ cut?: boolean; cost?: number }
 class FakeChat implements LlmProvider {
   name = 'fake'
   model = 'fake-chat-1'
@@ -33,9 +35,9 @@ class FakeChat implements LlmProvider {
     const toolCalls: ChatToolCall[] = (r.calls ?? []).map((c, i) => ({ id: `call_${n}_${i}`, name: c.name, arguments: c.args }))
     for (const call of toolCalls) yield { type: 'tool_call', call }
     yield { type: 'done', result: {
-      stopReason: r.refuse ? 'refusal' : toolCalls.length ? 'tool_use' : 'end', model: this.model, provider: this.name,
+      stopReason: r.refuse ? 'refusal' : r.cut ? 'max_tokens' : toolCalls.length ? 'tool_use' : 'end', model: this.model, provider: this.name,
       message: { role: 'assistant', content: r.text ?? '', ...(toolCalls.length ? { toolCalls } : {}) },
-      usage: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 40, costUsd: 0.0015 }, raw: { stopReason: 'stub', usage: {} },
+      usage: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 40, costUsd: r.cost ?? 0.0015 }, raw: { stopReason: 'stub', usage: {} },
     } }
   }
 }
@@ -226,7 +228,7 @@ test('history: the next turn replays the earlier turn (person, tool calls, resul
 test(`step cap: at most ${MAX_STEPS} tool rounds, then one answer without more tools`, async () => {
   const n = fake.requests.length
   fake.script = []
-  fake.fallback = (req) => req.messages.some((m) => m.role === 'user' && m.content.startsWith('[Separe] The tool step limit')) ? { text: 'Summary after the cap.' } : { calls: [{ name: 'search_documents', args: { q: 'pricing' } }] }
+  fake.fallback = (req) => req.messages.some((m) => m.role === 'user' && m.content.startsWith('[Separe] The step limit of')) ? { text: 'Summary after the cap.' } : { calls: [{ name: 'search_documents', args: { q: 'pricing' } }] }
   const r = await ask({ message: 'Search forever' }, editor)
   fake.fallback = null
   assert.equal(fake.requests.length - n, MAX_STEPS + 1)
@@ -234,6 +236,37 @@ test(`step cap: at most ${MAX_STEPS} tool rounds, then one answer without more t
   assert.equal(done.steps, MAX_STEPS)
   assert.equal(of(r.events, 'tool').filter((t) => t.status === 'ok').length, MAX_STEPS)
   assert.match(of(r.events, 'text').map((t) => t.text).join(''), /Summary after the cap/)
+})
+
+test('TES-932: a turn that hits a limit says so in its answer and its run; a cut text is joined, a cut call never runs, an empty answer is an error', async () => {
+  const text = (ev: Ev[]) => of(ev, 'text').map((t) => t.text).join('')
+  const runOf = (ev: Ev[]) => { const id = of(ev, 'done')[0]?.runId ?? of(ev, 'conversation')[0]?.runId; return id ? new RunStore(app.admin.db).get(id) : new RunStore(app.admin.db).list(pid, { background: false, limit: 1 })[0] }
+  // Reasoning used the whole output: asked once more, then the turn stops at the output limit.
+  fake.script = [() => ({ cut: true }), () => ({ cut: true })]
+  let n = fake.requests.length
+  let r = await ask({ message: 'Write an article' }, editor)
+  assert.equal(fake.requests.length - n, 2)
+  assert.equal(fake.requests.at(-1)!.effort, 'low')
+  assert.match(text(r.events), /Stopped at the output limit \(12,000 tokens per model call\).*Say "continue" to go on/)
+  assert.equal(of(r.events, 'error').length, 0)
+  assert.deepEqual([runOf(r.events)!.status, stopOf(runOf(r.events)!)?.limit], ['failed', 'output_tokens'])
+  // Cut in the middle of a text: the next message joins it, and the turn succeeds.
+  fake.script = [() => ({ text: 'Half a sen', cut: true }), () => ({ text: 'tence.' })]
+  r = await ask({ message: 'Say it' }, editor)
+  assert.match(text(r.events), /^Half a sentence\.$/)
+  assert.equal(runOf(r.events)!.status, 'succeeded')
+  // Cut inside a tool call: it is answered "not run", and the turn goes on.
+  fake.script = [() => ({ calls: [{ name: 'search_documents', args: {} }], cut: true }), () => ({ text: 'Fine.' })]
+  r = await ask({ message: 'Search' }, editor)
+  assert.ok(fake.requests.at(-1)!.messages.some((m) => m.role === 'tool' && String(m.content).includes('output_cut')))
+  // What a message may cost stops it after the round that crossed it, with one last answer.
+  fake.script = [() => ({ calls: [{ name: 'search_documents', args: { q: 'x' } }], cost: 1.2 }), () => ({ text: 'What I have.' })]
+  r = await ask({ message: 'Expensive' }, editor)
+  assert.match(text(r.events), /What I have\.[\s\S]*Stopped at the budget \(1\.00 USD\)/)
+  // Two empty answers in a row are an error, not an empty bubble.
+  fake.script = [() => ({ text: '' }), () => ({ text: '' })]
+  r = await ask({ message: 'Hello?' }, editor)
+  assert.equal(of(r.events, 'error')[0].code, 'agent_output_invalid')
 })
 
 test('proposals: a nested path is labelled with the field titles down the path (inline and named objects)', async () => {

@@ -84,7 +84,7 @@ before(async () => {
   setBuiltin(app, pid, 'assistant', { enabled: true, name: 'Ada' })
   const schema = { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'intro', type: 'string' }] }] }
   assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema } })).status, 200)
-  const docs = ['c1', 'c2', 'c3', 'c4', 'r1', 'r2'].map((id) => ({ createOrReplace: { _id: id, _type: 'post', title: `Old ${id}` } }))
+  const docs = ['c1', 'c2', 'c3', 'c4', 'r1', 'r2', 'r3', 'r4'].map((id) => ({ createOrReplace: { _id: id, _type: 'post', title: `Old ${id}` } }))
   assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: docs } })).status, 200)
   editor = await h.member('editor@order.test', 'editor')
   const a = await call('POST', `/v1/projects/${pid}/ai/agents`, { body: { enabled: true, name: 'Writer', slug: 'writer', role: 'editor', tools: { toolsets: ['core'] } } })
@@ -193,6 +193,24 @@ test('a run: a replaced proposal closes its task, and a held publish waits for t
   assert.equal((await decide(held.id, 'approve', true)).ok, true)
   assert.equal((await decide(held.id, 'reject')).ok, true)
   await agentRunner(app).runToEnd(id)
+})
+
+test('a continued run is the same work: its proposal replaces the stopped run\'s, and its publish waits for one left open', async () => {
+  assert.equal((await call('POST', `/v1/projects/${pid}/ai/agents`, { body: { enabled: true, name: 'Short', slug: 'short', role: 'editor', tools: { toolsets: ['core'] }, limits: { maxSteps: 2 } } })).status, 201)
+  fake.script = [say(edit('r3', 'First')), say(edit('r4', 'Kept open')), done]
+  const start = await call('POST', RUNS, { body: { agent: 'short', task: 'Work' }, ...as() })
+  await agentRunner(app).runToEnd(start.json.run.id)
+  fake.script = [say(edit('r3', 'Second')), say(publish('r4')), done]
+  const next = await call('POST', `${RUNS}/${start.json.run.id}/continue`, { body: {}, ...as() })
+  assert.equal(next.status, 202, next.text)
+  await agentRunner(app).runToEnd(next.json.run.id)
+  const open = (await openOf('ai_proposal')).map((t) => t.document?.id).filter((id) => id === 'r3' || id === 'r4').sort()
+  assert.deepEqual(open, ['r3', 'r4'], 'one proposal per document')
+  const [held] = (await openOf('ai_call')).filter((t) => t.details.runId === next.json.run.id)
+  assert.equal((await decide(held.id, 'approve')).error.code, 'proposal_pending')
+  assert.equal((await decide(held.id, 'reject')).ok, true)
+  await agentRunner(app).runToEnd(next.json.run.id)
+  assert.equal(live('r4')!.title, 'Old r4')
 })
 
 test('reverting a run closes everything it asked for; the run page counts the same drafts as the Inbox', async () => {

@@ -294,6 +294,17 @@ test('TES-779: the instance admin finds the demo pins; refresh adds the missing 
   assert.deepEqual((await refresh({ dryRun: true })).pins, [])
 })
 
+test('TES-925: refresh sets the demo backup policy where the organization has none and never touches one a person set', async () => {
+  const { organizationBackups } = await import('../src/backups/organization.ts')
+  const svc = organizationBackups(app), org = { id: app.project(demoProject().id).organizationId! }
+  assert.equal(svc.view(org.id).enabled, true, 'the first run set it')
+  svc.save(org.id, { enabled: false, cron: '0 5 * * *', leftOut: [] }, null)
+  const mine = svc.store.policy(org.id)
+  assert.equal((await refresh({ dryRun: true })).backupPolicy, 'kept')
+  assert.equal((await refresh()).backupPolicy, 'kept')
+  assert.deepEqual(svc.store.policy(org.id), mine)
+})
+
 test('TES-928: a use-case project the refresh creates keeps its form notifications on this server, and the console stays quiet', async () => {
   const uc = USE_CASES.find((u) => u.key === 'company')!
   const own = app.admin.listProjects().find((p) => p.organizationId === app.project(demoProject().id).organizationId && p.name === uc.name)!

@@ -364,7 +364,8 @@ test('limits: step limit forces a final answer; tool calls and writes per run ar
   fake.script = [() => ({ calls: [call1, call1] }), () => ({ calls: [call1] }), () => ({ text: 'Stopped.', calls: [call1] })]
   const s = await start({ agent: 'looper', task: 'loop' }, editor)
   const r = await runner.runToEnd(s.json.run.id)
-  assert.equal(r!.status, 'succeeded', JSON.stringify(r!.error))
+  assert.equal(r!.status, 'failed', 'TES-932: a run stopped at a limit did not finish')
+  assert.equal(r!.error?.code, 'ai_run_limit')
   const steps = runner.runs.steps(r!.id)
   assert.equal(steps.filter((x) => x.kind === 'model').length, 3, 'two rounds, then one forced answer')
   assert.equal(steps.filter((x) => x.name === 'create_document' && x.status === 'ok').length, 1)

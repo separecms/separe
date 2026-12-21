@@ -63,7 +63,7 @@ export function revertRun(app: App, access: Access, runId: string, o: { dryRun?:
   // change, src/agent/index.ts onCommit), and so does a call that was still held.
   const closed = { proposals: 0, calls: 0 }
   for (const id of covered) {
-    for (const p of proposalStore(app.admin.db).undecided({ runId: id })) if (proposalStore(app.admin.db).close(p.id, { reverted: true })) closed.proposals++
+    for (const p of proposalStore(app.admin.db).undecided({ runId: id, only: true })) if (proposalStore(app.admin.db).close(p.id, { reverted: true })) closed.proposals++
     closed.calls += runApprovals(app.admin.db).cancelForRun(id)
   }
   app.activity.record({ action: 'ai.run_reverted', category: 'agents', projectId: run.projectId, dataset: run.dataset, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' },

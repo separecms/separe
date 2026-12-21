@@ -39,6 +39,8 @@ export interface Run {
   documents: string[]
   /** TES-772: the run this one replays (POST …/runs/:id/replay), or null. */
   replayOf: string | null
+  /** TES-932: the run this one goes on with (POST …/runs/:id/continue), or null. */
+  continues: string | null
   /** TES-772, TES-773: what started it besides a person or a trigger (a replay, a standing goal's fixes), or null. */
   origin: RunOrigin | null
 }
@@ -49,6 +51,11 @@ export type ReplayMode = (typeof REPLAY_MODES)[number]
 export type RunOrigin =
   | { kind: 'replay'; runId: string; mode: ReplayMode; model?: { provider: string; model: string } | null; instructions?: string | null; dropped?: string[] }
   | { kind: 'goal'; goalId: string; reportId: string; mode: 'propose' | 'act' }
+  /** TES-932: goes on with a run that stopped at a limit (./continue.ts); `from` is what started that one, whose rules still hold. */
+  | { kind: 'continue'; runId: string; from?: StartOrigin | null }
+type StartOrigin = Exclude<RunOrigin, { kind: 'continue' }>
+/** What started the work of a run: for a continued run, what started the run it goes on with. */
+export const startOrigin = (o: RunOrigin | null): StartOrigin | null => (o?.kind === 'continue' ? o.from ?? null : o)
 /** TES-772: a document one step (tool call) of a run wrote, with its state before that step. */
 export interface StepWrite {
   runId: string; seq: number; dataset: string; documentId: string; type: string | null; before: Record<string, unknown> | null; rev: string | null; tx: string; createdAt: string; revertedAt: string | null
@@ -80,6 +87,9 @@ export const PROCESS_ID = `proc_${randomUUID().slice(0, 8)}`
 export const LEASE_MS = 10 * 60_000
 
 type Row = Record<string, unknown>
+/** The run a run is linked to: the one it replays or (TES-932) goes on with. The column replay_of holds it, for the lookups. */
+const linkOf = (origin: RunOrigin | null): Pick<Run, 'replayOf' | 'continues' | 'origin'> =>
+  ({ replayOf: origin?.kind === 'replay' ? origin.runId : null, continues: origin?.kind === 'continue' ? origin.runId : null, origin })
 const toRun = (r: Row): Run => ({
   id: String(r.id), projectId: s(r.project_id) ?? '', dataset: s(r.dataset), agentId: s(r.agent_id), agentVersion: r.agent_version === null || r.agent_version === undefined ? null : n(r.agent_version),
   threadId: s(r.thread_id), parentRunId: s(r.parent_run_id), trigger: r.trigger as RunTrigger, automationRunId: s(r.automation_run_id), starter: String(r.starter), userId: s(r.user_id),
@@ -92,7 +102,7 @@ const toRun = (r: Row): Run => ({
   background: r.state !== null && r.state !== undefined,
   rootRunId: s(r.root_run_id), depth: n(r.depth), delegationKey: s(r.delegation_key),
   documents: parseJsonColumn<string[]>(r.documents, []) ?? [],
-  replayOf: s(r.replay_of), origin: parseJsonColumn<RunOrigin | null>(r.origin, null),
+  ...linkOf(parseJsonColumn<RunOrigin | null>(r.origin, null)),
 })
 const toStep = (r: Row): RunStep => {
   const d = parseJsonColumn<StepDetail>(r.detail, {}) ?? {}
@@ -181,7 +191,12 @@ export class RunStore {
     const dir = f.order === 'asc' ? 'ASC' : 'DESC'
     const order = f.sort === 'cost' ? `cost_usd ${dir}, created_at DESC, id DESC` : `created_at ${dir}, id ${dir}`
     const rows = (this.db.prepare(`SELECT * FROM ai_runs WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...(params as never[]), Math.min(f.limit ?? 50, 500)) as Row[]).map(toRun)
-    return f.document ? rows.filter((r) => r.documents.includes(f.document!)) : rows // exact (Postgres matches LIKE without case)
+    return rows.filter((r) => (!f.document || r.documents.includes(f.document)) // exact (Postgres matches LIKE without case)
+      && (!f.replayOf || r.replayOf === f.replayOf)) // the column links continued runs too
+  }
+  /** TES-932: the newest run that goes on with this one, or null. */
+  continuation(runId: string): Run | null {
+    return (stmt(this.db, 'SELECT * FROM ai_runs WHERE replay_of = ? ORDER BY created_at DESC, id DESC').all(runId) as Row[]).map(toRun).find((r) => r.continues === runId) ?? null
   }
 
   /** Start a step (kind, name): saved at once, before the work it records; renews the lease. */
@@ -299,7 +314,7 @@ export class RunStore {
       .run(id, r.projectId, r.dataset ?? null, r.agentId ?? null, r.agentVersion ?? null, r.parentRunId ?? null, r.trigger, r.automationRunId ?? null, r.starter, r.userId ?? null,
         (r.task ?? '').slice(0, 8000), r.input === undefined ? null : JSON.stringify(r.input), r.autonomy, r.dryRun ? 1 : 0, r.prefixVersion ?? null, r.budgetUsd ?? null, now, now,
         JSON.stringify(r.state ?? {}), r.starterAs ? JSON.stringify(r.starterAs) : null, r.reservedUsd, d?.rootRunId ?? null, d?.depth ?? 0, d?.key ?? null, r.documents?.length ? JSON.stringify(r.documents) : null,
-        r.origin?.kind === 'replay' ? r.origin.runId : null, r.origin ? JSON.stringify(r.origin) : null, r.dueAt ?? null)
+        r.origin?.kind === 'replay' || r.origin?.kind === 'continue' ? r.origin.runId : null, r.origin ? JSON.stringify(r.origin) : null, r.dueAt ?? null)
     return this.get(id)!
   }
 

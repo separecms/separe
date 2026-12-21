@@ -5,16 +5,17 @@ import type { Doc } from '../query/index.ts'
 import { SepareError, notFound } from '../lib/errors.ts'
 import { DataOpsStore, type ScheduleRow } from './store.ts'
 import { SnapshotService, type RestoreOptions, type SnapshotBy } from './snapshots.ts'
-import { kindsFor, prepareTarget, checkTargetName, publicTarget, buildTarget, kindSpec, OPERATOR, type TargetRecord, type TargetActor, type SaveContext } from './targets/index.ts'
+import { kindsFor, publicTarget, OPERATOR, type TargetRecord, type TargetActor, type SaveContext } from './targets/index.ts'
+import { changedTarget, newTarget, testOf, type TargetInput } from './targets/manage.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { SepareTarget } from './targets/separe.ts'
-import { failedTest } from './targets/types.ts'
-import { parseSchedule, checkRetention } from './retention.ts'
+import { parseSchedule, checkRetention, type Retention } from './retention.ts'
 import { readArchive, exportSourceFromApp, streamExport, type ExportOptions } from './archive.ts'
 import { importArchive, type ImportArchiveOptions } from './import.ts' // TES-622
 import type { Ctx } from '../content/service.ts'
 import { datasetFolders, mergeDatasetFolders, replaceDatasetFolders, keepTargetFolder } from '../media/folders.ts' // TES-546
 import { projectPolicy } from '../backups/policy.ts' // TES-430
+import { organizationBackups } from '../backups/organization.ts' // TES-925
 import { captureProject, contentKey, diffDocs, replaceDataset, ensureDataset, revalidate, isDraft, isAssetDoc, systemCtx } from './core.ts'
 import { imageWarm } from '../media/warm.ts' // TES-818: image sizes after imports, restores and promotions
 import { assertDatasetWritable, freezeBy, withFreeze } from '../content/freeze.ts' // TES-536
@@ -57,60 +58,74 @@ export class DataOps {
   /** The kinds project targets can use. TES-213: `operatorOnly` kinds (server directories, its rclone remotes) need an instance admin. */
   kinds() { return kindsFor('project') }
 
+  /**
+   * The server disk, the project's own targets, and the targets of its organization that it uses or has snapshots on.
+   * TES-925: of those a project sees the name and the kind, never the configuration or what a test said.
+   */
   listTargets(projectId: string) {
-    return [publicTarget(this.snapshots.targetRecord(projectId, 'local')), ...this.store.targets(projectId).map(publicTarget)]
+    return [this.snapshots.targetRecord(projectId, 'local'), ...this.snapshots.targets(projectId)]
+      .map((t) => (t.organization ? { ...publicTarget({ ...t, config: {}, secrets: {}, lastTest: null }), organization: true } : publicTarget(t)))
   }
 
   #ctx(projectId: string, actor: TargetActor): SaveContext {
-    return { scope: 'project', projectId, actor, forbiddenRoots: this.#forbiddenRoots(), allowPrivate: allowPrivateNetwork(this.app.config.publicUrl) }
+    return { scope: 'project', projectId, actor, forbiddenRoots: this.snapshots.forbiddenRoots(), allowPrivate: allowPrivateNetwork(this.app.config.publicUrl) }
+  }
+  #build(projectId: string) { return { localRoot: this.snapshots.localRoot(projectId), forbiddenRoots: this.snapshots.forbiddenRoots() } }
+
+  /** TES-925: while the organization's policy covers the project, its own targets wait. Another server ("separe") is no backup target of the policy: copies to it go on. */
+  #assertOwn(projectId: string, kind: string, what: string) { if (kind !== 'separe') organizationBackups(this.app).assertOwn(projectId, what) }
+
+  createTarget(projectId: string, input: TargetInput, actor: TargetActor = OPERATOR) {
+    this.#assertOwn(projectId, String(input.kind ?? ''), 'Targets cannot be added')
+    const t = newTarget(input, this.#ctx(projectId, actor), this.#build(projectId), (name) => !!this.store.target(projectId, name))
+    return publicTarget(this.store.createTarget({ projectId, ...t }))
   }
 
-  createTarget(projectId: string, input: { name?: string; kind?: string; encrypt?: boolean; config?: Record<string, unknown> }, actor: TargetActor = OPERATOR) {
-    const kind = String(input.kind ?? '')
-    kindSpec(kind)
-    const name = checkTargetName(input.name)
-    if (this.store.target(projectId, name)) throw new SepareError(409, 'target_exists', `A target named "${name}" exists`)
-    const { config, secrets } = prepareTarget(kind, input.config ?? {}, this.#ctx(projectId, actor))
-    this.#validate({ id: 'new', projectId, name, kind, config, secrets, encrypt: !!input.encrypt, createdAt: '', updatedAt: '' })
-    return publicTarget(this.store.createTarget({ projectId, name, kind, config, secrets, encrypt: !!input.encrypt }))
-  }
-
-  updateTarget(projectId: string, id: string, input: { name?: string; encrypt?: boolean; config?: Record<string, unknown> }, actor: TargetActor = OPERATOR) {
+  updateTarget(projectId: string, id: string, input: TargetInput, actor: TargetActor = OPERATOR) {
     const prev = this.#target(projectId, id)
-    const { config, secrets } = prepareTarget(prev.kind, input.config ?? {}, this.#ctx(projectId, actor), prev)
-    const next = { name: input.name?.trim() ? checkTargetName(input.name) : prev.name, config, secrets, encrypt: input.encrypt ?? prev.encrypt }
-    this.#validate({ ...prev, ...next })
-    this.store.updateTarget(projectId, prev.id, next)
+    this.#assertOwn(projectId, prev.kind, `Target "${prev.name}" cannot be changed`)
+    this.store.updateTarget(projectId, prev.id, changedTarget(prev, input, this.#ctx(projectId, actor), this.#build(projectId), (name) => !!this.store.target(projectId, name)))
     return publicTarget(this.store.target(projectId, prev.id)!)
   }
 
-  deleteTarget(projectId: string, id: string) { const t = this.#target(projectId, id); this.store.deleteTarget(projectId, t.id) }
+  deleteTarget(projectId: string, id: string) {
+    const t = this.#target(projectId, id)
+    this.#assertOwn(projectId, t.kind, `Target "${t.name}" cannot be removed`)
+    this.store.deleteTarget(projectId, t.id)
+  }
 
   async testTarget(projectId: string, id: string) {
-    let res
-    try {
-      const { target } = this.snapshots.open(projectId, id)
-      res = await target.test()
-    } catch (e) { res = failedTest(e) }
+    if (id !== 'local') this.#target(projectId, id) // its own targets only: the organization tests the ones it shares
+    const res = await testOf(() => this.snapshots.open(projectId, id).target)
     if (id !== 'local') { const t = this.store.target(projectId, id); if (t) this.store.setTargetTest(projectId, t.id, { ok: res.ok, message: res.message }) }
     return res
   }
 
-  /** TES-213: directories no custom local target may use (the instance's own data). */
-  #forbiddenRoots(): string[] { return this.snapshots.forbiddenRoots() }
+  /** TES-925: a connection test of an organization's target, at its root. */
+  testOrganizationTarget(organizationId: string, id: string) {
+    return organizationBackups(this.app).testTarget(organizationId, id, (rec) => testOf(() => this.snapshots.build(rec)))
+  }
 
-  /** Constructs the target once to validate its configuration (env-referenced secrets may be set later). */
-  #validate(rec: TargetRecord) {
-    try { buildTarget(rec, { localRoot: this.snapshots.localRoot(rec.projectId), forbiddenRoots: this.#forbiddenRoots() }) } catch (e) {
-      if ((e as SepareError).code === 'secret_env_missing') return
-      throw e
-    }
+  /**
+   * Removes the files no snapshot uses, and with `retention` the scheduled snapshots beyond it. TES-925: what the
+   * organization keeps is for its administrators (`organizationAdmin`).
+   */
+  async prune(projectId: string, target: string, opts: { retention?: Retention; organizationAdmin?: boolean } = {}) {
+    const rec = this.snapshots.targetRecord(projectId, target)
+    if (rec.organization) organizationBackups(this.app).assertRemovable(projectId, rec, undefined, !!opts.organizationAdmin)
+    else if (opts.retention && rec.id === 'local' && !opts.organizationAdmin && organizationBackups(this.app).policyFor(projectId)?.targets.includes('local')) organizationBackups(this.app).assertOwn(projectId, 'Snapshots cannot be pruned with a retention')
+    const retention = opts.retention ? await this.snapshots.enforceRetention(projectId, rec.id, checkRetention(opts.retention)) : undefined
+    return { retention, ...(await this.snapshots.prune(projectId, rec.id)) }
   }
 
   #target(projectId: string, id: string): TargetRecord {
     if (id === 'local') throw new SepareError(400, 'bad_request', 'The built-in local target cannot be changed')
     const t = this.store.target(projectId, id)
-    if (!t) throw notFound(`Backup target ${id}`)
+    if (!t) {
+      const shared = organizationBackups(this.app).targetOf(projectId, id)
+      if (shared) throw new SepareError(403, 'organization_backup_policy', `"${shared.name}" is a target of the organization`, { details: { projectId, organizationId: shared.projectId }, hint: 'An administrator of the organization tests and changes it in Organization › Settings › Backups' })
+      throw notFound(`Backup target ${id}`)
+    }
     return t
   }
 
@@ -259,7 +274,9 @@ export class DataOps {
   #scheduleInput(projectId: string, b: Record<string, any>, prev?: ScheduleRow) {
     const cron = String(b.cron ?? prev?.cron ?? '')
     const sched = parseSchedule(cron)
-    const targetId = this.snapshots.targetRecord(projectId, String(b.target ?? b.targetId ?? prev?.targetId ?? 'local')).id
+    const rec = this.snapshots.targetRecord(projectId, String(b.target ?? b.targetId ?? prev?.targetId ?? 'local'))
+    if (rec.organization) throw new SepareError(403, 'organization_backup_policy', `"${rec.name}" is a target of the organization: a project's own schedule cannot use it`, { details: { projectId, organizationId: rec.projectId }, hint: 'Use a target of the project. The organization backs up its projects with its policy (Organization › Settings › Backups)' }) // TES-925
+    const targetId = rec.id
     const datasets = b.datasets === undefined ? prev?.datasets ?? null : Array.isArray(b.datasets) && b.datasets.length ? b.datasets.map(String) : null
     for (const n of datasets ?? []) if (!this.app.admin.dataset(projectId, n)) throw new SepareError(404, 'not_found', `Dataset "${n}" not found`)
     const enabled = b.enabled === undefined ? prev?.enabled ?? true : !!b.enabled
@@ -269,20 +286,35 @@ export class DataOps {
       nextRunAt: enabled ? sched.next(new Date()).toISOString() : null,
     }
   }
-  createSchedule(projectId: string, b: Record<string, any>) { return this.store.createSchedule({ projectId, ...this.#scheduleInput(projectId, b) }) }
+  createSchedule(projectId: string, b: Record<string, any>) {
+    organizationBackups(this.app).assertOwn(projectId, 'Schedules cannot be added') // TES-925
+    return this.store.createSchedule({ projectId, ...this.#scheduleInput(projectId, b) })
+  }
   updateSchedule(projectId: string, id: string, b: Record<string, any>) {
     const prev = this.store.schedule(projectId, id)
     if (!prev) throw notFound(`Schedule ${id}`)
+    organizationBackups(this.app).assertOwn(projectId, `Schedule "${prev.name}" cannot be changed`)
     this.store.updateSchedule(projectId, id, this.#scheduleInput(projectId, b, prev))
     return this.store.schedule(projectId, id)!
   }
-  deleteSchedule(projectId: string, id: string) { if (!this.store.schedule(projectId, id)) throw notFound(`Schedule ${id}`); this.store.deleteSchedule(projectId, id) }
+  deleteSchedule(projectId: string, id: string) {
+    const prev = this.store.schedule(projectId, id)
+    if (!prev) throw notFound(`Schedule ${id}`)
+    organizationBackups(this.app).assertOwn(projectId, `Schedule "${prev.name}" cannot be removed`)
+    this.store.deleteSchedule(projectId, id)
+  }
+  /** A person runs a schedule now. */
+  async runScheduleNow(s: ScheduleRow) {
+    organizationBackups(this.app).assertOwn(s.projectId, `Schedule "${s.name}" waits`)
+    return this.runSchedule(s)
+  }
 
   async runSchedule(s: ScheduleRow) {
     let nextRunAt: string | null = null
     try { nextRunAt = parseSchedule(s.cron).next(new Date()).toISOString() } catch { /* invalid now: disable by leaving null */ }
     // TES-430: an instance admin turned this project's backups off: the slot passes without a snapshot or an error.
-    if (projectPolicy(this.app, s.projectId)) { this.store.skipRun(s.id, nextRunAt); return }
+    // TES-925: so does the slot of a project whose organization's policy covers it; the policy's own runs are in tick().
+    if (projectPolicy(this.app, s.projectId) || organizationBackups(this.app).policyFor(s.projectId)) { this.store.skipRun(s.id, nextRunAt); return }
     try {
       if (!this.app.admin.project(s.projectId)) return
       const datasets = s.datasets?.filter((n) => this.app.admin.dataset(s.projectId, n))
@@ -303,7 +335,7 @@ export class DataOps {
    * database, and app.jobs only keeps one process from overlapping itself; without the lease each of them took the
    * same scheduled snapshot. The due list is read under the lease, after the holder before us moved `next_run_at`.
    * A snapshot can take long, so the lease is renewed while the pass runs and given up after it.
-   * Returns the ids of the schedules it ran, or null when another process holds the lease (or a pass still runs here).
+   * Returns the ids of the schedules it ran (and of the projects it backed up for an organization's policy), or null when another process holds the lease (or a pass still runs here).
    */
   async tick(now = new Date(), leaseMs = SCHEDULE_LEASE_MS): Promise<string[] | null> {
     if (this.#ticking) return null
@@ -315,6 +347,9 @@ export class DataOps {
     const ran: string[] = []
     try {
       for (const s of this.store.dueSchedules(now.toISOString())) { ran.push(s.id); await this.runSchedule(s).catch(() => {}) }
+      // TES-925: the projects an organization's policy covers.
+      const policies = organizationBackups(this.app)
+      for (const projectId of policies.due(now)) { ran.push(projectId); await policies.run(projectId, this.snapshots).catch((e) => console.error(`[separe] organization backup of ${projectId}: ${(e as Error).message}`)) }
       return ran
     } finally {
       clearInterval(renew)

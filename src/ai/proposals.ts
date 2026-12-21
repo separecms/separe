@@ -87,16 +87,29 @@ export class ProposalStore {
     this.setDecision(id, why)
     return true
   }
-  /** The proposals nobody decided in a conversation, or of a run (the expired ones too: statusOf), oldest first. */
-  undecided(scope: { conversationId: string } | { runId: string }): StoredProposal[] {
-    const [col, id] = 'conversationId' in scope ? ['conversation_id', scope.conversationId] : ['run_id', scope.runId]
-    return (stmt(this.db, `SELECT * FROM ai_proposals WHERE ${col} = ? AND status = 'pending' ORDER BY created_at, id`).all(id) as Row[]).map(toProposal)
+  /**
+   * The proposals nobody decided in a conversation, or of a run and the runs it continues (TES-932: one piece of work;
+   * `only`: just this run), the expired ones too (statusOf), oldest first.
+   */
+  undecided(scope: { conversationId: string } | { runId: string; only?: boolean }): StoredProposal[] {
+    const of = (col: 'conversation_id' | 'run_id', id: string) => (stmt(this.db, `SELECT * FROM ai_proposals WHERE ${col} = ? AND status = 'pending' ORDER BY created_at, id`).all(id) as Row[]).map(toProposal)
+    if ('conversationId' in scope) return of('conversation_id', scope.conversationId)
+    return (scope.only ? [scope.runId] : this.#continued(scope.runId)).reverse().flatMap((id) => of('run_id', id))
+  }
+  /** The run and the runs it goes on with, newest first. */
+  #continued(runId: string): string[] {
+    const out = [runId]
+    for (let id: string | null = runId; id && out.length < 100;) {
+      const r = stmt(this.db, 'SELECT origin FROM ai_runs WHERE id = ?').get(id) as { origin: string | null } | undefined
+      const origin = r?.origin ? JSON.parse(r.origin) as { kind?: string; runId?: string } : null
+      id = origin?.kind === 'continue' && origin.runId && !out.includes(origin.runId) ? origin.runId : null
+      if (id) out.push(id)
+    }
+    return out
   }
   /** The proposals a newer one replaced. */
   replacedBy(p: StoredProposal): StoredProposal[] {
-    const rows = p.source === 'conversation'
-      ? stmt(this.db, "SELECT * FROM ai_proposals WHERE conversation_id = ? AND status = 'discarded'").all(p.conversationId)
-      : stmt(this.db, "SELECT * FROM ai_proposals WHERE run_id = ? AND status = 'discarded'").all(p.runId)
+    const rows = stmt(this.db, "SELECT * FROM ai_proposals WHERE project_id = ? AND document_id = ? AND status = 'discarded'").all(p.projectId, p.documentId)
     return (rows as Row[]).map(toProposal).filter((x) => x.decision?.replacedBy === p.id)
   }
   get(id: string): StoredProposal | null {

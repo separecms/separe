@@ -38,7 +38,7 @@ const AREAS = {
   'chat-connections': { label: 'Chat channels', project: 'settings/ai/chat' },
   'notification-channels': { label: 'Notification channels', project: 'settings/notifications', organization: 'settings/notifications', instance: 'notifications' },
   'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/digests', organization: 'settings/digests', instance: 'digests' },
-  'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', instance: 'backups' },
+  'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
@@ -213,6 +213,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${O}/two-factor/**`, studio('sign-in')],
   [W, `${O}/brand/**`, studio('brand')],
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
+  [W, `${O}/backups/**`, studio('backup-targets')], // TES-925: the policy, its targets and its runs
   [W, `${O}/notification-channels/**`, studio('notification-channels')],
   [W, `${O}/ai/instructions/**`, studio('ai-instructions')], [W, `${O}/ai/personas`, studio('ai-personas')], [W, `${O}/ai/agent-templates/**`, studio('ai-agents')],
   ['PUT', `${O}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],

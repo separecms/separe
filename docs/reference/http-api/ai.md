@@ -530,6 +530,7 @@ For agents and tokens, writing instructions and personas, and creating, changing
 | POST | `/v1/projects/:pid/ai/runs/:id/cancel` | S, T | the starter, or `admin` | Cancel an active run. |
 | POST | `/v1/projects/:pid/ai/runs/:id/pause` | S, T | `content:read`; the starter, or `admin` | Pause an active run. |
 | POST | `/v1/projects/:pid/ai/runs/:id/resume` | S, T | `content:read`; the starter, or `admin` | Resume a paused run. |
+| POST | `/v1/projects/:pid/ai/runs/:id/continue` | S, T | `ai:use`; the starter, or `admin` | Go on with a run that stopped at a limit. |
 | POST | `/v1/projects/:pid/ai/runs/:id/take-over` | S, T | `content:write`; the starter, or `admin` | End a run and take over its work. |
 | POST | `/v1/projects/:pid/ai/runs/:id/revert` | S, T | `content:write`; the starter, or `admin` | Undo what a finished run wrote, or one step of it. |
 | GET, POST | `/v1/projects/:pid/ai/runs/:id/replay` | S, T | `content:read`; the starter, or `admin`; POST also `ai:use` | Replay a finished run as a new run. |
@@ -707,11 +708,11 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   and `activity`: what it did, from the runs you may read (project admins: every run of the agent; others: the runs they started). The last 7 days, and its latest five runs of any age with their report line ([What an agent did](../../guides/custom-agents.md#what-an-agent-did)):
 
   ```text
-  { days: 7, runs, active, succeeded, failed, cancelled, successRate, costUsd,
-    recent: [{ id, status, trigger, task, costUsd, createdAt, finishedAt, dryRun, report: { outcome, line } }] }
+  { days: 7, runs, active, succeeded, failed, stopped, cancelled, successRate, costUsd,
+    recent: [{ id, status, stopped, trigger, task, costUsd, createdAt, finishedAt, dryRun, report: { outcome, line } }] }
   ```
 
-  `successRate` counts the finished runs only (`null` without one).
+  `successRate` counts the finished runs only (`null` without one). `stopped`: the failed runs that stopped at a limit.
 
 - **POST `/v1/projects/:pid/ai/agents`** (admin, `agents` module): create a custom agent. `?dryRun=true` checks it and saves nothing. Answers `201 { agent, created }`.
 
@@ -729,7 +730,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   ```
 
   - `tools` picks toolsets, with `allow` and `deny` lists of tool names. `decide_task` and `call_tool` are never offered, and `call_api` is limited to the agent's toolsets ([The HTTP API for agents](../../guides/custom-agents.md#the-http-api-for-agents)).
-  - New agents start off, with autonomy `approve`, `requireApproval` `["content.publish", "admin", "media", "automations"]`, a budget of 5 USD a day and the per-run limits `{ maxSteps: 10, maxToolCalls: 30, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }`.
+  - New agents start off, with autonomy `approve`, `requireApproval` `["content.publish", "admin", "media", "automations"]`, a budget of 5 USD a day and the per-run limits `{ maxSteps: 40, maxToolCalls: 120, maxOutputTokens: 12000, maxRunMinutes: 20, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }`.
   - The agent gets its own credential: a project token with the agent's `role`, datasets and type scope (`scope`). It has no usable secret, is not listed under tokens and cannot be changed or deleted as a token (`409 agent_credential`).
   - Its role and scope must stay within your own access (`403 ai_agent_exceeds_owner`). You become its owner.
   - `autonomy: "auto"` needs `role: "editor"` (`422 ai_autonomy_not_allowed`). `models` is for instance admins only.
@@ -864,9 +865,14 @@ The routes:
     agentVersion, threadId, parentRunId, rootRunId, depth, trigger, starter, userId, autonomy, status,
     waiting: { kind: "approval" | "child_run", id } | null,
     tainted, steps, toolCalls, tokensIn, tokensOut, tokensCached, costUsd, budgetUsd, reservedUsd, writes,
-    activeMs, dryRun, attempts, prefixVersion, error, createdAt, startedAt, finishedAt, background, documents
+    activeMs, dryRun, attempts, prefixVersion, error, createdAt, startedAt, finishedAt, background, documents,
+    stopped: { limit: "output_tokens" | "steps" | "tool_calls" | "writes" | "minutes" | "cost", max, setting, left } | null,
+    continues
   }
   ```
+
+  - `stopped`: the limit the run stopped at before its task was done (status `failed`, or `timed_out` for `minutes`). `setting` is the agent's setting behind it (`limits.maxSteps`; `budget` for the agent's budget, `null` for the project's), `left` what the agent says is left.
+  - `continues`: the stopped run this one goes on with ([When a run stops at a limit](../../guides/custom-agents.md#when-a-run-stops-at-a-limit)).
 
 - **POST `/v1/projects/:pid/ai/runs`** (`agents` module): start a background run. Answers `202 { run }` with status `queued`; follow it with GET.
 
@@ -889,7 +895,7 @@ The routes:
   - Starts past `limits.runsPerDay` answer `429 ai_run_limit` (`details.limit: "runs_per_day"`).
   - `dryRun: true` runs the model, but every tool that changes something only checks the change (tools without a dry run are skipped).
   - Other refusals: `403 ai_agents_paused`, `403 ai_agent_disabled`, `422 ai_agent_not_runnable` (a built-in agent), `403 ai_forbidden`, `module_disabled`.
-- **GET `/v1/projects/:pid/ai/runs/:id`**: `{ run, steps, report }`, and for background runs `approvals` (its held calls), `writes` (the documents it wrote), `children` (the runs it delegated to, each with its `treeCostUsd`) and `tree` (`{ rootRunId, depth, treeCostUsd, runs }`).
+- **GET `/v1/projects/:pid/ai/runs/:id`**: `{ run, steps, report }`, and for background runs `approvals` (its held calls), `writes` (the documents it wrote), `children` (the runs it delegated to, each with its `treeCostUsd`) and `tree` (`{ rootRunId, depth, treeCostUsd, runs }`). `canContinue` says whether a run that stopped at a limit can be continued, and `continuation` is the run that goes on with it (`null` without one, or when you may not read it).
 
   ```text
   {
@@ -900,7 +906,7 @@ The routes:
       summary, target, read, childRunId, costUsd?, tokens?: { in, out, cached }
     }],
     report: {
-      outcome: working | done | review | failed | nothing, line,
+      outcome: working | done | review | stopped | cancelled | failed | nothing, line, stopped,
       changed: { documents, created, applied, items: [{ dataset, documentId, type, created, writes }] },
       waiting: { drafts, proposals, approvals, runs, items: [{ kind: draft | proposal | approval | run, id, label, documentId?, taskId? }] },
       failed: { run: { code, message } | null, steps, runs, items: [{ kind: step | run, id, label, error }] }
@@ -925,6 +931,9 @@ The routes:
 - **POST `/v1/projects/:pid/ai/runs/:id/cancel`**: the starter or a project admin. A queued or waiting run ends now; a working run stops before its next step. `409 ai_run_finished` when it already ended.
 - **POST `/v1/projects/:pid/ai/runs/:id/pause`**: the starter or a project admin (`content:read`) → `{ run }`. A queued or waiting run waits at once (`status: "waiting"`, `waiting: { kind: "paused", id, by, at }`); a working run keeps `running` with that `waiting` and pauses after its current step. A decided approval or the end of a delegated run does not wake it. `409 ai_run_paused` when it is paused already, `409 ai_run_finished` when it ended, other people's runs `404 ai_run_not_found`. Activity: `ai.run_paused`.
 - **POST `/v1/projects/:pid/ai/runs/:id/resume`**: the same callers → `{ run }`, queued again (or, while it still works on its step, not paused). `409 ai_run_not_paused`; the kill switches answer their error (`403 ai_agents_paused`). Activity: `ai.run_resumed`.
+- **POST `/v1/projects/:pid/ai/runs/:id/continue`**: the starter or a project admin with `ai:use`, `{ budgetUsd? }` → `202 { run }`: a new run that goes on with one that stopped at a limit, with `continues` and `origin: { kind: "continue", runId, from }`. It repeats no change.
+  - The checks and refusals of a start apply (kill switches, budgets, `limits.runsPerDay`).
+  - `409 ai_run_conflict`: the run is active, did not stop at a limit, was delegated (`details.rootRunId`) or was continued already (`details.runId`). `409 ai_agent_not_found`: its agent was deleted. Other people's runs: `404 ai_run_not_found`. Activity: `ai.run_continued`.
 - **POST `/v1/projects/:pid/ai/runs/:id/take-over`**: the same callers with `content:write` → `{ run }`, cancelled with the error `ai_run_taken_over`. `result.handover` is `{ by, byName, at, drafts: [{ documentId, dataset, type }], proposals: [{ id, taskId, documentId, summary }], next: [{ tool, summary, args, why: "held" | "planned" }] }`. Drafts and proposals stay; held calls are cancelled. Activity: `ai.run_taken_over`.
 - **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm?, step? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you, and closes the run's undecided proposals and held calls (`closed: { proposals, calls }`). With `step` (a step's `seq`), only what that step wrote ([Revert one step](../../guides/custom-agents.md#revert-one-step)): `404 ai_run_step_not_found` for a step that wrote nothing, `409 ai_run_step_delegated` for a step that delegated, `400 bad_request` for a step that is not a whole number. A run's steps carry `wrote` (the documents) and `reverted`.
 
