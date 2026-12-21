@@ -68,7 +68,10 @@ export function SaveBar({ dirty, saving = false, onSave, onReset, label = 'Save'
     <div ref={ref} data-testid={testId} data-dirty={dirty || undefined}
       className={cn('flex min-w-0 flex-wrap items-center justify-end gap-2',
         inline ? 'flex-1' : 'sticky bottom-0 z-10 -mx-1 border-t bg-background/95 px-1 py-3 backdrop-blur', className)}>
-      {dirty && <UnsavedStatus className={cn('mr-auto', !inline && 'text-sm')}>{status}</UnsavedStatus>}
+      {/* Words say what is unsaved; anything else (a problem, a button) stands on its own, without the dot. */}
+      {dirty && (status === undefined || typeof status === 'string'
+        ? <UnsavedStatus className={cn('mr-auto', !inline && 'text-sm')}>{status}</UnsavedStatus>
+        : <span className={cn('mr-auto min-w-0 text-muted-foreground', inline ? 'text-xs' : 'text-sm')} role="status">{status}</span>)}
       {dirty && onReset && <Button type="button" variant="ghost" size={size} onClick={onReset} disabled={saving} data-testid={resetTestId}><RotateCcw />{resetLabel}</Button>}
       <Button type={onSave ? 'button' : 'submit'} size={size} onClick={onSave} disabled={!can} data-testid={saveTestId} title={shortcut ? `${label} (${modKey === '⌘' ? '⌘S' : 'Ctrl+S'})` : undefined}>
         {saving ? <Loader2 className="animate-spin" /> : <Save />}{label}
