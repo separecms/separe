@@ -22,6 +22,7 @@ import { timeZones } from '@/lib/releases'
 import { savedViewsApi } from '@/lib/saved-views'
 import type { DocumentView } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -581,12 +582,10 @@ function ScheduleEditor({ value: s, onChange, level }: { value: Schedule; onChan
       )}
       <div className="space-y-1.5">
         <p className="text-sm font-medium" id="digest-quiet">Quiet days</p>
-        <div role="group" aria-labelledby="digest-quiet" className="flex flex-wrap gap-1.5">
-          {DAYS.map((d, i) => {
-            const on = s.quietWeekdays.includes(i)
-            return <Button key={d} type="button" size="xs" variant={on ? 'secondary' : 'outline'} aria-pressed={on} className="font-normal" onClick={() => set({ quietWeekdays: on ? s.quietWeekdays.filter((x) => x !== i) : [...s.quietWeekdays, i].sort() })}>{d.slice(0, 3)}</Button>
-          })}
-        </div>
+        <ToggleGroup type="multiple" variant="outline" size="sm" spacing={1} aria-labelledby="digest-quiet" className="flex w-full flex-wrap justify-start gap-1.5"
+          value={s.quietWeekdays.map(String)} onValueChange={(v) => set({ quietWeekdays: v.map(Number).sort() })}>
+          {DAYS.map((d, i) => <ToggleGroupItem key={d} value={String(i)} className={TOGGLE_CHIP}>{d.slice(0, 3)}</ToggleGroupItem>)}
+        </ToggleGroup>
         <p className="text-xs text-muted-foreground">No digest goes out on these days; the next one covers them.</p>
       </div>
     </div>

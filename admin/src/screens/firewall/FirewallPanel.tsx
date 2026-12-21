@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
@@ -252,7 +252,7 @@ function AutoBanCard({ value, disabled, onChange }: { value: AutoBan; disabled: 
             <Label id="fw-ab-st">Counted responses</Label>
             <ToggleGroup type="multiple" variant="outline" size="sm" value={value.statuses.map(String)} disabled={disabled} aria-labelledby="fw-ab-st" spacing={1} className="flex-wrap justify-start"
               onValueChange={(v) => v.length && onChange({ ...value, statuses: v.map(Number).sort() })}>
-              {STATUSES.map((s) => <ToggleGroupItem key={s} value={String(s)} className="h-7 px-2.5 font-mono text-xs data-[state=on]:border-primary/50 data-[state=on]:bg-primary/10">{s}</ToggleGroupItem>)}
+              {STATUSES.map((s) => <ToggleGroupItem key={s} value={String(s)} className={cn(TOGGLE_CHIP, 'font-mono')}>{s}</ToggleGroupItem>)}
             </ToggleGroup>
             {value.statuses.includes(404) && <p className="text-xs text-amber-700 dark:text-amber-400">404 also counts your website's lookups of missing documents when it calls the API without a token.</p>}
           </div>

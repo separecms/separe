@@ -11,6 +11,7 @@ import { BUILTIN_ROLE_INFO } from '@/lib/ai-governance'
 import { useProjectMembers, useProjectRoles } from '@/lib/queries'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts'
@@ -77,13 +78,13 @@ export function RolesPeoplePicker({ id, value, onChange, disabled, peopleLabel =
     <div className={bare ? 'space-y-3' : 'space-y-3 rounded-md border p-3'}>
       <div className="space-y-1.5">
         <p className="text-xs font-medium text-muted-foreground" id={`${id}-roles`}>Roles</p>
-        <div role="group" aria-labelledby={`${id}-roles`} className="flex flex-wrap gap-1.5">
-          {roleOptions.map((r, i) => {
-            const on = roles.includes(r.id)
-            return <Button key={r.id} id={i === 0 ? id : undefined} type="button" size="xs" variant={on ? 'secondary' : 'outline'} aria-pressed={on} disabled={disabled} title={r.hint}
-              className={cn('font-normal', on && 'border border-primary/30')} onClick={() => set({ ...v, roles: on ? roles.filter((x) => x !== r.id) : [...roles, r.id] })} data-role={r.id}>
-              {on && <Check className="size-3" />}{r.label}</Button>
-          })}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ToggleGroup type="multiple" variant="outline" size="sm" spacing={1} aria-labelledby={`${id}-roles`} className="flex flex-wrap gap-1.5" disabled={disabled}
+            value={roles} onValueChange={(next) => set({ ...v, roles: next })}>
+            {roleOptions.map((r, i) => (
+              <ToggleGroupItem key={r.id} id={i === 0 ? id : undefined} value={r.id} title={r.hint} className={TOGGLE_CHIP} data-role={r.id}>{roles.includes(r.id) && <Check className="size-3" />}{r.label}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
           {roles.filter((r) => !roleOptions.some((o) => o.id === r)).map((r) => (
             <Badge key={r} variant="secondary" className="gap-1 font-normal">{r}<button type="button" className="rounded-sm p-0.5 hover:bg-foreground/10" aria-label={`Remove role ${r}`} onClick={() => set({ ...v, roles: roles.filter((x) => x !== r) })}><X className="size-3" /></button></Badge>
           ))}

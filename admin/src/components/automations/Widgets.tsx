@@ -24,7 +24,7 @@ import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
 import { RolesPeoplePicker, TypePicker } from '@/components/app/scope-pickers'
@@ -395,15 +395,12 @@ export function ChoicesWidget({ id, value, onChange, ctx, schema, label }: Widge
   const words = labelsOf(schema)
   const list = Array.isArray(value) ? value.map(String) : ((schema.default as string[] | undefined) ?? [])
   return (
-    <div id={id} role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-      {opts.map((o) => {
-        const on = list.includes(o)
-        return <Button key={o} type="button" size="sm" variant={on ? 'secondary' : 'outline'} aria-pressed={on} disabled={ctx.disabled} data-choice={o}
-          className={cn('font-normal', on && 'border border-primary/30')} onClick={() => { const n = on ? list.filter((x) => x !== o) : [...list, o]; onChange(n.length ? n : undefined) }}>
-          {on && <Check className="size-3.5" />}{words[o] ?? CHOICE_WORDS[o] ?? sentenceCase(o)}
-        </Button>
-      })}
-    </div>
+    <ToggleGroup type="multiple" variant="outline" size="sm" spacing={1} id={id} aria-label={label} className="flex w-full flex-wrap justify-start gap-1.5" disabled={ctx.disabled}
+      value={list} onValueChange={(n) => onChange(n.length ? n : undefined)}>
+      {opts.map((o) => (
+        <ToggleGroupItem key={o} value={o} className={TOGGLE_CHIP} data-choice={o}>{list.includes(o) && <Check className="size-3" />}{words[o] ?? CHOICE_WORDS[o] ?? sentenceCase(o)}</ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   )
 }
 const CHOICE_WORDS: Record<string, string> = {

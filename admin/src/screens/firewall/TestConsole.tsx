@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { CheckCircle2, CircleSlash, FlaskConical, Gauge, Loader2, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -69,11 +70,10 @@ export function TestConsole({ fw, scope, defaultPath, draft, dirty }: { fw: Fire
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="fwt-ua">User agent</Label>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sample user agents">
-            {AGENTS.map((a) => (
-              <Button key={a.label} type="button" size="xs" variant={ua === a.ua ? 'secondary' : 'outline'} aria-pressed={ua === a.ua} onClick={() => setUa(a.ua)}>{a.label}</Button>
-            ))}
-          </div>
+          <ToggleGroup type="single" variant="outline" size="sm" spacing={1} aria-label="Sample user agents" className="flex w-full flex-wrap justify-start gap-1.5"
+            value={AGENTS.find((a) => a.ua === ua)?.label ?? ''} onValueChange={(v) => { const a = AGENTS.find((x) => x.label === v); if (a) setUa(a.ua) }}>
+            {AGENTS.map((a) => <ToggleGroupItem key={a.label} value={a.label} className={TOGGLE_CHIP}>{a.label}</ToggleGroupItem>)}
+          </ToggleGroup>
           <Input id="fwt-ua" value={ua ?? ''} onChange={(e) => setUa(e.target.value || null)} placeholder="(none)" className="font-mono text-xs" />
         </div>
         {dirty && (
