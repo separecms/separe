@@ -245,7 +245,7 @@ test('altText: the image is sent to the model and the alt sub-field is written',
   assert.equal(s.json.dryRun, true)
 })
 
-test('MCP run_agent_action by a token: proposal in the review queue, approve publishes, reject discards', async () => {
+test('MCP run_agent_action by a token: proposal in the review queue, publish and reject', async () => {
   const tools = (await rpc(agentToken, 'tools/list')).json.result.tools
   const tool = tools.find((t: any) => t.name === 'run_agent_action')
   assert.ok(tool)
@@ -269,12 +269,13 @@ test('MCP run_agent_action by a token: proposal in the review queue, approve pub
   assert.deepEqual(a1.details.changedFields, ['name'])
   assert.deepEqual(a1.details.changedFieldTitles, ['Full name'])
   assert.equal(a1.summary, `New ${a1.details.typeTitle}: Full name`)
-  assert.deepEqual(item.changedFieldTitles, item.changedFields.map((k: string) => k.charAt(0).toUpperCase() + k.slice(1)))
+  assert.ok(item.changedFields.includes('seo.metaTitle') && item.changedFieldTitles.includes('Seo › Meta Title'), JSON.stringify(item.changedFieldTitles))
+  assert.equal(item.created, true)
   assert.ok((await rpc(agentToken, 'tools/call', { name: 'list_tasks', arguments: { mine: true, kind: ['draft_review'] } })).json.result.content[0].text.includes('review:production:a1'))
   // The agent token cannot approve its own proposals (no content:publish).
   const self = await decideTask(call, `/v1/projects/${pid}/tasks`, 'review:production:a1', { token: agentToken, body: { decision: 'approve' } })
   assert.equal(self.status, 403)
-  const yes = await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`review:production:${newId}`], decision: 'approve' } })
+  const yes = await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [`review:production:${newId}`], decision: 'publish' } })
   const no = await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: ['review:production:a1'], decision: 'reject' } })
   assert.equal(yes.status, 200)
   assert.ok([...yes.json.results, ...no.json.results].every((x: any) => x.ok), JSON.stringify([yes.json, no.json]))
@@ -334,12 +335,12 @@ test('TES-796: bulk decide: a dry run says what each decision does and changes n
   }
   const ids = ['review:production:tes796-a', 'review:production:tes796-b']
   const D = `/v1/projects/${pid}/tasks/decide`
-  // The dry run: both would be published, nothing is.
+  // The dry run: both changes would stay in their drafts; nothing is decided.
   const dry = await call('POST', D, { body: { ids, decision: 'approve', dryRun: true } })
   assert.equal(dry.status, 200, JSON.stringify(dry.json))
   assert.equal(dry.json.dryRun, true)
   assert.equal(dry.json.ok, 2)
-  assert.deepEqual(dry.json.results.map((r: any) => r.outcome), ['The draft is published', 'The draft is published'])
+  assert.deepEqual(dry.json.results.map((r: any) => r.outcome), Array(2).fill('The agent\'s change stays in the draft. Nothing is published.'))
   assert.equal((await call('GET', `/v1/projects/${pid}/tasks?kind=draft_review&q=tes796`)).json.tasks.length, 2)
   // A decision that does not fit the kind, and an unknown id, fail on their own in the same dry run.
   const mixed = await call('POST', `${D}?dryRun=true`, { body: { ids: [ids[0], 'review:production:nope'], decision: 'cancel' } })
@@ -350,7 +351,7 @@ test('TES-796: bulk decide: a dry run says what each decision does and changes n
   // Over MCP: decide_task with ids (dry run, then for real), each with its own result.
   const mdry = await rpc(adminToken, 'tools/call', { name: 'decide_task', arguments: { ids, decision: 'reject', dryRun: true } })
   assert.equal(mdry.json.result.isError, false, mdry.json.result.content[0].text)
-  assert.deepEqual(mdry.json.result.structuredContent.results.map((r: any) => r.outcome), ['The draft is discarded', 'The draft is discarded'])
+  assert.deepEqual(mdry.json.result.structuredContent.results.map((r: any) => r.outcome), Array(2).fill('The agent created this document and nobody edited it since, so it moves to the Trash.'))
   assert.equal((await call('GET', `/v1/projects/${pid}/tasks?kind=draft_review&q=tes796`)).json.tasks.length, 2)
   const none = await rpc(adminToken, 'tools/call', { name: 'decide_task', arguments: { decision: 'reject' } })
   assert.equal(none.json.result.isError, true)

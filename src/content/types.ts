@@ -59,7 +59,7 @@ export type Action =
   /** TES-482 (N1): a copy of a page (with its child pages unless children: false) as a new template. */
   | { actionType: 'saveAsTemplate'; id: string; newId?: string; attributes?: Obj; description?: string | null; children?: boolean }
   /** TES-560: a person marks the AI-written content of a document as reviewed (people only; src/ai/provenance.ts). */
-  | { actionType: 'review'; id: string }
+  | { actionType: 'review'; id: string; /** TES-931: mark the draft only, never the published version */ draftOnly?: boolean }
   /** TES-567: add an item to the corrections log of the document's draft (created from the published version when needed). */
   | { actionType: 'addCorrection'; id: string; kind?: string; text: string; date?: string }
 

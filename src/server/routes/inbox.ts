@@ -21,7 +21,7 @@ import { INBOX_LIVE, inboxLive, type InboxSubscriber } from '../../inbox/live.ts
 import { can, personOf } from '../../auth/permissions.ts'
 import { principalRecheck, sseStream } from '../sse.ts'
 import { requestReview, subscribeView, subscriptionsOf } from '../../inbox/jobs.ts'
-import { approvalSettings, DEFAULT_REMIND_AFTER_HOURS, RISKS, RULE_ACTIONS, saveApprovalSettings, taskFacts } from '../../inbox/rules.ts'
+import { approvalSettings, DEFAULT_REMIND_AFTER_HOURS, RISKS, RULE_ACTIONS, saveApprovalSettings, allFacts } from '../../inbox/rules.ts'
 import { listTasks } from '../../agent/tasks.ts'
 import { type Env, type Http, type Helpers, queryInt } from './shared.ts'
 
@@ -108,7 +108,7 @@ export function registerInbox(http: Http, app: App, h: Helpers) {
     const b = await h.body(c)
     const dryRun = h.bool(c.req.query('dryRun')) || (typeof b === 'object' && b !== null && (b as { dryRun?: unknown }).dryRun === true)
     if (!dryRun) assertWritable(app.admin, a.projectId)
-    const r = saveApprovalSettings(app, a, b, { dryRun, openTasks: () => listTasks(app, a, { status: 'open', limit: 500 }).tasks.map((t) => ({ id: t.id, title: t.title, facts: taskFacts(t) })) })
+    const r = saveApprovalSettings(app, a, b, { dryRun, openTasks: () => listTasks(app, a, { status: 'open', limit: 500 }).tasks.map((t) => ({ id: t.id, title: t.title, facts: allFacts(t) })) })
     return c.json({ ...r, ...about })
   })
 }

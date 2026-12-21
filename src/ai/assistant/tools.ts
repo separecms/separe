@@ -10,8 +10,7 @@ import type { Action, Ctx } from '../../content/service.ts'
 import { aiExcluded } from '../../agent/actions.ts'
 import { can } from '../../auth/permissions.ts'
 import { parsePath, getPath } from '../../content/paths.ts'
-import { fieldTitle } from '../../schema/builtins.ts'
-import type { FieldDef } from '../../schema/types.ts'
+import { pathTitle } from '../../schema/builtins.ts'
 import { documentTitle } from '../../schema/title.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
@@ -347,18 +346,7 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
   if (!can(ctx.access, 'content:write', ctx.ds.name, type.name)) throw new SepareError(403, 'type_not_allowed', `This person may not write "${type.name}" documents`)
   const dry = app.content.actions(ctx, [action], { dryRun: true, strict: false, agent: env.tag })
   const v = dry.validation[0] ?? { valid: true, errors: [], warnings: [] }
-  // Field titles down the path (TES-769: "seo.metaDescription" read "SEO › METADESCRIPTION" on the card); a segment
-  // that is not a field (an array key, a locale) stays as it is.
-  const label = (path: string) => {
-    const out: string[] = []
-    let fields: readonly FieldDef[] | undefined = type!.fields
-    for (const seg of path.split('.')) {
-      const f: FieldDef | undefined = fields?.find((x) => x.name === seg)
-      out.push(f ? fieldTitle(f) : seg)
-      fields = f ? (f.fields ?? schema.get(f.type)?.fields) : undefined
-    }
-    return out.join(' › ')
-  }
+  const label = (path: string) => pathTitle(schema, type!.fields, path)
   const changes = [
     ...Object.entries(set).map(([path, after]) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: displayValue(after) })),
     ...unset.map((path) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: null })),

@@ -73,8 +73,17 @@ function stateOf(app: App, userId: string, projectId: string): Map<string, State
 
 const expiresOf = (t: Task): string | null => { const d = t.details as { expiresAt?: unknown; dueAt?: unknown }; return typeof d.expiresAt === 'string' ? d.expiresAt : typeof d.dueAt === 'string' ? d.dueAt : null }
 
-/** Does a task wait for this person: they may decide it, and under an approval rule they may still give an approval. */
-export const waitsFor = (t: Task) => t.status === 'open' && t.canDecide && (!t.approval || t.approval.mayApprove)
+/** "1 of 2 approvals" of a task under an approval rule (a draft review: of the decision that has some), else null. */
+const approvalsText = (t: Task): string | null => {
+  const a = t.publish?.approval?.by.length ? t.publish.approval : t.approval
+  return a ? `${a.by.length} of ${a.need} approvals${a === t.publish?.approval ? ' to publish' : ''}` : null
+}
+const mayStill = (d: { canDecide: boolean; approval?: Task['approval'] }) => d.canDecide && (!d.approval || d.approval.mayApprove)
+/**
+ * Does a task wait for this person: they may decide it, and under an approval rule they may still give an approval.
+ * TES-931: a draft review waits for whoever may approve or publish it, until an approval of theirs is recorded.
+ */
+export const waitsFor = (t: Task) => t.status === 'open' && ![t.approval, t.publish?.approval].some((a) => a?.reason === 'already_approved') && (mayStill(t) || (!!t.publish && mayStill(t.publish)))
 
 /** The open tasks that wait for the caller (Needs you's tasks). */
 export function tasksForMe(app: App, access: Access): Task[] {
@@ -219,8 +228,9 @@ export function inboxPulse(app: App, access: Access): { counts: InboxCounts; sig
   const by = (src: InboxItem['source']) => needs.filter((x) => x.source === src).length
   const counts: InboxCounts = { needs: needs.length, tasks: by('task'), threads: by('thread'), asks: by('notification'), updates: u.unread, snoozed: n.snoozed + u.snoozed }
   const parts = [...all, ...news].map((it) => {
-    const a = it.task?.approval
-    return `${it.tab}|${it.id}|${a ? `${a.by.length}/${a.need}` : ''}|${it.createdAt}`
+    const t = it.task
+    const have = [t?.approval, t?.publish?.approval].map((a) => (a ? `${a.by.length}/${a.need}` : '')).join(',')
+    return `${it.tab}|${it.id}|${have}|${it.createdAt}|${typeof t?.details.rev === 'string' ? t.details.rev : ''}`
   })
   for (const [id, s] of state) parts.push(`state|${id}|${s.snoozed_until && s.snoozed_until > now ? 1 : 0}|${s.done_at ? 1 : 0}`)
   return { counts, sig: createHash('sha1').update(parts.sort().join('\n')).digest('base64url') }
@@ -328,6 +338,6 @@ export function myWork(app: App, access: Access, project: Project) {
     }
   }
   const asked: MyItem[] = listTasks(app, access, { status: 'open', limit: 500 }).tasks.filter((t) => t.requestedBy?.id === userId || (me && t.requestedBy?.id && `user:${t.requestedBy.id}` === me))
-    .slice(0, 25).map((t) => ({ id: t.id, title: t.title, summary: t.approval ? `${t.approval.by.length} of ${t.approval.need} approvals` : t.summary, at: t.createdAt, path: taskPath(t), dataset: t.document?.dataset ?? project.settings.defaultDataset, status: t.kind }))
+    .slice(0, 25).map((t) => ({ id: t.id, title: t.title, summary: approvalsText(t) ?? t.summary, at: t.createdAt, path: taskPath(t), dataset: t.document?.dataset ?? project.settings.defaultDataset, status: t.kind }))
   return { waiting, drafts, scheduled, runs, asked }
 }
