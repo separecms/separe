@@ -103,7 +103,7 @@ export const SOURCE_LABEL: Record<string, string> = {
 /** What a logged email is, by its tag (account emails and server, organization and person notices), else its source. */
 const MAIL_KIND: Record<string, string> = {
   invite: 'Invitation', reset: 'Password reset', 'email-change': 'Email change', 'email-change-notice': 'Email change notice', 'security-notice': 'Security notice', test: 'Test',
-  'backups.failed': 'Backup failed', 'server.disk': 'Disk almost full', 'tokens.expiring': 'Token expiring', 'organizations.quota': 'Quota near limit', // TES-530: server and organization notices
+  'backups.failed': 'Backup failed', 'server.disk': 'Disk almost full', 'tokens.expiring': 'Token expiring', 'organizations.quota': 'Quota near limit', 'organizations.backups': 'Backups need attention', // TES-530: server and organization notices
   'notifications.digest': 'Daily digest', 'server.security': 'Security release', 'server.updates': 'Server update', 'server.certificate': 'Certificate expiring', 'server.domain': 'Site address moved', // TES-530 (0.77)
 }
 export const mailKindOf = (m: Pick<EmailMessage, 'tag' | 'source'>) => (m.tag && MAIL_KIND[m.tag]) || SOURCE_LABEL[m.source] || m.source

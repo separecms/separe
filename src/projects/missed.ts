@@ -14,6 +14,7 @@ import { nextScheduleFire } from '../automations/time.ts'
 import { releases } from '../releases/service.ts'
 import { dataops } from '../dataops/service.ts'
 import { parseSchedule } from '../dataops/retention.ts'
+import { ORGANIZATION_SCHEDULE_NAME, organizationBackups } from '../backups/organization.ts'
 import { digests } from '../digest/service.ts'
 import { GoalStore } from '../ai/goals/store.ts'
 import { nextCheck } from '../ai/goals/service.ts'
@@ -98,6 +99,8 @@ function late(app: App, project: TrashedProject, now: number): Late[] {
     try { nextAt = parseSchedule(s.cron).next(new Date(now)).toISOString() } catch { /* as above */ }
     next('backup', s.name, s.nextRunAt, nextAt, () => backups.skipRun(s.id, nextAt))
   }
+  const slot = organizationBackups(app).missedSlot(project, new Date(now))
+  if (slot) next('backup', ORGANIZATION_SCHEDULE_NAME, slot.dueAt, slot.nextAt, slot.settle)
   const dig = digests(app)
   for (const r of all('SELECT id FROM digests WHERE project_id = ? AND enabled = 1 AND next_run_at <= ?', pid, at)) {
     const d = dig.store.get(String(r.id))!

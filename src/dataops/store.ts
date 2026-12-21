@@ -89,6 +89,8 @@ export class DataOpsStore {
     return (targetId ? this.#all('SELECT * FROM snapshots WHERE project_id = ? AND target_id = ? ORDER BY created_at DESC, rowid DESC', projectId, targetId)
       : this.#all('SELECT * FROM snapshots WHERE project_id = ? ORDER BY created_at DESC, rowid DESC', projectId)).map(toSnap)
   }
+  /** The targets that hold snapshots of the project. */
+  snapshotTargets(projectId: string): Set<string> { return new Set(this.#all('SELECT DISTINCT target_id FROM snapshots WHERE project_id = ?', projectId).map((r) => String(r.target_id))) }
   snapshot(projectId: string, id: string, targetId?: string): SnapshotRow | undefined {
     const r = targetId ? this.#get('SELECT * FROM snapshots WHERE project_id = ? AND id = ? AND target_id = ?', projectId, id, targetId)
       : this.#get("SELECT * FROM snapshots WHERE project_id = ? AND id = ? ORDER BY CASE target_id WHEN 'local' THEN 0 ELSE 1 END LIMIT 1", projectId, id)

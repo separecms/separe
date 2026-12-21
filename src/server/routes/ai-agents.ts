@@ -17,6 +17,7 @@
 //   POST            /v1/projects/:pid/ai/runs/:id/take-over           TES-844: the starter or admins with content:write: the run ends, result.handover lists its drafts, proposals and next steps
 //   POST            /v1/projects/:pid/ai/runs/:id/revert              the starter or admins  { dryRun?, confirm?, step? } (TES-772: step reverts one tool call)
 //   GET|POST        /v1/projects/:pid/ai/runs/:id/replay              TES-772: the starter or admins: the options; replay it { mode?, model?, instructions?, budgetUsd? } → 202
+//   POST            /v1/projects/:pid/ai/runs/:id/continue            TES-932: the starter or admins: go on with a run that stopped at a limit { budgetUsd? } → 202
 //   GET|PUT         /v1/organizations/:oid/ai/agents/pause            read: who sees the organization; write: its administrators
 //   GET|PUT         /v1/instance/ai/agents/pause                      instance admins
 //   GET|POST        /v1/organizations/:oid/ai/agent-templates         TES-551 (M6): read: who sees the organization; write: its administrators (dryRun)
@@ -42,6 +43,8 @@ import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
 import { revertRun } from '../../ai/runtime/revert.ts'
 import { replayOptions, replayRun } from '../../ai/runtime/replay.ts' // TES-772
+import { canContinue, continueRun } from '../../ai/runtime/continue.ts' // TES-932
+import { stopOf } from '../../ai/runtime/turn-end.ts'
 import { runApprovals } from '../../ai/runtime/approvals.ts'
 import { proposalStore } from '../../ai/proposals.ts' // TES-771
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
@@ -289,13 +292,14 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
   const runOut = (r: Run, names: Map<string, AgentProfile>) => {
     const { leaseHolder: _l, starterAs: _s, delegationKey: _k, ...run } = r
     const agent = r.agentId ? names.get(r.agentId) : undefined
-    return { ...run, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
+    return { ...run, stopped: stopOf(r), agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
   }
   const listView = (r: Run, names: Map<string, AgentProfile>) => {
     const { task: _t, input: _i, result: _r, leaseHolder: _l, starterAs: _s, delegationKey: _k, ...rest } = r
     const agent = r.agentId ? names.get(r.agentId) : undefined
-    return { ...rest, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
+    return { ...rest, stopped: stopOf(r), agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
   }
+  const startedFrom = (a: Access) => (callScope() ? 'mcp' as const : a.principal.kind === 'user' ? 'studio' as const : 'api' as const)
   http.get('/v1/projects/:pid/ai/runs', (c) => {
     const a = projectAccess(c); h.need(a, 'content:read')
     const q = c.req.query()
@@ -327,7 +331,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'content:read')
     const b = await body(c)
     const run = runner().startRun(a, { agent: String(b.agent ?? ''), task: String(b.task ?? ''), input: b.input, documents: b.documents, dataset: typeof b.dataset === 'string' ? b.dataset : undefined,
-      dryRun: b.dryRun === true, budgetUsd: b.budgetUsd as number | undefined, trigger: callScope() ? 'mcp' : a.principal.kind === 'user' ? 'studio' : 'api' })
+      dryRun: b.dryRun === true, budgetUsd: b.budgetUsd as number | undefined, trigger: startedFrom(a) })
     return c.json({ run: listView(run, new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))) }, 202)
   })
   http.get('/v1/projects/:pid/ai/runs/:id', (c) => {
@@ -355,6 +359,9 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
         children: children.map((x) => ({ ...listView(x, names), treeCostUsd: runs().treeSpend(x.id).spentUsd })),
         // TES-772: the runs that replay this one (newest first).
         replays: runs().list(a.projectId, { replayOf: r.id, limit: 20 }).filter((x) => mayRead(a, x.starter)).map((x) => ({ ...listView(x, names), report: reportLine(runReport(app.admin.db, runs(), x)) })),
+        // TES-932: whether Continue is offered (it stopped at a limit and nothing went on with it yet), and the run that goes on with it.
+        canContinue: canContinue(app, r),
+        continuation: ((x) => (x && mayRead(a, x.starter) ? { ...listView(x, names), report: reportLine(runReport(app.admin.db, runs(), x)) } : null))(runs().continuation(r.id)),
         tree: { rootRunId: r.rootRunId ?? r.id, depth: r.depth, treeCostUsd: runs().treeSpend(r.id).spentUsd, runs: runs().delegatedUnder(r.rootRunId ?? r.id).length + 1 },
       } : {}),
     })
@@ -420,6 +427,13 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const dry = b.dryRun === true || c.req.query('dryRun') === 'true'
     if (b.step !== undefined && (typeof b.step !== 'number' || !Number.isInteger(b.step))) throw new SepareError(400, 'bad_request', 'step must be the number (seq) of a step of the run', { hint: 'GET …/ai/runs/<id> lists its steps; leave step out to revert the whole run' })
     return c.json(revertRun(app, a, c.req.param('id')!, { dryRun: dry, confirm: b.confirm === true, ...(typeof b.step === 'number' ? { step: b.step } : {}) }))
+  })
+  // TES-932: go on with a run that stopped at a limit (a new run, linked to it).
+  http.post('/v1/projects/:pid/ai/runs/:id/continue', async (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    const b = await body(c)
+    const run = continueRun(app, a, c.req.param('id')!, { budgetUsd: b.budgetUsd, trigger: startedFrom(a) })
+    return c.json({ run: listView(run, new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))) }, 202)
   })
   // TES-772: replay a run with another model or other instructions (a dry run by default).
   http.get('/v1/projects/:pid/ai/runs/:id/replay', (c) => {

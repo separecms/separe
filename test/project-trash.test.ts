@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { securityHarness, type CallOpts } from './security-helpers.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { png } from './dataops-helpers.ts'
+import { dataops } from '../src/dataops/service.ts'
 import { purgeDueProjects, purgeProject, restoreProject, setProjectTrashDays } from '../src/projects/trash.ts'
 import { SERVER_RESTORED_KEY } from '../src/store/live-projects.ts'
 import { localProjectId, unknownProject } from '../src/cli/local.ts'
@@ -236,13 +237,20 @@ test('deleting for good can be interrupted, and two processes do not get in each
 test('snapshots that cannot be deleted stop the final delete before anything is gone', async () => {
   const p = await project('Remote')
   await trash(p.id)
-  app.admin.db.prepare("UPDATE snapshots SET target_id = 'bkt_gone' WHERE project_id = ?").run(p.id)
+  const ops = dataops(app), real = ops.snapshots.fetch
+  const target = ops.store.createTarget({ projectId: p.id, name: 'Vault', kind: 's3', config: { bucket: 'b', region: 'eu', accessKeyId: 'AKIAEXAMPLE1' }, secrets: {}, encrypt: false })
+  app.admin.db.prepare('UPDATE snapshots SET target_id = ? WHERE project_id = ?').run(target.id, p.id)
+  ops.snapshots.fetch = async () => { throw new Error('the bucket does not answer') }
+  after(() => { ops.snapshots.fetch = real })
   const e = await refused(502, 'snapshots_not_deleted', 'DELETE', `${TRASH}/${p.id}?confirm=Remote&snapshots=delete`)
-  assert.equal(e.details.targets[0].target, 'bkt_gone')
+  assert.equal(e.details.targets[0].target, 'Vault')
   await ok('POST', `${TRASH}/${p.id}/restore`)
   assert.equal((await ok('GET', `/p/${p.id}/v1/data/query/production?query=count(*)`, { token: p.token })).result > 0, true)
   await trash(p.id)
-  assert.equal((await ok('DELETE', `${TRASH}/${p.id}?confirm=Remote`)).keptSnapshots[0].targetId, 'bkt_gone')
+  // A target nobody can reach any more does not hold the project here for ever: its snapshots stay, and the answer says so.
+  app.admin.db.prepare("UPDATE snapshots SET target_id = 'bkt_gone' WHERE project_id = ?").run(p.id)
+  const kept = (await ok('DELETE', `${TRASH}/${p.id}?confirm=Remote&snapshots=delete`)).keptSnapshots
+  assert.deepEqual([kept[0].targetId, kept[0].stays], ['bkt_gone', 'unreachable'])
 })
 
 test('the setting: days a deleted project can be restored; 0 deletes for good at once', async () => {

@@ -61,7 +61,7 @@ function hits(): Hit[] {
         if (/^(DELETE FROM|UPDATE) .*WHERE (user_id|owner|uploaded_by) = \?/.test(sql) || /^DELETE FROM \w+ WHERE expires_at <=? \?$/.test(sql)) continue
         // Whose rows: a project, a dataset, the row itself or another row it hangs on. A person's rows (user_id, …) are
         // in every project, so they do not count.
-        if (/\b(?!(?:user_id|organization_id|created_by|client_id|uploaded_by) )([a-z_]*_id|id|\w*hash|\w*key|run_id|batch|scope|dataset) ?(=|IN) ?(\?|\(|\$\{)/i.test(sql)) continue
+        if (/\b(?!(?:user_id|organization_id|created_by|client_id|uploaded_by) )([a-z_]*_id|id|\w*hash|\w*key|run_id|replay_of|batch|scope|dataset) ?(=|IN) ?(\?|\(|\$\{)/i.test(sql)) continue
       }
       out.push({ file: relative(root, file), line: src.slice(0, m.index).split('\n').length, sql })
     }
@@ -100,6 +100,8 @@ const MEANT: [file: string, starts: string, why: string][] = [
   ['src/backups/service.ts', 'SELECT project_id, kind, created_at', 'looked up by the ids of listProjects()'],
   ['src/backups/service.ts', 'SELECT project_id, started_at, error', 'looked up by the ids of listProjects()'],
   ['src/backups/service.ts', 'SELECT project_id, target_id, summary', 'the space snapshots take, for instance admins'],
+  ['src/backups/organization-store.ts', 'DELETE FROM organization_backup_state', 'the policy was turned off: a restored project is covered by the policy of that day'],
+  ['src/backups/organization-store.ts', 'UPDATE organization_backup_state SET next_run_at = NULL', 'a new schedule; the slot is computed when the project is back'],
   ['src/backups/store.ts', 'SELECT SUBSTR(started_at', 'the backups the server made, per day'],
   ['src/backups/studio-restore.ts', 'SELECT COUNT(*) AS n FROM', 'what a server backup holds'],
   ['src/digest/store.ts', 'SELECT digest_id, state FROM digest_subscriptions', 'looked up by the digests of live projects'],

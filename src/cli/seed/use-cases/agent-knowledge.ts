@@ -704,7 +704,7 @@ One bank payment can be matched to several invoices. Choose **Split** in **Banki
       instructions: 'Each Monday, list the help articles and procedures whose lastVerified is more than 120 days ago, and the release notes of the last 90 days. For each stale document, read its passages and the release notes that link it. If a release changed what the steps say, draft the fix with edit_document and leave lastVerified as it is: a person checks the steps in the app. Never edit a policy, never publish. Report which documents you changed, citing the release note passage that made the change necessary.',
       scope: { datasets: ['production'], types: { read: ['*'], write: ['article', 'procedure'] } },
       tools: { toolsets: ['core'], deny: ['delete_document', 'publish', 'unpublish'] },
-      budget: { limitUsd: 1, period: 'day' }, limits: { maxRunUsd: 0.25, runsPerDay: 2, maxSteps: 12, maxWritesPerRun: 6 },
+      budget: { limitUsd: 1, period: 'day' }, limits: { maxRunUsd: 0.25, runsPerDay: 2, maxWritesPerRun: 6 },
     })
 
     k.structure({ title: 'Knowledge base', items: [

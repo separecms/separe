@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Error codes: agents, AI and MCP
@@ -31,7 +31,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 502 | `agent_provider_error` | The provider answered with another HTTP error (`details` has its body). Retry; check the provider's status page. |
 | 422 | `agent_refused` | The model declined the request. Rephrase the instruction, or edit the content yourself. |
 | 502 | `agent_output_truncated` | The output hit the model's token limit. Ask for fewer fields or shorter text at once. |
-| 422, 502 | `agent_output_invalid` | The model returned no JSON, no usable values (`502`), or values that fail validation (`422`, `details` lists the issues). Run the action again, or narrow `paths`. |
+| 422, 502 | `agent_output_invalid` | The model returned no JSON, no usable values (`502`), or values that fail validation (`422`, `details` lists the issues). Also the error of an agent run whose model answered nothing twice. Run the action again, or narrow `paths`. |
 | 422 | `nothing_to_generate` | `generate` found no empty fields an agent can write. Pass `paths` to regenerate specific fields, or use `transform`. |
 | 422 | `no_target_field` | `summarize` or `seo` on a type without a summary or SEO field. Pass `paths` with the fields to write. |
 | 422 | `unsupported_field` | A path names a field type agent actions cannot write (references, images, files…). |
@@ -92,9 +92,9 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `ai_goal_document_not_in_report` | Running the fixes for a document the report does not list. |
 | 422 | `ai_autonomy_not_allowed` | Autonomy `auto` for an agent whose role cannot publish. |
 | 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in All tasks. |
-| 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). |
+| 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). Also the error of a run that stopped at one of its limits; see below. |
 | 409 | `ai_run_finished` | Cancelling, pausing or taking over a run that already ended. |
-| 409 | `ai_run_conflict` | Reverting or replaying a run that is still active. Cancel it first. |
+| 409 | `ai_run_conflict` | Reverting, replaying or continuing a run that is still active: cancel it, or wait. Also continuing a run that did not stop at a limit, was delegated (`details.rootRunId`) or was continued already (`details.runId`). |
 | 409 | `ai_run_paused` | Pausing a run that is paused already. Resume it, or take it over. |
 | 409 | `ai_run_not_paused` | Resuming a run that is not paused. |
 | — | `ai_run_taken_over` | The error of a run a person took over (not an HTTP answer). Its `result.handover` lists the drafts, proposals and next steps. |
@@ -103,7 +103,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `ai_run_step_delegated` | Reverting a step that delegated to another run. Revert that run instead (`details.runId`). |
 | 422 | `ai_model_not_allowed` | Replaying a run with a model outside the project's set. `GET …/runs/:id/replay` lists the models. |
 | 409 | `ai_model_unavailable` | A replay's model is no longer in the project's set or its connection is gone. Replay again with another model. |
-| 502 | `ai_run_failed` | The `ai.agent` automation step: its run failed, was cancelled or ran out of time (`details.runId`, `details.error`). |
+| 502 | `ai_run_failed` | The `ai.agent` automation step: its run failed, was cancelled or stopped at a limit (`details.runId`, `details.error`, `details.stopped`). |
 | 409 | `agent_credential` | Changing or deleting an AI agent's credential as a token. Change or delete the agent. |
 | 422 | `run_as_agent_credential` | An automation's `runAs.credential` is an AI agent's credential. Run the agent with an `ai.agent` step. Automations saved with one are paused at start. |
 | 403 | `ai_assistant_disabled` | The AI assistant is off for the project (the `assistant` agent's `enabled`). |
@@ -156,7 +156,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_instruction_not_found`**: Inherited instructions are changed at their own level.
 - **`ai_instructions_too_large`**: `details.surfaces` lists the prompts (project, dataset, agent, surface, characters). Shorten it, narrow it with `appliesTo`, or make it `on_request`.
 - **`ai_agent_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/actions` with `{ "enabled": true }`, in the Studio.
-- **`ai_run_limit`**: A run past `limits.maxRunMinutes` ends `timed_out` with this code as its error (`details.limit: "minutes"`); the tool call limit and the write limit end the agent's tool calls instead.
+- **`ai_run_limit`**: As the error of a run (not an HTTP answer), it stopped at a limit before its task was done. `details` is `{ limit, max, setting, left? }`, with `limit` `output_tokens`, `steps`, `tool_calls`, `writes` or `minutes`. The run is `failed` (`timed_out` for `minutes`). Continue it, or raise `details.setting` on the agent ([When a run stops at a limit](../../../guides/custom-agents.md#when-a-run-stops-at-a-limit)). A run that spent its budget has `ai_budget_exceeded` instead and is continued the same way.
 - **`approval_unavailable`**: The organization has no active administrator and the server no active instance admin (or, for a server call, no active instance admin). `details.scope`, `details.organizationId`. Make someone an administrator, or connect without "Ask me before admin changes" ([Approvals outside projects](../../../guides/approvals.md#approvals-outside-projects)).
 - **`studio_only`**: Nothing changed. Tell the user what you wanted to change and why, and give them `details.url`. Do not retry: no role, policy or approval lets an agent through.
 - **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in All tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.

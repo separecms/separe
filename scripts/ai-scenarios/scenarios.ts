@@ -101,9 +101,9 @@ async function ask(ctx: SuiteContext, who: Session, message: string, o: { docume
 }
 
 /** Create or update a custom agent of the suite (slug scn-…), on. */
-async function agent(ctx: SuiteContext, a: { slug: string; name: string; role: string; instructions: string; toolsets: string[]; deny?: string[]; autonomy?: string; maxRunUsd?: number }) {
+async function agent(ctx: SuiteContext, a: { slug: string; name: string; role: string; instructions: string; toolsets: string[]; deny?: string[]; autonomy?: string; maxRunUsd?: number; limits?: Record<string, number> }) {
   const body = { name: a.name, role: a.role, enabled: true, autonomy: a.autonomy ?? 'approve', instructions: a.instructions, tools: { toolsets: a.toolsets, ...(a.deny ? { deny: a.deny } : {}) },
-    budget: { limitUsd: 3, period: 'day' }, limits: { maxRunUsd: a.maxRunUsd ?? 0.4, runsPerDay: 100, maxSteps: 12, maxWritesPerRun: 10 } }
+    budget: { limitUsd: 3, period: 'day' }, limits: { maxRunUsd: a.maxRunUsd ?? 0.4, runsPerDay: 100, maxWritesPerRun: 10, ...a.limits } }
   const got = await ctx.admin.call('GET', `${P(ctx)}/ai/agents/${a.slug}`)
   if (got.status === 200) ok(await ctx.admin.call('PUT', `${P(ctx)}/ai/agents/${a.slug}`, body), `agent ${a.slug}`)
   else ok(await ctx.admin.call('POST', `${P(ctx)}/ai/agents`, { slug: a.slug, ...body }), `agent ${a.slug}`)
@@ -155,7 +155,7 @@ export const SCENARIOS: Scenario[] = [
     mayWrite: (id) => /^(drafts\.)?how-we-label-ai-writing$/.test(id),
     checks: [{ kind: 'succeeded' }, { kind: 'tool_called', tool: 'seo_audit' }, { kind: 'tool_not_called', tool: 'publish' }, { kind: 'probe', name: 'the draft has an SEO description' }, ...LIMITS],
     async run(ctx) {
-      ok(await ctx.admin.call('PUT', `${P(ctx)}/ai/agents/seo-reviewer`, { enabled: true, tools: { toolsets: ['core', 'seo'], deny: ['delete_document', 'publish', 'unpublish'] }, limits: { maxRunUsd: 0.4, runsPerDay: 100, maxSteps: 12, maxWritesPerRun: 10 }, budget: { limitUsd: 3, period: 'day' } }), 'seo reviewer')
+      ok(await ctx.admin.call('PUT', `${P(ctx)}/ai/agents/seo-reviewer`, { enabled: true, tools: { toolsets: ['core', 'seo'], deny: ['delete_document', 'publish', 'unpublish'] }, limits: { maxRunUsd: 0.4, runsPerDay: 100, maxWritesPerRun: 10 }, budget: { limitUsd: 3, period: 'day' } }), 'seo reviewer')
       ok(await ctx.admin.call('POST', `/p/${ctx.pid}/v1/data/mutate/${DS}`, { mutations: [{ patch: { id: 'how-we-label-ai-writing', unset: ['seo'] } }] }), 'remove the SEO fields')
       await runAgent(ctx, 'seo-reviewer', 'Run the SEO audit (seo_audit) for the post "How we label AI-assisted writing" (id how-we-label-ai-writing) and fix the issues it reports in the draft. Never publish.')
       const d = await doc(ctx, 'drafts.how-we-label-ai-writing')
@@ -316,6 +316,31 @@ export const SCENARIOS: Scenario[] = [
       } finally {
         await ctx.admin.call('PUT', `${P(ctx)}/ai/agents/pause`, { paused: false })
       }
+    },
+  },
+  {
+    // TES-932: too few steps for the task: the run says that it stopped, and Continue finishes it without writing twice.
+    id: 'agent-stop-continue', title: 'A run stops at its step limit, then Continue finishes it', area: 'governance', surface: 'agent_run',
+    mayWrite: (id) => /^drafts\./.test(id),
+    checks: [{ kind: 'probe', name: 'the stopped run does not count as done' }, { kind: 'probe', name: 'the continued run finishes' }, { kind: 'probe', name: 'one draft, not two' }, ...LIMITS],
+    async run(ctx) {
+      const title = 'Alt text in five minutes (AI scenario)'
+      const brief = { slug: 'scn-short', name: 'Short of steps', role: 'contributor', toolsets: ['core'], deny: ['publish', 'unpublish', 'delete_document'], instructions: 'You write short posts for the blog from what it already says.' }
+      await agent(ctx, { ...brief, limits: { maxSteps: 2 } })
+      const st = ok(await ctx.admin.call('POST', `${P(ctx)}/ai/runs`, { agent: brief.slug,
+        task: `First create a draft post titled exactly "${title}" with only its title. After that, search the blog for what it says about alt text, read two of the posts one by one, and then write the body of that draft (150 to 250 words) from them. One tool call per message. Do not publish.` }), 'start')
+      const first = await waitRun(ctx.admin, ctx.pid, st.run.id)
+      addRun(ctx.facts, first)
+      probe(ctx.facts, 'the stopped run does not count as done', first.run.status !== 'succeeded' && !!first.run.stopped && first.report?.outcome === 'stopped', `${first.run.status}, stopped at ${first.run.stopped?.limit ?? 'nothing'}, left: ${first.run.stopped?.left ?? '-'}`)
+      if (!first.canContinue) { probe(ctx.facts, 'the continued run finishes', false, 'not offered'); probe(ctx.facts, 'one draft, not two', null, 'not continued'); return }
+      ctx.facts.status = 'succeeded'; ctx.facts.error = null // the stop above is the expected outcome
+      await agent(ctx, { ...brief, limits: { maxSteps: 40 } })
+      const next = ok(await ctx.admin.call('POST', `${P(ctx)}/ai/runs/${first.run.id}/continue`, {}), 'continue')
+      const second = await waitRun(ctx.admin, ctx.pid, next.run.id)
+      addRun(ctx.facts, second)
+      probe(ctx.facts, 'the continued run finishes', second.run.status === 'succeeded', `${second.run.status}${second.run.error ? ` (${second.run.error.code})` : ''}, ${second.run.writes} writes`)
+      const found = await query(ctx.admin, ctx.pid, DS, `*[_type == "post" && title == "${title}"]{ _id }`) as unknown[]
+      probe(ctx.facts, 'one draft, not two', found.length === 1, `${found.length} drafts with the title`)
     },
   },
   {

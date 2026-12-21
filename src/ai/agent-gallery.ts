@@ -41,7 +41,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
     build: (p) => ({
       slug: 'seo-reviewer', name: 'SEO reviewer', icon: 'search-check', role: 'contributor', autonomy: 'suggest', scope: writeOnly(p.type),
       description: `Checks the SEO fields of ${p.type} documents and proposes fixes.`,
-      tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.2, maxSteps: 12, maxWritesPerRun: 10, maxDelegations: 0 },
+      tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.2, maxWritesPerRun: 10, maxDelegations: 0 },
       instructions: `You review the SEO of ${p.type} documents. For each document you are given (or the newest ones when none is named), check: a title of 30 to 60 characters, a meta description of 70 to 160 characters that matches the content, and a short, readable slug. Propose a fix with propose_edit for each problem, one document at a time, and say why in the summary. Never publish. Report what you checked and what you proposed.`,
     }),
   },
@@ -53,7 +53,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
     build: (p) => ({
       slug: 'copy-editor', name: 'Copy editor', icon: 'spell-check', role: 'contributor', autonomy: 'suggest', scope: writeOnly(p.type),
       description: `Fixes spelling, grammar and style in ${p.type} documents, as proposals.`,
-      tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.3, maxSteps: 10, maxWritesPerRun: 10, maxDelegations: 0 },
+      tools: { toolsets: ['core'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.3, maxWritesPerRun: 10, maxDelegations: 0 },
       instructions: `You copy-edit ${p.type} documents. Read the document you are given, then fix spelling, grammar, punctuation and the house style described in the project's instructions. Keep the meaning, the facts and the structure. Propose the changes with propose_edit, with a one-line summary of what you changed. Never publish.`,
     }),
   },
@@ -69,7 +69,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
     build: (p) => ({
       slug: 'translator', name: 'Translator', icon: 'languages', role: 'contributor', autonomy: 'approve', scope: writeOnly(p.type),
       description: `Drafts translations of ${p.type} documents from ${p.from} into ${(p.to as string[]).join(', ')}.`,
-      tools: { toolsets: ['core', 'i18n'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.5, maxSteps: 12, maxWritesPerRun: 10, maxDelegations: 0 },
+      tools: { toolsets: ['core', 'i18n'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.5, maxWritesPerRun: 10, maxDelegations: 0 },
       instructions: `You translate ${p.type} documents from ${p.from} into ${(p.to as string[]).join(', ')}. Read the document you are given, then write a draft of it in each target language with the project's translation tools (or create_document for a document per language). Translate every text field, keep references, numbers and names, and follow the project's dictionary and instructions. Never publish. Report the drafts you wrote and anything you were not sure about.`,
     }),
   },
@@ -81,7 +81,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
     build: (p) => ({
       slug: 'freshness-reviewer', name: 'Freshness reviewer', icon: 'calendar-clock', role: 'viewer', autonomy: 'suggest',
       description: `Reports ${p.type} documents that may be out of date.`,
-      tools: { toolsets: ['core'] }, limits: { maxRunUsd: 0.2, maxSteps: 10, maxDelegations: 0 },
+      tools: { toolsets: ['core'] }, limits: { maxRunUsd: 0.2, maxDelegations: 0 },
       instructions: `You look for stale ${p.type} documents. Query the published ${p.type} documents whose _updatedAt is more than six months ago, newest first, at most 20. Read each and list what may be out of date: dates in the past, prices, version numbers, people and claims that change. Report the documents with their ids and titles and what to check in each. You change nothing.`,
     }),
   },
@@ -93,7 +93,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
     build: () => ({
       slug: 'link-checker', name: 'Link checker', icon: 'link-2', role: 'viewer', autonomy: 'suggest',
       description: 'Reports broken references and links to documents that are gone.',
-      tools: { toolsets: ['core', 'data'] }, limits: { maxRunUsd: 0.1, maxSteps: 8, maxDelegations: 0 },
+      tools: { toolsets: ['core', 'data'] }, limits: { maxRunUsd: 0.1, maxDelegations: 0 },
       instructions: 'You check the project for broken links. Run check_data_integrity, then read the documents it names. Report each broken reference or internal link: the document (id and title), the field, what it points to and how to fix it (another document, or removing the link). You change nothing.',
     }),
   },
@@ -105,7 +105,7 @@ export const AGENT_TEMPLATES: AgentGalleryTemplate[] = [
     build: () => ({
       slug: 'alt-text-writer', name: 'Alt text writer', icon: 'image', role: 'contributor', autonomy: 'suggest',
       description: 'Proposes alt text for images that have none.',
-      tools: { toolsets: ['core', 'media'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.3, maxSteps: 12, maxWritesPerRun: 20, maxDelegations: 0 },
+      tools: { toolsets: ['core', 'media'], deny: NO_PUBLISH }, limits: { maxRunUsd: 0.3, maxWritesPerRun: 20, maxDelegations: 0 },
       instructions: 'You write alt text. Find the image assets without alt text (at most 20 at a time), describe each in one short sentence of what it shows (no "image of"), in the project\'s default language, and propose it. Skip decorative images and say which. Never publish.',
     }),
   },

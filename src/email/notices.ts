@@ -7,6 +7,8 @@
 //   - a token expires within 7 days (personal, organization and server tokens): who created it
 //   - the disk of a server host almost full: instance admins, once per episode and host
 //   - an organization's storage or monthly API requests at 90% of the quota: its administrators, once per episode
+//   - TES-925: projects whose backup by the organization's policy failed or is late: its administrators, once per project
+//     until it succeeds again, one email per organization and hour
 //   - 0.77: a webhook failing for 24 hours (the project's admins, once per streak), a newer release with security
 //     fixes (instance admins, once per release), the site's certificate expiring within 14 days and the site address no
 //     longer pointing at the server (install-script servers: instance admins, once per episode and host)
@@ -29,7 +31,7 @@ import type { EmailMessage } from './mailer.ts'
 import { isEmail } from './mailer.ts'
 import { deliveryOf, digestSchedule } from './notifications.ts'
 import { stmt } from '../store/sqlite/db.ts'
-import { agentCallWaitingEmail, approvalWaitingEmail, publishFailedEmail, tokenExpiringEmail, diskLowEmail, quotaNearEmail, webhookFailingEmail, approvalReminderEmail, securityReleaseEmail,
+import { agentCallWaitingEmail, approvalWaitingEmail, publishFailedEmail, tokenExpiringEmail, diskLowEmail, quotaNearEmail, organizationBackupsEmail, webhookFailingEmail, approvalReminderEmail, securityReleaseEmail,
   certificateExpiringEmail, domainMovedEmail, securityNoticeEmail, type Manage } from './templates.ts'
 import { storageBytes, apiRequestsThisMonth } from '../organizations/usage.ts'
 import { optOut } from './unsubscribe.ts'
@@ -37,6 +39,7 @@ import { holdForDigest, runDigests, type DigestItem } from '../digest/personal.t
 import { nextDigestTime } from '../digest/schedule.ts'
 import type { ApprovalRequest } from '../agent/credentials.ts'
 import { callDeciders } from '../agent/tasks.ts' // TES-719
+import { organizationBackups } from '../backups/organization.ts' // TES-925
 import { taskAddress, tasksView } from '../inbox/paths.ts' // TES-879
 
 const DAY = 864e5
@@ -254,7 +257,7 @@ type Outcome = Awaited<ReturnType<typeof notifyPerson>>
 
 /** The checks of the hourly `notices` job. Each is independent: one failing does not stop the others. */
 export async function runNotices(app: App, now = Date.now(), measure: Measure = {}): Promise<void> {
-  for (const check of [tokenNotices, diskNotice, quotaNotices, webhookNotices, approvalReminders, securityNotice, siteNotices]) {
+  for (const check of [tokenNotices, diskNotice, quotaNotices, backupNotices, webhookNotices, approvalReminders, securityNotice, siteNotices]) {
     try { await check(app, now, measure) } catch (e) { console.error(`[separe] notices (${check.name}) failed: ${(e as Error).message}`) }
   }
 }
@@ -380,7 +383,7 @@ async function tokenNotices(app: App, now: number, _measure: Measure): Promise<v
 }
 
 /** Active administrators of an organization who can get mail. */
-function orgAdministrators(app: App, organizationId: string): User[] {
+export function orgAdministrators(app: App, organizationId: string): User[] {
   return app.identity.orgs.members(organizationId).filter((m) => m.role === 'administrator' && m.status === 'active').map((m) => app.admin.userById(m.userId)).filter(reachable)
 }
 
@@ -474,6 +477,34 @@ async function quotaNotices(app: App, now: number, measure: Measure): Promise<vo
         return all(results)
       })
     }
+  }
+}
+
+/** One email per organization in this time (the job runs hourly in every server process). */
+const BACKUP_NOTICE_GAP_MS = 50 * 60_000
+/** The projects an email names; the rest are counted. */
+const BACKUP_NOTICE_PROJECTS = 10
+
+/**
+ * TES-925: projects whose backup by the organization's policy failed or is late and nobody was told about yet. The
+ * claim on the policy's row lets one process send; the projects are marked once the emails are logged, and a success
+ * clears the mark. The activity event reaches the notification rules and channels of the organization.
+ */
+async function backupNotices(app: App, now: number, _measure: Measure): Promise<void> {
+  const backups = organizationBackups(app)
+  for (const policy of backups.store.policies()) {
+    if (!policy.enabled || (policy.lastAlertAt && now - Date.parse(policy.lastAlertAt) < BACKUP_NOTICE_GAP_MS)) continue
+    const org = app.identity.orgs.get(policy.organizationId)
+    if (!org || org.suspendedAt) continue // a suspended organization sends no mail
+    const fresh = backups.problems(org.id, new Date(now)).filter((p) => !p.told)
+    const at = new Date(now).toISOString()
+    if (!fresh.length || !backups.store.claimAlert(org.id, policy.lastAlertAt, at)) continue
+    const projects = fresh.slice(0, BACKUP_NOTICE_PROJECTS).map((p) => ({ name: p.name, status: p.status as 'failing' | 'late', lastSuccess: p.lastSuccessAt ? `${p.lastSuccessAt.slice(0, 16).replace('T', ' ')} UTC` : null, error: p.error }))
+    const ok = await all(orgAdministrators(app, org.id).map((user) => notifyPerson(app, { user, kind: 'organizations.backups', projectId: null, organizationId: org.id, source: 'system', ref: { organizationId: org.id }, key: `organization-backups:${org.id}:${at}`,
+      message: (to, manage) => organizationBackupsEmail({ to, organization: org.name, projects, more: fresh.length - projects.length, url: `${studio(app)}/organizations/${encodeURIComponent(org.id)}/settings/backups`, manage }) })))
+    if (!ok) continue // tried again in an hour
+    backups.markAlerted(fresh.map((p) => p.id), at)
+    app.activity.record({ action: 'organization.backup.failed', organizationId: org.id, target: { type: 'organization', id: org.id }, details: { name: org.name, projects: fresh.length, failing: fresh.filter((p) => p.status === 'failing').map((p) => p.id), late: fresh.filter((p) => p.status === 'late').map((p) => p.id) } })
   }
 }
 

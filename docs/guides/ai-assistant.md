@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # AI assistant
@@ -859,9 +859,10 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 
 | Limit | Value |
 |---|---|
-| Tool rounds per message | 8 (then the assistant must answer with what it found) |
-| Tool calls per message | 24 |
-| Output tokens per model call | 4096 |
+| Tool rounds per message | 20 (then the assistant must answer with what it found) |
+| Tool calls per message | 60 |
+| Output tokens per model call | 12,000, reasoning included |
+| Cost per message | 1 USD, plus the part of the last model call that goes over |
 | Message length | 8000 characters |
 | History sent to the model | about 60% of the model's context window; older turns are [summarized](#long-conversations) |
 | Rows per query | 50 |
@@ -876,6 +877,8 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 | Attachments | 4 per message ([Attach files](#attach-files)) |
 
 Over the message rate limit, the answer is `429 rate_limited` with `Retry-After`.
+
+When an answer reaches one of the limits per message, it says that it is not finished. Write *continue* in the conversation: the assistant goes on with a fresh allowance.
 
 ### Tokens
 

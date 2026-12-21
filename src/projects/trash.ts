@@ -27,6 +27,8 @@ import { firewall } from '../firewall/index.ts'
 import { analytics } from '../analytics/index.ts'
 import { checkQuota, storageBytes } from '../organizations/usage.ts'
 import { dataops } from '../dataops/service.ts'
+import type { TargetRecord } from '../dataops/targets/index.ts'
+import { ORGANIZATION_SCHEDULE } from '../backups/organization.ts'
 import { missedWork, type Missed } from './missed.ts'
 
 export const PROJECT_TRASH_DAYS = 90
@@ -74,23 +76,35 @@ const isDue = (app: App, p: TrashedProject, days: number, now: number) => !!p.pu
 // ------------------------------------------------------------------------------------------------------------- list
 
 /** Where snapshots of a project are kept: the server disk, or a target. */
-export interface SnapshotPlace { targetId: string; name: string; kind: string; snapshots: number; bytes: number }
+export interface SnapshotPlace {
+  targetId: string; name: string; kind: string; snapshots: number; bytes: number
+  /** Where the project's files are on it: the project's part of an organization target, or of the server's data folder. */
+  path?: string
+  /**
+   * They cannot be deleted with the project: `unreachable` (the target was removed, or belongs to an organization the
+   * project left), `organization` (backups the organization keeps, for somebody who is not its administrator).
+   */
+  stays?: 'unreachable' | 'organization'
+}
 
 /**
  * The snapshots of a project by the target they are on, from the index. The one place that knows where a project's
- * snapshots can be: a new kind of target (an organization's) takes part as soon as SnapshotService.targetRecord()
- * resolves its id, for the dialog's list and for "Delete the snapshots too" alike.
+ * snapshots can be (the server disk, its own targets, its organization's), for the dialog's list and for "Delete the
+ * snapshots too" alike. `organizationAdmin`: the caller may delete what the organization keeps.
  */
-export function snapshotPlaces(app: App, projectId: string): SnapshotPlace[] {
+export function snapshotPlaces(app: App, projectId: string, organizationAdmin = true): SnapshotPlace[] {
   const { snapshots, store } = dataops(app)
   const out = new Map<string, SnapshotPlace>()
   for (const s of store.snapshots(projectId)) {
     let place = out.get(s.targetId)
     if (!place) {
-      let rec: { name: string; kind: string } = { name: s.targetId, kind: 'unknown' }
-      try { rec = snapshots.targetRecord(projectId, s.targetId) } catch { /* the target was removed: its id is all that is left */ }
-      out.set(s.targetId, (place = { targetId: s.targetId, name: rec.name, kind: rec.kind, snapshots: 0, bytes: 0 }))
+      let rec: TargetRecord | undefined
+      try { rec = snapshots.targetRecord(projectId, s.targetId) } catch { /* the index still names it: its id is all that is left */ }
+      out.set(s.targetId, (place = { targetId: s.targetId, name: rec?.name ?? s.targetId, kind: rec?.kind ?? 'unknown', snapshots: 0, bytes: 0,
+        ...(rec?.organization ? { path: `projects/${projectId}/` } : rec?.id === 'local' ? { path: `snapshots/${projectId}/` } : {}),
+        ...(!rec ? { stays: 'unreachable' } : rec.organization && !organizationAdmin ? { stays: 'organization' } : {}) }))
     }
+    if (!organizationAdmin && s.targetId === 'local' && s.scheduleId === ORGANIZATION_SCHEDULE) place.stays = 'organization'
     place.snapshots++
     place.bytes += s.summary.bytes ?? 0
   }
@@ -161,7 +175,7 @@ function forgetCaches(app: App, id: string, datasets: Dataset[]) {
 export interface DeletedProject { id: string; name: string; /** false: there is no trash (0 days), it is gone for good. */ trashed: boolean; deletedAt: string; restoreUntil: string | null }
 
 /** A person deletes a project: into the trash, or for good when the server keeps none. */
-export async function deleteProject(app: App, id: string, by: { userId: string | null; actor: Actor; /** only when the server keeps no trash: as purgeProject() */ snapshots?: boolean }, now = Date.now()): Promise<DeletedProject> {
+export async function deleteProject(app: App, id: string, by: { userId: string | null; actor: Actor; /** only when the server keeps no trash: as purgeProject() */ snapshots?: boolean; organizationAdmin?: boolean }, now = Date.now()): Promise<DeletedProject> {
   const project = app.project(id)
   const datasets = app.admin.datasets(id)
   const days = projectTrashDays(app)
@@ -171,7 +185,7 @@ export async function deleteProject(app: App, id: string, by: { userId: string |
   forgetCaches(app, id, datasets)
   if (days === 0) {
     // A step that failed (a storage that does not answer) does not bring the project back: the job goes on with it.
-    try { await purgeProject(app, id, { actor: by.actor, snapshots: by.snapshots }) } catch (e) { console.error(`[separe] deleting the project ${id} for good goes on in the background: ${(e as Error).message}`) }
+    try { await purgeProject(app, id, { actor: by.actor, snapshots: by.snapshots, organizationAdmin: by.organizationAdmin ?? false }) } catch (e) { console.error(`[separe] deleting the project ${id} for good goes on in the background: ${(e as Error).message}`) }
     return { id, name: project.name, trashed: false, deletedAt, restoreUntil: null }
   }
   const restoreUntil = new Date(now + days * DAY).toISOString()
@@ -233,8 +247,10 @@ function warningsOf(app: App, p: TrashedProject, before: boolean): string[] {
 
 export interface PurgeOptions {
   actor: Actor
-  /** Delete the project's snapshots too, wherever they are; without it they stay where they are. */
+  /** Delete the project's snapshots too, wherever the project reaches them; without it they stay where they are. */
   snapshots?: boolean
+  /** The caller may delete the backups the organization keeps (default: yes, only its administrators get here). */
+  organizationAdmin?: boolean
 }
 
 /**
@@ -245,7 +261,7 @@ export interface PurgeOptions {
 export async function purgeProject(app: App, id: string, o: PurgeOptions): Promise<{ id: string; name: string; keptSnapshots: SnapshotPlace[] }> {
   return holding(app, id, async () => {
     const p = trashed(app, id)
-    if (o.snapshots) await deleteSnapshots(app, id)
+    if (o.snapshots) await deleteSnapshots(app, id, o.organizationAdmin ?? true)
     const keptSnapshots = snapshotPlaces(app, id)
     if (!app.admin.startPurge(id)) throw projectNotFound(id)
     try {
@@ -260,7 +276,7 @@ export async function purgeProject(app: App, id: string, o: PurgeOptions): Promi
     }
     forgetCaches(app, id, [])
     app.activity.record({ action: 'project.deleted', projectId: id, organizationId: p.organizationId, actor: o.actor, target: { type: 'project', id },
-      details: { name: p.name, deletedAt: p.deletedAt, ...(keptSnapshots.length ? { keptSnapshots: keptSnapshots.map((s) => ({ target: s.name, snapshots: s.snapshots })) } : {}), ...(o.snapshots ? { snapshotsDeleted: true } : {}) } })
+      details: { name: p.name, deletedAt: p.deletedAt, ...(keptSnapshots.length ? { keptSnapshots: keptSnapshots.map((s) => ({ targetId: s.targetId, target: s.name, snapshots: s.snapshots, ...(s.path ? { path: s.path } : {}) })) } : {}), ...(o.snapshots ? { snapshotsDeleted: true } : {}) } })
     return { id, name: p.name, keptSnapshots }
   })
 }
@@ -272,12 +288,13 @@ async function deleteFiles(app: App, id: string) {
   }
 }
 
-async function deleteSnapshots(app: App, id: string) {
+async function deleteSnapshots(app: App, id: string, organizationAdmin: boolean) {
   const { snapshots, store } = dataops(app)
   const failed: { target: string; error: string }[] = []
-  for (const place of snapshotPlaces(app, id)) {
+  for (const place of snapshotPlaces(app, id, organizationAdmin)) {
+    if (place.stays) continue
     try {
-      for (const s of store.snapshots(id, place.targetId)) await snapshots.delete(id, s.id, place.targetId)
+      for (const s of store.snapshots(id, place.targetId)) await snapshots.delete(id, s.id, place.targetId, { organizationAdmin })
       await snapshots.prune(id, place.targetId) // the files only these snapshots held
     } catch (e) { failed.push({ target: place.name, error: (e as Error).message }) }
   }

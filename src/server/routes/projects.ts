@@ -282,10 +282,10 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const canRestore = a.principal.user.isInstanceAdmin || app.identity.orgs.role(project.organizationId, a.principal.user.id) === 'administrator'
     if (bool(c.req.query('dryRun'))) {
       const { days } = projectTrashSettings(app)
-      return c.json({ dryRun: true, id: project.id, name: project.name, organizationId: project.organizationId, trashed: days > 0, days, canRestore: canRestore && days > 0, snapshots: snapshotPlaces(app, project.id) })
+      return c.json({ dryRun: true, id: project.id, name: project.name, organizationId: project.organizationId, trashed: days > 0, days, canRestore: canRestore && days > 0, snapshots: snapshotPlaces(app, project.id, canRestore) })
     }
     if (c.req.query('confirm') !== a.projectId) throw badRequest('Pass ?confirm=<projectId> to delete a project')
-    const r = await deleteProject(app, a.projectId, { userId: a.principal.user.id, actor: a.principal, snapshots: snapshotsToo(c) })
+    const r = await deleteProject(app, a.projectId, { userId: a.principal.user.id, actor: a.principal, snapshots: snapshotsToo(c), organizationAdmin: canRestore })
     return c.json({ ok: true, ...r, organizationId: project.organizationId, canRestore: canRestore && r.trashed })
   })
 

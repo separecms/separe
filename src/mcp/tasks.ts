@@ -18,6 +18,7 @@ import type { Access } from '../auth/permissions.ts'
 import { can, principalKey } from '../auth/permissions.ts'
 import type { Run } from '../ai/runtime/store.ts'
 import { RunStore } from '../ai/runtime/store.ts'
+import { stopOf } from '../ai/runtime/turn-end.ts' // TES-932
 import { moduleEnabled } from '../modules.ts'
 import { SepareError, clientError } from '../lib/errors.ts'
 import { sleep } from '../lib/sleep.ts'
@@ -51,7 +52,7 @@ export function taskOf(r: Run): McpTask {
 /** The tool result of a finished run (tasks/result): the run with its report, as list_ai_runs { id } shows it. */
 function resultOf(r: Run) {
   const failed = r.status !== 'succeeded'
-  const body = { run: { id: r.id, status: r.status, result: r.result, error: r.error, costUsd: r.costUsd, writes: r.writes, finishedAt: r.finishedAt } }
+  const body = { run: { id: r.id, status: r.status, result: r.result, error: r.error, stopped: stopOf(r), costUsd: r.costUsd, writes: r.writes, finishedAt: r.finishedAt } }
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body, isError: failed, _meta: { [RELATED]: { taskId: r.id } } }
 }
 

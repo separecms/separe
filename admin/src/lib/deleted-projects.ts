@@ -4,7 +4,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 
-export interface SnapshotPlace { targetId: string; name: string; kind: string; snapshots: number; bytes: number }
+export interface SnapshotPlace { targetId: string; name: string; kind: string; snapshots: number; bytes: number; /** They cannot go with the project: the target is out of its reach, or the organization keeps them. */ stays?: 'unreachable' | 'organization' }
 export interface DeletedProject {
   id: string; name: string; organization: { id: string; name: string } | null; archived: boolean
   deletedAt: string; deletedBy: { id: string; name: string } | null

@@ -54,7 +54,7 @@ function AiRunItem({ id }: { id: string }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
         <Bot className="size-4 shrink-0 text-violet-700 dark:text-violet-300" aria-hidden />
         <Link to={runPath(p.to, id)} className="min-w-0 truncate text-sm font-medium underline-offset-4 hover:underline" data-testid="automation-ai-run-link">{r.agent?.name ?? 'A deleted agent'}</Link>
-        <RunStatusBadge status={r.status} />
+        <RunStatusBadge status={r.status} stopped={r.stopped} />
         <span className="text-xs text-muted-foreground tabular-nums">{fmtUsd(r.costUsd)}</span>
         <button type="button" className="ml-auto inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="automation-ai-run-toggle">
           <ChevronRight className={cn('size-3 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />{open ? 'Hide the steps' : 'Show the steps'}

@@ -63,6 +63,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/instance/sessions',
   'PATCH /v1/instance/sign-in-methods',
   'PATCH /v1/instance/users',
+  'PATCH /v1/organizations/:oid/backups', // TES-925
   'PATCH /v1/organizations/:oid/client-details',
   'PATCH /v1/organizations/:oid/email',
   'PATCH /v1/organizations/:oid/members',

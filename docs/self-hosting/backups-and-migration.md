@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Backups and migration
@@ -499,6 +499,8 @@ Turn on *Encrypt snapshots* for a target to encrypt every object (manifest, data
 
 ## 5. Schedules and retention
 
+An organization can set the schedule, the targets and the retention for all its projects. A project's own schedules and targets then wait ([Organization backups](../guides/organization-backups.md)).
+
 1. Add a schedule:
 
    ```bash
@@ -865,7 +867,7 @@ Running a rename again after it stopped halfway is fine: the old field without i
   - **Remote mode** (`--url <server> --project <id> --token <admin token>`, or `SEPARE_TOKEN`) calls the HTTP API of a running server. Use it for everything except `backup targets` and `backup schedule`, which run only in local mode.
 - **Remote stores** (`/v1/projects/:pid/backup/store/*`) only accept keys made of `[A-Za-z0-9._-/]`.
 - **rclone remotes** are validated before any command runs. All external commands use argument arrays, never a shell.
-- **Network targets** (S3, SFTP, FTP, Separe) of a project reach public addresses only, unless `SEPARE_ALLOW_PRIVATE_NETWORK=1`. SFTP pins the server's host key.
+- **Network targets** (S3, SFTP, FTP, Separe) of a project or an organization reach public addresses only, unless `SEPARE_ALLOW_PRIVATE_NETWORK=1`. SFTP pins the server's host key.
 - **Archives.** Entries with absolute paths or `..` segments are rejected. Header checksums and asset content hashes are verified. Imports are size-limited (`SEPARE_MAX_IMPORT_MB`, default 2048).
 
 ## API reference
@@ -883,6 +885,7 @@ NDJSON imports, snapshot details and backup schedules go through `call_api`. See
 
 ## See also
 
+- [Organization backups](../guides/organization-backups.md): one policy for every project of an organization
 - [Backup targets reference](../reference/backup-targets.md): configuration and gotchas per provider
 - [Access control](../guides/access-control.md): permissions and the audit log
 - [Content modeling](../guides/content-modeling/deploying.md#deploying-the-schema): deploying schema changes

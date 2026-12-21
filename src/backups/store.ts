@@ -59,7 +59,7 @@ export const HISTORY_SORTS = ['started', 'status', 'size', 'duration'] as const
 export type HistorySort = typeof HISTORY_SORTS[number]
 // Empty sizes and durations (running, refused) sort last in both orders, as in every list.
 const HISTORY_SORT_SQL: Record<HistorySort, { col: string; nullable?: boolean }> = { started: { col: 'started_at' }, status: { col: 'status' }, size: { col: 'bytes', nullable: true }, duration: { col: 'duration_ms', nullable: true } }
-export interface HistoryQuery { kind?: RunKind; projectId?: string; status?: RunStatus; source?: string; from?: string; to?: string; paging?: Paging & { sort: HistorySort } }
+export interface HistoryQuery { kind?: RunKind; projectId?: string; /** TES-925: only these projects (an organization's). */ projectIds?: string[]; status?: RunStatus; source?: string; from?: string; to?: string; paging?: Paging & { sort: HistorySort } }
 /** The paging of a history request (page 1 of 50, newest first, when it names none); 400 bad_request for bad values. */
 export const historyPaging = (input: Record<string, unknown> = {}) => { refuseOffsetPaging(input); return readPaging(input, { sorts: HISTORY_SORTS, maxPageSize: 200 }) }
 
@@ -166,6 +166,7 @@ export class RunStore {
     const where: string[] = []
     const p: unknown[] = []
     if (q.kind) { where.push('kind = ?'); p.push(q.kind) }
+    if (q.projectIds) { where.push(q.projectIds.length ? `project_id IN (${q.projectIds.map(() => '?').join(', ')})` : '1 = 0'); p.push(...q.projectIds) }
     if (q.projectId) { where.push('project_id = ?'); p.push(q.projectId) }
     if (q.status) { where.push('status = ?'); p.push(q.status) }
     if (q.source) { where.push('source = ?'); p.push(q.source) }

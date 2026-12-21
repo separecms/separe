@@ -166,7 +166,7 @@ export const adminOrgItemOpen = (i: AdminNavItem, section: string | undefined, s
 export function organizationGroup(name: string, moduleOn: (m: string) => boolean): AdminNavGroup {
   // TES-881: only the organization's own sections; one the server has too (API, Email, AI…) is part of that page.
   return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true), moduleOn).filter((s) => !s.server).map((s) => ({
-    id: `organization-${s.id}` as AdminOrgItemId, label: s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
+    id: `organization-${s.id}` as AdminOrgItemId, label: s.adminLabel ?? s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
     ...(s.module ? { module: s.module } : {}), // TES-823: the notifications and digests sections while their modules are on
   })) }
 }

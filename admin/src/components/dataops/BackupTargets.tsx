@@ -24,7 +24,7 @@ import { noAutofill } from '@/lib/autofill'
 import { toastError } from '@/lib/toast'
 
 
-/** The calls both screens provide (project: /v1/projects/:id/backup/targets, server: /v1/instance/backups/targets). */
+/** The calls both screens provide (project: /v1/projects/:id/backup/targets, organization: /v1/organizations/:oid/backups/targets, server: /v1/instance/backups/targets). */
 export interface TargetsApi {
   create(body: Record<string, unknown>): Promise<unknown>
   update(id: string, body: Record<string, unknown>): Promise<unknown>
@@ -35,6 +35,7 @@ export interface TargetsApi {
 /** One line describing where a target stores its data. */
 export function describeTarget(t: BackupTarget, builtinPath?: string): string {
   const c = t.config as Record<string, string | number | undefined>
+  if (t.organization) return 'Shared by the organization: each project has its own part'
   const at = (host: unknown, port: unknown, def: number) => `${host}${port && Number(port) !== def ? `:${port}` : ''}`
   switch (t.kind) {
     case 'local': return t.builtin ? builtinPath ?? 'Server disk (data directory)' : String(c.path)
@@ -48,7 +49,7 @@ export function describeTarget(t: BackupTarget, builtinPath?: string): string {
 }
 
 // ------------------------------------------------------------------ the list
-export function TargetCards({ targets, api, onChanged, onEdit, describe = describeTarget, badges, toggle, removeDescription }: {
+export function TargetCards({ targets, api, onChanged, onEdit, describe = describeTarget, badges, toggle, locked, removeDescription }: {
   targets: BackupTarget[]
   api: TargetsApi
   onChanged: () => void
@@ -56,6 +57,8 @@ export function TargetCards({ targets, api, onChanged, onEdit, describe = descri
   describe?: (t: BackupTarget) => string
   badges?: (t: BackupTarget) => ReactNode
   toggle?: (t: BackupTarget) => { checked: boolean; onChange: (on: boolean) => void } | null
+  /** TES-925: shown only: no test, edit or remove (a target of the organization, or one that waits for its policy). */
+  locked?: (t: BackupTarget) => boolean
   removeDescription: string
 }) {
   const [testing, setTesting] = useState<string | null>(null)
@@ -93,12 +96,12 @@ export function TargetCards({ targets, api, onChanged, onEdit, describe = descri
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                   {t.lastTest ? (t.lastTest.ok ? <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" /> : <XCircle className="size-3.5 shrink-0 text-destructive" />) : null}
-                  <span className="truncate" title={t.lastTest?.message}>{t.lastTest ? `${t.lastTest.ok ? 'OK' : 'Failed'} · ${ago(t.lastTest.at)}` : t.builtin ? 'Built in' : 'Not tested yet'}</span>
+                  <span className="truncate" title={t.lastTest?.message}>{t.lastTest ? `${t.lastTest.ok ? 'OK' : 'Failed'} · ${ago(t.lastTest.at)}` : t.builtin ? 'Built in' : t.organization ? 'Set by the organization' : 'Not tested yet'}</span>
                 </span>
-                <div className="flex shrink-0 items-center gap-1">
+                {!locked?.(t) && <div className="flex shrink-0 items-center gap-1">
                   <Button variant="outline" size="sm" onClick={() => test(t)} disabled={testing === t.id}>{testing === t.id ? <Loader2 className="animate-spin" /> : <Play />}Test</Button>
                   {!t.builtin && <><Button variant="ghost" size="icon-sm" aria-label={`Edit ${t.name}`} onClick={() => onEdit(t)}><Pencil /></Button><Button variant="ghost" size="icon-sm" aria-label={`Remove ${t.name}`} onClick={() => remove(t)}><Trash2 /></Button></>}
-                </div>
+                </div>}
               </div>
             </li>
           )
@@ -146,13 +149,14 @@ const visible = (f: FieldSpec, values: Record<string, string>, spec: KindSpec) =
 }
 
 /**
- * Add or edit a target. `scope` decides the extras: project targets can encrypt their snapshots (with an optional
+ * Add or edit a target. `scope` decides the extras: project and organization targets can encrypt their snapshots (with an optional
  * passphrase); server backups encrypt the archive itself (Settings › Encryption).
  */
-export function TargetDialog({ target, kinds, scope, api, onOpenChange, onDone, secretKeyConfigured = true, instanceAdmin = true }: {
+export function TargetDialog({ target, kinds, defaultKind = 's3', scope, api, onOpenChange, onDone, secretKeyConfigured = true, instanceAdmin = true }: {
   target: BackupTarget | 'new' | null
   kinds: KindSpec[] | undefined
-  scope: 'project' | 'server'
+  /** The kind a new target starts with. */ defaultKind?: string
+  scope: 'project' | 'organization' | 'server'
   api: TargetsApi
   onOpenChange: (o: boolean) => void
   onDone: () => void
@@ -160,7 +164,6 @@ export function TargetDialog({ target, kinds, scope, api, onOpenChange, onDone, 
   instanceAdmin?: boolean
 }) {
   const existing = target && target !== 'new' ? target : null
-  const defaultKind = 's3'
   const [kind, setKind] = useState(defaultKind)
   const [name, setName] = useState('')
   const [encrypt, setEncrypt] = useState(false)
@@ -174,7 +177,7 @@ export function TargetDialog({ target, kinds, scope, api, onOpenChange, onDone, 
   const spec = kinds?.find((k) => k.kind === kind)
   const set = (k: string, v: string) => setValues((cur) => ({ ...cur, [k]: v }))
   const fields = spec ? spec.fields.filter((f) => visible(f, values, spec) && (!f.operatorOnly || instanceAdmin)) : []
-  const encryptable = scope === 'project' && kind !== 'separe'
+  const encryptable = scope !== 'server' && kind !== 'separe'
   const submit = async () => {
     if (!spec) return
     const config: Record<string, unknown> = {}
@@ -188,7 +191,7 @@ export function TargetDialog({ target, kinds, scope, api, onOpenChange, onDone, 
     if (!existing) for (const f of spec.fields) if (f.type === 'select' && config[f.name] === undefined && f.default !== undefined) config[f.name] = f.default
     setBusy(true)
     try {
-      const extra = scope === 'project' ? { encrypt: encryptable && encrypt } : {}
+      const extra = scope !== 'server' ? { encrypt: encryptable && encrypt } : {}
       if (existing) await api.update(existing.id, { name, config, ...extra })
       else await api.create({ name, kind, config, ...extra })
       toast.success(existing ? 'Target updated' : 'Target added', { description: 'Use “Test” to check the connection.' })

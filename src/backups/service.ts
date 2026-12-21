@@ -28,6 +28,7 @@ import { copySqlite, dumpPostgres, sqliteProblem, sqliteTables } from './databas
 import { resolveCompression, checkPassphrase, zstdAvailable, type CompressionChoice } from './codec.ts'
 import { RunStore, historyPaging, type RunRow, type HistoryQuery, type RunStatus, type RunKind } from './store.ts'
 import { SETTINGS_KEY } from './policy.ts'
+import { organizationBackups } from './organization.ts' // TES-925
 import { S3_MEDIA, s3MediaInUse, isLocalEndpoint, mediaCopyWarning, type S3MediaSetting } from './media-copy.ts' // TES-706
 import { serverBackupFailedEmail } from '../email/templates.ts'
 import { notifyPerson, studio } from '../email/notices.ts' // TES-530
@@ -784,6 +785,8 @@ export class ServerBackups {
       snapAgg.set(r.project_id, a)
     }
     const schedules = ds.schedules()
+    // TES-925: what an organization's policy covers is as its overview says; the projects' own schedules wait meanwhile.
+    const covered = new Map(orgs.flatMap((o) => organizationBackups(this.app).store.policy(o.id)?.enabled ? organizationBackups(this.app).overview(o.id).projects.filter((p) => p.covered).map((p) => [p.id, p] as const) : []))
     const lastErrors = new Map<string, { at: string; error: string | null }>()
     for (const r of this.app.admin.db.prepare("SELECT project_id, started_at, error FROM backup_runs WHERE kind = 'project' AND status = 'error' ORDER BY started_at").all() as { project_id: string; started_at: string; error: string }[]) lastErrors.set(r.project_id, { at: r.started_at, error: r.error })
     const projects = this.app.admin.listProjects().map((p) => {
@@ -794,10 +797,11 @@ export class ServerBackups {
       const policy = s.projects[p.id] ?? null
       const lastErr = lastErrors.get(p.id)
       // TES-820: schedules that exist but are all turned off are "paused", not "unscheduled" (Health says the same).
-      const status = policy ? 'off' : failing.length ? 'failing' : sch.some((x) => x.enabled) ? 'ok' : sch.length ? 'paused' : 'unscheduled'
+      const byPolicy = covered.get(p.id)
+      const status = policy ? 'off' : byPolicy ? (byPolicy.status === 'failing' || byPolicy.status === 'late' ? 'failing' : 'ok') : failing.length ? 'failing' : sch.some((x) => x.enabled) ? 'ok' : sch.length ? 'paused' : 'unscheduled'
       return {
         id: p.id, name: p.name, organizationId: p.organizationId ?? null, archived: !!p.archivedAt,
-        enabled: !policy, policy,
+        enabled: !policy, policy, organizationPolicy: byPolicy ? { nextRunAt: byPolicy.nextRunAt, lastSuccessAt: byPolicy.lastSuccessAt, error: byPolicy.error, late: byPolicy.status === 'late' } : null,
         targets: [{ id: 'local', name: 'Local (server disk)', kind: 'local' }, ...targets.map((t) => ({ id: t.id, name: t.name, kind: t.kind, encrypt: t.encrypt, lastTest: t.lastTest ?? null }))],
         schedules: sch.map((x) => ({ id: x.id, name: x.name, cron: x.cron, enabled: x.enabled, target: x.targetId, retention: x.retention, datasets: x.datasets, lastRunAt: x.lastRunAt, lastStatus: x.lastStatus, lastError: x.lastError, nextRunAt: x.nextRunAt })),
         snapshots: agg?.count ?? 0, bytes: agg?.bytes ?? 0, lastSnapshotAt: agg?.last ?? null, lastSnapshotKind: agg?.lastKind ?? null,
@@ -811,7 +815,8 @@ export class ServerBackups {
     if (loose.length) groups.push({ organization: { id: '', name: 'No organization' }, projects: loose })
     const nextRuns = [
       ...(this.nextRunAt(s) ? [{ kind: 'server' as const, at: this.nextRunAt(s)!, label: 'Server backup', projectId: null as string | null }] : []),
-      ...schedules.filter((x) => x.enabled && x.nextRunAt && !s.projects[x.projectId]).map((x) => ({ kind: 'project' as const, at: x.nextRunAt!, label: x.name, projectId: x.projectId })),
+      ...schedules.filter((x) => x.enabled && x.nextRunAt && !s.projects[x.projectId] && !covered.has(x.projectId)).map((x) => ({ kind: 'project' as const, at: x.nextRunAt!, label: x.name, projectId: x.projectId })),
+      ...[...covered.values()].filter((x) => x.nextRunAt).map((x) => ({ kind: 'project' as const, at: x.nextRunAt!, label: 'Organization backup', projectId: x.id })),
     ].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 10)
     return {
       summary: { projects: projects.length, off: projects.filter((p) => !p.enabled).length, failing: projects.filter((p) => p.status === 'failing').length, unscheduled: projects.filter((p) => p.status === 'unscheduled').length, paused: projects.filter((p) => p.status === 'paused').length },
@@ -844,6 +849,8 @@ export class ServerBackups {
     const tnames = new Map<string, string>()
     for (const pid of new Set(r.items.filter((x) => x.kind === 'project').map((x) => x.projectId))) {
       if (pid) for (const t of ds.targets(pid)) tnames.set(`${pid}/${t.id}`, t.name)
+      const oid = pid && this.app.admin.storedProject(pid)?.organizationId
+      if (oid) for (const t of organizationBackups(this.app).store.targets(oid)) tnames.set(`${pid}/${t.id}`, t.name) // TES-925
     }
     const targetName = (pid: string | null, id: string | null) => id === null ? null : id === 'local' ? 'Local (server disk)' : tnames.get(`${pid}/${id}`) ?? id
     const people = new Map<string, string | null>()
@@ -885,19 +892,20 @@ export class ServerBackups {
     const perProject = new Map<string, { projectId: string; name: string; bytes: number; snapshots: number }>()
     const tnames = new Map<string, { name: string; kind: string }>()
     for (const p of this.app.admin.storedProjects()) for (const t of ds.targets(p.id)) tnames.set(`${p.id}/${t.id}`, { name: t.name, kind: t.kind })
+    const shared = new Map((this.app.identity?.orgs.list() ?? []).flatMap((o) => organizationBackups(this.app).store.targets(o.id)).map((t) => [t.id, { name: t.name, kind: t.kind }])) // TES-925
     for (const r of this.app.admin.db.prepare('SELECT project_id, target_id, summary FROM snapshots').all() as { project_id: string; target_id: string; summary: string }[]) {
       let bytes = 0
       try { bytes = Number(JSON.parse(r.summary).bytes ?? 0) } catch { /* bad row */ }
       const pp = perProject.get(r.project_id) ?? { projectId: r.project_id, name: names.get(r.project_id) ?? r.project_id, bytes: 0, snapshots: 0 }
       pp.bytes += bytes; pp.snapshots++
       perProject.set(r.project_id, pp)
-      const tn = r.target_id === 'local' ? { name: 'Local (server disk)', kind: 'local' } : tnames.get(`${r.project_id}/${r.target_id}`) ?? { name: r.target_id, kind: '?' }
+      const tn = r.target_id === 'local' ? { name: 'Local (server disk)', kind: 'local' } : tnames.get(`${r.project_id}/${r.target_id}`) ?? shared.get(r.target_id) ?? { name: r.target_id, kind: '?' }
       add(`project/${r.project_id}/${r.target_id}`, { id: r.target_id, name: tn.name, kind: tn.kind, scope: 'project', projectId: r.project_id }, bytes)
     }
     // What the next prune frees: the server retention, and each project schedule's retention with one more snapshot.
     const serverPlan = this.prunePlan(undefined, true)
     const projectFrees: { projectId: string; name: string; schedule: string; snapshots: number; bytes: number }[] = []
-    for (const sch of ds.schedules().filter((x) => x.enabled)) {
+    for (const sch of ds.schedules().filter((x) => x.enabled && !organizationBackups(this.app).policyFor(x.projectId))) {
       const items = ds.snapshots(sch.projectId, sch.targetId).filter((x) => x.scheduleId === sch.id).map((x) => ({ id: x.id, createdAt: x.createdAt, bytes: x.summary.bytes ?? 0 }))
       const { remove } = applyRetention([{ id: '(next)', createdAt: nowIso(), bytes: 0 }, ...items], sch.retention)
       if (remove.length) projectFrees.push({ projectId: sch.projectId, name: names.get(sch.projectId) ?? sch.projectId, schedule: sch.name, snapshots: remove.length, bytes: remove.reduce((n, x) => n + x.bytes, 0) })

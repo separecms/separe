@@ -23,6 +23,7 @@ import { resolveSelection, hasSelection } from '../../dataops/selection.ts' // T
 import { type Env, type Http, type Helpers, queryInt } from './shared.ts'
 import { readPaging, MAX_PAGE_SIZE, pageArray } from '../../lib/paging.ts' // TES-364
 import { projectPolicy } from '../../backups/policy.ts' // TES-430
+import { organizationBackups } from '../../backups/organization.ts' // TES-925
 import { storageBytes } from '../../organizations/usage.ts'
 import { quotaExceeded } from '../../organizations/access.ts'
 import { assertCommentsExport } from '../../comments/service.ts' // feat/comment-attachments: comments in exports
@@ -155,6 +156,16 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   http.get(`${P}/backup/targets`, (c) => { const a = admin(c); return c.json({ targets: ops().listTargets(a.projectId), secretKeyConfigured: env.isSet('SEPARE_SECRET_KEY') }) })
   // TES-213: host-reaching target settings (local paths, ssh/rclone, env: references) are for instance admins.
   const actor = (a: Access) => ({ instanceAdmin: a.principal.kind === 'user' && a.principal.user.isInstanceAdmin })
+  /**
+   * TES-925: may the caller remove what the organization's backup policy keeps? A person who administers the
+   * organization (or the server); never a token, an agent or a see-as session.
+   */
+  const organizationAdmin = (a: Access) => {
+    const p = a.principal
+    if (p.kind !== 'user' || p.agent || p.projectScope) return false
+    const oid = app.admin.project(a.projectId)?.organizationId
+    return p.user.isInstanceAdmin || (!!oid && app.identity.orgs.role(oid, p.user.id) === 'administrator')
+  }
   // TES-430: who made a snapshot, for the backup history.
   const who = (a: Access) => (a.principal.kind === 'user' ? a.principal.user.email : a.principal.kind === 'token' ? `token:${a.principal.token.label}` : a.principal.kind)
   http.post(`${P}/backup/targets`, async (c) => { const a = admin(c); const target = ops().createTarget(a.projectId, await body(c), actor(a)); app.activity.record({ action: 'backup_target.create', projectId: a.projectId, target: { type: 'backup_target', id: target.id }, details: { name: target.name, kind: target.kind }, actor: a }); return c.json({ target }, 201) })
@@ -166,7 +177,8 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   http.get(`${P}/backup/policy`, (c) => {
     const a = admin(c)
     const p = projectPolicy(app, a.projectId)
-    return c.json({ enabled: !p, policy: p ? { reason: p.reason || null, at: p.at } : null, hint: p ? 'Manual and scheduled snapshots are off; safety snapshots and copies to another server still run. Ask an instance admin to turn them on again.' : null })
+    // TES-925: the organization's policy, read-only (null: the project decides itself).
+    return c.json({ enabled: !p, policy: p ? { reason: p.reason || null, at: p.at } : null, organization: organizationBackups(app).planOf(a.projectId), organizationAdmin: organizationAdmin(a), hint: p ? 'Manual and scheduled snapshots are off; safety snapshots and copies to another server still run. Ask an instance admin to turn them on again.' : null })
   })
 
   // ---------------------------------------------------------------- schedules
@@ -184,7 +196,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     const a = admin(c)
     const s = ops().store.schedule(a.projectId, c.req.param('id'))
     if (!s) throw new SepareError(404, 'not_found', 'Schedule not found')
-    const snapshot = await ops().runSchedule(s)
+    const snapshot = await ops().runScheduleNow(s)
     app.activity.record({ action: 'backup_schedule.run', projectId: a.projectId, target: { type: 'backup_schedule', id: s.id }, details: { snapshot: snapshot?.id }, actor: a })
     return c.json({ snapshot, schedule: ops().store.schedule(a.projectId, s.id) })
   })
@@ -215,8 +227,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     const a = admin(c)
     const b = await body(c)
     const target = b.target ?? 'local'
-    const retention = b.retention ? await ops().snapshots.enforceRetention(a.projectId, target, b.retention) : undefined
-    const pruned = await ops().snapshots.prune(a.projectId, target)
+    const { retention, ...pruned } = await ops().prune(a.projectId, target, { retention: b.retention || undefined, organizationAdmin: organizationAdmin(a) })
     app.activity.record({ action: 'snapshot.prune', projectId: a.projectId, target: { type: 'snapshot', id: 'prune' }, details: { target, deletedBlobs: pruned.deletedBlobs, ...(retention ? { deleted: retention.deleted.length } : {}) }, actor: a })
     return c.json({ retention, ...pruned })
   })
@@ -225,7 +236,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   http.get(`${P}/snapshots/:id`, async (c) => {
     const a = admin(c)
     const id = c.req.param('id')
-    const info = await ops().snapshots.inspect(a.projectId, id, c.req.query('target') || ops().store.snapshot(a.projectId, id)?.targetId || 'local')
+    const info = await ops().snapshots.inspect(a.projectId, id, ops().snapshots.holding(a.projectId, id, c.req.query('target')))
     const row = ops().store.snapshot(a.projectId, id, info.targetId) ?? { id, projectId: a.projectId, targetId: info.targetId, kind: info.kind, label: info.label, scheduleId: info.scheduleId ?? null, createdAt: info.createdAt, summary: { datasets: [], schemaVersion: 0, assets: 0, bytes: 0, encrypted: info.encrypted } }
     const [view] = snapshotViews(app, ops().store, a.projectId, [row])
     return c.json({ ...info, ...view, activity: { path: `/v1/projects/${a.projectId}/activity?targetType=snapshot&target=${encodeURIComponent(id)}`, allowed: can(a, 'activity:read') } })
@@ -233,39 +244,49 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   http.get(`${P}/snapshots/:id/diff`, async (c) => {
     const a = admin(c)
     const q = c.req.query()
-    return c.json(await ops().snapshots.diff(a.projectId, c.req.param('id'), { target: q.target || 'local', against: q.against || 'live', againstTarget: q.againstTarget || undefined, datasets: list(q.datasets), limit: queryInt(q.limit, { def: 500 }) }))
+    return c.json(await ops().snapshots.diff(a.projectId, c.req.param('id'), { target: ops().snapshots.holding(a.projectId, c.req.param('id'), q.target), against: q.against || 'live', againstTarget: q.againstTarget || undefined, datasets: list(q.datasets), limit: queryInt(q.limit, { def: 500 }) }))
   })
   http.post(`${P}/snapshots/:id/restore`, async (c) => {
     const a = admin(c)
     const b = await body(c)
     if (b.schema !== false && !b.ids && !can(a, 'schema:write')) throw forbidden('schema:write')
+    const from = ops().snapshots.holding(a.projectId, c.req.param('id'), b.target)
     const r = await ops().restore(a.projectId, c.req.param('id'), {
-      target: b.target ?? 'local', datasets: b.datasets, ids: b.ids, schema: b.schema, settings: !!b.settings, dryRun: !!b.dryRun || bool(c.req.query('dryRun')),
+      target: from, datasets: b.datasets, ids: b.ids, schema: b.schema, settings: !!b.settings, dryRun: !!b.dryRun || bool(c.req.query('dryRun')),
       mapDatasets: b.mapDatasets, notify: !!b.notify, author: a.author, ...(b.discussions === false ? { discussions: false } : {}), // TES-585
       ...(b.redirects === false ? { redirects: false } : {}), // TES-750
       by: freezeBy(a), freezeLabel: b.copy === true ? 'copy from another server' : undefined, // TES-536: the restored datasets are frozen while it runs
     })
-    if (!r.dryRun) app.activity.record({ action: 'snapshot.restore', projectId: a.projectId, target: { type: 'snapshot', id: r.snapshotId }, details: { target: b.target ?? 'local', datasets: r.datasets.map((d) => ({ dataset: d.dataset, upserted: d.upserted, deleted: d.deleted })), ids: b.ids ?? null, schema: r.schema, safetySnapshot: r.safetySnapshot, ...(r.discussions ? { discussions: r.discussions.discussions, posts: r.discussions.posts } : {}) }, actor: a })
+    if (!r.dryRun) app.activity.record({ action: 'snapshot.restore', projectId: a.projectId, target: { type: 'snapshot', id: r.snapshotId }, details: { target: from, datasets: r.datasets.map((d) => ({ dataset: d.dataset, upserted: d.upserted, deleted: d.deleted })), ids: b.ids ?? null, schema: r.schema, safetySnapshot: r.safetySnapshot, ...(r.discussions ? { discussions: r.discussions.discussions, posts: r.discussions.posts } : {}) }, actor: a })
     return c.json(r)
   })
   http.post(`${P}/snapshots/:id/copy`, async (c) => {
     const a = admin(c)
     const b = await body(c)
     if (!b.to) throw badRequest('to (target) is required')
-    const snapshot = await ops().snapshots.copy(a.projectId, c.req.param('id'), b.from ?? 'local', b.to)
-    app.activity.record({ action: 'snapshot.copy', projectId: a.projectId, target: { type: 'snapshot', id: c.req.param('id') }, details: { from: b.from ?? 'local', to: b.to }, actor: a })
+    const from = ops().snapshots.holding(a.projectId, c.req.param('id'), b.from)
+    const snapshot = await ops().snapshots.copy(a.projectId, c.req.param('id'), from, b.to)
+    app.activity.record({ action: 'snapshot.copy', projectId: a.projectId, target: { type: 'snapshot', id: c.req.param('id') }, details: { from, to: b.to }, actor: a })
     return c.json({ snapshot }, 201)
   })
-  http.delete(`${P}/snapshots/:id`, async (c) => { const a = admin(c); await ops().snapshots.delete(a.projectId, c.req.param('id'), c.req.query('target') || 'local'); app.activity.record({ action: 'snapshot.delete', projectId: a.projectId, target: { type: 'snapshot', id: c.req.param('id') }, details: { target: c.req.query('target') || 'local' }, actor: a }); return c.json({ ok: true }) })
+  http.delete(`${P}/snapshots/:id`, async (c) => {
+    const a = admin(c)
+    const id = c.req.param('id')
+    const target = ops().snapshots.holding(a.projectId, id, c.req.query('target'))
+    await ops().snapshots.delete(a.projectId, id, target, { organizationAdmin: organizationAdmin(a) })
+    app.activity.record({ action: 'snapshot.delete', projectId: a.projectId, target: { type: 'snapshot', id }, details: { target }, actor: a })
+    return c.json({ ok: true })
+  })
   http.get(`${P}/snapshots/:id/download`, async (c) => {
     const a = admin(c)
     // TES-586 (security review): a snapshot holds every note, so a restore is complete; a download is a copy for a
     // person. Only the instance admin downloads other people's personal notes (as with server backups); a project admin
     // gets the archive without them (and without the files only those notes use).
+    const from = ops().snapshots.holding(a.projectId, c.req.param('id'), c.req.query('target'))
     const omit = othersPersonalNote(a) ?? undefined
-    const { source, removed, cleanup } = await ops().snapshots.exportSource(a.projectId, c.req.param('id'), c.req.query('target') || 'local', { omit })
+    const { source, removed, cleanup } = await ops().snapshots.exportSource(a.projectId, c.req.param('id'), from, { omit })
     // A download hands the project's data out of the server.
-    app.activity.record({ action: 'snapshot.download', projectId: a.projectId, target: { type: 'snapshot', id: c.req.param('id') }, details: { target: c.req.query('target') || 'local', ...(removed ? { personalNotesLeftOut: removed } : {}) }, actor: a })
+    app.activity.record({ action: 'snapshot.download', projectId: a.projectId, target: { type: 'snapshot', id: c.req.param('id') }, details: { target: from, ...(removed ? { personalNotesLeftOut: removed } : {}) }, actor: a })
     const { stream, done } = streamExport(source)
     done.finally(cleanup).catch(() => {})
     return new Response(Readable.toWeb(stream) as ReadableStream, { headers: { 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="${a.projectId}-snapshot-${c.req.param('id')}.tar.gz"`, 'cache-control': 'no-store' } })
@@ -323,11 +344,21 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     if (!st?.isFile()) throw new SepareError(404, 'not_found', `Object ${key} not found`)
     return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(st.size), 'cache-control': 'no-store' } })
   })
+  /**
+   * TES-925: while the organization's policy keeps this project's backups on the server disk, a push may add objects
+   * (another server copying to this project) but not replace or remove what a snapshot of the policy needs.
+   */
+  const keepStored = async (pid: string, key: string, replacing: boolean) => {
+    if (!/^(snapshots|blobs)\//i.test(key) || !organizationBackups(app).policyFor(pid)?.targets.includes('local')) return
+    if (replacing && !(await local(pid).exists(key))) return
+    organizationBackups(app).assertOwn(pid, `Object ${key} cannot be ${replacing ? 'replaced' : 'removed'}`)
+  }
   /** Bytes in a project's local store (its snapshots and the objects other instances pushed). */
   const storeBytes = async (pid: string) => (await local(pid).list('')).reduce((n, i) => n + (i.size ?? 0), 0)
   http.put(`${P}/backup/store/*`, async (c) => {
     const a = admin(c)
     const key = storeKey(c)
+    await keepStored(a.projectId, key, true)
     const dir = mkdtempSync(join(tmpdir(), 'separe-store-'))
     try {
       const file = join(dir, 'upload')
@@ -357,5 +388,5 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     } finally { rmSync(dir, { recursive: true, force: true }) }
     return c.json({ ok: true, key }, 201)
   })
-  http.delete(`${P}/backup/store/*`, async (c) => { const a = admin(c); await local(a.projectId).delete(storeKey(c)); return c.json({ ok: true }) })
+  http.delete(`${P}/backup/store/*`, async (c) => { const a = admin(c); const key = storeKey(c); await keepStored(a.projectId, key, false); await local(a.projectId).delete(key); return c.json({ ok: true }) })
 }

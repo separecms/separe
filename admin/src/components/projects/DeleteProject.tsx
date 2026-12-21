@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
-const placeName = (p: SnapshotPlace) => (p.kind === 'local' ? 'the server disk' : `“${p.name}”`)
+const placeName = (p: SnapshotPlace) => (p.kind === 'local' ? 'the server disk' : p.stays === 'unreachable' ? 'a target the project no longer reaches' : `“${p.name}”`)
 /** "3 snapshots on the server disk and “S3 archive” (1.2 GB)" */
 export const snapshotsText = (places: SnapshotPlace[]) => {
   const bytes = places.reduce((n, p) => n + p.bytes, 0)
@@ -34,6 +34,7 @@ export function TypedDeleteDialog({ open, onOpenChange, title, description, word
   /** Runs while the dialog is busy; it closes when this is done and stays open when it throws. */ onConfirm: (o: { snapshots: boolean }) => Promise<unknown>
   testId: string; children?: ReactNode
 }) {
+  const deletable = snapshots?.filter((p) => !p.stays) ?? [], staying = snapshots?.filter((p) => p.stays) ?? []
   const [typed, setTyped] = useState('')
   const [withSnapshots, setWithSnapshots] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -52,15 +53,16 @@ export function TypedDeleteDialog({ open, onOpenChange, title, description, word
             <DialogDescription asChild><div className="space-y-2">{description}</div></DialogDescription>
           </DialogHeader>
           {children}
-          {!!snapshots?.length && (
+          {deletable.length > 0 && (
             <div className="flex items-start gap-2.5 text-sm">
               <Checkbox id={`${testId}-snapshots`} className="mt-0.5" checked={withSnapshots} onCheckedChange={(v) => setWithSnapshots(v === true)} aria-describedby={`${testId}-snapshots-hint`} data-testid={`${testId}-snapshots`} />
               <div className="space-y-0.5">
-                <Label htmlFor={`${testId}-snapshots`} className="leading-snug font-normal">Also delete {snapshotsText(snapshots)}</Label>
+                <Label htmlFor={`${testId}-snapshots`} className="leading-snug font-normal">Also delete {snapshotsText(deletable)}</Label>
                 <p id={`${testId}-snapshots-hint`} className="text-xs text-muted-foreground">Without this they stay where they are, and nobody can open them in the Studio.</p>
               </div>
             </div>
           )}
+          {staying.length > 0 && <p className="text-sm text-muted-foreground" data-testid={`${testId}-staying`}>{snapshotsText(staying)} stay there{staying.some((p) => p.stays === 'organization') ? '. An administrator of the organization can delete them' : ''}.</p>}
           <div className="space-y-2">
             <Label htmlFor={`${testId}-confirm`} className="flex-wrap">Type the project {what} <code className="rounded bg-muted px-1 font-mono [overflow-wrap:anywhere]">{word}</code> to confirm</Label>
             <Input id={`${testId}-confirm`} className="font-mono" autoFocus autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} data-testid={`${testId}-confirm`} />

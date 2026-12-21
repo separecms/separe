@@ -22,7 +22,14 @@ const server = createServer((req, res) => {
     if (req.url === '/anthropic/v1/messages') {
       const tool = body.messages.some((m: any) => Array.isArray(m.content) && m.content.some((b: any) => b.type === 'tool_result'))
       const events: [string, unknown][] = [['message_start', { type: 'message_start', message: { model: 'claude-test', usage: { input_tokens: 50, cache_read_input_tokens: 200, cache_creation_input_tokens: 10, output_tokens: 1 } } }]]
-      if (!tool) {
+      if (mode === 'cut') {
+        events.push(
+          ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'query', input: {} } }],
+          ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"query": "*[_ty' } }],
+          ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+          ['message_delta', { type: 'message_delta', delta: { stop_reason: 'max_tokens' }, usage: { output_tokens: 100 } }],
+        )
+      } else if (!tool) {
         events.push(
           ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }],
           ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'plan' } }],
@@ -56,6 +63,10 @@ const server = createServer((req, res) => {
     if (req.url?.endsWith('/chat/completions')) {
       const chunk = (delta: unknown, finish: string | null = null) => ({ model: 'openai/gpt-4o-mini', choices: [{ index: 0, delta, finish_reason: finish }] })
       if (mode === 'midstream') { res.end(sse([[null, chunk({ content: 'Hel' })], [null, { error: { message: 'upstream reset' } }]])); return }
+      if (mode === 'cut') {
+        res.end(sse([[null, chunk({ role: 'assistant', content: null, tool_calls: [{ index: 0, id: 'call_a', type: 'function', function: { name: 'query', arguments: '{"query":"*[_ty' } }] })], [null, chunk({}, 'length')], [null, '[DONE]']]))
+        return
+      }
       const hasTool = body.messages.some((m: any) => m.role === 'tool')
       res.end(sse(hasTool ? [
         [null, chunk({ role: 'assistant', content: 'Found ' })],
@@ -157,6 +168,19 @@ test('chain: falls back before the first token (cost priced per entry), never af
   // A chain without chat-capable entries says so.
   const noChat: LlmProvider = { name: 'x', model: 'x', complete: async () => ({ output: {} }) }
   await assert.rejects(run(new ChainProvider([{ provider: noChat, vision: null, price: null }]), { system: [{ text: 'S' }], messages: [] }), (e: any) => e.code === 'llm_chat_unavailable')
+})
+
+test('TES-932: a message cut off inside a tool call says max_tokens and keeps the broken arguments apart, on both APIs', async () => {
+  mode = 'cut'
+  try {
+    for (const p of [new AnthropicProvider({ apiKey: 'sk-ant-test', baseUrl: `${base}/anthropic`, model: 'claude-test', maxRetries: 0 }), new OpenAiCompatibleProvider({ baseUrl: `${base}/up/v1`, model: 'up-1', maxRetries: 0 })]) {
+      const { done } = await run(p, { system: [{ id: 's', text: 's', cache: 'none' }], messages: [{ role: 'user', content: 'q' }], tools } as never)
+      assert.equal(done.stopReason, 'max_tokens', p.name)
+      assert.equal(done.message.toolCalls.length, 1)
+      assert.deepEqual(done.message.toolCalls[0].arguments, {})
+      assert.equal(done.message.toolCalls[0].invalidArguments, '{"query":"*[_ty'.replace(':"', p.name === 'anthropic' ? ': "' : ':"'))
+    }
+  } finally { mode = 'ok' }
 })
 
 test('cancel: an aborted request stops with client_closed', async () => {

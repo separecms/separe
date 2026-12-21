@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # HTTP API: operations
@@ -496,6 +496,8 @@ It answers `{ settings, passphrase? }`. Errors: `400 invalid_backup_settings` wi
   nextRuns: [{ kind: "server" | "project", at, label, projectId }]
 }
 ```
+
+`organizationPolicy` on a project is `{ nextRunAt, lastSuccessAt, error, late }` while its [organization's backup policy](../../guides/organization-backups.md) covers it, else `null`; its own schedules then wait, and the status follows the policy.
 
 The status: `failing` when an active schedule failed its last run, `ok` when at least one schedule is on, `paused` when the project has schedules but every one is turned off, `unscheduled` when it has none, and `off` when an instance admin turned its backups off. Server admin › Health uses the same words.
 

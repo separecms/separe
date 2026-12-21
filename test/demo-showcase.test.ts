@@ -33,6 +33,7 @@ import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { AnalyticsStore } from '../src/analytics/store.ts' // TES-919
 import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { dataops } from '../src/dataops/service.ts'
+import { organizationBackups } from '../src/backups/organization.ts' // TES-925
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
 import { organizationBrand, projectBrand } from '../src/branding/brand.ts' // TES-830
@@ -703,6 +704,19 @@ test('website wiring: redirects, the revalidation webhook, firewall rules, a sna
   assert.ok(weekly.summary.assets > 0 && weekly.summary.bytes < weekly.summary.totalBytes!, JSON.stringify(weekly.summary))
   assert.ok(activityEvents(app, { projectId: pid, action: 'snapshot.create' }).some((e) => e.target?.id === manual.id), 'the manual snapshot has its creation in the activity log')
   if (app.plugins.plugins.has('geo')) assert.ok((app.plugins.options(project, 'geo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
+})
+
+test('TES-925: the demo organization has a backup policy: the use-case projects are backed up by it, the Demo site is left out with a reason', () => {
+  const svc = organizationBackups(app), o = app.identity.orgs.ofProject(pid)!
+  const view = svc.view(o)
+  assert.equal(view.enabled, true)
+  assert.deepEqual(view.targets.map((t) => t.id), ['local'])
+  assert.match(view.warnings[0], /only on the server disk/, 'and says so in plain words')
+  assert.deepEqual(view.leftOut.map((x) => [x.projectId, !!x.reason]), [[pid, true]])
+  const { summary, projects } = svc.overview(o)
+  assert.equal(summary.covered, summary.projects - 1)
+  assert.ok(projects.filter((p) => p.covered).every((p) => p.status === 'ok' && p.lastSuccessAt && p.nextRunAt && (p.bytes ?? 0) > 0), JSON.stringify(projects.map((p) => [p.name, p.status, p.error])))
+  assert.equal(svc.policyFor(pid), null, 'the Demo site keeps its own schedule')
 })
 
 test('TES-766, TES-764: Analytics has slow requests for the Slow chip and scanner probes tagged as such', () => {
@@ -1448,7 +1462,7 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   const { runReport } = await import('../src/ai/runtime/report.ts')
   const { ConversationStore } = await import('../src/ai/assistant/store.ts')
   const { getAgent } = await import('../src/ai/agents.ts')
-  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION, DEMO_PAUSED_TASK, DEMO_TAKEN_OVER_TASK } = await import('../src/cli/seed/ai-history.ts')
+  const { DEMO_AGENT_ON, DEMO_RESEARCH_TASKS, DEMO_CONVERSATION, DEMO_PAUSED_TASK, DEMO_TAKEN_OVER_TASK, DEMO_STOPPED_TASK } = await import('../src/cli/seed/ai-history.ts')
   const now = Date.now()
   // The AI log: every feature the team uses, a provider error and a refused call, spread over the last two weeks.
   const { calls } = listAiCalls(app, { projectId: pid }, { page: 1, pageSize: 200 })
@@ -1473,7 +1487,14 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   const handover = (taken.result as { handover?: { next: { tool: string; why: string }[] } }).handover!
   assert.deepEqual(handover.next.map((n) => [n.tool, n.why]), [['get_document', 'planned']])
   assert.ok(runs.steps(taken.id).some((x) => x.kind === 'tool' && x.read), 'it read something before')
-  const own = all.filter((r) => r !== paused && r !== taken)
+  // TES-932: one stopped at the output limit; Continue is offered on its page, with the state to go on from.
+  const { canContinue } = await import('../src/ai/runtime/continue.ts')
+  const { stopOf } = await import('../src/ai/runtime/turn-end.ts')
+  const stopped = all.find((r) => r.task === DEMO_STOPPED_TASK)!
+  assert.deepEqual([stopped.status, stopped.starter, stopOf(stopped)?.limit, canContinue(app, stopped)], ['failed', `user:${owner.id}`, 'output_tokens', true])
+  assert.equal(runReport(app.admin.db, runs, stopped).outcome, 'stopped')
+  assert.ok(stopped.costUsd < stopped.budgetUsd!, 'within its budget')
+  const own = all.filter((r) => r !== paused && r !== taken && r !== stopped)
   assert.deepEqual(own.map((r) => r.task).sort(), [...DEMO_RESEARCH_TASKS].sort())
   assert.deepEqual(own.map((r) => r.status).sort(), ['failed', 'succeeded', 'succeeded', 'succeeded'])
   for (const r of own) {

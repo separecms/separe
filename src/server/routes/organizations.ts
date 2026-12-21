@@ -25,6 +25,7 @@ import { ORGANIZATION_ROLES, ORGANIZATION_TOKEN_ROLES, SLUG_RE, isOrganizationRo
 import { knownToOrganization } from '../../organizations/access.ts' // WS-O3 (O3-03)
 import { STEP_UP_FIELDS, confirmAdminCredential, confirmAdminRole, fewerApprovals, noticeAdminCredential, noticeAdminRole, noticeTokenCreator, orgRoleAdministers, roleAdministers } from '../../auth/credential-power.ts' // TES-596 (review)
 import { studio as studioUrl } from '../../email/notices.ts'
+import { organizationBackups } from '../../backups/organization.ts' // TES-925
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
 import { twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { orgCaller, organizationRequired, organizationSuspended, lastAdministrator, transferNotAllowed, organizationsOf, organizationRef, principalOrganization, callerProjectIds, limitedMemberIds, memberCountFor, organizationCounts, type OrgCaller } from '../../organizations/access.ts'
@@ -528,6 +529,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
         `Administrators of "${src.organization.name}" lose their access through the organization; administrators of "${dst.organization.name}" gain it.`,
         `Organization tokens of "${src.organization.name}"${scoped ? ` and ${n(scoped, 'agent credential')} scoped to it` : ''} no longer reach the project.`,
         ...(orgRoleMembers.length ? [`${n(orgRoleMembers.length, 'member')} with a role of "${src.organization.name}" ${orgRoleMembers.length === 1 ? 'becomes' : 'become'} viewer: organization roles stay in their organization. Give them a role in "${dst.organization.name}" afterwards.`] : []),
+        ...organizationBackups(app).transferEffects(project.id, dst.organization.id), // TES-925
         ...(joining.length ? [defaultRole === 'none' ? `${n(joining.length, 'project member')} ${joining.length === 1 ? 'stays' : 'stay'} outside "${dst.organization.name}" (its default role is none).` : `${n(joining.length, 'project member')} ${joining.length === 1 ? 'joins' : 'join'} "${dst.organization.name}" as ${defaultRole}.`] : []),
       ],
     }
