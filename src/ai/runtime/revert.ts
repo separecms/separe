@@ -8,6 +8,9 @@
 //   - files (asset documents) are not reverted: they are listed as skipped;
 //   - only documents the run wrote are touched, and only in datasets the person may write.
 //
+// TES-931: a revert also closes what the run still asked for (proposals, held calls; the reviews of its drafts close with
+// their change).
+//
 // dryRun: true returns the plan and changes nothing. Only the run's starter or a project admin reverts it.
 //
 // TES-772: `step` reverts one step (tool call) of the run instead (ai_run_step_writes): its documents go back to their
@@ -25,6 +28,8 @@ import { ASSET_TYPES } from '../../schema/builtins.ts'
 import { requireModule } from '../../modules.ts'
 import { RunStore, type Run, type RunWrite } from './store.ts'
 import { runNotFound } from './runner.ts'
+import { proposalStore } from '../proposals.ts'
+import { runApprovals } from './approvals.ts'
 
 export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
 export interface RevertItem { dataset: string; documentId: string; type: string | null; action: RevertAction; reason?: string; /** TES-551 (M6): the run whose write it undoes last (a delegated run's, or the run's own). */ runId: string }
@@ -54,10 +59,17 @@ export function revertRun(app: App, access: Access, runId: string, o: { dryRun?:
   const covered = tree.map((r) => r.id)
   if (o.dryRun) return { runId: run.id, dryRun: true, documents: items, summary, runs: covered }
   const transactions = applyPlan(app, access, run.projectId, run.id, plan)
+  // TES-931: nothing of a reverted run stays open to decide: its proposals close (the drafts' reviews close with their
+  // change, src/agent/index.ts onCommit), and so does a call that was still held.
+  const closed = { proposals: 0, calls: 0 }
+  for (const id of covered) {
+    for (const p of proposalStore(app.admin.db).undecided({ runId: id, only: true })) if (proposalStore(app.admin.db).close(p.id, { reverted: true })) closed.proposals++
+    closed.calls += runApprovals(app.admin.db).cancelForRun(id)
+  }
   app.activity.record({ action: 'ai.run_reverted', category: 'agents', projectId: run.projectId, dataset: run.dataset, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' },
     summary: `Reverted an agent run (${summary.restore + summary.delete} document${summary.restore + summary.delete === 1 ? '' : 's'}${summary.conflict ? `, ${summary.conflict} changed since` : ''})`,
-    details: { runId: run.id, ...summary, transactions, ...(covered.length > 1 ? { runs: covered } : {}) } })
-  return { runId: run.id, dryRun: false, documents: items, summary, transactions, runs: covered }
+    details: { runId: run.id, ...summary, transactions, closed, ...(covered.length > 1 ? { runs: covered } : {}) } })
+  return { runId: run.id, dryRun: false, documents: items, summary, transactions, closed, runs: covered }
 }
 
 /**

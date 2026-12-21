@@ -99,7 +99,7 @@ test('Tasks: select agent drafts, check, then reject them together with a reason
   const dialog = page.getByTestId('tasks-bulk-dialog')
   await expect(dialog.getByTestId('tasks-bulk-item')).toHaveCount(2)
   await expect(dialog.getByTestId('tasks-bulk-item').first()).toHaveAttribute('data-ok', 'true')
-  await expect(dialog.getByTestId('tasks-bulk-list')).toContainText('The draft is discarded')
+  await expect(dialog.getByTestId('tasks-bulk-list')).toContainText('it moves to the Trash')
   await dialog.getByTestId('tasks-bulk-reason').fill('Off topic')
   await dialog.getByTestId('tasks-bulk-confirm').click()
   await expect(dialog).toHaveCount(0)
@@ -185,4 +185,50 @@ test('Inbox: the bell opens it; Needs you holds the asks; Updates, snooze and wa
   await page.getByRole('button', { name: 'Reset' }).click()
   await expect(rules.getByTestId('approval-rule')).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath('approval-rules.png'), fullPage: true })
+})
+
+// TES-931: a person's draft that an agent changed: the card shows the agent's change only; Approve keeps it and publishes
+// nothing, Reject undoes it and keeps the person's text, Publish names the document and asks first.
+test('Agent drafts: approve keeps the change, reject undoes only it, publish is its own confirmed step', async ({ page, api, playwright }) => {
+  const tag = uid('Safe ')
+  const agent = await playwright.request.newContext({ baseURL: seeded.url, extraHTTPHeaders: { authorization: `Bearer ${seeded.tokens!.agent}` } })
+  const ids: string[] = []
+  for (const n of ['Keep', 'Undo', 'Live']) {
+    const id = await createDoc(api, 'author', { name: `${tag} ${n}`, role: 'Editor' })
+    ids.push(id)
+    const r = await agent.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.edit', draftId: `drafts.${id}`, publishedId: id, patch: { set: { role: `Agent ${n}` } } }] } })
+    expect(r.ok(), await r.text()).toBe(true)
+  }
+  await agent.dispose()
+  const [keep, undo, live] = ids
+  const role = (id: string) => groq(api, '*[_id == $id][0].role', 'raw', { id })
+  const card = (id: string) => page.locator(`[data-testid="review-item"][data-id="${id}"]`)
+
+  await page.goto(studio(`/inbox?tab=tasks&view=drafts&q=${encodeURIComponent(tag)}`))
+  await expect(page.getByTestId('review-item')).toHaveCount(3)
+  await expect(card(keep).getByTestId('review-changes').getByRole('listitem')).toHaveCount(1) // the role, not the whole draft
+  await expect(card(keep)).toContainText('Agent Keep')
+
+  await card(keep).getByTestId('review-approve').click()
+  await expect(card(keep)).toHaveCount(0)
+  expect(await role(`drafts.${keep}`)).toBe('Agent Keep')
+  expect(await role(keep)).toBeNull()
+
+  await card(undo).getByTestId('review-reject').click()
+  const dialog = page.getByTestId('tasks-bulk-dialog')
+  await expect(dialog).toContainText('is undone. Everything else stays in the draft')
+  await dialog.getByTestId('tasks-bulk-confirm').click()
+  await expect(card(undo)).toHaveCount(0)
+  expect(await groq(api, '*[_id == $id][0]{name, role}', 'raw', { id: `drafts.${undo}` })).toEqual({ name: `${tag} Undo`, role: 'Editor' })
+
+  await card(live).getByTestId('review-publish').click()
+  const publish = page.getByTestId('review-publish-dialog')
+  await expect(publish).toContainText(`Publish “${tag} Live”?`)
+  await expect(publish.getByTestId('review-publish-fields')).toContainText('Name')
+  await page.keyboard.press('Escape')
+  expect(await role(live)).toBeNull()
+  await card(live).getByTestId('review-publish').click()
+  await publish.getByTestId('review-publish-confirm').click()
+  await expect(card(live)).toHaveCount(0)
+  expect(await role(live)).toBe('Agent Live')
 })

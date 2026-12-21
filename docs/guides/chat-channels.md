@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Chat channels
@@ -111,8 +111,8 @@ The assistant, its persona and its instructions are the project's ([AI assistant
 
 Three kinds of decisions come as a card with buttons, in direct messages only:
 
-- **Needs you**: an item of [Tasks](approvals.md) that you may decide, such as a review approval or an escalated agent call. **Approve**, or **Reject** with a reason in the card's field. Reject without a reason asks for one.
-- **A held call** of the assistant (a policy or the autonomy holds it): **Run** or **Cancel**. After Run, the assistant continues the turn.
+- **Needs you**: an item of [Tasks](approvals.md) that you may decide, such as a review approval or an escalated agent call. **Approve**, or **Reject** with a reason in the card's field. Reject without a reason asks for one. For an agent's draft the card says what each button does: **Approve** keeps the agent's change in the draft, **Reject** undoes it. Neither publishes; open the draft in Separe to publish it.
+- **A held call** of the assistant (a policy or the autonomy holds it): **Run** or **Cancel**. When it publishes a document with a proposed change you did not decide, the button is **Apply and publish**. After Run, the assistant continues the turn.
 - **A proposed change** of the assistant: **Apply** writes it to the drafts, **Discard** drops it. Schema changes are not applied from chat; **Open in Separe** opens them in the Studio.
 
 The decision is made with your access, as in the Studio, and recorded in the activity log with the channel **Chat** (`via: "chat"`). So are the assistant's changes for you in a chat and linking your account. After a decision, the card shows the outcome instead of the buttons.

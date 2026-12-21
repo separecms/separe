@@ -230,7 +230,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 
 - **Agent token:** **Settings › API › Connections** has *Demo agent* ([Connect an agent](../connect-an-agent.md)).
 - **Tasks:** the Inbox's **All tasks** has two open items ([Agent policies, AI actions and Tasks](../../guides/ai-agents.md)):
-  - the Demo agent's draft *An alt text checklist for editors*, waiting for review;
+  - the Demo agent's draft *An alt text checklist for editors*, waiting for review. **Approve** keeps it as a draft, **Reject** moves it to the Trash (the agent created it), and **Publish…** makes it live;
   - an editor's approval of the same draft, asked for by the automation *Ask an editor to review*.
 
   In the **Automations** view, **Show › Closed** has Kenji's answer to Sofía's review request: rejected, with a comment.

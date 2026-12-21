@@ -107,7 +107,7 @@ export function surfaceTools(app: App, project: Project, access: Access, surface
 }
 
 /**
- * TES-551 (M2): tools a custom agent never gets: decide_task approves drafts (publishing them) and automation steps
+ * TES-551 (M2): tools a custom agent never gets: decide_task approves and publishes drafts and decides automation steps
  * under another policy group, so an agent could pass its own checkpoints with it. TES-711: call_api is no longer here:
  * agents get a limited one (reads, and writes in the groups of their toolsets: ToolContext.apiLimit).
  */

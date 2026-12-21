@@ -126,7 +126,7 @@ function RuleCard({ rule, ro, problem, onChange, onRemove, affected }: { rule: A
               </label>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">None ticked: every kind of task.</p>
+          <p className="text-xs text-muted-foreground">None ticked: every kind of task. On an agent's draft, Content changes covers Approve and Publishing covers Publish.</p>
         </fieldset>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">

@@ -11,7 +11,7 @@ import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, M
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
-import type { TaskKind } from '@/lib/tasks'
+import { shownApproval, type TaskKind } from '@/lib/tasks'
 import { dayTime, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -43,7 +43,8 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
   const notice = it.source === 'notification' // an update, or an ask in Needs you (TES-879)
   const unread = notice && !it.readAt
   const Icon = ICON[it.source === 'notification' ? it.kind : it.source] ?? Bell
-  const approval = it.task?.approval
+  const approvals = it.task ? shownApproval(it.task) : null // TES-931: to approve or to publish an agent's draft
+  const approval = approvals?.a
   const change = async (c: Parameters<ReturnType<typeof inboxApi>['state']>[1]) => {
     try { await inboxApi(p.pid).state([it.id], c); refreshInbox(qc, p.pid) } catch (e) { toastError(e) }
   }
@@ -62,7 +63,7 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
           {it.snoozedUntil && <span className="inline-flex items-center gap-1"><AlarmClock className="size-3" aria-hidden />until {fullDate(it.snoozedUntil)}</span>}
         </span>
       </Link>
-      {approval && <ToneBadge tone="info" className="mt-0.5 shrink-0 font-normal tabular-nums" data-testid="inbox-approvals" title={approval.approvers ? `Approvers: ${approval.approvers}` : undefined}>{approval.by.length} of {approval.need} approvals</ToneBadge>}
+      {approval && <ToneBadge tone="info" className="mt-0.5 shrink-0 font-normal tabular-nums" data-testid="inbox-approvals" title={approval.approvers ? `Approvers: ${approval.approvers}` : undefined}>{approval.by.length} of {approval.need} approvals{approvals?.publish ? ' to publish' : ''}</ToneBadge>}
       {/* Opening an update marks it read ("Mark all read" is in the header); a row keeps Snooze, Read or Unread and Done, shown on hover and focus. */}
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
         {view === 'snoozed'

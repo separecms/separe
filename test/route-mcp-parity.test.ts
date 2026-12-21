@@ -66,7 +66,7 @@ test('R6: the review queue is the same on both paths, and proposals whose draft 
   const created = await mcp(agentA.secret, 'create_document', { type: 'author', id: 'parity-a', attributes: { name: 'Ada' } })
   assert.ok(created.ok, JSON.stringify(created.data))
   // A proposal whose draft no longer exists (e.g. removed by a restore that bypassed the commit listener).
-  svc.store.upsertProposal({ datasetId: ds.id, projectId: pid, documentId: 'parity-ghost', type: 'author', agent: { kind: 'token', tokenId: agentA.token.id, label: 'Agent A', via: 'mcp' }, actor: agentA.token.id, actorLabel: 'Agent A', transactionId: 'tx-ghost' })
+  svc.store.upsertProposal({ datasetId: ds.id, projectId: pid, documentId: 'parity-ghost', type: 'author', agent: { kind: 'token', tokenId: agentA.token.id, label: 'Agent A', via: 'mcp' }, actor: agentA.token.id, actorLabel: 'Agent A', transactionId: 'tx-ghost', change: null })
   assert.ok(svc.store.proposals(ds.id).some((p) => p.documentId === 'parity-ghost'))
 
   const viaRoute = await get(`/v1/projects/${pid}/tasks?kind=draft_review`)

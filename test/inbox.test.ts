@@ -76,39 +76,42 @@ test('approval rules: admins only, a dry run lists the tasks they cover, bad rul
 test('two approvers: the first approval is recorded, the same person twice is 409, a token is refused, the second publishes', async () => {
   const id = 'review:production:r1'
   const task = (await call('GET', `${T}/${encodeURIComponent(id)}`)).json.task
-  assert.equal(task.approval.need, 2)
-  assert.equal(task.approval.mayApprove, true)
-  const first = await decideTask(call, T, id, { body: { decision: 'approve' } })
+  assert.equal(task.publish.approval.need, 2)
+  assert.equal(task.publish.approval.mayApprove, true)
+  assert.equal(task.approval, undefined, 'the rule is about publishing: approving (the change stays in the draft) needs one person')
+  const first = await decideTask(call, T, id, { body: { decision: 'publish' } })
   assert.equal(first.status, 200, JSON.stringify(first.json))
   assert.equal(first.json.task.status, 'open')
-  assert.equal(first.json.task.approval.by.length, 1)
-  const again = await decideTask(call, T, id, { body: { decision: 'approve' } })
+  assert.equal(first.json.task.publish.approval.by.length, 1)
+  const again = await decideTask(call, T, id, { body: { decision: 'publish' } })
   assert.equal(again.status, 409)
   assert.equal(again.json.error.code, 'already_approved')
-  const bot = await decideTask(call, T, id, { token: agentToken, body: { decision: 'approve' } })
+  const bot = await decideTask(call, T, id, { token: agentToken, body: { decision: 'publish' } })
   assert.ok(bot.status === 403, JSON.stringify(bot.json))
   // The dry run says what the second approval does.
-  const check = await call('POST', `${T}/decide`, { body: { ids: [id], decision: 'approve', dryRun: true }, ...as(admin) })
+  const check = await call('POST', `${T}/decide`, { body: { ids: [id], decision: 'publish', dryRun: true }, ...as(admin) })
   assert.equal(check.status, 200, check.text)
-  const second = await decideTask(call, T, id, { body: { decision: 'approve' }, ...as(admin) })
+  const second = await decideTask(call, T, id, { body: { decision: 'publish' }, ...as(admin) })
   assert.equal(second.status, 200, JSON.stringify(second.json))
   assert.equal(second.json.task.status, 'approved')
   assert.ok(app.store.load(app.dataset(app.project(pid), 'production')).get('r1'), 'published')
   assert.equal(stmt(app.admin.db, 'SELECT COUNT(*) AS n FROM task_approvals WHERE project_id = ?').get(pid)!.n, 0, 'approvals cleared')
 })
 
-test('named approvers: someone the rule does not name may not approve', async () => {
+test('named approvers: someone the rule does not name may not publish', async () => {
   assert.equal((await call('PUT', RULES, { body: { rules: [{ id: 'owner-only', actions: ['publish'], approvers: { users: ['owner@sec.test'] } }] } })).status, 200)
   await draft('r2', 'Owner only')
   const id = 'review:production:r2'
-  const r = await decideTask(call, T, id, { body: { decision: 'approve' }, ...as(admin) })
+  const r = await decideTask(call, T, id, { body: { decision: 'publish' }, ...as(admin) })
   assert.equal(r.status, 403)
   assert.equal(r.json.error.code, 'approval_rule_forbids')
   assert.ok(r.json.error.hint)
-  // The admin's Needs you does not list it; the owner's does.
-  assert.ok(!(await call('GET', I, as(admin))).json.items.some((x: any) => x.id === id))
+  // The rule is about publishing: the admin may still accept or reject the change, so it waits for them too.
+  const seen = (await call('GET', I, as(admin))).json.items.find((x: any) => x.id === id)
+  assert.equal(seen.task.canDecide, true)
+  assert.equal(seen.task.publish.approval.reason, 'not_an_approver')
   assert.ok((await call('GET', I)).json.items.some((x: any) => x.id === id))
-  assert.equal((await decideTask(call, T, id, { body: { decision: 'approve' } })).json.task.status, 'approved')
+  assert.equal((await decideTask(call, T, id, { body: { decision: 'publish' } })).json.task.status, 'approved')
   assert.equal((await call('PUT', RULES, { body: { rules: [] } })).status, 200)
 })
 
@@ -128,8 +131,10 @@ test('needs, snooze, done, counts', async () => {
   const needs = await call('GET', I)
   assert.equal(needs.status, 200, needs.text)
   assert.ok(needs.json.items.some((x: any) => x.id === id && x.source === 'task'))
-  // A contributor may not publish: the task does not wait for them.
-  assert.ok(!(await call('GET', I, as(contributor))).json.items.some((x: any) => x.id === id))
+  // A contributor may accept the change (it stays in the draft), not publish it; a viewer decides nothing.
+  const theirs = (await call('GET', I, as(contributor))).json.items.find((x: any) => x.id === id)
+  assert.deepEqual([theirs.task.canDecide, theirs.task.publish.canDecide], [true, false])
+  assert.ok(!(await call('GET', I, as(viewer))).json.items.some((x: any) => x.id === id))
   const counts = (await call('GET', `${I}/counts`)).json
   assert.equal(counts.tasks, needs.json.items.filter((x: any) => x.source === 'task').length)
   assert.equal(counts.tasks, listTasks(app, app.identity.userAccess(pid, app.admin.userByEmail('owner@sec.test')!)!, { status: 'open', limit: 500 }).tasks.filter((t) => t.canDecide).length)
@@ -232,7 +237,8 @@ test('the job: new Needs you items notify the deciders, not the backlog; a remin
   // TES-879: the task's notices are stored (email, chat) but not listed in Updates: the task itself waits in Needs you.
   const rowsFor = (w: Who) => rowsOf(app, w.user.id, pid, { limit: 500 })
   assert.ok(rowsFor(admin).some((x) => x.kind === 'review.waiting' && x.subject.taskId === 'review:production:j1'))
-  assert.ok(!rowsFor(contributor).some((x) => x.kind === 'review.waiting'), 'a contributor cannot publish')
+  assert.ok(rowsFor(contributor).some((x) => x.kind === 'review.waiting'), 'a contributor may accept or reject the change')
+  assert.ok(!rowsFor(viewer).some((x) => x.kind === 'review.waiting'), 'a viewer decides nothing')
   const adminUpdates = (await call('GET', `${I}?tab=updates&limit=200`, as(admin))).json.items
   assert.ok(!adminUpdates.some((x: any) => x.kind === 'review.waiting' || x.kind === 'review.reminder'), 'not in Updates')
   assert.ok((await call('GET', I, as(admin))).json.items.some((x: any) => x.id === 'review:production:j1'), 'the task in Needs you')

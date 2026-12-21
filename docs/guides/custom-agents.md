@@ -468,6 +468,7 @@ Content-Type: application/json
 - Each document goes back to its state before the run, written by you (your permissions; the revert is a revision of its own).
 - A document someone changed after the run is a **conflict** and stays as it is.
 - Published documents only with `"confirm": true`. Files are not reverted.
+- What the run left open closes by itself: the reviews of its drafts, its proposals and its held calls. Nobody can approve them afterwards. The answer counts them in `closed: { proposals, calls }`.
 - Only the run's starter or a project admin reverts it.
 
 ### Pause or take over a run
@@ -510,6 +511,7 @@ Near its last rounds the agent hears how many are left and that they are for wri
 
 - It has the same task, documents and dataset, knows everything the first run read and did, and gets a fresh allowance of every limit.
 - It does not repeat what is saved or proposed. A call that had not run is not run by itself; the agent decides again.
+- Its new proposal for a document replaces the first run's undecided one, and a publish it asks for waits until the first run's proposal for that document is decided.
 - It needs what starting a run needs: `ai:use`, an agent within your access, and room in the budgets and in the runs per day. Only the run's starter or a project admin continues it.
 - What held for the first run still holds: a dry run stays a dry run, and a run that read untrusted input stays tainted.
 - A run is continued once. To go further, continue the new run.
@@ -602,7 +604,7 @@ The same timeline shows:
 The report is computed from the run's records. No model is asked. It says:
 
 - **Changed:** the documents the run wrote, by their titles and each linked (a document you may not read shows its id), and the proposals a person applied.
-- **Waits for you:** proposals to review and calls held for a person, and delegated runs still working. A background run's held calls are decided in **All tasks**. A call the assistant held in a chat waits on its card in that conversation: **Approve in the chat** opens it for the person who asked (the item has `conversationId` instead of `taskId`).
+- **Waits for you:** drafts it wrote whose review is open, proposals to review and calls held for a person, and delegated runs still working. These are the same open tasks as in the [Inbox](inbox.md); a decided one leaves the list. A background run's held calls are decided in **All tasks**. A call the assistant held in a chat waits on its card in that conversation: **Approve in the chat** opens it for the person who asked (the item has `conversationId` instead of `taskId`).
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
 - **Stopped before it finished:** the limit it reached, what is left and **Continue** ([When a run stops at a limit](#when-a-run-stops-at-a-limit)).
 
@@ -611,9 +613,9 @@ The first line names the outcome: **Working**, **Done**, **Stopped before it fin
 ```json
 {
   "outcome": "review",
-  "line": "Created 1 document · 1 proposal waits for review · 1 step failed",
+  "line": "Created 1 document · 1 draft waits for review · 1 proposal waits for review · 1 step failed",
   "changed": { "documents": 1, "created": 1, "applied": 0, "items": [ … ] },
-  "waiting": { "proposals": 1, "approvals": 0, "runs": 0, "items": [ … ] },
+  "waiting": { "drafts": 1, "proposals": 1, "approvals": 0, "runs": 0, "items": [ … ] },
   "failed": { "run": null, "steps": 1, "runs": 0, "items": [ … ] },
   "stopped": null
 }

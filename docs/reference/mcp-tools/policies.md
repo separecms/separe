@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # MCP: credentials, projects and policies
@@ -195,6 +195,8 @@ Content-Type: application/json
 - custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **All tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals));
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
+
+`decide_task` on a draft review takes `approve` (the agent's change stays in the draft), `reject` (undoes only that change) or `publish` (its own decision, and in the policy group of publishing). The answer's `outcome` says what happened; `dryRun: true` says what would. `409 review_cannot_undo`: somebody changed the same fields since, so a person decides in the editor.
 
 `decide_task` takes the review inbox's choices too, with the same permissions as the Studio:
 

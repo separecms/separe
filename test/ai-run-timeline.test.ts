@@ -129,15 +129,17 @@ test('a run in the timeline: step detail and cost, the report (changed, waits, f
   assert.equal(rep.changed.documents, 1)
   assert.equal(rep.changed.items[0].title, 'Agent post', 'the report names a changed document by its title')
   assert.equal(rep.waiting.approvals, 1)
-  assert.equal(rep.waiting.items[0].taskId.startsWith('aicall:'), true)
+  // TES-931: the draft it wrote waits for a person too, as the same task the Inbox lists.
+  assert.equal(rep.waiting.drafts, 1)
+  assert.deepEqual(rep.waiting.items.map((w: any) => [w.kind, w.taskId.split(':')[0]]), [['draft', 'review'], ['approval', 'aicall']])
   assert.equal(rep.failed.steps, 1)
-  assert.match(rep.line, /Created 1 document · 1 call waits for approval · 1 step failed/)
+  assert.match(rep.line, /Created 1 document · 1 draft waits for review · 1 call waits for approval · 1 step failed/)
   // The same report over MCP (list_ai_runs { id }).
   const tok = await h.token(['admin'])
   const m = await call('POST', '/mcp?toolsets=core,ai', { token: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_ai_runs', arguments: { id } } } })
   assert.equal(m.status, 200, m.text)
   assert.equal(m.json.result.structuredContent.report.waiting.approvals, 1, m.text)
-  // Cancel: the report says so; nothing waits any more.
+  // Cancel: the report says so; the call does not wait any more.
   assert.equal((await call('POST', `${R}/${id}/cancel`, as(editor))).status, 200)
   const c = await call('GET', `${R}/${id}`, as(editor))
   assert.equal(c.json.report.outcome, 'cancelled', 'whatever it changed before')
@@ -191,14 +193,14 @@ test('an agent\'s activity: the last 7 days and its latest runs; people other th
 test('TES-839: a run that proposes edits lists them as waiting, not as failed steps', async () => {
   fake.script = [
     () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Hello, again' }, summary: 'A warmer title' } }] }),
-    () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Hello there' }, summary: 'Another title' } }] }),
+    () => ({ calls: [{ name: 'propose_create', args: { type: 'post', attributes: { title: 'A new post' }, summary: 'A post' } }] }),
     () => ({ text: 'Two proposals wait for you.' }),
   ]
   const id = await start({ agent: 'writer', task: 'Suggest a better title for p1' })
   await settle()
   const d = await call('GET', `${R}/${id}`, as(editor))
   assert.equal(d.status, 200, d.text)
-  const proposeSteps = (d.json.steps as any[]).filter((s) => s.name === 'propose_edit')
+  const proposeSteps = (d.json.steps as any[]).filter((s) => s.name.startsWith('propose_'))
   assert.equal(proposeSteps.length, 2)
   assert.deepEqual(proposeSteps.map((s) => s.status), ['ok', 'ok'], JSON.stringify(proposeSteps))
   const rep = d.json.report

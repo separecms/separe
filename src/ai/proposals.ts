@@ -34,9 +34,10 @@ export interface StoredProposal {
  * TES-771: a person's decision on a proposal, beyond its status. `reason`: why it was rejected (the agent reads it on its
  * run); `appliedPaths`/`skippedPaths`: the fields kept when only some were applied; `editedPaths`: fields the person
  * changed before approving (written as the person, so the history and the AI stamp say a person wrote them);
- * `instructionId`: the proposed instruction the reason became.
+ * `instructionId`: the proposed instruction the reason became. TES-931, closed without a person's decision: `replacedBy`
+ * is the newer proposal for the same document, `reverted` says its run was reverted.
  */
-export interface ProposalDecision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string }
+export interface ProposalDecision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string; replacedBy?: string; reverted?: true }
 
 type Row = Record<string, unknown>
 const toProposal = (r: Row): StoredProposal => ({
@@ -65,7 +66,51 @@ export class ProposalStore {
       status, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`).run(id, p.projectId, p.dataset, p.source, p.conversationId ?? null, p.messageId ?? null, p.runId ?? null,
       p.owner, p.userId ?? null, p.documentId, JSON.stringify(p.actions), JSON.stringify(p.tag), (p.summary ?? '').slice(0, 500), p.result === undefined || p.result === null ? null : JSON.stringify(p.result),
       p.idempotencyKey ?? null, now, p.expiresAt ?? new Date(Date.now() + PROPOSAL_TTL_MS).toISOString())
-    return this.get(id)!
+    const added = this.get(id)!
+    this.#replaceOlder(added)
+    return added
+  }
+  /**
+   * TES-931: a newer proposal for a document replaces the undecided ones of the same conversation or run, so two cards
+   * never offer two versions of one change. Schema changes add up and have their own staleness check.
+   */
+  #replaceOlder(p: StoredProposal) {
+    const scope = p.source === 'conversation' && p.conversationId ? { conversationId: p.conversationId } : p.source === 'run' && p.runId ? { runId: p.runId } : null
+    if (!scope || schemaProposal(p)) return
+    for (const old of this.undecided(scope)) {
+      if (old.id !== p.id && old.dataset === p.dataset && old.documentId === p.documentId && !schemaProposal(old)) this.close(old.id, { replacedBy: p.id })
+    }
+  }
+  /** TES-931: close an undecided proposal without a person's decision (replaced, or its run was reverted). */
+  close(id: string, why: Pick<ProposalDecision, 'replacedBy' | 'reverted'>): boolean {
+    if (!this.transition(id, 'pending', 'discarded')) return false
+    this.setDecision(id, why)
+    return true
+  }
+  /**
+   * The proposals nobody decided in a conversation, or of a run and the runs it continues (TES-932: one piece of work;
+   * `only`: just this run), the expired ones too (statusOf), oldest first.
+   */
+  undecided(scope: { conversationId: string } | { runId: string; only?: boolean }): StoredProposal[] {
+    const of = (col: 'conversation_id' | 'run_id', id: string) => (stmt(this.db, `SELECT * FROM ai_proposals WHERE ${col} = ? AND status = 'pending' ORDER BY created_at, id`).all(id) as Row[]).map(toProposal)
+    if ('conversationId' in scope) return of('conversation_id', scope.conversationId)
+    return (scope.only ? [scope.runId] : this.#continued(scope.runId)).reverse().flatMap((id) => of('run_id', id))
+  }
+  /** The run and the runs it goes on with, newest first. */
+  #continued(runId: string): string[] {
+    const out = [runId]
+    for (let id: string | null = runId; id && out.length < 100;) {
+      const r = stmt(this.db, 'SELECT origin FROM ai_runs WHERE id = ?').get(id) as { origin: string | null } | undefined
+      const origin = r?.origin ? JSON.parse(r.origin) as { kind?: string; runId?: string } : null
+      id = origin?.kind === 'continue' && origin.runId && !out.includes(origin.runId) ? origin.runId : null
+      if (id) out.push(id)
+    }
+    return out
+  }
+  /** The proposals a newer one replaced. */
+  replacedBy(p: StoredProposal): StoredProposal[] {
+    const rows = stmt(this.db, "SELECT * FROM ai_proposals WHERE project_id = ? AND document_id = ? AND status = 'discarded'").all(p.projectId, p.documentId)
+    return (rows as Row[]).map(toProposal).filter((x) => x.decision?.replacedBy === p.id)
   }
   get(id: string): StoredProposal | null {
     const r = stmt(this.db, 'SELECT * FROM ai_proposals WHERE id = ?').get(id) as Row | undefined
@@ -96,6 +141,12 @@ export class ProposalStore {
   /** GDPR: every proposal a person made. */
   deleteForUser(userId: string) { stmt(this.db, 'DELETE FROM ai_proposals WHERE user_id = ? OR owner = ?').run(userId, `user:${userId}`) }
 }
+
+/** A change to the content model (its actions are empty, the plan is in the result), not to a document. */
+export const schemaProposal = (p: Pick<StoredProposal, 'documentId'>) => p.documentId.startsWith('schema:')
+/** Why nobody can decide a proposal any more, when no person did it. */
+export const closedReason = (d: ProposalDecision | null): string | null =>
+  d?.replacedBy ? 'A newer proposal for the same document replaced this one' : d?.reverted ? 'The run was reverted' : null
 
 const stores = new WeakMap<DatabaseSync, ProposalStore>()
 /** The proposal store of an admin database. */

@@ -85,3 +85,24 @@ export function fieldTitle(f: FieldDef | MemberDef): string {
   return f.title ?? ('name' in f && f.name ? humanize(f.name) : humanize(f.type))
 }
 export const humanize = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+
+/** The members of an object field (its own, or its named object type's); undefined for any other field. */
+export function objectFields(schema: SchemaIndex, f: FieldDef): readonly FieldDef[] | undefined {
+  if (f.type === 'object') return f.fields
+  const t = schema.get(f.type)
+  return t?.type === 'object' ? t.fields : undefined
+}
+
+/**
+ * A field path in the words of the schema: "seo.metaDescription" → "SEO › Meta description" (TES-769). A segment that is
+ * not a field (an array key, a locale) stays as it is. Shared by the assistant's proposals and the draft reviews.
+ */
+export function pathTitle(schema: SchemaIndex, fields: readonly FieldDef[] | undefined, path: string): string {
+  const out: string[] = []
+  for (const seg of path.split('.')) {
+    const f: FieldDef | undefined = fields?.find((x) => x.name === seg)
+    out.push(f ? fieldTitle(f) : seg)
+    fields = f ? (f.fields ?? schema.get(f.type)?.fields) : undefined
+  }
+  return out.join(' › ')
+}

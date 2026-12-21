@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Localization
@@ -727,7 +727,7 @@ GET /v1/projects/:pid/translation/review
 - **Reject** discards a new translation document, or restores the localized values the job wrote. Other locales and other edits of the draft stay.
 - Publishing or discarding the draft in the editor counts as a decision too.
 
-In the Studio they are on **Translations › Review** (`translations/review`), which shows how many wait. They also appear in All tasks (Agent drafts).
+In the Studio they are on **Translations › Review** (`translations/review`), which shows how many wait. They also appear in All tasks (Agent drafts), where **Approve** keeps the translation in the draft and **Publish…** is a separate step.
 
 Each result is checked against the glossary. Issues (`glossary_term_missing`, `glossary_untranslatable_changed`, `incomplete_field`) are listed on the item.
 

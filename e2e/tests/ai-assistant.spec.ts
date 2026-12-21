@@ -26,6 +26,7 @@ let url = ''
 let PID = ''
 let auth: { cookie: string; csrf: string } = { cookie: '', csrf: '' }
 const DOC = 'welcome-post'
+const ORDER_DOC = 'order-post'
 const requests: any[] = []
 const SLOW = /\bslowly\b/
 
@@ -47,6 +48,15 @@ function mockReply(body: any): unknown[] {
       return [chunk({ tool_calls: [{ index: 0, id: `call_release_${release[1].length}`, type: 'function', function: { name: 'create_release', arguments: JSON.stringify({ title: release[1] }) } }] }, 'tool_calls'), usage]
     }
     return [chunk({ content: `The release ${release[1]} waits for your click on Run.` }, 'stop'), usage]
+  }
+  // TES-931: "Retitle and publish as X": a proposed edit, then the publish of the same document (held for the click).
+  const retitle = /Retitle and publish as (\w[\w ]*)/.exec(String(body.messages[lastUser]?.content ?? ''))
+  if (retitle) {
+    const step = body.messages.slice(lastUser).filter((m: any) => m.role === 'tool').length
+    const tool = (name: string, args: unknown) => [chunk({ tool_calls: [{ index: 0, id: `call_${name}_${requests.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, 'tool_calls'), usage]
+    if (step === 0) return tool('propose_edit', { documentId: ORDER_DOC, set: { title: retitle[1] }, summary: 'The new title' })
+    if (step === 1) return tool('publish', { ids: [ORDER_DOC] })
+    return [chunk({ content: `The title ${retitle[1]} and its publishing wait on the cards.` }, 'stop'), usage]
   }
   if (tools === 0) return [chunk({ role: 'assistant', content: 'Let me read the document. ' }), chunk({ tool_calls: [{ index: 0, id: 'call_read', type: 'function', function: { name: 'get_documents', arguments: `{"ids":["${DOC}"]}` } }] }, 'tool_calls'), usage]
   if (tools === 1) return [chunk({ tool_calls: [{ index: 0, id: 'call_propose', type: 'function', function: { name: 'propose_edit', arguments: JSON.stringify({ documentId: DOC, set: { title: 'Welcome to the assistant era' }, summary: 'A clearer, more specific title' }) } }] }, 'tool_calls'), usage]
@@ -100,6 +110,7 @@ test.beforeAll(async () => {
   await ok(api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [
     { actionType: 'sanity.action.document.create', publishedId: DOC, attributes: { _type: 'post', title: 'Welcome', excerpt: 'Hello' } },
     { actionType: 'sanity.action.document.publish', publishedId: DOC },
+    { actionType: 'sanity.action.document.create', publishedId: ORDER_DOC, attributes: { _type: 'post', title: 'The old title', excerpt: 'Written by a person' } },
   ] } }))
   await api.dispose()
   await ctx.dispose()
@@ -277,6 +288,44 @@ test('assistant: a change waits as a card; Run makes it once, Cancel never', asy
     await expect(panel.getByTestId('assistant-user-message')).toHaveCount(2)
     expect(await titles()).not.toContain(`${name} two`)
     if (mobile) await noOverflow(page)
+  } finally {
+    await api.dispose()
+    await context.close()
+  }
+})
+
+test('assistant: a publish applies the proposed change first; a newer proposal replaces the older card (TES-931)', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  const { context, page } = await signedIn(browser, { width: 1280, height: 900 }, false)
+  const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+  const published = async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/${ORDER_DOC}`)).json()).documents?.[0]?.title
+  try {
+    await page.goto(`/admin/p/${PID}/production/inbox`)
+    await page.locator(ASSISTANT_OPEN).click()
+    const panel = page.getByTestId('assistant-panel')
+    const ask = async (text: string) => { await panel.getByTestId('assistant-input').fill(text); await panel.getByTestId('assistant-input').press('Enter') }
+    await ask('Retitle and publish as First title')
+    const [change, change2] = [panel.getByTestId('assistant-proposal').nth(0), panel.getByTestId('assistant-proposal').nth(1)]
+    const [publish, publish2] = [panel.getByTestId('assistant-call').nth(0), panel.getByTestId('assistant-call').nth(1)]
+    await expect(change).toHaveAttribute('data-status', 'pending')
+    await expect(publish.getByTestId('call-run')).toHaveText('Apply and publish')
+    await expect(publish.getByTestId('call-applies-first')).toContainText('The old title')
+
+    // Asked again: the newer proposal closes the older card, and the publish follows the newer one.
+    await ask('Retitle and publish as Second title')
+    await expect(change2).toHaveAttribute('data-status', 'pending')
+    await expect(change).toHaveAttribute('data-status', 'discarded')
+    await expect(change).toContainText('Replaced by a newer proposal')
+    await expect(change.getByTestId('proposal-apply')).toHaveCount(0)
+    await expect(publish2.getByTestId('call-run')).toHaveText('Apply and publish')
+    expect(await published()).toBeUndefined()
+
+    await publish2.getByTestId('call-run').focus()
+    await page.keyboard.press('Enter')
+    await expect(publish2).toHaveAttribute('data-status', 'ran')
+    await expect(change2).toHaveAttribute('data-status', 'applied')
+    expect(await published()).toBe('Second title')
+    await expect(publish.getByTestId('call-run')).toHaveText('Run') // nothing waits for the document now
   } finally {
     await api.dispose()
     await context.close()

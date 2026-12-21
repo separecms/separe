@@ -21,7 +21,7 @@ export function ProposalCard({ proposal: p, href, busy, readOnly, onApply, onDis
   const kept = sel.kept
   const applied = p.appliedPaths ? new Set(p.appliedPaths) : null
   return (
-    <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Proposal: ${p.title}`} data-testid="assistant-proposal" data-status={p.status}>
+    <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Proposal: ${p.title}`} data-testid="assistant-proposal" data-status={p.status} data-replaced={p.replacedBy ? '' : undefined}>
       <header className="mb-2 flex min-w-0 items-start gap-2">
         <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -47,7 +47,7 @@ export function ProposalCard({ proposal: p, href, busy, readOnly, onApply, onDis
         </div>
       ) : p.status !== 'pending' && (
         <p className={cn('mt-2 flex items-center gap-1.5 text-xs', p.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')} role="status">
-          {p.status === 'applied' ? <Check className="size-3.5" /> : <X className="size-3.5" />}{STATUS[p.status]}{p.status === 'applied' && applied ? ` (${applied.size} of ${p.changes.length} fields)` : ''}
+          {p.status === 'applied' ? <Check className="size-3.5" /> : <X className="size-3.5" />}{p.status === 'discarded' && p.replacedBy ? 'Replaced by a newer proposal: nothing was applied' : STATUS[p.status]}{p.status === 'applied' && applied ? ` (${applied.size} of ${p.changes.length} fields)` : ''}
           {p.status === 'applied' && <Link to={href} className="ml-auto underline-offset-2 hover:underline">Open</Link>}
         </p>
       )}

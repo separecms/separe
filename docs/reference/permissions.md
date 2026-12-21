@@ -671,8 +671,9 @@ Using AI means AI actions, saved AI actions, translation with `llm`, plugins' `c
 - **What an automation run may do**: its run-as credential
 - **Incoming automation hook**: none: the hook key authenticates
 - **List and read tasks (`GET /v1/projects/:pid/tasks`, `…/tasks/:id`)**: `content:read`
-- **Approve an agent draft (publish)**: `content:publish` on its dataset
-- **Reject an agent draft (discard)**: `content:write` on its dataset
+- **Approve an agent draft (the change stays in the draft)**: a person with `content:write` on its type; an agent or token with `content:publish`
+- **Reject an agent draft (undo the change)**: `content:write` on its type
+- **Publish an agent draft**: `content:publish` on its type
 - **Approve or reject an agent's tool call**: a person with the permission the tool needs
 - **Decide an automation approval step**: an assignee, an owner or an admin
 

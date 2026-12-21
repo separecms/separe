@@ -28,7 +28,8 @@ import { promptUser } from '../memory.ts'
 import { assistantPlatform, instanceAssistantPlatform } from '../platform.ts'
 import { normalizeAiSettings } from '../settings.ts'
 import { instanceGate, instanceToolbox, type InstanceRole } from './instance.ts'
-import { keptFields, proposalStore, PROPOSAL_TTL_MS } from '../proposals.ts'
+import { closedReason, keptFields, proposalStore, PROPOSAL_TTL_MS } from '../proposals.ts'
+import { blockingProposals, publishBlocked, publishTargets } from '../publish-order.ts' // TES-931
 import { applySchemaProposal, schemaApplyBlock, schemaPlanOf, withoutImpact, SCHEMA_REQUEST_TTL_MS, type SchemaPlan } from '../schema-change.ts'
 import { callFacts, callPermissions, needsConfirm, supportsDryRun, surfaceTools } from '../../mcp/server.ts'
 import { checkRequiredArgs, checkUnknownArgs, DEFAULT_MAX_RESULT_CHARS } from '../../mcp/registry.ts'
@@ -757,11 +758,13 @@ export class AssistantService {
       // answer that Run would not delete. The card says it is a dry run (its danger style stays: past the floor, a
       // tool's dry run is not trusted to change nothing).
       const dry = c.args.dryRun === true
+      const publishes = publishTargets(c.tool.name, c.args).filter((t) => (t.dataset ?? scope.dataset) === scope.dataset)
+      const after = blockingProposals(this.app.admin.db, { conversationId: convId }, scope.dataset, publishes, run.id).pending.length > 0
       const view: HeldCall = { approvalId: a.id, tool: c.tool.name, title: c.tool.title ?? c.tool.name, reason: c.reason, args: cardArgs(c.tool, c.args),
-        destructive: dangerous(c), ...(dry ? { dryRun: true as const } : {}), status: 'pending', expiresAt: a.expiresAt }
+        destructive: dangerous(c), ...(publishes.length ? { publishes: publishes.map((t) => t.id) } : {}), ...(dry ? { dryRun: true as const } : {}), status: 'pending', expiresAt: a.expiresAt }
       held.set(a.id, { view, hash, tool: c.tool.name })
       pending.push({ type: 'call', stepId: c.stepId, call: view })
-      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Unless the person asked for a check first, make the real call instead.' : ''}` }),
+      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${after ? ' Your proposed change to this document waits too: the card applies it and publishes in one click, and cannot publish without it.' : ''}${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Unless the person asked for a check first, make the real call instead.' : ''}` }),
         summary: 'Waiting for your click', held: view }
     }
     const loop = runLoop<AssistantEvent>({
@@ -782,7 +785,14 @@ export class AssistantService {
             owner: `user:${user.id}`, userId: user.id, documentId: x.documentId, actions: x.actions, tag, summary: x.view.summary, idempotencyKey: x.idempotencyKey,
             ...(x.schema ? { result: { kind: 'schema', schemaPlan: x.schema } } : {}),
             expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS).toISOString() })
-          const view: ProposalView = { ...x.view, id: stored.id, status: 'pending', expiresAt: stored.expiresAt }
+          // TES-931: an older undecided proposal for this document is closed (ProposalStore.add); its card says so.
+          const older = proposalStore(this.app.admin.db).replacedBy(stored).map((p) => p.id)
+          for (const p of older) {
+            const here = proposals.find((v) => v.id === p)
+            if (here) Object.assign(here, { status: 'discarded', replacedBy: stored.id })
+            else this.store.setProposalStatus(convId, p, 'discarded', { replacedBy: stored.id })
+          }
+          const view: ProposalView = { ...x.view, id: stored.id, status: 'pending', expiresAt: stored.expiresAt, ...(older.length ? { replaces: older } : {}) }
           proposals.push(view)
           pending.push({ type: 'proposal', proposal: view })
           return view
@@ -869,7 +879,12 @@ export class AssistantService {
     const proposals = proposalStore(this.app.admin.db)
     const stored = proposals.get(proposalId)
     const status = stored?.status ?? view.status
-    const decided = () => new SepareError(409, 'proposal_decided', `This proposal was already ${proposals.get(proposalId)?.status ?? status}`, { hint: 'Ask the assistant again for another change' })
+    const decided = () => {
+      const now = proposals.get(proposalId)
+      const why = closedReason(now?.decision ?? null) // TES-931: closed by a newer proposal, not by a person
+      return why ? new SepareError(409, 'proposal_replaced', why, { details: { replacedBy: now!.decision!.replacedBy ?? null }, hint: 'Decide the newer proposal in the conversation, or ask the assistant again' })
+        : new SepareError(409, 'proposal_decided', `This proposal was already ${now?.status ?? status}`, { hint: 'Ask the assistant again for another change' })
+    }
     if (status === 'applied' || status === 'discarded') throw decided()
     const expired = () => {
       if (stored) proposals.transition(proposalId, 'pending', 'expired')
@@ -964,8 +979,15 @@ export class AssistantService {
    * card is updated and the decision is added to the conversation, so the model reads it in the next turn. Nobody but
    * the person who asked decides: someone else's conversation is not found, and the model has no tool for it.
    */
-  async decideCall(ctx: Ctx, conversationId: string, callId: string, decision: 'run' | 'cancel', /** TES-833: the click came from a team chat (provenance chat:<platform>) */ via?: `chat:${string}` | null) {
-    return this.#decideCall({ kind: 'project', ctx }, conversationId, callId, decision, via ?? null)
+  async decideCall(ctx: Ctx, conversationId: string, callId: string, decision: 'run' | 'cancel', /** TES-833: the click came from a team chat (provenance chat:<platform>) */ via?: `chat:${string}` | null, /** TES-931: the proposals to apply first ("Apply and publish") */ apply?: string[]) {
+    return this.#decideCall({ kind: 'project', ctx }, conversationId, callId, decision, via ?? null, apply ?? [])
+  }
+
+  /** TES-931: the proposed changes that wait for the documents a held call of the conversation publishes ("Apply and publish"). */
+  changesBefore(ctx: Ctx, conversationId: string, callId: string): string[] {
+    const a = runApprovals(this.app.admin.db).get(callId)
+    if (!a || a.projectId !== ctx.project.id) return []
+    return blockingProposals(this.app.admin.db, { conversationId }, ctx.ds.name, publishTargets(a.tool, a.args), a.runId).pending.map((p) => p.id)
   }
 
   /**
@@ -977,7 +999,7 @@ export class AssistantService {
     return this.#decideCall({ kind: 'instance', principal }, conversationId, callId, decision)
   }
 
-  async #decideCall(where: { kind: 'project'; ctx: Ctx } | { kind: 'instance'; principal: Principal | null | undefined }, conversationId: string, callId: string, decision: 'run' | 'cancel', via: string | null = null) {
+  async #decideCall(where: { kind: 'project'; ctx: Ctx } | { kind: 'instance'; principal: Principal | null | undefined }, conversationId: string, callId: string, decision: 'run' | 'cancel', via: string | null = null, apply: string[] = []) {
     const ctx = where.kind === 'project' ? where.ctx : null
     const principal = ctx ? ctx.access.principal : where.kind === 'instance' ? where.principal : null
     const user = principal?.kind === 'user' && !principal.agent ? principal.user : null
@@ -1055,6 +1077,14 @@ export class AssistantService {
       if (!callFacts(tool, args).readOnly) assertWritable(this.app.admin, ctx.project.id)
       types = fullyPrivateTypes(this.app.schemas.get(ctx.project.id))
     } else tool.check?.(args) // TES-781: the role's own limits (scope "instance", call_api's irreversible calls), checked again
+    // TES-931: a change to a document this call publishes is applied first, or nothing is published. The person names
+    // the changes they saw (`apply`); one they did not see refuses the click. A failed apply leaves the call waiting.
+    const applied: string[] = []
+    if (ctx) {
+      const waiting = blockingProposals(this.app.admin.db, { conversationId: conv.id }, dataset, publishTargets(tool.name, args), run.id)
+      if (waiting.expired.length || waiting.pending.some((p) => !apply.includes(p.id))) throw publishBlocked(waiting, 'Apply and publish in one step (POST …/calls/<id>/run with apply: [<proposal id>]), or apply or discard the change first')!
+      for (const p of waiting.pending) { await this.decide(ctx, conv.id, p.id, 'apply'); applied.push(p.id) }
+    }
     if (!approvals.decide(a.id, 'approved', by, null) || !approvals.use(a.id)) throw decided(approvals.get(a.id)?.status ?? 'decided')
     if (needsConfirm(tool, args)) args.confirm = true // the click is the confirmation
     const env = { surface: 'assistant' as const, runId: run.id, seq: 0, idempotencyKey: `${run.id}:${a.id}`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: [], canPropose: ctx ? can(ctx.access, 'content:write', ctx.ds.name) : false,
@@ -1088,7 +1118,7 @@ export class AssistantService {
       ? card({ status: 'failed', error: failure, result: summary.slice(0, 300), decidedAt: at }, `[Separe] The person clicked Run on your call ${a.tool} (${a.id}); it failed:\n${wrapData(`tool:${a.tool}`, result)}`)
       : card({ status: 'ran', result: summary.slice(0, 300), decidedAt: at }, `[Separe] The person clicked Run on your call ${a.tool} (${a.id}); it ran. Its result:\n${wrapData(`tool:${a.tool}`, result)}`)
     event('ai.call_approved', failure ? 'failed' : 'success', failure ? { error: failure.code } : {})
-    return { ok: true, status: failure ? 'failed' as const : 'ran' as const, call: view, ...(failure ? { error: failure } : {}), ...(secrets.length ? { secrets } : {}) }
+    return { ok: true, status: failure ? 'failed' as const : 'ran' as const, call: view, ...(applied.length ? { applied } : {}), ...(failure ? { error: failure } : {}), ...(secrets.length ? { secrets } : {}) }
   }
 
   /** TES-456: apply a schema change of the conversation (claimed once; a failed apply releases it). */

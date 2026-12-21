@@ -10,8 +10,7 @@ import type { Action, Ctx } from '../../content/service.ts'
 import { aiExcluded } from '../../agent/actions.ts'
 import { can } from '../../auth/permissions.ts'
 import { parsePath, getPath } from '../../content/paths.ts'
-import { fieldTitle } from '../../schema/builtins.ts'
-import type { FieldDef } from '../../schema/types.ts'
+import { pathTitle } from '../../schema/builtins.ts'
 import { documentTitle } from '../../schema/title.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
@@ -24,6 +23,7 @@ import { DOCS_DATASET, type Citation } from './store.ts'
 import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, type SchemaOp } from '../schema-change.ts'
 import { PROPOSAL_KINDS } from '../../schema/type-editor.ts'
 import { RunStore } from '../runtime/store.ts'
+import { proposalStore, type StoredProposal } from '../proposals.ts' // TES-931
 import { continuesFrom } from '../runtime/continue.ts' // TES-932
 import { READ_RESULT_PAGE } from '../runtime/results.ts'
 import { noteUntrusted } from '../../lib/read-tracker.ts'
@@ -221,12 +221,12 @@ export function assistantTools(tc: ToolContext): Tool[] {
       } })),
     { ...base, surfaces: ['assistant', 'agent_run'], name: 'propose_edit', toolset: 'content', title: 'Propose an edit', group: 'content.write', perm: 'content:write', annotations: PROPOSE, proposes: true,
       description: 'Propose changes to fields of an existing document. The person reviews the diff and applies it to the draft or discards it; nothing is written until then. ' +
-        'set: { "<path>": value } with paths like "title", "seo.metaDescription", "title.en" (localized), "body" (Portable Text accepts a Markdown string). unset: paths to clear.',
+        'set: { "<path>": value } with paths like "title", "seo.metaDescription", "title.en" (localized), "body" (Portable Text accepts a Markdown string). unset: paths to clear. Put every change to a document in one proposal: a newer one replaces the undecided one before it.',
       inputSchema: obj({ documentId: str('The document id'), set: { type: 'object', description: 'Field path → new value' }, unset: { type: 'array', items: { type: 'string' } }, summary: str('One sentence: what this proposal changes and why') }, ['documentId', 'summary']),
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_edit', a) },
     { ...base, surfaces: ['assistant', 'agent_run'], name: 'propose_create', toolset: 'content', title: 'Propose a document', group: 'content.write', perm: 'content:write', annotations: PROPOSE, proposes: true,
-      description: 'Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type\'s fields (Portable Text accepts Markdown; references accept a plain id).',
-      inputSchema: obj({ type: str('Document type'), attributes: { type: 'object', description: 'Field values' }, summary: str('One sentence: what this document is') }, ['type', 'attributes', 'summary']),
+      description: 'Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type\'s fields (Portable Text accepts Markdown; references accept a plain id). To correct a proposal that still waits, pass replaces with all fields again.',
+      inputSchema: obj({ type: str('Document type'), attributes: { type: 'object', description: 'Field values' }, summary: str('One sentence: what this document is'), replaces: str('The proposalId this one corrects') }, ['type', 'attributes', 'summary']),
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_create', a) },
     // TES-456: a schema change as a proposal. Whoever may propose edits may propose one (the card says who can apply
     // it); the server builds it on the stored schema, so the model never writes the schema.
@@ -339,7 +339,7 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
     type = schema.get(String(a.type ?? ''))
     if (!type || type.type !== 'document' || type.name.startsWith('separe.')) throw new SepareError(422, 'unknown_type', `"${String(a.type)}" is not a document type`, { hint: `Document types: ${schema.documentTypes().filter((t) => !t.name.startsWith('separe.')).map((t) => t.name).join(', ')}` })
     for (const [k, v] of Object.entries(isObj(a.attributes) ? a.attributes : {})) if (!k.startsWith('_')) set[k] = v
-    docId = type.singleton ? type.name : randomUUID()
+    docId = type.singleton ? type.name : (earlierCreate(app, env, ctx.ds.name, type.name, set, a.replaces) ?? randomUUID())
     created = true
     action = { actionType: 'create', type: type.name, id: docId, attributes: set }
   }
@@ -348,18 +348,7 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
   if (!can(ctx.access, 'content:write', ctx.ds.name, type.name)) throw new SepareError(403, 'type_not_allowed', `This person may not write "${type.name}" documents`)
   const dry = app.content.actions(ctx, [action], { dryRun: true, strict: false, agent: env.tag })
   const v = dry.validation[0] ?? { valid: true, errors: [], warnings: [] }
-  // Field titles down the path (TES-769: "seo.metaDescription" read "SEO › METADESCRIPTION" on the card); a segment
-  // that is not a field (an array key, a locale) stays as it is.
-  const label = (path: string) => {
-    const out: string[] = []
-    let fields: readonly FieldDef[] | undefined = type!.fields
-    for (const seg of path.split('.')) {
-      const f: FieldDef | undefined = fields?.find((x) => x.name === seg)
-      out.push(f ? fieldTitle(f) : seg)
-      fields = f ? (f.fields ?? schema.get(f.type)?.fields) : undefined
-    }
-    return out.join(' › ')
-  }
+  const label = (path: string) => pathTitle(schema, type!.fields, path)
   const changes = [
     ...Object.entries(set).map(([path, after]) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: displayValue(after) })),
     ...unset.map((path) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: null })),
@@ -370,10 +359,34 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
   if (!created) env.cite({ id: docId, dataset: ctx.ds.name, type: type.name, title: title || docId, path: studioPath(ctx.project.id, ctx.ds.name, type.name, docId) } satisfies Citation)
   // TES-773: an agent run's suggestion rules may apply it at once or drop it (status applied or hidden, with a note).
   const st = (view as { status?: string; note?: string }).status
+  // TES-931: the older proposal is closed; the model hears what only that one changed, so nothing gets lost.
+  const stored = proposalStore(app.admin.db).get(view.id)
+  const lost = stored ? [...new Set(proposalStore(app.admin.db).replacedBy(stored).flatMap(pathsOf))].filter((p) => !changes.some((c) => c.path === p)) : null
+  const replaced = stored && proposalStore(app.admin.db).replacedBy(stored).length ? `This replaced your earlier undecided proposal for the document.${lost?.length ? ` Only that one changed ${lost.join(', ')}: propose again with every change if they are still wanted.` : ''}` : null
   const status = st === 'applied' || st === 'hidden' ? `${st}: ${(view as { note?: string }).note ?? ''}` : 'proposed: waiting for the person to apply it to the draft or discard it'
-  return new ToolOutput({ proposalId: view.id, status, documentId: view.documentId, valid: v.valid,
+  return new ToolOutput({ proposalId: view.id, status, documentId: view.documentId, valid: v.valid, ...(replaced ? { replaced } : {}),
     ...(v.errors.length ? { validationErrors: (v.errors as { path: string; message: string }[]).slice(0, 8).map((e) => `${e.path}: ${e.message}`) } : {}) },
   `${created ? 'New' : 'Edit'} ${type.name}${changes.length ? ` (${changes.length} field${changes.length === 1 ? '' : 's'})` : ''}`)
+}
+
+/** The fields a stored proposal shows on its card. */
+const pathsOf = (p: StoredProposal): string[] => {
+  const a = p.actions[0] as unknown as { patch?: { set?: Obj; unset?: string[] }; attributes?: Obj } | undefined
+  return a?.attributes ? Object.keys(a.attributes) : [...Object.keys(a?.patch?.set ?? {}), ...(a?.patch?.unset ?? [])]
+}
+/**
+ * TES-931: the document id of an undecided proposal for the same new document, in the same conversation or run: the one
+ * the model says it corrects (`replaces`), else one of the same type with the same title. The corrected proposal takes
+ * its id, so it replaces it as a newer proposal for the same document does.
+ */
+function earlierCreate(app: ToolContext['app'], env: ToolRunEnv, dataset: string, type: string, attributes: Obj, replaces: unknown): string | null {
+  const run = new RunStore(app.admin.db).get(env.runId)
+  const scope = env.surface === 'assistant' ? (run?.threadId ? { conversationId: run.threadId } : null) : { runId: env.runId }
+  if (!scope) return null
+  const key = (o: Obj | undefined) => { const t = o?.title ?? o?.name; return t === undefined || t === '' ? null : JSON.stringify(t).toLowerCase() }
+  const created = proposalStore(app.admin.db).undecided(scope).filter((p) => { const a = p.actions[0] as unknown as Obj | undefined; return p.dataset === dataset && a?.actionType === 'create' && a.type === type })
+  const attrs = (p: StoredProposal) => (p.actions[0] as unknown as { attributes?: Obj }).attributes
+  return (created.find((p) => p.id === replaces) ?? created.find((p) => key(attributes) !== null && key(attrs(p)) === key(attributes)))?.documentId ?? null
 }
 
 function safeGet(doc: Obj, path: string): unknown {

@@ -60,6 +60,8 @@ export interface HeldCall {
   destructive: boolean
   /** TES-769: a dry run; the change itself needs another call (another card). */
   dryRun?: true
+  /** TES-931: the documents it publishes; while a proposed change to one waits, the card is "Apply and publish". */
+  publishes?: string[]
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
   expiresAt: string
   result?: string
@@ -79,6 +81,9 @@ export interface Proposal {
   sentToTasks?: string
   /** TES-770: the fields applied when the person kept only some (left out: all). */
   appliedPaths?: string[]
+  /** TES-931: the older undecided proposals this one replaced, and the newer one that replaced this (status discarded). */
+  replaces?: string[]
+  replacedBy?: string
 }
 /** TES-456: one change of a schema proposal (the schema diff, in plain words). */
 export interface SchemaCardChange { kind: string; path: string; label: string; text: string; breaking: boolean; destructive: boolean; before?: string | null; after?: string | null }
@@ -232,9 +237,9 @@ export const assistantApi = (scope: AssistantScope) => ({
   /** TES-456: send a schema change you cannot apply to Tasks, for people with schema:write. */
   request: (ds: string, conversationId: string, proposalId: string) =>
     api<{ ok: boolean; status: Proposal['status']; taskId: string }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/request`, { body: { conversationId } }),
-  /** 2026-11-24: run (once, with your access) or cancel a held call of your conversation. */
-  decideCall: (conversationId: string, callId: string, decision: 'run' | 'cancel') =>
-    api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${turnPath(scope)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId } }),
+  /** 2026-11-24: run (once, with your access) or cancel a held call of your conversation. TES-931: `apply`: proposals applied first. */
+  decideCall: (conversationId: string, callId: string, decision: 'run' | 'cancel', apply?: string[]) =>
+    api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; applied?: string[]; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${turnPath(scope)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId, ...(apply?.length ? { apply } : {}) } }),
   /** TES-770: `paths` applies only the fields the person kept. */
   decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean; paths?: string[] } = {}) =>
     api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number; appliedPaths?: string[] }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}), ...(o.paths ? { paths: o.paths } : {}) } }),

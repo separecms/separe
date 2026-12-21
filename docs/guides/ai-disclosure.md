@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # AI disclosure and human review
@@ -162,7 +162,7 @@ Open it to see:
 
 **Mark as reviewed** records your review without changing the content. The history lists it as a `review` revision.
 
-Agents' drafts also wait in **All tasks** as draft reviews: approving one publishes it, which is a review ([Tasks](ai-agents.md#tasks)).
+Agents' drafts also wait in **All tasks** as draft reviews. Approving one is a person's review: the change stays in the draft, marked reviewed, and **Publish** is a separate step ([Tasks](ai-agents.md#tasks)).
 
 ## Show the disclosure on the website
 

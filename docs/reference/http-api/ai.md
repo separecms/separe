@@ -908,7 +908,7 @@ The routes:
     report: {
       outcome: working | done | review | stopped | cancelled | failed | nothing, line, stopped,
       changed: { documents, created, applied, items: [{ dataset, documentId, type, created, writes }] },
-      waiting: { proposals, approvals, runs, items: [{ kind: proposal | approval | run, id, label, documentId?, taskId? }] },
+      waiting: { drafts, proposals, approvals, runs, items: [{ kind: draft | proposal | approval | run, id, label, documentId?, taskId? }] },
       failed: { run: { code, message } | null, steps, runs, items: [{ kind: step | run, id, label, error }] }
     },
     approvals: [{
@@ -935,7 +935,7 @@ The routes:
   - The checks and refusals of a start apply (kill switches, budgets, `limits.runsPerDay`).
   - `409 ai_run_conflict`: the run is active, did not stop at a limit, was delegated (`details.rootRunId`) or was continued already (`details.runId`). `409 ai_agent_not_found`: its agent was deleted. Other people's runs: `404 ai_run_not_found`. Activity: `ai.run_continued`.
 - **POST `/v1/projects/:pid/ai/runs/:id/take-over`**: the same callers with `content:write` → `{ run }`, cancelled with the error `ai_run_taken_over`. `result.handover` is `{ by, byName, at, drafts: [{ documentId, dataset, type }], proposals: [{ id, taskId, documentId, summary }], next: [{ tool, summary, args, why: "held" | "planned" }] }`. Drafts and proposals stay; held calls are cancelled. Activity: `ai.run_taken_over`.
-- **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm?, step? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you. With `step` (a step's `seq`), only what that step wrote ([Revert one step](../../guides/custom-agents.md#revert-one-step)): `404 ai_run_step_not_found` for a step that wrote nothing, `409 ai_run_step_delegated` for a step that delegated, `400 bad_request` for a step that is not a whole number. A run's steps carry `wrote` (the documents) and `reverted`.
+- **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm?, step? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you, and closes the run's undecided proposals and held calls (`closed: { proposals, calls }`). With `step` (a step's `seq`), only what that step wrote ([Revert one step](../../guides/custom-agents.md#revert-one-step)): `404 ai_run_step_not_found` for a step that wrote nothing, `409 ai_run_step_delegated` for a step that delegated, `400 bad_request` for a step that is not a whole number. A run's steps carry `wrote` (the documents) and `reverted`.
 
   ```text
   {
@@ -1105,7 +1105,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | POST | `/p/:pid/v1/ai/assistant/:dataset?format=` | S, T | `content:read` + `ai:use` | One assistant turn, streamed; `format=json`: one JSON answer when the turn ends. T: only a person's own connection (a personal agent token or OAuth), never a project token (`403 forbidden`). Body: `{ message, conversationId?, documentId?, location?, persona?, run?, attachments?, assets? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force?, paths? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
-| POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId }` → `{ ok, status: "ran" \| "failed", call, error? }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId, apply? }` → `{ ok, status: "ran" \| "failed", call, applied?, error? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to All tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
 | GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
@@ -1184,6 +1184,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 - **POST `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run`**: Activity: `ai.call_approved` (`details.via: "assistant"`). The click on a held call ([guide](../../guides/ai-assistant.md#other-changes-run-or-cancel)).
   - Only the person who asked, in the conversation's dataset, signed in to the Studio. Someone else's conversation is `404 not_found`; an API token is `403 human_required`.
   - Before it runs: the tool is still yours, you hold every permission the call needs (`403 forbidden` otherwise, and the call stays pending), and the stored arguments are the held ones (`409 approval_mismatch`).
+  - A call that publishes a document (`call.publishes` has the ids) while a proposed change to it is undecided in the conversation: `409 proposal_pending`, with `details.proposals`. Send their ids in `apply` to apply them to the draft first; `applied` lists what was applied.
   - It runs once: `409 call_decided` after it ran or was cancelled, `410 call_expired` after 30 minutes, `404 call_not_found` for a call of another conversation.
   - It also needs AI and the assistant for you (the turn's errors: `403 ai_disabled`, `ai_forbidden`, `ai_assistant_disabled`, `ai_agents_paused`), the tool's module on, the call's dataset in your scope, and a writable project; a refused Run leaves the call pending.
   - The call runs as the assistant (an AI agent acting for you): people-only actions answer `403 human_required` in the result.
@@ -1192,7 +1193,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - The card and the conversation keep the outcome; the model reads it in the next turn.
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId, appliedPaths? }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
   - `paths` applies only some fields: paths from the proposal's `changes`. The others are not written. The stored proposal and the response carry `appliedPaths`, and the activity names the `skipped` fields. A path outside the proposal, an empty list, or `paths` on a schema change is `400 bad_request` with `details.fields`.
-  - Errors: `404 proposal_not_found`, `409 proposal_decided` and `410 proposal_expired` (after 30 minutes).
+  - Errors: `404 proposal_not_found`, `409 proposal_decided`, `409 proposal_replaced` (a newer proposal for the document replaced it: `details.replacedBy`) and `410 proposal_expired` (after 30 minutes).
   - Proposals are stored, so Apply works after a server restart. Each one is applied or discarded once. One store holds the assistant's and the AI actions' proposals.
   - Activity: `ai.proposal_applied`, with the revision ("<user> via AI").
   - A schema change (a proposal with `kind: "schema"` and the card in `schema`; [guide](../../guides/ai-assistant.md#schema-changes)):
