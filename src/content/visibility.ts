@@ -30,7 +30,13 @@ export interface Privacy { types: Set<string>; perDocument: Map<string, Visibili
    * TES-865: form types (fully private types with a `form` option, open or closed): their documents are submissions,
    * visitors' personal data. Reading or writing them needs `content:private-fields` as well (scopeReadsIn).
    */
-  forms: Set<string> }
+  forms: Set<string>
+  /**
+   * TES-914: the types this schema knows (its own, the built-in types, the notes module's). A stored document of a type
+   * the schema does not know (a type deleted from the schema, or a snapshot restored with an older schema) is treated
+   * as a document of a fully private type: only principals who read private content see it. See unknownType().
+   */
+  known: ReadonlySet<string> }
 
 const cache = new WeakMap<SchemaIndex, Privacy>()
 
@@ -52,11 +58,14 @@ export function privacyOf(schema: SchemaIndex): Privacy {
       }
     }
     for (const t of NOTE_TYPES) types.add(t) // TES-586: notes and notebooks are private in every schema
-    p = { types, perDocument, any: new Set([...types, ...perDocument.keys()]), inheriting, forms }
+    p = { types, perDocument, any: new Set([...types, ...perDocument.keys()]), inheriting, forms, known: new Set(schema.types.keys()) }
     cache.set(schema, p)
   }
   return p
 }
+
+/** TES-914: a document type the schema does not know (not an asset or a system type): its documents are private. */
+export const unknownType = (p: Privacy, type: string): boolean => !p.known.has(type) && !ASSET_TYPES.has(type) && !isSystemType(type)
 
 /** Names of the types that can hold private documents: private types and types with per-document visibility. */
 export function privateTypes(schema: SchemaIndex): Set<string> {
@@ -106,7 +115,7 @@ export type VisibilitySource = 'explicit' | 'inherited' | 'type'
  * The one rule every read path asks (TES-455).
  */
 export function isPrivateDoc(d: Doc | { _type: string; private?: unknown; _visibility?: unknown; _inheritedVisibility?: unknown; _template?: unknown }, p: Privacy): boolean {
-  if (p.types.has(d._type)) return true
+  if (p.types.has(d._type) || unknownType(p, d._type)) return true // TES-914: an unknown type is private
   if (isTemplate(d)) return true // TES-482 (N1): a template is always private, whatever its type and its own switch
   const def = p.perDocument.get(d._type)
   // TES-477: its own choice, else what it inherits down the page tree, else the type default.
@@ -177,7 +186,7 @@ export const hidesForms = (a: Access, p: Privacy, dataset?: string): boolean => 
  */
 export function canReadTypeIn(a: Access, p: Privacy, type: string, dataset?: string, content: 'any' | 'private' = 'any'): boolean {
   if (isSystemType(type)) return true
-  const privateOnly = content === 'private' || p.types.has(type)
+  const privateOnly = content === 'private' || p.types.has(type) || unknownType(p, type) // TES-914
   if (!(dataset !== undefined ? canReadPrivate(a, dataset) : a.perms.has('content:read'))) return !privateOnly
   return scopeReadsIn(a, p, type, privateOnly, dataset)
 }
@@ -192,7 +201,7 @@ export function publicView(published: DatasetView, schema: SchemaIndex, template
   // TES-192: lazy; types that cannot hold private documents are shared with the published view without copying.
   // TES-482: nor templates (`templateTypes`: the types that have one in this dataset, see ContentViews.templateTypes).
   // TES-735: pure (the document alone decides), so the view follows a commit instead of being built again.
-  const view = filterView(published, (d) => !isPrivateDoc(d, p), (t) => p.any.has(t) || ASSET_TYPES.has(t) || templateTypes.has(t), { pure: true })
+  const view = filterView(published, (d) => !isPrivateDoc(d, p), (t) => p.any.has(t) || ASSET_TYPES.has(t) || templateTypes.has(t) || unknownType(p, t), { pure: true })
   // TES-522: without linked views; TES-482 (N3): person mentions without the user id, in every type (by the value's shape);
   // TES-858: without private fields.
   return publicValues(view, linkedViewTypes(schema), schema)

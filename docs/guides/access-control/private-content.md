@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-21
 ---
 
 # Access control: private types, datasets, documents and fields
@@ -40,6 +40,8 @@ Private is about **reads**. Signed-in users whose role has `content:read` work w
 ```
 
 `{ "read": null }` reads everything. The same holds for personal agent tokens and OAuth connections. Tokens with `admin` read everything. See [Tokens and private data](#tokens-and-private-data).
+
+**Documents of a type the schema does not know are private too.** When a type leaves the schema while its documents stay (a schema deploy that removes it, or a snapshot restored with an older schema), its documents are treated as documents of a private type until the type is back or they are deleted: anonymous readers and tokens without a grant never see them, and members with `content:read` can still find and clean them up.
 
 **Form submissions also need `content:private-fields`.** They hold visitors' personal data, so a viewer, a viewer token or a custom role without that permission reads none, even with the form in its type scope ([Permissions: Form submissions](../../reference/permissions.md#form-submissions)). Such a caller gets `403 form_submissions_forbidden` from the form and its submissions. Other private types, such as a handbook, need `content:read` only.
 
