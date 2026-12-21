@@ -8,9 +8,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Database, Eraser, Loader2, Lock, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ago } from '@/lib/time'
 import { analyticsKeys, fmtCount, type EraseResult, type Settings } from '@/lib/analytics'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/app/Notice'
 import { Input } from '@/components/ui/input'
@@ -134,7 +134,7 @@ function RecordingSettings() {
             <span className="flex items-center gap-1.5"><Database className="size-4 text-muted-foreground" /><span className="tabular-nums">{fmtCount(st.rows.requests)}</span> logged requests</span>
             <span><span className="tabular-nums">{fmtCount(st.rows.rollup_minute + st.rows.rollup_hour)}</span> rollup rows</span>
             <span><span className="tabular-nums">{fmtCount(st.rows.queries)}</span> query fingerprints</span>
-            {st.oldestRequest && <span className="text-muted-foreground">oldest request {ago(st.oldestRequest)}</span>}
+            {st.oldestRequest && <span className="text-muted-foreground">oldest request <TimeAgo date={st.oldestRequest} /></span>}
           </div>
         )}
       </Panel>

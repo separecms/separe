@@ -11,7 +11,7 @@ import { Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon
 import { useProject } from '@/lib/project'
 import { api, studioHeaders } from '@/lib/api'
 import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
 import { canAddInStudio, formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAllSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
@@ -619,7 +619,7 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
             <div className="space-y-1"><span className="block text-xs text-muted-foreground">Follow up</span><FollowUpInput value={m.followUp ?? null} onChange={(followUp) => update({ followUp }, 'Could not set the follow-up date')} disabled={!canEdit} /></div>
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border bg-muted/20 p-4 text-sm sm:gap-x-6">
-            <Meta label="Received">{fullDate(m.receivedAt ?? d._createdAt)} <span className="text-muted-foreground">· {ago(m.receivedAt ?? d._createdAt)}</span></Meta>
+            <Meta label="Received">{fullDate(m.receivedAt ?? d._createdAt)} <span className="text-muted-foreground">· <TimeAgo date={m.receivedAt ?? d._createdAt} /></span></Meta>
             {m.formTitle && <Meta label="Heading shown">{m.formTitle}</Meta>}
             {m.page && <Meta label="Page"><span className="break-all">{m.page}</span></Meta>}
             {d._sites && <Meta label="Site">{(d._sites as string[]).map((s) => p.sites.find((x) => x.id === s)?.name ?? s).join(', ')}</Meta>}

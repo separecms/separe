@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth'
 import { accountApi, revokedText, type AccountInfo } from '@/lib/identity'
 import { nameDraft, namesBody, sameDraft, type NameDraft } from '@/lib/names'
 import { NameFields, nameErrorOf } from '@/components/identity/NameFields'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { accessKeys } from '@/lib/agent' // TES-597
 import { useCurrentOrg, useOrganizations, useSingleOrganization, orgHomePath } from '@/lib/organizations'
 import { SessionList, SignInHistory } from '@/components/identity/sign-ins' // TES-377
@@ -193,7 +194,7 @@ function ProfileCard({ info, profile }: { info: AccountInfo; profile?: AccountPr
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1.5"><Mail className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{u.email}</span></span>
             <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5 shrink-0" aria-hidden />Member since {fullDate(u.createdAt)}</span>
-            {u.lastLoginAt && <span className="flex items-center gap-1.5"><Clock className="size-3.5 shrink-0" aria-hidden />Last sign-in {ago(u.lastLoginAt)}</span>}
+            {u.lastLoginAt && <span className="flex items-center gap-1.5"><Clock className="size-3.5 shrink-0" aria-hidden />Last sign-in <TimeAgo date={u.lastLoginAt} /></span>}
           </div>
         </div>
         <Button variant="outline" size="sm" asChild><Link to={accountPath('profile')} data-testid="account-edit-profile"><Pencil />Edit profile</Link></Button>

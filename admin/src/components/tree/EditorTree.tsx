@@ -9,8 +9,8 @@ import { CornerDownRight, FileText, Loader2, Plus } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/app/common'
 import { Skeleton } from '@/components/ui/skeleton'
-import { statusDot } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { createDocument } from '@/screens/desk/actions'
 import { invalidateDesk } from '@/components/structure/api'
@@ -76,7 +76,7 @@ export function ChildPages({ typeDef, id, lang, hrefFor, canWrite, template = fa
                   <FileText className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">{c.title || <span className="text-muted-foreground italic">Untitled</span>}</span>
                   {c.children > 0 && <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"><CornerDownRight className="size-3" aria-hidden />{c.children}<span className="sr-only"> child pages</span></span>}
-                  {c.status && <span className={cn('size-1.5 shrink-0 rounded-full', statusDot(c.status))} aria-label={c.status} />}
+                  {c.status && <StatusDot status={c.status} label={c.status} />}
                 </Link>
               </li>
             ))}

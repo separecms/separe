@@ -11,7 +11,7 @@ import { useSearchParams } from '@/lib/search-params'
 import { AlertCircle, AlertTriangle, Ban, Check, ChevronRight, CircleDashed, Clock, CornerDownRight, FlaskConical, History, Loader2, MinusCircle, Radio, Repeat, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { toast } from 'sonner'
-import { ago, fullDate, timeOnly } from '@/lib/time'
+import { fullDate, timeOnly } from '@/lib/time'
 import {
   RUN_STATUS, automationsApi, autoKeys, durationLabel, isActive, runDuration, runTriggerWords, useRuns, useTask, useTriggerTypes, waitingSummary,
   type Automation, type Run, type RunStatus, type StepRun, type StepStatus, type StepTypeMeta,
@@ -346,7 +346,7 @@ export function WaitingNotice({ pid, run, automation }: { pid: string; run: Run;
       actions={w.kind === 'approval' && w.taskId && <Button size="xs" variant="outline" className="bg-background" asChild><Link to={taskTo(p.to, w.taskId)} data-testid="open-task">Open task</Link></Button>}>
       <p className="text-xs">
         At the step “{automation?.draft?.steps.find((x) => x.id === w.stepId)?.title || automation?.draft?.steps.find((x) => x.id === w.stepId)?.type || w.stepId}”
-        {w.kind === 'approval' && task.data?.dueAt ? <> · due {ago(task.data.dueAt)}</> : null}
+        {w.kind === 'approval' && task.data?.dueAt ? <> · due <TimeAgo date={task.data.dueAt} /></> : null}
         {w.kind !== 'event' && w.kind !== 'approval' && w.until ? <> · until {fullDate(w.until)}</> : null}
         {w.event?.filter ? <> · when <span className="[overflow-wrap:anywhere]">{conditionWords(w.event.filter, [])}</span></> : null}
       </p>

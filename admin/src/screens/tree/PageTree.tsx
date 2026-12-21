@@ -20,13 +20,14 @@ import { storage } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/app/common'
 import { BackButton } from '@/components/app/BackButton'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, NoMatches, ErrorState, Thumb, statusDot } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState, Thumb } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { HoverActions } from '@/components/app/HoverActions'
 import { createDocument } from '@/screens/desk/actions'
@@ -408,7 +409,7 @@ function PageRow(props: RowProps) {
   )
   return (
     <>
-      {!notion && n.status && <Tooltip><TooltipTrigger asChild><span className={cn('mx-1 size-1.5 shrink-0 rounded-full', statusDot(n.status))} aria-label={n.status} /></TooltipTrigger><TooltipContent side="left">{n.status === 'changed' ? 'Published, with unpublished changes' : n.status === 'draft' ? 'Draft: not published yet' : 'Published'}</TooltipContent></Tooltip>}
+      {!notion && n.status && <Tooltip><TooltipTrigger asChild><StatusDot status={n.status} label={n.status} className="mx-1" /></TooltipTrigger><TooltipContent side="left">{n.status === 'changed' ? 'Published, with unpublished changes' : n.status === 'draft' ? 'Draft: not published yet' : 'Published'}</TooltipContent></Tooltip>}
       {props.media && <Thumb media={props.media.value} icon={props.media.icon} pid={props.media.pid} ds={props.media.ds} size={20} className="mr-0.5 rounded-sm" />}
       {notion?.icon}
       {notion?.renaming !== undefined ? (

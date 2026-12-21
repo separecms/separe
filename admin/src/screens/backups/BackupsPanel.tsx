@@ -148,7 +148,7 @@ function RunningProgress({ p }: { p: NonNullable<BackupsView['running']> }) {
     <div className="space-y-2 rounded-lg border bg-muted/30 p-3" role="status" aria-live="polite" data-testid="backup-progress">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="flex items-center gap-2 font-medium"><Loader2 className="size-4 animate-spin" aria-hidden />{phase[p.phase] ?? p.phase}</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{p.bytes ? formatBytes(p.bytes) : ''} · started {ago(p.startedAt)}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{p.bytes ? formatBytes(p.bytes) : ''} · started <TimeAgo date={p.startedAt} /></span>
       </div>
       <Progress value={pct ?? undefined} aria-label="Backup progress" className={cn(pct === null && 'animate-pulse')} />
       <p className="text-xs text-muted-foreground">{p.message}{p.filesTotal ? ` (${p.files} of ${p.filesTotal})` : ''}</p>
@@ -304,14 +304,14 @@ function RestoreStatusCard({ archives, onRestore }: { archives?: ArchiveRow[]; o
     return (
       <Alert data-testid="restore-pending-card"><RotateCcw /><AlertTitle>A restore waits for the next start</AlertTitle>
         <AlertDescription className="space-y-2">
-          <p>{s.pending.archiveFile} (made {fullDate(s.pending.archiveCreatedAt)}), requested by {s.pending.requestedBy} {ago(s.pending.requestedAt)}. The server answers in maintenance mode until it restarts.</p>
+          <p>{s.pending.archiveFile} (made {fullDate(s.pending.archiveCreatedAt)}), requested by {s.pending.requestedBy} <TimeAgo date={s.pending.requestedAt} />. The server answers in maintenance mode until it restarts.</p>
           {s.supervisor.restartCommand && <CodeBlock code={s.supervisor.restartCommand} label="Restart" lang="bash" />}
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void act(backupsApi.cancelRestore, 'Restore cancelled')}>Cancel the restore</Button>
         </AlertDescription></Alert>
     )
   }
   if (s.job && s.job.phase !== 'failed') {
-    return <Alert role="status"><Loader2 className="animate-spin" /><AlertTitle>A restore is in progress</AlertTitle><AlertDescription>{s.job.message}: {s.job.archiveFile}, started by {s.job.by} {ago(s.job.startedAt)}.</AlertDescription></Alert>
+    return <Alert role="status"><Loader2 className="animate-spin" /><AlertTitle>A restore is in progress</AlertTitle><AlertDescription>{s.job.message}: {s.job.archiveFile}, started by {s.job.by} <TimeAgo date={s.job.startedAt} />.</AlertDescription></Alert>
   }
   const last = s.last
   if (!last || last.confirmedAt) return null
@@ -328,7 +328,7 @@ function RestoreStatusCard({ archives, onRestore }: { archives?: ArchiveRow[]; o
   return (
     <Alert data-testid="restore-last" data-status="ok"><CheckCircle2 className="text-emerald-600" /><AlertTitle>Restored from the backup of {fullDate(last.archiveCreatedAt)}</AlertTitle>
       <AlertDescription className="space-y-2">
-        <p>{last.requestedBy.email} restored {last.archiveFile} {ago(last.appliedAt)}{last.migrated ? `; the databases were migrated to Separe ${last.serverVersion}` : ''}. The state before it is in the safety backup, kept until you confirm. Check the content, then keep the restored state.</p>
+        <p>{last.requestedBy.email} restored {last.archiveFile} <TimeAgo date={last.appliedAt} />{last.migrated ? `; the databases were migrated to Separe ${last.serverVersion}` : ''}. The state before it is in the safety backup, kept until you confirm. Check the content, then keep the restored state.</p>
         {last.warnings.map((w) => <p key={w} className="text-xs">{w}</p>)}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy} onClick={() => void act(backupsApi.confirmRestore, 'The safety backup follows the retention again')} data-testid="restore-keep">Keep the restored state</Button>

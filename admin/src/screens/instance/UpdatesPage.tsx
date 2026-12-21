@@ -7,7 +7,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowUpRight, BellOff, CircleCheck, CloudOff, RefreshCw, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
-import { ago } from '@/lib/time'
 import { instanceUpdatesKey, useInstanceUpdates, type InstanceUpdates, type UpdateVersion } from '@/lib/updates'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -82,8 +81,8 @@ export function UpdatesPanel() {
           <div className="space-y-6" data-testid="updates" data-status={r.status}>
             <p className="text-sm text-muted-foreground" aria-live="polite">
               This server runs Separe <span className="font-mono text-foreground">{r.current}</span>
-              {r.checkedAt && <> · checked {ago(r.checkedAt)}</>}
-              {r.status === 'unavailable' && r.nextCheckAt && <> · next check {ago(r.nextCheckAt)}</>}
+              {r.checkedAt && <> · checked <TimeAgo date={r.checkedAt} /></>}
+              {r.status === 'unavailable' && r.nextCheckAt && <> · next check <TimeAgo date={r.nextCheckAt} /></>}
             </p>
             {r.currentDeprecated && (
               <Alert variant="destructive"><TriangleAlert /><AlertTitle>{r.current} is deprecated</AlertTitle><AlertDescription><p className="break-words">{r.currentDeprecated}</p></AlertDescription></Alert>

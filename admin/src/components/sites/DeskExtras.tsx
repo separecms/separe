@@ -8,8 +8,8 @@ import type { DocRow } from '@/lib/queries'
 import type { TypeDef } from '@/lib/types'
 import { isDocI18n, isSiteScoped, perSiteId } from '@/lib/sites'
 import { typeIcon } from '@/lib/icons'
-import { ago } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/app/common'
 import { cn } from '@/lib/utils'
@@ -86,7 +86,7 @@ export function PerSiteRows({ typeDef, rows, selected, hrefFor }: { typeDef: Typ
             <Link to={hrefFor ? hrefFor(id) : p.to('content', typeDef.name, id)} aria-current={selected === id ? 'page' : undefined}
               className={cn('flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors', selected === id ? 'bg-accent' : 'hover:bg-accent/60')}>
               <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40"><Icon className="size-4 text-muted-foreground" /></span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{s.name}</span><span className="block truncate text-xs text-muted-foreground">{row.title || s.url.replace(/^https?:\/\//, '')} · {ago(row.updatedAt)}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{s.name}</span><span className="block truncate text-xs text-muted-foreground">{row.title || s.url.replace(/^https?:\/\//, '')} · <TimeAgo date={row.updatedAt} /></span></span>
               <RowProblems row={row} />
               <StatusBadge compact status={row.status} />
             </Link>

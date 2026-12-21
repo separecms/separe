@@ -18,7 +18,7 @@ import { baseId } from '@/lib/schema'
 import { useRecentlyEdited } from '@/lib/recently-edited'
 import { display } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
-import { ago, inTime } from '@/lib/time'
+import { inTime } from '@/lib/time'
 import { PERIOD_LABEL, useArranged, useWidgetData } from '@/lib/dashboards'
 import type { Delivery } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -99,7 +99,7 @@ function EveryonesEditsWidget({ settings }: Settings) {
             <li key={d.id}>
               <Link to={p.to('content', d.type, d.id)} className={widgetRowLinkClass}>
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{display(d.title, p.defaultLocale) || d.id}</span><span className="block truncate text-xs text-muted-foreground">{t?.title ?? d.type} · {ago(d.updatedAt)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{display(d.title, p.defaultLocale) || d.id}</span><span className="block truncate text-xs text-muted-foreground">{t?.title ?? d.type} · <TimeAgo date={d.updatedAt} /></span></span>
                 <StatusBadge compact status={d.draft && d.pub ? 'changed' : d.draft ? 'draft' : 'published'} />
               </Link>
             </li>
@@ -127,7 +127,7 @@ function MyEditsWidget() {
             <li key={d.id}>
               <Link to={p.to('content', d.type, d.id)} className={widgetRowLinkClass}>
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{d.title}</span><span className="block truncate text-xs text-muted-foreground">{d.typeTitle} · {ago(d.updatedAt)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{d.title}</span><span className="block truncate text-xs text-muted-foreground">{d.typeTitle} · <TimeAgo date={d.updatedAt} /></span></span>
                 <StatusBadge compact status={d.status} />
               </Link>
             </li>

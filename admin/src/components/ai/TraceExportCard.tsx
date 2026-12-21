@@ -12,6 +12,7 @@ import { describeError } from '@/lib/api'
 import { telemetryApi, type TelemetryInput, type TelemetryView } from '@/lib/ai-memory'
 import { ago, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -59,7 +60,7 @@ function Summary({ view: v }: { view: TelemetryView }) {
     <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-state={v.settings.enabled ? 'on' : 'off'}>
       <Badge variant={v.settings.enabled ? 'secondary' : 'outline'} className="font-normal">{v.settings.enabled ? 'On' : 'Off'}</Badge>
       {v.settings.endpoint ? <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={v.settings.endpoint}>{v.settings.endpoint}</span> : <span className="text-muted-foreground">No traces URL yet.</span>}
-      {st.lastExportAt && <span className={cn('text-xs', st.lastOk === false ? 'text-destructive' : 'text-muted-foreground')}>Last export {ago(st.lastExportAt)}{st.lastOk === false ? `: ${st.lastError ?? 'failed'}` : ''}</span>}
+      {st.lastExportAt && <span className={cn('text-xs', st.lastOk === false ? 'text-destructive' : 'text-muted-foreground')}>Last export <TimeAgo date={st.lastExportAt} />{st.lastOk === false ? `: ${st.lastError ?? 'failed'}` : ''}</span>}
     </p>
   )
 }

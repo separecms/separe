@@ -15,12 +15,12 @@ import { toast } from 'sonner'
 import { undoable } from '@/lib/undo'
 import { useProject } from '@/lib/project'
 import { useDebounced, useMediaQuery, useShortcut } from '@/lib/hooks'
-import { ago } from '@/lib/time'
 import {
   automationsApi, autoKeys, invalidateAutomations, isActive, summarizeTrigger, useAutomation, useRun, useSecrets, useStepTypes, useTriggerTypes,
   type AutomationDefinition, type AutomationRecord, type AutomationVersion, type Run, type Step, type StepStatus,
 } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { BackButton } from '@/components/app/BackButton'
 import { UnsavedStatus } from '@/components/app/SaveBar'
 import { Notice } from '@/components/app/Notice'
@@ -259,7 +259,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
               <h1 className="truncate text-base font-semibold sm:text-lg">{draft.title || automation.title}</h1>
               {dirty && <UnsavedStatus data-testid="unsaved" />}
             </div>
-            <p className="truncate text-xs text-muted-foreground" data-testid="builder-summary">{summarizeTrigger(draft.trigger, triggerTypes.find((t) => t.type === draft.trigger.type)?.title, p.schema)}{automation.enabled && automation.nextFireAt ? <> · next run {ago(automation.nextFireAt)}</> : null}</p>
+            <p className="truncate text-xs text-muted-foreground" data-testid="builder-summary">{summarizeTrigger(draft.trigger, triggerTypes.find((t) => t.type === draft.trigger.type)?.title, p.schema)}{automation.enabled && automation.nextFireAt ? <> · next run <TimeAgo date={automation.nextFireAt} /></> : null}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ProblemsButton errors={errors} warnings={issues.length - errors} validating={validating} />
@@ -285,17 +285,17 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
         </header>
 
         {automation.paused && <Notice bar="top" tone="warn" icon={PauseCircle} data-testid="paused-banner">
-          <span className="font-medium">Paused {ago(automation.paused.at)}.</span> {automation.paused.message}. Its runs used a credential limited to that person's permissions. {p.can('admin') ? 'Review the steps, then enable it: the run-as credential is bound to you.' : 'A project admin enables it again.'}
+          <span className="font-medium">Paused <TimeAgo date={automation.paused.at} />.</span> {automation.paused.message}. Its runs used a credential limited to that person's permissions. {p.can('admin') ? 'Review the steps, then enable it: the run-as credential is bound to you.' : 'A project admin enables it again.'}
         </Notice>}
         {automation.alert?.state === 'open' && !automation.paused && <Notice bar="top" tone="bad" role="status" icon={BellRing} data-testid="alert-banner"
           actions={<>
             <Button size="xs" variant="outline" className="bg-background" onClick={() => navigate(p.to('automations', id, 'runs', automation.alert?.lastRunId ?? undefined))}>{automation.alert.lastRunId ? 'Last run' : 'See runs'}</Button>
             {canWrite && <Button size="xs" variant="destructive" disabled={!!busy} onClick={() => void acknowledge()} data-testid="acknowledge-alert">{busy === 'ack' ? <Loader2 className="animate-spin" /> : null}Acknowledge</Button>}
           </>}>
-          <span className="font-medium">Runs are failing.</span> {automation.alert.failures} failed run{automation.alert.failures === 1 ? '' : 's'} in a row since {ago(automation.alert.since)}{automation.alert.error?.message ? <>: {automation.alert.error.message}</> : '.'}
+          <span className="font-medium">Runs are failing.</span> {automation.alert.failures} failed run{automation.alert.failures === 1 ? '' : 's'} in a row since <TimeAgo date={automation.alert.since} />{automation.alert.error?.message ? <>: {automation.alert.error.message}</> : '.'}
         </Notice>}
         {pending && <Notice bar="top" tone="warn" icon={ShieldAlert} data-testid="approval-banner">
-          <span className="font-medium">Waiting for approval.</span> Enabling was requested {automation.approval?.requestedBy ? `by ${automation.approval.requestedBy} ` : ''}{ago(automation.approval?.at)}; it has external or destructive steps, so a person approves it under All tasks › Requests, or turns it on here.
+          <span className="font-medium">Waiting for approval.</span> Enabling was requested {automation.approval?.requestedBy ? `by ${automation.approval.requestedBy} ` : ''}<TimeAgo date={automation.approval?.at} />; it has external or destructive steps, so a person approves it under All tasks › Requests, or turns it on here.
         </Notice>}
         {rejected && <Notice bar="top" tone="bad" role="status" icon={ShieldX}><span className="font-medium">Enabling was rejected.</span> Change the steps or ask an admin, then enable again.</Notice>}
         {automation.enabled && automation.hasChanges && !pending && (
@@ -474,7 +474,7 @@ function AlertSettings() {
       </div>
       {state && state.state !== 'resolved' && (
         <Notice role="note" tone={state.state === 'open' ? 'bad' : 'muted'} size="sm">
-          {state.state === 'open' ? <><span className="font-medium">Open alert:</span> {state.failures} failed run{state.failures === 1 ? '' : 's'} in a row since {ago(state.since)}.</> : <>Alert acknowledged{state.acknowledgedBy ? ` by ${state.acknowledgedBy}` : ''} {ago(state.acknowledgedAt)}; it resolves with the next successful run.</>}
+          {state.state === 'open' ? <><span className="font-medium">Open alert:</span> {state.failures} failed run{state.failures === 1 ? '' : 's'} in a row since <TimeAgo date={state.since} />.</> : <>Alert acknowledged{state.acknowledgedBy ? ` by ${state.acknowledgedBy}` : ''} <TimeAgo date={state.acknowledgedAt} />; it resolves with the next successful run.</>}
         </Notice>
       )}
       {on && (

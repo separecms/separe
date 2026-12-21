@@ -23,7 +23,7 @@ import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
 import { documentTypes } from '@/lib/schema'
-import { ago, browserZone } from '@/lib/time'
+import { browserZone } from '@/lib/time'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { TimeZonePicker } from '@/components/app/filter-bar'
 import { fmtUsd, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
@@ -291,7 +291,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
         </>} />
 
       {agent?.paused && (
-        <Notice title={<>Separe turned this agent off {ago(agent.paused.at)}</>} data-testid="agent-paused">{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</Notice>
+        <Notice title={<>Separe turned this agent off <TimeAgo date={agent.paused.at} /></>} data-testid="agent-paused">{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</Notice>
       )}
 
       {agent && <StatusStrip agent={agent} />}

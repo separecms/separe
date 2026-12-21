@@ -10,6 +10,7 @@ import { namedType } from '@/lib/schema'
 import { typeIcon } from '@/lib/icons'
 import { ago } from '@/lib/time'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { BackButton } from '@/components/app/BackButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
@@ -216,7 +217,7 @@ function DocumentBody({ pane, path }: { pane: Extract<ResolvedPane, { kind: 'doc
         <p className="text-sm font-medium">{pane.title}</p>
         <p className="text-xs text-muted-foreground">Opens the editor for <code className="font-mono">{pane.documentId}</code> ({pane.type})</p>
         <p className="text-xs text-muted-foreground" data-testid="structure-preview-doc-state">
-          {q.isLoading ? 'Checking…' : q.data ? <>Exists · edited {ago(q.data._updatedAt)}</> : <span className="inline-flex items-center gap-1"><FileQuestion className="size-3.5" />Not created yet: the editor creates it on the first save</span>}
+          {q.isLoading ? 'Checking…' : q.data ? <>Exists · edited <TimeAgo date={q.data._updatedAt} /></> : <span className="inline-flex items-center gap-1"><FileQuestion className="size-3.5" />Not created yet: the editor creates it on the first save</span>}
         </p>
       </div>
       <Button variant="outline" size="sm" asChild>

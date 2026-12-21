@@ -8,7 +8,7 @@ import { AtSign, Bot, CalendarClock, Globe, LayoutList } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
 import { docPath } from '@/lib/links'
-import { ago, formatDate, fullDate } from '@/lib/time'
+import { formatDate, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
@@ -128,10 +128,10 @@ export function SiteStatusWidget() {
           <dl className="grid grid-cols-2 gap-3">
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">Last publish</dt>
               <dd className="truncate font-medium">{d.lastPublish ? <Link to={docPath(p.to, d.lastPublish.type, d.lastPublish.id)} className="hover:underline" title={fullDate(d.lastPublish.at)}>{d.lastPublish.title}</Link> : 'Nothing published yet'}</dd>
-              {d.lastPublish && <dd className="text-xs text-muted-foreground">{ago(d.lastPublish.at)}</dd>}</div>
+              {d.lastPublish && <dd className="text-xs text-muted-foreground"><TimeAgo date={d.lastPublish.at} /></dd>}</div>
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">{admin ? 'Last deploy hook' : 'Preview'}</dt>
               {admin ? (d.lastDelivery
-                ? <><dd className="truncate font-medium">{d.lastDelivery.webhook ?? 'Webhook'} <Badge variant={d.lastDelivery.status === 'failed' ? 'destructive' : 'secondary'} className="font-normal">{d.lastDelivery.status === 'succeeded' ? 'sent' : d.lastDelivery.status}</Badge></dd><dd className="text-xs text-muted-foreground">{ago(d.lastDelivery.createdAt)}</dd></>
+                ? <><dd className="truncate font-medium">{d.lastDelivery.webhook ?? 'Webhook'} <Badge variant={d.lastDelivery.status === 'failed' ? 'destructive' : 'secondary'} className="font-normal">{d.lastDelivery.status === 'succeeded' ? 'sent' : d.lastDelivery.status}</Badge></dd><dd className="text-xs text-muted-foreground"><TimeAgo date={d.lastDelivery.createdAt} /></dd></>
                 : <dd className="text-muted-foreground">None sent yet</dd>)
                 : <dd className="font-medium">{d.preview ? 'Set up' : 'Not set up'}</dd>}</div>
           </dl>

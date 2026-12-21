@@ -7,8 +7,8 @@ import { useProject } from '@/lib/project'
 import { useRecentlyEdited } from '@/lib/recently-edited'
 import { display } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
-import { ago } from '@/lib/time'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys'
 
@@ -36,7 +36,7 @@ export function ContentRecent() {
                       className="-mx-2 flex h-10 items-center gap-2.5 rounded-md px-2 text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50">
                       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{title}</span>
-                      <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{t?.title ?? d.type} · {ago(d.updatedAt)}</span>
+                      <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{t?.title ?? d.type} · <TimeAgo date={d.updatedAt} /></span>
                       <StatusBadge compact status={d.draft && d.pub ? 'changed' : d.draft ? 'draft' : 'published'} />
                     </Link>
                   </li>

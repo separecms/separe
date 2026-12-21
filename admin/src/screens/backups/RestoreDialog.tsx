@@ -12,8 +12,9 @@ import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Circle, DatabaseBackup, Info, KeyRound, Loader2, RotateCcw, ShieldCheck, XCircle } from 'lucide-react'
 import { ApiError, maintenanceUi } from '@/lib/api'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { useStepUpFields } from '@/components/identity/StepUp' // TES-537
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { backupsApi, type Archive, type RestoreReview, type RestoreStatus, type RestoreResult } from '@/lib/backups'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -225,7 +226,7 @@ function ReviewStep(p: { review: RestoreReview | null; error: unknown; reviewing
       <section aria-labelledby="restore-holds" className="space-y-2">
         <h3 id="restore-holds" className="text-sm font-medium">What the backup holds</h3>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          <Item label="Made">{fullDate(a.createdAt)} <span className="text-muted-foreground">({ago(a.createdAt)})</span></Item>
+          <Item label="Made">{fullDate(a.createdAt)} <span className="text-muted-foreground">(<TimeAgo date={a.createdAt} />)</span></Item>
           <Item label="Separe version">{a.separeVersion}</Item>
           <Item label="Size">{formatBytes(a.bytes)} <span className="text-muted-foreground">({formatBytes(a.originalBytes)} before compression)</span></Item>
           <Item label="Database">{a.database === 'postgres' ? 'Postgres (copy)' : 'SQLite'} · {r.databases.length} file{r.databases.length === 1 ? '' : 's'}</Item>

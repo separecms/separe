@@ -16,6 +16,7 @@ import { newKey } from '@/lib/pt'
 import { namedType } from '@/lib/schema'
 import type { FieldDef, MemberDef, SchemaDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
+import { StatusDot } from '@/components/app/common'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { useOptionalProject } from '@/lib/project'
@@ -23,7 +24,7 @@ import { createDocument } from '@/screens/desk/actions'
 import { invalidateDesk } from '@/components/structure/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Thumb, statusDot } from '@/components/app/common'
+import { Thumb } from '@/components/app/common'
 import { typeIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useForm, issuesUnder, type WidgetProps } from '@/fields/context'
@@ -201,7 +202,7 @@ export function PagesInput({ field, value, onChange, id, readOnly, path }: Widge
               {thumbOf(n.id)}
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="flex min-w-0 items-center gap-1">
-                  {n.status === 'draft' && <span className={cn('size-1.5 shrink-0 rounded-full', statusDot('draft'))} aria-label="draft page" />}
+                  {n.status === 'draft' && <StatusDot status="draft" label="draft page" />}
                   <span className="truncate font-medium">{n.title || 'Untitled'}</span>
                 </span>
                 {trail.length > 0 && <span className="truncate text-[11px] text-muted-foreground" data-testid="page-chip-path">{trail.join(' › ')}</span>}
@@ -246,7 +247,7 @@ export function PagesInput({ field, value, onChange, id, readOnly, path }: Widge
           {flat && trail.length > 0 && <span className="block truncate text-[11px] text-muted-foreground" data-testid="page-option-path">{trail.join(' › ')}</span>}
         </span>
         {!can && n.selectable === false && <span className="shrink-0 text-[11px] text-muted-foreground">not allowed</span>}
-        {n.status === 'draft' && <span className={cn('size-1.5 shrink-0 rounded-full', statusDot('draft'))} aria-label="draft" />}
+        {n.status === 'draft' && <StatusDot status="draft" label="draft" />}
       </CommandItem>
     )
   }

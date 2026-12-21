@@ -6,9 +6,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpenCheck, Check, ExternalLink, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ago } from '@/lib/time'
 import { trKeys, translationApi, type ReviewItem } from '@/lib/translation'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -74,7 +74,7 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
               <Badge variant="outline" className="shrink-0 font-mono text-[10px] uppercase">{i.job.sourceLocale} → {i.targetLocale}</Badge>
               <span className="min-w-0 flex-1 basis-40">
                 <Link to={p.to('content', i.type, i.targetId ?? i.documentId)} className="block truncate text-sm font-medium hover:underline">{i.title || i.documentId}</Link>
-                <span className="block truncate text-xs text-muted-foreground">{i.type} · {i.job.provider} · {i.segments} segment(s) · {ago(i.updatedAt)}</span>
+                <span className="block truncate text-xs text-muted-foreground">{i.type} · {i.job.provider} · {i.segments} segment(s) · <TimeAgo date={i.updatedAt} /></span>
                 {i.issues.length > 0 && (
                   <span className="mt-1 flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle className="mt-0.5 size-3 shrink-0" /><span className="line-clamp-2">{i.issues.map((x) => x.message).slice(0, 3).join(' · ')}{i.issues.length > 3 ? ` · +${i.issues.length - 3}` : ''}</span></span>
                 )}

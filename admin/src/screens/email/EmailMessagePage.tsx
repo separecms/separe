@@ -117,7 +117,7 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
               <Fact label="Date"><When iso={m.createdAt} exact={fullDate(m.createdAt)} /></Fact>
               <Fact label="Sent">{m.sentAt ? <When iso={m.sentAt} exact={fullDate(m.sentAt)} /> : <span className="text-muted-foreground">Not yet</span>}</Fact>
               <Fact label="Transport" testId="email-level">{m.level ? `${LEVEL_LABEL[m.level]} (${providerLabel(m.provider)})` : providerLabel(m.provider)}{m.organizationId && <span className="block font-mono text-xs text-muted-foreground">{m.organizationId}</span>}</Fact>
-              <Fact label="Attempts"><span className="tabular-nums">{m.attempts}</span>{m.nextAttemptAt && <span className="block text-xs text-muted-foreground">next {ago(m.nextAttemptAt)}</span>}</Fact>
+              <Fact label="Attempts"><span className="tabular-nums">{m.attempts}</span>{m.nextAttemptAt && <span className="block text-xs text-muted-foreground">next <TimeAgo date={m.nextAttemptAt} /></span>}</Fact>
               {m.providerMessageId && <Fact label="Provider message id" mono wide>{m.providerMessageId}</Fact>}
               <Fact label="Log id" mono wide>{m.id}</Fact>
             </Facts>

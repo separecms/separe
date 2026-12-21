@@ -12,6 +12,7 @@ import { docSlug } from '@/lib/docs'
 import { ago, fullDate } from '@/lib/time'
 import { automationsApi, autoKeys, invalidateAutomations, summarizeTrigger, triggerCron, useAutomations, useOpenTaskCount, type AutomationRecord as Automation } from '@/lib/automations'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -138,12 +139,12 @@ function AutomationRow({ a, canWrite, busy, onToggle }: { a: Automation; canWrit
         </div>
         <div className="truncate text-xs text-muted-foreground" title={triggerCron(a.draft?.trigger)}>{summarizeTrigger(a.draft?.trigger, undefined, p.schema)} · {a.draft?.steps.length ?? 0} step{a.draft?.steps.length === 1 ? '' : 's'}{a.enabled && a.nextFireAt ? ` · next run ${ago(a.nextFireAt)}` : ''}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:hidden">
-          {a.lastRun ? <span className="flex items-center gap-1.5"><RunStatusBadge status={a.lastRun.status} className="h-5 text-[10px]" />{ago(a.lastRun.startedAt)}</span> : <span>Never ran</span>}
+          {a.lastRun ? <span className="flex items-center gap-1.5"><RunStatusBadge status={a.lastRun.status} className="h-5 text-[10px]" /><TimeAgo date={a.lastRun.startedAt} /></span> : <span>Never ran</span>}
           {a.lastRun && <span className="tabular-nums">{stats.runs24h} runs · {stats.failed24h} failed (24 h)</span>}
         </div>
       </div>
       <div className="hidden shrink-0 flex-col items-end gap-1 text-xs text-muted-foreground sm:flex">
-        {a.lastRun ? <span className="flex items-center gap-1.5" title={fullDate(a.lastRun.startedAt)}><Clock className="size-3" />{ago(a.lastRun.startedAt)}<RunStatusBadge status={a.lastRun.status} className="h-5 text-[10px]" /></span> : <span>Never ran</span>}
+        {a.lastRun ? <span className="flex items-center gap-1.5" title={fullDate(a.lastRun.startedAt)}><Clock className="size-3" /><TimeAgo date={a.lastRun.startedAt} /><RunStatusBadge status={a.lastRun.status} className="h-5 text-[10px]" /></span> : <span>Never ran</span>}
         {/* TES-825: no run counts on an automation that never ran */}
         {a.lastRun && <span className={cn('tabular-nums', stats.failed24h > 0 && 'text-destructive')} data-testid="run-stats">{stats.runs24h} run{stats.runs24h === 1 ? '' : 's'} · {stats.failed24h} failed <span className="text-muted-foreground">(24 h)</span></span>}
       </div>

@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpen, ChevronDown, Info, Copy as CopyIcon, Eye, Loader2, MoreHorizontal, Pencil, Plus, Power, ShieldCheck, ShieldOff, Trash2, ArrowUp, ArrowDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { UnsavedStatus } from '@/components/app/SaveBar'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
@@ -23,7 +24,6 @@ import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app
 import { confirmDialog } from '@/components/app/confirm'
 import { ToneBadge } from '@/components/app/ToneBadge'
 import { ApiError } from '@/lib/api'
-import { ago } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { SortableList, DragHandle } from '@/screens/schema/sortable'
 import { ACTION_LABEL, LAYER_LABEL, LISTS_SOURCE_LABEL, actionTone, duration, firewallApi, matchSummary, type AutoBan, type Catalog, type Mode, type Rule, type Settings } from './api'
@@ -114,7 +114,7 @@ export function FirewallPanel({ base, scope, defaultPath, helpTo, intro }: { bas
         <TabsContent value="activity"><ActivityView fw={fw} canWrite={canWrite} /></TabsContent>
         <TabsContent value="bans"><BansView fw={fw} canWrite={canWrite} /></TabsContent>
       </Tabs>
-      {saved.updatedAt && <p className="text-xs text-muted-foreground">Last changed {ago(saved.updatedAt)}{saved.updatedBy ? ` by ${saved.updatedBy}` : ''}.</p>}
+      {saved.updatedAt && <p className="text-xs text-muted-foreground">Last changed <TimeAgo date={saved.updatedAt} />{saved.updatedBy ? ` by ${saved.updatedBy}` : ''}.</p>}
         <UnsavedChangesGuard dirty={dirty && canWrite} />
       {dirty && canWrite && (
         <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6" role="region" aria-label="Unsaved changes">

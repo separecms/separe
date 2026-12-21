@@ -9,7 +9,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { orgAgentApi, type OrgAgentConnection } from '@/lib/agent'
 import { orgKeys } from '@/lib/organizations'
-import { ago } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -92,7 +91,7 @@ export function OrgAgentAccess() {
                     <div className="text-xs text-muted-foreground">
                       <TimeAgo date={c.lastUsedAt} prefix="Used " fallback="Never used" />
                       {c.expiresAt && <> · <TimeAgo date={c.expiresAt} prefix="expires " /></>}
-                      {c.revokedAt && <> · revoked {ago(c.revokedAt)}{c.revokedBy ? ` by ${c.revokedBy}` : ''}</>}
+                      {c.revokedAt && <> · revoked <TimeAgo date={c.revokedAt} />{c.revokedBy ? ` by ${c.revokedBy}` : ''}</>}
                     </div>
                   </div>
                   {canManage && c.status !== 'revoked' && (

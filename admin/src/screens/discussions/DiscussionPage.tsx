@@ -10,7 +10,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ago } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { undoable } from '@/lib/undo'
 import { discussionKeys, discussionsApi, invalidateDiscussions, useDiscussion, useDiscussionCategories, type DiscussionView, type PostView } from '@/lib/discussions'
@@ -110,7 +109,7 @@ function Thread({ d }: { d: DiscussionView }) {
       {d.answered && (
         <button type="button" onClick={() => flash(listRef.current, d.answered!.postId)} data-testid="discussion-answered-link"
           className="flex w-full items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-left text-sm text-emerald-800 outline-none hover:bg-emerald-500/15 focus-visible:ring-3 focus-visible:ring-ring/50 dark:text-emerald-300">
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden />Answered in #{d.answered.number}<span className="text-xs opacity-80">by {d.answered.by.name}, {ago(d.answered.at)}</span>
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden />Answered in #{d.answered.number}<span className="text-xs opacity-80">by {d.answered.by.name}, <TimeAgo date={d.answered.at} /></span>
         </button>
       )}
       <div className={SIDE_GRID}>

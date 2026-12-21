@@ -1,6 +1,6 @@
 // Small shared building blocks: status badge, copy button, code block, thumbnails.
 // Page layout (Page, PageHeader, EmptyState, SectionCard, Toolbar) lives in ./layout and is re-exported here.
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { type ComponentProps, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, Copy, type LucideIcon } from 'lucide-react'
 import { Notice } from '@/components/app/Notice'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,10 @@ export function StatusBadge({ status, compact }: { status: string; compact?: boo
   return <ToneBadge tone={s.tone} className="gap-1.5 font-medium"><span className={cn('size-1.5 rounded-full', TONE_DOT[s.tone])} />{s.label}</ToneBadge>
 }
 export const statusDot = (status: string) => TONE_DOT[STATUS[status]?.tone ?? 'none']
+/** The small dot of a document's status beside its title in a tree, a chip or a picker. Without a `label` it is decoration next to words that say the same. */
+export function StatusDot({ status, label, className, ...rest }: Omit<ComponentProps<'span'>, 'children'> & { status: string; label?: string }) {
+  return <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} {...rest} className={cn('size-1.5 shrink-0 rounded-full', statusDot(status), className)} />
+}
 
 /**
  * The warning above a secret the server shows only once (tokens, signing secrets, feed addresses). `title: null` for a

@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowUpRight, CircleCheck, Loader2, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react'
 import { api } from '@/lib/api'
-import { ago, timeOnly } from '@/lib/time'
+import { timeOnly } from '@/lib/time'
 import { instanceUpdatesKey, updateNoticeKey, useUpdateNotes, type InstanceUpdates, type UpdateJob, type UpdateOutcome, type UpdatePhase, type UpdatePlan, type UpdaterView } from '@/lib/updates'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -207,7 +207,7 @@ export function UpdaterSection({ r }: { r: InstanceUpdates }) {
               <span className="font-medium">{j.from ?? '?'} → <span className="font-mono">{j.version}</span></span>
               {j.outcome ? <Badge variant={OUTCOME[j.outcome].variant}>{OUTCOME[j.outcome].label}</Badge>
                 : <Badge variant="secondary" className="gap-1"><Loader2 className="size-3 animate-spin" aria-hidden />{PHASE[j.phase]}</Badge>}
-              <span className="text-muted-foreground">{j.requestedBy ? `asked by ${j.requestedBy}, ` : ''}{ago(j.requestedAt)}</span>
+              <span className="text-muted-foreground">{j.requestedBy ? `asked by ${j.requestedBy}, ` : ''}<TimeAgo date={j.requestedAt} /></span>
             </div>
             {j.outcome && j.message && (
               <Alert variant={j.outcome === 'failed' ? 'destructive' : 'default'}>

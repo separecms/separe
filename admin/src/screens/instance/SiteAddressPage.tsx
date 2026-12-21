@@ -11,9 +11,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, CircleAlert, ExternalLink, Globe, Loader2, Lock, RefreshCw, SearchCheck, ShieldCheck, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { CAUSE_TITLE, siteAddressApi, siteAddressKey, toOrigin, useSiteAddress, type ChangeResult, type SiteAddressCheck, type SiteAddressView } from '@/lib/siteAddress'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -85,8 +86,8 @@ function CurrentCard({ view: v }: { view: SiteAddressView }) {
             </dd>
           </>
         )}
-        {v.pending && <><dt className="text-muted-foreground">Change under way</dt><dd className="break-all font-mono">{v.pending.url} <span className="font-sans text-muted-foreground">(since {ago(v.pending.since)})</span></dd></>}
-        {v.updatedAt && <><dt className="text-muted-foreground">Changed</dt><dd>{ago(v.updatedAt)}</dd></>}
+        {v.pending && <><dt className="text-muted-foreground">Change under way</dt><dd className="break-all font-mono">{v.pending.url} <span className="font-sans text-muted-foreground">(since <TimeAgo date={v.pending.since} />)</span></dd></>}
+        {v.updatedAt && <><dt className="text-muted-foreground">Changed</dt><dd><TimeAgo date={v.updatedAt} /></dd></>}
       </dl>
       {reauth.dialog}
     </Section>

@@ -153,7 +153,7 @@ export function DecideDialog({ task, decision, onOpenChange, automationTitle, do
           <DialogTitle className="break-words">{task?.title}</DialogTitle>
           <DialogDescription>
             {automationTitle ? <>From <strong>{automationTitle}</strong>{docTitle ? <> about <strong>{docTitle}</strong></> : null}. </> : null}
-            The automation waits for this decision{task?.dueAt ? <>; {new Date(task.dueAt).getTime() < Date.now() ? 'it was due' : 'it is due'} {ago(task.dueAt)}</> : null}.
+            The automation waits for this decision{task?.dueAt ? <>; {new Date(task.dueAt).getTime() < Date.now() ? 'it was due' : 'it is due'} <TimeAgo date={task.dueAt} /></> : null}.
           </DialogDescription>
         </DialogHeader>
         <form className="min-h-0 flex-1 space-y-4 overflow-y-auto px-0.5 pb-0.5" onSubmit={(e) => { e.preventDefault(); if (!missing.length) void submit() }} id="decide-form">

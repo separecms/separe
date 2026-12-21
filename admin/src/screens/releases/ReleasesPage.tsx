@@ -19,6 +19,7 @@ import {
   type FieldChange, type Release, type ReleaseDoc, type ReleaseState,
 } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
+import { TimeAgo } from '@/components/app/TimeAgo'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -300,7 +301,7 @@ function ReleaseDetail({ id }: { id: string }) {
                       <TIcon className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{d.title || <span className="text-muted-foreground italic">Untitled</span>}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{typeLabel(p.schema, d.type)} · edited {ago(d.updatedAt)}</span>{/* TES-820: the type's title, no document id */}
+                        <span className="block truncate text-xs text-muted-foreground">{typeLabel(p.schema, d.type)} · edited <TimeAgo date={d.updatedAt} /></span>{/* TES-820: the type's title, no document id */}
                       </span>
                       {d.outdated && open_ && <Tooltip><TooltipTrigger asChild><ToneBadge tone="warn" className="hidden sm:inline-flex">Outdated</ToneBadge></TooltipTrigger><TooltipContent className="max-w-64">The published document changed after this version was made. Publishing overwrites it.</TooltipContent></Tooltip>}
                       <ChangeBadge status={d.status} />

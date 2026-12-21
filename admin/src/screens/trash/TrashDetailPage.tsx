@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Bot, Copy, File as FileIcon, Image as ImageIcon, KeyRound, Loader2, MoreHorizontal, Puzzle, RotateCcw, SearchX, Sparkles, Trash2, Workflow, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
-import { ago, fullDate } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 import { sentenceCase, isObj, namedType } from '@/lib/schema'
 
 import { typeIcon } from '@/lib/icons'
@@ -104,7 +104,7 @@ function TrashDetailBody({ it }: { it: TrashDetail }) {
               <h1 className={cn('text-xl font-semibold tracking-tight [overflow-wrap:anywhere]', !it.title && 'text-muted-foreground italic')}>{title}</h1>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <Badge variant="outline">{typeTitle}</Badge>
-                <span>Deleted {ago(it.deletedAt)}</span>
+                <span>Deleted <TimeAgo date={it.deletedAt} /></span>
               </p>
             </div>
           </div>
