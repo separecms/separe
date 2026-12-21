@@ -87,7 +87,7 @@ export function RunReportCard({ d, onContinue, continuing, ...controls }: { d: R
         <o.icon className={cn('mt-0.5 size-5 shrink-0', o.cls, report.outcome === 'working' && !paused && 'animate-spin motion-reduce:animate-none')} aria-hidden />
         <div className="min-w-0 flex-1 space-y-0.5">
           <h2 id="run-report-title" className="text-sm font-semibold">{paused || takenOver ? o.title : reportTitle(report)}</h2>
-          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.outcome === 'nothing' && report.line === 'Nothing changed' ? 'No document changed, and nothing waits for you.' : report.line}</p>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.outcome === 'nothing' && report.line === 'Nothing changed' ? 'No document changed, and nothing waits for you.' : r.stopped && r.error ? [r.error.message, ...report.line.split(' · ').slice(1)].join(' · ') : report.line}</p>
         </div>
         {report.outcome === 'working' && <LiveFacts d={d} {...controls} />}
       </div>
@@ -159,7 +159,6 @@ function StoppedPart({ d, onContinue, continuing }: { d: RunDetail } & Pick<RunC
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3 sm:px-5" data-testid="run-stopped" data-limit={s.limit}>
       <div className="min-w-0 flex-1 basis-72 space-y-1 text-sm [overflow-wrap:anywhere]">
-        {r.error && <p>{r.error.message}.</p>}
         {s.left && <p data-testid="run-stopped-left"><span className="font-medium">Left to do:</span> {s.left}</p>}
         <p className="text-xs text-muted-foreground">
           {next ? 'Another run goes on with it.' : onContinue ? 'Continue starts a run that goes on from here, with the same task and a fresh allowance. It does not repeat what is done.'

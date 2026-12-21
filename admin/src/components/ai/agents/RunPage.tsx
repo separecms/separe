@@ -106,7 +106,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   // TES-932: a new run goes on with this one: open it.
   const goOn = async () => {
     setContinuing(true)
-    try { const x = await aiRunsApi(p.pid).continueRun(r.id); toast.success('The run goes on', { description: 'This is the run that continues it.' }); refresh(); navigate(runTo(x.id)) } catch (e) { toastError(e) } finally { setContinuing(false) }
+    try { const x = await aiRunsApi(p.pid).continueRun(r.id); toast.success('The run goes on'); refresh(); navigate(runTo(x.id)) } catch (e) { toastError(e) } finally { setContinuing(false) }
   }
   const takeOver = async () => {
     if (!(await confirmDialog({ title: 'Take over this run?', confirmLabel: 'Take over',

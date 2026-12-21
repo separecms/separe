@@ -107,15 +107,18 @@ export function RunsView({ listPath }: { listPath: string }) {
           <span className="@sm:hidden">{fmtDateTime(r.createdAt, false)}</span>
           <span className="tabular-nums @sm:hidden">{fmtUsd(r.costUsd)}</span>
         </div>
-        {r.error && <p className="line-clamp-1 text-xs text-red-700 dark:text-red-400" title={r.error.message}>{r.error.code}: {r.error.message}</p>}
+        {r.error && (r.stopped
+          ? <p className="line-clamp-1 text-xs text-muted-foreground" title={r.error.message}>{r.stopped.left ? `Left to do: ${r.stopped.left}` : r.error.message}</p>
+          : <p className="line-clamp-1 text-xs text-red-700 dark:text-red-400" title={r.error.message}>{r.error.code}: {r.error.message}</p>)}
       </div>
     ) },
+    // TES-932: beside the agent, so how a run ended shows without scrolling the table.
+    { id: 'status', header: 'Status', width: '10rem', cell: (r) => <RunStatusBadge status={r.status} stopped={r.stopped} waiting={r.waiting} /> },
     { id: 'work', header: 'Steps', title: 'Steps / tool calls', showFrom: 'lg', width: '6.5rem', align: 'right', className: 'tabular-nums whitespace-nowrap', cell: (r) => <span>{r.steps} / {r.toolCalls}</span> },
     { id: 'writes', header: 'Writes', showFrom: 'md', width: '4.5rem', align: 'right', className: 'tabular-nums', cell: (r) => r.writes },
     { id: 'tokens', header: 'Tokens in / out', showFrom: 'xl', width: '8rem', align: 'right', className: 'tabular-nums whitespace-nowrap text-muted-foreground', cell: (r) => `${fmtTokens(r.tokensIn)} / ${fmtTokens(r.tokensOut)}` },
     { id: 'cost', header: 'Cost', sortable: true, showFrom: 'sm', width: '5.5rem', align: 'right', className: 'tabular-nums', cell: (r) => fmtUsd(r.costUsd) },
     { id: 'time-spent', header: 'Took', showFrom: 'lg', width: '6rem', align: 'right', className: 'tabular-nums whitespace-nowrap text-muted-foreground', cell: (r) => (r.finishedAt && r.startedAt ? fmtDuration(new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) : r.activeMs ? fmtDuration(r.activeMs) : '–') },
-    { id: 'status', header: 'Status', width: '10rem', cell: (r) => <RunStatusBadge status={r.status} stopped={r.stopped} waiting={r.waiting} /> },
   ], [members])
   const empty = active > 0
     ? <EmptyState icon={ListTree} title="No runs match these filters" variant="card" action={<Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>}>Remove a filter to see more.</EmptyState>

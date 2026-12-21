@@ -263,9 +263,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const [limitsOpen, setLimitsOpen] = useState(() => LIMIT_FIELDS.some((f) => f.key === asked))
   useEffect(() => {
     if (!asked) return
-    const el = document.getElementById(asked === 'budget' ? 'agent-budget-own' : `agent-limit-${asked}`)
-    el?.scrollIntoView({ block: 'center' })
-    el?.focus({ preventScroll: true })
+    document.getElementById(asked === 'budget' ? 'agent-budget-own' : `agent-limit-${asked}`)?.focus() // the browser scrolls it into view
   }, [asked])
   const [singleOpen, setSingleOpen] = useState(() => !!(saved.allow.length || saved.deny.length))
   const limitsSummary = `${d.limits.maxSteps} model calls · ${d.limits.maxToolCalls} tool calls · ${d.limits.maxRunMinutes} min · ${Number.isFinite(Number(d.limits.maxRunUsd)) ? fmtUsd(Number(d.limits.maxRunUsd)) : d.limits.maxRunUsd} a run · ${d.limits.runsPerDay} runs a day`
