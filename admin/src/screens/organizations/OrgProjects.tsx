@@ -21,6 +21,7 @@ import { QuotaOrActionError } from '@/components/organizations/QuotaAlert'
 import { TransferDialog } from '@/components/organizations/TransferDialog'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { useOrg } from './context'
+import { DeletedProjectsLink } from './DeletedProjects' // TES-925
 
 export function OrgProjects() {
   const { oid, org, access, suspended } = useOrg()
@@ -53,6 +54,7 @@ export function OrgProjects() {
             ) } satisfies Column<OrgProject>] : []),
           ] satisfies Column<OrgProject>[]} />
       )}
+      <DeletedProjectsLink oid={oid} />
       <CreateProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
       <TransferDialog project={transfer} from={{ id: oid, name: org.name }} onClose={() => setTransfer(null)} />
     </>

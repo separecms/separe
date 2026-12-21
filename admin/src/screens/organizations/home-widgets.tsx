@@ -13,6 +13,7 @@ import { EmptyState, ErrorState } from '@/components/app/common'
 import { WidgetCard, widgetRowClass, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import type { DashboardContexts } from '@/components/dashboard/types'
 import { UsageBar } from '@/components/organizations/QuotaAlert'
+import { DeletedProjectsLink } from './DeletedProjects' // TES-925
 import { AllArchived, FirstProject, ProjectList, ProjectsSkeleton, ShowArchived, type ProjectWithStatus } from '@/screens/Projects'
 import { ActorAvatar, actorName, OutcomeBadge } from '@/screens/activity/parts'
 import { formatQuotaValue, orgSettingsPath, type OrgOverview, type OrgProjectRef } from '@/lib/organizations'
@@ -67,6 +68,7 @@ export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
           </span>
         )}
         {(archivedCount > 0 || showArchived) && <ShowArchived checked={showArchived} onChange={setShowArchived} count={archivedCount} className="sm:ml-auto" />}
+        <DeletedProjectsLink oid={oid} className={archivedCount > 0 || showArchived ? undefined : 'sm:ml-auto'} />
       </div>
       {list.error ? <ErrorState size="compact" error={list.error} onRetry={() => list.refetch()} />
         : !projects ? <ProjectsSkeleton grid />

@@ -18,6 +18,7 @@ import { OrgApprovals } from './OrgApprovals' // TES-694
 import { OrgClientDetails } from './OrgClientDetails' // TES-823
 import { OrgTwoFactor } from './OrgTwoFactor' // TES-835
 import { OrgNotifications } from './OrgNotifications' // the notifications module
+import { OrgDeletedProjects } from './DeletedProjects' // TES-925
 import { OrgDigests } from './OrgDigests' // TES-819: the digests module
 
 export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
@@ -36,6 +37,7 @@ export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
   'client-details': () => <OrgClientDetails />,
   notifications: () => <OrgNotifications />,
   digests: () => <OrgDigests />,
+  'deleted-projects': () => <OrgDeletedProjects />,
 }
 
 /** The context of an organization's sections, from its detail and where its sections live. */

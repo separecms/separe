@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, ArrowRightLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
-import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -21,6 +19,10 @@ import { TransferDialog } from '@/components/organizations/TransferDialog'
 import { orgAccess, useOrganizations } from '@/lib/organizations'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { TypedDeleteDialog, useRestoreProject } from '@/components/projects/DeleteProject' // TES-925
+import { deletedProjectsKey, type DeletePreview, type DeleteResult } from '@/lib/deleted-projects'
+import { plural } from '@/lib/format'
+import { shortDate } from '@/lib/time'
 import { BrandCard } from '@/components/branding/BrandCard' // TES-830
 
 export function GeneralSettings() {
@@ -191,27 +193,34 @@ function ArchiveSection() {
 }
 
 /**
- * Delete the project for good. Project owners and admins, organization administrators and
- * instance admins (everyone with `admin` here); the server refuses agents and tokens. Typing the project ID confirms.
+ * Delete the project: into the trash, where an administrator of the organization can restore it for the server's number
+ * of days (TES-925; 0: for good at once). Project owners and admins, organization administrators and instance admins
+ * (everyone with `admin` here); the server refuses agents and tokens. Typing the project ID confirms.
  */
 function DeleteSection() {
   const p = useProject()
   const qc = useQueryClient()
   const { refresh } = useAuth()
   const navigate = useNavigate()
+  const { run: undo } = useRestoreProject()
   const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
-  const [busy, setBusy] = useState(false)
-  const close = (o: boolean) => { if (!o) setTyped(''); setOpen(o) }
-  const submit = async () => {
-    setBusy(true)
-    try {
-      await p.papi.send('', { method: 'DELETE', query: { confirm: p.pid } })
-      toast.success(`Project “${p.project.name}” deleted`)
-      setOpen(false)
-      await Promise.all([qc.invalidateQueries({ queryKey: ['projects'] }), refresh()])
-      navigate('/')
-    } catch (e) { toastError(e) } finally { setBusy(false) }
+  // What the delete does on this server; asked again whenever the dialog opens.
+  const [ask, setAsk] = useState<DeletePreview | null>(null)
+  const [asking, setAsking] = useState(false)
+  const start = async () => {
+    setAsking(true)
+    try { setAsk(await p.papi.send<DeletePreview>('', { method: 'DELETE', query: { dryRun: 'true' } })); setOpen(true) } catch (e) { toastError(e) } finally { setAsking(false) }
+  }
+  const org = p.project.organization?.name
+  const submit = async ({ snapshots }: { snapshots: boolean }) => {
+    const r = await p.papi.send<DeleteResult>('', { method: 'DELETE', query: { confirm: p.pid, ...(snapshots ? { snapshots: 'delete' } : {}) } })
+    await Promise.all([qc.invalidateQueries({ queryKey: ['projects'] }), qc.invalidateQueries({ queryKey: deletedProjectsKey }), refresh()])
+    navigate('/')
+    toast.success(`Project “${r.name}” deleted`, {
+      duration: 15_000,
+      description: !r.trashed ? 'It is gone for good.' : r.canRestore ? `You can restore it until ${shortDate(r.restoreUntil)}.` : `An administrator of ${org ?? 'the organization'} can restore it until ${shortDate(r.restoreUntil)}.`,
+      ...(r.canRestore ? { action: { label: 'Undo', onClick: () => void undo(r.organizationId, r.id).catch(toastError) } } : {}),
+    })
   }
   return (
     <section aria-labelledby="delete-title" className="p-4 sm:p-5" data-danger-row data-testid="delete-project-section">
@@ -219,29 +228,18 @@ function DeleteSection() {
         <div className="min-w-0 flex-1 space-y-1">
           <h3 id="delete-title" className="font-medium">Delete project</h3>
           <p className="text-sm text-muted-foreground">
-            Deletes every dataset with its documents, media, history, tokens and webhooks, and removes all members. This cannot be undone. To keep the content, archive the project or export its datasets first.
+            Turns off its website and API at once and removes it for everyone, with its content, media, history and settings. To keep it readable, archive it instead.
           </p>
         </div>
-        <Button type="button" variant="destructive" onClick={() => setOpen(true)} className="shrink-0" data-testid="delete-project-open"><Trash2 />Delete project…</Button>
+        <Button type="button" variant="destructive" disabled={asking} onClick={() => void start()} className="shrink-0" data-testid="delete-project-open">{asking ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete project…</Button>
       </div>
-      <Dialog open={open} onOpenChange={close}>
-        <DialogContent className="sm:max-w-md">
-          <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (typed === p.pid) submit() }}>
-            <DialogHeader>
-              <DialogTitle className="[overflow-wrap:anywhere]">Delete “{p.project.name}”?</DialogTitle>
-              <DialogDescription>All datasets, documents, media, history, tokens, webhooks and memberships of this project are deleted permanently. Websites that read from it stop getting content.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-2">
-              <Label htmlFor="delete-project-confirm">Type the project ID <code className="rounded bg-muted px-1 font-mono">{p.pid}</code> to confirm</Label>
-              <Input id="delete-project-confirm" className="font-mono" autoFocus autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="delete-project-confirm" />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button>
-              <Button variant="destructive" disabled={busy || typed !== p.pid} data-testid="delete-project-submit">{busy && <Loader2 className="animate-spin" />}Delete project</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {ask && (
+        <TypedDeleteDialog open={open} onOpenChange={setOpen} testId="delete-project" title={`Delete “${p.project.name}”?`} word={p.pid} what="ID" confirmLabel="Delete project" snapshots={ask.trashed ? undefined : ask.snapshots} onConfirm={submit}
+          description={ask.trashed ? <>
+            <p>Its website, API, forms and scheduled work stop now. It disappears for everyone in the project.</p>
+            <p>{ask.canRestore ? 'You can' : `An administrator of ${org ?? 'the organization'} can`} bring it back exactly as it was for {plural(ask.days, 'day')}. Then it is deleted for good.</p>
+          </> : <p>Its content, media, history, tokens, webhooks, settings and memberships are deleted now, and websites that read from it stop getting content. <strong className="font-medium text-foreground">This cannot be undone.</strong></p>} />
+      )}
     </section>
   )
 }

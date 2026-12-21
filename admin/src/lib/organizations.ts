@@ -3,7 +3,7 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing, Newspaper } from 'lucide-react'
+import { Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing, Newspaper, Trash2 } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
@@ -246,7 +246,7 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications' | 'digests'
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'notifications' | 'digests' | 'deleted-projects'
 /**
  * TES-881: the Server admin page that is the same thing at the server level (Email, API, AI…). While the server has one
  * organization the two are one page there: the server's part, then the organization's (single-organization mode).
@@ -275,6 +275,8 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'usage', label: 'Usage', icon: Gauge, group: 'Organization', hint: 'Quotas and what the organization uses', allowed: () => true, tool: true },
   // 0.34 (TES-365). TES-881: with one organization, Server admin › Activity lists its events; Archive and Settings are one page there.
   { id: 'activity', label: 'Activity', icon: History, group: 'Organization', hint: 'Who did what in the organization and its projects', allowed: (a) => a.admin, tool: true, server: { item: 'activity', subs: ['archive', 'settings'], partOn: ['settings'] } },
+  // TES-925: the trash of projects. With one organization, Server admin › Deleted projects lists the same projects (no part of its own there).
+  { id: 'deleted-projects', label: 'Deleted projects', icon: Trash2, group: 'Organization', hint: 'Projects that were deleted: restore one, or delete it for good', allowed: (a) => a.admin, server: { item: 'deleted-projects', subs: [] } },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People in the organization and their roles', allowed: (a) => a.admin },
   // feat/org-roles: custom roles for every project of the organization (administrators edit; everyone else reads them).
   { id: 'roles', label: 'Roles', icon: ShieldCheck, group: 'Access', hint: 'Custom roles offered in every project of the organization', allowed: () => true },

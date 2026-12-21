@@ -31,6 +31,7 @@ const InstanceActivityPanel = named(() => import('@/screens/activity/ActivityPag
 const UsersPanel = named(() => import('@/screens/identity/UsersPage'), 'UsersPanel')
 const InstanceFirewallPanel = named(() => import('@/screens/firewall/InstanceFirewallPage'), 'InstanceFirewallPanel')
 const OrganizationsPanel = named(() => import('@/screens/organizations/AdminOrganizations'), 'OrganizationsPanel') // 0.18 (WS-O2)
+const DeletedProjectsPanel = named(() => import('@/screens/organizations/DeletedProjects'), 'InstanceDeletedProjectsPanel') // TES-925
 const ModulesPanel = named(() => import('@/screens/instance/ModulesPage'), 'ModulesPanel')
 const PluginsPanel = named(() => import('@/screens/instance/PluginsPage'), 'PluginsPanel')
 const HealthPanel = named(() => import('@/screens/instance/HealthPage'), 'HealthPanel')
@@ -57,6 +58,7 @@ const loading = <div className="space-y-3" aria-busy="true"><Skeleton className=
 const PANELS: Record<AdminSection, () => ReactNode> = {
   users: () => <UsersPanel />,
   organizations: () => <OrganizationsPanel />,
+  'deleted-projects': () => <DeletedProjectsPanel />, // TES-925
   activity: () => <InstanceActivityPanel />,
   health: () => <HealthPanel />,
   database: () => <DatabasePanel />,

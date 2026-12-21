@@ -68,7 +68,7 @@ function late(app: App, project: TrashedProject, now: number): Late[] {
     stopped('release', r.title || r.id, r.publish_at, () => rel.update(String(r.dataset_id), String(r.id), { state: 'active', error: { ...ERROR, at } }, ['scheduled']))
   }
   for (const r of all("SELECT id, document_id, action, run_at FROM document_schedules WHERE project_id = ? AND state = 'scheduled' AND run_at <= ? ORDER BY run_at", pid, at)) {
-    stopped('schedule', `${r.action} ${r.document_id}`, r.run_at, () => rel.updateSchedule(String(r.id), { state: 'failed', error: { ...ERROR, at } }))
+    stopped('schedule', `${r.document_id} (${r.action})`, r.run_at, () => rel.updateSchedule(String(r.id), { state: 'failed', error: { ...ERROR, at } }))
   }
 
   // Automations: a schedule goes on at its next time, timers of documents and runs that waited are over.
@@ -150,7 +150,7 @@ function late(app: App, project: TrashedProject, now: number): Late[] {
   // Notices the grouped emails still held: they stay in the Inbox, no mail talks about them any more.
   const held = Number(all('SELECT COUNT(*) AS n FROM notification_digest WHERE project_id = ? AND sent_at IS NULL', pid)[0].n)
   const notes = Number(all("SELECT COUNT(*) AS n FROM note_notifications WHERE project_id = ? AND reason = 'updated' AND emailed_at IS NULL AND read_at IS NULL", pid)[0].n)
-  if (held + notes) stopped('notice', 'Held for the next email', null, () => {
+  if (held + notes) stopped('notice', 'held for the next email', null, () => {
     run('UPDATE notification_digest SET batch = ?, claimed_at = ?, sent_at = ? WHERE project_id = ? AND sent_at IS NULL', 'dropped', at, at, pid)
     run("UPDATE note_notifications SET emailed_at = ? WHERE project_id = ? AND reason = 'updated' AND emailed_at IS NULL", at, pid)
   }, held + notes)
