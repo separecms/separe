@@ -164,6 +164,7 @@ test('the connection: the browser’s offline wins, a request without an answer 
 // and an optional Retry, red only on the icon. The patterns below are the old hand-made boxes. The places that keep
 // one are validation and status displays (not a server's answer to an action), each with its number of lines.
 const ACTION_KEPT: Record<string, [number, string]> = {
+  'components/agent/PublishDraftDialog.tsx': [1, 'the validation errors that keep a draft from being published'],
   'components/ai/AiCallPage.tsx': [1, 'a status: how a recorded AI call ended'],
   'components/ai/AiConversationPage.tsx': [1, 'a status: the error stored with a message of a conversation'],
   'components/ai/agents/RunPage.tsx': [2, 'a status: how an agent run ended (no model set up gets its next step)'],
@@ -198,6 +199,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/automations/Builder.tsx': [3, 'statuses: runs that keep failing (the banner and the alert setting) and a rejected approval'],
   'screens/backups/BackupsPanel.tsx': [1, 'a status: what is wrong with the backups'],
   'screens/backups/RestoreDialog.tsx': [1, 'a status: the server has not come back yet after a restore'],
+  'screens/dataops/BackupsSettings.tsx': [1, 'a status: how a schedule’s last run ended'],
   'screens/dataops/SnapshotPage.tsx': [1, 'a status: the snapshot is missing'],
   'screens/editor/DataIntegrity.tsx': [1, 'invalid values found in the content (validation)'],
   'screens/editor/HistoryView.tsx': [1, 'the removed side of a diff'],

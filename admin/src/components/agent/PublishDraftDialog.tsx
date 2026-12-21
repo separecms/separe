@@ -10,6 +10,7 @@ import type { ReviewItem } from '@/lib/agent'
 import { tasksApi, taskKeys } from '@/lib/tasks'
 import { toastError } from '@/lib/toast'
 import { ConfirmDialog } from '@/components/app/confirm'
+import { ActionError } from '@/components/app/common'
 import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -21,7 +22,7 @@ export function PublishDraftDialog({ item, onClose }: { item: ReviewItem; onClos
   const invalid = item.problems.length > 0
   const check = useQuery({ queryKey: ['tasks-decide-dry-run', p.pid, 'publish', id, item.rev], gcTime: 0, staleTime: 0, retry: false, enabled: !invalid,
     queryFn: () => tasksApi(p.pid).decideMany([id], 'publish', { dryRun: true, revs: { [id]: item.rev } }).then((r) => r.results[0]) })
-  const refused = check.data && !check.data.ok ? check.data.error : check.error ? { message: (check.error as Error).message, hint: undefined } : null
+  const refused = check.data && !check.data.ok ? check.data.error : check.error
   // Under an approval rule this may only be one of the approvals it takes.
   const rule = item.task.publish?.approval
   const more = rule ? rule.need - rule.by.length - 1 : 0
@@ -52,7 +53,7 @@ export function PublishDraftDialog({ item, onClose }: { item: ReviewItem; onClos
           <Notice tone="bad" size="sm" title={`Fix ${item.errors} validation ${item.errors === 1 ? 'error' : 'errors'} first`} data-testid="review-publish-problems">
             <ul className="space-y-0.5">{item.problems.map((x) => <li key={x.path + x.message}><span className="font-medium">{x.label}</span>: {x.message}</li>)}</ul>
           </Notice>
-        ) : refused ? <Notice tone="bad" size="sm" title={refused.message}>{refused.hint}</Notice>
+        ) : refused ? <ActionError error={refused} />
           : !check.data && <Skeleton className="h-4 w-2/3" aria-label="Checking the draft" />}
         {more > 0 && !invalid && <p data-testid="review-publish-approvals">An approval rule asks for {rule!.need} approvals. Yours is recorded, and it is published after {more} more.</p>}
         {item.warnings > 0 && !invalid && <p className="text-xs text-muted-foreground">{item.warnings} validation {item.warnings === 1 ? 'warning' : 'warnings'}. Open the draft to see {item.warnings === 1 ? 'it' : 'them'}.</p>}
