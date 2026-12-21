@@ -10,8 +10,8 @@ import { resolveDocLink, repoPathOf, docSlug } from '@/lib/docs'
 import { useTheme } from '@/components/app/theme'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { HIGHLIGHT_LIMIT, languageLabel, useHighlighter } from '@/lib/highlight'
-import { CopyButton } from '@/components/app/common'
+import { languageLabel } from '@/lib/highlight'
+import { CodeBlock } from '@/components/app/common'
 
 // ------------------------------------------------------------------ remark: GitHub alerts
 type MdNode = { type: string; value?: string; children?: MdNode[]; data?: { hProperties?: Record<string, string> } }
@@ -56,20 +56,8 @@ const ALERTS: Record<string, { label: string; icon: typeof Info; cls: string }> 
 }
 
 // ------------------------------------------------------------------ code
-// Schema screen: the Studio's one highlighter (lib/highlight.ts, each language loaded on first use) and its code colours.
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
-  const hl = useHighlighter(code.length <= HIGHLIGHT_LIMIT ? lang : undefined)
-  const html = useMemo(() => (hl.status === 'ready' ? hl.html(code) : null), [hl, code])
-  return (
-    <div className="group/code relative my-5 overflow-hidden rounded-lg border bg-muted/40" data-slot="code-block" data-lang={lang || undefined} data-highlight={hl.status}>
-      <div className="flex h-8 items-center justify-between border-b bg-muted/50 px-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        <span>{languageLabel(lang) || 'Code'}</span>
-        <CopyButton text={code} size="xs" variant="ghost" ariaLabel="Copy code" toast="Code copied" className="-mr-1.5 h-6 text-[11px] font-medium tracking-normal normal-case" />
-      </div>
-      <pre className="overflow-x-auto p-4 text-[13px] leading-relaxed"><code className="hljs font-mono">{html === null ? code : <span dangerouslySetInnerHTML={{ __html: html }} />}</code></pre>
-    </div>
-  )
-}
+// The shared CodeBlock in its documentation size.
+const DocCode = ({ lang, code }: { lang?: string; code: string }) => <CodeBlock size="doc" className="my-5" lang={lang} label={languageLabel(lang) || 'Code'} code={code} />
 
 let mermaidSeq = 0
 function Mermaid({ code }: { code: string }) {
@@ -85,7 +73,7 @@ function Mermaid({ code }: { code: string }) {
     }).catch((e: Error) => { if (alive) setError(e.message) })
     return () => { alive = false }
   }, [code, resolved])
-  if (error) return <CodeBlock lang="text" code={code} />
+  if (error) return <DocCode lang="text" code={code} />
   return (
     <figure className="my-6 overflow-x-auto rounded-lg border bg-card p-4">
       {svg ? <div className="w-full [&_svg]:mx-auto [&_svg]:h-auto" dangerouslySetInnerHTML={{ __html: svg }} /> : <div className="h-40 w-full animate-pulse rounded bg-muted/60" aria-label="Loading diagram" />}
@@ -139,7 +127,7 @@ export function DocMarkdown({ markdown, path, base }: { markdown: string; path: 
       // Long inline code (a request path, a command) may wrap inside table cells; short code stays on one line.
       if (lang === undefined && !value.includes('\n')) return <code className={value.length > LONG_INLINE_CODE ? 'code-long' : undefined}>{children}</code>
       if (lang === 'mermaid') return <Mermaid code={value} />
-      return <CodeBlock lang={lang ?? ''} code={value} />
+      return <DocCode lang={lang} code={value} />
     },
     table: ({ children }) => <div className="my-5 overflow-x-auto rounded-lg border"><table>{children}</table></div>,
     // Short cells (a name, a type, a default) keep their words together, so a narrow table squeezes the prose columns
