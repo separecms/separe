@@ -12,6 +12,8 @@ import { proposalStore, type StoredProposal } from '../proposals.ts'
 import type { SchemaCard } from '../schema-change.ts'
 import { parseJsonColumn, num } from '../../lib/json.ts'
 import type { StoredLocation } from './location.ts'
+import type { CallCheck } from '../../agent/call-check.ts'
+import type { CallPreview } from '../../agent/call-preview.ts'
 import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
@@ -67,6 +69,10 @@ export interface HeldCall {
   publishes?: string[]
   /** TES-769: the call is a dry run (`dryRun: true`): the real change needs another call after it. */
   dryRun?: true
+  /** TES-933: the dry run Separe made before it asked (stored; readers get it as words in `preview.check`). */
+  check?: CallCheck
+  /** TES-933: what the call would do, in words, for who reads it now (never stored: src/agent/call-preview.ts). */
+  preview?: CallPreview
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
   expiresAt: string
   /** After Run: what the tool returned, in one line, or its error. */

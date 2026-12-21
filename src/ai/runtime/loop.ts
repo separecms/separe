@@ -14,12 +14,14 @@ import { decideCall, type Autonomy, type FloorReason } from '../autonomy.ts'
 import { argsSummary } from '../assistant/tools.ts'
 import type { RunStore } from './store.ts'
 import { shapeToolResult, type ArtifactTarget } from './results.ts'
+import { runInAiCall } from './scope.ts'
 import { publishes, recordTaint, sendsOut, taintMark, taintOf, type TaintSource } from './taint.ts'
 import { ToolOutput } from './output.ts'
 import { trackReads } from '../../lib/read-tracker.ts'
 import { prefixVersionOf } from './cache.ts'
 import { callEffects } from './classify.ts' // feat/comment-attachments: an attachment by URL is egress
 import { callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
+import { isEffectFreeDryRun } from '../../mcp/dry-runs.ts'
 import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import type { App } from '../../server/context.ts'
 import { isObj } from '../../lib/json.ts'
@@ -94,9 +96,7 @@ export interface LoopInput<E> {
    * 2026-11-24 (assistant tools): a call the floor or the autonomy does not let run on its own is held for the person
    * present (an approval card) instead of refused: the result tells the model it waits. Without it such calls are refused.
    */
-  hold?(c: HoldRequest): { content: string; summary: string; isError?: boolean; held?: HeldCall }
-  /** 2026-11-24: tools whose dry run changes nothing and sends nothing out (with `hold`: such a dry run runs without a card). */
-  dryRunSafe?: ReadonlySet<string>
+  hold?(c: HoldRequest): Promise<{ content: string; summary: string; isError?: boolean; held?: HeldCall }>
   /** Does a document have a published version (in the call's dataset, or the open one)? For the facts of a discard (callEffects). */
   published?(id: string, dataset?: string): boolean
   /**
@@ -260,20 +260,20 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           const egress = sendsOut(tool, effects)
           const d = decideCall(i.autonomy, { approval: toolBoundary(tool.name, args, i.app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress, exposes: effects.exposes, destroys: effects.destroys, untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, publishes: publishes(facts), launches: effects.launches }, { tainted }, i.requireApproval)
           // With a person present (the assistant): every call that can send data out or fetch an address waits for the
-          // click, read or not, tainted or not (untrusted text of an earlier turn stays in the history). A dry run runs
-          // without the click only for a tool whose dry run is known to change nothing (i.dryRunSafe: content and schema
-          // checks through the write pipeline), and only when nothing but the autonomy holds it: never past the fixed
-          // floor (admin, people, tokens, AI, the instance, …), egress or a call that destroys.
-          const dry = args.dryRun === true && supportsDryRun(tool) && !!i.dryRunSafe?.has(tool.name) && !egress && !effects.destroys && !effects.exposes && d.kind !== 'approval'
-          const hold = (reason: HoldRequest['reason']) => {
-            const r = i.hold!({ tool, args, stepId: view.id, seq: step.seq, reason, group: facts.group, write: !facts.readOnly, destroys: effects.destroys, egress })
+          // click, read or not, tainted or not (untrusted text of an earlier turn stays in the history). TES-933: a dry run
+          // runs without the click, past the floor and an ask-first list too, but only of a tool on the closed list of
+          // src/mcp/dry-runs.ts: its dry run has no effect whatever its arguments say. Every other dry run waits.
+          const dry = !!i.ctx && !egress && supportsDryRun(tool) && isEffectFreeDryRun(tool.name, args)
+          const hold = async (reason: HoldRequest['reason']) => {
+            const r = await i.hold!({ tool, args, stepId: view.id, seq: step.seq, reason, group: facts.group, write: !facts.readOnly, destroys: effects.destroys, egress })
             if (r.held) view.held = r.held
             return { ...r, chars: 0, held: !!r.held }
           }
           if (i.hold && args.dryRun === true && !supportsDryRun(tool)) out = fail('dry_run_unsupported', `${tool.name} has no dry run; call it without dryRun`, 'Not run: no dry run')
-          else if (i.hold && egress && !tool.proposes) out = hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
-          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set()))
-          else if (d.kind !== 'run' && i.hold) out = hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
+          else if (i.hold && egress && !tool.proposes) out = await hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
+          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runInAiCall({ runId: i.runId, projectId: i.ctx!.project.id, agentId: i.env.agent.id, floorApproved: false, writes: 0, tainted, seq: step.seq }, // as the call itself runs, so it refuses the same
+            () => runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())))
+          else if (d.kind !== 'run' && i.hold) out = await hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
           else if (d.kind === 'approval') out = fail('approval_required', `${tool.name} needs a person's approval${d.floor ? ` (${d.floor.replace(/_/g, ' ')})` : ''}; this agent cannot ask for it here. Tell the person what to do instead.`, `Held: ${d.floor ?? 'approval'}`)
           else if (d.kind === 'propose') out = fail('proposal_only', `This agent proposes changes and does not run ${tool.name}; propose the change instead.`, 'Not run: proposals only')
           else out = await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())
@@ -339,7 +339,7 @@ export function refusedOut(name: string, e: SepareError): { content: string; sum
  */
 export function dryRunDone<T extends { content: string; summary: string; isError?: boolean }>(name: string, runsDirectly: boolean, out: T): T {
   if (out.isError) return out
-  const next = runsDirectly ? `call ${name} again with the same arguments and without dryRun to make the change` : `call ${name} again with the same arguments and without dryRun: the person then sees a card and runs it with a click, or cancels it`
+  const next = runsDirectly ? `call ${name} again with the same arguments and without dryRun to make the change` : `call ${name} again with the same arguments and without dryRun: the person then sees one card (with this check on it) and runs it with a click, or cancels it`
   return { ...out, content: `${out.content}\n[Separe] This was a dry run: nothing changed, and nothing waits for the person's click. If the check is fine and the person wants it, ${next}. Never say a card or a Run button waits before that call.`, summary: `Dry run: ${out.summary}` }
 }
 

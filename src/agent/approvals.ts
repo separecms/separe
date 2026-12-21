@@ -19,7 +19,7 @@ import type { Principal } from '../auth/permissions.ts'
 import type { User } from '../store/types.ts'
 import type { McpCredential } from '../mcp/credential.ts'
 import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
-import { redact } from '../lib/redact.ts'
+import { redact, redactWhole } from '../lib/redact.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
 import { activePart } from './reach.ts'
@@ -148,10 +148,10 @@ export interface OutsideApproval extends Omit<ApprovalRequest, 'args' | 'result'
 
 function shown(app: App, r: ApprovalRequest, viewer: ApprovalViewer): OutsideApproval {
   const home = homeOf(r)
-  const args = redact(r.args) as Record<string, unknown>
+  const args = redactWhole(r.args)
   const org = home.scope === 'organization' ? app.identity.orgs.get(home.organizationId) : undefined
   let preview: CallPreview | null = null
-  try { preview = callPreview(app, r, args) } catch { /* a preview never breaks the queue */ }
+  try { preview = callPreview(app, r, r.args, null) } catch { /* a preview never breaks the queue */ }
   return {
     ...r, args, result: r.result === null ? null : redact(r.result), organization: org ? { id: org.id, name: org.name } : home.scope === 'organization' ? { id: home.organizationId, name: home.organizationId } : null,
     url: approvalsUrl(app, home), ...(preview ? { preview } : {}), canDecide: r.status === 'pending' && viewer.kind === 'person' && mayDecide(app, viewer.user, home),

@@ -115,17 +115,19 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   }
   // TES-551 (W-G2): each answer with its run's summary (counts only), so the panel shows it without opening the steps.
   // TES-770: each question with its attachments; each citation as the reader may see it.
-  const messagesOf = (id: string, reader: Access | null) => {
+  const messagesOf = (cv: Conversation, reader: Access | null, person: Principal, own: boolean) => {
+    const id = cv.id
     const files = assistantAttachments(app).ofConversation(id)
+    const shown = svc.shownCalls(cv, reader, person, own) // TES-933: the held calls in words, for this reader
     const cite = citationsFor(reader)
     return svc.store.messages(id).map(({ transcript: _t, ...m }) => {
-      let out = m
+      let out = m.steps.some((s) => s.held) ? { ...m, steps: m.steps.map((s) => (s.held ? { ...s, held: shown(s.held) } : s)) } : m
       if (m.citations.length) {
-        const shown = m.citations.map(cite)
+        const cited = m.citations.map(cite)
         // TES-770: the answer's own link to a document the reader cannot open now loses its text too (the title).
-        const gone = m.citations.filter((_ct, i) => shown[i].unavailable)
+        const gone = m.citations.filter((_ct, i) => cited[i].unavailable)
         const content = gone.length ? hideLinks(m.content, gone) : m.content
-        out = { ...m, content, citations: shown }
+        out = { ...out, content, citations: cited }
       }
       if (m.role === 'assistant' && m.runId) return { ...out, runSummary: svc.runSummary(m.runId) }
       const att = files.get(m.id)
@@ -143,7 +145,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
         summary: `Viewed an assistant conversation of ${userOf(cv.userId).email || cv.userId} (${scope} audit)`, details: { conversationId: cv.id, owner: cv.userId, scope } })
     }
     c.header('Cache-Control', 'private, no-store')
-    return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv.id, reader) }
+    return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv, reader, a.principal, own) }
   }
 
   /**

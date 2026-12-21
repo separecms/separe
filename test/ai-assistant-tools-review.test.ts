@@ -196,10 +196,10 @@ test('cards show every argument in full and mark dangerous calls; a call too lar
   assert.ok(cards[1].args.find((a: any) => a.name === 'value').value.includes('"k24": 24'), 'nested values are shown in full')
   assert.equal(cards[2].reason, 'delete')
   assert.equal(cards[2].dryRun, undefined)
-  // TES-769: a held dry run of a delete is marked as one (the card says so; the danger style stays), and the model reads
-  // that the real change needs another call.
-  const dry = await holdCalls([{ name: 'delete_document', args: { ids: ['y'], dryRun: true } }])
-  assert.deepEqual([dry.cards[0].dryRun, dry.cards[0].destructive, dry.cards[0].reason], [true, true, 'delete'])
+  // TES-769: a held dry run (one that is not known to have no effect) is marked as one (the card says so; the danger
+  // style stays), and the model reads that the real change needs another call.
+  const dry = await holdCalls([{ name: 'start_ai_run', args: { agent: 'nope', task: 'fetch things', dryRun: true } }])
+  assert.deepEqual([dry.cards[0].dryRun, dry.cards[0].destructive, dry.cards[0].preview.dryRun], [true, true, true])
   assert.match(JSON.stringify(fake.requests.at(-1)!.messages), /It is a dry run: after Run, the real change still needs another call/)
   fake.script = [() => ({ calls: [{ name: 'create_release', args: { title: 'Huge', description: 'H'.repeat(25_000) } }] }), () => ({ text: 'ok' })]
   const big = await ask({ message: 'big' })
@@ -280,7 +280,7 @@ test('two Runs on cards of one answer at once keep both outcomes', async () => {
   for (const c of cards) assert.ok(t.includes(c.approvalId), 'both decisions reach the model')
 })
 
-test('a dry run runs without a card only for content and schema checks; never past the floor, egress or a start', async () => {
+test('a dry run runs without a card only for the closed list of tools; never egress, a start or a tool off the list', async () => {
   fake.script = [() => ({ calls: [{ name: 'load_tools', args: { names: ['update_settings', 'start_ai_run', 'edit_document'] } }] }), () => ({ calls: [
     { name: 'edit_document', args: { id: 'x', set: { title: 'Dry' }, dryRun: true } },
     { name: 'delete_document', args: { ids: ['x'], dryRun: true } },
@@ -293,11 +293,11 @@ test('a dry run runs without a card only for content and schema checks; never pa
   const done = of(events, 'tool').filter((e) => e.status !== 'running').map((e) => [e.name, e.status])
   // TES-781: inside a project the server's settings are refused before any card (assistant_instance_scope). TES-856:
   // the email sender is Studio only, refused to the assistant like to every agent (a dry run too).
-  assert.deepEqual(done, [['load_tools', 'ok'], ['edit_document', 'ok'], ['delete_document', 'held'], ['update_settings', 'error'], ['update_settings', 'error'], ['start_ai_run', 'held'], ['create_release', 'error']])
+  assert.deepEqual(done, [['load_tools', 'ok'], ['edit_document', 'ok'], ['delete_document', 'ok'], ['update_settings', 'error'], ['update_settings', 'error'], ['start_ai_run', 'held'], ['create_release', 'error']])
   const [scope, sender] = of(events, 'tool').filter((e) => e.name === 'update_settings' && e.status === 'error')
   assert.match(scope.summary, /server's settings/)
   assert.match(sender.summary, /^studio_only/)
-  assert.deepEqual(cards.map((c) => [c.tool, c.reason]), [['delete_document', 'delete'], ['start_ai_run', 'ai']])
+  assert.deepEqual(cards.map((c) => [c.tool, c.reason]), [['start_ai_run', 'ai']])
   assert.ok(cards.every((c) => c.destructive))
   const doc = app.store.load(app.dataset(app.project(pid), 'production'))
   assert.ok(doc.has('x') && !doc.has('drafts.x'), 'the dry runs saved nothing')

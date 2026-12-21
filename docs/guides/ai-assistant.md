@@ -488,15 +488,15 @@ Calls that reach outside Separe wait for your click too, even when they only rea
 
 A **dry run** of a content or schema change runs without a card: "What would this edit do?" runs `edit_document` with `dryRun: true` and shows the answer. The rule:
 
-- Only tools whose dry run is known to change nothing: `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, `run_document_actions`, `add_to_release`, `upsert_type` and `delete_type`.
-- Never when the fixed floor holds the call (deleting, people, tokens, admin, AI, the server, …), when it reaches outside Separe, or when it would destroy data. A dry run of `delete_document` waits for the click.
+- Only tools whose dry run is known to have no effect. The server has the list ([The check](approvals.md#the-check)); a tool that only accepts `dryRun` is not on it.
+- Never when the call reaches outside Separe.
 - Every other dry run waits like the call itself: elsewhere a dry run may still send a test email (`update_settings` with `testTo`), connect to a server (`verify`) or start a background run (`start_ai_run`).
 - The card of a dry run that waits says **Dry run**. After you run it, the change itself needs another card.
 
 When the assistant makes such a call, the call is **held**:
 
 1. The step shows **Waiting for your click**, and a card appears under the answer.
-2. The card shows what the call does, why it waits ("Changes something in this project", "Deletes data", "Reaches outside Separe", "An admin change", …) and every argument in full. Only arguments the tool marks as sensitive are hidden. A call too large to show (over 20,000 characters of arguments) is not held; the assistant is told to split it.
+2. The card says what will happen, in words: the consequence, the documents by title and the values by field ([What a card says](approvals.md#what-a-card-says)). It also says why it waits ("Changes something in this project", "Deletes data", "Reaches outside Separe", "An admin change", …). For a change to documents or types, Separe made the dry run already and the card shows its result. **The whole call** shows every argument in full; only sensitive ones are hidden. A call too large to show (over 20,000 characters of arguments) is not held; the assistant is told to split it.
 3. A red **Run** marks a call that deserves a second look: deleting or publishing, reaching outside Separe, and changes to people, tokens, settings, the schema, AI, automations or the server.
 4. **Run** makes exactly that call once, with your access. The card then says **Ran** with the result in words (internal ids such as a run's are left out), or **Failed** with the error.
 5. **Cancel** drops it. It never runs.
@@ -961,8 +961,10 @@ The events:
 
   ```text
   { stepId, call: { approvalId, tool, title, reason, args: [{ name, value }],
-                    destructive, status: "pending", expiresAt } }
+                    destructive, status: "pending", expiresAt, preview } }
   ```
+
+  `preview` is what the card says ([its fields](../reference/http-api/automations-and-webhooks.md#the-description-of-a-held-call)).
 
 - **`title`**: `{ id, title }`. The conversation got a better title after its third turn ([Conversation titles](#conversation-titles)). It comes before `done`.
 

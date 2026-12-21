@@ -10,6 +10,8 @@ import { apiTool, enc, str, bool, int, strs, objectArg, pagingProps, pagingQuery
 import { callApi } from '../dispatch.ts'
 import { toolHelpers } from '../registry.ts'
 import { SepareError } from '../../lib/errors.ts'
+import { isObj } from '../../lib/json.ts'
+import { plainLine, quoted, readable } from '../../agent/call-words.ts' // TES-933
 
 const id = str('Automation id, e.g. "lead-routing"')
 const runId = str('Run id')
@@ -37,24 +39,40 @@ function explainEnable(tc: ToolContext, a: { id?: unknown; enabled?: unknown; ve
   if (typeof a.id !== 'string') return undefined
   const svc = automations(tc.app)
   const row = svc.store.automation(tc.project.id, a.id)
-  if (!row) return { headline: `${a.enabled === false ? 'Turn off' : 'Turn on'} the automation ${a.id}`, points: ['This automation no longer exists: approving the call fails.'] }
-  const subject = { label: row.title, to: ['automations', row.id] }
-  if (a.enabled === false) return { headline: `Turn off the automation “${row.title}”`, subject, points: ['It starts no new runs. Runs in progress finish. Its definition and history are kept.'] }
+  if (!row) return { headline: `${a.enabled === false ? 'Turn off' : 'Turn on'} the automation ${quoted(a.id)}`, points: ['This automation no longer exists: approving the call fails.'] }
+  const subject = { label: plainLine(row.title, 80).text, to: ['automations', row.id] }
+  if (a.enabled === false) return { headline: `Turn off the automation ${quoted(row.title)}`, subject, points: ['It starts no new runs. Runs in progress finish. Its definition and history are kept.'] }
   const version = typeof a.version === 'number' ? a.version : row.draftVersion
   const def = svc.store.version(tc.project.id, row.id, version)?.definition
-  if (!def) return { headline: `Turn on the automation “${row.title}”`, subject }
-  const steps = new Map(svc.stepTypes().map((s) => [s.type, s]))
-  const trigger = svc.triggerTypes().find((t) => t.type === def.trigger?.type)
-  const form = (def.trigger as { form?: unknown } | undefined)?.form
-  const points = [
-    `Runs on its own from now on, when: ${trigger?.title ?? def.trigger?.type ?? 'its trigger fires'}${typeof form === 'string' ? ` (${form})` : ''}.`,
-    ...(def.steps ?? []).filter((s) => !s.disabled).slice(0, 12).map((s, i) => {
-      const m = steps.get(s.type)
-      const strength = m?.sideEffect === 'external' ? ': reaches outside Separe' : m?.sideEffect === 'content' ? ': changes content' : ''
-      return `Step ${i + 1}: ${m?.title ?? s.type} (${s.type})${strength}`
-    }),
-  ]
-  return { headline: `Turn on the automation “${row.title}” (version ${version})`, subject, points }
+  if (!def) return { headline: `Turn on the automation ${quoted(row.title)}`, subject }
+  const d = describeDefinition(tc, def)
+  return { headline: `Turn on the automation ${quoted(row.title)} (version ${version})`, subject, points: [`Runs on its own from now on, when: ${d.trigger}.`, ...d.steps], cut: d.cut }
+}
+
+const MAX_STEPS_SAID = 12
+/** TES-933: a definition as an approver reads it: when it runs, and each step by its type's title and strength (`values`: with what it is given). */
+function describeDefinition(tc: ToolContext, def: { trigger?: unknown; steps?: unknown }, values = false): { trigger: string; steps: string[]; cut: boolean } {
+  const svc = automations(tc.app)
+  const types = new Map(svc.stepTypes().map((s) => [s.type, s]))
+  const trigger = isObj(def.trigger) ? def.trigger : {}
+  const known = svc.triggerTypes().find((t) => t.type === trigger.type)
+  const steps = (Array.isArray(def.steps) ? def.steps : []).filter(isObj).filter((s) => !s.disabled)
+  let cut = steps.length > MAX_STEPS_SAID
+  const said = steps.slice(0, MAX_STEPS_SAID).map((s, i) => {
+    const m = types.get(String(s.type))
+    const strength = m?.sideEffect === 'external' ? ': reaches outside Separe' : m?.sideEffect === 'content' ? ': changes content' : ''
+    const given = values && isObj(s.with) && Object.keys(s.with).length ? readable(s.with, { max: 160 }) : null
+    cut ||= !!given?.cut
+    return `Step ${i + 1}: ${m ? `${m.title} (${m.type})` : quoted(String(s.type ?? ''), 60)}${strength}${given ? `, with ${quoted(given.text, 160)}` : ''}`
+  })
+  return { trigger: `${known?.title ?? (trigger.type ? quoted(String(trigger.type), 60) : 'its trigger fires')}${typeof trigger.form === 'string' ? ` (${quoted(trigger.form, 60)})` : ''}`, steps: said, cut }
+}
+/** TES-933: what saving an automation's draft means: its steps, and that nothing starts. */
+function explainSave(tc: ToolContext, a: { definition?: unknown }): ToolExplain | undefined {
+  if (!isObj(a.definition)) return undefined
+  const name = quoted(String(a.definition.title ?? a.definition.id ?? ''))
+  const d = describeDefinition(tc, a.definition, true)
+  return { headline: `Save the automation ${name} as a draft`, consequence: 'Nothing starts: an enabled version keeps running as it is until someone turns this one on.', points: [`When: ${d.trigger}.`, ...d.steps], covers: ['definition'], cut: true }
 }
 
 registerToolProvider((tc: ToolContext): Tool[] => {
@@ -137,6 +155,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
           'needs (permissions) and sideEffects, plus the saved automation\'s current draftVersion. Fix every error before test_automation and saving. ' +
           'Pass ifVersion (the draftVersion you read) so a concurrent edit is not overwritten (409 version_mismatch). An invalid definition is not saved (400 invalid_automation with the issues).',
         props: { definition, ifVersion: int('Only save when the draft is still at this version (from get_automation)', { minimum: 0 }), dryRun: toolHelpers.dryRun }, required: ['definition'],
+        explain: (a) => explainSave(tc, a),
         call: (a, pid) => ({ method: 'PUT', path: `${base(pid)}/automations/${enc(a.definition?.id ?? '_')}`, body: { definition: a.definition, ifVersion: a.ifVersion } }) }),
       run: async (a: { definition?: { id?: unknown }; ifVersion?: number; dryRun?: boolean }) => {
         const path = `${base(tc.project.id)}/automations/${enc(typeof a.definition?.id === 'string' && a.definition.id ? a.definition.id : '_')}`

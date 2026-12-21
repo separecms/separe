@@ -674,7 +674,7 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
         ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} />
         : <ProposalCard key={pr.id} proposal={pr} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => onDecide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => onDecide(pr, 'discard')} />)}
       {t.steps.filter((s) => s.held).map((s) => (
-        <CallCard key={s.held!.approvalId} call={s.held!} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
+        <CallCard key={s.held!.approvalId} call={s.held!} {...(pid ? { to: (...x: (string | undefined)[]) => `/p/${pid}/${ds}/${x.map((s) => encodeURIComponent(s ?? '')).join('/')}`, dataset: ds, onNavigate: keepChat } : {})} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => onCall(s.held!, 'run')} onCancel={() => onCall(s.held!, 'cancel')} />
       ))}
       {t.citations.length > 0 && <Sources citations={t.citations} />}

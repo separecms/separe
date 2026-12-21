@@ -50,8 +50,9 @@ import { proposalStore } from '../../ai/proposals.ts' // TES-771
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
 import { agentActivity, reportLine, runReport, withTitles } from '../../ai/runtime/report.ts' // TES-772
 import { titleReader } from '../../agent/review.ts' // TES-772: the report names documents by their titles
+import { aiCallPreview } from '../../agent/tasks.ts' // TES-933
 import { callsOfRun } from '../../ai/log.ts' // TES-772: the cost of each model call of a run
-import { redact } from '../../lib/redact.ts'
+import { redactWhole } from '../../lib/redact.ts'
 import { callScope } from '../../activity/scope.ts' // an MCP tool call (start_ai_run): trigger mcp
 import { parseResume, runEvents, RUN_EVENTS, type RunSubscriber } from '../../ai/runtime/events.ts' // TES-551 (M2 leftover)
 import { principalRecheck, sseStream } from '../sse.ts'
@@ -347,12 +348,15 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const children = r.background ? runs().children(r.id) : []
     const steps = runs().steps(r.id)
     const titleOf = titleReader(app, a) // TES-772: documents by their titles, as the viewer may read them
+    // TES-933: its held calls in words (this page already shows their arguments to whoever may read the run).
+    const calls = r.background ? runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, preview: aiCallPreview(app, a, x, true) })) : []
+    const callOf = (id: string) => ((p) => p?.headline ?? p?.title ?? null)(calls.find((x) => x.id === id)?.preview)
     return c.json({
       run: runOut(r, names),
       steps: stepsOut(r, steps, titleOf),
-      report: withTitles(runReport(app.admin.db, runs(), r, steps), titleOf), // TES-772
+      report: withTitles(runReport(app.admin.db, runs(), r, steps), titleOf, callOf), // TES-772
       ...(r.background ? {
-        approvals: runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, args: redact(x.args), taskId: `aicall:${x.id}` })),
+        approvals: calls.map(({ preview, ...x }) => ({ ...x, args: redactWhole(x.args), ...(preview ? { preview } : {}), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),
         // TES-771: what became of its proposals: applied (some fields, some edited by the reviewer) or rejected with a reason.
         proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision })),

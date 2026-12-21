@@ -912,7 +912,8 @@ The routes:
       failed: { run: { code, message } | null, steps, runs, items: [{ kind: step | run, id, label, error }] }
     },
     approvals: [{
-      id, tool, args, reason, status, comment, decidedBy, decidedAt, expiresAt, taskId: "aicall:<id>"
+      id, tool, args, reason, status, comment, decidedBy, decidedAt, expiresAt, taskId: "aicall:<id>",
+      preview
     }],
     writes: [{ dataset, documentId, type, lastRev, firstTx, lastTx, writes, created }]
   }
@@ -920,6 +921,7 @@ The routes:
 
   - `callId` is the step's call in the AI log. `resultRef` is a stored long result (`res_…`, read with `read_result`).
   - A model call has `costUsd` and `tokens` from its AI log call. A tool call has `summary` (its one-line result: *3 documents*, *Created drafts.ab12*, or the error), `target` (the document it read or the words it searched), `read` (`true` when it only read) and, for a delegation, `childRunId` (the run it started). Steps saved before these fields existed have them `null`.
+  - `approvals[].preview` says what the call would do ([its fields](automations-and-webhooks.md#the-description-of-a-held-call)).
   - `report` is computed from the run's records, without a model call: what it changed, what waits for a person, what failed ([The report after a run](../../guides/custom-agents.md#the-report-after-a-run)). Each list holds at most 20 items; the counts are whole.
   - A `compaction` step (`clear_tool_results`, `summary`) kept the run within the model's context window. A `note` step `tainted` says what made the run read untrusted input (`run.tainted`).
   - A run you may not read answers `404 ai_run_not_found`. An admin's read of someone else's run is recorded as `ai.run_viewed`.

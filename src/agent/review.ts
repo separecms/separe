@@ -126,6 +126,12 @@ export function diffRefs(app: App, access: Access, dataset: string, values: unkn
  * published one's, null when the document is gone or the viewer may not read it. One view per dataset, reused.
  */
 export function titleReader(app: App, access: Access): (dataset: string, documentId: string) => string | null {
+  const read = documentReader(app, access)
+  return (dataset, documentId) => read(dataset, documentId)?.title || null
+}
+
+/** TES-933: a document as the viewer may name it: its title ('' when it has none) and type; null when it is gone or not theirs to read. */
+export function documentReader(app: App, access: Access): (dataset: string, documentId: string) => { title: string; type: string } | null {
   const project = app.project(access.projectId)
   const schema = app.schemas.get(project.id)
   const locale = project.settings.i18n.defaultLanguage
@@ -138,7 +144,7 @@ export function titleReader(app: App, access: Access): (dataset: string, documen
     const view = views.get(dataset)
     const id = documentId.startsWith('drafts.') ? documentId.slice(7) : documentId
     const doc = view ? (view.byId(`drafts.${id}`) ?? view.byId(id)) : null
-    return doc ? documentTitle(schema.get(String(doc._type)), doc, locale) || null : null
+    return doc ? { title: documentTitle(schema.get(String(doc._type)), doc, locale), type: String(doc._type) } : null
   }
 }
 

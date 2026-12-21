@@ -428,7 +428,7 @@ A review made before the server recorded what the agent changed says **The whole
 <a id="needs-you"></a>**All tasks › AI proposals** is the review inbox for AI work. It is not a content type's [human review](ai-disclosure.md#require-a-persons-review) (`ai.requireHumanReview`): an agent's draft of such a type waits in **Agent drafts**. Nothing in it happens until a person decides. It lists:
 
 - **Proposals** (`ai_proposal`): a change an agent with autonomy `suggest` proposed for a document, or a schema change.
-- **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list.
+- **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list. The card says what it would do and what its dry run found ([What a card says](approvals.md#what-a-card-says)).
 - **Requests** (`tool_call`): an MCP agent's call its policy holds ([Approvals](#approvals)). They are in **Requests** too.
 - **Instructions and memory** (`ai_instruction`): an instruction an agent proposed for the project, a dataset or an agent ([Proposed instructions](ai-instructions.md#proposed-instructions)), and your own preferences an AI proposed to remember.
 

@@ -60,21 +60,24 @@ export function redactText(s: string): string {
  * replaced, strings that are a credential are replaced, secret-looking values inside other strings are replaced
  * (redactText); strings are cut at 500 characters, arrays at 200 items, nesting at 6 levels.
  */
-export function redact(v: unknown, depth = 0): unknown {
-  if (depth > 6) return '[…]'
+export function redact(v: unknown, depth = 0, whole = false): unknown {
+  if (depth > (whole ? 40 : 6)) return '[…]'
   if (typeof v === 'string') {
     if (isCredentialValue(v)) return REDACTED
+    if (whole) return redactText(v)
     const s = redactText(v.length > 1000 ? v.slice(0, 1000) : v)
     return s.length > 500 ? s.slice(0, 500) + '…' : s
   }
-  if (Array.isArray(v)) return v.slice(0, 200).map((x) => redact(x, depth + 1))
+  if (Array.isArray(v)) return (whole ? v : v.slice(0, 200)).map((x) => redact(x, depth + 1, whole))
   if (v && typeof v === 'object') {
     const out: Record<string, unknown> = {}
-    for (const [k, x] of Object.entries(v)) out[k] = isSecretName(k) ? REDACTED : redact(x, depth + 1)
+    for (const [k, x] of Object.entries(v)) out[k] = isSecretName(k) ? REDACTED : redact(x, depth + 1, whole)
     return out
   }
   return v
 }
+/** TES-933: a held call for the person who decides it: secrets replaced, nothing shortened or left out. */
+export const redactWhole = (args: Record<string, unknown>) => redact(args, 0, true) as Record<string, unknown>
 
 /**
  * A raw query string (without the leading "?") with secret parameters replaced, encoding otherwise kept as sent.

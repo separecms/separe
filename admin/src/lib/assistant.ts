@@ -1,5 +1,6 @@
 // 0.37 (A1, TES-373): Studio client for the AI assistant (side panel): status, conversations, proposals and one turn
 // streamed over SSE (fetch + ReadableStream, so the POST body and the CSRF header go along).
+import type { CallPreview } from './agent'
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
@@ -60,6 +61,8 @@ export interface HeldCall {
   destructive: boolean
   /** TES-769: a dry run; the change itself needs another call (another card). */
   dryRun?: true
+  /** TES-933: what it would do, in words (the server's description: components/agent/CallPreview). */
+  preview?: CallPreview
   /** TES-931: the documents it publishes; while a proposed change to one waits, the card is "Apply and publish". */
   publishes?: string[]
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
