@@ -103,11 +103,11 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { id: 'search-engines', label: 'Search engines', hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' },
       { id: 'address-search', label: 'Address search', hint: 'The geocoder map fields use to find coordinates for an address', keywords: 'map geocode geocoder nominatim openstreetmap address location geopoint' },
     ] },
-    { id: 'deleted-projects', label: 'Deleted projects', icon: Trash2, hint: 'Projects that were deleted: restore one or delete it for good, and how long they are kept', keywords: 'trash bin recycle restore undelete recover website project space', wide: true }, // TES-925
     { id: 'updates', label: 'Updates', icon: CircleArrowUp, hint: 'New Separe releases and how to upgrade', keywords: 'upgrade version release' }, // TES-355
     // TES-517 (A4): one page for modules and plugins; a plugin's page (plugins/<name>) and its settings
     // (plugin-settings/<name>) belong to it.
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', wide: true, also: ['plugins', 'plugin-settings'] },
+    { id: 'deleted-projects', label: 'Deleted projects', icon: Trash2, hint: 'Projects that were deleted: restore one or delete it for good, and how long they are kept', keywords: 'trash bin recycle restore undelete recover website project space', wide: true }, // TES-925
   ] },
   { id: 'security', label: 'Security', items: [
     // TES-767: the security log. TES-825: one page with two tabs: Traffic (the firewall module) and Sign-ins (core), so the
