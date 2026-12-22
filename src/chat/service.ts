@@ -41,6 +41,7 @@ import { assistant } from '../ai/assistant/service.ts'
 import { ChatStore, EVENT_RETENTION_DAYS } from './store.ts'
 import { googleChat } from './google-chat.ts'
 import { slack } from './slack.ts'
+import { teams } from './teams.ts'
 import { projectsForUser } from '../organizations/access.ts'
 import { CARD_ACTIONS, REASON_INPUT, callCard, noticeCard, proposalCard, taskCard } from './cards.ts'
 import { CHAT_PLATFORMS, PLATFORM_TITLES, invalidConnection as invalid, type ChatAdapter, type ChatAddedEvent, type ChatClickEvent, type ChatInbound, type ChatConnection, type ChatMessageEvent, type ChatOut, type ChatPlatform, type InboundRequest } from './types.ts'
@@ -58,7 +59,7 @@ export const MAX_EVENT_BYTES = 256 * 1024
 /** A connection with this many failures in a row shows as failing. */
 const FAILING_AFTER = 3
 
-const ADAPTERS: Record<ChatPlatform, ChatAdapter> = { google_chat: googleChat, slack }
+const ADAPTERS: Record<ChatPlatform, ChatAdapter> = { google_chat: googleChat, slack, teams }
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
 const LINK = /^\/?link\s+([A-Za-z0-9]{6,12})$/i
 const UNLINK = /^\/?unlink$/i
@@ -290,6 +291,7 @@ export class ChatService {
     if (!e || !conn.enabled) return {}
     if (e.kind === 'added') {
       if (ad.addedAnswer) return ad.addedAnswer(e, this.#greeting(conn, e))
+      if (!this.#connLimit.take(conn.id).ok) return {}
       const id = this.store.enqueue(conn.id, `added:${e.eventId}`, 'added', e)
       if (id) void this.#track(this.#process(id))
       return {}

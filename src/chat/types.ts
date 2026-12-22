@@ -7,9 +7,9 @@
 import { SepareError } from '../lib/errors.ts'
 import type { StoredSecrets } from '../lib/secrets.ts'
 
-export const CHAT_PLATFORMS = ['google_chat', 'slack'] as const
+export const CHAT_PLATFORMS = ['google_chat', 'slack', 'teams'] as const
 export type ChatPlatform = (typeof CHAT_PLATFORMS)[number]
-export const PLATFORM_TITLES: Record<ChatPlatform, string> = { google_chat: 'Google Chat', slack: 'Slack' }
+export const PLATFORM_TITLES: Record<ChatPlatform, string> = { google_chat: 'Google Chat', slack: 'Slack', teams: 'Microsoft Teams' }
 
 /** A connection's settings without its secrets, each platform its own. */
 export interface ConnectionConfig {
