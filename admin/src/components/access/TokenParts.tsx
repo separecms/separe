@@ -1,11 +1,21 @@
-// The parts the token screens of every scope share: Settings › API › Tokens (project), Organization › Tokens &
-// connections and Server admin › Security › API. Each scope keeps its own model (roles, kinds, scopes, policies, expiry) and API;
-// these are the token's name cell, the option cards of the create dialog and the "Token created" step.
-import type { ReactNode } from 'react'
+// The parts the token screens of every level share: Settings › API › Tokens and Connections (project), Organization › API,
+// Server admin › Security › API and Account › Connections. A level keeps its own model (roles, kinds, scopes, reach) and API;
+// how a token is shown, created, edited, limited and revoked is here.
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { DialogFooter, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { RadioGroupItem } from '@/components/ui/radio-group'
+import { Switch } from '@/components/ui/switch'
 import { CodeBlock, SecretOnce } from '@/components/app/common'
+import { confirmDialog } from '@/components/app/confirm'
+import { useStepUpRetry } from '@/components/identity/StepUp'
+import { toastError } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 
 /** The token's name over its prefix ("sk_live_ab…"); `children` add lines below (origin, description). */
 export function TokenName({ label, prefix, className, children }: { label: string; prefix: string; className?: string; children?: ReactNode }) {
@@ -22,15 +32,97 @@ export function OptionCard({ value, id, title, use }: { value: string; id: strin
   )
 }
 
+/** Revoke a token of any level: ask, revoke, say so and reload the lists (`keys`). `effect`: what stops working. */
+export function useRevokeToken<T extends { label: string }>({ revoke, effect, keys }: { revoke: (t: T) => Promise<unknown>; effect: string; keys: QueryKey[] }) {
+  const qc = useQueryClient()
+  return async (t: T) => {
+    if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description: effect, confirmLabel: 'Revoke token', destructive: true }))) return
+    try { await revoke(t); toast.success('Token revoked'); for (const queryKey of keys) qc.invalidateQueries({ queryKey }) } catch (e) { toastError(e) }
+  }
+}
+
+/** Runs a change that may ask "Confirm it's you" (useStepUpRetry); undefined when the person cancels. */
+export type StepUpRun = ReturnType<typeof useStepUpRetry>['run']
+
+/**
+ * The dialog that creates or edits a token: `children` are the level's own fields. `submit` returns the server's answer,
+ * or nothing when the person cancelled the confirmation or a field needs work. Then the dialog shows `created` (the
+ * secret), or closes. Mount it while it is open, so every opening starts fresh.
+ */
+export function TokenDialog<R>({ title, description, action = 'Create token', valid = true, submit, created, onClose, children, className = 'sm:max-w-2xl', stickyFooter, testId, actionTestId }: {
+  title: ReactNode; description: ReactNode; action?: string; valid?: boolean; submit: (confirm: StepUpRun) => Promise<R | undefined>
+  created?: (r: R) => ReactNode; onClose: () => void; children: ReactNode; className?: string; /** Long forms: the buttons stay in sight. */ stickyFooter?: boolean
+  testId?: string; actionTestId?: string
+}) {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<R | null>(null)
+  const stepUp = useStepUpRetry() // TES-596: a credential that administers asks "Confirm it's you"
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!valid) return
+    setBusy(true)
+    try {
+      const r = await submit(stepUp.run)
+      if (r === undefined) return
+      if (created) setResult(r); else onClose()
+    } catch (err) { toastError(err) } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+        <DialogContent className={cn('max-h-[90svh] overflow-y-auto [&>*]:min-w-0', className)}>
+          {result !== null && created ? created(result) : (
+            <form className="space-y-6" onSubmit={onSubmit} data-testid={testId}>
+              <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+              {children}
+              <DialogFooter className={stickyFooter ? 'sticky -bottom-6 -mx-6 -mb-6 border-t bg-popover px-6 py-4' : undefined}>
+                <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+                <Button disabled={busy || !valid} data-testid={actionTestId}>{busy && <Loader2 className="animate-spin" />}{action}</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+      {stepUp.dialog}
+    </>
+  )
+}
+
+/** TES-532: the rate limit of a token (requests per minute, REST and MCP); `value` null is no limit. */
+export function useRateLimit(initial: number | null) {
+  const [limited, setLimited] = useState(initial != null)
+  const [text, setText] = useState(String(initial ?? 120))
+  const n = Number(text)
+  const valid = !limited || (Number.isInteger(n) && n >= 1 && n <= 100000)
+  return { limited, setLimited, text, setText, valid, value: limited && valid ? n : null }
+}
+export function RateLimitField({ state, id, hint, testId }: { state: ReturnType<typeof useRateLimit>; id: string; hint: string; testId?: string }) {
+  return (
+    <div className="space-y-3" data-testid={testId}>
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor={id} className="flex-col items-start gap-0.5"><span>Rate limit</span><span className="font-normal text-muted-foreground">{hint}</span></Label>
+        <Switch id={id} checked={state.limited} onCheckedChange={state.setLimited} />
+      </div>
+      {state.limited && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input type="number" min={1} max={100000} value={state.text} onChange={(e) => state.setText(e.target.value)} className="w-32" aria-label="Requests per minute" aria-invalid={!state.valid} />
+          <span className="text-sm text-muted-foreground">per minute</span>
+          {!state.valid && <span className="w-full text-sm text-destructive">Enter a whole number from 1 to 100,000.</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The dialog's second step: the secret, shown once, the MCP command and what else the scope adds (`children`), Done. */
-export function TokenCreatedView({ description, secret, mcp, onDone, children, testId, secretTestId, doneTestId }: {
-  description: ReactNode; secret: string; mcp?: string | null; onDone: () => void; children?: ReactNode
+export function TokenCreatedView({ title = 'Token created', description, once, secret, mcp, onDone, children, testId, secretTestId, doneTestId }: {
+  title?: string; description: ReactNode; /** Under "shown once": what the secret is good for. */ once?: string; secret: string; mcp?: string | null; onDone: () => void; children?: ReactNode
   testId?: string; secretTestId?: string; doneTestId?: string
 }) {
   return (
     <div className="space-y-6" data-testid={testId}>
-      <DialogHeader><DialogTitle>Token created</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-      <SecretOnce />
+      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+      <SecretOnce description={once} />
       <CodeBlock label="Secret" code={secret} testId={secretTestId} />
       {mcp && <CodeBlock label="Claude Code (MCP)" lang="bash" code={mcp} />}
       {children}

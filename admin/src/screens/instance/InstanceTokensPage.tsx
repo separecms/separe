@@ -3,9 +3,9 @@
 // statistics, backup status and updates. Instance admins only. The secret is shown once, with the MCP command (the
 // pattern of Organization › API). Only people create them (TES-528); agents only read them (list_tokens)
 // with scope "instance". Revoked and expired tokens are deleted 90 days later.
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowUpRight, BookOpen, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Activity, ArrowUpRight, BookOpen, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
@@ -23,15 +23,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DataTable, type Column } from '@/components/app/data-table'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/app/common'
 import { PageHeader } from '@/components/app/layout'
-import { confirmDialog } from '@/components/app/confirm'
-import { toastError } from '@/lib/toast'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
-import { OptionCard, TokenCreatedView, TokenName } from '@/components/access/TokenParts'
+import { OptionCard, TokenCreatedView, TokenDialog, TokenName, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596
 
 type Scope = 'read' | 'ops'
 type Status = 'active' | 'expired' | 'revoked'
@@ -65,10 +61,8 @@ export function InstanceTokensPanel() {
   const orgs = useOrganizations()
   const orgName = useMemo(() => new Map(orgs.orgs.map((o) => [o.id, o.name])), [orgs.orgs])
   const [open, setOpen] = useState(false)
-  const revoke = async (t: InstanceToken) => {
-    if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description: 'Every service using this token stops working at once. This cannot be undone. The token stays in this list for 90 days.', confirmLabel: 'Revoke token', destructive: true }))) return
-    try { await api(`${T}/${encodeURIComponent(t.id)}`, { method: 'DELETE' }); toast.success('Token revoked'); qc.invalidateQueries({ queryKey: KEY }) } catch (e) { toastError(e) }
-  }
+  const revoke = useRevokeToken<InstanceToken>({ revoke: (t) => api(`${T}/${encodeURIComponent(t.id)}`, { method: 'DELETE' }), keys: [KEY],
+    effect: 'Every service using this token stops working at once. This cannot be undone. The token stays in this list for 90 days.' })
   const reach = (t: InstanceToken) => t.organizations ? t.organizations.map((id) => orgName.get(id) ?? id).join(', ') : 'Every organization'
   return (
     <>
@@ -115,12 +109,12 @@ export function InstanceTokensPanel() {
             { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (t) => (t.status !== 'revoked' ? <Button variant="ghost" size="icon-sm" aria-label={`Revoke ${t.label}`} title="Revoke" onClick={() => revoke(t)} data-testid="instance-token-revoke"><Trash2 /></Button> : null) },
           ] satisfies Column<InstanceToken>[]} />
       </div>
-      {q.data && <NewInstanceTokenDialog open={open} onOpenChange={setOpen} view={q.data} onCreated={() => qc.invalidateQueries({ queryKey: KEY })} />}
+      {open && q.data && <NewInstanceTokenDialog onClose={() => setOpen(false)} view={q.data} onCreated={() => qc.invalidateQueries({ queryKey: KEY })} />}
     </>
   )
 }
 
-function NewInstanceTokenDialog({ open, onOpenChange, view, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; view: TokensView; onCreated: () => void }) {
+function NewInstanceTokenDialog({ onClose, view, onCreated }: { onClose: () => void; view: TokensView; onCreated: () => void }) {
   const orgs = useOrganizations()
   const [label, setLabel] = useState('')
   const [description, setDescription] = useState('')
@@ -132,97 +126,79 @@ function NewInstanceTokenDialog({ open, onOpenChange, view, onCreated }: { open:
   const [reads, setReads] = useState<'public' | 'all' | 'some'>('public')
   const [typeNames, setTypeNames] = useState('')
   const [ips, setIps] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<Created | null>(null)
-  const stepUp = useStepUpRetry() // TES-596: a new instance token asks "Confirm it's you"
-  const reset = () => { setCreated(null); setLabel(''); setDescription(''); setScope('read'); setDays(String(view.defaultDays)); setAllOrgs(true); setChosen([]); setReads('public'); setTypeNames(''); setIps('') }
-  const close = (o: boolean) => { if (!o) reset(); onOpenChange(o) }
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (confirm: StepUpRun) => {
     if (!allOrgs && !chosen.length) { toast.error('Pick at least one organization, or keep every organization'); return }
-    setBusy(true)
-    try {
-      const names = listOf(typeNames)
-      if (scope === 'read' && reads === 'some' && !names.length) { toast.error('Name at least one type, or let it read every type'); setBusy(false); return }
-      const types = { read: reads === 'all' ? null : reads === 'some' ? names : ['*', ...names] }
-      const allowed = listOf(ips)
-      const body = {
-        scope, expiresInDays: Number(days), label: label.trim() || undefined, description: description.trim() || undefined,
-        ...(allOrgs ? {} : { organizations: chosen }), ...(scope === 'read' ? { types } : {}), ...(allowed.length ? { allowedIps: allowed } : {}),
-      }
-      const r = await stepUp.run({ action: 'instance-token', title: 'Create this instance token?', description: 'It is a credential for the whole server until it expires or is revoked.', confirmLabel: 'Create token' },
-        (proof) => api<Created>(T, { body: { ...body, ...proof } }))
-      if (!r) return
-      setCreated(r); onCreated()
-    } catch (err) { toastError(err) } finally { setBusy(false) }
+    const names = listOf(typeNames)
+    if (scope === 'read' && reads === 'some' && !names.length) { toast.error('Name at least one type, or let it read every type'); return }
+    const types = { read: reads === 'all' ? null : reads === 'some' ? names : ['*', ...names] }
+    const allowed = listOf(ips)
+    const body = {
+      scope, expiresInDays: Number(days), label: label.trim() || undefined, description: description.trim() || undefined,
+      ...(allOrgs ? {} : { organizations: chosen }), ...(scope === 'read' ? { types } : {}), ...(allowed.length ? { allowedIps: allowed } : {}),
+    }
+    const r = await confirm({ action: 'instance-token', title: 'Create this instance token?', description: 'It is a credential for the whole server until it expires or is revoked.', confirmLabel: 'Create token' },
+      (proof) => api<Created>(T, { body: { ...body, ...proof } }))
+    if (r) onCreated()
+    return r
   }
   return (
-    <>
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-        {!created ? (
-          <form className="space-y-6" onSubmit={submit} data-testid="instance-token-form">
-            <DialogHeader><DialogTitle>New instance token</DialogTitle><DialogDescription>A service credential for the whole server. Give it the narrowest scope and the shortest life that works.</DialogDescription></DialogHeader>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2"><Label htmlFor="itk-label">Name</Label><Input id="itk-label" autoFocus value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} placeholder="Search indexer" /></div>
-              <div className="space-y-2">
-                <Label htmlFor="itk-expiry">Expires after</Label>
-                <Select value={days} onValueChange={setDays}>
-                  <SelectTrigger id="itk-expiry" className="w-full" data-testid="instance-token-expiry"><SelectValue /></SelectTrigger>
-                  <SelectContent>{EXPIRY.filter((d) => d <= view.maxDays).map((d) => <SelectItem key={d} value={String(d)}>{d === 365 ? '1 year' : `${d} days`}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
+    <TokenDialog title="New instance token" description="A service credential for the whole server. Give it the narrowest scope and the shortest life that works."
+      submit={submit} onClose={onClose} testId="instance-token-form" actionTestId="instance-token-create"
+      created={(r) => (
+        <TokenCreatedView description={<>{r.token.label} · {SCOPES.find((s) => s.scope === r.token.scope)?.title} · expires {fullDate(r.token.expiresAt)}</>}
+          secret={r.secret} mcp={r.mcp?.claudeCode} onDone={onClose} testId="instance-token-created" secretTestId="instance-token-secret" doneTestId="instance-token-done" />
+      )}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2"><Label htmlFor="itk-label">Name</Label><Input id="itk-label" autoFocus value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} placeholder="Search indexer" /></div>
+        <div className="space-y-2">
+          <Label htmlFor="itk-expiry">Expires after</Label>
+          <Select value={days} onValueChange={setDays}>
+            <SelectTrigger id="itk-expiry" className="w-full" data-testid="instance-token-expiry"><SelectValue /></SelectTrigger>
+            <SelectContent>{EXPIRY.filter((d) => d <= view.maxDays).map((d) => <SelectItem key={d} value={String(d)}>{d === 365 ? '1 year' : `${d} days`}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-2"><Label htmlFor="itk-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></Label>
+        <Textarea id="itk-desc" rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is for and who holds it" /></div>
+      <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Scope</legend>
+        <RadioGroup value={scope} onValueChange={(v) => setScope(v as Scope)} aria-label="Token scope" className="gap-2" data-testid="instance-token-scope">
+          {SCOPES.map((s) => <OptionCard key={s.scope} value={s.scope} id={`itk-${s.scope}`} title={s.title} use={s.use} />)}
+        </RadioGroup>
+      </fieldset>
+      {orgs.supported && orgs.orgs.length > 0 && (
+        <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Organizations</legend>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={allOrgs} onCheckedChange={(v) => setAllOrgs(v === true)} />Every organization, now and later</label>
+          {!allOrgs && (
+            <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2" data-testid="instance-token-orgs">
+              {orgs.orgs.map((o) => (
+                <label key={o.id} className="flex min-w-0 items-center gap-2 text-sm">
+                  <Checkbox checked={chosen.includes(o.id)} onCheckedChange={(v) => setChosen((c) => (v === true ? [...c, o.id] : c.filter((x) => x !== o.id)))} />
+                  <span className="truncate">{o.name}</span>
+                </label>
+              ))}
             </div>
-            <div className="space-y-2"><Label htmlFor="itk-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Textarea id="itk-desc" rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is for and who holds it" /></div>
-            <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Scope</legend>
-              <RadioGroup value={scope} onValueChange={(v) => setScope(v as Scope)} aria-label="Token scope" className="gap-2" data-testid="instance-token-scope">
-                {SCOPES.map((s) => <OptionCard key={s.scope} value={s.scope} id={`itk-${s.scope}`} title={s.title} use={s.use} />)}
-              </RadioGroup>
-            </fieldset>
-            {orgs.supported && orgs.orgs.length > 0 && (
-              <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Organizations</legend>
-                <label className="flex items-center gap-2 text-sm"><Checkbox checked={allOrgs} onCheckedChange={(v) => setAllOrgs(v === true)} />Every organization, now and later</label>
-                {!allOrgs && (
-                  <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2" data-testid="instance-token-orgs">
-                    {orgs.orgs.map((o) => (
-                      <label key={o.id} className="flex min-w-0 items-center gap-2 text-sm">
-                        <Checkbox checked={chosen.includes(o.id)} onCheckedChange={(v) => setChosen((c) => (v === true ? [...c, o.id] : c.filter((x) => x !== o.id)))} />
-                        <span className="truncate">{o.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </fieldset>
-            )}
-            {scope === 'read' && (
-              <fieldset className="space-y-2" data-testid="instance-token-types">
-                <legend className="text-sm font-medium">Document types</legend>
-                <RadioGroup value={reads} onValueChange={(v) => setReads(v as typeof reads)} className="gap-2">
-                  <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="public" id="itk-reads-public" />Every type, without private content</label>
-                  <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="some" id="itk-reads-some" />Only these types</label>
-                  <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="all" id="itk-reads-all" />Everything, private content included</label>
-                </RadioGroup>
-                {reads !== 'all' && (
-                  <div className="space-y-2"><Label htmlFor="itk-types">{reads === 'some' ? 'Types it reads' : 'Private types it also reads'} {reads === 'public' && <span className="font-normal text-muted-foreground">(optional)</span>}</Label>
-                    <Input id="itk-types" value={typeNames} onChange={(e) => setTypeNames(e.target.value)} placeholder={reads === 'some' ? 'post, author' : 'lead, note'} />
-                    <p className="text-xs text-muted-foreground">{reads === 'some' ? 'It reads these types in full, private documents included, and nothing else.' : 'Private content (form submissions, private documents) stays hidden unless its type is named here.'}</p></div>
-                )}
-              </fieldset>
-            )}
-            <div className="space-y-2"><Label htmlFor="itk-ips">Allowed addresses <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Textarea id="itk-ips" rows={2} className="font-mono text-sm" value={ips} onChange={(e) => setIps(e.target.value)} placeholder="203.0.113.7, 10.0.0.0/8" />
-              <p className="text-xs text-muted-foreground">IP addresses or CIDR ranges the token may be used from. Empty: any address.</p></div>
-            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy} data-testid="instance-token-create">{busy && <Loader2 className="animate-spin" />}Create token</Button></DialogFooter>
-          </form>
-        ) : (
-          <TokenCreatedView description={<>{created.token.label} · {SCOPES.find((s) => s.scope === created.token.scope)?.title} · expires {fullDate(created.token.expiresAt)}</>}
-            secret={created.secret} mcp={created.mcp?.claudeCode} onDone={() => close(false)} testId="instance-token-created" secretTestId="instance-token-secret" doneTestId="instance-token-done" />
-        )}
-      </DialogContent>
-    </Dialog>
-    {stepUp.dialog}
-    </>
+          )}
+        </fieldset>
+      )}
+      {scope === 'read' && (
+        <fieldset className="space-y-2" data-testid="instance-token-types">
+          <legend className="text-sm font-medium">Document types</legend>
+          <RadioGroup value={reads} onValueChange={(v) => setReads(v as typeof reads)} className="gap-2">
+            <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="public" id="itk-reads-public" />Every type, without private content</label>
+            <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="some" id="itk-reads-some" />Only these types</label>
+            <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="all" id="itk-reads-all" />Everything, private content included</label>
+          </RadioGroup>
+          {reads !== 'all' && (
+            <div className="space-y-2"><Label htmlFor="itk-types">{reads === 'some' ? 'Types it reads' : 'Private types it also reads'} {reads === 'public' && <span className="font-normal text-muted-foreground">(optional)</span>}</Label>
+              <Input id="itk-types" value={typeNames} onChange={(e) => setTypeNames(e.target.value)} placeholder={reads === 'some' ? 'post, author' : 'lead, note'} />
+              <p className="text-xs text-muted-foreground">{reads === 'some' ? 'It reads these types in full, private documents included, and nothing else.' : 'Private content (form submissions, private documents) stays hidden unless its type is named here.'}</p></div>
+          )}
+        </fieldset>
+      )}
+      <div className="space-y-2"><Label htmlFor="itk-ips">Allowed addresses <span className="font-normal text-muted-foreground">(optional)</span></Label>
+        <Textarea id="itk-ips" rows={2} className="font-mono text-sm" value={ips} onChange={(e) => setIps(e.target.value)} placeholder="203.0.113.7, 10.0.0.0/8" />
+        <p className="text-xs text-muted-foreground">IP addresses or CIDR ranges the token may be used from. Empty: any address.</p></div>
+    </TokenDialog>
   )
 }
 

@@ -5,9 +5,9 @@
 // organization: with the Administrator or Developer role they create and manage projects only inside it. The secret is
 // shown once, with the MCP command (the 0.17 token dialog pattern of Settings › API › Tokens). 0.20 (WS-V): an optional
 // agent policy ("Require approval", the PolicyEditor of project tokens) on creation and later.
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Bot, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { orgApi, orgKeys, type OrgToken, type OrgTokenCreated } from '@/lib/organizations'
 import type { AgentPolicy } from '@/lib/agent'
@@ -18,19 +18,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { RadioGroup } from '@/components/ui/radio-group'
-import { Switch } from '@/components/ui/switch'
 import { DataTable, type Column } from '@/components/app/data-table'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/app/common'
-import { confirmDialog } from '@/components/app/confirm'
 import { ConnectAgentDialog, mcpSnippets } from '@/components/agent/ConnectAgentDialog'
 import { OrgAgentAccess } from './OrgAgentAccess'
 import { SettingsHeader } from '@/screens/settings/shared'
-import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { OptionCard, TokenCreatedView, TokenName } from '@/components/access/TokenParts'
-import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
+import { OptionCard, RateLimitField, TokenCreatedView, TokenDialog, TokenName, useRateLimit, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 
 export const ORG_TOKEN_ROLES: { role: OrgToken['role']; title: string; use: string }[] = [
   { role: 'developer', title: 'Developer', use: 'Creates projects in this organization and works in them: an agent that sets up new websites.' },
@@ -43,10 +38,7 @@ export function OrgTokens() {
   const q = useQuery({ queryKey: orgKeys.tokens(oid), queryFn: () => orgApi.tokens(oid) })
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<OrgToken | null>(null)
-  const revoke = async (t: OrgToken) => {
-    if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description: 'Agents using this token stop working immediately.', confirmLabel: 'Revoke token', destructive: true }))) return
-    try { await orgApi.revokeToken(oid, t.id); toast.success('Token revoked'); qc.invalidateQueries({ queryKey: orgKeys.tokens(oid) }) } catch (e) { toastError(e) }
-  }
+  const revoke = useRevokeToken<OrgToken>({ revoke: (t) => orgApi.revokeToken(oid, t.id), effect: 'Agents using this token stop working immediately.', keys: [orgKeys.tokens(oid)] })
   const columns: Column<OrgToken>[] = [
     { id: 'label', header: 'Token', cell: (t) => <TokenName label={t.label} prefix={t.prefix} /> },
     { id: 'role', header: 'Role', cell: (t) => <Badge variant={t.role === 'administrator' ? 'outline' : 'secondary'} className={t.role === 'administrator' ? 'border-warning/50 text-warning' : ''}>{ORG_TOKEN_ROLES.find((r) => r.role === t.role)?.title ?? t.role}</Badge> },
@@ -79,87 +71,42 @@ export function OrgTokens() {
           )} />
       </div>
       <OrgAgentAccess />
-      <NewOrgTokenDialog open={open} onOpenChange={setOpen} onCreated={() => qc.invalidateQueries({ queryKey: orgKeys.tokens(oid) })} />
+      {open && <NewOrgTokenDialog onClose={() => setOpen(false)} onCreated={() => qc.invalidateQueries({ queryKey: orgKeys.tokens(oid) })} />}
       {editing && <OrgTokenPolicyDialog token={editing} onClose={() => setEditing(null)} onSaved={() => qc.invalidateQueries({ queryKey: orgKeys.tokens(oid) })} />}
     </>
   )
 }
 
-function NewOrgTokenDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }) {
+const RATE_HINT = 'Requests per minute over REST and MCP, for every project the token reaches; excess requests get HTTP 429.'
+
+function NewOrgTokenDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { oid, org } = useOrg()
   const [label, setLabel] = useState('')
   const [role, setRole] = useState<OrgToken['role']>('developer')
   const [policy, setPolicy] = useState<AgentPolicy | null>(null)
   const rate = useRateLimit(null)
-  const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<OrgTokenCreated | null>(null)
-  const close = (o: boolean) => { if (!o) { setCreated(null); setLabel(''); setRole('developer'); setPolicy(null); rate.reset() } onOpenChange(o) }
-  const stepUp = useStepUpRetry() // TES-596 (review): an administrator token asks "Confirm it's you"
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!rate.valid) return
-    setBusy(true)
-    try {
-      const body = { label: label.trim() || `${org.name} agent (${role})`, role, ...(policy?.requireApproval.length ? { policy } : {}), ...(rate.value ? { rateLimit: rate.value } : {}) }
-      const r = await stepUp.run({ action: 'admin-token' as const, title: 'Create an administrator token?', confirmLabel: 'Create token', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => orgApi.createToken(oid, { ...body, ...proof }))
-      if (!r) return
-      setCreated(r); onCreated()
-    } catch (err) { toastError(err) } finally { setBusy(false) }
+  const submit = async (confirm: StepUpRun) => {
+    const body = { label: label.trim() || `${org.name} agent (${role})`, role, ...(policy?.requireApproval.length ? { policy } : {}), ...(rate.value ? { rateLimit: rate.value } : {}) }
+    const r = await confirm({ action: 'admin-token', title: 'Create an administrator token?', confirmLabel: 'Create token', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => orgApi.createToken(oid, { ...body, ...proof }))
+    if (r) onCreated()
+    return r
   }
   return (
-    <>
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-        {!created ? (
-          <form className="space-y-6" onSubmit={submit}>
-            <DialogHeader><DialogTitle>New organization token</DialogTitle><DialogDescription>It works only inside {org.name}. A token can never do more than you can.</DialogDescription></DialogHeader>
-            <div className="space-y-2"><Label htmlFor="org-tok-label">Name</Label><Input id="org-tok-label" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Claude Code (project setup)" /></div>
-            <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Role</legend>
-              <RadioGroup value={role} onValueChange={(v) => setRole(v as OrgToken['role'])} aria-label="Token role" className="gap-2" data-testid="org-token-role">
-                {ORG_TOKEN_ROLES.map((r) => <OptionCard key={r.role} value={r.role} id={`org-tok-${r.role}`} title={r.title} use={r.use} />)}
-              </RadioGroup>
-            </fieldset>
-            <RateLimitField state={rate} idPrefix="org-tok-rate" />
-            <div className="space-y-3 border-t pt-5" data-testid="org-token-approval">
-              <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in the project's Inbox (All tasks) until a person approves them. You can change this later.</p></div>
-              <PolicyEditor value={policy} onChange={setPolicy} idPrefix="org-tok-pol" />
-            </div>
-            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy || !rate.valid} data-testid="org-create-token">{busy && <Loader2 className="animate-spin" />}Create token</Button></DialogFooter>
-          </form>
-        ) : (
-          <TokenCreatedView description={created.token.label} secret={created.secret} mcp={created.mcp?.claudeCode ?? mcpSnippets(created.secret).claudeCode} onDone={() => close(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-    {stepUp.dialog}
-    </>
-  )
-}
-
-/** TES-532: the rate limit of a token (requests per minute, REST and MCP), as Settings › API › Connections edits it. */
-function useRateLimit(initial: number | null) {
-  const [limited, setLimited] = useState(initial != null)
-  const [text, setText] = useState(String(initial ?? 120))
-  const n = Number(text)
-  const valid = !limited || (Number.isInteger(n) && n >= 1 && n <= 100000)
-  return { limited, setLimited, text, setText, valid, value: limited && valid ? n : null, reset: () => { setLimited(false); setText('120') } }
-}
-
-function RateLimitField({ state, idPrefix }: { state: ReturnType<typeof useRateLimit>; idPrefix: string }) {
-  return (
-    <div className="space-y-3 border-t pt-5" data-testid="org-token-rate-limit">
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor={`${idPrefix}-on`} className="flex-col items-start gap-0.5"><span>Rate limit</span><span className="font-normal text-muted-foreground">Requests per minute over REST and MCP, for every project the token reaches; excess requests get HTTP 429.</span></Label>
-        <Switch id={`${idPrefix}-on`} checked={state.limited} onCheckedChange={state.setLimited} />
+    <TokenDialog title="New organization token" description={<>It works only inside {org.name}. A token can never do more than you can.</>}
+      valid={rate.valid} submit={submit} onClose={onClose} actionTestId="org-create-token"
+      created={(r: OrgTokenCreated) => <TokenCreatedView description={r.token.label} secret={r.secret} mcp={r.mcp?.claudeCode ?? mcpSnippets(r.secret).claudeCode} onDone={onClose} />}>
+      <div className="space-y-2"><Label htmlFor="org-tok-label">Name</Label><Input id="org-tok-label" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Claude Code (project setup)" /></div>
+      <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Role</legend>
+        <RadioGroup value={role} onValueChange={(v) => setRole(v as OrgToken['role'])} aria-label="Token role" className="gap-2" data-testid="org-token-role">
+          {ORG_TOKEN_ROLES.map((r) => <OptionCard key={r.role} value={r.role} id={`org-tok-${r.role}`} title={r.title} use={r.use} />)}
+        </RadioGroup>
+      </fieldset>
+      <div className="border-t pt-5"><RateLimitField state={rate} id="org-tok-rate-on" hint={RATE_HINT} testId="org-token-rate-limit" /></div>
+      <div className="space-y-3 border-t pt-5" data-testid="org-token-approval">
+        <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in the project's Inbox (All tasks) until a person approves them. You can change this later.</p></div>
+        <PolicyEditor value={policy} onChange={setPolicy} idPrefix="org-tok-pol" />
       </div>
-      {state.limited && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input type="number" min={1} max={100000} value={state.text} onChange={(e) => state.setText(e.target.value)} className="w-32" aria-label="Requests per minute" aria-invalid={!state.valid} />
-          <span className="text-sm text-muted-foreground">per minute</span>
-          {!state.valid && <span className="w-full text-sm text-destructive">Enter a whole number from 1 to 100,000.</span>}
-        </div>
-      )}
-    </div>
+    </TokenDialog>
   )
 }
 
@@ -168,34 +115,19 @@ function OrgTokenPolicyDialog({ token, onClose, onSaved }: { token: OrgToken; on
   const { oid } = useOrg()
   const [policy, setPolicy] = useState<AgentPolicy | null>(token.agentPolicy ?? null)
   const rate = useRateLimit(token.rateLimit ?? null)
-  const [busy, setBusy] = useState(false)
-  const stepUp = useStepUpRetry() // TES-596 (review): fewer approvals for an administrator token
-  const save = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!rate.valid) return
-    setBusy(true)
-    try {
-      const r = await stepUp.run({ action: 'admin-token' as const, title: 'Fewer approvals for this administrator token?', confirmLabel: 'Save', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => orgApi.updateToken(oid, token.id, { policy: policy?.requireApproval.length ? policy : null, rateLimit: rate.value, ...proof }))
-      if (!r) return
-      toast.success('Token settings saved'); onSaved(); onClose()
-    } catch (err) { toastError(err) } finally { setBusy(false) }
+  const submit = async (confirm: StepUpRun) => {
+    const r = await confirm({ action: 'admin-token', title: 'Fewer approvals for this administrator token?', confirmLabel: 'Save', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => orgApi.updateToken(oid, token.id, { policy: policy?.requireApproval.length ? policy : null, rateLimit: rate.value, ...proof }))
+    if (r) { toast.success('Token settings saved'); onSaved() }
+    return r
   }
   return (
-    <>
-    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-        <form className="space-y-6" onSubmit={save}>
-          <DialogHeader><DialogTitle>Limits and approval for “{token.label}”</DialogTitle><DialogDescription>The rate limit applies to REST and MCP requests. The approval list says which MCP tool calls wait in the Inbox (All tasks) of the project they act in until a person approves them. What the token may do at all is its role.</DialogDescription></DialogHeader>
-          <RateLimitField state={rate} idPrefix={`org-rate-${token.id}`} />
-          <div className="space-y-3 border-t pt-5">
-            <div className="text-sm font-medium">Require approval</div>
-            <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`org-pol-${token.id}`} />
-          </div>
-          <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-popover px-6 py-4"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !rate.valid} data-testid="org-save-policy">{busy && <Loader2 className="animate-spin" />}Save</Button></DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-    {stepUp.dialog}
-    </>
+    <TokenDialog title={<>Limits and approval for “{token.label}”</>} action="Save" actionTestId="org-save-policy" stickyFooter valid={rate.valid} submit={submit} onClose={onClose}
+      description="The rate limit applies to REST and MCP requests. The approval list says which MCP tool calls wait in the Inbox (All tasks) of the project they act in until a person approves them. What the token may do at all is its role.">
+      <div className="border-t pt-5"><RateLimitField state={rate} id={`org-rate-${token.id}-on`} hint={RATE_HINT} testId="org-token-rate-limit" /></div>
+      <div className="space-y-3 border-t pt-5">
+        <div className="text-sm font-medium">Require approval</div>
+        <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`org-pol-${token.id}`} />
+      </div>
+    </TokenDialog>
   )
 }

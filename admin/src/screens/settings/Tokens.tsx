@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ExternalLink, KeyRound, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { ChevronDown, ExternalLink, KeyRound, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { typeLabel as schemaTypeLabel } from '@/lib/schema'
 import { permissionDescription, permissionLabel } from '@/lib/identity'
@@ -16,19 +15,15 @@ import { Switch } from '@/components/ui/switch'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CodeBlock, EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { confirmDialog } from '@/components/app/confirm'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
-import { toastError } from '@/lib/toast'
-import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
 import { OriginLine } from '@/components/agent/OriginLine' // WS-G (TES-208)
 import { WriteOnlyTypes } from '@/components/forms/WriteOnlyTokenFields' // WS-I
 import { TypeScopeEditor, allTypes, describeTypes } from '@/components/access/TypeScopeEditor' // C15
 import type { TypeScope } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { OptionCard, TokenCreatedView, TokenName } from '@/components/access/TokenParts'
+import { OptionCard, TokenCreatedView, TokenDialog, TokenName, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { ApiAddress } from './ApiAddress' // TES-417
 import { agentApi } from '@/lib/agent' // WS-D
 import { useAgentList } from '@/lib/ai-agents' // TES-551 (M3): tokens that act as an agent
@@ -82,10 +77,7 @@ export function TokensSettings() {
   const agents = useAgentList(p.pid, !!q.data?.tokens.some((x) => x.actsAsAgentId))
   const agentNames = new Map((agents.data?.agents ?? []).map((a) => [a.id, a.name]))
   const typeLabel = (type: string) => schemaTypeLabel(p.schema, type)
-  const revoke = async (t: Token) => {
-    if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description: 'Apps and agents using this token stop working immediately.', confirmLabel: 'Revoke token', destructive: true }))) return
-    try { await p.papi.send(`/tokens/${t.id}`, { method: 'DELETE' }); toast.success('Token revoked'); qc.invalidateQueries({ queryKey: ['tokens', p.pid] }) } catch (e) { toastError(e) }
-  }
+  const revoke = useRevokeToken<Token>({ revoke: (t) => p.papi.send(`/tokens/${t.id}`, { method: 'DELETE' }), effect: 'Apps and agents using this token stop working immediately.', keys: [['tokens', p.pid]] })
   return (
     <div className="space-y-6">
       <SettingsHeader title="API tokens" description="Bearer tokens for websites, scripts, robots and forms. You choose what a token is for when you create it. Secrets are shown once, at creation." actions={!ro && <Button onClick={openNew}><Plus />New token</Button>} />
@@ -96,7 +88,7 @@ export function TokensSettings() {
           loading={q.isLoading} fetching={q.isFetching && !q.isLoading} error={q.error} onRetry={() => q.refetch()} rowProps={() => ({ 'data-testid': 'token-row' })}
           empty={<EmptyState icon={KeyRound} title="No tokens yet" action={<Button onClick={openNew}><Plus />Create a token</Button>}>Create a read token for your website, or a token for a robot or a form.</EmptyState>} />
       )}
-      <NewTokenDialog key={startKind} startKind={startKind} open={open} onOpenChange={setOpen} onCreated={() => qc.invalidateQueries({ queryKey: ['tokens', p.pid] })} />
+      {open && <NewTokenDialog startKind={startKind} onClose={() => setOpen(false)} onCreated={() => qc.invalidateQueries({ queryKey: ['tokens', p.pid] })} />}
     </div>
   )
 }
@@ -137,7 +129,7 @@ const KINDS: { kind: Kind; title: string; use: string }[] = [
 /** New agent tokens start with this rate limit (requests per minute); it is edited under Settings › API › Connections. */
 const AGENT_RATE_LIMIT = 120
 
-function NewTokenDialog({ open, onOpenChange, onCreated, startKind }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void; startKind: Kind }) {
+function NewTokenDialog({ onClose, onCreated, startKind }: { onClose: () => void; onCreated: () => void; startKind: Kind }) {
   const p = useProject()
   const [label, setLabel] = useState('')
   const [kind, setKind] = useState<Kind>(startKind)
@@ -149,10 +141,7 @@ function NewTokenDialog({ open, onOpenChange, onCreated, startKind }: { open: bo
   const [datasets, setDatasets] = useState<string[]>([])
   const [types, setTypes] = useState<TypeScope>(allTypes(true)) // C15: every type, no private content (WS-S, TES-217 R-01)
   const [agentId, setAgentId] = useState<string | null>(null) // TES-551: the custom agent it acts as
-  const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<TokenCreated | null>(null)
   const toggle = (list: string[], v: string, on: boolean) => (on ? [...new Set([...list, v])] : list.filter((x) => x !== v))
-  const close = (o: boolean) => { if (!o) { setCreated(null); setLabel(''); setKind(startKind); setRole('viewer'); setCustom(false); setPerms(['content:read']); setRestrict(false); setDatasets([]); setCreateTypes([]); setTypes(allTypes(true)); setAgentId(null) } onOpenChange(o) }
   const pickRole = (r: TokenRole) => { setRole(r); setPerms(TOKEN_ROLES.find((x) => x.role === r)?.permissions ?? []) }
   const pickKind = (k: Kind) => { setKind(k); if (k !== 'api') setCustom(false); if (k === 'forms' || k === 'strings') setAgentId(null) }
   const isAdmin = kind === 'api' && role === 'admin' && !custom
@@ -160,103 +149,98 @@ function NewTokenDialog({ open, onOpenChange, onCreated, startKind }: { open: bo
   const tokenPerms = kind === 'agent' ? TOKEN_ROLES.find((r) => r.role === 'contributor')?.permissions ?? [] : custom ? perms : roleInfo?.permissions ?? []
   const adminToken = custom ? perms.includes('admin') : isAdmin
   const writes = tokenPerms.some((x) => x === 'content:write' || x === 'content:publish' || x === 'admin')
-  const stepUp = useStepUpRetry() // TES-596 (review): an admin token asks "Confirm it's you"
-  const submit = async () => {
-    setBusy(true)
-    try {
-      const write = kind === 'forms' ? { permissions: ['content:create'], types: { write: createTypes } }
-        : kind === 'strings' ? { permissions: ['dictionary:register'] }
-        : { ...(kind === 'agent' ? { role: 'contributor' } : custom ? { permissions: perms } : { role }), ...(adminToken ? {} : { types }) }
-      const fallback = kind === 'forms' ? 'Website forms (write-only)' : kind === 'strings' ? 'Register UI strings (development)' : kind === 'agent' ? 'AI agent' : `${roleInfo?.title ?? 'API'} token`
-      const body = { label: label.trim() || fallback, ...write, ...(restrict && datasets.length && !isAdmin ? { datasets } : {}), ...(agentId && (kind === 'api' || kind === 'agent') ? { agentId } : {}) }
-      const r = await stepUp.run({ action: 'admin-token' as const, title: 'Create an API token with admin?', confirmLabel: 'Create token', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => p.papi.send<TokenCreated>('/tokens', { body: { ...body, ...proof } }))
-      if (!r) return
-      // WS-D: agent tokens start with a sensible rate limit (editable under Settings › API › Connections).
-      if (kind === 'agent') { try { await agentApi(p.papi).setGovernance(r.token.id, { rateLimit: AGENT_RATE_LIMIT }) } catch { /* the token works without it */ } }
-      setCreated(r); onCreated()
-    } catch (e) { toastError(e) } finally { setBusy(false) }
+  const submit = async (confirm: StepUpRun) => {
+    const write = kind === 'forms' ? { permissions: ['content:create'], types: { write: createTypes } }
+      : kind === 'strings' ? { permissions: ['dictionary:register'] }
+      : { ...(kind === 'agent' ? { role: 'contributor' } : custom ? { permissions: perms } : { role }), ...(adminToken ? {} : { types }) }
+    const fallback = kind === 'forms' ? 'Website forms (write-only)' : kind === 'strings' ? 'Register UI strings (development)' : kind === 'agent' ? 'AI agent' : `${roleInfo?.title ?? 'API'} token`
+    const body = { label: label.trim() || fallback, ...write, ...(restrict && datasets.length && !isAdmin ? { datasets } : {}), ...(agentId && (kind === 'api' || kind === 'agent') ? { agentId } : {}) }
+    const r = await confirm({ action: 'admin-token', title: 'Create an API token with admin?', confirmLabel: 'Create token', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => p.papi.send<TokenCreated>('/tokens', { body: { ...body, ...proof } }))
+    if (!r) return
+    // WS-D: agent tokens start with a sensible rate limit (editable under Settings › API › Connections).
+    if (kind === 'agent') { try { await agentApi(p.papi).setGovernance(r.token.id, { rateLimit: AGENT_RATE_LIMIT }) } catch { /* the token works without it */ } }
+    onCreated()
+    return r
   }
   return (
-    <>
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        {!created ? (
-          <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); submit() }}>
-            <DialogHeader><DialogTitle>New API token</DialogTitle><DialogDescription>Pick what it is for. A token can never do more than you can.</DialogDescription></DialogHeader>
-            <div className="space-y-2"><Label htmlFor="tok-label">Name</Label><Input id="tok-label" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder={kind === 'agent' ? 'Claude Code in CI' : kind === 'forms' ? 'Website forms' : kind === 'strings' ? 'UI strings (development)' : 'Next.js site (read)'} /></div>
-            <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Used by</legend>
-              <RadioGroup value={kind} onValueChange={(v) => pickKind(v as Kind)} aria-label="What the token is for" className="gap-2" data-testid="token-kind">
-                {KINDS.map((k) => <OptionCard key={k.kind} value={k.kind} id={`tok-kind-${k.kind}`} title={k.title} use={k.use} />)}
-              </RadioGroup>
-            </fieldset>
-            {kind === 'api' && !custom && (
-              <div className="space-y-2">
-                <Label htmlFor="tok-role">Role</Label>
-                <Select value={role} onValueChange={(v) => pickRole(v as TokenRole)}>
-                  <SelectTrigger id="tok-role" className="w-full" data-testid="token-role"><SelectValue /></SelectTrigger>
-                  <SelectContent>{TOKEN_ROLES.map((r) => <SelectItem key={r.role} value={r.role}>{r.title}</SelectItem>)}</SelectContent>
-                </Select>
-                <p className="text-sm text-muted-foreground" data-testid="token-role-use">{roleInfo?.use}</p>
+    <TokenDialog title="New API token" description="Pick what it is for. A token can never do more than you can." className="sm:max-w-lg"
+      valid={kind === 'forms' ? !!createTypes.length : !custom || !!perms.length} submit={submit} onClose={onClose}
+      created={(r) => <ProjectTokenCreated created={r} agent={kind === 'agent'} onDone={onClose} />}>
+      <div className="space-y-2"><Label htmlFor="tok-label">Name</Label><Input id="tok-label" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder={kind === 'agent' ? 'Claude Code in CI' : kind === 'forms' ? 'Website forms' : kind === 'strings' ? 'UI strings (development)' : 'Next.js site (read)'} /></div>
+      <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Used by</legend>
+        <RadioGroup value={kind} onValueChange={(v) => pickKind(v as Kind)} aria-label="What the token is for" className="gap-2" data-testid="token-kind">
+          {KINDS.map((k) => <OptionCard key={k.kind} value={k.kind} id={`tok-kind-${k.kind}`} title={k.title} use={k.use} />)}
+        </RadioGroup>
+      </fieldset>
+      {kind === 'api' && !custom && (
+        <div className="space-y-2">
+          <Label htmlFor="tok-role">Role</Label>
+          <Select value={role} onValueChange={(v) => pickRole(v as TokenRole)}>
+            <SelectTrigger id="tok-role" className="w-full" data-testid="token-role"><SelectValue /></SelectTrigger>
+            <SelectContent>{TOKEN_ROLES.map((r) => <SelectItem key={r.role} value={r.role}>{r.title}</SelectItem>)}</SelectContent>
+          </Select>
+          <p className="text-sm text-muted-foreground" data-testid="token-role-use">{roleInfo?.use}</p>
+        </div>
+      )}
+      {kind === 'agent' && (
+        <>
+          <p className="text-sm text-muted-foreground" data-testid="token-agent-note">The Contributor role ({TOKEN_ROLES.find((r) => r.role === 'contributor')!.permissions.join(', ')}) with a limit of {AGENT_RATE_LIMIT} requests a minute. After creating it you get the MCP command and config. A person connects with their own account instead: no token needed.</p>
+          <AgentLinkField id="tok-agent" value={agentId} onChange={setAgentId} />
+        </>
+      )}
+      {kind === 'forms' ? <WriteOnlyTypes value={createTypes} onChange={setCreateTypes} /> : kind === 'strings' ? (
+        <p className="text-sm text-muted-foreground">Put it in the website's <code>.env.development</code> as <code>SEPARE_DICTIONARY_TOKEN</code> for <code>createMissingKeyReporter</code>, or use it with <code>separe deploy</code> (<code>i18n.extract</code> in <code>separe.config.ts</code>). Keep it out of production builds.</p>
+      ) : (
+        <>
+        {/* 0.37 (TES-374): how a token gets AI. */}
+        {kind === 'api' && <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="token-ai-note"><Sparkles className="mt-px size-3.5 shrink-0" aria-hidden /><span>AI (AI actions, translation, plugins) needs <code className="font-mono">ai:use</code>: tick it under Advanced › Custom permissions, or give the token a role that Settings › AI allows. Only while the project has AI on.</span></p>}
+        <Collapsible>
+          <CollapsibleTrigger className="group flex w-full items-center justify-between rounded-md py-1 text-sm font-medium"><span>Advanced</span><ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
+          <CollapsibleContent className="space-y-6 pt-3">
+            {kind === 'api' && <AgentLinkField id="tok-agent" value={agentId} onChange={setAgentId} />}
+            {kind === 'api' && <div className="space-y-3">
+              <label className="flex items-center justify-between gap-4 text-sm"><span><span className="font-medium">Custom permissions</span><span className="block text-muted-foreground">Instead of the role, for special tokens (e.g. dictionary:register).</span></span><Switch checked={custom} onCheckedChange={setCustom} aria-label="Custom permissions" /></label>
+              {custom && (
+                <fieldset className="space-y-2"><legend className="sr-only">Permissions</legend>
+                  {PERMISSIONS.map(([perm, desc]) => (
+                    <label key={perm} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
+                      <Checkbox checked={perms.includes(perm)} onCheckedChange={(v) => setPerms(toggle(perms, perm, v === true))} className="mt-0.5" />
+                      <span className="space-y-0.5"><span className="block font-mono text-xs font-medium">{perm}</span><span className="block text-sm text-muted-foreground">{desc}</span></span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            </div>}
+            <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={adminToken} idPrefix="tok-types" />
+            {!isAdmin && (
+              <div className="space-y-3">
+                <label className="flex items-center justify-between gap-4 text-sm"><span><span className="font-medium">Restrict to datasets</span><span className="block text-muted-foreground">Otherwise the token works on every dataset.</span></span><Switch checked={restrict} onCheckedChange={setRestrict} aria-label="Restrict to datasets" /></label>
+                {restrict && <div className="flex flex-wrap gap-4">{p.datasets.map((d) => <label key={d.id} className="flex items-center gap-2 text-sm"><Checkbox checked={datasets.includes(d.name)} onCheckedChange={(v) => setDatasets(toggle(datasets, d.name, v === true))} />{d.name}</label>)}</div>}
               </div>
             )}
-            {kind === 'agent' && (
-              <>
-                <p className="text-sm text-muted-foreground" data-testid="token-agent-note">The Contributor role ({TOKEN_ROLES.find((r) => r.role === 'contributor')!.permissions.join(', ')}) with a limit of {AGENT_RATE_LIMIT} requests a minute. After creating it you get the MCP command and config. A person connects with their own account instead: no token needed.</p>
-                <AgentLinkField id="tok-agent" value={agentId} onChange={setAgentId} />
-              </>
-            )}
-            {kind === 'forms' ? <WriteOnlyTypes value={createTypes} onChange={setCreateTypes} /> : kind === 'strings' ? (
-              <p className="text-sm text-muted-foreground">Put it in the website's <code>.env.development</code> as <code>SEPARE_DICTIONARY_TOKEN</code> for <code>createMissingKeyReporter</code>, or use it with <code>separe deploy</code> (<code>i18n.extract</code> in <code>separe.config.ts</code>). Keep it out of production builds.</p>
-            ) : (
-              <>
-              {/* 0.37 (TES-374): how a token gets AI. */}
-              {kind === 'api' && <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="token-ai-note"><Sparkles className="mt-px size-3.5 shrink-0" aria-hidden /><span>AI (AI actions, translation, plugins) needs <code className="font-mono">ai:use</code>: tick it under Advanced › Custom permissions, or give the token a role that Settings › AI allows. Only while the project has AI on.</span></p>}
-              <Collapsible>
-                <CollapsibleTrigger className="group flex w-full items-center justify-between rounded-md py-1 text-sm font-medium"><span>Advanced</span><ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
-                <CollapsibleContent className="space-y-6 pt-3">
-                  {kind === 'api' && <AgentLinkField id="tok-agent" value={agentId} onChange={setAgentId} />}
-                  {kind === 'api' && <div className="space-y-3">
-                    <label className="flex items-center justify-between gap-4 text-sm"><span><span className="font-medium">Custom permissions</span><span className="block text-muted-foreground">Instead of the role, for special tokens (e.g. dictionary:register).</span></span><Switch checked={custom} onCheckedChange={setCustom} aria-label="Custom permissions" /></label>
-                    {custom && (
-                      <fieldset className="space-y-2"><legend className="sr-only">Permissions</legend>
-                        {PERMISSIONS.map(([perm, desc]) => (
-                          <label key={perm} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
-                            <Checkbox checked={perms.includes(perm)} onCheckedChange={(v) => setPerms(toggle(perms, perm, v === true))} className="mt-0.5" />
-                            <span className="space-y-0.5"><span className="block font-mono text-xs font-medium">{perm}</span><span className="block text-sm text-muted-foreground">{desc}</span></span>
-                          </label>
-                        ))}
-                      </fieldset>
-                    )}
-                  </div>}
-                  <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={adminToken} idPrefix="tok-types" />
-                  {!isAdmin && (
-                    <div className="space-y-3">
-                      <label className="flex items-center justify-between gap-4 text-sm"><span><span className="font-medium">Restrict to datasets</span><span className="block text-muted-foreground">Otherwise the token works on every dataset.</span></span><Switch checked={restrict} onCheckedChange={setRestrict} aria-label="Restrict to datasets" /></label>
-                      {restrict && <div className="flex flex-wrap gap-4">{p.datasets.map((d) => <label key={d.id} className="flex items-center gap-2 text-sm"><Checkbox checked={datasets.includes(d.name)} onCheckedChange={(v) => setDatasets(toggle(datasets, d.name, v === true))} />{d.name}</label>)}</div>}
-                    </div>
-                  )}
-                </CollapsibleContent>
-              </Collapsible>
-              </>
-            )}
-            <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy || (kind === 'forms' ? !createTypes.length : custom && !perms.length)}>{busy && <Loader2 className="animate-spin" />}Create token</Button></DialogFooter>
-          </form>
-        ) : (
-          <TokenCreatedView description={created.token.label} secret={created.secret} onDone={() => close(false)}
-            mcp={!created.token.permissions.includes('content:create') && !(created.token.permissions.length === 1 && created.token.permissions[0] === 'dictionary:register') ? created.mcp.claudeCode : null}>
-            {kind === 'agent' && (
-              <>
-                <CodeBlock label="MCP JSON config (.mcp.json, Claude Desktop, Cursor…)" lang="json" code={JSON.stringify(created.mcp.json, null, 2)} />
-                <p className="text-sm text-muted-foreground">Agents can read <a className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4" href={`/p/${p.pid}/v1/llms.txt`} target="_blank" rel="noreferrer">llms.txt<ExternalLink className="size-3" /></a> for a guide to this project's schema and API.</p>
-              </>
-            )}
-            {created.token.permissions.includes('content:create') && <CodeBlock label=".env (server only)" lang="env" code={`SEPARE_FORMS_TOKEN=${created.secret}`} />}
-            {created.token.permissions.length === 1 && created.token.permissions[0] === 'dictionary:register' && <CodeBlock label=".env.development (never in production)" lang="env" code={`SEPARE_DICTIONARY_TOKEN=${created.secret}`} />}
-          </TokenCreatedView>
-        )}
-      </DialogContent>
-    </Dialog>
-    {stepUp.dialog}
-    </>
+          </CollapsibleContent>
+        </Collapsible>
+        </>
+      )}
+    </TokenDialog>
+  )
+}
+
+/** The created token with what its kind needs next: the MCP config of an agent, the variable of a write-only token. */
+function ProjectTokenCreated({ created: { token, secret, mcp }, agent, onDone }: { created: TokenCreated; agent: boolean; onDone: () => void }) {
+  const { pid } = useProject()
+  const forms = token.permissions.includes('content:create')
+  const strings = token.permissions.length === 1 && token.permissions[0] === 'dictionary:register'
+  return (
+    <TokenCreatedView description={token.label} secret={secret} onDone={onDone} mcp={forms || strings ? null : mcp.claudeCode}>
+      {agent && (
+        <>
+          <CodeBlock label="MCP JSON config (.mcp.json, Claude Desktop, Cursor…)" lang="json" code={JSON.stringify(mcp.json, null, 2)} />
+          <p className="text-sm text-muted-foreground">Agents can read <a className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4" href={`/p/${pid}/v1/llms.txt`} target="_blank" rel="noreferrer">llms.txt<ExternalLink className="size-3" /></a> for a guide to this project's schema and API.</p>
+        </>
+      )}
+      {forms && <CodeBlock label=".env (server only)" lang="env" code={`SEPARE_FORMS_TOKEN=${secret}`} />}
+      {strings && <CodeBlock label=".env.development (never in production)" lang="env" code={`SEPARE_DICTIONARY_TOKEN=${secret}`} />}
+    </TokenCreatedView>
   )
 }

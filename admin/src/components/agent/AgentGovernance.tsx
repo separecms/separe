@@ -1,7 +1,7 @@
 // Settings → Agents sections (TES-051/052): AI assist status, connected OAuth apps, per-token limits and type scopes (C15).
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Gauge, Link2, Loader2, Sparkles, Unplug } from 'lucide-react'
+import { Bot, Gauge, Link2, Sparkles, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router'
 import { useProject } from '@/lib/project'
@@ -14,18 +14,14 @@ import { TypeScopeEditor, allTypes, describeTypes } from '@/components/access/Ty
 import type { TypeScope } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DataTable, type Column } from '@/components/app/data-table'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
+import { RateLimitField, TokenDialog, useRateLimit, type StepUpRun } from '@/components/access/TokenParts'
 import { useAgentList } from '@/lib/ai-agents'
 import { AgentLinkField } from './AgentLinkField' // TES-551: the custom agent a token acts as
 
@@ -116,54 +112,36 @@ function LimitsDialog({ token, onClose }: { token: GovernedToken; onClose: () =>
   const [policy, setPolicy] = useState<AgentPolicy | null>(token.agentPolicy ?? null)
   const p = useProject()
   const qc = useQueryClient()
-  const [limited, setLimited] = useState(token.rateLimit != null)
-  const [rate, setRate] = useState(String(token.rateLimit ?? 120))
+  const rate = useRateLimit(token.rateLimit ?? null)
   const [types, setTypes] = useState<TypeScope>(token.types ?? allTypes(true)) // C15: one read and write choice per type
   const [agentId, setAgentId] = useState<string | null>(token.actsAsAgentId ?? null) // TES-551
   const isAdmin = token.permissions.includes('admin')
   const writes = token.permissions.some((x) => x === 'content:write' || x === 'content:publish')
-  const [busy, setBusy] = useState(false)
-  const stepUp = useStepUpRetry() // TES-596 (review): fewer approvals for an admin token
-  const n = Number(rate)
-  const valid = (!limited || (Number.isInteger(n) && n >= 1 && n <= 100000)) 
-  const save = async () => {
-    setBusy(true)
-    try {
-      await agentApi(p.papi).setGovernance(token.id, { rateLimit: limited ? n : null, ...(isAdmin ? {} : { types }) })
-      // TES-551: the agent link. Unlinking a token that can administer gives it admin power again: a person confirms it.
-      if (agentId !== (token.actsAsAgentId ?? null)) {
-        const r = await stepUp.run({ action: 'admin-token' as const, title: 'Unlink this admin token from its agent?', confirmLabel: 'Unlink', description: 'Without the agent it can administer again until it is revoked, so a person confirms it. The administrators get an email notice.' }, async (proof) => { await agentApi(p.papi).setAgent(token.id, agentId, proof); return true })
-        if (!r) return
-        qc.invalidateQueries({ queryKey: ['tokens', p.pid] })
-      }
-      if (JSON.stringify(policy) !== JSON.stringify(token.agentPolicy ?? null)) {
-        const r = await stepUp.run({ action: 'admin-token' as const, title: 'Fewer approvals for this admin token?', confirmLabel: 'Save', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, async (proof) => { await agentApi(p.papi).setPolicy(token.id, policy, proof); return true })
-        if (!r) return
-      }
-      toast.success('Agent permissions saved'); qc.invalidateQueries({ queryKey: agentKeys.tokens(p.pid) }); qc.invalidateQueries({ queryKey: agentKeys.grants(p.pid) }); onClose()
-    } catch (e) { toastError(e) } finally { setBusy(false) }
+  const save = async (confirm: StepUpRun) => {
+    await agentApi(p.papi).setGovernance(token.id, { rateLimit: rate.value, ...(isAdmin ? {} : { types }) })
+    // TES-551: the agent link. Unlinking a token that can administer gives it admin power again: a person confirms it.
+    if (agentId !== (token.actsAsAgentId ?? null)) {
+      const r = await confirm({ action: 'admin-token', title: 'Unlink this admin token from its agent?', confirmLabel: 'Unlink', description: 'Without the agent it can administer again until it is revoked, so a person confirms it. The administrators get an email notice.' }, async (proof) => { await agentApi(p.papi).setAgent(token.id, agentId, proof); return true })
+      if (!r) return
+      qc.invalidateQueries({ queryKey: ['tokens', p.pid] })
+    }
+    if (JSON.stringify(policy) !== JSON.stringify(token.agentPolicy ?? null)) {
+      const r = await confirm({ action: 'admin-token', title: 'Fewer approvals for this admin token?', confirmLabel: 'Save', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, async (proof) => { await agentApi(p.papi).setPolicy(token.id, policy, proof); return true })
+      if (!r) return
+    }
+    toast.success('Agent permissions saved'); qc.invalidateQueries({ queryKey: agentKeys.tokens(p.pid) }); qc.invalidateQueries({ queryKey: agentKeys.grants(p.pid) })
+    return true
   }
   return (
-    <>
-    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-        <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (valid) save() }}>
-          <DialogHeader><DialogTitle>Agent permissions for “{token.label}”</DialogTitle><DialogDescription>Limits apply to REST and MCP requests; the agent policy decides which MCP tools wait for a person. What the token may do at all is its role.</DialogDescription></DialogHeader>
-          <AgentLinkField id={`lim-agent-${token.id}`} value={agentId} onChange={setAgentId} />
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-4"><Label htmlFor="lim-rate-on" className="flex-col items-start gap-0.5"><span>Rate limit</span><span className="font-normal text-muted-foreground">Requests per minute; excess requests get HTTP 429.</span></Label><Switch id="lim-rate-on" checked={limited} onCheckedChange={setLimited} /></div>
-            {limited && <div className="flex items-center gap-2"><Input type="number" min={1} max={100000} value={rate} onChange={(e) => setRate(e.target.value)} className="w-32" aria-label="Requests per minute" /><span className="text-sm text-muted-foreground">per minute</span></div>}
-          </div>
-          <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={isAdmin} idPrefix={`lim-types-${token.id}`} />
-          <div className="space-y-3 border-t pt-5">
-            <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in All tasks until a person approves them.</p></div>
-            <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`pol-${token.id}`} />
-          </div>
-          <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-popover px-6 py-4"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!valid || busy}>{busy && <Loader2 className="animate-spin" />}Save</Button></DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-    {stepUp.dialog}
-    </>
+    <TokenDialog title={<>Agent permissions for “{token.label}”</>} action="Save" stickyFooter valid={rate.valid} submit={save} onClose={onClose}
+      description="Limits apply to REST and MCP requests; the agent policy decides which MCP tools wait for a person. What the token may do at all is its role.">
+      <AgentLinkField id={`lim-agent-${token.id}`} value={agentId} onChange={setAgentId} />
+      <RateLimitField state={rate} id="lim-rate-on" hint="Requests per minute; excess requests get HTTP 429." />
+      <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={isAdmin} idPrefix={`lim-types-${token.id}`} />
+      <div className="space-y-3 border-t pt-5">
+        <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in All tasks until a person approves them.</p></div>
+        <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`pol-${token.id}`} />
+      </div>
+    </TokenDialog>
   )
 }

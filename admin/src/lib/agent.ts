@@ -241,9 +241,10 @@ export function originLabel(o?: CredentialOrigin | null): string {
 export const accessKeys = { all: ['agent-access'] as const, groups: ['agent-tool-groups'] as const }
 
 /** Account → Connections (personal agent tokens and connected apps of the signed-in user). */
+export type PersonalTokenCreated = { token: PersonalToken; secret: string; mcp: { claudeCode?: string; json?: unknown } & Record<string, unknown> }
 export const agentAccessApi = {
   get: () => api<AgentAccess>('/v1/auth/agent-access'),
-  create: (body: PersonalTokenInput) => api<{ token: PersonalToken; secret: string; mcp: { claudeCode?: string; json?: unknown } & Record<string, unknown> }>('/v1/auth/agent-tokens', { body }),
+  create: (body: PersonalTokenInput) => api<PersonalTokenCreated>('/v1/auth/agent-tokens', { body }),
   update: (id: string, body: PersonalTokenInput) => api<{ token: PersonalToken }>(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   revoke: (id: string) => api(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   disconnect: (id: string) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),

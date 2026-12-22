@@ -3,13 +3,13 @@
 // organization and project you choose, as you; each organization's administrators can revoke it there.
 // /account/connections?agent-token=new opens the create dialog (&role=same preselects "Same as my role": the new-project
 // screen links here, an instance admin's token with it lets an agent call create_project).
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Building2, KeyRound, Link2, Loader2, Pencil, Plus, ShieldCheck, Trash2, Unplug } from 'lucide-react'
+import { Bot, Building2, KeyRound, Link2, Pencil, Plus, ShieldCheck, Trash2, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
-import { agentAccessApi, accessKeys, describePolicy, type AgentAccess, type AgentPolicy, type CredentialOrg, type PersonalToken, type UserGrant } from '@/lib/agent'
+import { agentAccessApi, type PersonalTokenCreated, accessKeys, describePolicy, type AgentAccess, type AgentPolicy, type CredentialOrg, type PersonalToken, type UserGrant } from '@/lib/agent'
 import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,8 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CodeBlock, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
+import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { PolicyEditor } from '@/components/agent/PolicyEditor'
 import { ConnectAgentCard } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13); TES-824: the compact card
@@ -30,7 +29,7 @@ import { Section } from './Shell'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
-import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
+import { TokenCreatedView, TokenDialog, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
 import { AgentCredentialsNotice, useAgentCredentialsBlocked } from '@/components/identity/TwoFactorPolicy' // TES-846
 
@@ -58,7 +57,7 @@ export function AgentAccessSection() {
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading agent access"><Skeleton className="h-24 rounded-xl" /><Skeleton className="h-24 rounded-xl" /></div>
         : <AccessLists data={q.data} onEdit={(token) => setDialog({ mode: 'edit', token })} onCreate={() => setDialog({ mode: 'create' })} />}
-      {dialog && q.data && !(blocked && dialog.mode === 'create') && <TokenDialog data={q.data} state={dialog} onClose={() => setDialog(null)} />}
+      {dialog && q.data && !(blocked && dialog.mode === 'create') && <PersonalTokenDialog data={q.data} state={dialog} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -110,10 +109,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
   const pats = data.tokens.filter((t) => t.kind === 'pat')
   const byPersonal = new Map(data.tokens.filter((t) => t.kind === 'oauth').map((t) => [t.id, t]))
   const refresh = () => qc.invalidateQueries({ queryKey: accessKeys.all })
-  const revoke = async (t: PersonalToken) => {
-    if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description: 'Agents using this token stop working immediately, in every organization.', confirmLabel: 'Revoke token', destructive: true }))) return
-    try { await agentAccessApi.revoke(t.id); toast.success('Token revoked'); refresh() } catch (e) { toastError(e) }
-  }
+  const revoke = useRevokeToken<PersonalToken>({ revoke: (t) => agentAccessApi.revoke(t.id), effect: 'Agents using this token stop working immediately, in every organization.', keys: [accessKeys.all] })
   const disconnect = async (id: string, name: string) => {
     if (!(await confirmDialog({ title: `Disconnect ${name}?`, description: 'Its access and refresh tokens stop working immediately, in every organization. The app has to be connected again.', confirmLabel: 'Disconnect', destructive: true }))) return
     try { await agentAccessApi.disconnect(id); toast.success(`${name} disconnected`); refresh() } catch (e) { toastError(e) }
@@ -219,7 +215,7 @@ function reachOf(t: PersonalToken | null): Reach {
   return { all: false, orgs: Object.fromEntries(t.organizations.filter((o) => o.status !== 'revoked').map((o) => [o.id, o.projects])) }
 }
 
-function TokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mode: 'create'; samePerms?: boolean } | { mode: 'edit'; token: PersonalToken }; onClose: () => void }) {
+function PersonalTokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mode: 'create'; samePerms?: boolean } | { mode: 'edit'; token: PersonalToken }; onClose: () => void }) {
   const qc = useQueryClient()
   const groups = useQuery({ queryKey: accessKeys.groups, queryFn: agentAccessApi.groups, staleTime: 5 * 60_000 }) // TES-791: the policy in words
   const cur = state.mode === 'edit' ? state.token : null
@@ -249,133 +245,103 @@ function TokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mod
     const map = Object.fromEntries(scoped.filter((p) => (dsByProject[p.id] ?? []).length < (p.datasets ?? []).length).map((p) => [p.id, dsByProject[p.id]]))
     return Object.keys(map).length ? map : null
   }
-  const [busy, setBusy] = useState(false)
-  const stepUp = useStepUpRetry() // TES-596 (review): an instance-wide credential asks "Confirm it's you"
-  const [created, setCreated] = useState<{ secret: string; claudeCode?: string } | null>(null)
-  const valid = label.trim() && reachValid(reach) && (samePerms || perms.length) && dsValid
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!valid) return
-    setBusy(true)
-    try {
-      const body = { label: label.trim(), organizations: reachInput(reach), permissions: samePerms ? null : [...new Set(['content:read', ...perms])], datasets: datasetBody(), ...(!cur || readPrivate !== wasPrivate ? { types: readPrivate ? { read: null } : { read: ['*'] } } : {}), policy: policy ?? undefined }
-      const ask = { action: 'agent-access' as const, title: cur ? 'Save this instance-wide agent access?' : 'Create this instance-wide agent token?', confirmLabel: cur ? 'Save' : 'Create token',
-        description: 'It acts as you, an instance admin, on every project of this server. Every instance admin gets an email notice of a new one.' }
-      if (cur) {
-        const r = await stepUp.run(ask, (proof) => agentAccessApi.update(cur.id, { ...(oauth ? { policy: policy ?? undefined } : body), ...proof }))
-        if (!r) return
-        toast.success('Connection saved'); onClose()
-      } else {
-        const r = await stepUp.run(ask, (proof) => agentAccessApi.create({ ...body, expiresInDays: expiry === 'never' ? null : Number(expiry), ...proof }))
-        if (!r) return
-        setCreated({ secret: r.secret, claudeCode: r.mcp.claudeCode })
-      }
-      qc.invalidateQueries({ queryKey: accessKeys.all })
-    } catch (err) { toastError(err) } finally { setBusy(false) }
+  const valid = !!label.trim() && reachValid(reach) && (samePerms || !!perms.length) && dsValid
+  const submit = async (confirm: StepUpRun): Promise<PersonalTokenCreated | null | undefined> => {
+    const body = { label: label.trim(), organizations: reachInput(reach), permissions: samePerms ? null : [...new Set(['content:read', ...perms])], datasets: datasetBody(), ...(!cur || readPrivate !== wasPrivate ? { types: readPrivate ? { read: null } : { read: ['*'] } } : {}), policy: policy ?? undefined }
+    const ask = { action: 'agent-access' as const, title: cur ? 'Save this instance-wide agent access?' : 'Create this instance-wide agent token?', confirmLabel: cur ? 'Save' : 'Create token',
+      description: 'It acts as you, an instance admin, on every project of this server. Every instance admin gets an email notice of a new one.' }
+    const r = cur
+      ? await confirm(ask, async (proof) => { await agentAccessApi.update(cur.id, { ...(oauth ? { policy: policy ?? undefined } : body), ...proof }); return null })
+      : await confirm(ask, (proof) => agentAccessApi.create({ ...body, expiresInDays: expiry === 'never' ? null : Number(expiry), ...proof }))
+    if (r === undefined) return
+    if (cur) toast.success('Connection saved')
+    qc.invalidateQueries({ queryKey: accessKeys.all })
+    return r
   }
   return (
-    <>
-    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl [&>*]:min-w-0">
-        {created ? (
-          <div className="space-y-5">
-            <DialogHeader><DialogTitle>Agent token created</DialogTitle><DialogDescription>{label}</DialogDescription></DialogHeader>
-            <SecretOnce description="It will not be shown again. It works only on the MCP endpoint and acts as you." />
-            <CodeBlock label="Secret" code={created.secret} />
-            {created.claudeCode && <CodeBlock label="Claude Code" lang="bash" code={created.claudeCode} />}
-            <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
-          </div>
-        ) : (
-          <form className="space-y-6" onSubmit={submit}>
-            <DialogHeader>
-              <DialogTitle>{cur ? (oauth ? `Policy for ${cur.oauth?.client ?? cur.label}` : `Edit “${cur.label}”`) : 'New agent token'}</DialogTitle>
-              <DialogDescription>The agent never gets more than you have: in each project it uses your role, narrowed by what you choose here.</DialogDescription>
-            </DialogHeader>
-            {!oauth && (
-              <>
-                <div className="space-y-2"><Label htmlFor="pat-label">Name</Label><Input id="pat-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="Claude Code (laptop)" /></div>
-                <ReachChooser idPrefix="pat" organizations={data.organizations} projects={data.projects} value={reach} onChange={setReach}
-                  allHint={data.instanceScope ? 'Every project on this server, including later ones, and the instance tools (with admin).' : undefined} />
-                <fieldset className="min-w-0" data-testid="pat-permissions">
-                  <legend className="mb-2.5 text-sm font-semibold">Permissions</legend>
-                  <p className="-mt-1 mb-2.5 text-sm text-muted-foreground">Recommended: drafts only. The agent writes drafts, and a person reviews and publishes them.</p>
-                  <div className="overflow-hidden rounded-lg border">
-                    <RadioGroup value={samePerms ? 'same' : 'custom'} onValueChange={(v) => setSamePerms(v === 'same')} className="gap-0 divide-y">
-                      <ChoiceOption id="pat-perms-custom" value="custom" title="At most these" hint="The agent never gets more than you have in a project." />
-                      <ChoiceOption id="pat-perms-same" value="same" title="Same as my role in each project" />
-                    </RadioGroup>
-                  </div>
-                  {!samePerms && (
-                    <div className="mt-2.5">
-                      <PermissionList idPrefix="pat" perms={PERMISSION_IDS} checked={perms} onToggle={(perm, on) => setPerms((x) => (on ? [...new Set([...x, perm])] : x.filter((y) => y !== perm)))} />
-                    </div>
-                  )}
-                </fieldset>
-                <fieldset className="min-w-0" data-testid="pat-datasets">
-                  <legend className="mb-2.5 text-sm font-semibold">Datasets</legend>
-                  <div className="overflow-hidden rounded-lg border">
-                  <RadioGroup value={limitDs ? 'some' : 'all'} onValueChange={(v) => setLimitDs(v === 'some')} className="gap-0 divide-y">
-                    <ChoiceOption id="pat-datasets-all" value="all" title="Every dataset my role can use" />
-                    <ChoiceOption id="pat-datasets-some" value="some" title="Choose datasets per project" />
-                  </RadioGroup>
-                  {limitDs && (
-                    <div className="space-y-3 border-t bg-muted/20 px-3.5 py-3">
-                      {!scoped.length && <p className="text-sm text-muted-foreground">Pick at least one project first.</p>}
-                      {scoped.map((p) => {
-                        const chosen = dsByProject[p.id] ?? []
-                        return (
-                          <div key={p.id} role="group" aria-labelledby={`pat-ds-${p.id}`} className="space-y-1.5">
-                            <div id={`pat-ds-${p.id}`} className="flex min-w-0 items-baseline gap-2 text-sm"><span className="truncate font-medium">{p.name}</span><span className="font-mono text-xs text-muted-foreground">{p.id}</span>
-                              {!chosen.length && <span className="ml-auto text-xs text-destructive">Pick at least one</span>}</div>
-                            <div className="flex flex-wrap gap-x-4 gap-y-2">
-                              {(p.datasets ?? []).map((d) => (
-                                <label key={d} className="flex items-center gap-2 text-sm">
-                                  <Checkbox checked={chosen.includes(d)} aria-label={`${p.name}: ${d}`}
-                                    onCheckedChange={(v) => setDsByProject((x) => ({ ...x, [p.id]: v === true ? [...new Set([...(x[p.id] ?? []), d])] : (x[p.id] ?? []).filter((y) => y !== d) }))} />
-                                  <span className="font-mono text-xs">{d}</span>
-                                </label>
-                              ))}
-                            </div>
-                          </div>
-                        )
-                      })}
-                      <p className="text-sm text-muted-foreground">A project with every dataset ticked is not limited{reach.all ? ', and neither are projects you join later' : ''}.</p>
-                    </div>
-                  )}
-                  </div>
-                </fieldset>
-                <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-                  <Label htmlFor="pat-private" className="flex-col items-start gap-0.5">
-                    <span>Read private data</span>
-                    <span className="font-normal text-muted-foreground">Form submissions and other private types (personal data), where your role can read them. Off: the agent never sees them.</span>
-                  </Label>
-                  <Switch id="pat-private" checked={readPrivate} onCheckedChange={setReadPrivate} />
-                </div>
-                {!cur && (
-                  <div className="space-y-2">
-                    <Label htmlFor="pat-exp">Expires</Label>
-                    <Select value={expiry} onValueChange={setExpiry}>
-                      <SelectTrigger id="pat-exp" className="w-48"><SelectValue /></SelectTrigger>
-                      <SelectContent>{[['30', 'In 30 days'], ['90', 'In 90 days'], ['365', 'In a year'], ['never', 'Never']].map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </>
-            )}
-            <div className="space-y-3 border-t pt-5">
-              <div><div className="text-sm font-medium">Agent policy</div><p className="text-sm text-muted-foreground" data-testid="pat-policy-summary">{describePolicy(policy, groups.data?.groups)}</p></div>
-              <PolicyEditor value={policy} onChange={setPolicy} idPrefix={cur ? `pat-${cur.id}` : 'pat-new'} />
+    <TokenDialog title={cur ? (oauth ? `Policy for ${cur.oauth?.client ?? cur.label}` : `Edit “${cur.label}”`) : 'New agent token'}
+      description="The agent never gets more than you have: in each project it uses your role, narrowed by what you choose here."
+      action={cur ? 'Save' : 'Create token'} stickyFooter valid={valid} submit={submit} onClose={onClose}
+      created={cur ? undefined : (r) => r && (
+        <TokenCreatedView title="Agent token created" description={label} once="It will not be shown again. It works only on the MCP endpoint and acts as you."
+          secret={r.secret} mcp={r.mcp.claudeCode} onDone={onClose} />
+      )}>
+      {!oauth && (
+        <>
+          <div className="space-y-2"><Label htmlFor="pat-label">Name</Label><Input id="pat-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="Claude Code (laptop)" /></div>
+          <ReachChooser idPrefix="pat" organizations={data.organizations} projects={data.projects} value={reach} onChange={setReach}
+            allHint={data.instanceScope ? 'Every project on this server, including later ones, and the instance tools (with admin).' : undefined} />
+          <fieldset className="min-w-0" data-testid="pat-permissions">
+            <legend className="mb-2.5 text-sm font-semibold">Permissions</legend>
+            <p className="-mt-1 mb-2.5 text-sm text-muted-foreground">Recommended: drafts only. The agent writes drafts, and a person reviews and publishes them.</p>
+            <div className="overflow-hidden rounded-lg border">
+              <RadioGroup value={samePerms ? 'same' : 'custom'} onValueChange={(v) => setSamePerms(v === 'same')} className="gap-0 divide-y">
+                <ChoiceOption id="pat-perms-custom" value="custom" title="At most these" hint="The agent never gets more than you have in a project." />
+                <ChoiceOption id="pat-perms-same" value="same" title="Same as my role in each project" />
+              </RadioGroup>
             </div>
-            <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-popover px-6 py-4">
-              <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-              <Button disabled={!valid || busy}>{busy && <Loader2 className="animate-spin" />}{cur ? 'Save' : 'Create token'}</Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-    {stepUp.dialog}
-    </>
+            {!samePerms && (
+              <div className="mt-2.5">
+                <PermissionList idPrefix="pat" perms={PERMISSION_IDS} checked={perms} onToggle={(perm, on) => setPerms((x) => (on ? [...new Set([...x, perm])] : x.filter((y) => y !== perm)))} />
+              </div>
+            )}
+          </fieldset>
+          <fieldset className="min-w-0" data-testid="pat-datasets">
+            <legend className="mb-2.5 text-sm font-semibold">Datasets</legend>
+            <div className="overflow-hidden rounded-lg border">
+            <RadioGroup value={limitDs ? 'some' : 'all'} onValueChange={(v) => setLimitDs(v === 'some')} className="gap-0 divide-y">
+              <ChoiceOption id="pat-datasets-all" value="all" title="Every dataset my role can use" />
+              <ChoiceOption id="pat-datasets-some" value="some" title="Choose datasets per project" />
+            </RadioGroup>
+            {limitDs && (
+              <div className="space-y-3 border-t bg-muted/20 px-3.5 py-3">
+                {!scoped.length && <p className="text-sm text-muted-foreground">Pick at least one project first.</p>}
+                {scoped.map((p) => {
+                  const chosen = dsByProject[p.id] ?? []
+                  return (
+                    <div key={p.id} role="group" aria-labelledby={`pat-ds-${p.id}`} className="space-y-1.5">
+                      <div id={`pat-ds-${p.id}`} className="flex min-w-0 items-baseline gap-2 text-sm"><span className="truncate font-medium">{p.name}</span><span className="font-mono text-xs text-muted-foreground">{p.id}</span>
+                        {!chosen.length && <span className="ml-auto text-xs text-destructive">Pick at least one</span>}</div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-2">
+                        {(p.datasets ?? []).map((d) => (
+                          <label key={d} className="flex items-center gap-2 text-sm">
+                            <Checkbox checked={chosen.includes(d)} aria-label={`${p.name}: ${d}`}
+                              onCheckedChange={(v) => setDsByProject((x) => ({ ...x, [p.id]: v === true ? [...new Set([...(x[p.id] ?? []), d])] : (x[p.id] ?? []).filter((y) => y !== d) }))} />
+                            <span className="font-mono text-xs">{d}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+                <p className="text-sm text-muted-foreground">A project with every dataset ticked is not limited{reach.all ? ', and neither are projects you join later' : ''}.</p>
+              </div>
+            )}
+            </div>
+          </fieldset>
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+            <Label htmlFor="pat-private" className="flex-col items-start gap-0.5">
+              <span>Read private data</span>
+              <span className="font-normal text-muted-foreground">Form submissions and other private types (personal data), where your role can read them. Off: the agent never sees them.</span>
+            </Label>
+            <Switch id="pat-private" checked={readPrivate} onCheckedChange={setReadPrivate} />
+          </div>
+          {!cur && (
+            <div className="space-y-2">
+              <Label htmlFor="pat-exp">Expires</Label>
+              <Select value={expiry} onValueChange={setExpiry}>
+                <SelectTrigger id="pat-exp" className="w-48"><SelectValue /></SelectTrigger>
+                <SelectContent>{[['30', 'In 30 days'], ['90', 'In 90 days'], ['365', 'In a year'], ['never', 'Never']].map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+        </>
+      )}
+      <div className="space-y-3 border-t pt-5">
+        <div><div className="text-sm font-medium">Agent policy</div><p className="text-sm text-muted-foreground" data-testid="pat-policy-summary">{describePolicy(policy, groups.data?.groups)}</p></div>
+        <PolicyEditor value={policy} onChange={setPolicy} idPrefix={cur ? `pat-${cur.id}` : 'pat-new'} />
+      </div>
+    </TokenDialog>
   )
 }
 
