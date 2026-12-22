@@ -110,7 +110,7 @@ Every send carries an idempotency key (`app.email.send({ idempotencyKey })`). A 
 
 ### Levels and transports
 
-- **Account emails** (sign-in links, security notices, invitations to a project or the server): the server's transport (Server admin › Email), sensitive, never suppressed or sandboxed. Logged in Server admin › Email; project invitations under the project, source `invite`.
+- **Account emails** (sign-in links, security notices, invitations to a project or the server): the server's transport (Server admin › Email), sensitive, never suppressed or sandboxed. Logged in Server admin › Message log; project invitations under the project, source `invite`.
 - **Organization invitations and notices:** the organization's transport when it has one, else the server's. Logged with the account emails.
 - **Server notices** (backups, disk space, expiring tokens of the server and of people): the server's transport, source `system`. Logged in Server admin › Email.
 - **Project mail** (work notifications, alerts, form notifications, automations, plugins): the project's transport (its own, else its organization's, else the server's), its sandbox, suppressions and hourly rate limit. Logged in the project's email log.

@@ -295,15 +295,51 @@ An SMTP host entered in Server admin › Email may be a private or loopback addr
 
 ### Account-email log and Send again
 
-Server admin › Email lists the account emails, the server notices and the daily digests (`GET /v1/instance/email/messages`, with the filters `status`, `source`, `template`, `q`, `to`, and `page` and `pageSize`). It has the [list header](../guides/studio/lists-and-views.md#the-list-header): search, **Filter** by status, kind, template and recipient, **Display** (the sort and **Refresh**) and **Copy link to this view**; the search, the filters and the sort are in the address. An email opens on its own page, `/admin/instance/email/<message-id>`, with the headers, the delivery timeline, the error with its hint, the attempts and the transcript. Agents read it with `list_email_messages` and `get_email_message` with `scope: "instance"`.
+Account emails, server notices and daily digests are in the [message log](#message-log) of the server. **Server admin › Email** links there, with the list filtered to the mail of the server and its organizations. An email also opens at `/admin/instance/email/<message-id>`.
 
-Account emails carry sign-in links. So their body is shown only for the dev inbox and the server log. For delivered and failed emails, the detail says why it is hidden (`bodyHidden`).
+Agents and scripts read this mail alone with `GET /v1/instance/email/messages`, or with `list_email_messages` and `get_email_message` with `scope: "instance"`.
+
+Account emails carry sign-in links. So their body is shown only for the dev inbox and the server log. A digest addressed to one person shows its body only to that person. For delivered and failed emails, the detail says why it is hidden (`bodyHidden`).
 
 The body of a **failed** account email is kept for one day. Once you have fixed the setting, **Send again** (`POST /v1/instance/email/messages/:id/resend`) sends it to the original recipients through the transport in use.
 
 - The new attempt is a new log entry, with source `resend`.
 - Only failed emails can be sent again (`409 email_not_resendable`).
 - After a day the body is gone (`409 email_body_not_stored`). The person then has to ask for a new invitation or password reset.
+
+### Message log
+
+**Server admin › Message log** (`/admin/instance/messages`) shows every email and every channel message of the server, its organizations and its projects. It is for instance admins.
+
+Start with the period, the last 7 days by default. Then read the page from the top:
+
+- **The tiles**: messages, failed messages, the failure rate and what still waits, each against the period before. Click **Failed** or **Waiting** to list only those.
+- **The chart**: messages per hour, day or week, by status.
+- **Where messages fail**: the projects and organizations, those with the most failures first. Click one to filter the page by it.
+- **Most frequent errors**: the texts of failed messages, without addresses.
+- **The list**: search, **Filter**, **Display** and **Copy link to this view** work as in every [list](../guides/studio/lists-and-views.md#the-list-header). The filters are in the address.
+
+You can filter by status, project, organization, level, type, kind, template and recipient. An organization includes its projects. **Level** set to *Server* leaves only the server's own messages. Template and recipient match emails only.
+
+Emails and channels have different status words. The log uses one set for both:
+
+- **Sent**: sent or delivered.
+- **Waiting**: queued, or waiting for the next attempt.
+- **Failed**: failed, bounced or marked as spam.
+- **Skipped**: not sent on purpose, such as a suppressed address or a rule over its hourly limit.
+- **Dev inbox**: kept on the server, not delivered.
+
+The failure rate is the share of failed messages among those that were sent or failed.
+
+Open a message to see where it belongs, its attempts, its timeline and the error with its hint. **Send again** shows when its own log allows it: a failed account email within a day, a project email whose body is kept, a channel message that failed or waits.
+
+- An email sent by an email channel shows once, as the email.
+- The body follows the rules of the log the message comes from. The page says why a body is hidden.
+- Channel messages show while the notifications module is on for the server.
+- Projects in the trash are left out until they are restored.
+- Each entry stays as long as its own log keeps it.
+
+For agents, see [`list_email_messages`](../reference/mcp-tools/automations-and-analytics.md#email) with `everywhere: true`. The routes are in the [HTTP API](../reference/http-api/email.md#message-log).
 
 ### Back to the default
 
@@ -391,7 +427,7 @@ Account emails (password resets, email changes, security notices) and **project*
 - The invitation comes from the organization's own domain, through a mail service its SPF and DKIM records allow.
 - Whoever runs the organization's mail service could read the invitation link. That is the organization's administrator, who can already invite anyone and copy invitation links in the Studio. Password resets never go through an organization's transport.
 - If the organization's transport cannot be built (a credential that cannot be decrypted, a refused host), invitations fall back to the server's transport.
-- They are logged with the account emails in Server admin › Email, with `level` and `organizationId`.
+- They are logged with the account emails in Server admin › Message log, with `level` and `organizationId`.
 
 ### Who can change it
 
@@ -816,7 +852,7 @@ Click an email to open its page, `…/email/log/<message-id>`. The address can b
 - Rows are deleted after `log.retentionDays`, with their delivery events. In the Studio the days are edited under **Settings › Data retention**; the log and the delivery settings show them with a link there. Delivery events that match no message (a provider account that other senders share reports their mail too) are deleted after the same time.
 - **Mask recipients** stores `j***@example.com` once a message is final.
 
-Account emails and server notices are not in a project's log. Instance admins see them in Server admin › Email ([Account-email log and Send again](#account-email-log-and-send-again)), where they are kept for 30 days.
+Account emails and server notices are not in a project's log. Instance admins see them in **Server admin › Message log** ([Message log](#message-log)), where they are kept for 30 days.
 
 ## Delivery events
 
@@ -961,7 +997,7 @@ CLI: `separe api` with the email routes ([CLI reference](../reference/cli/conten
 - **Resend says `restricted_api_key` in the transcript.** A sending-only key cannot list the domains. That is fine: the check passes and says so. Send a test email to prove the From domain; the next check then shows Sender as ok.
 - **`organization_email_locked`, and Organization settings › Email is read-only.** An instance admin turned organization transports off in Server admin › Email ([Turning organization email off](#turning-organization-email-off)). Projects use the server's transport, or their own in Settings › Email.
 - **`organization_suspended` in the log.** The project's organization is suspended. It sends no email until an instance admin lifts the suspension.
-- **Invitations and password resets do not arrive.** Server admin › Email shows the transport in use. `capture` or `log` (the default) delivers nothing, so choose SMTP or a provider. Failed account emails are in its log, with **Send again**.
+- **Invitations and password resets do not arrive.** Server admin › Email shows the transport in use. `capture` or `log` (the default) delivers nothing, so choose SMTP or a provider. Failed account emails are in **Server admin › Message log**, with **Send again**.
 
 ## See also
 

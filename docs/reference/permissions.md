@@ -786,7 +786,9 @@ What each operation needs:
   - automation emails and failure alerts: `automations:read`;
   - analytics alerts: `analytics:read`;
   - invitations: `admin`;
-  - account emails: instance admins only.
+  - account emails: instance admins only;
+  - a digest addressed to one person: that person only, never an agent.
+- **The message log of the whole server** (`GET /v1/instance/messages`, Server admin › Message log) needs an instance admin. Organization administrators, instance tokens and project tokens are refused. Each body follows the rules above. An agent of an instance admin sees masked recipients where its log masks them, and cannot search or sort by recipient.
 - **Provider delivery-event webhooks** are authenticated by the provider's signature or the events token.
 - **Registering dictionary keys** covers `POST /p/:projectId/v1/i18n/dictionary/missing`, `register_dictionary_keys` and the dictionary part of `separe deploy`.
 

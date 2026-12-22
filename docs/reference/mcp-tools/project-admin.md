@@ -190,7 +190,7 @@ Notification channels are Studio only: agents read them with `list_notification_
 | `list_notification_deliveries` | `admin` | The delivery log. |
 
 - **`upsert_notification_rule`** `{ scope?, id?, name, enabled?, filters, channels, template?, batchSeconds?, maxPerHour?, quietHours?, includePrivate?, dryRun? }`: `filters.action` is required (`document.published`, `forms.*`, `*`). Run it with `dryRun: true` first: `preview` lists which of the latest 50 entries match and the message each channel gets.
-- **`list_notification_deliveries`** `{ scope?, channel?, rule?, status?, page?, pageSize? }`: newest first, 20 a page. Retry one with `call_api` (`POST …/notification-deliveries/<id>/retry`).
+- **`list_notification_deliveries`** `{ scope?, channel?, rule?, status?, page?, pageSize? }`: newest first, 20 a page. Retry one with `call_api` (`POST …/notification-deliveries/<id>/retry`). For every level at once, an instance admin's agent uses [`list_email_messages`](automations-and-analytics.md#email) with `scope: "instance"` and `everywhere: true`.
 
 ## Digests
 

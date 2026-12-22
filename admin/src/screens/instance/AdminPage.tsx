@@ -37,6 +37,7 @@ const ModulesPanel = named(() => import('@/screens/instance/ModulesPage'), 'Modu
 const PluginsPanel = named(() => import('@/screens/instance/PluginsPage'), 'PluginsPanel')
 const HealthPanel = named(() => import('@/screens/instance/HealthPage'), 'HealthPanel')
 const InstanceEmailPanel = named(() => import('@/screens/instance/InstanceEmail'), 'InstanceEmailPanel')
+const MessageLogPanel = named(() => import('@/screens/instance/MessageLog'), 'MessageLogPanel') // TES-941
 const InstanceAiPanel = named(() => import('@/screens/instance/InstanceAi'), 'InstanceAiPanel') // 0.21 (WS-W)
 const UpdatesPanel = named(() => import('@/screens/instance/UpdatesPage'), 'UpdatesPanel') // TES-355
 // TES-825: Site address with Search engines and Address search; Sign-in methods with Sessions (AdminSections.tsx).
@@ -63,6 +64,7 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
   health: () => <HealthPanel />,
   database: () => <DatabasePanel />,
   analytics: () => <InstanceAnalyticsPanel />,
+  messages: () => <MessageLogPanel />, // TES-941
   site: () => <SitePanel />,
   updates: () => <UpdatesPanel />,
   modules: () => <ModulesPanel />,
