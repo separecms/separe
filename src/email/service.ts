@@ -631,7 +631,7 @@ export class EmailService {
     if (!row || row.projectId !== null) throw new SepareError(404, 'not_found', 'Email not found', { hint: 'GET /v1/instance/email/messages lists the account emails; project emails are resent under /v1/projects/:pid/email/messages/:id/resend' })
     if (row.status !== 'failed') throw new SepareError(409, 'email_not_resendable', `Only failed emails can be sent again; this one is ${row.status}`, { hint: 'Filter the log by status=failed' })
     if (!row.body) throw new SepareError(409, 'email_body_not_stored', 'The body of this email is no longer kept, so it cannot be sent again', { hint: 'Bodies of failed account emails are kept for a day. Trigger the original action again (a new invitation or password reset)' })
-    return this.send({ projectId: null, source: row.source === 'test' ? 'test' : 'resend', ref: { messageId: row.id, source: row.source }, sensitive: row.sensitive,
+    return this.send({ projectId: null, source: row.source === 'test' ? 'test' : 'resend', ref: { source: row.source, ...(row.ref ?? {}), messageId: row.id }, sensitive: row.sensitive,
       message: { to: row.to, subject: row.subject, text: row.body.text, ...(row.body.html ? { html: row.body.html } : {}), ...(row.tag ? { tag: row.tag } : {}), ...(row.replyTo ? { replyTo: row.replyTo } : {}), ...(row.body.headers ? { headers: row.body.headers } : {}) } })
   }
 

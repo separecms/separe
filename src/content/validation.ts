@@ -282,11 +282,15 @@ export class ContentValidation extends ContentViews {
     for (const ds of this.admin.datasets(projectId)) {
       const raw = this.store.load(ds)
       const vctx = this.validationContext(project, next, (id) => raw.get(id), () => raw.values(), false, (t) => this.view(ds, 'raw').byType(t))
+      // TES-945: a draft and its published version are one document; it fails when either does.
+      const seen = new Set<string>(), failed = new Set<string>()
       for (const d of raw.values()) {
         if (!types.has(d._type) || ASSET_TYPES.has(d._type)) continue
         const r = (out[d._type] ??= { documents: 0, wouldFail: 0, sample: [] })
-        r.documents++
-        if (!validateDocument(d, next, vctx).valid) {
+        const base = baseOf(d._id)
+        if (!seen.has(base)) { seen.add(base); r.documents++ }
+        if (!failed.has(base) && !validateDocument(d, next, vctx).valid) {
+          failed.add(base)
           r.wouldFail++
           if (r.sample.length < 5) r.sample.push(ds.name === project.settings.defaultDataset ? d._id : `${ds.name}:${d._id}`)
         }
@@ -322,13 +326,15 @@ export class ContentValidation extends ContentViews {
     const plain = paths.filter((p) => !p.includes('['))
     if (!plain.length) return out
     for (const ds of this.admin.datasets(projectId)) {
+      const seen = new Set<string>() // TES-945: a draft and its published version are one document
       for (const d of this.store.load(ds).values()) {
         for (const p of plain) {
           const [type, ...keys] = p.split('.')
           if (d._type !== type) continue
           let v: unknown = d
           for (const k of keys) v = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>)[k] : undefined
-          if (v !== undefined && v !== null) out[p] = (out[p] ?? 0) + 1
+          const key = `${p} ${baseOf(d._id)}`
+          if (v !== undefined && v !== null && !seen.has(key)) { seen.add(key); out[p] = (out[p] ?? 0) + 1 }
         }
       }
     }

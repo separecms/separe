@@ -25,6 +25,7 @@ import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { isNoteDoc } from '../notes/model.ts' // TES-586
 import { siteIds } from './i18n.ts'
 import { backlinks, type BacklinksAnswer, type BacklinksOptions } from './backlinks.ts' // TES-482
+import { relationGraph, type GraphAnswer, type GraphOptions } from './graph.ts' // TES-911
 import { integrityImpact, type IntegrityImpact } from './integrity.ts' // TES-514
 import { ContentCommits } from './commit.ts'
 import { planActions } from './actions.ts'
@@ -61,6 +62,11 @@ export class ContentService extends ContentCommits {
    */
   backlinks(ctx: Ctx, id: string, opts: BacklinksOptions = {}): BacklinksAnswer {
     return backlinks(this, ctx, id, opts)
+  }
+
+  /** TES-911: the documents (or types) of a dataset and the relations between them, through the caller's own view (src/content/graph.ts). */
+  relationGraph(ctx: Ctx, opts: GraphOptions = {}): GraphAnswer {
+    return relationGraph(this, ctx, opts)
   }
 
   /** Agent/editor friendly view of one document: both versions, status, validation, inbound references. */

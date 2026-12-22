@@ -16,6 +16,7 @@ import { automations } from '../../../automations/service.ts'
 import { saveAction } from '../../../ai/saved-actions.ts'
 import { defaultAiSettings } from '../../../ai/settings.ts'
 import { translation } from '../../../i18n/translation/index.ts'
+import { seedAssistantStructure, type StructureTalk } from '../assistant-structure.ts' // TES-945
 import type { Doc, Picture, UseCase } from './kit.ts'
 
 const BRAND = 'Harrow & Peak'
@@ -439,6 +440,19 @@ const SYNC_AUTOMATION = {
   ],
 } as unknown as AutomationDefinition
 
+// ------------------------------------------------------------------ the assistant's work on the model
+/** TES-945: the demo admin's conversation with the assistant, which made the taxonomy Activities and connected it to products. */
+export const SHOP_STRUCTURE_TALK: StructureTalk = {
+  ask: 'Make a taxonomy of activities and let products pick from it',
+  summary: 'Shoppers look for clothes by what they plan to do',
+  changes: [
+    { op: 'add_taxonomy', type: 'activity', title: 'Activities', description: 'What a product is made for', hierarchical: true,
+      terms: [{ title: 'Hiking', children: [{ title: 'Day walks' }, { title: 'Multi-day treks' }] }, { title: 'Climbing' }, { title: 'Trail running' }] },
+    { op: 'add_field', type: 'product', field: { title: 'Activities', name: 'activities', kind: 'taxonomy', description: 'What the product is made for', required: false, options: [], to: ['activity'] } },
+  ],
+  answer: 'Products can now be sorted by activity:\n\n- The taxonomy **Activities** has five terms. *Day walks* and *Multi-day treks* sit below *Hiking*.\n- **Product content** has a new field, **Activities**. It is empty in every product.\n\nNext, pick the activities of each product. I can propose them from the product stories.',
+}
+
 // ------------------------------------------------------------------ the project
 export const shop: UseCase = {
   key: 'shop', case: 'shop', name: 'Shop content',
@@ -639,6 +653,9 @@ export const shop: UseCase = {
       }
     }
 
+    // ---------------------------------------------------------------- the assistant changed the model (TES-945)
+    await seedAssistantStructure(k, SHOP_STRUCTURE_TALK)
+
     // ---------------------------------------------------------------- the desk and saved views
     k.structure({ title: 'Content', items: [
       { kind: 'type', type: 'product', title: 'Product content', icon: 'shopping-bag', ordering: [{ field: 'handle', direction: 'asc' }] },
@@ -648,6 +665,7 @@ export const shop: UseCase = {
       { kind: 'type', type: 'filterPage', title: 'Filter landing pages', icon: 'filter' },
       { kind: 'divider', title: 'Shared' },
       { kind: 'type', type: 'sizeGuide', title: 'Size guides', icon: 'ruler' },
+      ...(k.enabled('ai') ? [{ kind: 'type' as const, type: 'activity', title: 'Activities', icon: 'tag' }] : []),
       { kind: 'type', type: 'economicOperator', title: 'Manufacturers and EU responsible persons', icon: 'factory' },
       { kind: 'divider' },
       { kind: 'link', title: 'UK storefront', url: 'https://www.example.com', icon: 'globe' },

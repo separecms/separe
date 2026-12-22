@@ -12,7 +12,7 @@ import { agentOfProject } from '../ai/agents.ts'
 import { agentTokenOf } from '../ai/custom-agents.ts'
 import { closedReason, keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts'
 import { applySchemaProposal, cardFor, schemaApplyBlock, schemaPlanOf, withoutImpact } from '../ai/schema-change.ts' // TES-456
-import { runApprovedBy } from '../ai/provenance.ts' // TES-560
+import { asAssistant, runApprovedBy } from '../ai/provenance.ts' // TES-560
 import { runRef } from './ai-call-tasks.ts'
 import { diffRefs, learnFromRejection, proposalPaths, readSelection, wantsLearn } from './review.ts' // TES-771
 import { isPerson, namesHidden, taskClosed, taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource, type TaskStatus } from './task-types.ts'
@@ -112,10 +112,13 @@ async function decideAiProposal(app: App, access: Access, id: string, ref: strin
     if (!store.transition(p.id, 'pending', 'applied', by)) throw taskClosed('This proposal was decided already')
     const force = isObj(d.input) && (d.input as { force?: unknown }).force === true
     let r: Awaited<ReturnType<typeof applySchemaProposal>>
-    try { r = await applySchemaProposal(app, access, plan, { force }) } catch (e) { store.transition(p.id, 'applied', 'pending'); throw e }
+    // TES-945: the first terms of a new taxonomy are the agent's text, approved by the person who applies the change.
+    const writer = asAssistant({ access }, p.tag).access
+    const apply = () => applySchemaProposal(app, access, plan, { force, terms: { dataset: p.dataset, access: writer } })
+    try { r = await (isPerson(access) && access.principal.kind === 'user' ? runApprovedBy({ userId: access.principal.user.id, tag: p.tag, heldAt: p.createdAt }, apply) : apply()) } catch (e) { store.transition(p.id, 'applied', 'pending'); throw e }
     if (reason) store.setDecision(p.id, { reason })
     app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: p.projectId, dataset: p.dataset, actor: access, target: { type: 'schema', id: type ?? p.documentId },
-      details: { proposalId: p.id, runId: p.runId, schemaVersion: r.saved.version, types: r.types, renames: r.renamed } })
+      details: { proposalId: p.id, runId: p.runId, schemaVersion: r.saved.version, types: r.types, renames: r.renamed, ...(r.applied.terms.length ? { terms: r.applied.terms.map((t) => ({ taxonomy: t.taxonomy, written: t.ids.length, ...(t.error ? { error: t.error } : {}) })) } : {}) } })
     return aiProposalTask(app, access, store.get(p.id)!)
   }
   const project = app.project(p.projectId)

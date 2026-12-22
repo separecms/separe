@@ -571,10 +571,10 @@ export class ViewService {
   defaults(t: TypeDef, ctx?: Ctx): DocumentView[] {
     const columns = this.defaultColumns(t)
     const base = { type: t.name, sort: [{ field: '_updatedAt', dir: 'desc' as const }], filter: [], createdBy: null, updatedAt: null, default: true as const }
-    // TES-863: the table also shows the language of a type translated per document, and the sites of a site-scoped type
+    // TES-883: the publication status is the first column, in words. TES-863: the table also shows the language of a type translated per document, and the sites of a site-scoped type
     // in a project with more than one site.
     const extra = [...(isDocI18n(t) ? ['_lang'] : []), ...(isSiteScoped(t) && (ctx?.project.settings.sites?.length ?? 0) > 1 ? ['_sites'] : [])]
-    const out: DocumentView[] = [{ ...base, id: `default.${t.name}.table`, name: 'Table', kind: 'table', columns: [...columns, ...extra], position: 0 }]
+    const out: DocumentView[] = [{ ...base, id: `default.${t.name}.table`, name: 'Table', kind: 'table', columns: [this.statusField(t), ...columns, ...extra], position: 0 }]
     const props = editorOptions(t)?.properties ?? columns
     const groupable = this.groupableFields(t)
     const groupBy = props.find((p) => groupable.includes(p) && (t.fields ?? []).find((f) => f.name === p)?.type === 'string') ?? props.find((p) => groupable.includes(p))
@@ -582,12 +582,16 @@ export class ViewService {
     return out
   }
 
-  /** The type's properties (editor option), else its visible top-level fields after the title; at most 8. */
+  /**
+   * The type's properties (editor option), else its visible top-level fields after the title; at most 8. Long texts (a
+   * summary, a meta description) are left out: they are read in the document, and Display adds them. With nothing left,
+   * when a document was edited.
+   */
   defaultColumns(t: TypeDef): string[] {
     const r = editorOptions(t)
     const title = r?.title ?? this.titleField(t) ?? 'title' // C14: the title shows as the row's title, not as a column too
-    const list = r ? r.properties : (t.fields ?? []).filter((f) => f.hidden !== true && f.name !== title && !['parent', 'order'].includes(f.name) && this.kindOf(f) !== 'other').map((f) => f.name)
-    return list.slice(0, 8)
+    const list = r ? r.properties : (t.fields ?? []).filter((f) => f.hidden !== true && f.name !== title && !['parent', 'order'].includes(f.name) && f.type !== 'text' && this.kindOf(f) !== 'other').map((f) => f.name)
+    return !r && !list.length ? ['_updatedAt'] : list.slice(0, 8)
   }
 
   toView(v: StoredView): DocumentView {

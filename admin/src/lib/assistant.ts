@@ -20,6 +20,8 @@ export interface AssistantStatus {
   role?: 'instance_admin' | 'organization_admin' | 'member' | null
   model?: string
   canPropose: boolean
+  /** TES-945: this person may switch a conversation to Do it here (a project, signed in themselves). */
+  canDoIt?: boolean
   canAudit: boolean
   reason?: { code: string; message: string; hint?: string }
   /** TES-934: it is this person's assistant, but it cannot answer now (the budget, no model): the chat stays readable. */
@@ -96,7 +98,16 @@ export interface Proposal {
   /** TES-931: the older undecided proposals this one replaced, and the newer one that replaced this (status discarded). */
   replaces?: string[]
   replacedBy?: string
+  /** TES-945: the assistant applied it itself (Do it), or why it asks although the conversation says Do it. */
+  auto?: true
+  asks?: { reason: string; text: string }
+  /** TES-945: what an applied schema change saved, and when the person undid it. */
+  outcome?: SchemaOutcome
+  undone?: { at: string; version: number }
 }
+/** TES-945 (server: src/ai/assistant/mode.ts): ask: every change waits for a click; do: safe changes are made at once. */
+export type AssistantMode = 'ask' | 'do'
+export interface SchemaOutcome { version: number; terms: { taxonomy: string; title: string; written: number; published: boolean; error?: { code: string; message: string } }[] }
 /** TES-456: one change of a schema proposal (the schema diff, in plain words). */
 export interface SchemaCardChange { kind: string; path: string; label: string; text: string; breaking: boolean; destructive: boolean; before?: string | null; after?: string | null }
 export interface SchemaCardType {
@@ -106,10 +117,17 @@ export interface SchemaCardType {
   removedWithData: { path: string; label: string; documents: number }[]
   /** The type as defineType code (a schema managed in code). */
   code?: string
+  /** TES-945, a new type: its kind, its fields' titles, and of a taxonomy its first terms. */
+  kind?: 'standard' | 'singleton' | 'tree' | 'notion'
+  fields?: string[]
+  taxonomy?: { hierarchical: boolean }
+  terms?: { count: number; sample: { title: string; depth: number }[] }
 }
 /** TES-456: the schema proposal card (server: src/ai/schema-change.ts). */
 export interface SchemaCard {
   owner: 'code' | 'live'; baseVersion: number; types: SchemaCardType[]
+  /** TES-945: the change and what happens to stored content, in plain sentences (cards stored before have none). */
+  words?: string[]
   alsoAffects: { name: string; title: string; documents: number; wouldFail: number; sample: string[] }[]
   problems: { path: string; message: string; data?: true }[]
   breaking: boolean; destructive: boolean; forceRequired: boolean
@@ -143,6 +161,8 @@ export interface Conversation extends Totals {
   persona?: string | null
   /** TES-770: an earlier turn read untrusted input ("Remember" then saves for you only, or suggests). */
   tainted?: boolean
+  /** TES-945: whether the assistant asks before each change. */
+  mode?: AssistantMode
 }
 export interface Message extends Totals {
   id: string; seq: number; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -252,6 +272,7 @@ export const assistantApi = (scope: AssistantScope) => ({
   conversations: (q = '') => api<{ conversations: Conversation[]; total: number }>(`${base(scope)}/conversations`, { query: { pageSize: 100, ...(q.trim() ? { q: q.trim() } : {}) } }),
   conversation: (id: string) => api<{ conversation: Conversation; readOnly: boolean; messages: Message[] }>(`${base(scope)}/conversations/${encodeURIComponent(id)}`),
   rename: (id: string, title: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } }),
+  setMode: (id: string, mode: AssistantMode) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { mode } }),
   remove: (id: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** TES-456: send a schema change you cannot apply to Tasks, for people with schema:write. */
   request: (ds: string, conversationId: string, proposalId: string) =>
@@ -261,7 +282,10 @@ export const assistantApi = (scope: AssistantScope) => ({
     api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; applied?: string[]; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${turnPath(scope)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId, ...(apply?.length ? { apply } : {}) } }),
   /** TES-770: `paths` applies only the fields the person kept. */
   decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean; paths?: string[] } = {}) =>
-    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number; appliedPaths?: string[] }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}), ...(o.paths ? { paths: o.paths } : {}) } }),
+    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number; appliedPaths?: string[]; outcome?: SchemaOutcome }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}), ...(o.paths ? { paths: o.paths } : {}) } }),
+  /** TES-945: undo an applied schema change; 409 schema_undo_loses_content (details.losses) without `confirm` when content uses it. */
+  undo: (ds: string, conversationId: string, proposalId: string, confirm: boolean) =>
+    api<{ ok: boolean; status: 'undone'; schemaVersion: number }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/undo`, { body: { conversationId, ...(confirm ? { confirm: true } : {}) } }),
   /** TES-770: save what to remember (your click), dismiss a card, or undo a save of this conversation. */
   remember: (b: { conversationId: string; target: MemoryTarget | 'dismiss'; title?: string; body?: string; messageId?: string; stepId?: string }) =>
     api<{ saved?: { target: MemoryTarget; instructionId: string; status: 'active' | 'pending'; level: string; title: string; at: string }; card: MemoryCard | null }>(`${turnPath(scope)}/memory`, { body: b }),
@@ -284,7 +308,7 @@ async function uploadAttachment(path: string, file: File, signal?: AbortSignal):
 }
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is; TES-770: only the context chips that are left */ location?: SentLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[]; /** TES-770: the run this message is about */ run?: { kind: 'agent' | 'automation'; id: string } }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is; TES-770: only the context chips that are left */ location?: SentLocation; /** 2026-11-24: continue after this decided call; TES-945: or this applied schema change */ continueAfter?: string; /** TES-945 */ mode?: AssistantMode; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[]; /** TES-770: the run this message is about */ run?: { kind: 'agent' | 'automation'; id: string } }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
   const path = turnPath(scope)
   let res: Response
   try {

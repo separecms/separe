@@ -220,6 +220,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/recipes\/:id\/install$/, "'ai.recipe_installed'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset$/, "'ai.assistant_message'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/apply$/, "'ai.proposal_applied'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/discard$/, "'ai.proposal_discarded'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/request$/, "'ai.proposal_sent_to_tasks'"], // TES-456
+  [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/undo$/, "'ai.proposal_undone'"], // TES-945
   [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/personas$/, "'ai.personas_updated'"], // TES-777
   // TES-770: "Remember this?" saves through saveInstruction (ai.instruction_created, or ai.instruction_proposed for a
   // suggestion) and Undo through deleteInstruction (ai.instruction_deleted); a dismissed card is the person's own view state.

@@ -291,6 +291,9 @@ The Studio's navigation as data. Guide: [Structure](../../guides/structure.md).
   - Private types stay hidden from people who may not read them.
   - an item that shows only private documents carries `private: true`: a type or document item of a private type, a list whose types are all private, or a group whose shown children are all private. The Studio shows a lock.
   - Stored items that no longer validate are skipped. They are listed in `warnings` with a `code` (`unknown_type` or `invalid_item`), `path` and `hint`.
+  - A list pane has `types`: the document types it reaches at any depth, of those the caller may read.
+  - Rows of the [pinned types](../../guides/structure.md#pinned-types) come first in the root, with `section: "Pinned"`.
+  - `redirect` is the path to use instead when the address is a type's short one (`post/<id>`) or goes through a folder the default Structure does not have. An empty string is the root.
 - **POST `/p/:projectId/v1/structure/:dataset/resolve`**: nothing is stored.
   - Items that only name a missing document type are skipped and listed in `warnings`.
   - Other problems answer `422 invalid_structure`, with every problem in `details`.

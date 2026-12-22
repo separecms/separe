@@ -3,23 +3,39 @@
 // one menu. The e2e spec content-screens.spec.ts checks the same in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONTENT_LIST_PARAMS, deletedVersions, deskPlan, editorPanels, formatSort, keepListParams, parseFilter, parseSort, readContentList, writeContentList, type DeskPlanInput } from '../admin/src/lib/content-screens.ts'
+import { CONTENT_LIST_PARAMS, deletedVersions, deskPlan, editorPanels, formatSort, keepListParams, parseFilter, parseSort, readContentList, stepTo, writeContentList, type DeskPlanInput } from '../admin/src/lib/content-screens.ts'
 import { planPanes, PANE_STRIP } from '../admin/src/screens/desk/paneLayout.ts'
 
-const desk = (x: Partial<DeskPlanInput>): DeskPlanInput => ({ wide: true, atRoot: false, viewsList: false, docList: false, docOpen: false, ...x })
+const desk = (x: Partial<DeskPlanInput>): DeskPlanInput => ({ wide: true, viewsList: false, docList: false, docOpen: false, ...x })
 
-test('the desk: the root shows recent work, a type list opens wide until a document opens, the structure folds', () => {
-  assert.deepEqual(deskPlan(desk({ atRoot: true })), { recent: true, wideList: false, fold: false, wideCrumb: false })
+test('the desk: no empty column, a type list opens wide until a document opens, the structure folds', () => {
+  // TES-883: the root or a folder, no list open.
+  assert.deepEqual(deskPlan(desk({})), { recent: true, wideList: false, fold: false, wideCrumb: false })
   assert.deepEqual(deskPlan(desk({ viewsList: true, docList: true })), { recent: false, wideList: true, fold: true, wideCrumb: false })
   // A document opens: the list goes back to its pane beside the editor; the structure stays folded, and (TES-803) the
   // list's crumb opens it wide again.
   assert.deepEqual(deskPlan(desk({ viewsList: true, docList: true, docOpen: true })), { recent: false, wideList: false, fold: true, wideCrumb: true })
-  // A list of several types is a pane; its structure folds. It has no wide view, so no wide crumb.
-  assert.deepEqual(deskPlan(desk({ docList: true })), { recent: false, wideList: false, fold: true, wideCrumb: false })
-  assert.equal(deskPlan(desk({ docList: true, docOpen: true })).wideCrumb, false)
+  // A list of several types, a page tree or a taxonomy is a pane with its recent edits beside it; its structure folds
+  // the same way. It has no wide view, so no wide crumb.
+  assert.deepEqual(deskPlan(desk({ docList: true })), { recent: true, wideList: false, fold: true, wideCrumb: false })
+  assert.deepEqual(deskPlan(desk({ docList: true, docOpen: true })), { recent: false, wideList: false, fold: true, wideCrumb: false })
   // Phones keep one pane at a time.
-  assert.deepEqual(deskPlan(desk({ wide: false, atRoot: true, viewsList: true })), { recent: false, wideList: false, fold: false, wideCrumb: false })
+  assert.deepEqual(deskPlan(desk({ wide: false, viewsList: true })), { recent: false, wideList: false, fold: false, wideCrumb: false })
   assert.equal(deskPlan(desk({ wide: false, viewsList: true, docOpen: true })).wideCrumb, false)
+})
+
+test('TES-883: the next document of a list, also after the open one left it', () => {
+  const ids = ['a', 'b', 'c']
+  assert.equal(stepTo(ids, 'a', 1), 'b')
+  assert.equal(stepTo(ids, 'a', -1), 'a')
+  assert.equal(stepTo(ids, 'c', 1), 'c')
+  assert.equal(stepTo(ids, null, 1), 'a')
+  assert.equal(stepTo(ids, null, -1), 'c')
+  // It stood second (index 1) and left the list: J opens what took its place, K the one before.
+  assert.equal(stepTo(ids, 'gone', 1, 1), 'b')
+  assert.equal(stepTo(ids, 'gone', -1, 1), 'a')
+  assert.equal(stepTo(ids, 'gone', -1, 0), 'a')
+  assert.equal(stepTo([], 'gone', 1, 0), undefined)
 })
 
 test('folded panes share one strip: the way back to them, and a strip for the list only when it does not fit', () => {

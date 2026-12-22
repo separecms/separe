@@ -260,6 +260,7 @@ Delivery never slows down the action that caused it. Separe records the activity
 - A failed attempt is retried after 30 seconds, 2 minutes, 10 minutes and 1 hour. An answer the retry cannot change (a 4xx other than 408 or 429) fails at once.
 - After 10 failed attempts in a row, the channel pauses itself. The page shows it as *Paused* with the last error, and the activity log records `notification.channel_paused`. Its messages wait. Fix the URL or the credentials, **Send a test**, then **Resume**.
 - **Delivery log** lists every message for 30 days: when, channel, rule, status, HTTP status, error and attempts. **Retry** sends a failed message again.
+- An instance admin sees the messages of every level in one list, next to the emails, in **Server admin › Message log** ([Message log](../self-hosting/email.md#message-log)).
 
 ## Pause rules, digests or the chat app
 

@@ -49,6 +49,7 @@ Every email Separe sends, who gets it and how to stop it: [Emails reference](../
 - Every email a person can turn off has a one-click unsubscribe link at the bottom. Bodies in the email log show it as `[redacted]`: never try to use or rebuild it.
 - `list_email_messages` filters by `template` (the message's tag, such as `submission-assigned`; the answer's `templates` lists them with counts) and, for admins, `recipient` (an address or a part of one, `@example.com`).
 - `list_email_messages` and `get_email_message` read other logs with `scope`: `"organization"` (the organization's invitations and notices, for its administrators) and `"instance"` (the server's account emails and notices, for an instance admin).
+- **What fails anywhere on the server** (an instance admin): `list_email_messages { scope: "instance", everywhere: true, range: "7d", stats: true }` answers the totals, the failure rate, `places` (projects and organizations, most failures first) and the most frequent `errors`, chat, webhook and SMS messages included. Then list them with `status: ["failed"]` and `projects: ["<id>"]`, and read one with `get_email_message { scope: "instance", everywhere: true, id }`: `sendAgain` is the call that sends it again. Recipients can be masked, and you cannot search by them.
 - A project or organization token acts for nobody: both answer `403 forbidden`.
 - Account and security emails and invitations cannot be turned off.
 

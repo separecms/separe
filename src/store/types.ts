@@ -155,6 +155,8 @@ export interface ProjectSettings {
   brand?: import('../branding/brand.ts').StoredBrand | null
   /** TES-865: the members list. `showEmails`: every member signed in to the Studio sees the members' emails (default: admins and editors only; src/identity/member-view.ts). */
   members?: { showEmails?: boolean } | null
+  /** TES-883: the Content screen. `pinned`: document types at the top of its root for everyone, in order (src/structure/pins.ts). */
+  content?: { pinned?: string[] } | null
 }
 
 export interface Project {

@@ -26,7 +26,7 @@ import { AlertCircle, ArrowDown, ArrowUp, BookOpen, ListChecks, RotateCcw, Bookm
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
-import { assistantApi, assistantDockStore, assistantDocStore, citationPath, DOCS_DATASET, assistantKeys, assistantStore, plainResult, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Attachment, type Citation, type ContextNote, type Conversation, type HeldCall, type MemoryCard, type MemoryTarget, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
+import { assistantApi, assistantDockStore, assistantDocStore, citationPath, DOCS_DATASET, assistantKeys, assistantStore, plainResult, scopeId, streamTurn, totalsLabel, type AssistantMode, type AssistantScope, type RunSummary, type AssistantStatus, type Attachment, type Citation, type ContextNote, type Conversation, type HeldCall, type MemoryCard, type MemoryTarget, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -51,6 +51,7 @@ import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
 import { PersonaPicker } from './PersonaPicker'
+import { ModePicker } from './ModePicker' // TES-945
 import { StepCards, duration, stepLabel } from '@/components/ai/StepCards'
 import { RememberCard } from './RememberCard'
 import { AttachButton, AttachmentChips, MessageAttachments, attachRules, useAttachments } from './Attachments'
@@ -117,7 +118,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const removeChip = (k: ContextKind) => { setRemoved((r) => new Set([...r, k])); setTimeout(() => textarea.current?.focus(), 0) }
   const [secrets, setSecrets] = useState<Record<string, { path: string; value: string }[]>>({})
   const continueAfter = useRef<string | null>(null)
-  const [busy, setBusy] = useState<{ id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null>(null)
+  const [busy, setBusy] = useState<{ id: string; kind: 'apply' | 'discard' | 'request' | 'undo' | 'run' | 'cancel' } | null>(null)
   const abort = useRef<AbortController | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -128,6 +129,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const personas = useMemo(() => status.personas ?? [], [status.personas])
   const [picked, setPicked] = useState<string | null>(null)
   const [live, setLive] = useState<string | null>(null)
+  // TES-945: Ask or Do it. Kept on the conversation; a new one starts with Ask, and its first message carries the choice.
+  const [modePick, setModePick] = useState<AssistantMode | null>(null)
   // TES-770: the chat read outside content (a file, a submission): "Remember" then saves for you, or suggests.
   const [tainted, setTainted] = useState(false)
   const files = useAttachments(aapi, status.attachments)
@@ -152,6 +155,12 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const personaId = picked ?? live ?? (convId ? conv.data?.conversation.persona ?? status.defaultPersona : status.persona) ?? 'separe'
   const persona = personas.find((p) => p.id === personaId) ?? personas[0] ?? null
   const personaName = (id: string | null | undefined) => personas.find((p) => p.id === id)?.name ?? id ?? ''
+  const mode: AssistantMode = status.canDoIt ? modePick ?? (convId ? conv.data?.conversation.mode : null) ?? 'ask' : 'ask'
+  const setMode = async (m: AssistantMode) => {
+    setModePick(m)
+    if (!convId) return
+    try { await aapi.setMode(convId, m); qc.invalidateQueries({ queryKey: assistantKeys.one(sid, convId) }) } catch (e) { setModePick(m === 'do' ? 'ask' : 'do'); toastError(e) }
+  }
   const loadedFor = useRef<string | null>(null)
   useEffect(() => {
     if (!convId) { if (!streaming) { setTurns([]); setTotals(null); setTainted(false); loadedFor.current = null } return }
@@ -171,12 +180,15 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   // TES-770: a person who scrolled up to read stays where they are while the answer streams; "Latest" brings them down.
   const chatVisible = state.open && !state.minimized && view === 'chat'
   const follow = useRef(true)
+  const lastTop = useRef(0)
   const [behind, setBehind] = useState(false)
   const toBottom = (smooth = false) => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); follow.current = true; setBehind(false) }
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
-    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    // TES-945: only scrolling up stops following: a card that grew since the last scroll must not.
+    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 || (follow.current && el.scrollTop >= lastTop.current)
+    lastTop.current = el.scrollTop
     if (follow.current) setBehind(false)
   }
   useEffect(() => { if (chatVisible) follow.current = true }, [chatVisible])
@@ -212,8 +224,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   useEffect(() => {
     if (conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })) }
   }, [conv.error])
-  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null, run: null })); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
-  const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
+  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null, run: null })); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setModePick(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
+  const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setModePick(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
   /** TES-770: Send again after a failed turn: the question before it, once. */
   const retry = (t: Turn) => {
     const i = turns.findIndex((x) => x.key === t.key)
@@ -238,21 +250,24 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     setTurns((ts) => [...ts, ...(o.continueAfter ? [] : [{ key: `u${Date.now()}`, role: 'user' as const, content: message, steps: [], proposals: [], citations: [], persona: personaId, attachments: sentFiles }]),
       { key: `a${Date.now()}`, role: 'assistant', content: '', steps: [], proposals: [], citations: [], streaming: true }])
     let current = convId
+    let wrote = false // TES-945: Do it changed something the Studio shows
     try {
-      await streamTurn(scope, { message, conversationId: convId, ...contextPayload(here, ctxDoc, removed), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}), ...(aboutRun && !instance ? { run: { kind: aboutRun.kind, id: aboutRun.id } } : {}) }, (e) => {
+      if (mode === 'do' && doc) await doc.flush() // the assistant then works on what the person typed
+      await streamTurn(scope, { message, conversationId: convId, ...contextPayload(here, ctxDoc, removed), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(!convId && mode === 'do' ? { mode } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}), ...(aboutRun && !instance ? { run: { kind: aboutRun.kind, id: aboutRun.id } } : {}) }, (e) => {
         if (e.type === 'conversation') {
           current = e.id; loadedFor.current = e.id
           if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id }))
           if (e.persona) { setLive(e.persona.id); setPicked(null) } // the persona this answer uses
         }
         else if (e.type === 'text') patchAssistant((t) => ({ ...t, content: t.content + e.text, writing: true }))
-        else if (e.type === 'tool') patchAssistant((t) => {
+        else if (e.type === 'tool') { if (mode === 'do' && e.status === 'ok' && !e.read) wrote = true; patchAssistant((t) => {
           const exists = t.steps.some((s) => s.id === e.id)
           const step: Step = { id: e.id, tool: e.name, title: e.title, args: e.args, status: e.status, summary: e.summary, target: e.target, read: e.read, ms: e.ms, input: e.input, output: e.output, doing: e.doing, ...(e.memory ? { memory: e.memory } : {}) }
           return { ...t, writing: false, steps: exists ? t.steps.map((s) => (s.id === e.id ? { ...s, ...step } : s)) : [...t.steps, step] }
-        })
+        }) }
         else if (e.type === 'call') patchAssistant((t) => ({ ...t, steps: t.steps.map((s) => (s.id === e.stepId ? { ...s, held: e.call } : s)) }))
         else if (e.type === 'proposal') {
+          if (e.proposal.auto) wrote = true
           const { id, replaces } = e.proposal // TES-931: the older undecided cards of the same document close
           if (replaces?.length) setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (replaces.includes(x.id) ? { ...x, status: 'discarded' as const, replacedBy: id } : x)) })))
           patchAssistant((t) => ({ ...t, proposals: [...t.proposals, e.proposal] }))
@@ -276,6 +291,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       patchAssistant((t) => ({ ...t, streaming: false, ...(ac.signal.aborted && !t.error ? { stopped: true } : {}) }))
       setStreaming(false)
       abort.current = null
+      if (wrote) void refreshAll()
       qc.invalidateQueries({ queryKey: assistantKeys.list(sid) })
       qc.invalidateQueries({ queryKey: ['assistant-status', sid] }) // TES-777: the person's last persona is their next default
       if (current) qc.invalidateQueries({ queryKey: assistantKeys.one(sid, current) })
@@ -283,6 +299,19 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     }
   }
 
+  /** The assistant changed something: every screen that shows it reloads (all but the chat itself), and the open document. */
+  const refreshAll = async () => {
+    await qc.invalidateQueries({ predicate: (q) => !String(q.queryKey[0] ?? '').startsWith('assistant-') })
+    await assistantDocStore.get()?.reload()
+  }
+  // TES-945: a change applied while an answer still came: the assistant goes on when that answer ends.
+  useEffect(() => {
+    if (streaming || !continueAfter.current || busy) return
+    const next = continueAfter.current
+    continueAfter.current = null
+    void send('', { continueAfter: next })
+  }, [streaming, busy]) // eslint-disable-line react-hooks/exhaustive-deps
+  const patchProposal = (id: string, patch: Partial<Proposal>) => setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (x.id === id ? { ...x, ...patch } : x)) })))
   const setProposal = (id: string, status: Proposal['status'], appliedPaths?: string[]) => setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (x.id === id ? { ...x, status, ...(appliedPaths ? { appliedPaths } : {}) } : x)) })))
   /** TES-456: a schema change you cannot apply goes to Tasks for people with schema:write. */
   const request = async (pr: Proposal) => {
@@ -310,6 +339,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         toast.success('Schema updated', { description: `${pr.title}${r.schemaVersion ? ` · schema version ${r.schemaVersion}` : ''}` })
         await qc.invalidateQueries({ queryKey: qk.schema(pid) })
         for (const k of ['docs', 'issues', 'overview', 'schema-code', 'integrity']) qc.invalidateQueries({ queryKey: [k, pid] })
+        // TES-945: the card says what was made, and the assistant finishes the task (once).
+        if (r.outcome) { patchProposal(pr.id, { outcome: r.outcome }); continueAfter.current = pr.id }
       } else if (kind === 'apply') {
         const n = r.appliedPaths?.length ?? pr.changes.length
         toast.success('Applied to the draft', { description: `${pr.title}: ${n === pr.changes.length ? '' : `${n} of `}${pr.changes.length} field${pr.changes.length === 1 ? '' : 's'}` })
@@ -340,6 +371,24 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         const d = describeError(err)
         toast.error(d.title, { description: d.description })
       }
+    } finally { setBusy(null) }
+  }
+
+  /** TES-945: undo an applied schema change; when content uses it since, the server says what that would lose and the person confirms. */
+  const undo = async (pr: Proposal, confirm = false): Promise<void> => {
+    if (!convId) return
+    setBusy({ id: pr.id, kind: 'undo' })
+    try {
+      const r = await aapi.undo(pr.dataset, convId, pr.id, confirm)
+      patchProposal(pr.id, { undone: { at: new Date().toISOString(), version: r.schemaVersion } })
+      toast.success('Change undone', { description: `${pr.title}: the types are as they were before it.` })
+      await refreshAll()
+    } catch (err) {
+      const losses = err instanceof ApiError && err.code === 'schema_undo_loses_content' ? (err.details as { losses?: string[] } | undefined)?.losses ?? [] : null
+      if (!losses) { toastError(err); return }
+      setBusy(null)
+      if (await confirmDialog({ title: 'Undo although content uses it?', destructive: true, confirmLabel: 'Undo anyway', confirmTestId: 'proposal-undo-confirm', testId: 'proposal-undo-dialog',
+        description: <><ul className="list-disc space-y-1 pl-4 text-left">{losses.map((l) => <li key={l}>{l}.</li>)}</ul><p className="mt-2 text-left">Nothing is deleted from the database: the content comes back when the type or field does.</p></> })) await undo(pr, true)
     } finally { setBusy(null) }
   }
 
@@ -379,12 +428,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       }
       const d = describeError(err)
       toast.error(d.title, { description: d.description })
-    } finally {
-      setBusy(null)
-      const next = continueAfter.current
-      continueAfter.current = null
-      if (next) void send('', { continueAfter: next })
-    }
+    } finally { setBusy(null) } // then the assistant goes on (the effect on continueAfter)
   }
 
   // TES-770: "Remember this?". A card the assistant offered sits on its step; one the person started sits on the answer.
@@ -508,7 +552,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                 : convId && conv.error && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={conv.error} onRetry={() => conv.refetch()} />
                 : !turns.length ? (paused ? (paused.reason === 'model' && paused.canChange ? <SetUp instance={instance} /> : <PausedEmpty name={name} onList={() => setView('list')} />) : instance
                   ? <Welcome name={name} ideas={ideas} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
-                  : <Welcome name={name} ideas={ideas} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
+                  : <Welcome name={name} ideas={ideas} text={mode === 'do' ? 'It works with your access and shows every step. It makes safe changes itself; the others wait for your click.' : 'It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run.'} onPick={(s) => void send(s)}
                       note={me?.user.isInstanceAdmin ? <>For server settings, open the assistant in <Link to="/instance" className="text-brand underline-offset-2 hover:underline">Server admin</Link>.</> : null} />)
                 : (
                   <ol className="space-y-4">
@@ -525,7 +569,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                         {t.role === 'user' && !!t.attachments?.length && <MessageAttachments items={t.attachments} urlOf={aapi.attachmentUrl} />}
                         {t.role === 'user'
                           ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
-                          : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} appliesFirst={appliesFirst} secrets={secrets} memory={memory}
+                          : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onUndo={(x) => void undo(x)} name={name} onCall={decideCall} appliesFirst={appliesFirst} secrets={secrets} memory={memory}
                               rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)}
                               errorWho={errorWho} onRetry={!streaming && !paused && i === turns.length - 1 ? () => retry(t) : undefined} />}
                       </li>
@@ -576,13 +620,14 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                   : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label={files.uploading ? 'Send (waiting for the upload)' : 'Send'} disabled={!input.trim() || files.uploading} data-testid="assistant-send"><ArrowUp /></Button>}
               </div>
               {/* TES-770: one quiet row: attach, the persona, what a message can change, and what this chat cost so far. */}
-              <div className="mt-1.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="mt-1.5 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
                 <AttachButton accept={rules.accept} words={rules.words} disabled={streaming || files.items.filter((x) => x.status !== 'error').length >= files.max} onFiles={files.add} />
                 {persona && <PersonaPicker personas={personas} value={persona.id} onChange={(id) => setPicked(id === (live ?? conv.data?.conversation.persona ?? null) ? null : id)} disabled={streaming} />}
+                {status.canDoIt && <ModePicker value={mode} onChange={(m) => void setMode(m)} disabled={streaming || (!!convId && conv.isLoading)} />}
                 {!instance && !status.canPropose
                   ? <span className="truncate" data-testid="assistant-read-only">Read-only here</span>
-                  : !(totals && totals.inputTokens + totals.outputTokens > 0) && <span className="truncate" title={instance ? 'Every change waits for your click on Run.' : 'Edits come as proposals to apply; other changes wait for your click on Run.'}>{instance ? 'Changes wait for you' : 'Nothing changes without you'}</span>}
-                {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title={`This conversation: ${fmtTokens(totals.inputTokens)} tokens in, ${fmtTokens(totals.outputTokens)} out, ${fmtUsd(totals.costUsd)}`}>{totalsLabel(totals)}</span>}
+                  : !status.canDoIt && !(totals && totals.inputTokens + totals.outputTokens > 0) && <span className="truncate" title={instance ? 'Every change waits for your click on Run.' : 'Edits come as proposals to apply; other changes wait for your click on Run.'}>{instance ? 'Changes wait for you' : 'Nothing changes without you'}</span>}
+                {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto min-w-0 truncate tabular-nums" data-testid="assistant-totals" title={`This conversation: ${fmtTokens(totals.inputTokens)} tokens in, ${fmtTokens(totals.outputTokens)} out, ${fmtUsd(totals.costUsd)}`}>{totalsLabel(totals)}</span>}
               </div>
             </form>}
           </>
@@ -706,7 +751,7 @@ function CopyAnswer({ text }: { text: string }) {
   return <CopyButton text={text} size="icon-xs" variant="ghost" className="text-muted-foreground [&_svg]:size-3.5" label="Copy the answer" toast="Answer copied" testId="assistant-copy" />
 }
 
-function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, appliesFirst, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; appliesFirst: (c: HeldCall) => Proposal[]; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
+function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onUndo, name, onCall, appliesFirst, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'undo' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onUndo: (p: Proposal) => void; name: string; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; appliesFirst: (c: HeldCall) => Proposal[]; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
   const line = liveLine(t)
   const card = (stepId: string | null, c: MemoryCard, editable = false) => (
     <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
@@ -722,8 +767,8 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
       {/* TES-934: one line that says what it is doing now; the finished steps are above it. LiveStatus reads it out. */}
       {line && <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="assistant-doing"><Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /><span className="min-w-0 truncate" title={line}>{line}…</span></div>}
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
-        ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} />
-        : <ProposalCard key={pr.id} proposal={pr} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => onDecide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => onDecide(pr, 'discard')} />)}
+        ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} onUndo={() => onUndo(pr)} name={name} termsHref={(x) => `/p/${pid}/${pr.dataset}/content/${encodeURIComponent(x)}`} />
+        : <ProposalCard key={pr.id} proposal={pr} name={name} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => onDecide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => onDecide(pr, 'discard')} />)}
       {t.steps.filter((s) => s.held).map((s) => (
         <CallCard key={s.held!.approvalId} call={s.held!} {...(pid ? { to: (...x: (string | undefined)[]) => `/p/${pid}/${ds}/${x.map((s) => encodeURIComponent(s ?? '')).join('/')}`, dataset: ds, onNavigate: keepChat } : {})} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => onCall(s.held!, 'run')} onCancel={() => onCall(s.held!, 'cancel')} />

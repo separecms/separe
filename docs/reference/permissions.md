@@ -69,7 +69,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 - **`admin`**: project settings, datasets, members, tokens, CORS origins, webhooks and backups. It is project-wide: a credential limited to datasets or document types never holds it ([API tokens](#api-tokens)).
 - **`firewall:write`**: change the project [firewall](../self-hosting/firewall.md): mode, presets, rules, auto-ban and bans. Also read it (events, test console). It is project-wide like `admin`, so a credential limited to datasets or types never holds it.
 - **`automations:read`**: list automations, their versions, step and trigger types, validation, runs and run logs, and failure alerts. In run logs, documents of types the reader cannot read are redacted.
-- **`automations:write`**: save, enable, disable and delete automations. Dry runs, automation secrets (write-only values) and acknowledging failure alerts. Enabling never gives an automation more than the person or agent enabling it has.
+- **`automations:write`**: save, enable, disable and delete automations. Dry runs and acknowledging failure alerts. People with it also set automation secrets, in the Studio ([Agent boundaries](#agent-boundaries)). Enabling never gives an automation more than the person or agent enabling it has.
 - **`automations:run`**: start automations with a `manual`, `mcp` or `schedule` trigger on request, and retry and cancel runs. The run itself executes as the automation's run-as credential.
 - **`email:read`**: the email log (recipients, subjects, status, events, transcripts), the email settings (never credentials), suppressions and the domain check. A message's body also needs read access to its source ([What each operation needs](#email-and-dictionary)). Without it, the message's recipients are masked too (`j***@example.com`, `recipientsHidden: true`), and searching the log by an address (`to`, or `q` with an `@`) needs `admin`.
 - **`email:manage`**: change the email settings and credentials, send test emails, resend emails and create the events token. Adding and removing suppressed addresses by hand also needs `admin` (everyone else sees them masked).
@@ -379,6 +379,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 - Where a digest goes besides people: its channels, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
 - Backup targets of projects, organizations and the server, and an organization's [backup policy](../guides/organization-backups.md). Agents read the policy and its state.
 - Deleting the [snapshots of deleted projects](../guides/organization-backups.md#snapshots-of-deleted-projects). Agents read the list.
+- Automation secrets: setting, replacing and deleting them, and the hosts they may be sent to. Agents read the names and hosts.
 - The social embeds token and secret plugin settings.
 
 **Access**
@@ -685,7 +686,7 @@ Using AI means AI actions, saved AI actions, translation with `llm`, plugins' `c
 - **Decide an automation approval step**: an assignee, an owner or an admin
 
 - **Read automations** includes failure alerts (`/v1/projects/:pid/automation-alerts`). The JSON Schema of the format needs `automations:read` or `content:read`.
-- **Automation secrets** are `/v1/projects/:pid/automation-secrets`. Enabling an automation also needs every permission its steps use.
+- **Automation secrets** are `/v1/projects/:pid/automation-secrets`. Tokens and agents only list them; a person sets them in the Studio. Enabling an automation also needs every permission its steps use.
 - **`perform`** is never available over MCP.
 - **The run-as credential** is `runAs.credential`, or the agent token created on first enable. That token gets the enabler's permissions ∩ what the steps need, and the dataset and type scopes.
 - **An agent enabling an automation** with external steps (`http.request`, `webhook.send`, `email.send`, AI) or destructive steps (`content.delete`, `content.unpublish`) waits for a person's approval in All tasks.
@@ -789,7 +790,9 @@ What each operation needs:
   - automation emails and failure alerts: `automations:read`;
   - analytics alerts: `analytics:read`;
   - invitations: `admin`;
-  - account emails: instance admins only.
+  - account emails: instance admins only;
+  - a digest addressed to one person: that person only, never an agent.
+- **The message log of the whole server** (`GET /v1/instance/messages`, Server admin › Message log) needs an instance admin. Organization administrators, instance tokens and project tokens are refused. Each body follows the rules above. An agent of an instance admin sees masked recipients where its log masks them, and cannot search or sort by recipient.
 - **Provider delivery-event webhooks** are authenticated by the provider's signature or the events token.
 - **Registering dictionary keys** covers `POST /p/:projectId/v1/i18n/dictionary/missing`, `register_dictionary_keys` and the dictionary part of `separe deploy`.
 

@@ -24,14 +24,26 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 - With one, it shows the folders, filtered lists and links you configured.
 - Items that point at a document type the schema no longer has are skipped. Admins see a warning row at the top that links to Settings › Structure ([Problems and stale items](../structure.md#problems-and-stale-items)).
 
-From 1024 px, Content keeps few panes in view:
+- A project admin can pin the important types to the top of the first pane, for everyone ([Pinned types](../structure.md#pinned-types)).
 
-- **The content root** shows **Recently edited** next to the Structure list: the documents changed last, of every type you can read. A row opens the document. The hint under it names `⌘K` to find any other one.
-- **A type list opens wide**: the type's view across the desk ([The wide list](#the-wide-list)). Opening a document brings the list back to its pane, next to the editor.
-- **The list's crumb opens it wide again**: with a document open, click the list's crumb in the editor's breadcrumb, such as *Blog posts*. The list keeps its view, search, filters and sort. `Tab` reaches the crumb, and `⌘K` offers **Open the list full width**.
-- **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Blog posts*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
+From 1024 px, one rule holds for every list: **its document opens to the right of it, and the Structure folds into the breadcrumb.**
+
+- **No document is open**: a list of one type takes the desk ([The wide list](#the-wide-list)). Beside the content root, a folder, a page tree, a taxonomy or a list of several types, Content shows **Recently edited**.
+- **A document is open**: its list is the pane beside the editor, with the same rows in the same order.
+- **The list's crumb opens it wide again**: click it in the editor's breadcrumb, such as *Blog posts*. `Tab` reaches the crumb, and `⌘K` offers **Open the list full width**.
+- **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Authors*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
 - **One strip at the left edge** is the way back to the folded Structure. It names the nearest folded pane, such as *Content collections*; click it to show that pane. While the pane is open the strip is gone, and the pane's collapse button folds it back.
 - **Other strips** show only when the panes do not fit ([Panes](#panes)).
+
+**The list keeps its place** while you open a document, go back and open the next one:
+
+- the view, the search, the filters and the sort (they are in the address);
+- the scroll position, the loaded rows, expanded sub-pages and changes to a view you did not save;
+- the selected rows, with the selection bar.
+
+The document you came from is in view and has the keyboard focus, so `Enter` opens it again. In the pane, `J` and `K` go to the next and the previous document. When the open document leaves the list, for example a draft you published under the filter *Status: Draft*, `J` opens the one that took its place. Opening another list starts fresh.
+
+**Recently edited** lists the eight documents changed last in the open place, of the types you can read, with their status. A row opens the document. At the root and in a folder, **New** creates a document of a type you can write; with several types it asks which one. A list, a page tree and a taxonomy have their own **New**. The hint under the list names `⌘K` to find any other document.
 
 ### Types
 
@@ -83,22 +95,25 @@ The demo's blog posts have five views: **All posts** (a table), **Covers** (a ga
 Each row of the pane shows:
 
 - a preview built from the type's `preview.select` (title, subtitle, image). Without `preview.select.media`, the image is the type's [featured image](../content-modeling/fields.md#featured-image), else its first image field;
-- status pills: *Draft*, *Changed* or *Published*;
+- the status: a dot, with the word *Draft* or *Changed* beside it. A green dot alone is a published document; its tooltip and screen readers say so;
 - an issue badge for invalid documents;
 - a release badge for documents in an open release or with a pending schedule;
 - for translated types, language badges.
 
-**In a table**, the title cell holds the title and at most two small signs: the status dot (its tooltip names the status) and one activity sign for an open release or schedule and the comment count. The rest are columns that **Display** shows or hides:
+**In a table**, the title cell holds the title and one activity sign for an open release or schedule and the comment count. The rest are columns that **Display** shows or hides:
 
+- **Status**: *Draft*, *Changed* or *Published*. It is the first column of a type's default table. In a view without the column, the title cell says *Draft* or *Changed*. A type with a field `status` of its own calls the column **Document status**.
 - **Language**, for translated types: the document's language. Its tooltip names the source language, or the document it translates. A translated type's default table shows it.
 - **Sites**, for types published per site: **All sites** or the names of the sites. The default table shows it when the project has more than one site.
 
-The title gets the room the other columns leave. A column of chips (categories, tags, sites) shows the chips that fit, then **+N**; the tooltip of **+N** lists the rest. Drag a column's edge to resize it; the widths are kept for you.
+The default table shows the status and the type's short fields. It leaves out long texts, such as a summary or a meta description; add one in **Display**. A type with nothing else to show gets **Last edited**.
+
+The title gets the room the other columns leave, and shares it with the long texts you add. A column of chips (categories, tags, sites) shows the chips that fit, then **+N**; the tooltip of **+N** lists the rest. Drag a column's edge to resize it; the widths are kept for you. Double-click the edge to reset it.
 
 **The toolbar** is one row, in the pane and wide, from left to right:
 
 - **Search**: `/` puts the cursor in it.
-- **Filter**: the same Filter menu and chips as every other list. Pick **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range), a field of the view under **Fields** ([Filter by a field](#filter-by-a-field)) or **Advanced** (AND / OR groups and operators). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. **Clear all** removes every chip at once, field filters and Advanced included; the search stays. `F` opens the menu.
+- **Filter**: the same Filter menu and chips as every other list. Pick **Status** (*Draft*, *Changed* or *Published*), **Language** (translated types), **Visibility** (types with per-document visibility), **Date** (a date of the type, then a range), a field of the view under **Fields** ([Filter by a field](#filter-by-a-field)) or **Advanced** (AND / OR groups and operators). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. **Clear all** removes every chip at once, field filters and Advanced included; the search stays. `F` opens the menu.
 - **Display**: the sort, then the open view's layout and properties, and **Sub-pages** in a tree type's table.
 - **The count**, such as "21 documents". In the pane it is the number alone, such as "21".
 - **Copy link to this view** (the link icon).
@@ -145,7 +160,7 @@ The fields offered:
 
 - references and lists of references, such as **Categories** and **Byline**;
 - lists of strings (tags);
-- fields with a list of options, such as a status;
+- fields with a list of options;
 - yes / no fields;
 - **Sites**, for types published per site.
 

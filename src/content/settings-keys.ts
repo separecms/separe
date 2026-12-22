@@ -12,6 +12,7 @@ import { normalizeActivitySettings } from '../activity/settings.ts'
 import { checkMapSettings } from '../maps/settings.ts'
 import { checkStoredDashboard } from '../dashboards/definition.ts'
 import { checkMemberSettings } from '../identity/member-view.ts'
+import { checkContentSettings } from '../structure/pins.ts'
 
 export interface SettingsKey {
   /** The top-level key of project.settings. */
@@ -83,6 +84,10 @@ export const coreSettingsKeys = (): SettingsKey[] => [
   // TES-865: 400 invalid_member_settings
   { key: 'members',
     normalize: checkMemberSettings,
+    inFile: true },
+  // TES-883: 400 invalid_content_settings
+  { key: 'content',
+    normalize: checkContentSettings,
     inFile: true },
   // TES-725: the definition an archive or snapshot brings (400 invalid_dashboard)
   { key: 'dashboard',

@@ -81,9 +81,9 @@ export function RecentlyEditedWidget({ settings }: Settings) {
 
 function EveryonesEditsWidget({ settings }: Settings) {
   const p = useProject()
-  const only = Array.isArray(settings?.types) && settings.types.length ? new Set(settings.types as string[]) : null // TES-725: the placed widget's types
+  const only = Array.isArray(settings?.types) && settings.types.length ? (settings.types as string[]) : null // TES-725: the placed widget's types
   const RECENT = typeof settings?.limit === 'number' ? settings.limit : 8
-  const { q, types, recent } = useRecentlyEdited(RECENT, only) // lib/recently-edited.ts: shared with the content root (TES-793)
+  const { q, types, recent } = useRecentlyEdited(RECENT, { types: only }) // lib/recently-edited.ts: shared with the content root (TES-793)
   const empty = !types.length
     ? <EmptyState className="py-2" title="No content types yet" action={p.can('admin') && <Button size="sm" asChild><Link to={p.to('schema')}><Plus />Add a content type</Link></Button>}>{p.can('admin') ? 'Describe what editors fill in: pages, posts, products. An agent can do it for you too.' : 'An admin defines the content types first.'}</EmptyState>
     : !recent.length ? <EmptyState className="py-2" title="Nothing edited yet" action={<Button size="sm" variant="outline" asChild><Link to={p.to('content')}>Open content</Link></Button>}>New and changed documents show up here.</EmptyState>
@@ -100,7 +100,7 @@ function EveryonesEditsWidget({ settings }: Settings) {
               <Link to={p.to('content', d.type, d.id)} className={widgetRowLinkClass}>
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{display(d.title, p.defaultLocale) || d.id}</span><span className="block truncate text-xs text-muted-foreground">{t?.title ?? d.type} · <TimeAgo date={d.updatedAt} /></span></span>
-                <StatusBadge compact status={d.draft && d.pub ? 'changed' : d.draft ? 'draft' : 'published'} />
+                <StatusBadge compact status={d.status} />
               </Link>
             </li>
           )

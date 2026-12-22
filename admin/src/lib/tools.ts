@@ -9,7 +9,7 @@
 // something for it (⌘K always lists what the person may open).
 import type { ComponentType } from 'react'
 import { BarChart3, Bell, CalendarDays, FileStack, History, Image, Inbox, Languages, Layers, Layers2, LayoutDashboard, MailSearch, MessagesSquare, MonitorPlay,
-  NotebookPen, SquareTerminal, Trash2, Workflow } from 'lucide-react'
+  NotebookPen, SquareTerminal, Trash2, Waypoints, Workflow } from 'lucide-react'
 import { named } from './lazy'
 import type { ProjectCtxValue } from './project'
 import type { ModuleName } from './types'
@@ -105,6 +105,12 @@ export const TOOLS: ProjectTool[] = [
     id: 'calendar', label: 'Calendar', icon: CalendarDays, section: 'content', hint: 'What is scheduled, planned and published, day by day', help: 'guides/calendar.md',
     perm: 'content:read',
     routes: [{ path: 'calendar', screen: screen(() => import('@/screens/calendar/CalendarPage'), 'CalendarPage') }],
+  }),
+  // TES-911: how the documents hang together, and what does not.
+  defineTool({
+    id: 'relations', label: 'Relations', icon: Waypoints, section: 'content', hint: 'A map of how documents point at each other, and what nothing points at', keywords: 'graph map network links references backlinks orphans', help: 'guides/relation-map.md',
+    perm: 'content:read',
+    routes: [{ path: 'relations', screen: screen(() => import('@/screens/relations/RelationsPage'), 'RelationsPage') }],
   }),
   defineTool({
     id: 'presentation', label: 'Presentation', icon: MonitorPlay, section: 'content', hint: 'Edit on a live preview of the website', help: 'guides/visual-editing.md',

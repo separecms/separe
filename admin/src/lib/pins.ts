@@ -5,6 +5,7 @@ import { PinOff } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { savedViewsApi } from './saved-views'
+import { qk } from './queries'
 import { toastError } from './toast'
 import type { ProjectCtxValue } from './project'
 import { PIN_LIMIT, type Pin } from './nav-rules'
@@ -55,4 +56,29 @@ export function usePinAction(p: Pick<ProjectCtxValue, 'pid' | 'ds'>, id: 'docume
   const pinned = pinOf(pins, target)
   if (pinned) return { id, label: id === 'document.pin' ? 'Unpin from the sidebar' : id === 'view.pin' ? 'Unpin this view' : 'Unpin this place', icon: PinOff, testId: 'pin-toggle', run: () => unpin.mutate({ id: pinned.id, label: pinned.label }) }
   return { id, testId: 'pin-toggle', disabled: pinsFull(pins) ? `${PIN_LIMIT} pins at most: unpin one first` : undefined, run: () => pin.mutate({ target, label: label || undefined }) }
+}
+
+/** The server's cap (src/structure/pins.ts). */
+const TOP_LIMIT = 10
+/**
+ * TES-883: pin a document type to the top of Content for everyone in the project (`settings.content.pinned`), for its
+ * admins; null for anyone else. A person's own pins, in the sidebar, are usePinAction above.
+ */
+export function usePinTopAction(p: ProjectCtxValue, type: string | undefined): ScreenAction | null {
+  const qc = useQueryClient()
+  const pinned = p.project.settings.content?.pinned ?? []
+  const title = p.schema.types.find((t) => t.name === type)?.title ?? type
+  const on = !!type && pinned.includes(type)
+  const save = useMutation({
+    mutationFn: () => p.papi.patchProject({ settings: { content: { pinned: on ? pinned.filter((t) => t !== type) : [...pinned, type!] } } }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: qk.project(p.pid) })
+      await qc.invalidateQueries({ queryKey: ['structure', p.pid] })
+      toast.success(on ? `“${title}” is not pinned to the top of Content any more` : `“${title}” is at the top of Content for everyone`)
+    },
+    onError: (e) => toastError(e),
+  })
+  if (!type || !p.can('admin')) return null
+  if (on) return { id: 'type.pinTop', label: 'Unpin from the top for everyone', icon: PinOff, testId: 'pin-top-toggle', run: () => save.mutate() }
+  return { id: 'type.pinTop', testId: 'pin-top-toggle', disabled: pinned.length >= TOP_LIMIT ? `${TOP_LIMIT} types at most: unpin one first` : undefined, run: () => save.mutate() }
 }

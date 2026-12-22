@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Knowledge base
@@ -435,6 +435,8 @@ When the project has a page tree type, a Notion-style type or knowledge sources,
       backlinks: [{ id, type, title, icon, status, updatedAt, studioUrl,
                     via: [{ kind, field, title?, block?, path?, snippet? }] }] }
   ```
+
+  With `map`, it answers how pages and other documents relate, and with `map: { findings: true }` the pages nothing points at ([Relation map](relation-map.md#agents)).
 
 - **`move_page`** takes `{ id, parent?, before? | after? | index?, dryRun?, dataset? }`. It moves or reorders a page of a tree type, and its child pages move with it. It moves a [taxonomy](taxonomies.md) term the same way. `parent` is a page id or `null` for the top level. It needs `content:write`.
   - A caller that may publish moves the published pages too. For the [agent policy](ai-agents.md#agent-policies) that is publishing, so "Ask before publishing" holds the move for a person.

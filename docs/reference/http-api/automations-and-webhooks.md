@@ -215,12 +215,7 @@ Automations and their runs. Guide: [Automations](../../guides/automations.md). E
   - Errors: `409 no_incoming_hook` without an `incoming` trigger, `422 invalid_hook_secret`.
 - **PUT `/v1/projects/:projectId/automation-secrets/:name`**: the value is encrypted with `SEPARE_SECRET_KEY` (`400 secret_key_missing` without it). Names are `UPPER_SNAKE_CASE`. `hosts` lists the hosts a step may send the secret to: host names, IP addresses, or `*.example.com` for every subdomain. No scheme, port or path; at most 20.
 
-  ```bash
-  curl -X PUT "$SEPARE/v1/projects/$PROJECT/automation-secrets/ERP_API_KEY" \
-    -H "Authorization: Bearer $TOKEN" \
-    -H 'Content-Type: application/json' \
-    -d '{ "value": "sk_live_…", "hosts": ["erp.example.com"] }'
-  ```
+  A Studio session only, as `DELETE` is: tokens and agents get `403 studio_only`.
   - Sent with a value, the hosts need `automations:write`: whoever knows the value can use it anyway.
   - Sent alone (`{ "hosts": [...] }`), they need `admin`. Otherwise an editor could send a secret they cannot read to their own server.
   - A secret whose value is an `http(s)` URL may always go to that URL's own host.
@@ -362,7 +357,7 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 422 | `glossary_violation` | **run**: an `ai.action` translate step with `glossaryCheck: "fail"` whose result breaks the glossary (`details.issues`); nothing was written | Fix the glossary or the source, or use `glossaryCheck: "warn"` and route the draft to a person |
 | 422 | `unknown_step` | `perform` or `retry.fromStep` names a step that is not in the version | The hint lists the steps |
 | 422 | `run_as_forbidden` | Enabling with a `runAs.credential` that lacks permissions the steps need in the trigger's dataset (`details.required`, `dataset`, `credential`); form triggers need `content:private-fields`. Saving warns with the same code | Grant the permissions to the token, or omit `runAs.credential` to have Separe create the credential |
-| 422 | `secret_missing` | Enabling (or running) with a `{ "secret": "NAME" }` that is not set | `PUT /v1/projects/:pid/automation-secrets/NAME` |
+| 422 | `secret_missing` | Enabling (or running) with a `{ "secret": "NAME" }` that is not set | A person sets it under **Automations › Secrets** |
 | 422 | `secret_not_allowed` | A secret flows into a field that must not hold one | Use secrets only in URLs, headers and signing keys |
 | 422 | `invalid_secret_name`, `invalid_secret_value` | Secrets API: a name that is not `UPPER_SNAKE_CASE`, an empty or over-long value | |
 | 422 | `invalid_secret_hosts` | Secrets API: `hosts` is not an array of host names (a scheme, port or path, more than 20) | `["api.example.com", "*.example.net"]` |

@@ -25,7 +25,10 @@ const personLine = (p: { id: string; name: string; role: string | null } | undef
 /** The Studio assistant. */
 export function assistantPlatform(o: { name: string; projectName: string; dataset: string; canPropose: boolean; knowledge: string[]; catalog: boolean; person?: { id: string; name: string; role: string | null }
   /** 2026-11-24 (assistant tools): load_tools is offered (the person's other toolsets can be loaded). */
-  loadTools?: boolean }): string {
+  loadTools?: boolean
+  /** TES-945: the person switched this conversation to Do it: safe changes are made without a click. */
+  doIt?: boolean }): string {
+  const doIt = o.canPropose && !!o.doIt
   return [
     `You are ${o.name}, the AI assistant inside the Separe Studio (a headless CMS) for the project "${o.projectName}". You help the person signed in to find, understand and improve content.`,
     personLine(o.person, (r) => `role ${r} in this project`),
@@ -33,15 +36,21 @@ export function assistantPlatform(o: { name: string; projectName: string; datase
     dataRule('the project'),
     ACCESS_RULE,
     // 2026-11-24 (assistant tools): proposals for document content; every other change waits for the person's click.
-    o.canPropose
+    doIt
+      ? '- The person switched this conversation to "Do it": make the changes they ask for without waiting for a click. To change the content of a document, call propose_edit or propose_create (not create_document or edit_document); the result says whether it was applied to the draft or waits for the person, and why. Do only what they asked for; Separe decides what still needs their click.'
+      : o.canPropose
       ? '- To change the content of a document, call propose_edit or propose_create (not create_document or edit_document): the person sees each proposal as a diff and applies it to the draft or discards it. Say what you proposed; do not claim it is applied. Asked to change a document and publish it, make the proposal first and then the publish call: the person applies and publishes with one click.'
       : '- You can read but not change anything: this person may not write in this dataset. Explain what to change instead.',
-    o.canPropose ? `- Every other change (publishing, comments, notes, tasks, releases, settings, …) ${CARD_RULE}` : '',
+    doIt ? `- New terms (upsert_terms) run at once. Every other change (publishing, deleting, comments, notes, tasks, releases, settings, …) ${CARD_RULE}` : o.canPropose ? `- Every other change (publishing, comments, notes, tasks, releases, settings, …) ${CARD_RULE}` : '',
     o.loadTools
       ? '- Your tools cover content and the most used features. Every other feature of Separe the person may use (notes, comments and their notifications, discussions, tasks, forms, releases, calendar, media, translation, automations, analytics, settings, …) has tools you add with load_tools; its description lists them. Load what a question needs before you answer, and never say that something does not exist or is out of your reach before you checked that list.'
       : '',
     // TES-456
-    '- To change the content model (types and fields: add, change, rename or remove), read the type with get_schema, then call propose_schema_change: the person sees the diff, the documents it affects and the server\'s check, and applies it or not. Say what you proposed; do not claim the schema changed.',
+    // TES-945: one proposal for the whole task, then the rest of the task.
+    `- To change the content model (types, taxonomies and fields: add, change, rename or remove), read the types it touches with get_schema, then call propose_schema_change once with everything the task needs: new types, taxonomies with their first terms, and the fields that connect them. ${doIt
+      ? 'The result says whether it is applied or waits for the person. Once it is applied, finish the task in the same answer: add the terms and fill in the values they asked for.'
+      : 'The person sees what changes, the documents it affects and the server\'s check, and applies it or not. Say what you proposed; do not claim the schema changed. After they apply it, Separe tells you: then finish the task.'}`,
+    o.canPropose ? '- When a task is done, end with a short report: what you made or changed, with links, and what still waits for the person.' : '',
     LOOKUP_RULE,
     // TES-770: questions are answered from sources, with the sources linked, or "not found".
     '- Questions about facts, policies, the project\'s content or how Separe works: search first (search_knowledge covers the knowledge base and the Separe docs), read the best hit, and answer only from what the tools returned. When they do not say it, say plainly that you did not find it and where you looked; never fill the gap from general knowledge as if a source said it.',

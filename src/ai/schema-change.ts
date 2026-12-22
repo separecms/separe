@@ -9,7 +9,7 @@
 // upsert_type (a dry run first; schema history and activity as the type builder records them).
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
-import type { SchemaDefinition } from '../schema/types.ts'
+import type { SchemaDefinition, TypeDef } from '../schema/types.ts'
 import type { SchemaChange } from '../schema/diff.ts'
 import type { SchemaSaveResult } from '../schema/service.ts'
 import type { StoredProposal } from './proposals.ts'
@@ -19,8 +19,11 @@ import { clone, isObj, stableStringify } from '../lib/json.ts'
 import { checkSchema } from '../schema/meta.ts'
 import { diffSchemas } from '../schema/diff.ts'
 import { typeModule } from '../schema/code.ts'
-import { TYPE_NAME_RE } from '../schema/builder.ts'
-import { contextOf, isRequired, kindInfo, paletteFor, proposalToType, titleFromName, withRule, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
+import { kindOfType, TYPE_NAME_RE } from '../schema/builder.ts'
+import { contextOf, isRequired, kindInfo, paletteFor, titleFromName, withRule, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
+import { builtField, FIELD_HINT, newTaxonomy, newType, termRows, type BuildKind, type FirstTerms } from './schema-build.ts' // TES-945
+import { schemaWords } from './schema-words.ts'
+import { writeFirstTerms, type WrittenTerms } from './schema-terms.ts'
 import { parseFieldPath, renameField, renameSchemaField, resolveList, type RenameStep } from '../dataops/migrate.ts'
 import { freezeBy } from '../content/freeze.ts'
 
@@ -28,7 +31,7 @@ import { freezeBy } from '../content/freeze.ts'
 export const SCHEMA_REQUEST_TTL_MS = 7 * 86_400_000
 /** Operations in one proposal. */
 export const MAX_SCHEMA_OPS = 30
-export const SCHEMA_OPS = ['add_type', 'update_type', 'add_field', 'update_field', 'remove_field', 'rename_field'] as const
+export const SCHEMA_OPS = ['add_type', 'add_taxonomy', 'update_type', 'add_field', 'update_field', 'remove_field', 'rename_field'] as const
 export type SchemaOpName = (typeof SCHEMA_OPS)[number]
 /** The deploy command a schema managed in code needs after the code changed. */
 export const DEPLOY_COMMAND = 'npx separe schema deploy'
@@ -54,8 +57,14 @@ export interface SchemaOp {
   path?: string
   /** add_field: one field in the builder's proposal shape (title, name, kind, description, required, options, to, fields). */
   field?: Json
-  /** add_type: its fields in the same shape. */
+  /** add_type, add_taxonomy: its fields in the same shape. */
   fields?: Json[]
+  /** add_taxonomy: terms nest under each other. */
+  hierarchical?: boolean
+  /** add_taxonomy (hierarchical), add_type (tree, notion): how deep they nest, 1 to 20. */
+  maxDepth?: number
+  /** add_taxonomy: its first terms: titles, or { title, slug?, code?, description?, children? }. */
+  terms?: unknown[]
   title?: string
   description?: string
   required?: boolean
@@ -63,7 +72,7 @@ export interface SchemaOp {
   options?: string[]
   /** update_field: plain validation rules (min, max, length, regex, unique, integer); null removes one. */
   validation?: Json
-  /** update_field: a new kind (from the palette), which changes the stored value: destructive. */
+  /** add_type: the kind of type (BUILD_KINDS). update_field: a new kind (from the palette), which changes the stored value: destructive. */
   kind?: string
   /** update_field: the document types a reference (or a list of references) points at. */
   targets?: string[]
@@ -83,6 +92,8 @@ export interface SchemaPlan {
   types: Json[]
   forceRequired: boolean
   destructive: boolean
+  /** TES-945: the first terms of the new taxonomies, written once the types are saved. */
+  terms?: FirstTerms[]
 }
 
 export interface SchemaCardChange {
@@ -99,12 +110,20 @@ export interface SchemaCardType {
   removedWithData: { path: string; label: string; documents: number }[]
   /** The type as `defineType` code (schemas managed in code). */
   code?: string
+  /** TES-945, a new type: its kind and its fields' titles. */
+  kind?: BuildKind
+  fields?: string[]
+  /** TES-945: a taxonomy, and the first terms the change writes: how many, and their titles (nested ones with their depth). */
+  taxonomy?: { hierarchical: boolean }
+  terms?: { count: number; sample: { title: string; depth: number }[] }
 }
 /** The proposal card (the view the Studio renders; part of the stored proposal view). */
 export interface SchemaCard {
   owner: 'code' | 'live'
   baseVersion: number
   types: SchemaCardType[]
+  /** TES-945: what the change makes or changes, and what happens to stored content, in plain sentences (./schema-words.ts). */
+  words: string[]
   /** Types whose documents the change affects without changing the type (they use a changed reusable group). */
   alsoAffects: { name: string; title: string; documents: number; wouldFail: number; sample: string[] }[]
   /** The server's check (meta-validation). `data`: a problem that comes from stored documents (a rename conflict), never passed to the model. */
@@ -133,9 +152,9 @@ const fail = (i: number, op: string, message: string, hint?: string) =>
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 const typesOf = (def: SchemaDefinition) => def.types as unknown as Json[]
-const typeTitle = (t: Json | undefined, name: string) => (t && typeof t.title === 'string' && t.title ? t.title : titleFromName(name))
+export const typeTitle = (t: Json | undefined, name: string) => (t && typeof t.title === 'string' && t.title ? t.title : titleFromName(name))
 /** The stored (own) types of a project: no plugin types. */
-const storedTypes = (app: App, pid: string): Json[] => clone((app.admin.schema(pid).definition?.types ?? []) as unknown as Json[]).filter((t) => !t.plugin)
+export const storedTypes = (app: App, pid: string): Json[] => clone((app.admin.schema(pid).definition?.types ?? []) as unknown as Json[]).filter((t) => !t.plugin)
 
 /** Steps to the list of fields a path leads to ("" → the type's fields; "seo" → the group's; "steps[]" → the items'). */
 function stepsOf(path: string): RenameStep[] {
@@ -194,11 +213,11 @@ const KIND_TEXT: Record<string, string> = {
   member_type_added: 'Item type added', member_type_removed: 'Item type removed', localized_toggled: 'Translation switched', custom_rules_changed: 'Rules changed',
 }
 
-/** The draft of one field from the model's shape, through the builder's palette (proposalToType). */
+/** One field from the model's shape, through the builder's palette; 422 when it cannot be built. */
 function buildField(spec: Json, list: Json[], ctx: BuilderContext, i: number, op: string): Json {
-  const built = proposalToType({ fields: [spec] }, ctx, { fields: list })
-  if (!built.added.length) throw fail(i, op, built.skipped[0] ?? 'the field could not be built', `Kinds: ${PROPOSAL_KINDS.join(', ')}; names are camelCase and unique in their list`)
-  return (built.type.fields as Json[]).find((f) => f.name === built.added[0])!
+  const r = builtField(spec, list, ctx)
+  if ('problem' in r) throw fail(i, op, r.problem, FIELD_HINT)
+  return r.field
 }
 
 /** The list of fields `steps` lead to inside a type of `types` (422 when it does not exist). */
@@ -209,30 +228,45 @@ function listAt(types: Json[], type: string, steps: RenameStep[], i: number, op:
   }
 }
 
-/** Apply the operations to a copy of the stored types. Throws 422 schema_change_invalid with the operation's number. */
-export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames: SchemaPlan['renames'] } {
+const CREATES = new Set<string>(['add_type', 'add_taxonomy'])
+/** A type an operation makes: whole, or (without a context) only its name and kind. */
+const created = (o: SchemaOp, ctx: BuilderContext | null) => (o.op === 'add_taxonomy' ? newTaxonomy(str(o.type), o, ctx) : newType(str(o.type), o, ctx))
+
+/**
+ * Apply the operations to a copy of the stored types. Throws 422 schema_change_invalid with the operation's number.
+ * TES-945: new types come first, whatever their place in the list, and all of them are known to every field, so a field
+ * may point at a type the same proposal makes.
+ */
+export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames: SchemaPlan['renames']; terms: FirstTerms[] } {
   let types = clone(own)
   const renames: SchemaPlan['renames'] = []
+  const terms: FirstTerms[] = []
   const added = new Set<string>()
-  ops.forEach((o, i) => {
+  const shells = ops.filter((o) => CREATES.has(o.op)).flatMap((o) => { const r = created(o, null); return 'type' in r ? [r.type] : [] })
+  const known = () => [...types, ...shells.filter((s) => !types.some((t) => t.name === s.name))]
+  const inOrder = ops.map((o, i) => ({ o, i })).sort((a, b) => Number(CREATES.has(b.o.op)) - Number(CREATES.has(a.o.op)) || a.i - b.i)
+  inOrder.forEach(({ o, i }) => {
     const op = o.op
     const typeName = str(o.type)
-    const ctx = () => contextOf(types, typeName)
+    const ctx = () => contextOf(known(), typeName)
     if (!typeName) throw fail(i, op, 'type is required')
     if (typeName.startsWith('separe.')) throw fail(i, op, `"${typeName}" is a built-in type`, 'Change a type of the project\'s own schema')
     const t = types.find((x) => x.name === typeName)
-    if (op === 'add_type') {
-      if (t) throw fail(i, op, `the type "${typeName}" exists already`, 'Add fields to it with add_field instead')
+    if (CREATES.has(op)) {
+      if (t) throw fail(i, op, `the type "${typeName}" exists already`, op === 'add_taxonomy' && t.taxonomy ? 'It is a taxonomy: add terms with upsert_terms' : 'Add fields to it with add_field instead')
       if (!TYPE_NAME_RE.test(typeName)) throw fail(i, op, `"${typeName}" is not a type name`, 'Type names are camelCase: a lowercase letter, then letters and digits, e.g. "caseStudy"')
-      const specs = (Array.isArray(o.fields) ? o.fields : []).filter(isObj)
-      const built = proposalToType({ name: typeName, title: str(o.title) || titleFromName(typeName), description: str(o.description), fields: specs }, ctx())
-      if (!built.added.length) throw fail(i, op, built.skipped[0] ?? 'a new type needs at least one field', 'Give the type its fields, e.g. a "title" (text, required)')
-      built.type.name = typeName
-      types.push(built.type)
+      const r = created(o, ctx())
+      if ('problem' in r) throw fail(i, op, r.problem, op === 'add_type' && !(Array.isArray(o.fields) && o.fields.length) ? 'Give the type its fields, e.g. a "title" (text, required)' : FIELD_HINT)
+      if (op === 'add_taxonomy') {
+        const first = termRows(o.terms, o.hierarchical === true)
+        if ('problem' in first) throw fail(i, op, first.problem, 'terms: ["Title"] or [{ "title": "Europe", "children": ["France"] }]')
+        if (first.rows.length) terms.push({ taxonomy: typeName, rows: first.rows })
+      } else if (Array.isArray(o.terms) && o.terms.length) throw fail(i, op, 'terms belong to a taxonomy', 'Use add_taxonomy for a list of terms')
+      types.push(r.type)
       added.add(typeName)
       return
     }
-    if (!t) throw fail(i, op, `the type "${typeName}" does not exist`, `Types: ${types.map((x) => x.name).join(', ') || 'none'}; add_type creates one`)
+    if (!t) throw fail(i, op, `the type "${typeName}" does not exist`, `Types: ${types.map((x) => x.name).join(', ') || 'none'}; add_type or add_taxonomy creates one`)
     if (op === 'update_type') {
       if (o.title !== undefined) { if (!str(o.title)) throw fail(i, op, 'title must not be empty'); t.title = str(o.title).slice(0, 120) }
       if (o.description !== undefined) { const d = str(o.description); if (d) t.description = d.slice(0, 500); else delete t.description }
@@ -310,7 +344,7 @@ export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames
       changed = true
     }
     if (Array.isArray(o.targets)) {
-      const docTypes = new Set(contextOf(types).documentTypes.map((x) => x.name).concat(contextOf(types).taxonomies.map((x) => x.name)))
+      const docTypes = new Set(ctx().documentTypes.map((x) => x.name).concat(ctx().taxonomies.map((x) => x.name)))
       const to = o.targets.filter((x): x is string => typeof x === 'string')
       const unknown = to.filter((x) => !docTypes.has(x))
       if (!to.length || unknown.length) throw fail(i, op, unknown.length ? `no document type named ${unknown.join(', ')}` : 'targets must not be empty')
@@ -322,7 +356,7 @@ export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames
     if (!changed) throw fail(i, op, 'nothing to change: pass title, description, required, options, validation, kind or targets')
     list[at] = f
   })
-  return { types, renames }
+  return { types, renames, terms }
 }
 
 /** Undo the renames on the final types (values in stored documents still have the old names). */
@@ -356,7 +390,7 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
   const own = storedTypes(app, pid)
   const version = app.schemas.get(pid).version
   const owner = app.schemas.owner(pid)
-  const { types: next, renames } = applyOps(own, ops)
+  const { types: next, renames, terms } = applyOps(own, ops)
   const ownBy = new Map(own.map((t) => [String(t.name), t]))
   const touched = next.filter((t) => stableStringify(ownBy.get(String(t.name)) ?? null) !== stableStringify(t)).map((t) => String(t.name))
   if (!touched.length) throw new SepareError(422, 'schema_change_invalid', 'The changes leave the schema as it is', { hint: 'Read the type with get_schema { type } and describe what should be different' })
@@ -367,7 +401,7 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
   const reverted = renames.length ? revertRenames(next, renames) : next
   let dry: SchemaSaveResult | null = null
   if (!problems.length) {
-    try { dry = app.schemas.save(pid, { types: reverted } as unknown as SchemaDefinition, { author: access.author, dryRun: true, via: owner === 'code' ? 'code' : 'live' }) } catch (e) {
+    try { dry = app.schemas.upsertTypes(pid, asDefs(reverted.filter((t) => touched.includes(String(t.name)))), { author: access.author, dryRun: true, via: owner === 'code' ? 'code' : 'live' }) } catch (e) {
       if (e instanceof SepareError && e.code === 'invalid_schema' && Array.isArray(e.details)) problems.push(...(e.details as { path: string; message: string }[]).map((x) => ({ path: x.path, message: x.message })))
       else throw e
     }
@@ -377,7 +411,9 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
   const ctxNext = contextOf(next), ctxOwn = contextOf(own)
   const revertedBy = new Map(reverted.map((t) => [String(t.name), t]))
   const cardTypes: SchemaCardType[] = touched.map((name) => {
-    const cards = changes.filter((c) => typeOfPath(c.path) === name).map((c): SchemaCardChange => {
+    // An editor with a layout finds a place for a new field by itself: that is no change of the editor anybody asked for.
+    const placed = (c: SchemaChange) => c.kind === 'editor_changed' && stableStringify(ownBy.get(name)?.editor ?? null) === stableStringify(nextBy.get(name)?.editor ?? null)
+    const cards = changes.filter((c) => typeOfPath(c.path) === name && !placed(c)).map((c): SchemaCardChange => {
       const field = c.path.includes('.')
       const was = field ? fieldAt(own, c.path) : undefined, now = field ? fieldAt(reverted, c.path) : undefined
       // The label names the field; the title shows in the summaries only when it changes.
@@ -395,12 +431,14 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
       renames: renames.filter((r) => r.type === name).map((r) => ({ from: r.from, to: r.to, label: labelOf(own, `${name}.${r.from}`), documents: null })),
       impact: null, removedWithData: [],
       ...(owner === 'code' ? { code: typeModule(nextBy.get(name) as never) } : {}),
+      ...(ownBy.has(name) ? {} : { kind: (kindOfType(nextBy.get(name)!) ?? 'standard') as BuildKind, fields: ((nextBy.get(name)!.fields ?? []) as Json[]).map((f) => String(f.title || titleFromName(String(f.name)))) }),
+      ...taxonomyCard(nextBy.get(name)!, terms.find((x) => x.taxonomy === name)),
     }
   })
   // Destructive is decided by the diff alone (never by what documents hold, which the model must not learn).
   const destructive = cardTypes.some((t) => t.changes.some((c) => c.destructive))
   const card: SchemaCard = {
-    owner, baseVersion: version, types: cardTypes, alsoAffects: [], problems, breaking: !!dry?.breaking || changes.some((c) => c.breaking), destructive,
+    owner, baseVersion: version, types: cardTypes, words: [], alsoAffects: [], problems, breaking: !!dry?.breaking || changes.some((c) => c.breaking), destructive,
     forceRequired: false, documents: null, impactHidden: true,
     warnings: (dry?.warnings ?? []).filter((w) => w.code !== 'fields_removed_with_data').map((w) => ({ code: w.code, message: w.message })),
     apply: { can: false, reason: null, who: whoCanApply(renames.length) },
@@ -419,8 +457,21 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
   const plan: SchemaPlan = {
     baseVersion: version, base: Object.fromEntries(touched.map((n) => [n, ownBy.has(n) ? stableStringify(ownBy.get(n)) : null])), renames,
     types: touched.map((n) => nextBy.get(n)!), forceRequired: !!dry?.forceRequired, destructive,
+    ...(terms.length ? { terms } : {}),
   }
+  card.words = schemaWords(card)
   return { plan, card }
+}
+
+const asDefs = (types: Json[]) => types as unknown as TypeDef[]
+/** A taxonomy on the card: whether its terms nest, and the first ones. */
+function taxonomyCard(t: Json, first: FirstTerms | undefined): Pick<SchemaCardType, 'taxonomy' | 'terms'> {
+  if (!isObj(t.taxonomy)) return {}
+  const rows = first?.rows ?? []
+  const by = new Map(rows.map((r) => [r.slug, r]))
+  const depth = (r: (typeof rows)[number]): number => (r.parent && by.has(r.parent) ? 1 + depth(by.get(r.parent)!) : 0)
+  return { taxonomy: { hierarchical: t.taxonomy.hierarchical === true },
+    ...(rows.length ? { terms: { count: rows.length, sample: rows.slice(0, 30).map((r) => ({ title: typeof r.title === 'string' ? r.title : Object.values(r.title)[0], depth: depth(r) })) } } : {}) }
 }
 
 const typeOfPath = (path: string) => path.split('.')[0].split('[')[0]
@@ -505,7 +556,8 @@ async function countRenames(app: App, access: Access, card: SchemaCard, renames:
 export function withoutImpact(card: SchemaCard): SchemaCard {
   const c = clone(card) as SchemaCard
   for (const t of c.types) { t.impact = null; t.removedWithData = []; for (const r of t.renames) r.documents = null }
-  return { ...c, alsoAffects: [], documents: null, forceRequired: false, impactHidden: true }
+  const hidden = { ...c, alsoAffects: [], documents: null, forceRequired: false, impactHidden: true }
+  return { ...hidden, words: schemaWords(hidden) }
 }
 
 /**
@@ -520,16 +572,11 @@ export function cardFor(app: App, access: Access, plan: SchemaPlan, card: Schema
   const now = storedTypes(app, pid)
   const reverted = plan.renames.length ? revertRenames(plan.types, plan.renames) : plan.types
   try {
-    const dry = app.schemas.save(pid, { types: mergeTypes(now, reverted) } as unknown as SchemaDefinition, { author: access.author, dryRun: true, via: owner === 'code' ? 'code' : 'live' })
+    const dry = app.schemas.upsertTypes(pid, asDefs(reverted), { author: access.author, dryRun: true, via: owner === 'code' ? 'code' : 'live' })
     fillImpact(hidden, dry, now, plan.types)
+    hidden.words = schemaWords(hidden)
   } catch { /* the schema changed so that the plan no longer saves: Apply says why */ }
   return hidden
-}
-
-/** `base` with the types of `types` in place (new ones appended). */
-function mergeTypes(base: Json[], types: Json[]): Json[] {
-  const names = new Set(types.map((t) => String(t.name)))
-  return [...base.map((t) => (names.has(String(t.name)) ? types.find((x) => x.name === t.name)! : t)), ...types.filter((t) => !base.some((b) => b.name === t.name))]
 }
 
 /** The plan of a stored proposal, or null for a document proposal. */
@@ -544,14 +591,28 @@ export function schemaPlanOf(p: Pick<StoredProposal, 'result'> | null | undefine
  * schema_breaking_change without `force` when stored documents would fail), then the renames (rename_field's path:
  * snapshot, values moved, activity schema.rename_field) and the save (schema history, activity schema.saved).
  */
-export function applySchemaProposal(app: App, access: Access, plan: SchemaPlan, o: { force?: boolean } = {}) {
+export function applySchemaProposal(app: App, access: Access, plan: SchemaPlan, o: ApplyOptions = {}) {
   // TES-456 review: the renames await, so two applies (or an apply and a rename) could interleave and one would save
   // over the other. Applies of a project run one after the other; a save by someone else during the renames is stale.
   return serialized(access.projectId, () => applyNow(app, access, plan, o))
 }
 
+export interface ApplyOptions {
+  force?: boolean
+  /** TES-945: where the first terms of a new taxonomy are written, and as whom (default: the project's default dataset, `access`). */
+  terms?: { dataset: string; access: Access }
+}
+/** TES-945: what an applied change left behind, kept with the proposal: Undo compares the types with it (./schema-undo.ts). */
+export interface SchemaApplied {
+  version: number; dataset: string
+  /** Each touched type as stored after the save (stableStringify). */
+  after: Record<string, string>
+  terms: WrittenTerms[]
+}
+
 const applying = new Map<string, Promise<unknown>>()
-async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
+/** One schema change of a project after the other. */
+export async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = applying.get(key) ?? Promise.resolve()
   let release!: () => void
   const mine = prev.then(() => new Promise<void>((r) => { release = r }))
@@ -569,7 +630,7 @@ const staleError = (app: App, pid: string, plan: SchemaPlan, types: string[], no
     details: { types, baseVersion: plan.baseVersion, version }, hint: 'Ask the assistant again: it proposes the change on the schema as it is now' })
 }
 
-async function applyNow(app: App, access: Access, plan: SchemaPlan, o: { force?: boolean }) {
+async function applyNow(app: App, access: Access, plan: SchemaPlan, o: ApplyOptions) {
   const pid = access.projectId
   const block = schemaApplyBlock(access, plan)
   if (block) throw block
@@ -581,9 +642,8 @@ async function applyNow(app: App, access: Access, plan: SchemaPlan, o: { force?:
   const stale = Object.entries(plan.base).filter(([n, h]) => (nowBy.has(n) ? stableStringify(nowBy.get(n)) : null) !== h).map(([n]) => n)
   if (stale.length) throw staleError(app, pid, plan, stale)
   const names = new Set(plan.types.map((t) => String(t.name)))
-  const merge = mergeTypes
   const reverted = plan.renames.length ? revertRenames(plan.types, plan.renames) : plan.types
-  const dry = app.schemas.save(pid, { types: merge(now, reverted) } as unknown as SchemaDefinition, { author: access.author, dryRun: true })
+  const dry = app.schemas.upsertTypes(pid, asDefs(reverted), { author: access.author, dryRun: true })
   if (dry.forceRequired && !o.force) {
     const failing = Object.values(dry.impact).reduce((n, i) => n + i.wouldFail, 0)
     throw new SepareError(409, 'schema_breaking_change', `Breaking change affects ${failing} document(s); apply again with force to save it anyway`, { details: dry,
@@ -599,7 +659,10 @@ async function applyNow(app: App, access: Access, plan: SchemaPlan, o: { force?:
   // Someone else saved the schema while the renames ran (another server process, a deploy): do not save over it.
   const others = plan.renames.length ? app.admin.schemaVersions(pid).filter((v) => v.version > versionBefore && v.author !== access.author) : []
   if (others.length) throw staleError(app, pid, plan, [...names], `; the renames were applied, the rest was not saved`)
-  const after = storedTypes(app, pid)
-  const saved = app.schemas.save(pid, { types: merge(after, plan.types) } as unknown as SchemaDefinition, { author: access.author, force: dry.forceRequired })
-  return { saved, renamed, types: [...names] }
+  const saved = app.schemas.upsertTypes(pid, asDefs(plan.types), { author: access.author, force: dry.forceRequired })
+  // TES-945: the types are saved whatever happens to the terms: a problem there is reported, and Undo knows what was written.
+  const dataset = o.terms?.dataset ?? app.project(pid).settings.defaultDataset
+  const terms = (plan.terms ?? []).map((t) => writeFirstTerms(app, o.terms?.access ?? access, dataset, t))
+  const after = Object.fromEntries(storedTypes(app, pid).filter((t) => names.has(String(t.name))).map((t) => [String(t.name), stableStringify(t)]))
+  return { saved, renamed, types: [...names], applied: { version: saved.version, dataset, after, terms } satisfies SchemaApplied }
 }

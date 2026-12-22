@@ -10,7 +10,7 @@ import { useRestrictedIds } from '@/lib/sharing' // TES-556
 import { AccessMark } from '@/components/sharing/Share' // TES-850: the one Restricted / Locked mark
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Loader2, type LucideIcon } from 'lucide-react'
+import { Check, Loader2, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ListPresence } from '@/components/realtime/Presence'
 import { ago } from '@/lib/time'
@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { CommentCount } from '@/components/comments/CommentCount' // TES-521
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { StatusBadge, Thumb } from '@/components/app/common'
+import { RowStatus, Thumb } from '@/components/app/common'
 import { PrivateIcon } from '@/components/app/Private'
 import { DocRowBadges, RowProblems } from '@/components/sites/DeskExtras'
 import { EmbargoBadge } from '@/components/app/Embargo' // TES-559
@@ -74,6 +74,8 @@ export interface ListViewProps {
   perDocument?: boolean
   /** TES-533: rows are checkboxes; Shift-click selects a range (`range`), Ctrl/⌘+A selects all, Escape stops. */
   selecting?: { picked: Set<string>; toggle: (id: string, range?: boolean) => void; stop: () => void; selectAll?: () => void; clear?: () => void }
+  /** TES-883: rows picked in the wide list, marked while the rows are links (nothing is being selected here). */
+  marked?: ReadonlySet<string>
   busy?: boolean
   footer?: ReactNode
   /** TES-527: one line per row (the page sidebar): the icon, the title and a status dot; no image, second line or badges. */
@@ -91,7 +93,7 @@ export function itemOfDocRow(r: DocRow, icon?: string | null): ListItem {
   return { id: r.id, type: r.type, title: r.title, subtitle: r.subtitle, snippet: r.snippet, media: r.media, icon, status: r.status, updatedAt: r.updatedAt, lang: r.lang, sites: r.sites, translationOf: r.translationOf, visibility: r.visibility, errors: r.errors, stray: r.stray, embargo: r.embargo }
 }
 
-export function ListView({ items, columns = [], label, selected, hrefFor, typeOf, iconOf, perDocument, selecting, busy, footer, compact, lead, editing, actions }: ListViewProps) {
+export function ListView({ items, columns = [], label, selected, hrefFor, typeOf, iconOf, perDocument, selecting, marked, busy, footer, compact, lead, editing, actions }: ListViewProps) {
   const p = useProject()
   const restricted = useRestrictedIds(p.pid, p.ds) // TES-556: the Restricted mark; TES-852: and the Locked one
   return (
@@ -156,8 +158,9 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
           <RowProblems row={{ errors: r.errors ?? 0, stray: r.stray }} />
           <ListPresence id={r.id} />{/* TES-434: who is in it (one subscription per dataset) */}
           <CommentCount id={r.id} />{/* TES-521: open comment threads (DocumentList provides the counts) */}
-          {r.status && <StatusBadge compact status={r.status} />}
         </>)
+        // TES-883: the status in words, at the start of the second line (after the badges of a search result).
+        const status = columns.some((c) => c.status) ? null : r.status
         const thumb = r.icon && !r.media
           ? <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 text-lg leading-none', snippet && 'row-span-2')} aria-hidden>{r.icon}</span>
           : <Thumb media={r.media} icon={iconOf(r.type)} pid={p.pid} ds={p.ds} className={snippet ? 'row-span-2' : undefined} />
@@ -169,23 +172,25 @@ export function ListView({ items, columns = [], label, selected, hrefFor, typeOf
           <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5" data-testid="list-row-with-snippet">
             {thumb}
             <span className="min-w-0">{titleCell}</span>
-            <span className="flex items-center gap-3">{badges}</span>
+            <span className="flex items-center gap-3">{badges}{status && <RowStatus status={status} />}</span>
             {snippet}
           </span>
         </>) : (<>
-          {selecting && <Checkbox checked={!!picked} tabIndex={-1} aria-hidden className="pointer-events-none" />}
+          {selecting ? <Checkbox checked={!!picked} tabIndex={-1} aria-hidden className="pointer-events-none" />
+            : marked?.has(r.id) && <Check className="size-4 shrink-0 text-primary" role="img" aria-label="Selected" data-testid="row-marked" />}
           {thumb}
           <span className="min-w-0 flex-1">
             {titleCell}
             {props
               ? <span className="flex min-w-0 items-center gap-x-3 overflow-hidden text-xs text-muted-foreground" data-testid="list-properties">
+                  {status && <RowStatus status={status} />}
                   {shown.length
                     ? <Suspense fallback={<span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}>
                         {shown.map((c) => <span key={c.id} className="flex min-w-0 max-w-[14rem] shrink items-center gap-1 overflow-hidden whitespace-nowrap [&_*]:text-xs" title={c.label}><CellValue vf={c} value={r.values![c.id]} /></span>)}
                       </Suspense>
                     : <span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}
                 </span>
-              : <span className="block truncate text-xs text-muted-foreground">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span>}
+              : <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">{status && <RowStatus status={status} sep />}<span className="truncate">{r.subtitle || (r.updatedAt ? ago(r.updatedAt) : '')}</span></span>}
           </span>
           {badges}
         </>)

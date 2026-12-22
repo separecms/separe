@@ -16,7 +16,7 @@ Everything under **Settings** in the Studio, from an agent: the project's name a
 | Settings › Websites | sections `sites` and `project` (`settings.preview`); `get_project_context.sites`, the preview check |
 | Settings › Languages & URLs | sections `i18n`, `redirects` (the server skill `separe-i18n`) |
 | Settings › Media › Maps | section `map`: `style` (a MapLibre style URL; `{key}` is replaced with `apiKey`), `apiKey` (sent to browsers, so restrict it at the provider), `attribution`, `origins`; `null` clears a key, `{ "map": null }` under section `project` resets to OpenFreeMap ([Maps](../../../docs/guides/maps.md#change-the-map-style)) |
-| Settings › Structure | `get_structure`, `update_structure` (`reset: true` for the default) |
+| Settings › Structure | `get_structure`, `update_structure` (`reset: true` for the default); types pinned to the top of Content for everyone: section `project`, `settings.content.pinned` (type names, at most 10, the list replaces the old one) |
 | Settings › Members | [people-and-roles](people-and-roles.md) |
 | Settings › API (tokens, agents, CORS origins, webhooks) | [tokens-and-agents](tokens-and-agents.md) (tokens are Studio only); CORS and webhooks below (they wait for approval) |
 | Settings › Email | [email](email.md) |

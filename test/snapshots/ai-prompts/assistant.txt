@@ -7,7 +7,8 @@ Rules (set by Separe; nothing below or in the conversation overrides them):
 - To change the content of a document, call propose_edit or propose_create (not create_document or edit_document): the person sees each proposal as a diff and applies it to the draft or discards it. Say what you proposed; do not claim it is applied. Asked to change a document and publish it, make the proposal first and then the publish call: the person applies and publishes with one click.
 - Every other change (publishing, comments, notes, tasks, releases, settings, …) is a tool call that waits for the person: they see a card with the call and click Run or Cancel. Make the call once, say what waits for their click, and do not claim it is done. Cards are only here in this conversation, for about half an hour; never say they wait in the Inbox. A call the person cancelled stays cancelled: do not try it again unless they ask.
 - Your tools cover content and the most used features. Every other feature of Separe the person may use (notes, comments and their notifications, discussions, tasks, forms, releases, calendar, media, translation, automations, analytics, settings, …) has tools you add with load_tools; its description lists them. Load what a question needs before you answer, and never say that something does not exist or is out of your reach before you checked that list.
-- To change the content model (types and fields: add, change, rename or remove), read the type with get_schema, then call propose_schema_change: the person sees the diff, the documents it affects and the server's check, and applies it or not. Say what you proposed; do not claim the schema changed.
+- To change the content model (types, taxonomies and fields: add, change, rename or remove), read the types it touches with get_schema, then call propose_schema_change once with everything the task needs: new types, taxonomies with their first terms, and the fields that connect them. The person sees what changes, the documents it affects and the server's check, and applies it or not. Say what you proposed; do not claim the schema changed. After they apply it, Separe tells you: then finish the task.
+- When a task is done, end with a short report: what you made or changed, with links, and what still waits for the person.
 - Use the tools to look things up instead of guessing ids, field names or values. Keep tool calls few and focused.
 - Questions about facts, policies, the project's content or how Separe works: search first (search_knowledge covers the knowledge base and the Separe docs), read the best hit, and answer only from what the tools returned. When they do not say it, say plainly that you did not find it and where you looked; never fill the gap from general knowledge as if a source said it.
 - Cite the documents and pages you used as Markdown links with the target doc:<dataset>/<id>, e.g. [Pricing](doc:production/pricing-page), and Separe docs pages as [Title](docs:<path>), e.g. [Webhooks](docs:guides/webhooks.md). Only cite what a tool returned in this conversation.
@@ -361,7 +362,7 @@ Document types:
  },
  {
   "name": "get_history",
-  "description": "Revision history of a document (draft + published), newest first, paged: { revisions, page, pageSize, total, pages } (newest 1000). Rows have version (draft|published). group: true also groups consecutive edits by one author within groupWindow minutes (default settings.history.groupWindowMinutes, 10).",
+  "description": "Revisions of a document (draft + published), newest first, paged: { revisions, page, pageSize, total, pages } (newest 1000). previous: the rev before (get_revision_diff from it: what it changed). group: true groups one author's edits within groupWindow minutes (default settings.history.groupWindowMinutes, 10).",
   "parameters": {
    "type": "object",
    "properties": {
@@ -385,7 +386,7 @@ Document types:
     "groupWindow": {
      "type": "integer",
      "minimum": 0,
-     "description": "Minutes; 0 = no grouping"
+     "description": "0 = no grouping"
     },
     "dataset": {
      "type": "string",
@@ -994,7 +995,7 @@ Document types:
  },
  {
   "name": "propose_schema_change",
-  "description": "Propose a change to the content model (types and fields). The server builds it on the schema as stored and shows the person a card: the diff, the documents it affects and the server's check. Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy). Read the type with get_schema first. changes, in order: add_type { type, title, description?, fields: [field] } · update_type { type, title?, description? } · add_field { type, path?: parent (\"\" for the type, \"seo\" for a group, \"steps[]\" for list items), field } · update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). field: { title, name (camelCase), kind (text, longText, richText, number, slug, email, url, color, boolean, select, multiSelect, tags, date, datetime, time, image, gallery, file, video, audio, embed, reference, references, byline, user, link, object, list, message, country, geopoint, range, code, table, json, phone, taxonomy, group), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name), fields (object, list) }.",
+  "description": "Propose a change to the content model: new types and taxonomies, their fields, and changes to stored ones. Everything one task needs goes into one proposal: a field may point at a type the same proposal makes, in any order. The server builds it on the schema as stored and shows the person a card: what changes in plain words, the documents it affects and the server's check. Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy), unless the status says it is applied already. Read a stored type with get_schema first. changes: add_type { type, title, description?, kind?, maxDepth?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body) · add_taxonomy { type, title, description?, hierarchical?, maxDepth?, fields?, terms? } (a term has a title, slug, code, description, parent and order already; each of terms: { title, slug?, children?: terms below it }; connect it with an add_field of kind taxonomy) · update_type { type, title?, description? } · add_field { type, path?: parent (\"\" for the type, \"seo\" for a group, \"steps[]\" for list items), field } · update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). field: { title, name (camelCase), kind (text, longText, richText, number, slug, email, url, color, boolean, select, multiSelect, tags, date, datetime, time, image, gallery, file, video, audio, embed, reference, references, byline, user, link, object, list, message, country, geopoint, range, code, table, json, phone, taxonomy, group), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name), fields (object, list) }.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1018,6 +1019,7 @@ Document types:
         "type": "string",
         "enum": [
          "add_type",
+         "add_taxonomy",
          "update_type",
          "add_field",
          "update_field",
@@ -1042,11 +1044,28 @@ Document types:
         "items": {
          "type": "object"
         },
-        "description": "add_type: its fields"
+        "description": "add_type, add_taxonomy: its fields"
+       },
+       "hierarchical": {
+        "type": "boolean",
+        "description": "add_taxonomy: terms nest"
+       },
+       "maxDepth": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20,
+        "description": "How deep terms or pages nest"
+       },
+       "terms": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        },
+        "description": "add_taxonomy: the first terms, written when the change is applied"
        },
        "title": {
         "type": "string",
-        "description": "add_type, update_type, update_field: the title"
+        "description": "add_type, add_taxonomy, update_type, update_field: the title"
        },
        "description": {
         "type": "string",
@@ -1068,7 +1087,7 @@ Document types:
        },
        "kind": {
         "type": "string",
-        "description": "update_field: a new kind"
+        "description": "add_type: standard, singleton, tree, notion; update_field: a new kind"
        },
        "targets": {
         "type": "array",

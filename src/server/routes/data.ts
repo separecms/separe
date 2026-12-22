@@ -27,7 +27,7 @@ import { formatBytes } from '../../schema/fields/shared/values.ts' // TES-233
 import { groupRevisions, historySettings } from '../../content/retention.ts' // WS-R (TES-014)
 import { upsertDocuments } from '../../content/upsert.ts' // TES-488
 import { importCsv } from '../../dataops/csv.ts' // TES-489
-import { revisionDiff } from '../../content/revision-diff.ts' // TES-482 (N4)
+import { changedFields, HISTORY_ROWS, revisionDiff, withPrevious } from '../../content/revision-diff.ts' // TES-482 (N4)
 import { scanIntegrity, checkDocument, checkBodies, cleanUp } from '../../content/integrity.ts' // TES-514
 import { runBulk } from '../../content/bulk.ts' // TES-533
 import { assetFolders } from '../../media/folders.ts' // TES-546
@@ -209,6 +209,16 @@ export function registerData(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(answer)
   })
+  // TES-911: the relation graph of a dataset: by type, by document, around one type or one document, with findings.
+  // For callers with content:read only (it reads the whole dataset); everything goes through the caller's own view.
+  p.get('/data/graph/:dataset', (c) => {
+    const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
+    const q = c.req.query()
+    const answer = app.content.relationGraph(ctx, { by: q.by, id: q.id, depth: q.depth, focus: q.focus, types: q.types, kinds: q.kinds, perspective: q.perspective, limit: q.limit, findings: q.findings })
+    noteTypes(c, answer.documents ? [...new Set(answer.documents.map((d) => d.type))] : [])
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(answer)
+  })
   /**
    * The context of a write route: anonymous callers get 401, and TES-743 (F10) a caller with no permission in the
    * project at all gets its refusal before the body is read, so no type name, validation message or document id of the
@@ -318,7 +328,8 @@ export function registerData(http: Http, app: App, h: Helpers) {
       if (!doc || !app.content.canRead(ctx, doc)) throw notFound('Revision')
       return c.json({ document: app.content.redact(ctx, doc) }) // TES-858: private fields only for content:private-fields
     }
-    const revisions = app.store.history(ctx.ds, c.req.param('id'), queryInt(c.req.query('limit'), { def: 50, max: 200 }))
+    // TES-950: each row names the revision before it (`previous`), also when that one is past the limit.
+    const revisions = withPrevious(app.store.history(ctx.ds, c.req.param('id'), HISTORY_ROWS)).slice(0, queryInt(c.req.query('limit'), { def: 50, max: 200 }))
     // WS-R (TES-014): ?group=1 also returns `groups`: consecutive edits by one author within the project's window
     // (settings.history.groupWindowMinutes, default 10; ?groupWindow=<minutes> overrides, 0 = no grouping).
     if (!bool(c.req.query('group'))) return c.json({ revisions })
@@ -333,6 +344,12 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
     app.content.assertReadable(ctx, c.req.param('id'))
     return c.json(revisionDiff(app.content, ctx, c.req.param('id'), c.req.query('from') ?? '', c.req.query('to') || null, { onlyChanged: bool(c.req.query('changed')) }))
+  })
+  // TES-950: only the names of the changed fields, for several pairs of revisions at once (the rows of a history list).
+  p.get('/data/history/:dataset/documents/:id/changes', (c) => {
+    const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
+    app.content.assertReadable(ctx, c.req.param('id'))
+    return c.json({ changes: changedFields(app.content, ctx, c.req.param('id'), (c.req.query('pairs') ?? '').split(',').filter(Boolean)) })
   })
 
   // assets
