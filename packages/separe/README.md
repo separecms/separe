@@ -1,6 +1,6 @@
 # separe
 
-The client for [Separe](https://github.com/separecms/separe), the agentic-first, self-hosted headless CMS that works the way Sanity does. This package is what a website, a frontend or a plugin repository installs: the SDK and the `separe` CLI. It has no runtime dependencies and ships plain JavaScript with TypeScript types, so frameworks need no `transpilePackages`.
+The client for [Separe](https://github.com/separecms/separe), the open-source content platform and headless CMS for teams and AI agents. It works the way Sanity does, on your own server. This package is what a website, a frontend or a plugin repository installs: the SDK and the `separe` CLI. It has no runtime dependencies and ships plain JavaScript with TypeScript types, so frameworks need no `transpilePackages`.
 
 ```bash
 npm install separe
