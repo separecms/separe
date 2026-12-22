@@ -132,12 +132,12 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       description: 'The models an LLM provider offers, to pick model ids for the "ai" settings sections (update_settings; instance admins only). It costs nothing and proves the key works. ' +
         'provider: the id of a saved provider (get_settings { scope: "instance", section: "ai" }), or a provider not saved yet: { kind, baseUrl?, referer?, title?, headers? } with secrets { apiKey, headers }. ' +
         'Each model has id, name, vision (OpenRouter and Anthropic say whether it accepts images; null = unknown), priceInput/priceOutput (USD per million tokens, OpenRouter) and contextLength. q filters by id or name. ' +
-        '422 llm_models_unavailable when the provider refuses the key or offers no list (some custom endpoints: type the model id by hand).',
+        '422 llm_models_unavailable when the provider refuses the key or has no list (type the model id by hand).',
       inputSchema: toolHelpers.obj({
         provider: { description: 'A saved provider id, or { kind, baseUrl, referer, title, headers }', anyOf: [{ type: 'string' }, { type: 'object', required: ['kind'], properties: {
           id: { type: 'string' }, kind: { type: 'string', enum: ['anthropic', 'openai', 'openrouter', 'ollama', 'ollama-cloud', 'openai-compatible'] }, baseUrl: { type: 'string' }, referer: { type: 'string' }, title: { type: 'string' }, headers: { type: 'array', items: { type: 'string' } } } }] },
         secrets: { type: 'object', description: 'For a provider not saved yet: { apiKey, headers: { <name>: <value> } } (kept out of the audit log)', properties: { apiKey: { type: 'string' }, headers: { type: 'object', additionalProperties: { type: 'string' } } } },
-        q: str('Only models whose id or name contains this'), vision: bool('Only models that accept images'),
+        q: str('Id or name contains this'), vision: bool('Only models that accept images'),
         page: int('Page to return, from 1 (default 1)', { minimum: 1 }), pageSize: int('Models per page (default 50, max 500)', { minimum: 1, maximum: 500 }),
       }, ['provider']),
       run: async (a) => {

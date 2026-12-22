@@ -52,12 +52,12 @@ export const registerInstructionTools = () => registerToolProvider((tc: ToolCont
       policyFor: (a) => (typeof a.slug === 'string' && a.slug ? { group: 'context', readOnly: true } : undefined),
       description: 'Instructions: the guidance in the prompt of every AI here (assistant, AI actions, automation steps, translation, plugins, MCP). ' +
         'Without level: this project\'s own instructions (levels project, dataset and agent; dataset and agent narrow them) and what it inherits (instance and its organization), each with its state (active, replaced, switched_off, disabled). ' +
-        'level instance or organization lists that level (instance admins; organization members read, administrators write). Each has a slug, title, body, activation (always, auto, on_request), appliesTo, locked, replaces and version. ' +
+        'level instance or organization lists that level (instance admins; organization members). Each has a slug, title, body, activation, appliesTo, locked, replaces and version. ' +
         'status pending: the proposals (project admins: by whom, why, until when); a person decides in the Studio. ' +
         'id: that one; with versions: true its saved versions, newest first (at most 100; admins of its level); a person restores one in the Studio. ' +
         'builtIn: "write-like-a-person", on or off here and by which level. templates: true: ready-made texts to propose with propose_instruction. ' +
         'slug: the full text of the one that applies here (on-request instructions are listed by title and description only: read one when it helps).',
-      inputSchema: obj({ id: str('One instruction (ins_…)'), slug: str('The instruction that applies here with this slug, e.g. "press-release"'), level, dataset: str('Only the instructions this dataset sees'), agent: str('Only the instructions of this agent (assistant, actions)'),
+      inputSchema: obj({ id: str('One instruction (ins_…)'), slug: str('The instruction that applies here with this slug, e.g. "press-release"'), level, dataset: str('Only what this dataset sees'), agent: str('Only this agent\'s (assistant, actions)'),
         status: str('pending: the proposals; active: the others', { enum: ['active', 'pending'] }), versions: bool('With id: its saved versions'), templates: bool('Ready-made texts instead') }),
       run: (a, ctx) => {
         if (typeof a.slug === 'string' && a.slug) {
