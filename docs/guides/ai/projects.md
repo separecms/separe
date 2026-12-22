@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 # Server AI: projects, budgets and the AI log
@@ -11,6 +11,7 @@ Where the setting comes from, setting it up in the Studio and what AI stores are
 **On this page**
 
 - [Projects](#projects)
+- [Connections of an organization](#connections-of-an-organization)
 - [Who may use AI (`ai:use`)](#who-may-use-ai-aiuse)
 - [Budgets](#budgets)
 - [The AI log](#the-ai-log)
@@ -35,6 +36,7 @@ The generic `PATCH /v1/projects/<project>` refuses `settings.ai`.
 
 **Set by project admins** (and instance admins):
 
+- **`connection`** (default `auto`, **Connection** in the Studio): whose AI connection the project uses: `auto`, `organization` or `instance` ([Connections of an organization](#connections-of-an-organization)). Studio only for agents.
 - **`roles`** (default `["owner", "admin"]`): built-in role names and custom role ids whose members may use AI. A custom role's name is accepted, and stored as its id.
 - **`knowledge`** (default `{ sources: [] }`): datasets (and optionally document types) that the assistant may read as knowledge besides the open dataset, as `[{ dataset, types? }]`. It always reads with the user's own access. Datasets and types must exist.
 - **`privateMedia`** (default `false`, **AI may send files of private datasets**): whether AI features may send the files of the project's private datasets to a provider: alt text, AI focal points, AI image edits, [AI tags](../../extending/ai-assets.md#tags) and [transcripts](../images-and-media/video-and-audio.md#transcripts). While it is off, they answer `403 ai_private_media` there, and `GET /p/<project>/v1/agent/status` lists those datasets in `mediaBlockedDatasets` (the Studio does not offer them there). Private files (form uploads) are never sent. See [Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai).
@@ -138,6 +140,55 @@ It answers like [Test connection](models.md#test-connection):
 
 Anyone else gets `403 forbidden`.
 
+## Connections of an organization
+
+An organization can have AI connections of its own: a provider, its key and its models. Its projects then use them before the server's, and the provider bills the organization.
+
+An administrator of the organization sets them up:
+
+1. Open **Organization settings › AI › Connections**.
+2. Choose a provider, enter its key and pick the main model, as in [Server admin › AI](../ai.md#set-it-up-in-the-studio). Fallbacks and models per purpose work the same way.
+3. Click **Save**. It tests every model first, and applies at once.
+
+The page lists the organization's projects and whose connection each one uses.
+
+### Which connection answers
+
+The nearest one that is set up:
+
+1. The project's own models (`models`, set by an instance admin; they use the server's connections).
+2. The organization's connection.
+3. The server's connection.
+
+A project admin changes this for the project in **Settings › AI › Connection**:
+
+- **Automatic** (`auto`): the order above.
+- **The organization's connection** (`organization`): also when the project has models of its own. Until the organization has a connection, it works as `auto`.
+- **The server's connection** (`instance`): never the organization's.
+
+The card shows whose connection is in use now and its main model. `GET /v1/projects/<project>/ai` reports it as `effective.source`: `project`, `organization` or `instance`. A project admin never sees the organization's key or its address.
+
+### What changes on the organization's connection
+
+- **The permission** to use the server's models (`enabled`) is not needed. The project's roles still decide who may use AI.
+- **The budget** of the project does not apply. The provider's own limits and the budgets of custom agents do. Services a plugin calls with its own key, such as an image provider, still count, and plugins stop when the budget is spent.
+- **Custom agents** with models of their own use the organization's models, because their own ones run on the server's connections.
+- **Organization digests** write their summaries with it. The assistant outside projects and the server's digests stay on the server's connection.
+
+### When the connection goes away
+
+- **Removed**: its projects use the server's connection from their next call, if they may use the server's models. Otherwise AI answers `403 ai_disabled`.
+- **Broken** (a refused key, no credit, a key that cannot be decrypted): the call fails, and the error sends people to the organization's administrators. The server's connection never takes over, so nobody pays without knowing.
+- **The project moves** to another organization: it uses that organization's connection, or the server's, from its next call. Work under way follows too. The dry run of the transfer says what changes.
+- **The organization is suspended**: AI in the projects on its connection answers `423 organization_suspended`.
+
+### Security
+
+- Only administrators of the organization and instance admins read and change the connections. Everyone else is refused, project admins included.
+- Keys are encrypted and write-only, as the server's ([Security](operations.md#security)).
+- A base URL must be a public address. Private addresses need `SEPARE_ALLOW_PRIVATE_NETWORK=1`; link-local ones are always refused. It is checked at every call.
+- Agents read the connections without their keys, and test them with `test_ai { scope: "organization" }`. A person changes them ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
+
 ## Who may use AI (`ai:use`)
 
 Using AI needs the `ai:use` permission in the project. It is never part of a role's list. The server grants it per project:
@@ -195,6 +246,7 @@ Every model call first checks the current period's spend. Once it has reached th
 What to know:
 
 - Instance admins are within the budget too.
+- The budget caps the server's money. Calls on the [organization's connection](#connections-of-an-organization) do not count, and while the project uses that connection no limit applies.
 - The assistant checks it before every model call of a turn.
 - The spend is the sum of the cost of the project's calls in the AI log since the period started. So it counts only calls whose cost is known. Set prices on the models, or use OpenRouter, which reports the cost ([Costs](models.md#costs)).
 - A call that has started always finishes, so the spend can go a little over.
@@ -230,7 +282,8 @@ Calls refused by the project's settings (status `refused`, error `ai_disabled` o
 - **`conversationId`, `messageId`**: The assistant conversation and message
 - **`automationRunId`**: The automation run of an AI step
 - **`agentId`, `runId`, `stepSeq`**: The agent, its [run](../ai-assistant.md#runs-and-steps) and the step of the call (each assistant turn is a run)
-- **`provider`, `connectionId`**: The provider kind, and the Server admin › AI provider id that answered
+- **`provider`, `connectionId`**: The provider kind, and the provider id of the connection that answered
+- **`paidBy`**: Whose connection it was: `instance` (the server's) or `organization`
 - **`modelRequested`, `modelAnswered`, `fallback`**: The main model and the one that answered (`fallback: true` when a fallback did)
 - **`tokens`**: `{ input, output, cached }`
 - **`costUsd`**: Reported by the provider, or priced (null when unknown)

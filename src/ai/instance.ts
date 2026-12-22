@@ -17,20 +17,34 @@
 //
 // Saving applies at once (no restart): AgentService.provider asks currentProvider() on every use; other processes on
 // the same database pick the change up within a few seconds. Test connection makes one tiny call per model.
+//
+// TES-864: an organization has the same settings for itself (Organization settings › AI): one more row of the settings store
+// (`organization.llm:<id>`, removed with the organization) with the same shape, sealing, validation and chains. Every
+// function here takes that organization's id as its last argument; null is the server. Which of the two a project uses is
+// decided in one place, src/ai/connection.ts. An organization's endpoints follow the outbound rule of everything an
+// organization enters (public addresses, unless SEPARE_ALLOW_PRIVATE_NETWORK allows more): only the server's own
+// connections may name a model server on the private network.
 import { isIP } from 'node:net'
 import { lookup } from 'node:dns/promises'
 import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
-import { guardedFetch, isLinkLocalAddress } from '../lib/outbound.ts'
+import { allowPrivateNetwork, assertPublicUrl, guardedFetch, isLinkLocalAddress, type OutboundPolicy } from '../lib/outbound.ts'
 import { isObj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
 import { decryptSecret, isEncrypted } from '../lib/secrets.ts'
 import { sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
 import { AnthropicProvider, ChainProvider, DEFAULT_ANTHROPIC_MODEL, OpenAiCompatibleProvider, transcriptionUnavailable, type ChainEntry, type LlmProvider } from './provider.ts'
-import { callErrorLog, providerFacts } from './provider-errors.ts'
+import { callErrorLog, ORGANIZATION_AI, providerFacts, SERVER_AI } from './provider-errors.ts'
 import { listModels, type ListTarget, type ModelList } from './models.ts'
 
 export const META_KEY = 'instance.llm'
+/** TES-864: whose settings: an organization's id, or null for the server's. */
+export type LlmOwner = string | null
+/** TES-864: the settings store's key of an organization's AI settings (src/organizations/store.ts removes it with the organization). */
+export const organizationLlmKey = (organizationId: string) => `organization.llm:${organizationId}`
+const keyOf = (org: LlmOwner) => (org ? organizationLlmKey(org) : META_KEY)
+/** Where a person changes them, for messages. */
+const placeOf = (org: LlmOwner) => (org ? ORGANIZATION_AI : SERVER_AI)
 const LLM_KINDS = ['anthropic', 'openai', 'openrouter', 'openai-compatible'] as const
 export type LlmKind = (typeof LLM_KINDS)[number]
 const LLM_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -147,8 +161,8 @@ function normalizeStored(v: unknown): { settings: InstanceLlmSettings; secrets: 
 }
 
 // ------------------------------------------------------------------------------------------------ storage
-export function readStoredLlm(app: App): StoredInstanceLlm | null {
-  return storedLlmFrom(app.admin.settings.get(META_KEY))
+export function readStoredLlm(app: App, org: LlmOwner = null): StoredInstanceLlm | null {
+  return storedLlmFrom(app.admin.settings.get(keyOf(org)))
 }
 /** The stored value as settings (the doctor reads it without an App: settingFromRows). */
 export function storedLlmFrom(value: unknown): StoredInstanceLlm | null {
@@ -159,9 +173,9 @@ export function storedLlmFrom(value: unknown): StoredInstanceLlm | null {
     return { settings, secrets, updatedAt: String(v.updatedAt ?? ''), updatedBy: v.updatedBy ?? null }
   } catch { return null }
 }
-function writeStoredLlm(app: App, v: StoredInstanceLlm | null) {
+function writeStoredLlm(app: App, v: StoredInstanceLlm | null, org: LlmOwner) {
   const s = v?.settings
-  app.admin.settings.set(META_KEY, v && s ? { version: 2, settings: { providers: s.providers, models: s.models, purposes: s.purposes }, secrets: v.secrets, updatedAt: v.updatedAt, updatedBy: v.updatedBy } : null)
+  app.admin.settings.set(keyOf(org), v && s ? { version: 2, settings: { providers: s.providers, models: s.models, purposes: s.purposes }, secrets: v.secrets, updatedAt: v.updatedAt, updatedBy: v.updatedBy } : null)
 }
 
 interface Runtime {
@@ -170,11 +184,20 @@ interface Runtime {
   stored?: StoredInstanceLlm | null
   subsets?: Map<string, ChainProvider | null>
 }
-const runtimes = new WeakMap<App, Runtime>()
+/** One per owner: the server (null) and each organization that was asked for. */
+const runtimes = new WeakMap<App, Map<LlmOwner, Runtime>>()
+function runtimeOf(app: App, org: LlmOwner): Runtime {
+  let all = runtimes.get(app)
+  if (!all) runtimes.set(app, (all = new Map()))
+  let rt = all.get(org)
+  if (!rt) all.set(org, (rt = { applied: undefined, provider: null, problem: null }))
+  return rt
+}
 
 /** Private and loopback addresses are fine for a model server; link-local ones (cloud metadata) never are. */
 const LLM_NETWORK = { allowPrivate: true, denyLinkLocal: true }
 const LLM_REDIRECTS = 3
+const PUBLIC_ONLY = 'An organization\'s connection reaches public addresses only. An instance admin can add a model server on the private network in Server admin › AI, or allow private addresses with SEPARE_ALLOW_PRIVATE_NETWORK=1'
 
 /**
  * Fetch for admin-typed endpoints (TES-668): private addresses are fine (Ollama on localhost, a gateway on the private
@@ -183,14 +206,18 @@ const LLM_REDIRECTS = 3
  * the socket connects to. A redirect is followed only within the same origin, and every hop is checked the same way;
  * a redirect elsewhere is returned as the response it is, so the key never travels to another host.
  */
-export async function llmFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export const llmFetch = (input: string | URL, init: RequestInit = {}): Promise<Response> => fetchWithin(LLM_NETWORK, input, init)
+/** The fetch of an owner's endpoints: llmFetch for the server's; an organization's only reach public addresses, unless the server allows its private network. */
+const fetchOf = (app: App, org: LlmOwner): typeof llmFetch => (org ? (input, init = {}) => fetchWithin(allowPrivateNetwork(app.config.publicUrl) ? LLM_NETWORK : {}, input, init) : llmFetch)
+
+async function fetchWithin(network: OutboundPolicy, input: string | URL, init: RequestInit): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase()
   const replayable = init.body === undefined || init.body === null || typeof init.body === 'string' || init.body instanceof Uint8Array
   let url = String(input)
   for (let hop = 0; ; hop++) {
     let res: Response
-    try { res = await guardedFetch(url, init, LLM_NETWORK) } catch (e) {
-      if (e instanceof SepareError && e.code === 'private_address') throw new SepareError(422, 'invalid_llm_settings', e.message, { details: { field: 'baseUrl' }, hint: 'Use the address of the model server' })
+    try { res = await guardedFetch(url, init, network) } catch (e) {
+      if (e instanceof SepareError && e.code === 'private_address') throw new SepareError(422, 'invalid_llm_settings', e.message, { details: { field: 'baseUrl' }, hint: network.allowPrivate ? 'Use the address of the model server' : PUBLIC_ONLY })
       throw e
     }
     const location = res.headers.get('location')
@@ -204,7 +231,10 @@ export async function llmFetch(input: string | URL, init: RequestInit = {}): Pro
   }
 }
 
-async function assertNotMetadataHost(url: string, field: string) {
+async function assertAllowedHost(app: App, org: LlmOwner, url: string, field: string) {
+  if (org && !allowPrivateNetwork(app.config.publicUrl)) {
+    try { await assertPublicUrl(url) } catch (e) { throw invalid(field, (e as Error).message, PUBLIC_ONLY) }
+  }
   const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
   if (isIP(host)) return // literal addresses are checked when validating
   let addresses: string[] = []
@@ -231,7 +261,7 @@ function connectionHeaders(c: LlmConnection, plain: PlainSecrets[string] | undef
 export const listTarget = (c: LlmConnection, plain: PlainSecrets[string] | undefined): ListTarget => ({ kind: c.kind, baseUrl: baseUrlOf(c), apiKey: plain?.apiKey, headers: connectionHeaders(c, plain) })
 
 /** Options of the providers a chain is built from. `transcription`: the chain of Use for › Transcription (TES-457). */
-interface BuildOptions { timeoutMs?: number; maxRetries?: number; transcription?: boolean }
+interface BuildOptions { timeoutMs?: number; maxRetries?: number; transcription?: boolean; /** TES-864: whose chain it is, with the fetch of its endpoints. */ org?: LlmOwner; fetch?: typeof llmFetch }
 
 /**
  * TES-457: the model a connection transcribes with. A Transcription chain's entry: its model as set. Any other chain:
@@ -246,11 +276,11 @@ export function transcriptionModelOf(c: LlmConnection, model: string | null, for
 }
 
 function buildOne(c: LlmConnection, model: string | null, plain: PlainSecrets[string] | undefined, b: BuildOptions): LlmProvider {
-  const { transcription, ...o } = b
-  if (c.kind === 'anthropic') return new AnthropicProvider({ apiKey: plain?.apiKey ?? '', model: model ?? undefined, baseUrl: c.baseUrl ?? undefined, effort: c.effort ?? undefined, fetch: llmFetch, ...o })
+  const { transcription, org: _org, fetch = llmFetch, ...o } = b
+  if (c.kind === 'anthropic') return new AnthropicProvider({ apiKey: plain?.apiKey ?? '', model: model ?? undefined, baseUrl: c.baseUrl ?? undefined, effort: c.effort ?? undefined, fetch, ...o })
   return new OpenAiCompatibleProvider({
     name: c.kind, baseUrl: baseUrlOf(c), apiKey: plain?.apiKey, model: model!, headers: connectionHeaders(c, plain),
-    maxTokensParam: c.kind === 'openai' || isOpenAiHost(baseUrlOf(c)) ? 'max_completion_tokens' : 'max_tokens', fetch: llmFetch,
+    maxTokensParam: c.kind === 'openai' || isOpenAiHost(baseUrlOf(c)) ? 'max_completion_tokens' : 'max_tokens', fetch,
     transcriptionModel: transcriptionModelOf(c, model, !!transcription), ...o,
   })
 }
@@ -303,14 +333,14 @@ function describeMissing(s: InstanceLlmSettings, path: string): string {
 function buildProvider(s: InstanceLlmSettings, plain: PlainSecrets, o: BuildOptions = {}): ChainProvider | null {
   const missing = missingFor(s, plain)
   if (missing.length) {
-    throw new SepareError(422, 'invalid_llm_settings', `The AI settings are incomplete: ${missing.map((p) => describeMissing(s, p)).join(', ')}`, { details: { field: missing[0], missing }, hint: `Set ${missing.map((p) => describeMissing(s, p)).join(', ')} in Server admin › AI` })
+    throw new SepareError(422, 'invalid_llm_settings', `The AI settings are incomplete: ${missing.map((p) => describeMissing(s, p)).join(', ')}`, { details: { field: missing[0], missing }, hint: `Set ${missing.map((p) => describeMissing(s, p)).join(', ')} in ${placeOf(o.org ?? null)}` })
   }
   if (!s.models.length) return null
   const entries: ChainEntry[] = s.models.map((m) => {
     const c = s.providers.find((x) => x.id === m.provider)!
     return { provider: buildOne(c, m.model, plain[c.id], o), vision: visionOf(c, m).vision, price: priceOf(m) }
   })
-  const chain = new ChainProvider(entries)
+  const chain = new ChainProvider(entries, o.org ?? null)
   CHAIN_KEYS.set(chain, s.models.map((m) => modelKeyOf(s, m)))
   return chain
 }
@@ -320,32 +350,31 @@ const CHAIN_KEYS = new WeakMap<LlmProvider, string[]>()
 export const chainModelKeys = (p: LlmProvider): string[] | null => CHAIN_KEYS.get(p) ?? null
 
 /** Stored secrets in clear, per connection. */
-export function plainSecrets(s: InstanceLlmSettings, stored: StoredSecrets): PlainSecrets {
+export function plainSecrets(s: InstanceLlmSettings, stored: StoredSecrets, org: LlmOwner = null): PlainSecrets {
   const out: PlainSecrets = {}
   for (const c of s.providers) {
     const one = { headers: {} as Record<string, string> } as PlainSecrets[string]
-    const k = reveal(stored[secretKey(c.id, 'apiKey')]?.value, `${c.id}.apiKey`)
+    const k = reveal(stored[secretKey(c.id, 'apiKey')]?.value, `${c.id}.apiKey`, org)
     if (k !== undefined) one.apiKey = k
-    for (const name of c.headers) { const v = reveal(stored[secretKey(c.id, `header.${name}`)]?.value, `${c.id}.header.${name}`); if (v !== undefined) one.headers[name] = v }
+    for (const name of c.headers) { const v = reveal(stored[secretKey(c.id, `header.${name}`)]?.value, `${c.id}.header.${name}`, org); if (v !== undefined) one.headers[name] = v }
     out[c.id] = one
   }
   return out
 }
-function reveal(v: string | undefined, field: string): string | undefined {
+function reveal(v: string | undefined, field: string, org: LlmOwner): string | undefined {
   if (!v) return undefined
   if (!isEncrypted(v)) return v
   try { return decryptSecret(v) } catch {
-    throw new SepareError(422, 'invalid_llm_settings', `The stored secret ${field} cannot be decrypted (was SEPARE_SECRET_KEY changed or removed?)`, { details: { field }, hint: 'Enter the key again in Server admin › AI' })
+    throw new SepareError(422, 'invalid_llm_settings', `The stored secret ${field} cannot be decrypted (was SEPARE_SECRET_KEY changed or removed?)`, { details: { field }, hint: `Enter the key again in ${placeOf(org)}` })
   }
 }
 
 /**
- * The server's LLM right now: the stored setting (rebuilt when it changes), else null. Cheap: the stored row comes from the settings store's cache, which sees a change by any process.
+ * The server's (or an organization's) LLM right now: the stored setting (rebuilt when it changes), else null. Cheap: the stored row comes from the settings store's cache, which sees a change by any process.
  */
-export function currentProvider(app: App): LlmProvider | null {
-  let rt = runtimes.get(app)
-  if (!rt) runtimes.set(app, (rt = { applied: undefined, provider: null, problem: null }))
-  const raw = app.admin.settings.get<{ updatedAt?: string }>(META_KEY)
+export function currentProvider(app: App, org: LlmOwner = null): LlmProvider | null {
+  const rt = runtimeOf(app, org)
+  const raw = app.admin.settings.get<{ updatedAt?: string }>(keyOf(org))
   const version = raw ? String(raw.updatedAt ?? '') : null
   if (version !== rt.applied) {
     const stored = storedLlmFrom(raw)
@@ -353,14 +382,16 @@ export function currentProvider(app: App): LlmProvider | null {
     rt.problem = null
     rt.stored = stored
     rt.subsets = new Map()
-    try { rt.provider = stored ? buildProvider(stored.settings, plainSecrets(stored.settings, stored.secrets)) : null } catch (e) {
+    try { rt.provider = stored ? buildProvider(stored.settings, plainSecrets(stored.settings, stored.secrets, org), { org, fetch: fetchOf(app, org) }) : null } catch (e) {
       const err = e as SepareError
       rt.provider = null
-      rt.problem = { code: err.code ?? 'invalid_llm_settings', message: err.message, hint: err.hint ?? 'Check Server admin › AI' }
+      rt.problem = { code: err.code ?? 'invalid_llm_settings', message: err.message, hint: err.hint ?? `Check ${placeOf(org)}` }
     }
   }
   return rt.provider
 }
+/** TES-864: does the organization have a connection of its own (models set up, working or not)? */
+export const organizationHasLlm = (app: App, organizationId: string): boolean => !!readStoredLlm(app, organizationId)?.settings.models.length
 
 // ------------------------------------------------------------------------------------------------ project chains (0.37)
 /** 0.37 (TES-372): the key a project uses to pick a model of Server admin › AI: "<connection id>/<model>". */
@@ -370,8 +401,8 @@ export function modelKeyOf(s: Pick<InstanceLlmSettings, 'providers'>, m: LlmMode
 }
 
 /** The models of Server admin › AI a project may pick. */
-export function instanceModelKeys(app: App): { key: string; providerId: string; provider: LlmKind | null; model: string | null; vision: boolean | null; role: 'main' | 'fallback' }[] {
-  const stored = readStoredLlm(app)
+export function instanceModelKeys(app: App, org: LlmOwner = null): { key: string; providerId: string; provider: LlmKind | null; model: string | null; vision: boolean | null; role: 'main' | 'fallback' }[] {
+  const stored = readStoredLlm(app, org)
   if (!stored) return []
   const s = stored.settings
   return s.models.map((m, i) => {
@@ -394,19 +425,19 @@ function buildProjectChain(stored: StoredInstanceLlm, entries: LlmModelEntry[], 
   const models = entries.filter((m) => s.providers.some((c) => c.id === m.provider)).map((m) => ({ ...emptyModel(m.provider, m.model), vision: m.vision ?? null, visionDetected: m.visionDetected ?? null, priceInput: m.priceInput ?? null, priceOutput: m.priceOutput ?? null }))
   if (!models.length) return null
   const providers = s.providers.filter((c) => models.some((m) => m.provider === c.id))
-  return buildProvider({ ...s, providers, models, purposes: {} }, plainSecrets(s, stored.secrets), o)
+  return buildProvider({ ...s, providers, models, purposes: {} }, plainSecrets(s, stored.secrets, o.org ?? null), o)
 }
 
 /** A chain of entries over the stored connections, cached per entry set and rebuilt when Server admin › AI changes. Call currentProvider first. */
-function cachedChain(app: App, entries: LlmModelEntry[], transcription = false): ChainProvider | null {
-  const rt = runtimes.get(app)!
+function cachedChain(app: App, entries: LlmModelEntry[], transcription: boolean, org: LlmOwner): ChainProvider | null {
+  const rt = runtimeOf(app, org)
   const stored = rt.stored
   if (!stored) return null
   rt.subsets ??= new Map()
   const cacheKey = JSON.stringify([transcription, ...entries.map((m) => [m.provider, m.model, m.vision, m.visionDetected, m.priceInput, m.priceOutput])])
   if (rt.subsets.has(cacheKey)) return rt.subsets.get(cacheKey)!
   let chain: ChainProvider | null = null
-  try { chain = buildProjectChain(stored, entries, { transcription }) } catch { chain = null }
+  try { chain = buildProjectChain(stored, entries, { transcription, org, fetch: fetchOf(app, org) }) } catch { chain = null }
   rt.subsets.set(cacheKey, chain)
   return chain
 }
@@ -415,11 +446,11 @@ function cachedChain(app: App, entries: LlmModelEntry[], transcription = false):
  * TES-520: the instance's chain for a purpose: the purpose's own chain when Server admin › AI › Use for sets one, else the
  * default chain (also for no purpose, and when none of the purpose's connections is left). Null without an LLM.
  */
-export function providerForPurpose(app: App, purpose?: AiPurpose | null): LlmProvider | null {
-  const main = currentProvider(app)
-  const entries = purpose ? runtimes.get(app)?.stored?.settings.purposes[purpose] : undefined
+export function providerForPurpose(app: App, purpose?: AiPurpose | null, org: LlmOwner = null): LlmProvider | null {
+  const main = currentProvider(app, org)
+  const entries = purpose ? runtimeOf(app, org).stored?.settings.purposes[purpose] : undefined
   if (!main || !entries?.length) return main
-  return cachedChain(app, entries, purpose === 'transcription') ?? main
+  return cachedChain(app, entries, purpose === 'transcription', org) ?? main
 }
 
 /**
@@ -427,10 +458,10 @@ export function providerForPurpose(app: App, purpose?: AiPurpose | null): LlmPro
  * in its order), or the instance chain for null. Cached per model set like currentProvider and rebuilt when Server admin › AI
  * changes. Entries whose connection is gone are skipped; null when none is left (or no LLM is configured).
  */
-export function providerForProjectModels(app: App, entries: ProjectModelEntry[] | null): LlmProvider | null {
-  const main = currentProvider(app)
+export function providerForProjectModels(app: App, entries: ProjectModelEntry[] | null, org: LlmOwner = null): LlmProvider | null {
+  const main = currentProvider(app, org)
   if (!entries) return main
-  return cachedChain(app, entries)
+  return cachedChain(app, entries, false, org)
 }
 
 /** Each entry of a project's set as the views show it: the connection's kind, whether it accepts images, a missing connection. */
@@ -450,7 +481,7 @@ export async function detectProjectVision(app: App, entries: ProjectModelEntry[]
   let plain: PlainSecrets
   try { plain = plainSecrets(stored.settings, stored.secrets) } catch { return }
   const models = entries.map((m) => ({ ...emptyModel(m.provider, m.model), visionDetected: m.visionDetected ?? null }))
-  await detectVision({ ...stored.settings, models, purposes: {} }, plain)
+  await detectVision({ ...stored.settings, models, purposes: {} }, plain, llmFetch)
   models.forEach((m, i) => { entries[i].visionDetected = m.visionDetected })
 }
 
@@ -472,15 +503,15 @@ export async function testProjectModels(app: App, entries: ProjectModelEntry[] |
 }
 
 /** Short status for plugin pages and the AI page: is there an LLM, which, and where it comes from. */
-export function llmStatus(app: App) {
-  const p = currentProvider(app)
+export function llmStatus(app: App, org: LlmOwner = null) {
+  const p = currentProvider(app, org)
   return {
     available: !!p, provider: p?.name ?? null, model: p?.model ?? null,
-    source: (readStoredLlm(app) ? 'stored' : 'default') as 'stored' | 'default',
+    source: (readStoredLlm(app, org) ? 'stored' : 'default') as 'stored' | 'default',
     fallbacks: p instanceof ChainProvider ? p.entries.length - 1 : 0,
     canSeeImages: p ? p.canSeeImages ?? null : null,
-    problem: runtimes.get(app)?.problem ?? null,
-    configurePath: '/instance/ai',
+    problem: runtimeOf(app, org).problem,
+    configurePath: org ? `/organizations/${org}/settings/ai` : '/instance/ai',
   }
 }
 
@@ -727,12 +758,12 @@ function safePlain(s: InstanceLlmSettings, stored: StoredSecrets): PlainSecrets 
 }
 
 /** OpenRouter: whether each model accepts images, from the model list (best effort, cached; failures leave it unknown). */
-async function detectVision(s: InstanceLlmSettings, plain: PlainSecrets): Promise<void> {
+async function detectVision(s: InstanceLlmSettings, plain: PlainSecrets, fetch: typeof llmFetch): Promise<void> {
   const lists = new Map<string, Promise<ModelList | null>>()
   for (const m of allModels(s)) {
     const c = s.providers.find((x) => x.id === m.provider)
     if (c?.kind !== 'openrouter' || !m.model) continue
-    if (!lists.has(c.id)) lists.set(c.id, listModels(listTarget(c, plain[c.id]), { fetch: llmFetch, timeoutMs: 5000 }).catch(() => null))
+    if (!lists.has(c.id)) lists.set(c.id, listModels(listTarget(c, plain[c.id]), { fetch, timeoutMs: 5000 }).catch(() => null))
     const list = await lists.get(c.id)!
     const found = list?.models.find((x) => x.id === m.model)
     if (found) m.visionDetected = found.vision
@@ -869,10 +900,10 @@ function assertTestPassed<T extends LlmTestResult>(t: T, o: { mainOnly?: boolean
 // ------------------------------------------------------------------------------------------------ the API
 const stateOf = secretState
 
-/** GET /v1/instance/ai. Keys and header values are never returned: only whether they are set and their last four characters. */
-export function instanceLlmView(app: App) {
-  const stored = readStoredLlm(app)
-  const status = llmStatus(app)
+/** GET /v1/instance/ai and /v1/organizations/:oid/ai. Keys and header values are never returned: only whether they are set and their last four characters. */
+export function instanceLlmView(app: App, org: LlmOwner = null) {
+  const stored = readStoredLlm(app, org)
+  const status = llmStatus(app, org)
   const settings = stored?.settings ?? defaultLlmSettings()
   const secrets = stored?.secrets ?? {}
   const chainOf = (models: LlmModelEntry[]) => models.map((m, i) => {
@@ -909,29 +940,30 @@ export function instanceLlmView(app: App) {
 }
 
 /** Validate, optionally test, and (unless dryRun) store and apply a change. */
-export async function putInstanceLlm(app: App, body: Record<string, unknown>, o: { dryRun: boolean; verify: boolean; by: string | null }) {
-  const stored = readStoredLlm(app)
+export async function putInstanceLlm(app: App, body: Record<string, unknown>, o: { dryRun: boolean; verify: boolean; by: string | null }, org: LlmOwner = null) {
+  const stored = readStoredLlm(app, org)
+  const build = { timeoutMs: 30_000, maxRetries: 0, org, fetch: fetchOf(app, org) }
   const prev = stored?.settings ?? defaultLlmSettings()
   const { settings, given, fields } = applyLlmPatch(prev, body)
   const { plain, changes } = resolveSecrets(stored ? prev : null, stored?.secrets ?? {}, settings, given)
-  const provider = buildProvider(settings, plain, { timeoutMs: 30_000, maxRetries: 0 })
-  for (const [i, c] of settings.providers.entries()) if (c.baseUrl) await assertNotMetadataHost(c.baseUrl, `providers[${i}].baseUrl`)
+  const provider = buildProvider(settings, plain, build)
+  for (const [i, c] of settings.providers.entries()) if (c.baseUrl) await assertAllowedHost(app, org, c.baseUrl, `providers[${i}].baseUrl`)
   // Seal before testing, so a missing SEPARE_SECRET_KEY fails fast (and nothing is stored on a dry run).
   const sealed = o.dryRun ? null : sealSecrets(stored?.secrets ?? {}, changes, nowIso())
-  await detectVision(settings, plain)
+  await detectVision(settings, plain, build.fetch)
   let verify: LlmTestResult | null = null
   if (o.verify && provider) {
     const chains: Partial<Record<AiPurpose, { provider: LlmProvider; ids: string[] }>> = {}
     for (const p of AI_PURPOSES) {
       const own = settings.purposes[p]
-      if (own?.length) chains[p] = { provider: buildProvider({ ...settings, models: own, purposes: {} }, plain, { timeoutMs: 30_000, maxRetries: 0, transcription: p === 'transcription' })!, ids: own.map((m) => m.provider) }
+      if (own?.length) chains[p] = { provider: buildProvider({ ...settings, models: own, purposes: {} }, plain, { ...build, transcription: p === 'transcription' })!, ids: own.map((m) => m.provider) }
     }
     verify = assertTestPassed(await withPurposeTests(await testChain(provider, settings.models.map((m) => m.provider)), chains))
   }
   if (sealed) {
     let updatedAt = nowIso()
     if (stored?.updatedAt && updatedAt <= stored.updatedAt) updatedAt = new Date(Date.parse(stored.updatedAt) + 1).toISOString()
-    writeStoredLlm(app, { settings, secrets: settings.providers.length ? sealed : {}, updatedAt, updatedBy: o.by })
+    writeStoredLlm(app, { settings, secrets: settings.providers.length ? sealed : {}, updatedAt, updatedBy: o.by }, org)
   }
   const keyChanges = Object.entries(changes)
   const mainKey = settings.models[0] ? secretKey(settings.models[0].provider, 'apiKey') : null
@@ -944,17 +976,17 @@ export async function putInstanceLlm(app: App, body: Record<string, unknown>, o:
 }
 
 /** POST /v1/instance/ai/test: test the LLM in effect: one tiny call per model. */
-export async function testCurrentLlm(app: App): Promise<LlmTestResult> {
-  const p = currentProvider(app)
+export async function testCurrentLlm(app: App, org: LlmOwner = null): Promise<LlmTestResult> {
+  const p = currentProvider(app, org)
   if (!p) {
-    const problem = llmStatus(app).problem
-    throw new SepareError(409, 'llm_not_configured', problem?.message ?? 'This server has no LLM configured', { hint: problem?.hint ?? 'Choose a provider in Server admin › AI (PATCH /v1/instance/ai; MCP update_settings { scope: "instance", section: "ai" })' })
+    const problem = llmStatus(app, org).problem
+    throw new SepareError(409, 'llm_not_configured', problem?.message ?? (org ? 'This organization has no AI connection' : 'This server has no LLM configured'), { hint: problem?.hint ?? (org ? 'An administrator of the organization adds one in Organization settings › AI' : 'Choose a provider in Server admin › AI (PATCH /v1/instance/ai; MCP update_settings { scope: "instance", section: "ai" })') })
   }
-  const settings = readStoredLlm(app)?.settings ?? defaultLlmSettings()
+  const settings = readStoredLlm(app, org)?.settings ?? defaultLlmSettings()
   // TES-520: the purposes with a chain of their own are tested too (results in `purposes`).
   const chains: Partial<Record<AiPurpose, { provider: LlmProvider; ids: string[] }>> = {}
   for (const purpose of AI_PURPOSES) {
-    const own = settings.purposes[purpose]?.length ? providerForPurpose(app, purpose) : null
+    const own = settings.purposes[purpose]?.length ? providerForPurpose(app, purpose, org) : null
     if (own && own !== p) chains[purpose] = { provider: own, ids: settings.purposes[purpose]!.map((m) => m.provider) }
   }
   const t = await withPurposeTests(await testChain(p, settings.models.map((m) => m.provider)), chains)
@@ -967,8 +999,8 @@ export async function testCurrentLlm(app: App): Promise<LlmTestResult> {
  * `{ provider: "<id>" }` (a saved provider) or `{ provider: { kind, baseUrl, … }, secrets: { apiKey, headers } }` (the
  * form before saving; secrets left out are taken from the saved provider with the same id, kind and base URL).
  */
-export async function listInstanceModels(app: App, body: Record<string, unknown>) {
-  const stored = readStoredLlm(app)
+export async function listInstanceModels(app: App, body: Record<string, unknown>, org: LlmOwner = null) {
+  const stored = readStoredLlm(app, org)
   let conn: LlmConnection
   let given: GivenSecrets[string] = {}
   if (typeof body.provider === 'string') {
@@ -990,14 +1022,14 @@ export async function listInstanceModels(app: App, body: Record<string, unknown>
   const draft: InstanceLlmSettings = { providers: [conn], models: [], purposes: {} }
   const { plain } = resolveSecrets(stored?.settings ?? null, stored?.secrets ?? {}, draft, { [conn.id]: given })
   if (PROVIDER_INFO[conn.kind].needsKey && !plain[conn.id]?.apiKey) throw invalid('apiKey', `${PROVIDER_INFO[conn.kind].label} needs an API key to list its models`, 'Enter the key first')
-  if (conn.baseUrl) await assertNotMetadataHost(conn.baseUrl, 'baseUrl')
-  const list = await listModels(listTarget(conn, plain[conn.id]), { fetch: llmFetch, fresh: body.fresh === true })
+  if (conn.baseUrl) await assertAllowedHost(app, org, conn.baseUrl, 'baseUrl')
+  const list = await listModels(listTarget(conn, plain[conn.id]), { fetch: fetchOf(app, org), fresh: body.fresh === true })
   return { provider: conn.kind, providerId: conn.id, baseUrl: baseUrlOf(conn), keyChecked: list.keyChecked, ms: list.ms, count: list.models.length, models: list.models }
 }
 
 /** DELETE /v1/instance/ai: back to no LLM. */
-export function resetInstanceLlm(app: App) {
-  writeStoredLlm(app, null)
+export function resetInstanceLlm(app: App, org: LlmOwner = null) {
+  writeStoredLlm(app, null, org)
 }
 
 /** Doctor (TES-339): the saved setting as a one-line description with the secrets masked. */

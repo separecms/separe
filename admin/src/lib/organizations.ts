@@ -312,7 +312,7 @@ export const ORGANIZATION: NavTree<NavEnv, OrgNode> = {
     // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).
     { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', perm: 'administrator', module: 'digests', server: { item: 'digests' } },
     // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
-    { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', server: { item: 'ai', subs: ['instructions', 'personas', 'agents'], home: 'instructions' } },
+    { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas, agents and AI connections of the organization\'s projects: their voice, binding policy, the agents\' kill switch, providers and keys', server: { item: 'ai', subs: ['instructions', 'personas', 'agents'], home: 'instructions' } },
   ],
 }
 /** Is a module on for the organization: on for the server and not switched off by the organization. */

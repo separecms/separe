@@ -551,6 +551,9 @@ GET /v1/organizations/:oid/activity/settings  tier=open anonymous=401:unauthoriz
 PATCH /v1/organizations/:oid/activity/settings  tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/agent-connections  tier=open anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/agent-connections/:id  tier=studio:tokens anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/ai  module=ai tier=studio:ai-providers anonymous=401:unauthorized
+GET /v1/organizations/:oid/ai  module=ai tier=open anonymous=401:unauthorized
+PATCH /v1/organizations/:oid/ai  module=ai tier=studio:ai-providers dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/agent-templates  module=ai tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/agent-templates  module=ai tier=studio:ai-agents dry anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/ai/agent-templates/:id  module=ai tier=studio:ai-agents dry anonymous=401:unauthorized
@@ -565,8 +568,10 @@ GET /v1/organizations/:oid/ai/instructions/:id  module=ai tier=open anonymous=40
 PUT /v1/organizations/:oid/ai/instructions/:id  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized
+POST /v1/organizations/:oid/ai/models  module=ai tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/personas  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized
+POST /v1/organizations/:oid/ai/test  module=ai tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/approvals  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/approvals/:id  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/approvals/:id/decide  tier=agent anonymous=401:unauthorized

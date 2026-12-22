@@ -30,16 +30,16 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|
 | `get_ai_usage` | `analytics:read` | read-only | `by?`, `compare?`, period, filters |
-| `test_ai` | `admin` (instance admin) | read-only, open-world | `scope?`, `models?` |
+| `test_ai` | `admin` (instance admin) | read-only, open-world | `scope?`, `organizationId?`, `models?` |
 | `list_ai_calls` | `activity:read` (`id`: `admin`) | read-only | `id?`, period, filters, `sort?`, `order?`, `page?`, `pageSize?` |
 
 - **Settings**: the `ai` section of [`get_settings` / `update_settings`](settings.md#settings), as [`GET` and `PATCH …/ai`](../http-api/ai.md#project-ai-and-the-ai-log). Reading returns:
-  - the settings: `enabled`, `models`, `budget`, `roles`, `knowledge`, `logRetentionDays` and `privateMedia`;
-  - what is in effect for you: `effective.available`, `canUse`, `reason`, `models`, and `instanceModels` and `connections` for admins;
+  - the settings: `enabled`, `models`, `connection`, `budget`, `roles`, `knowledge`, `logRetentionDays` and `privateMedia`;
+  - what is in effect for you: `effective.available`, `canUse`, `reason`, `source` (whose connection answers: `project`, `organization` or `instance`), `models`, and `instanceModels` and `connections` for admins;
   - the budget period's spend: `usage` with `period`, `spentUsd`, `limitUsd` and `resetsAt`.
 - **Changing the settings**: `update_settings { section: "ai", value, dryRun? }`. Always call with `dryRun: true` first: it returns `preview` and `changed`. `400 invalid_ai_settings` names the field.
   - Keys left out keep their value.
-  - `enabled`, `models`, `budget` and `roles` decide who may use AI, the models and the budget. They are Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
+  - `enabled`, `models`, `connection`, `budget` and `roles` decide who may use AI, the models, whose connection and the budget. They are Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
   - Agents may change `knowledge`, `privateMedia` and `logRetentionDays`. `logRetentionDays` needs an instance admin's credential.
   - `assistant` and `contexts` are refused with `400 invalid_ai_settings`. The assistant is an agent, and its persona and AI context are instructions: a person changes them in the Studio.
 - **Period and filters** of both AI log tools, as the [filters of the AI log](../http-api/ai.md#filters-of-the-ai-log):
@@ -53,7 +53,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `compare: "previous"` adds `previous`: the totals of the period of the same length before, under the same filters.
   - A period of 72 hours or less adds `byHour`.
   - `by: "agent"`: the usage per agent instead (and per feature for calls without one), as [`GET …/ai/usage/agents`](../http-api/ai.md#feedback-evals-and-traces): calls, failed, tokens, `tokensCached`, `cacheRatio`, cost, runs, `avgRunUsd`; `cache.reported` says whether any provider reported cache use. Only the period arguments apply.
-- **`test_ai`** `{ scope?, models? }`: one tiny call per model, without saving. Returns `results[]` with each model's time and answer.
+- **`test_ai`** `{ scope?, models? }`: one tiny call per model, without saving. `scope: "organization"` tests the [organization's connection](../../guides/ai/projects.md#connections-of-an-organization) (its administrators, with `organizationId?`). Returns `results[]` with each model's time and answer.
   - `scope: "project"` (the default): the project's set, or a draft `models` (`null` = the server's chain). As [`POST …/ai/test`](../http-api/ai.md#project-ai-and-the-ai-log).
   - `scope: "instance"`: the server's LLM in effect, the main model and every fallback. Policy group `instance`.
   - `409 llm_not_configured` when no model has a connection.

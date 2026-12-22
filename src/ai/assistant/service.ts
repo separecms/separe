@@ -20,6 +20,7 @@ import { aiAllowed, aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, re
 import { budgetState, overBudget } from '../budget.ts'
 import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
+import { mayUseConnection, payerOf, projectConnection } from '../connection.ts' // TES-864
 import { knowledgeSources } from '../knowledge.ts'
 import { ASSISTANT_LIMITS, builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
@@ -155,7 +156,7 @@ function assistantPause(app: App, access: Access, code: string | null): Assistan
   if (code !== 'ai_budget_exceeded' && code !== 'llm_not_configured') return null
   const settings = projectAiSettings(app, access.projectId)
   const admin = isInstanceAdmin(access)
-  if (!settings.enabled && code === 'llm_not_configured') return null // AI was never meant for this project
+  if (!mayUseConnection(settings, projectConnection(app, access.projectId, settings)) && code === 'llm_not_configured') return null // AI was never meant for this project
   if (!aiAllowed(app, access) || !(admin || builtinAgent(app, access.projectId, 'assistant').enabled)) return null
   const b = code === 'ai_budget_exceeded' ? budgetState(app, access.projectId, settings.budget) : null
   return { reason: b ? 'budget' : 'model', until: b?.resetsAt ?? null, period: b?.period ?? null, canChange: admin }
@@ -541,7 +542,7 @@ export class AssistantService {
         recordTaint(this.runs, runId, taint)
         return taint.level ?? 'outside'
       },
-      overBudget: () => overBudget(this.app, ctx.project.id, settings.budget),
+      overBudget: () => (provider instanceof GovernedProvider ? provider.refresh() : null) ?? overBudget(this.app, ctx.project.id, settings.budget),
       holdRefusal: (c) => {
         if (c.write && !canPropose) return { error: 'read_only', message: `${c.tool.name} changes something, and this person can only read here. Explain what to change instead.`, summary: 'Not run: read-only' }
         // TES-769 (a real run): a contributor asked to publish, and run_document_actions with a publish action got a card
@@ -697,7 +698,7 @@ export class AssistantService {
       const id = recordAiUsage(this.app, {
         projectId: scope.projectId, ...who, principalLabel: tag.label, feature: 'assistant', dataset: scope.dataset || null, conversationId: convId, messageId,
         agentId: agent.id, runId: run.id, stepSeq: r.stepSeq ?? null,
-        provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
+        provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
         latencyMs: Date.now() - r.started, status, ...(r.err ? callErrorLog(r.err) : status === 'refused' ? { errorCode: 'agent_refused' } : {}),
         requestId: input.requestId ?? null,

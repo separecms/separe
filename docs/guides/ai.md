@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-22
 ---
 
 # Server AI (Server admin › AI)
@@ -8,7 +8,7 @@ Set up the server's LLM in **Server admin › AI**, and govern AI per project: w
 
 To connect an external agent (Claude, Cursor) to Separe over MCP instead, read [AI agents](../guides/ai-agents.md). For the chat panel in the editor, read [AI assistant](../guides/ai-assistant.md).
 
-Separe has one LLM setup per server. It runs:
+Separe has one LLM setup per server, and an organization can add [connections of its own](ai/projects.md#connections-of-an-organization) for its projects. It runs:
 
 - [AI actions](../guides/ai-agents.md#ai-actions) (`run_agent_action`) and [saved AI actions](../guides/ai-instructions.md#saved-ai-actions) in the ✨ menus;
 - AI automation steps;

@@ -3,7 +3,7 @@
 // validates the result with the schema engine before anything is written.
 import { SepareError } from '../lib/errors.ts'
 import { fetchWithRetry, retryAfterMs } from '../lib/http-retry.ts'
-import { PROVIDER_ERROR_CODES, ProviderError, noteAttempts, providerAnswerError, providerConnectionError, type Attempt } from './provider-errors.ts'
+import { PROVIDER_ERROR_CODES, ProviderError, aiPlace, noteAttempts, providerAnswerError, providerConnectionError, type Attempt } from './provider-errors.ts'
 
 export interface LlmImage { mediaType: string; data: string }
 export interface LlmRequest {
@@ -231,7 +231,7 @@ function callArgs(raw: string): Pick<ChatToolCall, 'arguments' | 'invalidArgumen
 const brokenStream = (why: string) => new ProviderError('agent_provider_error', { answer: why, message: 'The AI provider broke off before the answer was complete' })
 
 /** 0.21 (WS-W): the next step when no LLM is configured. */
-export const LLM_HINT = 'An instance admin sets up the server\'s LLM in Server admin › AI (PATCH /v1/instance/ai; MCP update_settings { scope: "instance", section: "ai" })'
+export const LLM_HINT = 'An instance admin sets up the server\'s LLM in Server admin › AI (PATCH /v1/instance/ai; MCP update_settings { scope: "instance", section: "ai" }), or an administrator of the organization adds a connection in Organization settings › AI'
 
 type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>
 
@@ -638,7 +638,10 @@ export class ChainProvider implements LlmProvider {
   readonly name: string
   readonly model: string
   readonly entries: ChainEntry[]
-  constructor(entries: ChainEntry[]) {
+  /** TES-864: the organization whose connection (and money) this is; null for the server's. */
+  readonly organizationId: string | null
+  constructor(entries: ChainEntry[], organizationId: string | null = null) {
+    this.organizationId = organizationId
     if (!entries.length) throw new Error('ChainProvider needs at least one entry')
     this.entries = entries
     this.name = entries[0].provider.name
@@ -658,9 +661,9 @@ export class ChainProvider implements LlmProvider {
   async complete(req: LlmRequest): Promise<LlmResult> {
     const candidates = req.images?.length ? this.visionOrder() : this.entries
     if (!candidates.length) {
-      throw new SepareError(422, 'llm_vision_unavailable', 'None of the models set up in Server admin › AI accepts images', {
+      throw new SepareError(422, 'llm_vision_unavailable', `None of the models set up in ${aiPlace(this.organizationId)} accepts images`, {
         details: { models: this.entries.map((e) => ({ provider: e.provider.name, model: e.provider.model, vision: e.vision })) },
-        hint: 'In Server admin › AI, turn on "Accepts images" for a model that can see images, or add one as a fallback (Claude models, gpt-5.5, an OpenRouter model with image input)',
+        hint: `In ${aiPlace(this.organizationId)}, turn on "Accepts images" for a model that can see images, or add one as a fallback (Claude models, gpt-5.5, an OpenRouter model with image input)`,
       })
     }
     const attempts: Attempt[] = []
@@ -672,7 +675,7 @@ export class ChainProvider implements LlmProvider {
         return { ...r, provider: r.provider ?? e.provider.name, model: r.model ?? e.provider.model, usage: { ...(r.usage ?? {}), ...(costUsd !== undefined ? { costUsd } : {}) }, ...(attempts.length ? { fallbackFrom: attempts } : {}) }
       } catch (err) {
         const se = err as SepareError
-        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts)
+        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts, this.organizationId)
         attempts.push({ provider: e.provider.name, model: e.provider.model, code: se.code, message: se.message })
       }
     }
@@ -685,11 +688,11 @@ export class ChainProvider implements LlmProvider {
    */
   chat(req: ChatRequest): AsyncIterable<ChatEvent> {
     const atts = req.messages.flatMap((m) => (m.role === 'user' ? m.attachments ?? [] : []))
-    if (!atts.length) return chainChat(this.entries, req)
+    if (!atts.length) return chainChat(this.entries, req, this.organizationId)
     let entries = atts.some((a) => a.kind === 'image') ? this.visionOrder() : this.entries
     if (atts.some((a) => a.kind === 'pdf')) entries = entries.filter((e) => e.vision !== false && e.provider.canReadPdf === true)
     if (!entries.length) throw attachmentsUnreadable(atts.some((a) => a.kind === 'pdf') ? 'pdf' : 'image')
-    return chainChat(entries, req)
+    return chainChat(entries, req, this.organizationId)
   }
 
   /** TES-457: entries that can transcribe, in order. */
@@ -707,7 +710,7 @@ export class ChainProvider implements LlmProvider {
         return await candidates[i].provider.transcribe!(req)
       } catch (err) {
         const se = err as SepareError
-        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts)
+        if (!FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts, this.organizationId)
         attempts.push({ provider: candidates[i].provider.name, model: candidates[i].provider.model, code: se.code, message: se.message })
       }
     }
@@ -720,9 +723,9 @@ export class ChainProvider implements LlmProvider {
  * 0.37 (TES-373): chat through the chain. An entry that fails before it streamed anything (provider error, no chat
  * support) hands over to the next one; once text or a tool call was streamed, an error ends the turn.
  */
-async function* chainChat(entries: ChainEntry[], req: ChatRequest): AsyncGenerator<ChatEvent> {
+async function* chainChat(entries: ChainEntry[], req: ChatRequest, organizationId: string | null): AsyncGenerator<ChatEvent> {
   const candidates = entries.filter((e) => typeof e.provider.chat === 'function')
-  if (!candidates.length) throw new SepareError(422, 'llm_chat_unavailable', 'None of the models set up in Server admin › AI supports chat', { hint: 'Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI' })
+  if (!candidates.length) throw new SepareError(422, 'llm_chat_unavailable', `None of the models set up in ${aiPlace(organizationId)} supports chat`, { hint: `Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in ${aiPlace(organizationId)}` })
   const attempts: Attempt[] = []
   for (let i = 0; i < candidates.length; i++) {
     const e = candidates[i]
@@ -737,7 +740,7 @@ async function* chainChat(entries: ChainEntry[], req: ChatRequest): AsyncGenerat
       return
     } catch (err) {
       const se = err as SepareError
-      if (started || !FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts)
+      if (started || !FALLBACK_CODES.has(se?.code) || i === candidates.length - 1) throw noteAttempts(err, attempts, organizationId)
       attempts.push({ provider: e.provider.name, model: e.provider.model, code: se.code, message: se.message })
     }
   }

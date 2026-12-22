@@ -21,6 +21,12 @@ const SETUP = {
   code: 'agent_provider_setup', message: 'The AI service of this server needs attention from an administrator',
   hint: 'Trying again does not help until it is fixed. Tell an administrator of this server: Server admin › AI shows what is wrong',
 }
+/** TES-864: where the AI connections are set: the server's and an organization's (an organization's failure sends people to the organization's administrators). */
+export const SERVER_AI = 'Server admin › AI'
+export const ORGANIZATION_AI = 'Organization settings › AI'
+export const aiPlace = (organizationId: string | null | undefined): string => (organizationId ? ORGANIZATION_AI : SERVER_AI)
+const forOrganization = (s: string) => s.replaceAll(SERVER_AI, ORGANIZATION_AI).replaceAll('of this server', 'of the organization')
+const ORGANIZATION_SETUP = { code: SETUP.code, message: forOrganization(SETUP.message), hint: forOrganization(SETUP.hint) }
 const WORDS: Record<ProviderErrorCode, Words> = {
   agent_provider_auth: { status: 502, setup: true, message: 'The AI provider rejected the API key', hint: SETUP.hint, admin: 'Check or replace the key in Server admin › AI, then test the connection there' },
   agent_provider_no_credit: { status: 502, setup: true, message: 'The account at the AI provider has no credit left', hint: SETUP.hint, admin: 'Add credit or raise the spending limit at the provider, or choose another provider in Server admin › AI' },
@@ -47,19 +53,28 @@ export interface Attempt { provider: string; model: string; code: string; messag
 const facts = new WeakMap<object, ProviderFacts>()
 /** The technical side of a failed model call: for the AI log and the connection test of Server admin, never for an answer. */
 export const providerFacts = (e: unknown): ProviderFacts => (e && typeof e === 'object' ? facts.get(e) : undefined) ?? { status: null, answer: null, attempts: [] }
-/** Remember which entries of a chain failed before `e` (any error a chain ends with). */
-export function noteAttempts<E>(e: E, attempts: Attempt[]): E {
+/** Remember which entries of a chain failed before `e` (any error a chain ends with), and whose chain it is (TES-864). */
+export function noteAttempts<E>(e: E, attempts: Attempt[], organizationId: string | null = null): E {
+  if (organizationId && e instanceof ProviderError) e.atOrganization()
   if (attempts.length && e && typeof e === 'object') facts.set(e, { ...providerFacts(e), attempts })
   return e
 }
 
 export class ProviderError extends SepareError {
   declare code: ProviderErrorCode
+  organization = false
   constructor(code: ProviderErrorCode, about: { status?: number | null; answer?: unknown; message?: string } = {}) {
     const w = WORDS[code]
     super(w.status, code, w.setup ? SETUP.message : about.message ?? w.message, { hint: w.hint, ...(code === 'agent_provider_rate_limited' ? { headers: { 'retry-after': '60' } } : {}) })
     this.name = 'ProviderError'
     facts.set(this, { status: about.status ?? null, answer: line(about.answer), attempts: [] })
+  }
+  /** TES-864: the connection that failed is the organization's: its administrators fix it. */
+  atOrganization(): this {
+    this.organization = true
+    this.message = forOrganization(this.message)
+    if (this.hint) this.hint = forOrganization(this.hint)
+    return this
   }
   /** What anyone may read: a cause about the server's account is `agent_provider_setup`. */
   override toJSON() {
@@ -68,7 +83,7 @@ export class ProviderError extends SepareError {
   /** What a person who may change the AI settings reads: the cause and where to fix it. */
   forAdmin(): SepareError {
     const w = WORDS[this.code]
-    return new SepareError(this.status, this.code, w.setup ? w.message : this.message, { hint: w.admin, ...(this.headers ? { headers: this.headers } : {}) })
+    return new SepareError(this.status, this.code, w.setup ? w.message : this.message, { hint: this.organization ? forOrganization(w.admin) : w.admin, ...(this.headers ? { headers: this.headers } : {}) })
   }
 }
 
@@ -91,12 +106,13 @@ export const callErrorFor = (e: unknown, who: Reader, where: string): { code: st
 
 /** A stored error (a chat message) for a reader who may not change the AI settings: a cause about the server's account reads as SETUP. */
 export function storedErrorFor<E extends { code: string; message: string; hint?: string }>(e: E, who: Reader): E | typeof SETUP {
-  return Object.hasOwn(WORDS, e.code) && WORDS[e.code as ProviderErrorCode].setup && !changesAiSettings(who) ? SETUP : e
+  return Object.hasOwn(WORDS, e.code) && WORDS[e.code as ProviderErrorCode].setup && !changesAiSettings(who) ? (e.hint?.includes(ORGANIZATION_AI) || e.hint?.includes('of the organization') ? ORGANIZATION_SETUP : SETUP) : e
 }
 
 /** The codes only instance admins read; in the project's AI log everyone else reads SETUP (src/ai/log.ts `causes: false`). */
 export const SETUP_CAUSES: readonly string[] = Object.entries(WORDS).filter(([, w]) => w.setup).map(([code]) => code)
 export const SETUP_ERROR: Readonly<typeof SETUP> = SETUP
+export const ORGANIZATION_SETUP_ERROR: Readonly<typeof SETUP> = ORGANIZATION_SETUP
 
 /** The fields of an AI log row for a failed call: the cause, its plain words and the HTTP status. */
 export function callErrorLog(e: unknown): { errorCode: string; errorMessage: string } {
