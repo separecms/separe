@@ -42,6 +42,8 @@ const REWRITES: Record<string, string[]> = {
   // TES-763: the knowledge build is removed: its tables go, entries get their type in the schema (and a list where
   // restricted documents exist), the knowledge settings, switches, widgets and open issue tasks go
   '102_knowledge_build_removed.sql': ['knowledge_builds', 'knowledge_issues', 'schema_versions', 'projects', 'organizations', 'meta', 'restricted_documents', 'inbox_state', 'task_approvals'],
+  // TES-889: the switches of notifications, digests and chat become one switch
+  '113_one_notifications_module.sql': ['meta', 'projects', 'organizations'],
 }
 
 const ROOT = join(import.meta.dirname, '..')

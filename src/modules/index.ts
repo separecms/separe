@@ -13,9 +13,7 @@ import { agents } from './agents.ts'
 import { ai } from './ai.ts'
 import { analytics } from './analytics.ts'
 import { automations } from './automations.ts'
-import { chat } from './chat.ts'
 import { comments } from './comments.ts'
-import { digests } from './digests.ts'
 import { discussions } from './discussions.ts'
 import { feeds } from './feeds.ts'
 import { firewall } from './firewall.ts'
@@ -27,7 +25,7 @@ import { translation } from './translation.ts'
 
 export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   notifications, feeds, forms, profiles, comments, notes, // the hooks of comments run before those of notes
-  ai, discussions, chat, agents, automations, digests, firewall, translation, analytics,
+  ai, discussions, agents, automations, firewall, translation, analytics,
 ]
 
 /** Tool providers are process-wide (each call names its App), and tests create many Apps. */

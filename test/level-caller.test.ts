@@ -21,7 +21,7 @@ const stranger = await (async () => {
   return h.login('stranger@levels.test', 'member-password-1')
 })()
 const as = (s: { cookie: string; csrf: string }) => ({ cookie: s.cookie, csrf: s.csrf })
-assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true, digests: true } } })).status, 200)
+assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } })).status, 200)
 
 // ------------------------------------------------------------------------------------------------ the helper itself
 const helpers = {
@@ -146,7 +146,7 @@ test('AI personas and agent templates: the organization routes need its people, 
 })
 
 test('notifications and digests: an organization with the module off answers 404 module_disabled (checked by the route)', async () => {
-  assert.equal((await call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { notifications: false, digests: false } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { notifications: false } } })).status, 200)
   try {
     for (const path of [`/v1/organizations/${oid}/notification-channels`, `/v1/organizations/${oid}/digests`]) {
       const r = await call('GET', path)
@@ -154,6 +154,6 @@ test('notifications and digests: an organization with the module off answers 404
       assert.equal(r.json.error?.code ?? r.json.code, 'module_disabled')
     }
   } finally {
-    assert.equal((await call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { notifications: null, digests: null } } })).status, 200)
+    assert.equal((await call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { notifications: null } } })).status, 200)
   }
 })

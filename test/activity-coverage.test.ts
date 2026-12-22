@@ -68,7 +68,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests$/, "'digest.created'"], [/^PATCH \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests\/:id$/, "'digest.updated'"],
   [/^DELETE \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests\/:id$/, "'digest.deleted'"], [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests\/:id\/test$/, "'digest.test_sent'"],
   [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests\/:id\/send$/, "'digest.sent'"], [/^PUT \/v1\/auth\/digests\/:id\/subscription$/, "'digest.subscribed'"],
-  [/^PUT \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests\/pause$/, "'digest.paused'"],
+  [/^PUT \/v1\/(organizations\/:oid|projects\/:pid|instance)\/notification-pauses$/, "'notification.paused'"],
   [/^DELETE \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-rules\/:id$/, "'notification.rule_deleted'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/notification-deliveries\/:id\/retry$/, "'notification.delivery_retried'"],
   // TES-833: chat channels (src/chat/service.ts): a project's connections and a person's linked chat accounts.
   [/^POST \/v1\/projects\/:pid\/chat-connections$/, "'chat.connection_created'"], [/^PATCH \/v1\/projects\/:pid\/chat-connections\/:id$/, "'chat.connection_updated'"],

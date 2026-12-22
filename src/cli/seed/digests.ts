@@ -13,7 +13,6 @@ import type { User } from '../../store/types.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { digests } from '../../digest/service.ts'
 import { notifications } from '../../notifications/service.ts'
-import { moduleEnabled } from '../../modules.ts'
 
 export const DEMO_DIGESTS = { weekly: 'Weekly editorial digest', agents: 'Daily agent report' } as const
 
@@ -27,9 +26,8 @@ export async function seedDigests(app: App, o: { projectId: string; owner: User 
   if (!place) return
   const caller = { place, principal, user: o.owner }
   const timeZone = 'Europe/Bratislava'
-  // The demo's email channel (example.com: nothing leaves the server), when the notifications module seeded it.
-  const inbox = moduleEnabled(app, 'notifications', o.projectId)
-    ? notifications(app).store.channels({ organizationId: null, projectId: o.projectId }).find((c) => c.name === 'Editorial team inbox') : undefined
+  // The demo's email channel (example.com: nothing leaves the server).
+  const inbox = notifications(app).store.channels({ organizationId: null, projectId: o.projectId }).find((c) => c.name === 'Editorial team inbox')
   await svc.upsert(owner, null, {
     name: DEMO_DIGESTS.weekly, description: 'What the team edited, what waits for you and what blocks publishing',
     sections: [

@@ -1,6 +1,6 @@
 // TES-530 (0.77), TES-819: the personal daily digest, the built-in digest of the digest engine (src/digest/). Its one
 // section is the held notifications; its recipient is the person; its schedule is their hour (./schedule.ts). It is
-// core: it works with the digests module off (a module switch never silences what a person chose).
+// core: it works with the notifications module off (a module switch never silences what a person chose).
 //
 // The daily digest. A person who chose it for a kind (Account › Notifications; DIGEST_KINDS of
 // src/email/notifications.ts) gets that kind's notices as items of one email a day instead of one email each.

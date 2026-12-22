@@ -10,7 +10,8 @@ import { narrowEvent } from '../activity/store.ts'
 import { parseActivityMatch } from '../activity/match.ts'
 import type { ActivityEvent } from '../activity/types.ts'
 import { PLACEHOLDERS } from './render.ts'
-import type { Owner, QuietHours, Rule, RuleTemplate } from './types.ts'
+import type { Owner } from '../channels/types.ts'
+import type { QuietHours, Rule, RuleTemplate } from './types.ts'
 
 export const MAX_BATCH_SECONDS = 3600
 export const MAX_PER_HOUR = 1000

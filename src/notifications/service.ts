@@ -12,12 +12,18 @@
 //      failures retry with backoff, permanent ones (4xx, the SMS daily cap) stop at once. After PAUSE_AFTER_FAILURES
 //      failed attempts in a row a channel pauses itself (an activity entry, the state "paused" in every list) until an
 //      administrator resumes it.
+//
+// Channels are core (src/channels/registry.ts); this file is their one delivery path: rules, digests (src/digest/targets.ts)
+// and the automations' messages all become rows of notification_deliveries. Each part can be paused for a place (./pause.ts).
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isInstanceAdminPrincipal } from '../content/project-settings.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { moduleDisabled, moduleEnabled } from '../modules.ts'
+import { PAUSE_AFTER_FAILURES, channelState, channelView, checkChannel, renderFor, sendThrough, type ChannelInput } from '../channels/registry.ts'
+import type { SendContext } from '../channels/kind.ts'
+import type { Attempt, Channel, DeliveryEvent, Owner } from '../channels/types.ts'
 import { chat } from '../chat/service.ts' // TES-833: chat app channels
 import { privateTypes } from '../content/visibility.ts'
 import { matchDims, type ActivityMatch } from '../activity/match.ts'
@@ -26,11 +32,10 @@ import type { ActivityEvent } from '../activity/types.ts'
 import type { ActivityScope } from '../activity/store.ts'
 import { studio } from '../email/notices.ts'
 import { NotificationStore, LEASE_MS } from './store.ts'
-import { PAUSE_AFTER_FAILURES, channelView, checkChannel, type ChannelInput } from './channels.ts'
 import { checkRule, quietUntil, visibleTo, type CheckedRule, type PrivateParts, type RuleInput } from './rules.ts'
-import { buildMessage, deliveryEvent, shortLinkOf, smsText, webhookPayload, type RenderContext } from './render.ts'
-import { dayStart, sendOnce, type Attempt } from './send.ts'
-import type { Channel, Delivery, DeliveryEvent, DeliveryStatus, Owner, Rule } from './types.ts'
+import { buildMessage, deliveryEvent, type RenderContext } from './render.ts'
+import { pausedError, pauseFor, placeOf, setPause, type Part, type Pause } from './pause.ts'
+import type { Delivery, DeliveryStatus, Rule } from './types.ts'
 import { hidesReads } from '../sharing/model.ts' // TES-852
 
 /** Entries a delivery keeps by name (a burst counts the rest). */
@@ -39,12 +44,19 @@ const MAX_STORED_EVENTS = 20
 export const DELIVERY_RETENTION_DAYS = 30
 /** Test messages per channel in 10 minutes. */
 const MAX_TESTS = 10
+/** How often a delivery of a paused part looks again whether the pause ended. */
+const PAUSED_RECHECK_MS = 5 * 60_000
 /** How long the rule cache is trusted (rules changed by another process take effect within it). */
 const RULES_TTL_MS = 30_000
 
 const levelName = (o: Pick<Owner, 'level'>) => (o.level === 'instance' ? 'server' : o.level)
 export const channelNotFound = (id: string) => new SepareError(404, 'notification_channel_not_found', `No notification channel ${id} at this level`, { details: { id }, hint: 'List the channels of this level: GET …/notification-channels (MCP list_notification_channels)' })
 export const ruleNotFound = (id: string) => new SepareError(404, 'notification_rule_not_found', `No notification rule ${id} at this level`, { details: { id }, hint: 'List the rules of this level: GET …/notification-rules (MCP list_notification_rules)' })
+
+/** The start of today (UTC), for the SMS daily cap. */
+const dayStart = (now = Date.now()) => `${new Date(now).toISOString().slice(0, 10)}T00:00:00.000Z`
+/** The part a delivery belongs to: a digest's (its key), else the rules' (with the automations' messages). */
+const partOf = (d: Pick<Delivery, 'batchKey'>): Part => (d.batchKey?.startsWith('digest:') ? 'digests' : 'rules')
 
 const NO_RESTRICTED: ReadonlySet<string> = new Set()
 const restrictedIds = new WeakMap<object, ReadonlySet<string>>()
@@ -126,6 +138,20 @@ export class NotificationService {
     } catch { return false }
   }
 
+  /** Are the rules paused where this rule is defined, or in the project the entry comes from? */
+  #rulesPaused(rule: Rule, entryProject: string | null | undefined): Pause | null {
+    return pauseFor(this.app, 'rules', rule, this.now()) ?? (entryProject && entryProject !== rule.projectId ? pauseFor(this.app, 'rules', placeOf(entryProject), this.now()) : null)
+  }
+  /** Pause or resume one part of a place (./pause.ts), with an activity entry. */
+  setPause(o: Owner, body: Record<string, unknown>, actor: Principal) {
+    const r = setPause(this.app, o, body, actor.kind === 'user' ? actor.user.id : null)
+    if (r.changed) {
+      this.app.activity.record({ action: r.pause ? 'notification.paused' : 'notification.resumed', projectId: o.projectId, organizationId: o.organizationId ?? undefined, actor,
+        target: { type: 'notification_part', id: r.part, label: r.part }, details: { part: r.part, level: o.level, ...(r.pause?.until ? { until: r.pause.until } : {}) } })
+    }
+    return r
+  }
+
   #flush() {
     const events = this.#pending.splice(0)
     if (!events.length) return
@@ -137,7 +163,7 @@ export class NotificationService {
         try {
           const seen = visibleTo(e, rule, this.#privateOf, this.#restrictedOf)
           if (!seen || !eventMatches(seen, rules.dims.get(rule.id)!)) continue
-          if (!this.moduleOn(rule, seen.projectId)) continue
+          if (!this.moduleOn(rule, seen.projectId) || this.#rulesPaused(rule, seen.projectId)) continue
           let matched = false
           for (const id of rule.channels) {
             const c = channels.get(id)
@@ -250,10 +276,12 @@ export class NotificationService {
     const c = this.store.channel(d.channelId)
     if (!c) { this.store.finish(d.id, { status: 'failed', nextAttemptAt: null, error: 'The channel was deleted' }); return { ok: false, error: 'The channel was deleted' } }
     const rule = d.ruleId ? this.store.rule(d.ruleId) : null
+    const paused = d.test ? null : pauseFor(this.app, partOf(d), c, this.now())
+    if (paused) { this.store.postpone(d.id, new Date(Math.min(this.now() + PAUSED_RECHECK_MS, paused.until ? Date.parse(paused.until) : Infinity)).toISOString()); return { ok: false, error: 'paused' } }
     // Quiet hours that began after the delivery was queued: it waits for their end (without an attempt).
     const quiet = !d.test && rule ? quietUntil(rule.quietHours, this.now()) : null
     if (quiet) { this.store.postpone(d.id, new Date(quiet).toISOString()); return { ok: false, error: 'quiet hours' } }
-    const a = await sendOnce(this.#sendContext(c, rule ? rule.name : null, { ...d, ruleName: rule?.name ?? null }), c, { ...d, ruleName: rule?.name ?? null })
+    const a = await sendThrough(this.#sendContext(c), c, { ...d, rule: rule ? { id: rule.id, name: rule.name } : null })
     if (a.progress) this.store.setProgress(d.id, a.progress, a.units ?? d.units)
     if (a.ok) {
       this.store.finish(d.id, { status: 'sent', nextAttemptAt: null, httpStatus: a.status, response: a.response })
@@ -275,12 +303,13 @@ export class NotificationService {
       outcome: 'failed', target: { type: 'notification_channel', id: c.id, label: c.name }, details: { name: c.name, kind: c.kind, reason: reason.slice(0, 300) } })
   }
 
-  #sendContext(c: Channel, ruleName: string | null, _d?: Delivery) {
+  #sendContext(c: Channel): SendContext {
     return {
-      app: this.app, manageUrl: this.manageUrl(c), where: this.levelLabel(c), ruleName,
+      app: this.app, manageUrl: this.manageUrl(c), where: this.levelLabel(c),
       smsToday: (id: string) => this.store.unitsSince(id, dayStart(this.now())),
       allowPrivate: this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl),
       imageUrl: this.#imageUrl(),
+      postAsApp: (projectId, connectionId, space, message, threadKey) => chat(this.app).sendToSpace(projectId, connectionId, space, { raw: message }, threadKey),
     }
   }
 
@@ -300,10 +329,9 @@ export class NotificationService {
   upsertChannel(o: Owner, id: string | null, body: ChannelInput, actor: Principal, dryRun = false) {
     const prev = id ? this.channelOf(o, id) : null
     const c = checkChannel(body, prev, { allowHttp: this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl), envRefs: isInstanceAdminPrincipal(actor as never) })
-    if (c.kind === 'chat') {
-      // TES-833: a chat app channel belongs to a project and sends through one of its chat connections.
-      if (o.level !== 'project' || !o.projectId) throw new SepareError(422, 'invalid_notification_channel', 'A chat app channel belongs to a project', { hint: 'Add it in the project\'s Settings › Notifications; the server and organizations use a webhook channel' })
-      if (!moduleEnabled(this.app, 'chat', o.projectId)) throw moduleDisabled('chat')
+    if (c.config.connectionId) {
+      // TES-833: a channel that posts as a chat app belongs to a project and names one of its chat connections.
+      if (o.level !== 'project' || !o.projectId) throw new SepareError(422, 'invalid_notification_channel', 'A channel that posts as a chat app belongs to a project', { hint: 'Add it in the project\'s Settings › Notifications; for the server and organizations send url, the space\'s incoming webhook' })
       const conn = chat(this.app).store.connection(c.config.connectionId!)
       if (!conn || conn.projectId !== o.projectId) throw new SepareError(422, 'invalid_notification_channel', `Chat connection ${c.config.connectionId} not found in this project`, { hint: 'GET /v1/projects/<pid>/chat-connections lists them (call_api over MCP)' })
     }
@@ -315,7 +343,7 @@ export class NotificationService {
     else cid = this.store.insertChannel({ organizationId: o.organizationId, projectId: o.projectId, name: c.name, kind: c.kind, config: c.config, secrets: c.secrets, enabled: c.enabled, createdBy: actorId(actor) })
     const saved = this.store.channel(cid!)!
     this.app.activity.record({ action: prev ? 'notification.channel_updated' : 'notification.channel_created', projectId: o.projectId, organizationId: o.organizationId ?? undefined, actor,
-      target: { type: 'notification_channel', id: saved.id, label: saved.name }, details: { name: saved.name, kind: saved.kind, ...(saved.config.format ? { format: saved.config.format } : {}), ...(saved.config.provider ? { provider: saved.config.provider } : {}),
+      target: { type: 'notification_channel', id: saved.id, label: saved.name }, details: { name: saved.name, kind: saved.kind, ...(saved.config.provider ? { provider: saved.config.provider } : {}),
         ...(prev ? { fields: Object.keys(body).filter((k) => k !== 'dryRun') } : {}), ...(c.resume && prev?.pausedAt ? { resumed: true } : {}) } })
     this.rulesChanged()
     return { channel: this.channels(o).find((x) => x.id === saved.id)!, warnings: c.warnings, ...(c.newSigningSecret ? { signingSecret: c.newSigningSecret } : {}) }
@@ -340,6 +368,8 @@ export class NotificationService {
   postFromAutomation(projectId: string, channelId: string, m: { title: string; text?: string | null; url?: string | null; automation: string }, key: string): { deliveryId: string; channel: string } {
     const o: Owner = { level: 'project', organizationId: null, projectId }
     if (!moduleEnabled(this.app, 'notifications', projectId)) throw moduleDisabled('notifications')
+    const paused = pauseFor(this.app, 'rules', o, this.now())
+    if (paused) throw pausedError(paused, 'project')
     const c = this.channelOf(o, channelId)
     if (!c.enabled || c.pausedAt) throw new SepareError(409, 'channel_disabled', `The channel “${c.name}” is turned off or paused`, { hint: 'Turn it on in Settings › Notifications › Channels' })
     const batchKey = `automation:${key}`.slice(0, 300)
@@ -368,7 +398,7 @@ export class NotificationService {
 
   // ================================================================================================ rules
   rules(o: Pick<Owner, 'organizationId' | 'projectId'>) {
-    const names = new Map(this.store.channels(o).map((c) => [c.id, { id: c.id, name: c.name, kind: c.kind, state: channelView(c).state }]))
+    const names = new Map(this.store.channels(o).map((c) => [c.id, { id: c.id, name: c.name, kind: c.kind, state: channelState(c) }]))
     return this.store.rules(o).map((r) => ruleView(r, names))
   }
   ruleOf(o: Owner, id: string): Rule {
@@ -403,7 +433,7 @@ export class NotificationService {
           details: { unknown }, hint: `Name projects of this ${o.level}; GET …/notification-rules/actions lists them under projects` })
       }
     }
-    if (dryRun) return { rule: ruleView({ ...(prev ?? draftRule(o)), ...r }, new Map([...channels.values()].map((c) => [c.id, { id: c.id, name: c.name, kind: c.kind, state: channelView(c).state }]))), preview: this.preview(o, r, channels), dryRun: true }
+    if (dryRun) return { rule: ruleView({ ...(prev ?? draftRule(o)), ...r }, new Map([...channels.values()].map((c) => [c.id, { id: c.id, name: c.name, kind: c.kind, state: channelState(c) }]))), preview: this.preview(o, r, channels), dryRun: true }
     let rid = id
     if (prev) this.store.updateRule(prev.id, r)
     else rid = this.store.insertRule({ ...r, level: o.level, organizationId: o.organizationId, projectId: o.projectId, createdBy: actorId(actor) } as never)
@@ -444,12 +474,8 @@ export class NotificationService {
       entries: matched.slice(0, limit).map((e) => ({ id: e.id, ts: e.ts, action: e.action, summary: deliveryEvent(e, null).summary, actor: deliveryEvent(e, null).actor, url: this.eventUrl(e) })),
       message,
       channels: message ? r.channels.map((id) => byId.get(id)).filter((c): c is Channel => !!c).map((c) => ({
-        id: c.id, name: c.name, kind: c.kind, ...(c.config.format ? { format: c.config.format } : {}),
-        ...(c.kind === 'webhook' ? { payload: webhookPayload(c.config.format ?? 'json', message, { id: 'ndl_preview', test: false, channelId: c.id, rule: { id: 'nrl_preview', name: r.name }, count: 1, events: ev ? [ev] : [] }) } : {}),
-        // TES-833: a chat app posts the Google Chat card of a webhook (without the webhook's thread key).
-        ...(c.kind === 'chat' ? { format: 'google_chat' as const, payload: webhookPayload('google_chat', message, { id: 'ndl_preview', test: false, channelId: c.id, rule: { id: 'nrl_preview', name: r.name }, count: 1, events: ev ? [ev] : [] }) } : {}),
-        ...(c.kind === 'sms' ? { text: smsText(message, c.config.shortLinks ? shortLinkOf(this.app.config.publicUrl, 'ndl_PREVIEW0000000000000') : null) } : {}),
-        ...(c.kind === 'email' ? { subject: message.title, text: message.text } : {}),
+        id: c.id, name: c.name, kind: c.kind,
+        ...renderFor(c, message, { id: 'ndl_PREVIEW0000000000000', test: false, rule: { id: 'nrl_preview', name: r.name }, count: 1, events: ev ? [ev] : [], imageUrl: null, publicUrl: this.app.config.publicUrl }),
       })) : [],
       ...(r.quietHours && quietUntil(r.quietHours, this.now()) ? { quietUntil: new Date(quietUntil(r.quietHours, this.now())!).toISOString() } : {}),
     }
@@ -462,7 +488,7 @@ export class NotificationService {
     return { deliveries: r.items.map((d) => this.deliveryView(d)), page, pageSize, total: r.total, pages: Math.max(1, Math.ceil(r.total / pageSize)) }
   }
   deliveryView(d: Delivery) {
-    const { progress: _p, ...rest } = d
+    const { progress: _p, batchKey: _b, ...rest } = d
     return rest
   }
   retryDelivery(o: Owner, id: string, actor: Principal) {

@@ -1,4 +1,4 @@
-// Chat channels (TES-833, the `chat` module): a project's chat app connections, people's verified chat accounts, the
+// The chat app (TES-833, the chat part of the notifications module): a project's chat app connections, people's verified chat accounts, the
 // assistant in a thread and decisions from cards. Design: the maintainers' notes (chat-channels-design.md).
 //
 //   1. A platform posts an event to POST /p/:pid/v1/chat/:connection/events (src/server/routes/chat.ts). The
@@ -31,7 +31,7 @@ import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { requestContext } from '../identity/request.ts'
 import { RateLimiter, perMinute, type RateWindow } from '../lib/rate-limit.ts'
 import { clip } from '../activity/actions.ts'
-import { moduleEnabled } from '../modules.ts'
+import { chatOn, requireChat } from '../notifications/pause.ts'
 import { projectUrl } from '../email/notices.ts'
 import { wantsChat } from '../email/notifications.ts'
 import { getTask, decideTask } from '../agent/tasks.ts'
@@ -267,7 +267,7 @@ export class ChatService {
     if (!conn || conn.projectId !== projectId) throw notFound(connectionId)
     const ad = this.adapter(conn.platform)
     if (!(await ad.verify(conn, req, { allowPrivate: this.#private() }))) {
-      throw new SepareError(401, 'chat_signature_invalid', 'The request is not signed by the chat platform for this connection', { hint: ad.required(conn).length ? 'The connection is not set up yet: add the Cloud project number in Settings › AI › Chat channels' : 'Check the connection\'s Cloud project number, and that the Chat app\'s authentication audience is "Project number"' })
+      throw new SepareError(401, 'chat_signature_invalid', 'The request is not signed by the chat platform for this connection', { hint: ad.required(conn).length ? 'The connection is not set up yet: add the Cloud project number in Settings › Notifications › Chat app' : 'Check the connection\'s Cloud project number, and that the Chat app\'s authentication audience is "Project number"' })
     }
     if (req.tooLarge) throw new SepareError(413, 'payload_too_large', 'The event is too large', { hint: `At most ${MAX_EVENT_BYTES} bytes` })
     let body: unknown
@@ -301,7 +301,7 @@ export class ChatService {
     if (!this.store.claim(id, now)) return
     const row = this.store.event(id)
     const conn = row ? this.store.connection(row.connectionId) : null
-    if (!row || !conn || !conn.enabled || !conn.projectId || !moduleEnabled(this.app, 'chat', conn.projectId)) { if (row) this.store.finish(id, 'skipped'); return }
+    if (!row || !conn || !conn.enabled || !conn.projectId || !chatOn(this.app, conn.projectId)) { if (row) this.store.finish(id, 'skipped'); return }
     try {
       await viaChat(conn, () => this.#answer(conn, row.payload as ChatMessageEvent))
       this.store.finish(id, 'done')
@@ -480,7 +480,7 @@ export class ChatService {
 
   /** The connection and direct thread a person is reached in for a project, or null (no connection, never talked to it). */
   directTo(projectId: string, userId: string): { conn: ChatConnection; threadId: string } | null {
-    if (!moduleEnabled(this.app, 'chat', projectId)) return null
+    if (!chatOn(this.app, projectId)) return null
     const links = this.store.linksOf(userId)
     if (!links.length) return null
     for (const conn of this.store.connections(projectId)) {
@@ -506,14 +506,14 @@ export class ChatService {
   }
 
   /**
-   * Send a notification rule's message to a space through a connection (the notification channel kind `chat`).
+   * Send a notification rule's message to a space through a connection (a google_chat channel with a connectionId).
    * Returns the platform's message id; throws with a hint when it cannot.
    */
   async sendToSpace(projectId: string, connectionId: string, space: string, out: ChatOut, threadKey: string | null): Promise<string> {
     const conn = this.store.connection(connectionId)
     if (!conn || conn.projectId !== projectId) throw new SepareError(404, 'not_found', 'The chat connection of this channel is gone', { hint: 'Pick another connection in the channel, or delete the channel' })
-    if (!conn.enabled) throw new SepareError(409, 'chat_connection_off', 'The chat connection of this channel is turned off', { hint: 'Turn it on in Settings › AI › Chat channels' })
-    if (!moduleEnabled(this.app, 'chat', projectId)) throw new SepareError(409, 'module_disabled', 'The chat module is off for this project', { hint: 'Turn on Chat channels in Settings › Modules' })
+    if (!conn.enabled) throw new SepareError(409, 'chat_connection_off', 'The chat connection of this channel is turned off', { hint: 'Turn it on in Settings › Notifications › Chat app' })
+    requireChat(this.app, projectId)
     const ad = this.adapter(conn.platform)
     try {
       const id = await ad.post(conn, ad.spaceThread(space), out, { allowPrivate: this.#private(), threadKey })
@@ -539,12 +539,12 @@ export function installChat(): void {
   if (installed) return
   installed = true
   registerInboxSink((app, project, user, row) => {
-    if (!moduleEnabled(app, 'chat', project.id)) return
+    if (!chatOn(app, project.id)) return
     void chat(app).inboxRow(project, user, row).catch((e) => console.error('[separe] chat notice failed:', (e as Error).message))
   })
 }
 
 /** The worker: queued events a stopped process left, and the retention of finished ones. */
 export function startChat(app: App) {
-  return app.jobs.every('chat-events', { intervalMs: 30_000, firstMs: 10_000, module: 'chat', run: () => chat(app).processDue() })
+  return app.jobs.every('chat-events', { intervalMs: 30_000, firstMs: 10_000, module: 'notifications', run: () => chat(app).processDue() })
 }

@@ -1,4 +1,4 @@
-// Chat channels (TES-833): the Google Chat adapter, without dependencies.
+// The chat app (TES-833): the Google Chat adapter, without dependencies.
 //
 // Ported in part from @chat-adapter/gchat 4.49.0 (Chat SDK, https://github.com/vercel/chat):
 //   MIT License, Copyright (c) 2026 Vercel, Inc.
@@ -25,7 +25,7 @@ import { createHash, createPublicKey, createSign, verify as verifySig } from 'no
 import { outboundRequest } from '../lib/outbound.ts'
 import { SepareError } from '../lib/errors.ts'
 import { clip } from '../activity/actions.ts'
-import { chatEsc, htmlEsc } from '../notifications/render.ts'
+import { chatEsc, htmlEsc } from '../channels/format.ts'
 import { openSecret } from '../lib/secrets.ts'
 import type { ChatAdapter, ChatAddedEvent, ChatCard, ChatClickEvent, ChatConnection, ChatInbound, ChatOut, InboundRequest } from './types.ts'
 
@@ -202,7 +202,7 @@ function credentials(c: ChatConnection): Credentials {
   let privateKey: string | undefined
   try { privateKey = openSecret(c.secrets.privateKey?.value, 'privateKey') } catch { privateKey = undefined }
   if (!privateKey || !c.config.clientEmail) {
-    throw new SepareError(409, 'chat_connection_incomplete', 'The connection has no readable service account key', { hint: 'Paste the service account key of the Chat app again (Settings › AI › Chat channels; was SEPARE_SECRET_KEY changed?)' })
+    throw new SepareError(409, 'chat_connection_incomplete', 'The connection has no readable service account key', { hint: 'Paste the service account key of the Chat app again (Settings › Notifications › Chat app; was SEPARE_SECRET_KEY changed?)' })
   }
   return { clientEmail: c.config.clientEmail, privateKey }
 }

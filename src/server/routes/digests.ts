@@ -1,13 +1,13 @@
-// TES-819: the digests module (src/digest/service.ts). Digests an administrator defines, under each level's prefix:
+// TES-819: digests (src/digest/service.ts, part of the notifications module). Digests an administrator defines, under each level's prefix:
 //
 //   /v1/projects/:pid               project admins (admin permission)
 //   /v1/organizations/:oid          organization administrators (a credential limited to some projects reads only)
 //   /v1/instance                    instance admins (the server's own digests: health, backups, storage, updates)
 //
 //   GET    …/digest-sources                    the sections a digest can have (dashboard widgets with a digest adapter),
-//                                              targets (the place's channels, a project's chat spaces, audience roles), aiSummary
-//   GET    …/digests                           { digests, canManage, pause: { own, effective } }
-//   PUT    …/digests/pause                     { paused, until? }: pause or resume every digest of the place at once
+//                                              targets (the place's channels, the audience roles), aiSummary
+//   GET    …/digests                           { digests, canManage }; a digest a pause holds says paused
+//                                              (…/notification-pauses, src/server/routes/notification-channels.ts)
 //   POST   …/digests                           create { name, sections, recipients, schedule, … } (?dryRun: the preview and the next runs)
 //   POST   …/digests/preview                   preview a definition that is not saved { definition, as? }
 //   GET    …/digests/:id                       one digest
@@ -46,7 +46,7 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   const target = (c: Context<Env>, level: DigestOwner['level'], write: boolean): Target => {
     // TES-878: a credential limited to some projects reads the organization's digests only; the module is checked at
     // the caller's level (the server's and an organization's here, a project's also in src/modules.ts).
-    const t = h.levelCaller(c, level, { write, module: 'digests' })
+    const t = h.levelCaller(c, level, { write, module: 'notifications' })
     const owner: DigestOwner = { level, projectId: t.projectId, organizationId: t.organizationId }
     if (t.org) return { owner, manage: t.manage, place: svc().organizationPlace(t.org, t.principal), principal: t.principal, user: t.user }
     if (!t.access) return { owner, manage: true, place: svc().instancePlace(t.principal, t.user!), principal: t.principal, user: t.user }
@@ -67,18 +67,13 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   const routes = (prefix: string, level: DigestOwner['level']) => {
     const p = (path: string) => `${prefix}${path}`
     const r = http.scope({ moduleCheck: level === 'project' ? 'gate' : 'route' }) // the others are checked by `target`, after who asks
-    // TES-819: the answer also lists what a digest can go to besides people (the place's channels, a project's chat
-    // spaces, the audience roles) and whether it can have an AI summary now.
+    // TES-819: the answer also lists what a digest can go to besides people (the place's channels, the
+    // audience roles) and whether it can have an AI summary now.
     r.get(p('/digest-sources'), (c) => {
       const t = target(c, level, false)
       return c.json({ level, sources: svc().sources(level, t.place), targets: targetChoices(app, t.owner), aiSummary: summaryStatus(app, t.owner) })
     })
-    r.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, pause: svc().pauseState(t.owner), digests: svc().list(t.owner) }) })
-    // Before /digests/:id: "pause" is not an id.
-    r.put(p('/digests/pause'), async (c) => {
-      const t = target(c, level, true)
-      return c.json(svc().pause(t.owner, await objectBody(h, c), t.principal))
-    })
+    r.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, digests: svc().list(t.owner) }) })
     r.post(p('/digests'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))

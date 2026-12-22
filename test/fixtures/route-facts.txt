@@ -83,7 +83,7 @@ GET /p/:pid/:ver/calendar-feed/:token  tier=open anonymous=404:not_found reader=
 GET /p/:pid/:ver/calendar/:dataset  tier=open anonymous=401:unauthorized reader=ok
 POST /p/:pid/:ver/calendar/:dataset/plan  tier=agent dry whilePaused anonymous=401:unauthorized reader=404:not_found
 POST /p/:pid/:ver/calendar/:dataset/reschedule  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
-POST /p/:pid/:ver/chat/:id/events  module=chat tier=agent anonymous=404:not_found reader=404:not_found
+POST /p/:pid/:ver/chat/:id/events  module=notifications tier=agent anonymous=404:not_found reader=404:not_found
 GET /p/:pid/:ver/comments/:dataset  module=comments tier=open openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
 POST /p/:pid/:ver/comments/:dataset  module=comments tier=agent openedBy=notes dry anonymous=401:unauthorized reader=403:comments_forbidden
 DELETE /p/:pid/:ver/comments/:dataset/:id  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
@@ -250,7 +250,7 @@ DELETE /v1/auth/ai/instructions/:id  tier=agent anonymous=401:unauthorized
 PUT /v1/auth/ai/instructions/:id  tier=studio:account anonymous=401:unauthorized
 POST /v1/auth/ai/instructions/:id/accept  tier=studio:account anonymous=401:unauthorized
 POST /v1/auth/ai/instructions/:id/reject  tier=studio:account anonymous=401:unauthorized
-POST /v1/auth/chat-link-codes  module=chat tier=studio:account anonymous=401:unauthorized
+POST /v1/auth/chat-link-codes  module=notifications tier=studio:account anonymous=401:unauthorized
 GET /v1/auth/chat-links  tier=open anonymous=401:unauthorized
 DELETE /v1/auth/chat-links/:id  tier=studio:account anonymous=401:unauthorized
 POST /v1/auth/confirm-email  tier=studio:account anonymous=400:invalid_ticket
@@ -397,18 +397,17 @@ GET /v1/instance/database/maintenance  tier=open anonymous=401:unauthorized
 POST /v1/instance/database/maintenance  tier=agent dry whilePaused anonymous=401:unauthorized
 GET /v1/instance/deleted-projects  tier=open anonymous=401:unauthorized
 PATCH /v1/instance/deleted-projects  tier=studio:project-trash dry anonymous=401:unauthorized
-GET /v1/instance/digest-sources  module=digests tier=open anonymous=401:unauthorized
-GET /v1/instance/digests  module=digests tier=open anonymous=401:unauthorized
-POST /v1/instance/digests  module=digests tier=agent|studio:digest-targets dry anonymous=401:unauthorized
-DELETE /v1/instance/digests/:id  module=digests tier=agent anonymous=401:unauthorized
-GET /v1/instance/digests/:id  module=digests tier=open anonymous=401:unauthorized
-PATCH /v1/instance/digests/:id  module=digests tier=agent|studio:digest-targets dry anonymous=401:unauthorized
-POST /v1/instance/digests/:id/preview  module=digests tier=agent anonymous=401:unauthorized
-GET /v1/instance/digests/:id/runs  module=digests tier=open anonymous=401:unauthorized
-POST /v1/instance/digests/:id/send  module=digests tier=agent dry anonymous=401:unauthorized
-POST /v1/instance/digests/:id/test  module=digests tier=agent anonymous=401:unauthorized
-PUT /v1/instance/digests/pause  module=digests tier=agent anonymous=401:unauthorized
-POST /v1/instance/digests/preview  module=digests tier=agent anonymous=401:unauthorized
+GET /v1/instance/digest-sources  module=notifications tier=open anonymous=401:unauthorized
+GET /v1/instance/digests  module=notifications tier=open anonymous=401:unauthorized
+POST /v1/instance/digests  module=notifications tier=agent|studio:digest-targets dry anonymous=401:unauthorized
+DELETE /v1/instance/digests/:id  module=notifications tier=agent anonymous=401:unauthorized
+GET /v1/instance/digests/:id  module=notifications tier=open anonymous=401:unauthorized
+PATCH /v1/instance/digests/:id  module=notifications tier=agent|studio:digest-targets dry anonymous=401:unauthorized
+POST /v1/instance/digests/:id/preview  module=notifications tier=agent anonymous=401:unauthorized
+GET /v1/instance/digests/:id/runs  module=notifications tier=open anonymous=401:unauthorized
+POST /v1/instance/digests/:id/send  module=notifications tier=agent dry anonymous=401:unauthorized
+POST /v1/instance/digests/:id/test  module=notifications tier=agent anonymous=401:unauthorized
+POST /v1/instance/digests/preview  module=notifications tier=agent anonymous=401:unauthorized
 GET /v1/instance/doctor  tier=open anonymous=401:unauthorized
 DELETE /v1/instance/email  tier=studio:email-transport anonymous=401:unauthorized
 GET /v1/instance/email  tier=open anonymous=401:unauthorized
@@ -463,6 +462,8 @@ PATCH /v1/instance/notification-channels/:id  module=notifications tier=studio:n
 POST /v1/instance/notification-channels/:id/test  module=notifications tier=studio:notification-channels anonymous=401:unauthorized
 GET /v1/instance/notification-deliveries  module=notifications tier=open anonymous=401:unauthorized
 POST /v1/instance/notification-deliveries/:id/retry  module=notifications tier=agent anonymous=401:unauthorized
+GET /v1/instance/notification-pauses  module=notifications tier=open anonymous=401:unauthorized
+PUT /v1/instance/notification-pauses  module=notifications tier=agent anonymous=401:unauthorized
 GET /v1/instance/notification-rules  module=notifications tier=open anonymous=401:unauthorized
 POST /v1/instance/notification-rules  module=notifications tier=agent dry anonymous=401:unauthorized
 DELETE /v1/instance/notification-rules/:id  module=notifications tier=agent anonymous=401:unauthorized
@@ -592,18 +593,17 @@ PATCH /v1/organizations/:oid/client-details  tier=agent|approval:client-details 
 GET /v1/organizations/:oid/deleted-projects  tier=open anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/deleted-projects/:id  tier=studio:project-trash anonymous=401:unauthorized
 POST /v1/organizations/:oid/deleted-projects/:id/restore  tier=studio:project-trash dry anonymous=401:unauthorized
-GET /v1/organizations/:oid/digest-sources  module=digests tier=open anonymous=401:unauthorized
-GET /v1/organizations/:oid/digests  module=digests tier=open anonymous=401:unauthorized
-POST /v1/organizations/:oid/digests  module=digests tier=agent|studio:digest-targets dry anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/digests/:id  module=digests tier=agent anonymous=401:unauthorized
-GET /v1/organizations/:oid/digests/:id  module=digests tier=open anonymous=401:unauthorized
-PATCH /v1/organizations/:oid/digests/:id  module=digests tier=agent|studio:digest-targets dry anonymous=401:unauthorized
-POST /v1/organizations/:oid/digests/:id/preview  module=digests tier=agent anonymous=401:unauthorized
-GET /v1/organizations/:oid/digests/:id/runs  module=digests tier=open anonymous=401:unauthorized
-POST /v1/organizations/:oid/digests/:id/send  module=digests tier=agent dry anonymous=401:unauthorized
-POST /v1/organizations/:oid/digests/:id/test  module=digests tier=agent anonymous=401:unauthorized
-PUT /v1/organizations/:oid/digests/pause  module=digests tier=agent anonymous=401:unauthorized
-POST /v1/organizations/:oid/digests/preview  module=digests tier=agent anonymous=401:unauthorized
+GET /v1/organizations/:oid/digest-sources  module=notifications tier=open anonymous=401:unauthorized
+GET /v1/organizations/:oid/digests  module=notifications tier=open anonymous=401:unauthorized
+POST /v1/organizations/:oid/digests  module=notifications tier=agent|studio:digest-targets dry anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/digests/:id  module=notifications tier=agent anonymous=401:unauthorized
+GET /v1/organizations/:oid/digests/:id  module=notifications tier=open anonymous=401:unauthorized
+PATCH /v1/organizations/:oid/digests/:id  module=notifications tier=agent|studio:digest-targets dry anonymous=401:unauthorized
+POST /v1/organizations/:oid/digests/:id/preview  module=notifications tier=agent anonymous=401:unauthorized
+GET /v1/organizations/:oid/digests/:id/runs  module=notifications tier=open anonymous=401:unauthorized
+POST /v1/organizations/:oid/digests/:id/send  module=notifications tier=agent dry anonymous=401:unauthorized
+POST /v1/organizations/:oid/digests/:id/test  module=notifications tier=agent anonymous=401:unauthorized
+POST /v1/organizations/:oid/digests/preview  module=notifications tier=agent anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/email  tier=studio:email-transport anonymous=401:unauthorized
 GET /v1/organizations/:oid/email  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/email  tier=agent|studio:email-transport dry anonymous=401:unauthorized
@@ -626,6 +626,8 @@ PATCH /v1/organizations/:oid/notification-channels/:id  module=notifications tie
 POST /v1/organizations/:oid/notification-channels/:id/test  module=notifications tier=studio:notification-channels anonymous=401:unauthorized
 GET /v1/organizations/:oid/notification-deliveries  module=notifications tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/notification-deliveries/:id/retry  module=notifications tier=agent anonymous=401:unauthorized
+GET /v1/organizations/:oid/notification-pauses  module=notifications tier=open anonymous=401:unauthorized
+PUT /v1/organizations/:oid/notification-pauses  module=notifications tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/notification-rules  module=notifications tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/notification-rules  module=notifications tier=agent dry anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/notification-rules/:id  module=notifications tier=agent anonymous=401:unauthorized
@@ -820,11 +822,11 @@ GET /v1/projects/:pid/cache  tier=open anonymous=401:unauthorized reader=403:for
 POST /v1/projects/:pid/cache/invalidate  tier=agent whileArchived anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/calendar/feeds  tier=open anonymous=401:unauthorized reader=403:calendar_feed_people_only
 POST /v1/projects/:pid/calendar/feeds  tier=agent anonymous=401:unauthorized reader=403:calendar_feed_people_only
-GET /v1/projects/:pid/chat-connections  module=chat tier=open anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/chat-connections  module=chat tier=studio:chat-connections dry anonymous=401:unauthorized reader=403:studio_only
-DELETE /v1/projects/:pid/chat-connections/:id  module=chat tier=studio:chat-connections anonymous=401:unauthorized reader=403:studio_only
-PATCH /v1/projects/:pid/chat-connections/:id  module=chat tier=studio:chat-connections dry anonymous=401:unauthorized reader=403:studio_only
-POST /v1/projects/:pid/chat-connections/:id/test  module=chat tier=studio:chat-connections anonymous=401:unauthorized reader=403:studio_only
+GET /v1/projects/:pid/chat-connections  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/chat-connections  module=notifications tier=studio:chat-connections dry anonymous=401:unauthorized reader=403:studio_only
+DELETE /v1/projects/:pid/chat-connections/:id  module=notifications tier=studio:chat-connections anonymous=401:unauthorized reader=403:studio_only
+PATCH /v1/projects/:pid/chat-connections/:id  module=notifications tier=studio:chat-connections dry anonymous=401:unauthorized reader=403:studio_only
+POST /v1/projects/:pid/chat-connections/:id/test  module=notifications tier=studio:chat-connections anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/client-details  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/client-details  tier=agent|approval:client-details dry anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/copy-to-server  tier=approval:copy-to-server dry anonymous=401:unauthorized reader=403:forbidden
@@ -850,18 +852,17 @@ POST /v1/projects/:pid/datasets/:name/operation-freeze  tier=agent anonymous=401
 DELETE /v1/projects/:pid/datasets/:name/operation-freeze/:id  tier=agent anonymous=401:unauthorized reader=403:forbidden
 PUT /v1/projects/:pid/datasets/:name/operation-freeze/:id  tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/datasets/:name/promote  tier=approval:promote dry anonymous=401:unauthorized reader=403:forbidden
-GET /v1/projects/:pid/digest-sources  module=digests tier=open anonymous=401:unauthorized reader=403:forbidden
-GET /v1/projects/:pid/digests  module=digests tier=open anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/digests  module=digests tier=agent|studio:digest-targets dry anonymous=401:unauthorized reader=403:forbidden
-DELETE /v1/projects/:pid/digests/:id  module=digests tier=agent anonymous=401:unauthorized reader=403:forbidden
-GET /v1/projects/:pid/digests/:id  module=digests tier=open anonymous=401:unauthorized reader=403:forbidden
-PATCH /v1/projects/:pid/digests/:id  module=digests tier=agent|studio:digest-targets dry anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/digests/:id/preview  module=digests tier=agent anonymous=401:unauthorized reader=403:forbidden
-GET /v1/projects/:pid/digests/:id/runs  module=digests tier=open anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/digests/:id/send  module=digests tier=agent dry anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/digests/:id/test  module=digests tier=agent anonymous=401:unauthorized reader=403:forbidden
-PUT /v1/projects/:pid/digests/pause  module=digests tier=agent anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/digests/preview  module=digests tier=agent anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/digest-sources  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/digests  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/digests  module=notifications tier=agent|studio:digest-targets dry anonymous=401:unauthorized reader=403:forbidden
+DELETE /v1/projects/:pid/digests/:id  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/digests/:id  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
+PATCH /v1/projects/:pid/digests/:id  module=notifications tier=agent|studio:digest-targets dry anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/digests/:id/preview  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/digests/:id/runs  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/digests/:id/send  module=notifications tier=agent dry anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/digests/:id/test  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/digests/preview  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/discussions  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
 POST /v1/projects/:pid/discussions  module=discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
 DELETE /v1/projects/:pid/discussions/:id  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
@@ -971,6 +972,8 @@ PATCH /v1/projects/:pid/notification-channels/:id  module=notifications tier=stu
 POST /v1/projects/:pid/notification-channels/:id/test  module=notifications tier=studio:notification-channels anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/notification-deliveries  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/notification-deliveries/:id/retry  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/notification-pauses  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
+PUT /v1/projects/:pid/notification-pauses  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/notification-rules  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/notification-rules  module=notifications tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 DELETE /v1/projects/:pid/notification-rules/:id  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden

@@ -1,4 +1,4 @@
-// Chat channels (TES-833): the cards the app posts, platform-neutral (src/chat/types.ts ChatCard; each adapter renders
+// The chat app (TES-833): the cards the app posts, platform-neutral (src/chat/types.ts ChatCard; each adapter renders
 // them). Decisions happen in direct messages only: an item that waits for a person (a Needs you task), a call the
 // assistant holds for the person's click, a change it proposes. A card is edited to its outcome once decided, and its
 // buttons go.

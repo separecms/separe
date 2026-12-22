@@ -1,4 +1,4 @@
-// TES-833: chat channels (the `chat` module, src/chat/).
+// TES-833: the chat app of the notifications module (src/chat/).
 //
 //   GET    /v1/projects/:pid/chat-connections              { connections } (project admins)
 //   POST   /v1/projects/:pid/chat-connections              create { platform, name, dataset, projectNumber, serviceAccountKey, enabled, sharedSpaces } (?dryRun)
@@ -11,13 +11,15 @@
 //   GET    /v1/auth/chat-links                             the person's linked chat accounts (core: always reachable)
 //   DELETE /v1/auth/chat-links/:id                         unlink one (core)
 //
-// The module gate: the project routes, the events route and the link codes are gated in src/modules.ts (404
-// module_disabled); a person's links are core, so anyone can always see and remove them.
+// The module gate (404 module_disabled) covers the project routes, the events route and the link codes; the last two
+// also need the AI module, and are refused while the chat app is paused (409 notifications_paused). A person's links are
+// core, so anyone can always see and remove them.
 import type { App } from '../context.ts'
 import type { Http, Helpers } from './shared.ts'
 import { dryRunOf, objectBody } from './shared.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { chat, MAX_EVENT_BYTES } from '../../chat/service.ts'
+import { requireChat } from '../../notifications/pause.ts'
 
 export function registerChat(http: Http, app: App, h: Helpers) {
   const svc = () => chat(app)
@@ -42,6 +44,7 @@ export function registerChat(http: Http, app: App, h: Helpers) {
   http.post('/p/:pid/:ver/chat/:id/events', { ownCredential: true }, async (c) => {
     const pid = c.req.param('pid')!
     app.project(pid)
+    requireChat(app, pid)
     // TES-915: the size is refused after the platform is verified, so the answer does not tell a real project from an unknown one.
     let tooLarge = Number(c.req.header('content-length') ?? 0) > MAX_EVENT_BYTES
     const buf = tooLarge ? Buffer.alloc(0) : Buffer.from(await c.req.arrayBuffer())
@@ -57,7 +60,7 @@ export function registerChat(http: Http, app: App, h: Helpers) {
     if (p.kind === 'user' && p.seeAs) throw new SepareError(403, 'forbidden', 'Not while you see the Studio as someone else', { hint: 'Leave "see as" first' })
     return h.userOf(c)
   }
-  http.post('/v1/auth/chat-link-codes', (c) => c.json(svc().linkCode(person(c)), 201))
+  http.post('/v1/auth/chat-link-codes', (c) => { const user = person(c); requireChat(app, null); return c.json(svc().linkCode(user), 201) })
   http.get('/v1/auth/chat-links', { module: 'core' }, (c) => c.json({ links: svc().links(person(c)) }))
   http.delete('/v1/auth/chat-links/:id', { module: 'core' }, (c) => c.json(svc().unlink(person(c), c.req.param('id')!)))
 }

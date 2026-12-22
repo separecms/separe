@@ -1,6 +1,6 @@
 subject: New submission: Contact · Demo site
 tag: form.submitted
-to: sales@example.com, ops@example.com
+to: sales@example.com
 
 New submission: Contact
 

@@ -38,7 +38,7 @@ test('off by default: the routes answer 404 module_disabled until an instance ad
   const r = await call('GET', `${V}/digests`)
   assert.equal(r.status, 404)
   assert.equal(r.json.error.code, 'module_disabled')
-  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { digests: true } } }))
+  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } }))
   assert.deepEqual((await ok(call('GET', `${V}/digests`))).digests, [])
 })
 
@@ -233,13 +233,13 @@ test('organization digests: administrators only, sources of the organization sco
 })
 
 test('the module switched off in the project hides its digests and their routes', async () => {
-  await ok(call('PATCH', `${V}/modules`, { body: { modules: { digests: false } } }))
+  await ok(call('PATCH', `${V}/modules`, { body: { modules: { notifications: false } } }))
   const r = await call('GET', `${V}/digests`)
   assert.equal(r.status, 404)
   assert.equal(r.json.error.code, 'module_disabled')
   const mine = await ok(call('GET', '/v1/auth/digests', editor))
   assert.ok(!mine.digests.some((d: { level: string }) => d.level === 'project'))
-  await ok(call('PATCH', `${V}/modules`, { body: { modules: { digests: null } } }))
+  await ok(call('PATCH', `${V}/modules`, { body: { modules: { notifications: null } } }))
 })
 
 test('the first period runs from the previous scheduled run; the label reads the quiet days Monday first', () => {

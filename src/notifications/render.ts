@@ -1,10 +1,10 @@
-// The notifications module: what a message says (a rule's template over activity entries) and how each channel
-// format carries it. Text from activity (labels, names) is user-written: every format neutralizes the markup that
-// would ping or link (Slack's <!channel>, Google Chat's <users/all>, Discord's @everyone, Teams' markdown links).
+// The notifications module: what a message says (a rule's template over activity entries). How each channel kind
+// carries it is the kind's own (src/channels/kinds/).
 import { createHash } from 'node:crypto'
 import { clip } from '../activity/actions.ts'
 import type { ActivityEvent } from '../activity/types.ts'
-import type { DeliveryEvent, Message, RuleTemplate, WebhookFormat } from './types.ts'
+import type { DeliveryEvent, Message } from '../channels/types.ts'
+import type { RuleTemplate } from './types.ts'
 
 /** The placeholders of a template, with what they stand for (the Studio's editor and the docs list them). */
 export const PLACEHOLDERS: Record<string, string> = {
@@ -130,112 +130,3 @@ export function buildMessage(events: DeliveryEvent[], count: number, template: R
   }
 }
 const stripEmpty = (t: RuleTemplate | null): RuleTemplate => Object.fromEntries(Object.entries(t ?? {}).filter(([, v]) => typeof v === 'string' && v.trim())) as RuleTemplate
-
-// ------------------------------------------------------------------------------------------------ formats
-/** Slack's three control characters. */
-const slackEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-/** Google Chat has no escapes: angle brackets (links, <users/all>) become look-alikes. */
-export const chatEsc = (s: string) => s.replace(/</g, '‹').replace(/>/g, '›')
-/** Markdown links and images in Teams and Discord text: the brackets become look-alikes. */
-const mdEsc = (s: string) => s.replace(/\[/g, '［').replace(/\]/g, '］')
-const OPEN = 'Open in Separe'
-
-/** Google Chat card text is a small HTML subset: user text is escaped. */
-export const htmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-/** What a format needs beyond the message: the delivery's ids, and for chats the card's image and threading. */
-export interface PayloadMeta {
-  id: string; test: boolean; channelId: string; rule: { id: string; name: string } | null; count: number; events: DeliveryEvent[]
-  /** A public image for a chat card's header (the Separe mark on this server), when the server is reachable. */
-  imageUrl?: string | null
-  /** Google Chat: reply in the message's thread. */
-  threads?: boolean
-}
-
-/** The JSON a chat or the signed JSON format posts. `meta` goes into the signed JSON only. */
-export function webhookPayload(format: WebhookFormat, m: Message, meta: PayloadMeta): Record<string, unknown> {
-  const facts = m.facts ?? []
-  switch (format) {
-    case 'google_chat': {
-      // A card (header, facts as rows, an Open in Separe button); fallbackText is what a phone's notification shows.
-      const lines = m.lines.map((l) => `- ${chatEsc(l.text)}`)
-      const fallback = [`${chatEsc(m.title)}`, m.subtitle ? chatEsc(m.subtitle) : '', ...lines.slice(0, 3)].filter(Boolean).join('\n')
-      const widgets: Record<string, unknown>[] = [
-        ...(m.text ? [{ textParagraph: { text: htmlEsc(clip(m.text, 1000)) } }] : []),
-        ...facts.map((f) => ({ decoratedText: { topLabel: f.label, text: htmlEsc(f.value), wrapText: true } })),
-        ...m.lines.map((l) => ({ decoratedText: { text: htmlEsc(l.text), wrapText: true, ...(l.url ? { onClick: { openLink: { url: l.url } } } : {}) } })),
-        ...(m.more ? [{ textParagraph: { text: `And ${m.more} more.` } }] : []),
-        ...(m.url ? [{ buttonList: { buttons: [{ text: OPEN, onClick: { openLink: { url: m.url } } }] } }] : []),
-      ]
-      const card = {
-        header: { title: clip(m.title, 200), ...(m.subtitle ? { subtitle: clip(m.subtitle, 200) } : {}), ...(meta.imageUrl ? { imageUrl: meta.imageUrl, imageType: 'CIRCLE', imageAltText: 'Separe' } : {}) },
-        ...(widgets.length ? { sections: [{ widgets }] } : {}),
-      }
-      return {
-        fallbackText: clip(fallback, 1000),
-        cardsV2: [{ cardId: 'separe-notification', card }],
-        ...(meta.threads && m.thread ? { thread: { threadKey: m.thread } } : {}),
-      }
-    }
-    case 'slack': {
-      const lines = m.lines.map((l) => `• ${l.url ? `<${l.url}|${slackEsc(l.text)}>` : slackEsc(l.text)}`)
-      const body = [`*${slackEsc(m.title)}*`, m.text ? slackEsc(m.text) : '', ...lines, m.more ? `And ${m.more} more.` : ''].filter(Boolean).join('\n')
-      return {
-        text: clip(`${m.title}${m.text ? `: ${m.text}` : ''}`, 300).replace(/[<>&]/g, (c) => slackEsc(c)),
-        blocks: [
-          { type: 'section', text: { type: 'mrkdwn', text: clip(body, 2900) } },
-          ...(m.subtitle ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: slackEsc(m.subtitle) }] }] : []),
-          ...(facts.length ? [{ type: 'section', fields: facts.slice(0, 10).map((f) => ({ type: 'mrkdwn', text: clip(`*${f.label}*\n${slackEsc(f.value)}`, 2000) })) }] : []),
-          ...(m.url ? [{ type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: OPEN }, url: m.url }] }] : []),
-        ],
-      }
-    }
-    case 'teams': {
-      const body: Record<string, unknown>[] = [
-        { type: 'TextBlock', text: mdEsc(m.title), weight: 'Bolder', size: 'Medium', wrap: true },
-        ...(m.subtitle ? [{ type: 'TextBlock', text: mdEsc(m.subtitle), isSubtle: true, spacing: 'None', wrap: true }] : []),
-        ...(m.text ? [{ type: 'TextBlock', text: mdEsc(m.text), wrap: true }] : []),
-        ...(facts.length ? [{ type: 'FactSet', facts: facts.map((f) => ({ title: f.label, value: mdEsc(f.value) })) }] : []),
-        ...m.lines.map((l) => ({ type: 'TextBlock', text: `- ${mdEsc(l.text)}`, wrap: true, spacing: 'Small' })),
-        ...(m.more ? [{ type: 'TextBlock', text: `And ${m.more} more.`, wrap: true, isSubtle: true }] : []),
-      ]
-      return {
-        type: 'message',
-        attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: {
-          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4', body,
-          ...(m.url ? { actions: [{ type: 'Action.OpenUrl', title: OPEN, url: m.url }] } : {}),
-        } }],
-      }
-    }
-    case 'discord': {
-      const lines = m.lines.map((l) => `- ${l.url ? `[${mdEsc(l.text)}](<${l.url}>)` : mdEsc(l.text)}`)
-      // TES-819: a digest's Markdown (its user text escaped, its links checked: src/digest/blocks.ts digestMarkdown).
-      const content = m.markdown ? `${m.markdown.trim()}${m.url ? `\n\n[${OPEN}](<${m.url}>)` : ''}`
-        : [`**${mdEsc(m.title)}**`, m.subtitle ? `-# ${mdEsc(m.subtitle)}` : '', m.text ? mdEsc(m.text) : '', ...facts.map((f) => `**${f.label}:** ${mdEsc(f.value)}`), ...lines, m.more ? `And ${m.more} more.` : '', m.url ? `[${OPEN}](<${m.url}>)` : ''].filter(Boolean).join('\n')
-      return { content: clip(content, 2000), allowed_mentions: { parse: [] } }
-    }
-    case 'json':
-      return {
-        type: 'separe.notification', id: meta.id, test: meta.test, channel: { id: meta.channelId }, rule: meta.rule,
-        title: m.title, subtitle: m.subtitle ?? null, text: m.text, url: m.url, facts, count: meta.count, lines: m.lines, more: m.more, thread: m.thread ?? null, events: meta.events,
-        ...(m.markdown ? { markdown: m.markdown } : {}),
-      }
-  }
-}
-
-/**
- * An SMS: the title and the link, within two segments. `shortUrl`: TES-847: the channel's short link in place of the
- * Studio link (the server's /n/<code>, which redirects to it).
- */
-export function smsText(m: Message, shortUrl?: string | null): string {
-  const link = m.url ? ` ${shortUrl ?? m.url}` : ''
-  return `${clip(m.title, Math.max(40, 300 - link.length))}${link}`
-}
-
-/**
- * TES-847: SMS short links. A delivery's link becomes `<public URL>/n/<code>`, the code being the delivery id without
- * its `ndl_` prefix (20 random characters, about 100 bits): GET /n/:code (src/server/routes/notification-channels.ts)
- * redirects to the delivery's Studio link while the delivery is kept (30 days), and answers 404 after that.
- */
-export const SHORT_LINK_PATH = '/n/'
-export const shortLinkOf = (publicUrl: string, deliveryId: string) => `${publicUrl.replace(/\/$/, '')}${SHORT_LINK_PATH}${deliveryId.replace(/^ndl_/, '')}`

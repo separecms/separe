@@ -32,7 +32,7 @@ const FILTERS = 'filters { action (required: names, prefix.*, or *), docType, da
 export const registerNotificationTools = () => registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_notification_channels', toolset: 'automations', module: 'notifications', title: 'List notification channels', group: GROUP, perm: 'admin', annotations: ann('List notification channels', ANN.read), policyFor: policy(true),
-    description: 'Channels of a level (scope): id, name, kind (webhook | email | sms | chat), config, target (a URL by its host only), secrets (set or not), state (active | failing | paused | off), lastError, usedBy (rules).',
+    description: 'Channels of a level (scope): id, name, kind (slack | teams | discord | google_chat | webhook | email | sms), config, target (a URL by its host only), secrets (set or not), state (active | failing | paused | off), lastError, usedBy (rules).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/notification-channels` })),
   },

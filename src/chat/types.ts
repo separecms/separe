@@ -1,4 +1,4 @@
-// Chat channels (TES-833, the `chat` module): the vocabulary shared by the service, the store and the platform
+// The chat app (TES-833, part of the notifications module): the vocabulary shared by the service, the store and the platform
 // adapters. An adapter turns one platform's HTTP into these shapes and back; the service never sees a platform's JSON.
 //
 // The adapter contract is a small subset of the Chat SDK's `Adapter` (verify, parse, post, edit, encode a thread id,
@@ -112,7 +112,7 @@ export type ChatButton =
 
 /**
  * What is posted: a text, a card, or both (the text is the notification a phone shows). `raw`: a message already in
- * the platform's format (a notification rendered by src/notifications/render.ts), sent as it is.
+ * the platform's format (a notification rendered by src/channels/kinds/google-chat.ts), sent as it is.
  */
 export interface ChatOut { text?: string; card?: ChatCard; raw?: Record<string, unknown> }
 

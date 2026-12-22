@@ -1,15 +1,14 @@
 // TES-819 (workstream 5): the shape of a digest's channel targets and its audience role, without the services, so the
 // agent boundaries (src/auth/agent-boundaries.ts) can compare a write with the stored digest cheaply.
 //
-//   "targets": [{ "channel": "nch_…" }, { "chat": "chc_…", "space": "spaces/AAAA…" }]
+//   "targets": [{ "channel": "nch_…" }]
 //   "audienceRole": "viewer"
 //
-// A target is a notification channel of the project (the notifications module) or a space of a chat connection (the
-// chat module). Its copy has no person: it is rendered as the audience role (./targets.ts), never with private types,
-// private datasets or form submissions. Adding, changing or removing targets and the audience role is Studio only.
+// A target is a notification channel of the digest's place (src/channels/). Its copy has no person: it is rendered as
+// the audience role (./targets.ts), never with private types, private datasets or form submissions. Adding, changing or removing targets and the audience role is Studio only.
 
-/** A notification channel of the digest's project, or a space of one of its chat connections. */
-export type DigestTarget = { channel: string } | { chat: string; space: string }
+/** A notification channel of the digest's place. */
+export interface DigestTarget { channel: string }
 /** The roles a channel's copy can be rendered as: the built-in roles below admin (admin data never goes to a channel). */
 export const AUDIENCE_ROLES = ['viewer', 'contributor', 'editor', 'developer'] as const
 export type AudienceRole = (typeof AUDIENCE_ROLES)[number]
@@ -18,15 +17,13 @@ export const DEFAULT_AUDIENCE: AudienceRole = 'viewer'
 /** The most targets a digest has. */
 export const MAX_TARGETS = 10
 
-/** A target's stable key: `channel:<id>` or `chat:<connection>:<space>` (a delivery row's recipient, its period). */
-export const targetKey = (t: DigestTarget): string => ('channel' in t ? `channel:${t.channel}` : `chat:${t.chat}:${t.space}`)
-export const isTargetKey = (s: string) => s.startsWith('channel:') || s.startsWith('chat:')
+/** A target's stable key: `channel:<id>` (a delivery row's recipient, its period). */
+export const targetKey = (t: DigestTarget): string => `channel:${t.channel}`
+export const isTargetKey = (s: string) => s.startsWith('channel:')
 /** The target a key names (null: not a target's key). */
 export function targetFromKey(key: string): DigestTarget | null {
-  const [kind, id, ...space] = key.split(':')
-  if (kind === 'channel' && id) return { channel: id }
-  if (kind === 'chat' && id && space.length) return { chat: id, space: space.join(':') }
-  return null
+  const id = isTargetKey(key) ? key.slice('channel:'.length) : ''
+  return id ? { channel: id } : null
 }
 
 /** The targets of a stored definition (older definitions have none). */
@@ -41,9 +38,8 @@ function keysOf(v: unknown): string[] | null {
   for (const t of v) {
     if (!t || typeof t !== 'object' || Array.isArray(t)) return null
     const o = t as Record<string, unknown>
-    if (typeof o.channel === 'string') out.push(`channel:${o.channel}`)
-    else if (typeof o.chat === 'string') out.push(`chat:${o.chat}:${typeof o.space === 'string' ? o.space : ''}`)
-    else return null
+    if (typeof o.channel !== 'string') return null
+    out.push(`channel:${o.channel}`)
   }
   return out
 }
