@@ -201,7 +201,7 @@ export interface ReviewOptions {
   exempt?: boolean
 }
 /** A published version a write stores. `source`: what it was made from (the draft of a publish, a release version, else itself). */
-export interface PublishedVersion { id: string; type: string; before?: Doc; after: Doc; source: Doc; /** `source` is the document's draft */ draft: boolean }
+export interface PublishedVersion { id: string; type: string; before?: Doc; after: Doc; source: Doc; /** `source` is the document's draft */ draft: boolean; /** The content came with the write itself: no draft, release version or other dataset */ direct?: boolean }
 export interface ReviewHook {
   /**
    * `missing`: the versions that need an approval they do not have, with the `error` that says so. `sources`: the key of

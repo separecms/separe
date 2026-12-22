@@ -224,6 +224,8 @@ A document that was live before the rule stays live. The rule asks at its next c
 An agent's call follows the rules for agents first ([What makes something wait](#what-makes-something-wait)). A review rule adds to that:
 
 - **A held publish that a person approves** is the review: the approver counts, for the draft as it was when the call was held.
+- **A held call that writes published content directly** counts the same way, but not the approval of the person whose agent wrote it.
+- **A held call that publishes a release or promotes a dataset** is not a review of the documents in it. Request their review first: the call then goes through when it is approved.
 - **Publish on an agent's draft** in **All tasks › Agent drafts** counts the same way.
 - An agent asks for a review with `run_document_actions`, and follows it with `list_tasks { kind: ["publish_review"] }`:
 

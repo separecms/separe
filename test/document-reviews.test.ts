@@ -8,9 +8,11 @@
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { securityHarness, type Res } from './security-helpers.ts'
 import { decideTask } from './task-helpers.ts'
 import { dataops } from '../src/dataops/service.ts'
+import { ensureDataset, promotionReview } from '../src/dataops/core.ts'
 import { releases } from '../src/releases/service.ts'
 import { restoreOne } from '../src/content/trash.ts'
 import { applyPatches } from '../src/tree/service.ts'
@@ -19,6 +21,7 @@ import { importArchive } from '../src/dataops/import.ts'
 import { localAdapter } from '../src/dataops/migrate.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
 import { inboxCounts } from '../src/inbox/service.ts'
+import { runApprovedBy } from '../src/ai/provenance.ts'
 
 const h = await securityHarness()
 const { app, call, pid } = h
@@ -50,9 +53,11 @@ const throwsReview = (f: () => unknown) => assert.throws(f, (e: any) => e.code =
 const info = (w: Who, id: string) => (app.content.documentInfo(ctxOf(w), id) as { review?: any }).review
 
 before(async () => {
-  const types = [...['post', 'page'].map((name) => ({ name, type: 'document', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'link', type: 'reference', to: [{ type: 'topic' }] }] })),
+  const types = [...['post', 'page'].map((name) => ({ name, type: 'document', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'image', type: 'image' }, { name: 'link', type: 'reference', to: [{ type: 'topic' }] }] })),
     { name: 'topic', type: 'document', taxonomy: { hierarchical: true }, fields: [] }, { name: 'chapter', type: 'document', tree: {}, fields: [{ name: 'title', type: 'string' }] }]
+  types.push({ name: 'article', type: 'document', i18n: 'document', translationSync: true, fields: [{ name: 'title', type: 'string' }, { name: 'code', type: 'string', options: { translate: 'copy' } }] } as never)
   assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/i18n`, { body: { i18n: { languages: [{ id: 'en', title: 'English' }, { id: 'de', title: 'German' }], defaultLanguage: 'en' } } })).status, 200)
   ann = await h.member('ann@review.test', 'editor') as Who
   ben = await h.member('ben@review.test', 'editor') as Who
   cat = await h.member('cat@review.test', 'editor') as Who
@@ -355,6 +360,81 @@ test('an approved held call that publishes: whoever approved it is the review, f
   const c = await mcp('run_document_actions', { actions: [{ actionType: 'sanity.action.document.publish', publishedId: 'held3' }] })
   await decide(ann, `call:${c.approval.id}`, 'approve')
   assert.equal(live('held3'), undefined)
+})
+
+test('an approved held call is a review only of what the call shows, and never by who wrote it', async () => {
+  await set([RULE])
+  const svc = releases(app)
+  const tag = { via: 'mcp', name: 'Helper' } as never
+  // An agent connected by ann: her account is its author.
+  const base = ctxOf(ann)
+  const agentCtx = { ...base, access: { ...base.access, agent: tag } } as never
+  const held = (by: Who, run: () => unknown) => runApprovedBy({ userId: by.user.id, tag, heldAt: new Date(Date.now() + 1000).toISOString(), task: 'call:none' }, run as never)
+  const write = (id: string) => () => app.content.mutate(agentCtx, [{ createOrReplace: { _id: id, _type: 'post', title: 'Straight in' } }] as never)
+  throwsReview(() => held(ann, write('own-call')))
+  held(ben, write('other-call'))
+  assert.equal(live('other-call'), 'Straight in')
+  // The call names a release, not the content: the versions have their own review.
+  await edit(writer, 'own-rel', 'Draft')
+  const rel = svc.create(ctxOf(ben) as never, { title: 'Held', releaseType: 'asap' })
+  svc.putVersion(ctxOf(ben) as never, rel.id, 'own-rel', { patch: { set: { title: 'By ben' } } })
+  throwsReview(() => held(ben, () => svc.publish(agentCtx, rel.id)))
+  assert.equal(live('own-rel'), undefined)
+  // A promotion names another dataset, not its content.
+  const p = app.project(pid)
+  await set([])
+  app.content.mutate({ ...ctxOf(ben), ds: ensureDataset(app, pid, 'staging') } as never, [{ create: { _id: 'own-promo', _type: 'post', title: 'By ben' } }] as never)
+  const doc = app.store.load(ds('staging')).get('own-promo')!
+  await set([RULE])
+  throwsReview(() => held(ben, () => promotionReview(app, p, ds(), [doc], new Map(), { access: (agentCtx as any).access }, 'system')))
+})
+
+test('a translation edited in the write that syncs it is reviewed like any edit', async () => {
+  await set([])
+  const m = (w: Who, mutations: unknown[]) => call('POST', `${D}/mutate/production`, { ...as(w), body: { mutations } })
+  assert.equal((await m(ann, [{ create: { _id: 'src', _type: 'article', title: 'Source', code: 'A' } }, { create: { _id: 'tr', _type: 'article', _translationOf: 'src', _lang: 'de', title: 'Quelle', code: 'A' } }])).status, 200)
+  await set([{ ...RULE, types: ['article'] }])
+  // The source is written unchanged; the translation changes a synced field (put back by the sync) and its own title.
+  for (const list of [
+    [{ patch: { id: 'src', set: { code: 'A' } } }, { patch: { id: 'tr', set: { code: 'B', title: 'Not reviewed' } } }],
+    [{ patch: { id: 'tr', set: { code: 'B', title: 'Not reviewed' } } }, { patch: { id: 'src', set: { code: 'A' } } }],
+  ]) refused(await m(ann, list))
+  assert.equal(live('tr'), 'Quelle')
+})
+
+test('replacing a file: published documents under a rule are refused, scope "drafts" changes their drafts', async () => {
+  await set([])
+  const png = async (color: string) => ({ ...as(ann), raw: new Uint8Array(await sharp({ create: { width: 20, height: 20, channels: 3, background: color } }).png().toBuffer()) as BodyInit, headers: { 'content-type': 'image/png' } })
+  const up = await call('POST', `/p/${pid}/v1/assets/images/production?filename=a.png`, await png('#a00'))
+  assert.equal(up.status, 201, up.text)
+  const file = up.json.document._id
+  assert.equal((await call('POST', `${D}/mutate/production`, { ...as(ann), body: { mutations: [{ create: { _id: 'pic', _type: 'post', title: 'Pic', image: { _type: 'image', asset: { _type: 'reference', _ref: file } } } }] } })).status, 200)
+  await set([RULE])
+  const path = `/p/${pid}/v1/assets/production/${file}/replace?filename=b.png`
+  refused(await call('POST', path, await png('#0a0')))
+  const used = () => (app.store.load(ds()).get('pic') as any).image.asset._ref
+  assert.equal(used(), file)
+  const r = await call('POST', `${path}&scope=drafts`, await png('#0a0'))
+  assert.equal(r.status, 201, r.text)
+  assert.equal(used(), file)
+  assert.equal((app.store.load(ds()).get('drafts.pic') as any).image.asset._ref, r.json.newId)
+})
+
+test('the revert of an agent run: an administrator brings back what was live, others ask', async () => {
+  await set([])
+  await edit(ann, 'run', 'Before'); await publish(as(ann), 'run')
+  await set([RULE])
+  // What src/ai/runtime/revert.ts sends.
+  const back = (w: Who, tag?: object) => { const c = ctxOf(w); return app.content.mutate({ ...c, access: { ...c.access, ...(tag ? { agent: tag, principal: { ...c.access.principal, agent: { kind: 'personal', id: 'c', label: 'x' } } } : {}) } } as never, [{ createOrReplace: { _id: 'run', _type: 'post', title: 'Back' } }] as never, { strict: false, review: { restore: true } }) }
+  throwsReview(() => back(ann))
+  throwsReview(() => back(admin, { via: 'mcp', name: 'Helper' }))
+  assert.equal(live('run'), 'Before')
+  back(admin)
+  assert.equal(live('run'), 'Back')
+})
+
+test('a rule for "*" is refused: it would cover nothing', async () => {
+  for (const k of ['types', 'datasets']) refused(await call('PUT', AT.project, { body: { rules: [{ ...RULE, [k]: ['*'] }] } }), 'invalid_approval_rules', 400)
 })
 
 test('snapshot restore brings the data back as it was', async () => {

@@ -903,7 +903,8 @@ function checkReview(svc: ContentService, w: WriteRun) {
   const { ctx, opts, raw } = w
   const versions = w.upserts.filter((d) => !isDraftId(d._id) && !ASSET_TYPES.has(d._type) && !w.derivedIds.has(d._id) && !w.syncIds.has(d._id)).map((d) => {
     const from = w.copiedFrom.get(d._id)
-    return { id: d._id, type: d._type, before: raw.get(d._id), after: d, source: from ?? opts.versions?.get(d._id) ?? d, draft: !!from }
+    const version = opts.versions?.get(d._id)
+    return { id: d._id, type: d._type, before: raw.get(d._id), after: d, source: from ?? version ?? d, draft: !!from, direct: !from && !version }
   })
   const r = (w.review = svc.reviews.check(ctx, versions, { review: opts.notWorse ? { exempt: true } : opts.review, restoring: opts.restoring, dryRun: opts.dryRun, agent: opts.agent }))
   if (!r.error) return

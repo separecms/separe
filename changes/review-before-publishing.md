@@ -14,4 +14,5 @@ Summary:
 - The demo reviews client projects before they are published, with one request waiting.
 
 ### Changed
+- `types` and `datasets` of an approval rule refuse `"*"` (`400 invalid_approval_rules`): leave the field out to cover every one.
 - **Approvals** has the starting points **Two approvers for agents** and **Review before publishing**.

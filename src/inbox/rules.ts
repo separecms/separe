@@ -152,6 +152,8 @@ export const remindAfterHours = (app: App, projectId: string): number => approva
 const strList = (v: unknown, field: string, max = 50): string[] | undefined => {
   if (v === undefined || v === null) return undefined
   if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x.trim() || x.length > 200) || v.length > max) throw invalid(`${field} must be a list of up to ${max} names`, field)
+  // "*" would be a name that nothing has: a rule that covers nothing while its author thinks it covers everything.
+  if (v.some((x) => String(x).trim() === '*')) throw invalid(`${field} takes names, not "*": leave ${field.split('.').pop()} out to cover every one`, field)
   return v.length ? [...new Set(v.map((x) => String(x).trim()))] : undefined
 }
 const invalid = (message: string, field: string) => new SepareError(400, 'invalid_approval_rules', message, { details: { field },

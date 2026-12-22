@@ -194,17 +194,19 @@ export class DocumentReviews implements ReviewHook {
 
   /**
    * The people whose decision in the Inbox is this very write: they published an agent's draft or a review there, or
-   * approved the held call that publishes (then the draft must be the one they saw). Null when they are not enough.
+   * approved the held call that publishes. A held call is a review of what it shows: the draft, when it is still the one
+   * they saw, or the content in the call itself, which its writer does not approve. It is none of a release's versions
+   * or of another dataset's content: the call only names them. Null when they are not enough.
    */
   #deciding(ctx: Ctx, v: PublishedVersion, hit: LevelRule[], review: ReviewOptions, agent: Ctx['access']['agent'], dryRun: boolean): string[] | null {
     let people = review.approvedBy
     if (!people) {
       const a = approvalFor(writeTag(ctx.access, agent))
       const draft = this.app.store.load(ctx.ds).get(draftOf(v.id))
-      if (!a?.task || (draft && Date.parse(String(draft._updatedAt)) > Date.parse(a.heldAt))) return null
+      if (!a?.task || !(v.draft || v.direct) || (draft && Date.parse(String(draft._updatedAt)) > Date.parse(a.heldAt))) return null
       people = [...votersOf(this.app, ctx.project.id, a.task), a.userId]
     }
-    const c = countApprovers(this.app, projectPlace(ctx.project.id), hit, people, this.mayApprove(ctx, v.type, this.authorsOf(ctx, v.id)))
+    const c = countApprovers(this.app, projectPlace(ctx.project.id), hit, people, this.mayApprove(ctx, v.type, this.#writers(ctx, v)))
     return c.have.length >= c.need || (dryRun && review.pending) ? c.have : null
   }
 
@@ -249,7 +251,7 @@ export class DocumentReviews implements ReviewHook {
         .run(state, approved, o.exception ? who.id : null, o.exception ?? null, decided, now, state === 'published' ? reviewKey(v.after) : null, open.id)
       return
     }
-    this.#insert(ctx, { documentId: v.id, releaseId: o.releaseId ?? null, type: v.type, title: this.#title(ctx, v.source), contentKey: key, rev: null, state, note: null, authors: this.authorsOf(ctx, v.id),
+    this.#insert(ctx, { documentId: v.id, releaseId: o.releaseId ?? null, type: v.type, title: this.#title(ctx, v.source), contentKey: key, rev: null, state, note: null, authors: this.#writers(ctx, v),
       publishedKey: state === 'published' ? reviewKey(v.after) : null, approvedBy: approved, exceptionBy: o.exception ? who.id : null, exceptionReason: o.exception ?? null, decidedBy: decided, decidedAt: now })
   }
   #insert(ctx: Ctx, r: { documentId: string; releaseId: string | null; type: string; title: string | null; contentKey: string; rev: string | null; state: ReviewState; note: string | null; authors: string[];
@@ -300,6 +302,12 @@ export class DocumentReviews implements ReviewHook {
       if (by?.userId) out.add(by.userId)
     }
     return [...out]
+  }
+
+  /** The authors of a version that goes live: of the draft, and whoever sends content of its own (the person behind an agent). */
+  #writers(ctx: Ctx, v: PublishedVersion): string[] {
+    const by = this.authorsOf(ctx, v.id)
+    return v.direct ? [...new Set([...by, ctx.access.author])] : by
   }
 
   /** Somebody else approves what this person changed. */
