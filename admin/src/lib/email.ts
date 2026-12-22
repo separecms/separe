@@ -96,6 +96,8 @@ export const STATUS_META: Record<EmailStatus, { label: string; tone: Tone }> = {
 }
 /** TES-820: a message's status as people read it: a kept message says where it was kept (the dev inbox or the server log). */
 export const statusLabel = (m: { status: EmailStatus; provider?: string }) => (m.status === 'captured' && m.provider === 'log' ? 'Server log' : STATUS_META[m.status]?.label ?? m.status)
+/** The emails of the last 24 hours by status, as one line: `3 delivered · 1 failed`. */
+export const logSummary = (log: Record<string, number> | undefined) => Object.entries(log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ') || 'No emails'
 export const SOURCE_LABEL: Record<string, string> = {
   automation: 'Automation', form: 'Form', alert: 'Automation alert', analytics: 'Analytics alert', invite: 'Invitation', account: 'Account', test: 'Test', plugin: 'Plugin', resend: 'Resent', system: 'Server notice', notification: 'Notification', // TES-530
 }

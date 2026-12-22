@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { FolderKanban, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { fullDate } from '@/lib/time'
-import { KIND_INFO, STATUS_META, orgEmailApi, orgEmailKeys, providerLabel, useOrgEmail, mailKindOf, type EmailStatus, type OrgEmailView } from '@/lib/email'
+import { KIND_INFO, logSummary, orgEmailApi, orgEmailKeys, providerLabel, useOrgEmail, mailKindOf, type OrgEmailView } from '@/lib/email'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -84,7 +84,6 @@ function StatusCard({ view: v, canTest }: { view: OrgEmailView; canTest: boolean
   const { me } = useAuth()
   const qc = useQueryClient()
   const api = orgEmailApi(oid)
-  const log = Object.entries(v.log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ')
   const own = v.source === 'stored' && !v.locked
   return (
     <TransportStatusCard testId="org-email-status"
@@ -94,7 +93,7 @@ function StatusCard({ view: v, canTest }: { view: OrgEmailView; canTest: boolean
       from={v.effective.from} replyTo={v.effective.replyTo}
       rows={[
         { label: 'Used for', testId: 'org-email-invitations', value: `Projects on Inherit, and invitations to the organization (${v.invitations.level === 'organization' ? `sent through this transport, from ${v.effective.from}` : 'sent through the server transport'}). Password resets and other account emails always use the server transport.` },
-        v.source === 'stored' && { label: 'Last 24 hours', className: 'tabular-nums', value: log || 'No emails' },
+        v.source === 'stored' && { label: 'Last 24 hours', className: 'tabular-nums', value: logSummary(v.log) },
         !!v.updatedAt && { label: 'Changed', value: fullDate(v.updatedAt!) },
       ]}
       problem={v.problem && { message: v.problem.message, hint: v.problem.hint, testId: 'org-email-problem' }}>

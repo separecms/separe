@@ -11,8 +11,8 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { fullDate } from '@/lib/time'
 import {
-  instanceEmailApi, instanceEmailKeys, useInstanceEmail, KIND_INFO, STATUS_META, providerLabel, mailKindOf,
-  type InstanceEmailView, type InstanceKind, type EmailStatus,
+  instanceEmailApi, instanceEmailKeys, useInstanceEmail, KIND_INFO, logSummary, providerLabel, mailKindOf,
+  type InstanceEmailView, type InstanceKind,
 } from '@/lib/email'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState, PageHeader } from '@/components/app/common'
@@ -81,7 +81,7 @@ function StatusCard({ view: v }: { view: InstanceEmailView }) {
       inUse={label} delivers={v.effective.delivers} badge={{ label: sourceText(v), testId: 'instance-email-source' }}
       from={v.effective.from} replyTo={v.effective.replyTo}
       rows={[
-        { label: 'Last 24 hours', className: 'tabular-nums', value: Object.entries(v.log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ') || 'No emails' },
+        { label: 'Last 24 hours', className: 'tabular-nums', value: logSummary(v.log) },
         !!v.updatedAt && v.source === 'stored' && { label: 'Changed', value: fullDate(v.updatedAt!) },
       ]}
       problem={v.problem && { message: v.problem.message, hint: v.problem.hint }}>
