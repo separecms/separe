@@ -33,7 +33,7 @@ function mockReply(body: any): unknown[] {
   const now = body.messages.slice(body.messages.findLastIndex((m: any) => m.role === 'user')).filter((m: any) => m.role === 'tool').length
   const propose = (summary: string, changes: unknown[]) => [call(`call_${uid('c')}`, 'propose_schema_change', { summary, changes }), usage]
   const say = (content: string) => [chunk({ content }, 'stop'), usage]
-  if (/The person applied your schema change/.test(asked)) return say('Done. **Topics** has 4 terms, and Projects has a Topics field.')
+  if (/The person applied your schema change/.test(asked)) return say(/Sort projects by topic/.test(JSON.stringify(body.messages)) ? 'Done. **Topics** has 4 terms, and Projects has a Topics field.' : 'Done. Projects has a **Status** field.')
   if (/Sort projects by topic/.test(asked)) {
     return now ? say('I proposed a taxonomy. Click Apply to make it.') : propose('Sort projects by topic', [
       { op: 'add_field', type: 'project', field: { title: 'Topics', name: 'topics', kind: 'taxonomy', description: 'What the project is about', required: false, options: [], to: ['topic'] } },
@@ -143,7 +143,8 @@ test('assistant schema change: the card shows the diff, the impact and the check
     const answer = panel.getByTestId('assistant-answer').last()
     await expect(answer).toContainText('I proposed a Status field')
     // The card: the diff grouped by type, the impact badges and the server's check; nothing saved yet.
-    const card = answer.getByTestId('assistant-schema-proposal')
+    // In the panel, not in the last answer: after Apply the assistant answers again (TES-945).
+    const card = panel.getByTestId('assistant-schema-proposal')
     await expect(card).toHaveAttribute('data-status', 'pending')
     await expect(card).toHaveAttribute('data-owner', 'live')
     const group = card.getByTestId('schema-proposal-type')
@@ -322,6 +323,7 @@ test('a taxonomy with terms and the field that uses it: Apply makes both, the as
     // Nobody typed: the assistant finishes the task and reports.
     await expect(panel.getByTestId('assistant-answer').last()).toContainText('Topics has 4 terms')
     await expect(panel.getByTestId('assistant-user-message')).toHaveCount(1)
+    await expect(page.getByText('Select topics…')).toBeAttached()
     await shots(page, 'applied-report')
     expect((await types()).map((t) => t.name)).toContain('topic')
     // A project uses the field: Undo lists what is lost, Cancel keeps the change.
@@ -376,6 +378,7 @@ test('Do it: a safe change is made without a click, a removal still asks, and a 
     await expect(asks).toHaveAttribute('data-status', 'pending')
     await expect(asks.getByTestId('proposal-asks')).toHaveAttribute('data-reason', 'destructive')
     await expect(panel.getByTestId('assistant-answer').last()).toContainText('it waits for you')
+    await expect(asks.getByTestId('proposal-discard')).toBeInViewport()
     await shots(page, 'do-it')
     await asks.getByTestId('proposal-discard').click()
     await expect(asks).toHaveAttribute('data-status', 'discarded')

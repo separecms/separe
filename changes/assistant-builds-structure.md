@@ -17,3 +17,5 @@ Summary:
 
 ### Fixed
 - **A schema change of a type with the article editor** no longer lists a change of the editor layout when only a field was added.
+- **The chat keeps the latest answer in view** when a card grows while it streams.
+- **A taxonomy field** with a plural title reads "Select topics…", not "topicss".

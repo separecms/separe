@@ -180,12 +180,15 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   // TES-770: a person who scrolled up to read stays where they are while the answer streams; "Latest" brings them down.
   const chatVisible = state.open && !state.minimized && view === 'chat'
   const follow = useRef(true)
+  const lastTop = useRef(0)
   const [behind, setBehind] = useState(false)
   const toBottom = (smooth = false) => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); follow.current = true; setBehind(false) }
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
-    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    // TES-945: only scrolling up stops following: a card that grew since the last scroll must not.
+    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 || (follow.current && el.scrollTop >= lastTop.current)
+    lastTop.current = el.scrollTop
     if (follow.current) setBehind(false)
   }
   useEffect(() => { if (chatVisible) follow.current = true }, [chatVisible])
@@ -549,7 +552,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                 : convId && conv.error && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={conv.error} onRetry={() => conv.refetch()} />
                 : !turns.length ? (paused ? (paused.reason === 'model' && paused.canChange ? <SetUp instance={instance} /> : <PausedEmpty name={name} onList={() => setView('list')} />) : instance
                   ? <Welcome name={name} ideas={ideas} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
-                  : <Welcome name={name} ideas={ideas} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
+                  : <Welcome name={name} ideas={ideas} text={mode === 'do' ? 'It works with your access and shows every step. It makes safe changes itself; the others wait for your click.' : 'It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run.'} onPick={(s) => void send(s)}
                       note={me?.user.isInstanceAdmin ? <>For server settings, open the assistant in <Link to="/instance" className="text-brand underline-offset-2 hover:underline">Server admin</Link>.</> : null} />)
                 : (
                   <ol className="space-y-4">
@@ -617,14 +620,14 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                   : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label={files.uploading ? 'Send (waiting for the upload)' : 'Send'} disabled={!input.trim() || files.uploading} data-testid="assistant-send"><ArrowUp /></Button>}
               </div>
               {/* TES-770: one quiet row: attach, the persona, what a message can change, and what this chat cost so far. */}
-              <div className="mt-1.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="mt-1.5 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
                 <AttachButton accept={rules.accept} words={rules.words} disabled={streaming || files.items.filter((x) => x.status !== 'error').length >= files.max} onFiles={files.add} />
                 {persona && <PersonaPicker personas={personas} value={persona.id} onChange={(id) => setPicked(id === (live ?? conv.data?.conversation.persona ?? null) ? null : id)} disabled={streaming} />}
                 {status.canDoIt && <ModePicker value={mode} onChange={(m) => void setMode(m)} disabled={streaming || (!!convId && conv.isLoading)} />}
                 {!instance && !status.canPropose
                   ? <span className="truncate" data-testid="assistant-read-only">Read-only here</span>
                   : !status.canDoIt && !(totals && totals.inputTokens + totals.outputTokens > 0) && <span className="truncate" title={instance ? 'Every change waits for your click on Run.' : 'Edits come as proposals to apply; other changes wait for your click on Run.'}>{instance ? 'Changes wait for you' : 'Nothing changes without you'}</span>}
-                {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title={`This conversation: ${fmtTokens(totals.inputTokens)} tokens in, ${fmtTokens(totals.outputTokens)} out, ${fmtUsd(totals.costUsd)}`}>{totalsLabel(totals)}</span>}
+                {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto min-w-0 truncate tabular-nums" data-testid="assistant-totals" title={`This conversation: ${fmtTokens(totals.inputTokens)} tokens in, ${fmtTokens(totals.outputTokens)} out, ${fmtUsd(totals.costUsd)}`}>{totalsLabel(totals)}</span>}
               </div>
             </form>}
           </>
