@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Separe documentation
 
-Separe is a self-hosted headless CMS that works like Sanity. You define the schema in code, and editors write in the Studio. Websites query content with GROQ-lite, and AI agents work through the MCP server. One Node process runs it all, on SQLite or Postgres.
+Separe is an open-source, self-hosted content platform and headless CMS. Teams use it for websites and apps, and for internal content such as handbooks and documentation. You define the schema in code, the way Sanity does, and people write in the Studio. Websites query content with GROQ-lite, and AI agents work through the MCP server. One Node process runs it all, on SQLite or Postgres.
 
 Start with the [Quick start](getting-started/quick-start.md).
 
