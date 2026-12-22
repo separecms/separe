@@ -429,16 +429,20 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
   assert.ok(mine.find((d) => d.id === weekly.id)?.receives, 'and gets the weekly digest')
 })
 
-test('TES-833: chat channels: a Google Chat connection in its setup state, and the demo admin\'s sample linked account', () => {
+test('TES-833: chat channels: a connection per platform in its setup state, and the demo admin\'s sample linked account', () => {
   assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = chat(app)
-  const [conn] = svc.connections(pid)
+  const list = svc.connections(pid)
+  assert.deepEqual(list.map((c) => [c.name, c.platform, c.state, !!c.manifest]), [['Google Chat', 'google_chat', 'setup', false], ['Microsoft Teams', 'teams', 'setup', true], ['Slack', 'slack', 'setup', true]])
+  assert.deepEqual(list.slice(1).map((c) => c.missing), [['clientSecret'], ['signingSecret', 'botToken']], 'no credentials: nothing reaches a platform')
+  assert.equal((list[2].manifest as any).display_information.name, 'Separe', 'an app may not be called Slack')
+  const [conn] = list
   assert.ok(conn, 'a connection')
   assert.deepEqual([conn.name, conn.platform, conn.state, conn.enabled, conn.sharedSpaces], ['Google Chat', 'google_chat', 'setup', true, false])
   assert.deepEqual(conn.missing.sort(), ['projectNumber', 'serviceAccountKey'], 'no credentials: nothing reaches Google')
   assert.equal(conn.eventsUrl, `http://localhost:4400/p/${pid}/v1/chat/${conn.id}/events`)
   const links = svc.links(owner)
-  assert.deepEqual(links.map((l) => [l.platform, l.displayName]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName]])
+  assert.deepEqual(links.map((l) => [l.platform, l.displayName, l.app?.connectionId]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName, conn.id]])
   assert.ok(!/^users\/\d+$/.test(DEMO_CHAT_ACCOUNT.platformUserId), 'a sample id no real Google Chat user has')
 })
 

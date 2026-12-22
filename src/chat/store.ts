@@ -71,8 +71,14 @@ export class ChatStore {
   deleteConnection(id: string) {
     this.#run('DELETE FROM chat_events WHERE connection_id = ?', id)
     this.#run('DELETE FROM chat_threads WHERE connection_id = ?', id)
-    this.#run('UPDATE chat_links SET connection_id = NULL WHERE connection_id = ?', id)
+    this.#run('DELETE FROM chat_links WHERE connection_id = ?', id) // a link holds for its connection only
     this.#run('DELETE FROM chat_connections WHERE id = ?', id)
+  }
+  /** Accounts linked through a connection. */
+  linksThrough(id: string): number { return Number((this.#get('SELECT COUNT(*) AS n FROM chat_links WHERE connection_id = ?', id) as { n: number | bigint }).n) }
+  deleteLinksThrough(id: string) {
+    this.#run('DELETE FROM chat_links WHERE connection_id = ?', id)
+    this.#run('DELETE FROM chat_threads WHERE connection_id = ?', id)
   }
   heard(id: string) { this.#run('UPDATE chat_connections SET last_event_at = ? WHERE id = ?', nowIso(), id) }
   sent(id: string) { this.#run('UPDATE chat_connections SET last_sent_at = ?, consecutive_failures = 0 WHERE id = ?', nowIso(), id) }
@@ -100,7 +106,7 @@ export class ChatStore {
   deleteLink(id: string): ChatLink | null {
     const l = this.link(id)
     if (!l) return null
-    this.#run('DELETE FROM chat_threads WHERE user_id = ? AND connection_id IN (SELECT id FROM chat_connections WHERE platform = ?)', l.userId, l.platform)
+    if (l.connectionId) this.#run('DELETE FROM chat_threads WHERE user_id = ? AND connection_id = ?', l.userId, l.connectionId)
     this.#run('DELETE FROM chat_links WHERE id = ?', id)
     return l
   }
@@ -117,6 +123,9 @@ export class ChatStore {
     if (this.#run('DELETE FROM chat_link_codes WHERE code_hash = ?', hash) !== 1) return null
     return String(r.expires_at) > nowIso() ? String(r.user_id) : null
   }
+
+  /** Links whose connection went with its project (no foreign key): they count nowhere and leave the person's list. */
+  dropOrphanLinks(): number { return this.#run('DELETE FROM chat_links WHERE connection_id IS NULL OR connection_id NOT IN (SELECT id FROM chat_connections)') }
 
   // ------------------------------------------------------------------------------------------------ threads
   conversationOf(connectionId: string, threadId: string, userId: string): string | null {
@@ -139,8 +148,9 @@ export class ChatStore {
     const r = this.#get('SELECT connection_id, thread_id, user_id FROM chat_threads WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1', conversationId)
     return r ? { connectionId: r.connection_id, threadId: r.thread_id, userId: r.user_id } : null
   }
+  /** People with an account linked through a connection. */
   linkedUsers(connectionId: string): number {
-    return Number((this.#get('SELECT COUNT(DISTINCT user_id) AS n FROM chat_threads WHERE connection_id = ?', connectionId) as { n: number | bigint } | undefined)?.n ?? 0)
+    return Number((this.#get('SELECT COUNT(DISTINCT user_id) AS n FROM chat_links WHERE connection_id = ?', connectionId) as { n: number | bigint } | undefined)?.n ?? 0)
   }
 
   // ------------------------------------------------------------------------------------------------ the inbound queue

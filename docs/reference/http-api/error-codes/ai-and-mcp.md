@@ -226,12 +226,13 @@ The [chat app](../../../guides/chat-channels.md): a project's chat app connectio
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
-| 401 | `chat_signature_invalid` | `POST /p/:projectId/v1/chat/:id/events`: the request is not signed by the chat platform for this connection (a missing or bad token, another audience, expired). Check the connection's Cloud project number, and that the Chat app's authentication audience is **Project number**. |
-| 422 | `invalid_chat_connection` | `POST` or `PATCH …/chat-connections`: a field is invalid (`details.field`), for example the project number is not digits or the service account key is not the JSON key file. |
-| 409 | `chat_connection_incomplete` | `POST …/chat-connections/:id/test` (or a send) while the project number or the key is missing (`details.missing`), or the stored key cannot be read (was `SEPARE_SECRET_KEY` changed?). Add them with `PATCH`, then test again. |
+| 401 | `chat_signature_invalid` | `POST /p/:projectId/v1/chat/:id/events`: the request is not signed by the chat platform for this connection (a missing or bad signature, another app, expired or too old). Google Chat: check the Cloud project number, and that the authentication audience is **Project number**. Slack: check the signing secret and the server's clock. Teams: check the app ID and the messaging endpoint. |
+| 403 | `chat_workspace_refused` | The same route: the request is signed, but it comes from another Slack workspace or Teams tenant than the connection's. Use the app in the connected one, or save the credentials of the right app. |
+| 422 | `invalid_chat_connection` | `POST` or `PATCH …/chat-connections`: a field is invalid (`details.field`), for example the project number is not digits, the Slack token is not a bot token or the Teams app ID is not a GUID. Also a `space` of a test that is not one of this platform. |
+| 409 | `chat_connection_incomplete` | `POST …/chat-connections/:id/test` (or a send) while a credential is missing (`details.missing`), or a stored one cannot be read (was `SEPARE_SECRET_KEY` changed?). Add them with `PATCH`, then test again. |
 | 409 | `chat_connection_in_use` | `DELETE …/chat-connections/:id` while Google Chat channels send through the connection. `details.channels` lists them (`id`, `name`). Delete them, or pick another connection in them (Settings › Notifications › Channels), then delete the connection. |
 | 409 | `chat_connection_off` | A Google Chat channel sends through a connection that is turned off. Turn it on in Settings › Notifications › Chat app. |
-| 502 | `chat_platform_error` | Google refused the app's credentials or a message (`details.status`). Check the service account key, that the Google Chat API is enabled in its Cloud project, and that the app is a member of the space. |
+| 502 | `chat_platform_error` | The chat service refused the app's credentials or a message (`details.status`, for Slack also `details.error`). Check the credentials and that the app is a member of the space or channel; for Google Chat also that its API is enabled in the Cloud project. |
 
 ## OAuth error codes
 
