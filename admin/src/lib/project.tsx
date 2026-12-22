@@ -51,6 +51,8 @@ export interface ProjectCtxValue {
   organization?: OrgRef
   /** 0.18: the organization is suspended, so the project is read-only (`can` grants only read permissions). */
   suspended: boolean
+  /** TES-894: like `can`, for what only takes access away (revoking, removing people): also in a suspended organization. */
+  canTakeAway: (permission: string) => boolean
   /** TES-830: the project's brand and the effective one (GET /v1/projects/:pid `brand`). */
   brand?: import('./branding').BrandView
   /** QQ: the server's upload limits in MB (SEPARE_MAX_IMAGE_MB, SEPARE_MAX_FILE_MB), when the server sends them. */

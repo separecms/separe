@@ -9,6 +9,10 @@
 //             is left, 409 review_cannot_undo (the person decides in the editor)
 //   publish   the whole draft goes live: content:publish and a valid draft, an explicit decision of its own
 //
+// TES-935: approve and publish with `reviewed: true` (one task, the revision the person looked at, a person signed in to
+// the Studio) also settle where the agent's text comes from (src/ai/content-reviews.ts); details.review says whether the
+// review shows all of it.
+//
 // The task says what each decision does (details.reject, details.publishes, the dry run), so nobody has to guess.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
@@ -25,6 +29,7 @@ import { privateFieldsOf, readsPrivateFields } from '../content/private-fields.t
 import { isPrivateType } from '../content/visibility.ts'
 import { docName } from '../activity/summary.ts'
 import { isPerson } from '../ai/provenance.ts'
+import { isNewestDraft, recordReview, whatIsShown, type ReviewCover } from '../ai/content-reviews.ts' // TES-935
 import { votersOf } from '../inbox/rules.ts'
 import { agents } from './index.ts'
 import type { Proposal } from './store.ts'
@@ -81,6 +86,9 @@ function reviewItem(app: App, ctx: Ctx, schema: SchemaIndex, raw: Map<string, Do
     id: p.documentId, type: draft._type as string, typeTitle: type?.title ?? draft._type, title: documentTitle(type, draft, locale) || documentTitle(type, published ?? undefined, locale),
     status: published ? 'changed' : 'draft', created: p.change?.created === true, recorded: !!p.change,
     changedFields: changes.map((c) => c.path), changedFieldTitles: changes.map((c) => c.label), changes, hiddenFields: all.length - changes.length,
+    /** TES-935: does an approval by a person who read this settle where the text comes from, and the texts to show for it. */
+    ...(isPrivateType(type) ? { private: true } : {}),
+    review: whatIsShown({ writes: p.change?.writes, hiddenFields: all.length - changes.length, draft, changes }),
     /** What Publish makes public: the fields that differ from the published version, whoever wrote them. */
     publishes: live.filter(([path]) => visible(path)).map(([path]) => label(path)),
     reject: rejectPlan(schema, p, draft, published, label).plan,
@@ -149,6 +157,17 @@ const getReview = (app: App, access: Access, dataset: string, id: string): Task 
 const APPROVED = 'The agent\'s change stays in the draft. Nothing is published.'
 const publishText = (it: ReviewItem, done: boolean) => `${docName(it.title, it.id)} ${done ? 'was' : 'is'} published${it.publishes.length ? `: ${it.publishes.length} field${it.publishes.length === 1 ? '' : 's'} ${done ? 'went' : 'go'} live (${list(it.publishes)})` : ''}`
 
+/** TES-935: refuse `reviewed` from anyone who cannot review, and for a decision that approves nothing. */
+function assertReviewer(access: Access, d: TaskDecisionInput) {
+  if (d.reviewed !== true) return
+  if (d.decision !== 'approve' && d.decision !== 'publish') throw badRequest('reviewed goes with approve or publish')
+  if (!isPerson(access)) throw new SepareError(403, 'human_required', 'Only a person signed in to the Studio can say that they reviewed a draft', { hint: 'Leave reviewed out; the user reviews the draft in the Studio (Inbox › All tasks)' })
+  if (!d.rev) throw badRequest('reviewed needs the revision you looked at', undefined, 'Send revs: { "<task id>": "<details.rev of the task>" }')
+}
+const COUNTS = ' The agent\'s text counts as your members\' own now.'
+const noCount = (c: ReviewCover) => ` The document still counts as text from outside for agents: ${c.reason}.`
+const reviewText = (it: ReviewItem, d: TaskDecisionInput, kept = true) => (d.reviewed !== true ? '' : !it.review.counts ? noCount(it.review) : kept ? COUNTS : noCount({ ...it.review, reason: 'another process wrote to it meanwhile' }))
+
 /**
  * What a decision on a draft review would do, or the error it would answer. `rev`: the revision the caller looked at; a
  * draft that changed since is not decided unseen (409 revision_mismatch).
@@ -158,18 +177,19 @@ function checkReview(app: App, access: Access, dataset: string, id: string, d: T
   if (!open) throw taskNotFound()
   const { ctx, item, task } = open
   if (d.decision === 'cancel') throw badRequest('A draft review cannot be cancelled', undefined, 'approve keeps the change in the draft, reject undoes it, publish publishes the draft')
+  assertReviewer(access, d)
   if (d.rev !== undefined && d.rev !== item.rev) {
     throw new SepareError(409, 'revision_mismatch', `${docName(item.title, item.id)} changed since you looked at it`, { details: { current: item.rev, expected: d.rev }, hint: 'Look at the task again, then decide' })
   }
   if (d.decision === 'publish') {
     if (!mayPublish(access, item, dataset)) throw forbidden('content:publish')
     app.content.actions(ctx, [{ actionType: 'publish', id }], { dryRun: true, review: { approvedBy: approvers(app, access, task.id), pending: true } }) // validation, embargo, locks: as the publish answers
-    return { task, outcome: publishText(item, false) }
+    return { task, outcome: `${publishText(item, false)}${d.reviewed ? '.' : ''}${reviewText(item, d)}` }
   }
   if (item.hiddenFields) throw new SepareError(403, 'forbidden', 'The agent changed private fields that you may not see', { hint: 'Ask someone whose role reads private fields (content:private-fields) to decide it' })
   if (d.decision === 'approve') {
     if (!mayWrite(access, item, dataset)) throw forbidden(isPerson(access) ? 'content:write' : 'content:publish')
-    return { task, outcome: APPROVED }
+    return { task, outcome: `${APPROVED}${reviewText(item, d)}` }
   }
   if (!can(access, 'content:write', dataset, item.type)) throw forbidden('content:write')
   if (item.reject.does === 'none') {
@@ -188,9 +208,15 @@ function decideReview(app: App, access: Access, dataset: string, id: string, d: 
   const { ctx, item } = openReview(app, access, dataset, id)!
   const store = agents(app).store
   const done = (status: Task['status'], text: string): Task => ({ ...task, status, canDecide: false, publish: undefined, outcome: text })
+  // TES-935: read before the decision, which closes the review; kept after it went through.
+  const writes = d.reviewed === true && item.review.counts ? store.proposalsOf(ctx.ds.id, [id]).get(id)?.change?.writes ?? [] : []
+  const user = access.principal.kind === 'user' ? access.principal.user.id : null
+  const proven = !!user && writes.length > 0 && isNewestDraft(app, ctx.ds, id, String(item.rev))
+  const settle = () => { if (proven) recordReview(app, ctx.ds, { id, rev: String(item.rev), writes, userId: user! }) }
   if (d.decision === 'publish') {
     app.content.actions(ctx, [{ actionType: 'publish', id, ifDraftRevisionId: String(item.rev) }], { review: { approvedBy: approvers(app, access, task.id) } }) // the commit listener closes the review and records it
-    return done('approved', publishText(item, true))
+    settle()
+    return done('approved', `${publishText(item, true)}${d.reviewed ? '.' : ''}${reviewText(item, d, proven)}`)
   }
   const p = store.proposalsOf(ctx.ds.id, [id]).get(id)!
   const record = (kind: string, summary: string, more: Obj = {}) => app.activity.record({
@@ -199,7 +225,8 @@ function decideReview(app: App, access: Access, dataset: string, id: string, d: 
   const by = p.actorLabel || 'an agent'
   if (d.decision === 'approve') {
     agents(app).keepDraft(ctx, id, { ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}), fields: item.changedFields })
-    return done('approved', outcome)
+    settle()
+    return done('approved', `${APPROVED}${reviewText(item, d, proven)}`)
   }
   const schema = app.schemas.get(ctx.project.id)
   const raw = app.store.load(ctx.ds)

@@ -207,7 +207,7 @@ export function PreviewLinkList({ links, settings, onChanged, showTarget, target
                     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for the link ${l.label || l.id}`} data-testid="preview-link-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
                       {l.url && <DropdownMenuItem asChild><a href={l.url} target="_blank" rel="noreferrer"><ExternalLink />Open the preview</a></DropdownMenuItem>}
-                      <DropdownMenuItem onSelect={() => setEditing(l)} data-testid="preview-link-edit-item"><Pencil />Change label or expiry</DropdownMenuItem>
+                      {!p.suspended && <DropdownMenuItem onSelect={() => setEditing(l)} data-testid="preview-link-edit-item"><Pencil />Change label or expiry</DropdownMenuItem>}
                       <DropdownMenuItem variant="destructive" onSelect={async () => { if (await revokeLinks(p.pid, [l])) onChanged() }} data-testid="preview-link-revoke"><Ban />Revoke</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

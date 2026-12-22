@@ -514,6 +514,8 @@ A suspended organization's projects are read-only for everyone, the superadmin i
 
 - Writes answer `423 organization_suspended`. Reads and delivery keep working.
 - Every change to the organization itself (members, tokens, settings, notification channels, digests, approvals, new projects, transfers) answers `423` too, except for the superadmin.
+- Requests that only take access away work, for the people who may make them anyway: revoke an organization token, an agent connection, an invitation, a project token, an OAuth grant or preview links, and remove a member of the organization or a project.
+- Work can still be stopped in a project: cancel a run, switch an automation off, reject a task, archive or delete the project. Unarchiving waits until the suspension is lifted.
 
 ## Anonymous access
 
@@ -810,7 +812,7 @@ Project admins may use `local` only under `SEPARE_BACKUP_ROOTS/<projectId>`, org
 - **Organization roles: create, change, delete**: organization `administrator` (an organization token with the administrator role, or a personal agent token with `admin`); everyone in the organization reads them
 - **One role for several people in several projects (`PATCH /v1/organizations/:oid/members`)**: organization `administrator`; in each project the caller's access decides (owners only for `owner`)
 - **Transfer a project to another organization**: `administrator` in the source and `administrator` or `developer` in the target, or an instance admin
-- **Any write in a suspended organization**: rejected with `423 organization_suspended`
+- **Any write in a suspended organization**: rejected with `423 organization_suspended`, except [taking access away](#suspension)
 
 - **Create projects**: the organization role counts in the project's organization. The organization's `projects` quota applies.
 - **Suspended organizations**: instance admins may still change the organization itself and transfer its projects, but not write in its projects.

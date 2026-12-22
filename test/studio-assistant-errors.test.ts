@@ -36,6 +36,9 @@ test('the budget: no Send again; only an instance admin is linked to it, everyon
     assert.doesNotMatch(n.title!, /USD/)
   }
   assert.equal(turnErrorNext(e, boss).link?.to, '/instance/ai/projects/p1')
+  const cap = turnErrorNext({ code: 'ai_budget_exceeded', message: 'The organization reached the spending cap of its AI connection for this month; it resets at 2027-01-01 00:00 UTC' }, boss)
+  assert.deepEqual([cap.retry, cap.link], [false, undefined])
+  assert.match(cap.description, /administrator of the organization/)
 })
 
 test('access and setup errors are not retried; the server model is linked for instance admins only', () => {

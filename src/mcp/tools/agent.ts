@@ -15,6 +15,7 @@ registerToolProvider(({ app, project, access }) => {
   if (ai.available && (ai.canUse || ai.reason === 'ai_budget_exceeded')) {
     list.push({
       name: 'run_agent_action', toolset: 'ai', group: 'content.write', perm: 'content:write', module: 'ai', // 0.54
+      covers: ['POST /p/:pid/:ver/agent/action/:dataset'],
       annotations: { title: 'Run an AI content action', ...ANN.write, openWorldHint: true },
       description: `Server-side AI content actions with schema-validated output; results are always written to DRAFTS (dryRun returns the proposed patch only). Model: ${ai.model}.\n` +
         '- generate: {type, instruction} creates a new draft; {documentId, instruction?, paths?} fills the given (or all empty) fields\n' +

@@ -16,3 +16,13 @@ Translation jobs, review and the glossary. This is the optional `translation` mo
 - One list per project: a term in the source language with a preferred translation per locale, or `doNotTranslate: true` (brand and product names).
 - It applies to every AI translation while the module is on: the `llm` provider of jobs, the work you get from `get_translation_work`, and `run_agent_action` with `translate`. Results of jobs are checked against it.
 - Fields set to `copy` or `ignore` in their translate option, references, slugs and enums are never translated.
+
+## HTTP recipes
+
+Actions without a tool of their own, as the arguments of `call_api`. A recipe with `"dryRun": true` changes nothing: send it as written, show the result, then send it without `dryRun`. `"confirm": true` belongs in the call once the user agreed.
+
+- Add a glossary term: `{ "method": "POST", "path": "/v1/projects/<project>/translation/glossary", "body": { "term": "headless", "translations": { "<language>": "<translation>" } }, "dryRun": true }`
+- Change it: `{ "method": "PUT", "path": "/v1/projects/<project>/translation/glossary/<id>", "body": { "doNotTranslate": true }, "dryRun": true }`
+- Delete it: `{ "method": "DELETE", "path": "/v1/projects/<project>/translation/glossary/<id>", "confirm": true }`
+- Cancel a translation job: `{ "method": "POST", "path": "/v1/projects/<project>/translation/jobs/<id>/cancel" }`
+- Resume it: `{ "method": "POST", "path": "/v1/projects/<project>/translation/jobs/<id>/resume" }`

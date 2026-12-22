@@ -11,7 +11,7 @@ Summary:
   - An administrator of the organization sets providers, write-only keys, the main model, fallbacks and models per purpose, on the same screen as Server admin › AI. The page lists whose connection each project uses.
   - The nearest connection answers: the project's own models, then the organization's connection, then the server's. Nothing changes until an organization adds one.
   - **Settings › AI › Connection** of a project: automatic, the organization's or the server's, and which one answers now. Project admins never see the organization's key or address.
-  - The organization pays: the permission to use the server's models is not needed, and the project's budget, which caps the server's money, does not apply. The AI log says who paid (`paidBy`).
+  - The organization pays: the permission to use the server's models is not needed; the project's budget still holds. The AI log says who paid (`paidBy`).
   - A removed connection gives way to the server's where the project may use it. A broken one fails and never falls back to the server. A moved project uses the connection of its new organization from the next call, and a suspended organization's key is not used.
   - Base URLs must be public addresses unless `SEPARE_ALLOW_PRIVATE_NETWORK` allows private ones.
   - HTTP: `GET`, `PATCH`, `DELETE /v1/organizations/:oid/ai`, `POST …/ai/test`, `POST …/ai/models`. Changing connections and the project's choice is a person's; agents read them with `get_settings` (scope `organization`, section `ai`; `effective.source` in the project's) and test them with `test_ai { scope: "organization" }`.

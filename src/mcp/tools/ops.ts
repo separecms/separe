@@ -25,6 +25,7 @@ registerToolProvider((tc): Tool[] => [
   // the schema and the settings). 0.121 (CON-4): dryRun defaults to false like everywhere; a real import needs confirm: true.
   {
     name: 'import_archive', toolset: 'data', untrustedOutput: true, egress: true, title: 'Import an archive', group: 'content.write', perm: 'content:write',
+    covers: ['POST /p/:pid/:ver/import/:dataset'],
     annotations: { title: 'Import an archive', ...ANN.destructiveWrite, openWorldHint: true },
     confirm: true,
     policyFor: importGroups,

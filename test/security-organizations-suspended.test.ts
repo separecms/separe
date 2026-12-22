@@ -11,6 +11,8 @@ import { automations } from '../src/automations/service.ts'
 import { runRetention } from '../src/forms/retention.ts'
 import { live } from '../src/live/index.ts'
 import { releases } from '../src/releases/service.ts'
+import { factsOf } from '../src/server/route-facts.ts'
+import { quickPasswordHash } from './password-helpers.ts'
 
 const vault = definePlugin({
   name: 'vault', version: '1.0.0',
@@ -180,7 +182,7 @@ test('O3-17: a live stream of an organization token survives its pings', async (
   } finally { hub.options.pingMs = ping }
 })
 
-test('TES-894: a suspended organization refuses its administrators every write of its own settings; reads and the instance admin work', async () => {
+test('TES-894: a suspended organization refuses its administrators every write of its own settings but taking access away; reads and the instance admin work', async () => {
   const { hashPassword } = await import('../src/auth/password.ts')
   const user = app.admin.createUser({ email: 'org-admin@sierra.test', name: 'Org admin', passwordHash: await hashPassword('member-password-1'), status: 'active' })
   app.identity.orgs.setMember(S, user.id, 'administrator')
@@ -194,6 +196,9 @@ test('TES-894: a suspended organization refuses its administrators every write o
     'DELETE /v1/organizations/:oid'] // the instance admin only
   const writes = [...new Set(h.http.routes.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method) && r.path.startsWith('/v1/organizations/:oid')).map((r) => `${r.method} ${r.path}`))].filter((w) => !READS.includes(w))
   for (const area of ['notification-channels', 'notification-rules', 'notification-deliveries', 'digests', 'client-details', 'tokens', 'invitations']) assert.ok(writes.some((w) => w.includes(`/${area}`)), area)
+  // What stays open says so in its facts, and is this list: a route added to it needs a reason in this review.
+  const removes = new Set(h.http.routes.filter((r) => r.path.startsWith('/v1/organizations/:oid') && factsOf(r)?.whileReadOnly).map((r) => `${r.method} ${r.path}`))
+  assert.deepEqual([...removes].sort(), ['DELETE /v1/organizations/:oid/agent-connections/:id', 'DELETE /v1/organizations/:oid/invitations/:id', 'DELETE /v1/organizations/:oid/members/:userId', 'DELETE /v1/organizations/:oid/tokens/:id'])
   const wrong: string[] = []
   await suspend(true)
   try {
@@ -201,7 +206,8 @@ test('TES-894: a suspended organization refuses its administrators every write o
       const [method, path] = w.split(' ')
       const url = path.replace(':oid', S).replace(/:[a-zA-Z]+/g, 'x')
       const r = await call(method, url, { ...as, body: path.endsWith('/decide') ? { decision: 'reject' } : {} })
-      if (r.status !== 423 || r.json.error?.code !== 'organization_suspended') wrong.push(`${w}: ${r.status} ${r.text.slice(0, 160)}`)
+      const refused = r.status === 423 && r.json.error?.code === 'organization_suspended'
+      if (removes.has(w) ? r.status !== 404 : !refused) wrong.push(`${w}: ${r.status} ${r.text.slice(0, 160)}`)
     }
     assert.deepEqual(wrong, [])
     for (const path of ['notification-channels', 'digests', 'client-details']) {
@@ -210,4 +216,82 @@ test('TES-894: a suspended organization refuses its administrators every write o
     assert.notEqual((await call('PATCH', `${org}/client-details`, { body: { dryRun: true } })).status, 423, 'the instance admin is not refused')
   } finally { await suspend(false) }
   assert.equal((await call('PATCH', `${org}/client-details`, { ...as, body: { dryRun: true } })).status, 200, 'works again once lifted')
+})
+
+test('TES-894: administrators of a suspended organization take access away, and nothing else', async () => {
+  const person = (email: string, role: 'administrator' | 'developer' | 'member') => {
+    const u = app.admin.createUser({ email, name: email, passwordHash: quickPasswordHash('member-password-1'), status: 'active' })
+    app.identity.orgs.setMember(S, u.id, role)
+    return u
+  }
+  const login = async (email: string) => { const l = await h.login(email, 'member-password-1'); return { cookie: l.cookie, csrf: l.csrf } }
+  person('taker@sierra.test', 'administrator')
+  const leaver = person('leaver@sierra.test', 'member'), editor = person('editor@sierra.test', 'member'), dev = person('dev@sierra.test', 'developer')
+  const as = await login('taker@sierra.test')
+  const post = async (path: string, body: unknown) => { const r = await call('POST', path, { body: { ...(path.endsWith('/preview-links') ? {} : { currentPassword: 'owner-password-1' }), ...(body as object) } }); assert.ok(r.status < 300, `${path}: ${r.text}`); return r.json }
+  for (const u of [leaver, editor]) await post(`/v1/projects/${PS}/members`, { email: u.email, role: 'editor' })
+  const orgToken = await post(`/v1/organizations/${S}/tokens`, { label: 'robot', role: 'administrator' })
+  const orgInvite = (await post(`/v1/organizations/${S}/members`, { email: 'nobody-yet@sierra.test' })).invitation.id
+  const token2 = await post(`/v1/projects/${PS}/tokens`, { label: 'leaked', role: 'admin' })
+  const invite = (await post(`/v1/projects/${PS}/invitations`, { email: 'someone@sierra.test', role: 'viewer' })).invitation.id
+  const m = await call('POST', `/p/${PS}/v1/data/mutate/production`, { body: { mutations: [{ create: { _id: 'drafts.shared', _type: 'post', title: 'Shared' } }] } })
+  assert.equal(m.status, 200, m.text)
+  const link = async () => (await post(`/v1/projects/${PS}/preview-links`, { document: 'shared' })).link.id as string
+  const [one, two, three] = [await link(), await link(), await link()]
+  const rights = () => [leaver, editor, dev].map((u) => [...app.identity.access({ kind: 'user', user: u }, PS).perms].sort())
+  const taker = app.identity.access({ kind: 'user', user: app.admin.userByEmail('taker@sierra.test')! }, PS).perms.size
+
+  await suspend(true)
+  try {
+    // Nothing is created, changed, extended, moved or switched on.
+    const refused: [string, string, unknown][] = [
+      ['POST', `/v1/projects/${PS}/tokens`, { label: 'new', role: 'admin' }], ['POST', `/v1/projects/${PS}/members`, { email: 'dev@sierra.test', role: 'admin' }],
+      ['PATCH', `/v1/projects/${PS}/members/${editor.id}`, { role: 'admin' }], ['PATCH', `/v1/projects/${PS}/members`, { userIds: [editor.id], role: 'admin' }],
+      ['POST', `/v1/projects/${PS}/invitations`, { email: 'x@y.test', role: 'viewer' }], ['POST', `/v1/projects/${PS}/invitations/${invite}/resend`, {}],
+      ['POST', `/v1/projects/${PS}/preview-links`, { document: 'shared' }], ['PATCH', `/v1/projects/${PS}/preview-links/${one}`, { expiresInDays: 30 }],
+      ['POST', `/v1/projects/${PS}/archive`, { archived: true, dryRun: true }],
+      ['PATCH', `/v1/organizations/${S}/tokens/${orgToken.token.id}`, { policy: null }], ['POST', `/v1/organizations/${S}/invitations/${orgInvite}/resend`, {}],
+      ['PATCH', `/v1/organizations/${S}/members/${dev.id}`, { role: 'administrator' }], ['POST', `/v1/projects/${PS}/transfer`, { organizationId: app.admin.project(h.pid)!.organizationId }],
+      ['DELETE', `/v1/projects/${PS}/roles/x?reassign=admin`, undefined], // deleting a role moves its people to another one
+      ['DELETE', `/v1/projects/${PS}/cors/x`, undefined], // the wildcard entry may allow more than the one deleted
+    ]
+    for (const [method, path, body] of refused) {
+      const r = await call(method, path, { ...as, body })
+      if (path.endsWith('/archive')) assert.equal(r.status, 200, 'archiving takes work away') // the way back is tested below
+      else assert.ok(r.status === 423 || r.json.error?.code === 'transfer_not_allowed' || r.json.error?.code === 'organization_not_found', `${method} ${path}: ${r.status} ${r.text}`)
+    }
+    // Access goes away, one by one, and nobody else has more than before.
+    const before = rights()
+    const gone = async (method: string, path: string, body?: unknown) => { const r = await call(method, path, { ...as, body }); assert.ok(r.status < 300, `${method} ${path}: ${r.status} ${r.text}`) }
+    await gone('DELETE', `/v1/projects/${PS}/members/${leaver.id}`)
+    assert.deepEqual(rights(), [[], before[1], before[2]])
+    await gone('DELETE', `/v1/organizations/${S}/members/${editor.id}`)
+    assert.deepEqual(rights(), [[], [], before[2]])
+    assert.equal(app.identity.access({ kind: 'user', user: app.admin.userByEmail('taker@sierra.test')! }, PS).perms.size, taker)
+    await gone('DELETE', `/v1/projects/${PS}/tokens/${token2.token.id}`)
+    assert.equal((await call('GET', `/v1/projects/${PS}/tokens`, { token: token2.secret })).status, 401)
+    await gone('DELETE', `/v1/organizations/${S}/tokens/${orgToken.token.id}`)
+    assert.equal((await call('GET', `/v1/organizations/${S}`, { token: orgToken.secret })).status, 401)
+    await gone('DELETE', `/v1/organizations/${S}/invitations/${orgInvite}`)
+    await gone('DELETE', `/v1/projects/${PS}/invitations/${invite}`)
+    await gone('DELETE', `/v1/projects/${PS}/preview-links/${one}`)
+    await gone('POST', `/v1/projects/${PS}/preview-links/revoke`, { ids: [two] })
+    const t = await tool('revoke_preview_links', { ids: [three] })
+    assert.equal(t.error, null, t.text)
+    // Who may do it does not change: a developer of the organization and an outsider are refused as always.
+    const devAs = await login('dev@sierra.test')
+    assert.equal((await call('DELETE', `/v1/organizations/${S}/tokens/x`, { ...devAs })).status, 403)
+    assert.equal((await call('DELETE', `/v1/organizations/${S}/members/${leaver.id}`, { ...devAs })).status, 403)
+    const out = await h.member('outsider@sec.test', 'admin')
+    assert.equal((await call('DELETE', `/v1/organizations/${S}/tokens/x`, { cookie: out.cookie, csrf: out.csrf })).status, 404)
+    // A member may leave.
+    assert.equal((await call('DELETE', `/v1/organizations/${S}/members/${dev.id}`, { ...devAs })).status, 204)
+    // An archived project is not switched on again, and its people can still be removed.
+    app.identity.store.setMember(PS, leaver.id, 'viewer', null)
+    app.admin.setArchived(PS, true, null)
+    const back = await call('POST', `/v1/projects/${PS}/archive`, { ...as, body: { archived: false } })
+    assert.equal(back.json.error?.code, 'organization_suspended', back.text)
+    assert.equal((await tool('set_project_archived', { archived: false })).error?.code, 'organization_suspended')
+    await gone('DELETE', `/v1/projects/${PS}/members/${leaver.id}`)
+  } finally { app.admin.setArchived(PS, false, null); await suspend(false) }
 })

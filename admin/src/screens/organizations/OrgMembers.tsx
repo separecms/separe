@@ -33,7 +33,7 @@ import { OrgInviteDialog, SetRoleInProjects } from './OrgBulk' // feat/org-roles
 const LAST_ADMIN_TITLE = 'An organization needs at least one administrator'
 
 export function OrgMembers() {
-  const { oid, org, canManage } = useOrg()
+  const { oid, org, canManage, canTakeAway } = useOrg()
   const { me } = useAuth()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: orgKeys.members(oid), queryFn: () => orgApi.members(oid) })
@@ -127,11 +127,11 @@ export function OrgMembers() {
             ...(phone ? [] : [{ id: 'role', header: 'Role', width: '11rem', cell: (m) => role(m, 'w-36') } satisfies Column<OrgMember>]),
             // TES-846: the account's status and the two-factor exception ("2FA: 4 days left"), as in the other members lists.
             ...(phone || !canManage ? [] : [{ id: 'status', header: 'Status', width: '14rem', cell: (m) => <MemberStatusCell member={m} /> } satisfies Column<OrgMember>]),
-            { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => canManage && (
+            { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => canTakeAway && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${m.name || m.email}`} disabled={busy === m.userId}>{busy === m.userId ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {m.userId !== me?.user.id && !me?.seeAs && <SeeAsMenuItem target={{ user: { id: m.userId, name: m.name, email: m.email }, organizationId: oid, role: ORG_ROLE_INFO[m.role]?.title }} />}{/* TES-493 */}
+                  {canManage && m.userId !== me?.user.id && !me?.seeAs && <SeeAsMenuItem target={{ user: { id: m.userId, name: m.name, email: m.email }, organizationId: oid, role: ORG_ROLE_INFO[m.role]?.title }} />}{/* TES-493 */}
                   <DropdownMenuItem variant="destructive" onSelect={() => remove(m)}><UserMinus />{m.userId === me?.user.id ? 'Leave organization' : 'Remove from organization'}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

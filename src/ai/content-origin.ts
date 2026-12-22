@@ -15,6 +15,13 @@
 //   nothing embedded     no embed: its text was fetched from another site
 //   nothing pasted       no eight words in a row that a form submission of the project holds too
 //
+// TES-935: a person's review stands in for the members' authorship, write by write: a write whose text a person read and
+// approved at exactly the revision they saw (./content-reviews.ts) counts like a member's, while that person is a member.
+// Every other write is judged as above, so a later write by an agent, a token, an import or an automation marks the
+// document again, and an earlier one that nobody reviewed keeps the mark. In a document with such a review, a member's
+// write that says it only moved text (a publish, a visibility change) must have left the text as it was: a revision from
+// before the review that came back in the same request is no text anyone approved.
+//
 // What the server cannot see stays a person's word: text a member typed or pasted from an email or a web page is that
 // member's text. Sending data out waits for a person in both cases.
 import type { App } from '../server/context.ts'
@@ -25,11 +32,16 @@ import { can } from '../auth/permissions.ts'
 import { privacyOf } from '../content/visibility.ts'
 import { baseOf } from '../lib/names.ts'
 import { isObj } from '../lib/json.ts'
+import { canonicalJson } from '../content/field-hash.ts'
+import { stampOf } from './provenance.ts'
+import { reviewedWrites } from './content-reviews.ts'
 
 /** Revision kinds that hold what their author wrote. Kinds that bring text from elsewhere, and unknown ones, do not count. */
 const WRITTEN = new Set(['edit', 'publish', 'unpublish', 'discard', 'delete', 'cleanup'])
 /** Revision kinds that never change what a document says, whoever caused them. */
 const NEUTRAL = new Set(['visibility'])
+/** TES-935: kinds that leave the text as it was; checked in a document whose writes a person reviewed. */
+const MOVES = new Set(['publish', 'unpublish', 'visibility', 'review'])
 /** More writes than this are not read: the document counts as text from outside. */
 const MAX_WRITES = 1000
 /** More documents than this in one read are not judged. */
@@ -39,25 +51,51 @@ const SAME_WRITE_MS = 5_000
 /** The store merges edits of one person that follow each other within this time (content-store.ts COALESCE_MS). */
 const MERGE_MS = 60_000
 
+/** The fields of a revision, without system fields and without the dates and numbers a publish or a formula sets. */
+function said(doc: Doc): Map<string, string> {
+  return new Map(Object.entries(doc).filter(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && typeof v !== 'number' && typeof v !== 'boolean' && !(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/.test(v))).map(([k, v]) => [k, canonicalJson(v)]))
+}
+/**
+ * TES-935: did the write of revision `r` leave the text as it was? It must say what the draft or the published version
+ * said right before it (`revs`: newest first).
+ */
+function movedOnly(app: App, ds: Dataset, id: string, r: RevisionMeta, revs: readonly RevisionMeta[]): boolean {
+  if (r.deleted) return true
+  const doc = app.store.revision(ds, id, r.rev)
+  if (!doc) return false
+  const now = said(doc)
+  const older = revs.filter((x) => !x.deleted && x.transactionId !== r.transactionId && x.createdAt <= r.createdAt)
+  return (['draft', 'published'] as const).some((version) => {
+    const before = older.find((x) => x.version === version)
+    const was = before && app.store.revision(ds, id, before.rev)
+    if (!was) return false
+    const then = said(was)
+    return then.size === now.size && [...now].every(([k, v]) => then.get(k) === v)
+  })
+}
+
 /**
  * Did only members write the document, from its creation to now? `log` is every write of it since then (the write log is
  * never pruned), and each one must have a revision that says what it was. A write without one is only accepted when the
  * store merged it into the same person's next edit; a revision that history retention removed leaves a write nobody can
- * account for.
+ * account for. `reviewed`: the writes a person's review settles, with that person (TES-935).
  */
-function writtenByMembers(app: App, ds: Dataset, doc: Doc, log: readonly WriteLogEntry[], member: (author: string) => boolean): boolean {
+function writtenByMembers(app: App, ds: Dataset, doc: Doc, log: readonly WriteLogEntry[], member: (author: string) => boolean, reviewed: ReadonlyMap<string, string>): boolean {
   const created = Date.parse(String(doc._createdAt ?? ''))
   if (!Number.isFinite(created) || !log.length || log.length > MAX_WRITES || Date.parse(log[0].createdAt) > created + SAME_WRITE_MS) return false
   const revs = app.store.history(ds, baseOf(doc._id), MAX_WRITES * 2 + 1)
   if (revs.length > MAX_WRITES * 2 || !revs.some((r) => r.rev === doc._rev && !r.deleted)) return false
   const moved = new Set(revs.filter((r) => r.version === 'draft' && r.kind === 'publish' && r.deleted).map((r) => r.transactionId))
-  const ok = (r: RevisionMeta) => NEUTRAL.has(r.kind) || (!r.agent && WRITTEN.has(r.kind) && member(r.author)
+  const settled = log.some((w) => reviewed.has(w.transactionId))
+  const ok = (r: RevisionMeta) => (!settled || !MOVES.has(r.kind) || movedOnly(app, ds, baseOf(doc._id), r, revs)) && (NEUTRAL.has(r.kind) || (!r.agent && (WRITTEN.has(r.kind) || (settled && r.kind === 'review')) && member(r.author)
     // A publish stores the draft and removes it in one write. Without the draft it came from a release, whose versions
     // have no history here.
-    && (r.kind !== 'publish' || r.version === 'draft' || r.deleted || moved.has(r.transactionId)))
+    && (r.kind !== 'publish' || r.version === 'draft' || r.deleted || moved.has(r.transactionId))))
   const known = new Map<string, RevisionMeta[]>()
   for (const r of revs) known.set(r.transactionId, [...(known.get(r.transactionId) ?? []), r])
   return log.every((w, i) => {
+    const by = reviewed.get(w.transactionId)
+    if (by !== undefined) return member(by)
     const rows = known.get(w.transactionId)
     if (rows) return rows.every(ok)
     const next = log[i + 1]
@@ -181,7 +219,7 @@ export function originJudge(app: App, projectId: string): OriginJudge {
     const open: Doc[] = []
     for (const read of docs) {
       const doc = stored.get(String(read._id))
-      if (!doc || doc._rev !== read._rev || forms.has(doc._type) || doc._ai !== undefined || read._ai !== undefined) return cleared
+      if (!doc || doc._rev !== read._rev || forms.has(doc._type) || (doc._ai !== undefined && !stampOf(doc._ai)?.reviewedAt)) return cleared
       open.push(doc)
     }
     // One is enough: the run read text from outside. So the checks stop at the first document that is not the members'.
@@ -193,7 +231,9 @@ export function originJudge(app: App, projectId: string): OriginJudge {
       const authors = new Set<string>()
       const from = Date.parse(String(doc._createdAt ?? '')) - SAME_WRITE_MS
       const writes = (log!.get(baseOf(doc._id)) ?? []).filter((w) => Date.parse(w.createdAt) >= from)
-      const ok = !holdsFetchedText(doc) && writtenByMembers(app, ds, doc, writes, (a) => { authors.add(a); return member(a) })
+      const reviewed = reviewedWrites(app, ds, doc._id)
+      // An AI agent's stamp needs a review of what it wrote; that a person edited the draft since is none.
+      const ok = !holdsFetchedText(doc) && (doc._ai === undefined || reviewed.size > 0) && writtenByMembers(app, ds, doc, writes, (a) => { authors.add(a); return member(a) }, reviewed)
       byRecords.set(doc, { authors, ok })
       if (!ok) return cleared
     }

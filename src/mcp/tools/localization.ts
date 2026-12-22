@@ -45,6 +45,7 @@ registerToolProvider(({ app, project }): Tool[] => {
     },
     {
       name: 'set_dictionary_entries', toolset: 'i18n', title: 'Set or delete UI dictionary entries', group: 'content.publish', perm: 'content:publish', annotations: { title: 'Set or delete UI dictionary entries', ...ANN.update },
+      covers: ['PUT /v1/projects/:pid/i18n/dictionary'],
       // 0.121: the one dictionary write (delete_dictionary_entries is gone): a call that deletes keys needs confirm: true.
       confirmFor: (a: { entries?: unknown; replace?: unknown; dryRun?: unknown }) => a.dryRun !== true && (a.replace === true || (!!a.entries && typeof a.entries === 'object' && Object.values(a.entries).some((v) => v === null))),
       description: 'Create, update or delete UI strings; changes are live at once. entries: { "<key>": { "messages": { "<lang>": "text" | { "one": "…", "other": "…" } }, "description"?: "…", "status"?: "reviewed" } }. ' +
@@ -57,6 +58,7 @@ registerToolProvider(({ app, project }): Tool[] => {
     {
       // WS-I 0.15: like the dictionary part of `separe deploy` (i18n.extract in separe.config.ts): register keys found in a website's source code.
       name: 'register_dictionary_keys', toolset: 'i18n', title: 'Register missing UI dictionary keys', group: 'content.write', perm: 'dictionary:register',
+      covers: ['POST /p/:pid/:ver/i18n/dictionary/missing'],
       annotations: { title: 'Register missing UI dictionary keys', ...ANN.update },
       description: 'Add UI strings a website uses but the dictionary lacks. Creates new keys only, marked "new" for editors to translate; never changes an existing key. ' +
         'Pass keys ([{ key, defaultValue?, description?, params? }]) you found, or files ([{ path, content }]) of JS/TS/JSX/TSX/Astro/Svelte/Vue source and the tool finds ' +
@@ -105,6 +107,7 @@ registerToolProvider(({ app, project }): Tool[] => {
     {
       // 0.121 (FAM-5): one write tool for redirects (upsert_redirect, delete_redirects and import_redirects are gone).
       name: 'update_redirects', toolset: 'content', title: 'Create, change, delete or import redirects', group: 'content.publish', perm: 'content:publish', annotations: { title: 'Create, change, delete or import redirects', ...ANN.destructive },
+      covers: ['PATCH /v1/projects/:pid/redirects/:dataset/:id'],
       confirmFor: (a: { delete?: unknown; import?: { mode?: unknown }; dryRun?: unknown }) => a.dryRun !== true && ((Array.isArray(a.delete) && a.delete.length > 0) || a.import?.mode === 'replace'),
       description: 'Change the redirects of a dataset; live at once (the resolver, and the Next proxy after the routing snapshot refreshes). ' +
         'upsert: [{ id?, from, to, status?, match?, site?, lang?, enabled?, note? }] creates, or changes the redirect with id. delete: [ids]. ' +

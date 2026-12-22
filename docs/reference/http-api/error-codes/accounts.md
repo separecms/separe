@@ -93,7 +93,7 @@ Errors of the [organization routes](../organizations.md#organizations), of proje
 - **`personal_agent_access_disabled`**: Use a project or organization token there, or ask its administrators.
 - **`limited_to_projects`**: `details: { organizationId, projects }`. Organization reads answer with the data of its projects instead. Connect without a project limit for the organization, or use an organization token.
 - **`organization_not_found`**: `GET /v1/organizations` (MCP `list_organizations`) lists yours.
-- **`organization_suspended`**: also an AI call of a project on the suspended organization's AI connection. Reads and the delivery API keep working. The superadmin lifts the suspension with `PATCH /v1/organizations/:oid { "suspended": false }`.
+- **`organization_suspended`**: also an AI call of a project on the suspended organization's AI connection. Reads and the delivery API keep working, and so do [requests that take access away](../../permissions.md#suspension). The superadmin lifts the suspension with `PATCH /v1/organizations/:oid { "suspended": false }`.
 - **`quota_exceeded`**: free something up, or ask the superadmin for a higher quota.
   - `409` for `projects`, `members` and `storageBytes`: creating a project, adding or inviting a member, a transfer, an upload, or a form submission with files. Anonymous form visitors get only `details: { quota }`.
   - `429` for `apiRequestsPerMonth`: project routes and MCP project tools, until the month ends.

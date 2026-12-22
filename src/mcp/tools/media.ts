@@ -155,6 +155,7 @@ registerToolProvider((tc) => {
       // 0.121 (FAM-2): one tool for asset metadata, one asset or up to 500 (update_asset and update_assets were two).
       // Asset metadata has no draft: edits are live at once (audit S-35), so "Ask before publishing" holds it (TES-528).
       name: 'update_assets', toolset: 'media', title: 'Update asset metadata', perm: 'assets:write', group: 'media',
+      covers: ['PATCH /p/:pid/:ver/assets/:dataset/:assetId', 'POST /p/:pid/:ver/assets/:dataset/bulk'],
       also: ['content.publish'], policyFor: (a: Obj) => ({ group: 'media', also: ['content.publish'], readOnly: a.dryRun === true }),
       annotations: { title: 'Update asset metadata', ...ANN.destructive },
       description: 'Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). '
@@ -173,6 +174,7 @@ registerToolProvider((tc) => {
     {
       // 0.121 (FAM-1): one tool for a file's next version: a new file, an earlier version (TES-545) or an edit (TES-547).
       name: 'replace_asset', toolset: 'media', untrustedOutput: true, egress: true, title: 'Replace asset file', perm: 'assets:write', group: 'media', confirm: true,
+      covers: ['POST /p/:pid/:ver/assets/:dataset/:assetId/replace', 'POST /p/:pid/:ver/assets/:dataset/:assetId/restore', 'POST /p/:pid/:ver/assets/:dataset/:assetId/edit'],
       // A replace with scope "all" rewrites published documents: it is publishing for the agent policy ("Ask before publishing").
       also: ['content.publish'], policyFor: publishingScope,
       annotations: { title: 'Replace asset file', ...ANN.destructiveWrite, openWorldHint: true },
@@ -249,6 +251,7 @@ registerToolProvider((tc) => {
     {
       // TES-542: delete many assets with the reference checks of the single delete.
       name: 'delete_assets', toolset: 'media', title: 'Delete assets', perm: 'assets:write', group: 'media', confirm: true,
+      covers: ['DELETE /p/:pid/:ver/assets/:dataset/:assetId'],
       also: ['content.publish'], policyFor: (a: Obj) => ({ group: 'media', also: ['content.publish'], readOnly: a.dryRun === true }),
       annotations: { title: 'Delete assets', ...ANN.destructive },
       description: 'Delete up to 500 assets (they go to the Trash: list_deleted_documents and restore_deleted_document bring them back). An asset that documents use is blocked unless force: true, which leaves those references pointing at nothing '
@@ -288,6 +291,7 @@ registerToolProvider((tc) => {
     {
       // 0.121 (FAM-3): one write tool for media folders, with an action (create, rename, move and delete were four tools).
       name: 'update_asset_folder', toolset: 'media', title: 'Change media folders', perm: 'assets:write', group: 'media', confirmFor: (a: Obj) => a.action === 'delete', policyFor: writePolicy,
+      covers: ['POST /p/:pid/:ver/assets/:dataset/folders', 'PATCH /p/:pid/:ver/assets/:dataset/folders/:folderId', 'DELETE /p/:pid/:ver/assets/:dataset/folders/:folderId'],
       annotations: { title: 'Change media folders', ...ANN.destructive },
       description: `Create, rename, move or delete a media folder. action "create": name and parent (default the top level); "rename": folder and name; "move": folder and parent ("root" is the top level); `
         + '"delete": folder, and moveTo for the files and subfolders of a folder that is not empty (files are never deleted; needs confirm: true). '

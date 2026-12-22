@@ -201,10 +201,12 @@ export class AgentService {
         const fields = { ...p.change.fields }
         for (const path of changedFields(schema, d._type, before, d).keys()) delete fields[path]
         if (!Object.keys(fields).length) this.store.resolveProposal(ctx.ds.id, id)
-        else this.store.upsertProposal({ ...p, transactionId: w.transactionId, change: { fields } })
+        else this.store.upsertProposal({ ...p, transactionId: w.transactionId, change: { ...p.change, fields } })
         continue
       }
-      this.propose(ctx, { before, after: d, tag, actor: w.author, actorLabel, transactionId: w.transactionId }, p ?? null)
+      this.propose(ctx, { before, after: d, tag, actor: w.author, actorLabel, transactionId: w.transactionId,
+        // TES-935: a write that changed the published version too says more than the draft review shows.
+        draftOnly: !w.deletes.includes(id) && !w.upserts.some((x) => x._id === id) }, p ?? null)
     }
   }
 
@@ -230,11 +232,11 @@ export class AgentService {
   }
 
   /** Put an agent's change to a draft (`before` → `after`) in the review queue, joined with what of it waits there already. */
-  propose(ctx: Ctx, c: { before: Doc | null; after: Doc; tag: AgentTag; actor: string; actorLabel: string; transactionId: string }, open?: Proposal | null) {
+  propose(ctx: Ctx, c: { before: Doc | null; after: Doc; tag: AgentTag; actor: string; actorLabel: string; transactionId: string; draftOnly?: boolean }, open?: Proposal | null) {
     const id = baseOf(c.after._id)
     const p = open === undefined ? this.store.proposalsOf(ctx.ds.id, [id]).get(id) ?? null : open
     // A change that was not recorded (proposed by an earlier release) stays unknown.
-    const change = p && !p.change ? null : addChange(p?.change ?? null, changedFields(this.app.schemas.get(ctx.project.id), c.after._type, c.before, c.after), !c.before)
+    const change = p && !p.change ? null : addChange(p?.change ?? null, changedFields(this.app.schemas.get(ctx.project.id), c.after._type, c.before, c.after), !c.before, c.draftOnly ? c.transactionId : null)
     if (change && isGone(change, c.after)) { if (p) this.store.resolveProposal(ctx.ds.id, id); return }
     this.store.upsertProposal({ datasetId: ctx.ds.id, projectId: ctx.project.id, documentId: id, type: c.after._type, agent: c.tag, actor: c.actor, actorLabel: c.actorLabel, transactionId: c.transactionId, change })
   }

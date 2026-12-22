@@ -59,8 +59,8 @@ export function AiAssistStatus() {
 export function ConnectedApps() {
   const p = useProject()
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: agentKeys.grants(p.pid), queryFn: () => agentApi(p.papi).grants(), enabled: p.can('admin') })
-  if (!p.can('admin')) return <p className="text-sm text-muted-foreground">Only project admins can see connected apps.</p>
+  const q = useQuery({ queryKey: agentKeys.grants(p.pid), queryFn: () => agentApi(p.papi).grants(), enabled: p.canTakeAway('admin') })
+  if (!p.canTakeAway('admin')) return <p className="text-sm text-muted-foreground">Only project admins can see connected apps.</p>
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (q.isLoading) return <Skeleton className="h-20 rounded-lg" />
   if (!q.data!.length) return <EmptyState icon={Link2} title="No connected apps" variant="card" size="compact">Apps connected with OAuth (claude.ai connectors, Claude Desktop) appear here.</EmptyState>

@@ -104,8 +104,9 @@ Scope `project`:
 | `previewLinks` | yes | – | yes | `settings` | agent |
 | `twoFactor` | yes | – | yes | `settings` | Studio |
 | `brand` | yes | – | yes | `settings` | Studio |
+| `notificationPauses` | yes | – | – | `admin.integrations` | agent |
 
-`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails` and `previewLinks` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is Studio only, in both scopes.
+`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails`, `previewLinks` and `notificationPauses` exist while their module is on (`ai.personas` and `notificationPauses` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is Studio only, in both scopes.
 
 Scope `organization`:
 
@@ -120,6 +121,7 @@ Scope `organization`:
 | `twoFactor` | yes | – | yes | yes | `organizations` | Studio |
 | `dashboard` | yes | – | yes | – | `organizations` | agent |
 | `brand` | yes | – | – | – | `organizations` | Studio |
+| `notificationPauses` | yes | – | – | – | `organizations` | agent |
 
 Scope `instance`:
 
@@ -139,6 +141,7 @@ Scope `instance`:
 | `clientDetails` | yes | – | yes | yes | `instance` | agent |
 | `searchEngines` | yes | – | yes | – | `instance` | agent |
 | `security` | yes | – | yes | – | `instance` | Studio |
+| `notificationPauses` | yes | – | – | – | `instance` | agent |
 | `twoFactor` | yes | – | yes | yes | `instance` | Studio |
 
 The value of each project section:
@@ -166,6 +169,10 @@ The value of each project section:
   - It is the only way to change these values: the `activity`, `analytics`, `email`, `ai`, `history` and `project` sections show them and refuse another one.
   - Errors: `422 invalid_retention`, `409 retention_unavailable`.
 - **`approvals`** (every scope): the [approval rules](../../guides/approvals.md#approval-rules) of the level, as [`GET …/approval-rules`](../http-api/collaboration.md#approval-rules): `{ rules }`, with `inherited`, the rules of the levels above and their `state`. A project's also has `remindAfterHours`, the Needs you reminders. Agents read them; changing them is Studio only.
+- **`notificationPauses`** (every scope): pauses one part of the [notifications module](../../guides/notification-channels.md#pause-rules-digests-or-the-chat-app) here and below, as [`PUT …/notification-pauses`](../http-api/automations-and-webhooks.md#notifications-to-channels).
+  - The value is one part a call: `{ part: "rules" | "digests" | "chat", paused, until? }`.
+  - Reading returns each part with `own`, the pause of this level, and `effective`, the one in force.
+  - A pause an upgrade left (`reason: "upgrade"`) ends only with a person's approval. This section answers `403 approval_required` for it; send the same body with `call_api`, which waits for the person.
 - **`map`**: `{ style, apiKey, attribution, origins }` ([Maps](../../guides/maps.md#change-the-map-style)).
 - **`modules`**: `{ "<module>": false }` turns a module off for the project (`PATCH /v1/projects/:pid/modules`). `true` turns it on where the instance and the organization allow it, `null` removes the switch. A project never turns on a module that the instance or its organization keeps off. Reading lists each module with `enabled` and `source`, and `stored`. A change waits for a person's approval.
 - **`plugins`**: `{ "<plugin>": true | false }` turns plugins on or off for the project; `null` takes the default again; `mode: "replace"` stores exactly the map. The same value as the `plugins` sections of the organization and the instance. A project never turns on a plugin the instance or its organization keeps off. `409 plugin_types_in_use` when the schema uses the types of a plugin being turned off: `force: true` turns it off anyway. Reading lists each plugin with `enabled` and `source`, and `stored`. Options are not here: `update_plugin_settings`. A change waits for a person's approval; a dry run runs at once.

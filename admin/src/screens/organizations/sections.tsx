@@ -44,5 +44,5 @@ export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
 export function orgPageCtx(oid: string, detail: OrgDetail, superadmin: boolean, settingsPath: OrgPageCtx['settingsPath'], inServerAdmin = false, sub?: string, part = false): OrgPageCtx {
   const access = orgAccess(detail.role, superadmin)
   const suspended = !!(detail.organization.suspended || detail.organization.suspendedAt)
-  return { oid, org: detail.organization, detail, access, suspended, canManage: access.admin && !suspended, settingsPath, inServerAdmin, sub, part }
+  return { oid, org: detail.organization, detail, access, suspended, canManage: access.admin && !suspended, canTakeAway: access.admin, settingsPath, inServerAdmin, sub, part }
 }
