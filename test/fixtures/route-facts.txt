@@ -48,6 +48,7 @@ POST /p/:pid/:ver/ai/assistant/:dataset/memory/:id/undo  module=ai tier=agent an
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/apply  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/discard  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/request  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
+POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/undo  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /p/:pid/:ver/ai/assistant/conversations  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 DELETE /p/:pid/:ver/ai/assistant/conversations/:id  module=ai tier=agent anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/ai/assistant/conversations/:id  module=ai tier=open anonymous=401:unauthorized reader=404:not_found

@@ -33,6 +33,11 @@ export interface ToolRunEnv {
     /** TES-456: a schema change's plan (src/ai/schema-change.ts), stored with the proposal (result.schemaPlan); actions stay empty. */
     schema?: unknown }): ProposalView
   /**
+   * TES-945 (the Studio assistant only): the conversation says Do it: apply the proposal just stored when the server
+   * finds it safe. Answers it as it is now (applied, or pending with `asks`); in Ask it comes back unchanged.
+   */
+  settle?(proposalId: string): Promise<ProposalView>
+  /**
    * 2026-11-24 (assistant tools): the toolsets of the conversation (the assistant only): load_tools loads toolsets or
    * single tools into it; the next model call of the turn is offered them (src/ai/assistant/toolsets.ts).
    */

@@ -20,7 +20,8 @@ import { search, readSearchInput, SORTS, MAX_QUERY_CHARS, MAX_EXPRESSION_CHARS }
 import { ToolOutput } from '../runtime/output.ts'
 import { cleanDoc, displayValue, schemaSummary } from './prompt.ts'
 import { DOCS_DATASET, type Citation } from './store.ts'
-import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, type SchemaOp } from '../schema-change.ts'
+import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, withoutImpact, type SchemaOp } from '../schema-change.ts'
+import { BUILD_KINDS } from '../schema-build.ts'
 import { PROPOSAL_KINDS } from '../../schema/type-editor.ts'
 import { RunStore } from '../runtime/store.ts'
 import { proposalStore, type StoredProposal } from '../proposals.ts' // TES-931
@@ -231,9 +232,10 @@ export function assistantTools(tc: ToolContext): Tool[] {
     // TES-456: a schema change as a proposal. Whoever may propose edits may propose one (the card says who can apply
     // it); the server builds it on the stored schema, so the model never writes the schema.
     { ...base, surfaces: ['assistant', 'agent_run'], name: 'propose_schema_change', toolset: 'schema', title: 'Propose a schema change', group: 'schema', perm: 'content:write', annotations: PROPOSE, proposes: true,
-      description: 'Propose a change to the content model (types and fields). The server builds it on the schema as stored and shows the person a card: the diff, the documents it affects and the server\'s check. ' +
-        'Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy). Read the type with get_schema first. ' +
-        'changes, in order: add_type { type, title, description?, fields: [field] } · update_type { type, title?, description? } · add_field { type, path?: parent ("" for the type, "seo" for a group, "steps[]" for list items), field } · ' +
+      description: 'Propose a change to the content model: new types and taxonomies, their fields, and changes to stored ones. Everything one task needs goes into one proposal: a field may point at a type the same proposal makes, in any order. The server builds it on the schema as stored and shows the person a card: what changes in plain words, the documents it affects and the server\'s check. ' +
+        'Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy), unless the status says it is applied already. Read a stored type with get_schema first. ' +
+        'changes: add_type { type, title, description?, kind?, maxDepth?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body) · ' +
+        'add_taxonomy { type, title, description?, hierarchical?, maxDepth?, fields?, terms? } (a term has a title, slug, code, description, parent and order already; each of terms: { title, slug?, children?: terms below it }; connect it with an add_field of kind taxonomy) · update_type { type, title?, description? } · add_field { type, path?: parent ("" for the type, "seo" for a group, "steps[]" for list items), field } · ' +
         'update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · ' +
         'remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). ' +
         `field: { title, name (camelCase), kind (${PROPOSAL_KINDS.join(', ')}), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name), fields (object, list) }.`,
@@ -242,11 +244,13 @@ export function assistantTools(tc: ToolContext): Tool[] {
         changes: { type: 'array', minItems: 1, maxItems: MAX_SCHEMA_OPS, description: 'The operations, applied in order', items: { type: 'object', required: ['op', 'type'], properties: {
           op: { type: 'string', enum: [...SCHEMA_OPS] }, type: str('The type name'), path: str('The field path, or for add_field the parent path'),
           field: { type: 'object', description: 'add_field: { title, name, kind, description, required, options, to, fields }' },
-          fields: { type: 'array', items: { type: 'object' }, description: 'add_type: its fields' },
-          title: str('add_type, update_type, update_field: the title'), description: str('The description ("" removes it)'), required: { type: 'boolean' },
+          fields: { type: 'array', items: { type: 'object' }, description: 'add_type, add_taxonomy: its fields' },
+          hierarchical: { type: 'boolean', description: 'add_taxonomy: terms nest' }, maxDepth: { type: 'integer', minimum: 1, maximum: 20, description: 'How deep terms or pages nest' },
+          terms: { type: 'array', items: { type: 'object' }, description: 'add_taxonomy: the first terms, written when the change is applied' },
+          title: str('add_type, add_taxonomy, update_type, update_field: the title'), description: str('The description ("" removes it)'), required: { type: 'boolean' },
           options: { type: 'array', items: { type: 'string' }, description: 'update_field: every choice of a select or multi-select' },
           validation: { type: 'object', description: 'update_field: plain rules to set (null removes one)' },
-          kind: str('update_field: a new kind'), targets: { type: 'array', items: { type: 'string' }, description: 'update_field: the types a reference points at' }, to: str('rename_field: the new name'),
+          kind: str(`add_type: ${BUILD_KINDS.join(', ')}; update_field: a new kind`), targets: { type: 'array', items: { type: 'string' }, description: 'update_field: the types a reference points at' }, to: str('rename_field: the new name'),
         } } },
       }, ['summary', 'changes']),
       run: (a, ctx, e) => proposeSchema(tc, ctx, envOf(e), a) },
@@ -291,6 +295,9 @@ export function readStoredResult(app: ToolContext['app'], ctx: Ctx, env: ToolRun
 }
 export const registerAssistantTools = () => registerToolProvider(assistantTools)
 
+/** The status of a proposal that waits although the conversation says Do it. */
+const waits = (why: string) => `proposed: waiting for the person to apply it or dismiss it. ${why}`
+
 /** TES-456: build a schema change (src/ai/schema-change.ts) and store it as a proposal of the turn or run. */
 async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Record<string, unknown>): Promise<ToolOutput> {
   const summary = typeof a.summary === 'string' ? a.summary.trim().slice(0, 300) : ''
@@ -302,20 +309,22 @@ async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Reco
     ...t.renames.map((r) => ({ path: `${t.name}.${r.from}`, label: r.label, before: r.from, after: `Renamed to ${r.to}` })),
     ...t.changes.map((c) => ({ path: c.path, label: c.label, before: c.before ?? null, after: c.after ?? c.text })),
   ])
-  const view = env.propose({ documentId: `schema:${first.name}`, actions: [], idempotencyKey: env.idempotencyKey, schema: plan, view: {
+  const made = env.propose({ documentId: `schema:${first.name}`, actions: [], idempotencyKey: env.idempotencyKey, schema: plan, view: {
     documentId: `schema:${first.name}`, dataset: ctx.ds.name, type: first.name, typeTitle: first.title, title, created: card.types.some((t) => t.created),
     changes, summary, valid: !card.problems.length, errors: card.problems.length, kind: 'schema', schema: card } })
+  const view = await env.settle?.(made.id) ?? made // TES-945
   const lines = card.types.flatMap((t) => [...t.renames.map((r) => `${t.name}.${r.from}: renamed to ${r.to}`), ...t.changes.map((c) => `${c.path}: ${c.text}${c.destructive ? ' (destructive)' : ''}`)])
   return new ToolOutput({
     proposalId: view.id,
-    status: card.owner === 'code' ? 'proposed: the schema is managed in code; the person copies the code and deploys it' : card.apply.can ? 'proposed: waiting for the person to apply it or dismiss it' : `proposed: this person cannot apply it. ${card.apply.who}`,
+    status: view.auto ? 'applied: the content model is saved (the person said Do it). Go on with the task' : view.asks && card.owner !== 'code' && card.apply.can ? waits(view.asks.text) : card.owner === 'code' ? 'proposed: the schema is managed in code; the person copies the code and deploys it' : card.apply.can ? 'proposed: waiting for the person to apply it or dismiss it' : `proposed: this person cannot apply it. ${card.apply.who}`,
     valid: !card.problems.some((p) => !p.data), ...(card.problems.some((p) => !p.data) ? { problems: card.problems.filter((p) => !p.data).slice(0, 8).map((p) => `${p.path}: ${p.message}`) } : {}),
     // TES-456 review: the model gets the diff and the check only, never what documents hold (counts, ids, what would fail).
-    changes: lines.slice(0, 30), destructive: card.destructive,
+    changes: lines.slice(0, 30), inWords: withoutImpact(card).words, destructive: card.destructive,
+    ...(view.outcome?.terms.length ? { terms: view.outcome.terms } : {}),
   }, `${title} (${lines.length} change${lines.length === 1 ? '' : 's'})`)
 }
 
-function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Record<string, unknown>): ToolOutput {
+async function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Record<string, unknown>): Promise<ToolOutput> {
   const { app } = tc
   if (!env.canPropose) throw new SepareError(403, 'forbidden', 'This person may not write in this dataset', { hint: 'Explain the change instead of proposing it' })
   const schema = app.schemas.get(ctx.project.id)
@@ -354,8 +363,9 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
     ...unset.map((path) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: null })),
   ]
   const title = current ? documentTitle(type, current as never, locale) : typeof set.title === 'string' ? set.title : isObj(set.title) && typeof set.title[locale] === 'string' ? String(set.title[locale]) : ''
-  const view = env.propose({ documentId: docId, actions: [action], idempotencyKey: env.idempotencyKey, view: { documentId: docId, dataset: ctx.ds.name, type: type.name, typeTitle: type.title ?? type.name,
+  const made = env.propose({ documentId: docId, actions: [action], idempotencyKey: env.idempotencyKey, view: { documentId: docId, dataset: ctx.ds.name, type: type.name, typeTitle: type.title ?? type.name,
     title: title || (created ? `New ${type.title ?? type.name}` : docId), created, changes, summary, valid: v.valid, errors: v.errors.length } })
+  const view = await env.settle?.(made.id) ?? made // TES-945: applied at once when the person said Do it
   if (!created) env.cite({ id: docId, dataset: ctx.ds.name, type: type.name, title: title || docId, path: studioPath(ctx.project.id, ctx.ds.name, type.name, docId) } satisfies Citation)
   // TES-773: an agent run's suggestion rules may apply it at once or drop it (status applied or hidden, with a note).
   const st = (view as { status?: string; note?: string }).status
@@ -363,7 +373,7 @@ function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Re
   const stored = proposalStore(app.admin.db).get(view.id)
   const lost = stored ? [...new Set(proposalStore(app.admin.db).replacedBy(stored).flatMap(pathsOf))].filter((p) => !changes.some((c) => c.path === p)) : null
   const replaced = stored && proposalStore(app.admin.db).replacedBy(stored).length ? `This replaced your earlier undecided proposal for the document.${lost?.length ? ` Only that one changed ${lost.join(', ')}: propose again with every change if they are still wanted.` : ''}` : null
-  const status = st === 'applied' || st === 'hidden' ? `${st}: ${(view as { note?: string }).note ?? ''}` : 'proposed: waiting for the person to apply it to the draft or discard it'
+  const status = view.auto ? 'applied: the draft is saved (the person said Do it). Go on with the task' : view.asks ? waits(view.asks.text) : st === 'applied' || st === 'hidden' ? `${st}: ${(view as { note?: string }).note ?? ''}` : 'proposed: waiting for the person to apply it to the draft or discard it'
   return new ToolOutput({ proposalId: view.id, status, documentId: view.documentId, valid: v.valid, ...(replaced ? { replaced } : {}),
     ...(v.errors.length ? { validationErrors: (v.errors as { path: string; message: string }[]).slice(0, 8).map((e) => `${e.path}: ${e.message}`) } : {}) },
   `${created ? 'New' : 'Edit'} ${type.name}${changes.length ? ` (${changes.length} field${changes.length === 1 ? '' : 's'})` : ''}`)

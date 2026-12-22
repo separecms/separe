@@ -8,6 +8,7 @@ import { nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import type { Action } from '../content/service.ts'
 import type { AgentTag } from '../store/types.ts'
+import type { SchemaApplied } from './schema-change.ts'
 import { isObj, parseJsonColumn, str as s } from '../lib/json.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
@@ -38,7 +39,9 @@ export interface StoredProposal {
  * `instructionId`: the proposed instruction the reason became. TES-931, closed without a person's decision: `replacedBy`
  * is the newer proposal for the same document, `reverted` says its run was reverted.
  */
-export interface ProposalDecision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string; replacedBy?: string; reverted?: true }
+export interface ProposalDecision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string; replacedBy?: string; reverted?: true
+  /** TES-945: what an applied schema change left behind, and its undo from the conversation (src/ai/schema-undo.ts). */
+  schema?: SchemaApplied; undone?: { at: string; version: number } }
 
 type Row = Record<string, unknown>
 const toProposal = (r: Row): StoredProposal => ({
