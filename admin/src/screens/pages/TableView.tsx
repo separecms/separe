@@ -39,11 +39,12 @@ import { titleSelectExpr } from '@/lib/preview'
 import { Snippet } from '@/components/app/Snippet' // TES-840
 import { contextSnippet } from '@/lib/search'
 
-const TITLE_MIN = 280, SEARCH_TITLE_MIN = 440, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
+const TITLE_MIN = 280, SEARCH_TITLE_MIN = 440, COL_W = 180, MIN_W = 80, MAX_W = 1200, NEST_INDENT = 16
 
 /**
  * TES-863: a column's width until someone resizes it: short values (a language, a checkbox, a date) narrow, lists of
- * chips (tags, categories, people, sites) a fixed width that shows a few chips and "+N". The title takes what is left.
+ * chips (tags, categories, people, sites) a fixed width that shows a few chips and "+N". The title and the long texts
+ * share what is left.
  */
 export function defaultWidth(c: ViewField): number {
   if (c.meta === 'lang') return 112
@@ -51,6 +52,7 @@ export function defaultWidth(c: ViewField): number {
   if (c.status) return 120
   if (c.id === '_updatedAt' || c.id === '_createdAt') return 136
   const t = c.field?.type
+  if (t === 'text') return TITLE_MIN
   if (t === 'boolean') return 104
   if (t === 'date' || t === 'datetime') return 148
   if (t === 'number') return 112
@@ -117,14 +119,19 @@ export function TableView(props: TableProps) {
   const widthKey = `pages.widths.${p.pid}.${p.ds}.${typeDef.name}.${props.viewId}`
   const [widths, setWidths] = useState<Record<string, number>>(() => storage.get(widthKey, {}))
   useEffect(() => setWidths(storage.get(widthKey, {})), [widthKey])
-  const setWidth = (id: string, w: number) => setWidths((cur) => { const next = { ...cur, [id]: w }; storage.set(widthKey, next); return next })
+  const setWidth = (id: string, w: number | null) => setWidths((cur) => { const { [id]: _, ...rest } = cur; const next = w === null ? rest : { ...rest, [id]: w }; storage.set(widthKey, next); return next })
   // While a search is on, the title cell also holds the words that matched: it is wider (unless resized), and every row is
   // one height, with or without a snippet.
   const searching = rows.some((r) => !!r.highlights?.length)
   const widthOf = (id: string) => widths[id] ?? defaultWidth(columns.find((c) => c.id === id) ?? ({ id, builder: { kind: 'other' } } as ViewField))
-  // TES-863: the title takes the room the other columns leave (at least TITLE_MIN), unless someone resized it.
+  // TES-863: the title takes the room the other columns leave (at least TITLE_MIN), unless someone resized it. Long texts
+  // share it, and with a resized title the last column nobody resized takes it: no empty strip beside a value cut short.
   const titleFixed = widths.__title !== undefined
   const titleMin = titleFixed ? widths.__title : searching ? SEARCH_TITLE_MIN : TITLE_MIN
+  const texts = columns.filter((c) => c.field?.type === 'text' && widths[c.id] === undefined).map((c) => c.id)
+  const last = titleFixed && !texts.length ? columns.findLast((c) => widths[c.id] === undefined)?.id : undefined
+  const flexible = (id: string) => texts.includes(id) || id === last
+  const filler = titleFixed && !texts.length && !last
   const sources = useSourceTitles(typeDef, rows, columns.some((c) => c.meta === 'lang'))
 
   // Values changed here, shown until the rows are read again.
@@ -181,15 +188,15 @@ export function TableView(props: TableProps) {
 
   const sel = props.selection
   const pickedHere = sel ? rows.filter((r) => sel.picked.has(r._id)).length : 0
-  const totalW = titleMin + columns.reduce((s, c) => s + widthOf(c.id), 0) + (titleFixed ? 48 : 0)
+  const totalW = titleMin + columns.reduce((s, c) => s + widthOf(c.id), 0) + (filler ? 48 : 0)
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain" data-testid="view-table-frame">
       <table ref={tableRef} data-peek-off="" role={props.nested ? 'treegrid' : 'grid'} aria-label="Pages" aria-rowcount={rows.length + 1} aria-busy={props.busy || undefined} data-nested={props.nested || undefined}
         className={cn('table-fixed border-separate border-spacing-0 text-sm transition-opacity', props.busy && 'opacity-70')} style={{ width: totalW, minWidth: '100%' }} data-testid="view-table">
         <colgroup>
           <col style={titleFixed ? { width: widths.__title } : undefined} />
-          {columns.map((c) => <col key={c.id} style={{ width: widthOf(c.id) }} />)}
-          {titleFixed && <col />}
+          {columns.map((c) => <col key={c.id} style={flexible(c.id) ? undefined : { width: widthOf(c.id) }} />)}
+          {filler && <col />}
         </colgroup>
         <thead className="sticky top-0 z-20 bg-background">
           <tr>
@@ -219,10 +226,10 @@ export function TableView(props: TableProps) {
                     <DropdownMenuItem onSelect={() => props.onHide(c.id)}><EyeOff />Hide</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>}
-                <Resizer label={c.label} value={widthOf(c.id)} onChange={(w) => setWidth(c.id, w)} last={!titleFixed && i === columns.length - 1} />
+                <Resizer label={c.label} value={widthOf(c.id)} onChange={(w) => setWidth(c.id, w)} last={!filler && i === columns.length - 1} />
               </th>
             ))}
-            {titleFixed && <th className="h-9 border-b" aria-hidden />}
+            {filler && <th className="h-9 border-b" aria-hidden />}
           </tr>
         </thead>
         <tbody>
@@ -230,7 +237,7 @@ export function TableView(props: TableProps) {
             <tr key={`s${i}`} aria-hidden>
               <td className="sticky left-0 border-b bg-background px-2 py-2"><Skeleton className="h-4" style={{ width: `${50 + ((i * 23) % 40)}%` }} /></td>
               {columns.map((c) => <td key={c.id} className="border-b border-l px-2"><Skeleton className="h-4 w-2/3" /></td>)}
-              {titleFixed && <td className="border-b" />}
+              {filler && <td className="border-b" />}
             </tr>
           ))}
           {rows.map((r, ri) => { const isPicked = !!sel?.picked.has(r._id); const snippet = contextSnippet(r.highlights, r.title); return (
@@ -299,14 +306,14 @@ export function TableView(props: TableProps) {
                   </td>
                 )
               })}
-              {titleFixed && <td className={cn('border-b group-hover/row:bg-muted/50', isPicked && 'bg-accent/60')} />}
+              {filler && <td className={cn('border-b group-hover/row:bg-muted/50', isPicked && 'bg-accent/60')} />}
             </tr>
           ) })}
           {/* No rows: the message first, then the new row under it. */}
           {!props.loading && rows.length === 0 && (
-            <tr><td colSpan={columns.length + (titleFixed ? 2 : 1)} className="border-b p-0">{props.empty ?? <p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p>}</td></tr>
+            <tr><td colSpan={columns.length + (filler ? 2 : 1)} className="border-b p-0">{props.empty ?? <p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p>}</td></tr>
           )}
-          {props.onCreate && <NewRow colSpan={columns.length + (titleFixed ? 2 : 1)} unit={unitOf(typeDef)} onCreate={props.onCreate} />}
+          {props.onCreate && <NewRow colSpan={columns.length + (filler ? 2 : 1)} unit={unitOf(typeDef)} onCreate={props.onCreate} />}
         </tbody>
       </table>
       {props.hasMore && (
@@ -347,8 +354,8 @@ function NewRow({ colSpan, unit, onCreate }: { colSpan: number; unit: string; on
   )
 }
 
-/** Drag (or ←/→ when focused) to resize a column; widths are kept per viewer and view. */
-function Resizer({ label, value, onChange, last }: { label: string; value: number; onChange: (w: number) => void; last?: boolean }) {
+/** Drag (or ←/→ when focused) to resize a column, double-click (or Enter) for its own width; widths are kept per viewer and view. */
+function Resizer({ label, value, onChange, last }: { label: string; value: number; onChange: (w: number | null) => void; last?: boolean }) {
   const clamp = (v: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, v)))
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault(); e.stopPropagation()
@@ -363,8 +370,8 @@ function Resizer({ label, value, onChange, last }: { label: string; value: numbe
   }
   return (
     <div role="separator" aria-orientation="vertical" aria-label={`Resize ${label}`} aria-valuenow={value} aria-valuemin={MIN_W} aria-valuemax={MAX_W} tabIndex={0} data-testid="column-resizer"
-      onPointerDown={onPointerDown} onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); onChange(clamp((e.currentTarget.parentElement?.getBoundingClientRect().width ?? value) + (e.key === 'ArrowLeft' ? -16 : 16))) } }}
+      onPointerDown={onPointerDown} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); onChange(null) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onChange(null) } if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); onChange(clamp((e.currentTarget.parentElement?.getBoundingClientRect().width ?? value) + (e.key === 'ArrowLeft' ? -16 : 16))) } }}
       className={cn('absolute inset-y-0 z-10 w-2', last ? 'right-0' : '-right-1', 'cursor-col-resize touch-none outline-none after:absolute after:inset-y-1 after:right-[3px] after:w-0.5 after:rounded after:transition-colors hover:after:bg-ring focus-visible:after:bg-ring')} />
   )
 }
