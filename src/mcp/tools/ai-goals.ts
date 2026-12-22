@@ -18,13 +18,13 @@ export const registerAiGoalTools = () => registerToolProvider((tc: ToolContext):
       call: (a) => ({ method: 'GET', path: a.goal ? (a.report ? `${base(a.agent)}/${enc(a.goal)}/reports/${enc(a.report)}` : `${base(a.agent)}/${enc(a.goal)}`) : base(a.agent) }),
     }),
     apiTool(tc, {
-      name: 'check_ai_goal', toolset: 'ai', untrustedOutput: true, title: 'Check a standing goal now', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'write',
-      description: 'Check a goal now with the agent\'s access: a report of the documents that miss it, the plan (canFix or blocked) and the estimated cost. A dry run: no writes, no model call. check instead of goal: try a check nobody saved.',
+      name: 'check_ai_goal', toolset: 'ai', untrustedOutput: true, title: 'Check a goal now', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'write',
+      description: 'Check a goal with the agent\'s access: the documents that miss it, the plan (canFix or blocked) and estimated cost. No writes, no model call. check: try an unsaved one.',
       props: {
         agent: str('Agent id or slug'), goal: str('Goal id'), dataset: str('With check'),
-        check: { type: 'object', description: 'query takes types and rules (or a GROQ filter)', properties: {
-          kind: { type: 'string', enum: ['query', 'validation', 'references', 'translations'] }, types: strs('Document types'), filter: str('GROQ, true for a document that misses the goal; $daysAgo_90: 90 days ago'),
-          rules: { type: 'array', description: 'What misses the goal, e.g. { "field": "excerpt", "op": "empty" }', items: { type: 'object', required: ['field', 'op'], properties: { field: { type: 'string' }, op: { type: 'string', enum: [...GOAL_RULE_OPS] }, value: { type: ['string', 'number'], description: 'Characters (shorter, longer) or days (older, newer)' } } } },
+        check: { type: 'object', description: 'query: types and rules (or a filter)', properties: {
+          kind: { type: 'string', enum: ['query', 'validation', 'references', 'translations'] }, types: strs('Document types'), filter: str('GROQ, true for a document that misses it; $daysAgo_90: 90 days ago'),
+          rules: { type: 'array', description: 'e.g. { "field": "excerpt", "op": "empty" }', items: { type: 'object', required: ['field', 'op'], properties: { field: { type: 'string' }, op: { type: 'string', enum: [...GOAL_RULE_OPS] }, value: { type: ['string', 'number'], description: 'Characters (shorter, longer), days (older, newer)' } } } },
           match: { type: 'string', enum: ['any', 'all'] },
         }, required: ['kind'] },
       }, required: ['agent'],
