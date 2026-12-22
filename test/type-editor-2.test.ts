@@ -489,7 +489,7 @@ test('TES-911: one Relation entry; several documents and the other side are its 
       { name: 'people', type: 'byline', to: [{ type: 'author' }] },
     ] },
   ] }
-  const c = contextOf(stored as never, 'story')
+  const c = contextOf(stored.types as never, 'story')
   const offered = offeredKinds(paletteFor(c))
   assert.deepEqual(offered.filter((i) => i.category === 'relation' && /relation/i.test(i.title)).map((i) => i.id), ['reference'])
   assert.ok(searchPalette(offered, 'list of several documents').some((i) => i.id === 'reference'))
