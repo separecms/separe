@@ -42,24 +42,6 @@ export function aiActivityList(base: string, search: string, show: AiActivityKin
   return `${base.replace(/\/+$/, '')}?${q.toString()}`
 }
 
-/**
- * Where an address of the former AI › Activity page goes (`<ai>/activity[/<id>][?…]`, both levels): a run, call or
- * conversation to its page under AI › Calls; a list (`?show=`) to AI › Calls; the report itself to AI › Usage. The
- * former period (`days=7`) becomes the preset of the same length when there is one.
- */
-export function aiActivityRedirect(ai: string, rest: string, search: string): string {
-  const base = ai.replace(/\/+$/, '')
-  const q = new URLSearchParams(search)
-  const days = q.get('days')
-  q.delete('days')
-  const range = days ? ({ 1: '24h', 7: '7d', 30: '30d', 90: '90d', 365: '1y' } as Record<string, string>)[days] : undefined
-  if (range && range !== '30d' && !q.has('from') && !q.has('to')) q.set('range', range)
-  const id = rest.split('/').filter(Boolean)[0]
-  const page = id || q.has('show') || q.has('conversation') ? 'calls' : 'usage'
-  const s = q.toString()
-  return `${base}/${page}${id ? `/${encodeURIComponent(decodeURIComponent(id))}` : ''}${s ? `?${s}` : ''}`
-}
-
 /** The Activity page's tabs; any other segment after /activity/ is an event id (`aud_…`). */
 export const ACTIVITY_TABS = ['events', 'archive', 'settings', 'limits'] as const
 export const isActivityTab = (seg: string | undefined) => !!seg && (ACTIVITY_TABS as readonly string[]).includes(seg)

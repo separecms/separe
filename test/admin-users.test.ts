@@ -455,9 +455,9 @@ test('MCP: an instance admin agent reads users; their changes, roles and sign-in
     studioOnly(await api('POST', `/v1/organizations/${org}/members`, { body: { email: 'carol@cms.test', role: 'member' } }), /\/settings\/members$/)
     assert.equal(app.identity.store.grant(pid2, carolId), undefined)
     // Sign-ins and sessions: agents neither read nor end them.
-    studioOnly(await api('GET', `/v1/instance/users/${carolId}/sign-ins`), /\/admin\/instance\/sign-ins$/)
+    studioOnly(await api('GET', `/v1/instance/users/${carolId}/sign-ins`), /\/admin\/instance\/traffic\/sign-ins$/)
     const sid = (await owner.call('GET', `/v1/instance/users/${carolId}/sign-ins?pageSize=1`, undefined, { cookie: saved.cookie })).json.sessions?.[0]?.id ?? 'any-session'
-    studioOnly(await api('DELETE', `/v1/instance/users/${carolId}/sessions/${sid}`, { confirm: true }), /\/admin\/instance\/sign-ins$/)
+    studioOnly(await api('DELETE', `/v1/instance/users/${carolId}/sessions/${sid}`, { confirm: true }), /\/admin\/instance\/traffic\/sign-ins$/)
   } finally { owner.cookie = saved.cookie }
   // A person makes the same change in the Studio.
   const e = await owner.call('PATCH', `/v1/instance/users/${carolId}`, { name: 'Caroline' })

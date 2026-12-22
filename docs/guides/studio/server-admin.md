@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Studio: Server admin
@@ -23,7 +23,6 @@ How it behaves:
 
 - **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Then a page the server and the organization both have (API, Approvals, Client details, Notifications, Digests, Email, AI, Modules & plugins, Activity › Settings) also holds the organization's part, under the server's (`#organization`). Analytics, Firewall and AI show only while their module is on; Live traffic keeps its **Sign-ins** tab while the firewall is off. A group with no page left is hidden.
 - **Addresses**: every page has its own address, `/admin/instance/<page>`, for example `/admin/instance/firewall`. A page with sub-pages lists them under its entry while it is open, at `/admin/instance/<page>/<sub-page>`. A page with parts (Site address, Sign-in methods) lists them too, as anchors (`/admin/instance/sign-in#sessions`).
-- **Old addresses** open the page that holds them now: `/admin/instance/storage` opens Database & storage › Stored files, `/admin/instance/sessions` Sign-in methods › Sessions, `/admin/instance/sign-ins` Live traffic › Sign-ins, `/admin/instance/search-engines` and `/admin/instance/geocode` the parts of Site address.
 - **Collapse**: at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser.
 - **Where you are**: the top bar says **Server admin**; the sidebar starts with **Server admin**, *Administration of this server*, and a link back to the current organization (its name with an arrow). The breadcrumb above each page's title starts with **Server admin**.
 - **Small screens**: below 1024 px, the sidebar moves into the navigation sheet (the menu button in the top bar), above **Server**.
