@@ -28,4 +28,5 @@ Change these in scripts, settings files and agents:
 
 - **Module names:** `comments`, `discussions` and `notes` are `workspace.comments`, `workspace.discussions` and `workspace.notes`. A switch write with an old name answers `400 not_a_module` with the new one. This holds for `PATCH …/modules`, `update_settings` and `separe-server instance on`.
 - **Module lists** (`GET …/modules`, `get_project_context`, `ctx.project.modules` in a plugin) have the new names, and `module_disabled` names them in `details.module`.
-- **Settings files and snapshots** from before are read with the old names.
+- **Settings files** you keep in a repository: rename the three under `settings.modules`.
+- **Snapshots and archives** made before the upgrade need no change: importing their settings gives each part the switch it had.
