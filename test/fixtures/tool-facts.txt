@@ -80,7 +80,6 @@ get_plugin  tier=agent group=plugins.config perm=admin toolset=instance read
 get_plugin_settings  tier=agent group=plugins.config perm=content:read toolset=admin read
 get_profile  module=profiles tier=agent group=content.read perm=content:read toolset=content read
 get_project_context  tier=agent group=context perm=content:read toolset=content read
-get_relation_map  tier=agent group=content.read perm=content:read toolset=pages read
 get_release  tier=agent group=content.read perm=content:read toolset=releases read
 get_revision_diff  tier=agent group=content.read perm=content:read toolset=content read
 get_schema  tier=agent group=content.read perm=content:read toolset=content read

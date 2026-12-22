@@ -22,7 +22,7 @@ const read = async (auth: Auth = {}, q = '', ds = 'production') => ok(await grap
 const mutate = async (mutations: unknown[], ds = 'production') => ok(await h.call('POST', `${P}/data/mutate/${ds}`, { body: { mutations } }))
 const put = (doc: Record<string, unknown>) => ({ createOrReplace: doc })
 const tool = async (token: string, args: Record<string, unknown>) => {
-  const r = ok(await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_relation_map', arguments: args } } }))
+  const r = ok(await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_backlinks', arguments: args } } }))
   return { error: !!r.json.result?.isError || !!r.json.error, text: (r.json.result?.content?.[0]?.text ?? JSON.stringify(r.json.error)) as string }
 }
 const ids = (a: GraphAnswer) => a.documents!.map((d) => d.id).sort()
@@ -178,7 +178,7 @@ test('denied: anonymous callers, write-only tokens, private datasets out of scop
     assert.equal((await graph({ anonymous: true }, q)).status, 401, q)
     assert.equal((await graph({ token: writeOnly }, q)).status, 403, q)
   }
-  assert.ok((await tool(writeOnly, {})).error)
+  assert.ok((await tool(writeOnly, { map: {} })).error)
   ok(await h.call('POST', `/v1/projects/${h.pid}/datasets`, { body: { name: 'inside', visibility: 'private' } }), 201)
   await mutate([put({ _id: 'x1', _type: 'author', name: 'INSIDE-TITLE' })], 'inside')
   const outside = await h.token(['content:read'], { datasets: ['production'], types: { read: null } })
@@ -194,7 +194,7 @@ test('denied: anonymous callers, write-only tokens, private datasets out of scop
 const everything = async (token: string) => {
   const out: string[] = []
   for (const q of ['?findings=true', '?by=document&findings=true', '?by=document&perspective=published&findings=true', '?focus=post', '?id=p1&depth=2', '?id=p2&depth=2', '?limit=1&by=document']) out.push(ok(await graph({ token }, q)).text)
-  for (const args of [{ findings: true }, { by: 'document', findings: true }, { id: 'p1', depth: 2 }]) { const r = await tool(token, args); assert.equal(r.error, false, r.text); out.push(r.text) }
+  for (const args of [{ map: { findings: true } }, { map: { by: 'document', findings: true } }, { id: 'p1', map: { depth: 2 } }]) { const r = await tool(token, args); assert.equal(r.error, false, r.text); out.push(r.text) }
   return out.join('\n')
 }
 
@@ -267,11 +267,25 @@ test('hidden: notes, a note that links to a document included, for its author to
 })
 
 test('MCP: the same answer for an agent, small by default, with the address of the map', async () => {
-  const r = await tool(readToken, { findings: true })
+  const r = await tool(readToken, { map: { findings: true } })
   assert.equal(r.error, false, r.text)
   const a = JSON.parse(r.text)
   assert.equal(a.by, 'type')
   assert.match(a.studioUrl, /\/production\/relations$/)
   assert.ok(a.findings.mostLinked.length)
-  assert.ok((await tool(readToken, { id: 'nope' })).text.includes('not_found'))
+  assert.ok((await tool(readToken, { id: 'nope', map: {} })).text.includes('not_found'))
+  const around = JSON.parse((await tool(readToken, { id: 'p1', map: { depth: 2 } })).text)
+  const { studioUrl, ...answer } = around
+  assert.deepEqual(answer, await read({ token: readToken }, '?id=p1&depth=2'))
+  assert.match(studioUrl, /\/relations\?doc=p1&depth=2$/)
+})
+
+test('MCP: without map the backlinks answer and its errors; what the map does not take is refused', async () => {
+  const list = JSON.parse((await tool(readToken, { id: 'p1' })).text)
+  assert.ok(Array.isArray(list.backlinks) && !('relations' in list))
+  for (const [args, says] of [[{}, /missing required argument \\?"id/], [{ map: 'all' }, /must be an object/], [{ map: { deep: 2 } }, /unknown argument \\?"deep/],
+    [{ map: {}, cursor: 'x' }, /unknown argument \\?"cursor/], [{ map: {}, includeTree: true }, /unknown argument \\?"includeTree/]] as [Record<string, unknown>, RegExp][]) {
+    const r = await tool(readToken, args)
+    assert.ok(r.error, JSON.stringify(args)); assert.match(r.text, says); assert.match(r.text, /invalid_arguments/)
+  }
 })

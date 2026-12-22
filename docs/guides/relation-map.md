@@ -91,14 +91,16 @@ Parameters and the answer: [HTTP API: Relation graph](../reference/http-api/docu
 
 ## Agents
 
-The MCP tool `get_relation_map` (toolset `pages`) reads the same graph. Start without arguments, then narrow it:
+The MCP tool `get_backlinks` (toolset `pages`) reads the same graph when you pass `map`. Start with the whole dataset:
 
 ```json
-{ "findings": true }
+{ "map": { "findings": true } }
 ```
+
+Then go into one document:
 
 ```json
-{ "id": "topic-content-strategy", "depth": 2 }
+{ "id": "topic-content-strategy", "map": { "depth": 2 } }
 ```
 
-For one document with the sentence around each link, use `get_backlinks`. Details: [MCP tools: content](../reference/mcp-tools/content.md).
+Without `map`, the tool lists what points at one document, with the sentence around each link. Details: [MCP tools: content](../reference/mcp-tools/content.md).

@@ -11,7 +11,7 @@
 //
 // Nothing is stored or cached: the documents are in memory, and reading 10,000 of them with 50,000 relations takes tens
 // of milliseconds.
-// Route: GET /p/:projectId/v1/data/graph/:dataset (src/server/routes/data.ts); MCP: get_relation_map.
+// Route: GET /p/:projectId/v1/data/graph/:dataset (src/server/routes/data.ts); MCP: get_backlinks { map }.
 import type { ContentService, Ctx } from './service.ts'
 import type { Doc, DatasetView } from '../query/index.ts'
 import type { TypeDef } from '../schema/types.ts'

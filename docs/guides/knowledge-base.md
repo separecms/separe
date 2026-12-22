@@ -369,12 +369,12 @@ The assistant always reads with the person's own access. Someone who may not rea
 
 ## Agents (MCP)
 
-Agents use seven tools, in the policy groups `content.read` and `content.write`. They are plain content tools, so they work whether or not AI is turned on in the project.
+Agents use six tools, in the policy groups `content.read` and `content.write`. They are plain content tools, so they work whether or not AI is turned on in the project.
 
 - **Two are core tools:** `search_documents` with `knowledge: true` is the search, and `get_document { format: "text" }` returns a page as text.
-- **Five are in the toolset `pages`:** `get_page_tree`, `get_backlinks`, `get_relation_map`, `move_page` and `sync_page_structure`.
+- **Four are in the toolset `pages`:** `get_page_tree`, `get_backlinks`, `move_page` and `sync_page_structure`.
 
-When the project has a page tree type, a Notion-style type or knowledge sources, the default MCP URL lists `get_page_tree`, `get_backlinks`, `move_page` and `list_mentionable_people` with the [core tools](../reference/mcp-tools/core-tools.md#core-tools). Load `get_relation_map` and `sync_page_structure` with the toolset:
+When the project has a page tree type, a Notion-style type or knowledge sources, the default MCP URL lists `get_page_tree`, `get_backlinks`, `move_page` and `list_mentionable_people` with the [core tools](../reference/mcp-tools/core-tools.md#core-tools). Load `sync_page_structure` with the toolset:
 
 ```text
 …/mcp?toolsets=core,pages
@@ -436,7 +436,7 @@ When the project has a page tree type, a Notion-style type or knowledge sources,
                     via: [{ kind, field, title?, block?, path?, snippet? }] }] }
   ```
 
-- **`get_relation_map`** takes `{ by?, id?, depth?, focus?, types?, kinds?, perspective?, findings?, limit?, dataset? }`. It shows how pages and other documents relate, and with `findings: true` the pages nothing points at ([Relation map](relation-map.md)).
+  With `map`, it answers how pages and other documents relate, and with `map: { findings: true }` the pages nothing points at ([Relation map](relation-map.md#agents)).
 
 - **`move_page`** takes `{ id, parent?, before? | after? | index?, dryRun?, dataset? }`. It moves or reorders a page of a tree type, and its child pages move with it. It moves a [taxonomy](taxonomies.md) term the same way. `parent` is a page id or `null` for the top level. It needs `content:write`.
   - A caller that may publish moves the published pages too. For the [agent policy](ai-agents.md#agent-policies) that is publishing, so "Ask before publishing" holds the move for a person.
