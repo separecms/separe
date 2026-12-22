@@ -9,3 +9,5 @@ Summary:
 - **`separe-server doctor`** checks the AI connections of organizations too, each on a line of its own.
 - A tool call refused at the assistant's limit has the code `ai_run_limit`, as in agent runs.
 - **Server admin › AI › Connections** links to the organization's own connections.
+- A field that points at a taxonomy or a type may name it as text as well as in a list. The assistant wrote the name as its instructions said and was refused with "no taxonomy named (none)".
+- A newer proposal of the assistant that makes the same new type replaces the older one, so the chat does not fill with cards that exclude each other.

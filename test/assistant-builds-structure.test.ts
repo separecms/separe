@@ -124,6 +124,10 @@ test('applyOps: a single term, and errors that name the change instead of leavin
   assert.equal((one.types.find((t) => t.name === 'post') as any).fields.at(-1).type, 'reference')
   const bad = (ops: unknown[], re: RegExp) => assert.throws(() => applyOps(SCHEMA.types as never, ops as never), (e: any) => { assert.equal(e.code, 'schema_change_invalid'); assert.match(e.message, re); return true })
   bad([{ op: 'add_type', type: 'a', title: 'A', fields: [field('X', 'x'), field('Y', 'y', 'reference', { to: ['nope'] })] }], /change 1/i)
+  // One name as text is as good as a list of one; a missing name is said, not shown as "(none)".
+  const named = applyOps(SCHEMA.types as never, [TOPICS, { op: 'add_field', type: 'post', field: field('Topics', 'topics', 'taxonomy', { to: 'topic' }) }] as never)
+  assert.deepEqual((named.types.find((t) => t.name === 'post') as any).fields.at(-1).of[0].to, [{ type: 'topic' }])
+  bad([TOPICS, { op: 'add_field', type: 'post', field: field('Topics', 'topics', 'taxonomy') }], /"to" is missing: the name of the taxonomy/)
   bad([{ op: 'add_type', type: 'a', title: 'A', kind: 'form', fields: [field('X', 'x')] }], /form/)
   bad([{ op: 'add_type', type: 'a', title: 'A', maxDepth: 2, fields: [field('X', 'x')] }], /maxDepth/)
   bad([{ op: 'add_taxonomy', type: 'post', title: 'Posts' }], /exists/)
@@ -168,6 +172,24 @@ test('Ask: one card in plain words; Apply saves the types in one version, writes
   assert.match(seen, /written/)
   assert.equal((await call('POST', `${A}/production`, { body: { conversationId: t.conv, continueAfter: p.id }, ...as(admin) })).json.error.code, 'call_continued')
   assert.equal((await call('POST', `${A}/production`, { body: { conversationId: t.conv, continueAfter: p.id }, ...as(developer) })).status, 404, 'somebody else\'s conversation')
+})
+
+test('a second proposal that makes the same new type replaces the first; other schema changes stay', async () => {
+  await reset()
+  const extra = change([{ op: 'add_field', type: 'post', field: field('Extra', 'extra') }])
+  const t = await turn(admin, [change([TOPICS]), extra, change([CONNECT, TOPICS])])
+  const cards = (await call('GET', `${A}/conversations/${t.conv}`, as(admin))).json.messages.flatMap((m: any) => m.proposals ?? [])
+  assert.deepEqual(cards.map((p: any) => p.status), ['discarded', 'pending', 'pending'])
+  assert.equal(cards[0].replacedBy, t.proposals[2].id)
+  assert.match(t.results.at(-1)!, /replaced your earlier undecided proposal/)
+  assert.equal((await act(admin, t.conv, t.proposals[2].id, 'apply')).status, 200)
+  // One sent to All tasks waits for somebody else: a new proposal in the chat leaves it alone.
+  await clearTopics(); await reset()
+  const first = await turn(editor, [change([TOPICS])])
+  const sent = await act(editor, first.conv, first.proposals[0].id, 'request')
+  await turn(editor, [change([TOPICS, CONNECT])], { conversationId: first.conv })
+  assert.equal((await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [sent.json.taskId], decision: 'approve' }, ...as(admin) })).status, 200)
+  assert.ok(typeOf('topic'))
 })
 
 test('a pending or dismissed change does not continue', async () => {

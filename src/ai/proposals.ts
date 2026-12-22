@@ -76,13 +76,16 @@ export class ProposalStore {
   }
   /**
    * TES-931: a newer proposal for a document replaces the undecided ones of the same conversation or run, so two cards
-   * never offer two versions of one change. Schema changes add up and have their own staleness check.
+   * never offer two versions of one change. Schema changes add up and have their own staleness check; only two that
+   * make the same new type exclude each other, and then the newer one stays.
    */
   #replaceOlder(p: StoredProposal) {
     const scope = p.source === 'conversation' && p.conversationId ? { conversationId: p.conversationId } : p.source === 'run' && p.runId ? { runId: p.runId } : null
-    if (!scope || schemaProposal(p)) return
+    if (!scope) return
+    const makes = newTypes(p)
+    const same = (old: StoredProposal) => schemaProposal(p) ? newTypes(old).some((t) => makes.includes(t)) : old.documentId === p.documentId && !schemaProposal(old)
     for (const old of this.undecided(scope)) {
-      if (old.id !== p.id && old.dataset === p.dataset && old.documentId === p.documentId && !schemaProposal(old)) this.close(old.id, { replacedBy: p.id })
+      if (old.id !== p.id && old.dataset === p.dataset && same(old)) this.close(old.id, { replacedBy: p.id })
     }
   }
   /** TES-931: close an undecided proposal without a person's decision (replaced, or its run was reverted). */
@@ -113,7 +116,10 @@ export class ProposalStore {
   }
   /** The proposals a newer one replaced. */
   replacedBy(p: StoredProposal): StoredProposal[] {
-    const rows = stmt(this.db, "SELECT * FROM ai_proposals WHERE project_id = ? AND document_id = ? AND status = 'discarded'").all(p.projectId, p.documentId)
+    // A schema change is stored under its first type, which may differ between two versions of it.
+    const rows = schemaProposal(p)
+      ? stmt(this.db, "SELECT * FROM ai_proposals WHERE project_id = ? AND document_id LIKE 'schema:%' AND status = 'discarded' AND created_at <= ?").all(p.projectId, p.createdAt)
+      : stmt(this.db, "SELECT * FROM ai_proposals WHERE project_id = ? AND document_id = ? AND status = 'discarded'").all(p.projectId, p.documentId)
     return (rows as Row[]).map(toProposal).filter((x) => x.decision?.replacedBy === p.id)
   }
   get(id: string): StoredProposal | null {
@@ -147,6 +153,11 @@ export class ProposalStore {
 }
 
 /** A change to the content model (its actions are empty, the plan is in the result), not to a document. */
+/** The types a proposed schema change makes. None for a document's, and none for one sent to All tasks: that is a request of its own. */
+const newTypes = (p: StoredProposal): string[] => {
+  const r = p.result as { requested?: unknown; schemaPlan?: { base?: Record<string, string | null> } } | null
+  return Object.entries((r?.requested ? null : r?.schemaPlan?.base) ?? {}).filter(([, stored]) => stored === null).map(([name]) => name)
+}
 export const schemaProposal = (p: Pick<StoredProposal, 'documentId'>) => p.documentId.startsWith('schema:')
 /** Why nobody can decide a proposal any more, when no person did it. */
 export const closedReason = (d: ProposalDecision | null): string | null =>

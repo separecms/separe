@@ -1503,6 +1503,9 @@ export interface Proposal { title?: unknown; name?: unknown; description?: unkno
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : [])
 
+/** The names a proposed field points at: a list, or one name on its own (models write both). */
+export const targetNames = (v: unknown): string[] => strings(typeof v === 'string' ? [v] : v)
+
 /** One proposed field as field JSON, or a reason it was left out. */
 function proposedField(p: ProposedField, list: Json[], ctx: BuilderContext, nested: boolean): { field?: Json; skipped?: string } {
   const title = typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 120) : ''
@@ -1510,10 +1513,10 @@ function proposedField(p: ProposedField, list: Json[], ctx: BuilderContext, nest
   if (!base || !FIELD_NAME_RE.test(base)) return { skipped: `A field without a usable name (${JSON.stringify(p.name ?? p.title ?? '')})` }
   if (list.some((f) => f.name === base)) return { skipped: `"${base}": the type already has a field with this name` }
   const label = title || titleFromName(base)
-  const to = strings(p.to)
+  const to = targetNames(p.to)
   let kindId = typeof p.kind === 'string' ? p.kind : 'text'
-  if (kindId === 'taxonomy') { const t = ctx.taxonomies.find((x) => to.includes(x.name)); if (!t) return { skipped: `"${base}": no taxonomy named ${to.join(', ') || '(none)'}. Create it first, then add it as a field` }; kindId = `taxonomy:${t.name}` }
-  if (kindId === 'group') { const t = ctx.objectTypes.find((x) => to.includes(x.name)); if (!t) return { skipped: `"${base}": no reusable group named ${to.join(', ') || '(none)'}` }; kindId = `group:${t.name}` }
+  if (kindId === 'taxonomy') { const t = ctx.taxonomies.find((x) => to.includes(x.name)); if (!t) return { skipped: to.length ? `"${base}": no taxonomy named ${to.join(', ')}. Create it first, then add it as a field` : `"${base}": "to" is missing: the name of the taxonomy, e.g. "to": ["${ctx.taxonomies[0]?.name ?? 'topic'}"]` }; kindId = `taxonomy:${t.name}` }
+  if (kindId === 'group') { const t = ctx.objectTypes.find((x) => to.includes(x.name)); if (!t) return { skipped: to.length ? `"${base}": no reusable group named ${to.join(', ')}` : `"${base}": "to" is missing: the name of the reusable group` }; kindId = `group:${t.name}` }
   const kind = paletteFor(ctx).find((k) => k.id === kindId)
   if (!kind) return { skipped: `"${base}": the kind "${kindId}" is not offered` }
   if (nested && (kind.id === 'object' || kind.id === 'list')) return { skipped: `"${base}": groups nest one level in a proposal` }
