@@ -55,7 +55,7 @@ const AREAS = {
   datasets: { label: 'Deleting a dataset', project: 'settings/data/datasets' },
   'project-delete': { label: 'Deleting a project', project: 'settings/general' },
   'project-trash': { label: 'Restoring deleted projects and deleting them for good', organization: 'settings/deleted-projects', instance: 'deleted-projects' }, // TES-925
-  snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups', organization: 'settings/backups' },
+  snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   history: { label: 'Pruning revisions', project: 'settings/retention' },
   trash: { label: 'Deleting permanently from the Trash', project: 'trash' },
   'other-files': { label: 'Deleting other files and orphaned files', project: 'media' },
@@ -208,6 +208,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PUT', `${I}/notification-pauses`, ({ body, app }) => partPauseBoundary(app, { level: 'instance', projectId: null, organizationId: null }, body)],
   [W, `${I}/backups/targets/**`, studio('backup-targets')],
   ['DELETE', `${I}/backups/archives/:id`, studio('server-backups')], [W, `${I}/backups/archives/:id/restore/**`, studio('server-backups')], [W, `${I}/backups/restore/**`, studio('server-backups')],
+  [W, `${I}/backups/kept/**`, studio('snapshots')], // TES-925: the snapshots of projects deleted for good
   [W, `${I}/backups/**`, A],
   [W, `${I}/embed/settings`, studio('social-embeds')],
   // the other instance settings
@@ -229,6 +230,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${O}/two-factor/**`, studio('sign-in')],
   [W, `${O}/brand/**`, studio('brand')],
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
+  [W, `${O}/backups/kept/**`, studio('snapshots')], // TES-925: the snapshots of projects deleted for good
   [W, `${O}/backups/**`, studio('backup-targets')], // TES-925: the policy, its targets and its runs
   [W, `${O}/notification-channels/**`, studio('notification-channels')],
   ['PUT', `${O}/notification-pauses`, ({ body, params, app }) => partPauseBoundary(app, { level: 'organization', projectId: null, organizationId: params.oid }, body)],

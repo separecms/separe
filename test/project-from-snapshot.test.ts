@@ -143,12 +143,13 @@ test('from a project in the trash, and from one that is gone: on the server disk
     assert.equal(docsOf(app, r.project.id, 'production').find((d) => d._id === 'post-1')!.title, 'First')
     assert.equal(count('discussions WHERE project_id = ?', r.project.id), 1)
   }
-  // Without the activity log: what this server wrote to the organization's own target still says whose that is; the server disk needs an instance admin.
+  // The record says whose they are; the activity log and the history of backups have their own retention.
   app.admin.db.prepare("DELETE FROM audit_log WHERE action = 'project.deleted' AND project_id = ?").run(pid)
-  assert.deepEqual((await listed()).places.map((p: any) => p.targetId), [local])
-  await refused(make(pid, disk, { target: 'local' }), 404, 'not_found')
-  await ok(make(pid, far, { dryRun: true }))
   app.admin.db.prepare('DELETE FROM backup_runs WHERE project_id = ?').run(pid)
+  assert.deepEqual((await listed()).places.map((p: any) => p.targetId), ['local', local])
+  await ok(make(pid, far, { dryRun: true }))
+  // Without the record nobody but an instance admin gets further.
+  app.admin.db.prepare('DELETE FROM kept_snapshots WHERE project_id = ?').run(pid)
   await refused(make(pid, disk, { dryRun: true }), 404, 'not_found')
   await refused(call('GET', `${S}/${pid}`, boss.opts), 404, 'not_found')
   assert.equal(await listed(), undefined)

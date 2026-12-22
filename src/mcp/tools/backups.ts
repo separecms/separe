@@ -11,9 +11,9 @@ import { HISTORY_SORTS } from '../../backups/store.ts' // TES-539
 
 /** TES-475: the read tools an `ops` instance token gets (status and lists; no run, verify, delete, settings or switches). */
 const OPS_TOOLS = new Set(['get_server_backups'])
-const PARTS = ['status', 'archives', 'restore', 'projects', 'history', 'usage'] as const
+const PARTS = ['status', 'archives', 'restore', 'projects', 'history', 'usage', 'kept'] as const
 type Part = (typeof PARTS)[number]
-const PART_PATH: Record<Exclude<Part, 'history'>, string> = { status: '', archives: '/archives', restore: '/restore', projects: '/overview', usage: '/usage' }
+const PART_PATH: Record<Exclude<Part, 'history'>, string> = { status: '', archives: '/archives', restore: '/restore', projects: '/overview', usage: '/usage', kept: '/kept' }
 
 const noInstance = () => new SepareError(403, 'forbidden', 'Backup tools need a personal agent token of an instance admin (with admin permission and no organization scope)', { details: { required: 'instance:admin' }, hint: 'Create one under Account → Connections, or ask an instance admin' })
 const str = (description: string) => ({ type: 'string', description })
@@ -37,7 +37,8 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       '- restore: the state of a restore a person started (maintenance, the running job and its phase, a pending restore, the last one and its safety backup, whether Separe can restart itself). Starting one is for people only.\n' +
       '- projects: every project grouped by organization with its targets, schedules, snapshots, last failure and a status (ok, failing, paused: every schedule is turned off, unscheduled: none, off: backups turned off).\n' +
       '- history: one timeline of server backups and project snapshots, newest first; filters kind, project, status, source, from, to; paged (pageSize default 50, max 200).\n' +
-      '- usage: the space backups use per target and project, the disk, bytes written per day, and what retention deletes next.',
+      '- usage: the space backups use per target and project, the disk, bytes written per day, and what retention deletes next.\n' +
+      '- kept: the snapshots of projects that were deleted for good, per project and target: size, age, the date each goes (goesAt; null: a person deletes it) and what is wrong with the target. Only a person deletes them, in the Studio.',
       toolHelpers.obj({ part: { type: 'string', enum: [...PARTS], description: `${PARTS.join(', ')} (default status)` },
         kind: { type: 'string', enum: ['server', 'project'], description: 'history: only this kind' }, projectId: str('history: only this project id'), status: { type: 'string', enum: ['running', 'ok', 'error', 'skipped'], description: 'history: only this status' },
         source: str('history: schedule, manual, cli, scheduled, safety, deploy or migration'), from: str('history: start date (2026-11-01 or ISO time)'), to: str('history: end date'), ...pagingProps(HISTORY_SORTS, 50, 200) }),

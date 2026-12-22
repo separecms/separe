@@ -442,7 +442,8 @@ interface PlanProject {
   unprotected: boolean
 }
 
-const covers = (p: Pick<PolicyRow, 'enabled' | 'leftOut'>, projectId: string) => p.enabled && !p.leftOut.some((x) => x.projectId === projectId)
+/** Does this policy, as it is stored, cover the project? */
+export const covers = (p: Pick<PolicyRow, 'enabled' | 'leftOut'>, projectId: string) => p.enabled && !p.leftOut.some((x) => x.projectId === projectId)
 
 /** A slot this long past is late: an interval, at least 1 hour and at most 6 (a long pass is not an alarm). */
 const lateAfter = (cron: string, now: Date) => Math.min(6 * HOUR, Math.max(HOUR, intervalMs(cron, now)))

@@ -26,7 +26,7 @@ export function registerProjectSnapshots(http: Http, app: App, h: Helpers) {
 
   http.get(`${S}/:source`, async (c) => {
     const { by } = asker(c)
-    const project = sourceProject(app, by, c.req.param('source'))
+    const project = await sourceProject(app, by, c.req.param('source'))
     return c.json({ project, ...await sourceSnapshots(app, by, project) })
   })
 

@@ -31,6 +31,7 @@ import { checkQuota, storageBytes } from '../organizations/usage.ts'
 import { dataops } from '../dataops/service.ts'
 import type { TargetRecord } from '../dataops/targets/index.ts'
 import { ORGANIZATION_SCHEDULE } from '../backups/organization.ts'
+import { recordKept, removeRequested } from '../backups/kept.ts'
 import { missedWork, type Missed } from './missed.ts'
 
 export const PROJECT_TRASH_DAYS = 90
@@ -174,7 +175,7 @@ function forgetCaches(app: App, id: string, datasets: Dataset[]) {
 
 // ----------------------------------------------------------------------------------------------------------- delete
 
-export interface DeletedProject { id: string; name: string; /** false: there is no trash (0 days), it is gone for good. */ trashed: boolean; deletedAt: string; restoreUntil: string | null }
+export interface DeletedProject { id: string; name: string; /** false: there is no trash (0 days), it is gone for good. */ trashed: boolean; deletedAt: string; restoreUntil: string | null; /** Snapshots a person wanted gone too that could not be deleted yet; the hourly job goes on (src/backups/kept.ts). */ snapshotsWaiting?: number }
 
 /** A person deletes a project: into the trash, or for good when the server keeps none. */
 export async function deleteProject(app: App, id: string, by: { userId: string | null; actor: Actor; /** only when the server keeps no trash: as purgeProject() */ snapshots?: boolean; organizationAdmin?: boolean }, now = Date.now()): Promise<DeletedProject> {
@@ -183,18 +184,20 @@ export async function deleteProject(app: App, id: string, by: { userId: string |
   const days = projectTrashDays(app)
   if (by.snapshots && days > 0) throw badRequest('Snapshots go with a delete for good only', undefined, 'The project goes to the trash with its snapshots; choose what happens to them when you delete it there for good')
   const deletedAt = new Date(now).toISOString()
-  if (!app.admin.trashProject(id, by.userId, deletedAt)) throw projectNotFound(id)
-  forgetCaches(app, id, datasets)
-  if (days === 0) {
+  const toTrash = () => { if (!app.admin.trashProject(id, by.userId, deletedAt)) throw projectNotFound(id); forgetCaches(app, id, datasets) }
+  if (days === 0) return holdingProject(app, id, async (mine) => { // held before it is in the trash: a job of another process would not know about the snapshots
+    toTrash()
     // A step that failed (a storage that does not answer) does not bring the project back: the job goes on with it.
-    try { await purgeProject(app, id, { actor: by.actor, snapshots: by.snapshots, organizationAdmin: by.organizationAdmin ?? false }) } catch (e) { console.error(`[separe] deleting the project ${id} for good goes on in the background: ${(e as Error).message}`) }
-    return { id, name: project.name, trashed: false, deletedAt, restoreUntil: null }
-  }
+    let waiting = 0
+    try { waiting = (await purge(app, id, { actor: by.actor, snapshots: by.snapshots, organizationAdmin: by.organizationAdmin ?? false }, mine)).waiting } catch (e) { console.error(`[separe] deleting the project ${id} for good goes on in the background: ${(e as Error).message}`) }
+    return { id, name: project.name, trashed: false, deletedAt, restoreUntil: null, ...(waiting ? { snapshotsWaiting: waiting } : {}) }
+  })
+  toTrash()
   const restoreUntil = new Date(now + days * DAY).toISOString()
   app.activity.record({ action: 'project.trashed', projectId: id, organizationId: project.organizationId, actor: by.actor, target: { type: 'project', id }, details: { name: project.name, restoreUntil } })
   // Copies a CDN keeps of the public API go too; a CDN that does not answer does not hold the delete up.
-  const purge = project.settings.cache?.purge
-  if (purge) for (const d of datasets) if (d.visibility === 'public') void purger(app).purgeNow(id, d.name, purge).catch((e) => console.warn(`[separe] purging the CDN of the deleted project ${id} failed: ${(e as Error).message}`))
+  const cdn = project.settings.cache?.purge
+  if (cdn) for (const d of datasets) if (d.visibility === 'public') void purger(app).purgeNow(id, d.name, cdn).catch((e) => console.warn(`[separe] purging the CDN of the deleted project ${id} failed: ${(e as Error).message}`))
   return { id, name: project.name, trashed: true, deletedAt, restoreUntil }
 }
 
@@ -258,20 +261,34 @@ export interface PurgeOptions {
 /**
  * Delete a project of the trash for good. Safe to run again after it was interrupted: every step also works when it was
  * done before, and the project's row goes last. The snapshots a person wants gone go first: when their storage does not
- * answer, nothing else was touched and the project can still be restored.
+ * answer, nothing else was touched and the project can still be restored. What stays is written down in the step that
+ * begins the deletion (src/backups/kept.ts).
  */
 export async function purgeProject(app: App, id: string, o: PurgeOptions): Promise<{ id: string; name: string; keptSnapshots: SnapshotPlace[] }> {
-  return holdingProject(app, id, async () => {
-    const p = trashed(app, id)
+  return holdingProject(app, id, async (mine) => {
+    trashed(app, id)
     if (o.snapshots) await deleteSnapshots(app, id, o.organizationAdmin ?? true)
-    const keptSnapshots = snapshotPlaces(app, id)
-    if (!app.admin.startPurge(id)) throw projectNotFound(id)
-    await dropProject(app, p)
-    if (p.unfinished) return { id, name: p.name, keptSnapshots } // nobody ever saw it
-    app.activity.record({ action: 'project.deleted', projectId: id, organizationId: p.organizationId, actor: o.actor, target: { type: 'project', id },
-      details: { name: p.name, deletedAt: p.deletedAt, ...(keptSnapshots.length ? { keptSnapshots: keptSnapshots.map((s) => ({ targetId: s.targetId, target: s.name, snapshots: s.snapshots, ...(s.path ? { path: s.path } : {}) })) } : {}), ...(o.snapshots ? { snapshotsDeleted: true } : {}) } })
-    return { id, name: p.name, keptSnapshots }
+    const { waiting: _, ...r } = await purge(app, id, { ...o, snapshots: false, snapshotsDeleted: o.snapshots }, mine)
+    return r
   })
+}
+
+/**
+ * The deletion itself; the caller holds the project. `snapshots`: there is no trash to go back to, so the snapshots a
+ * person wants gone go after the project, and those that cannot be deleted now are tried again every hour (`waiting`).
+ */
+async function purge(app: App, id: string, o: PurgeOptions & { snapshotsDeleted?: boolean }, mine: () => boolean): Promise<{ id: string; name: string; keptSnapshots: SnapshotPlace[]; waiting: number }> {
+  const p = trashed(app, id)
+  const keptSnapshots = snapshotPlaces(app, id, o.organizationAdmin ?? true).filter((s) => !o.snapshots || s.stays)
+  tx(app.admin.db, () => {
+    if (!app.admin.startPurge(id)) throw projectNotFound(id)
+    if (!p.unfinished) recordKept(app, p, { requested: o.snapshots, organizationAdmin: o.organizationAdmin })
+  })
+  await dropProject(app, p)
+  if (p.unfinished) return { id, name: p.name, keptSnapshots, waiting: 0 } // nobody ever saw it
+  app.activity.record({ action: 'project.deleted', projectId: id, organizationId: p.organizationId, actor: o.actor, target: { type: 'project', id },
+    details: { name: p.name, deletedAt: p.deletedAt, ...(keptSnapshots.length ? { keptSnapshots: keptSnapshots.map((s) => ({ targetId: s.targetId, target: s.name, snapshots: s.snapshots, ...(s.path ? { path: s.path } : {}) })) } : {}), ...(o.snapshots || o.snapshotsDeleted ? { snapshotsDeleted: true } : {}) } })
+  return { id, name: p.name, keptSnapshots, waiting: o.snapshots ? await removeRequested(app, id, mine) : 0 }
 }
 
 /** Everything the server stores for a hidden project, its row last. The caller holds it (holdingProject). */

@@ -121,6 +121,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/auth\/step-up\/link$/, "'auth.step_up_link_sent'"], [/^POST \/v1\/auth\/step-up\/verify$/, "'auth.step_up'"], // TES-537: the step-up confirmation
   [/^POST \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remembered'"], [/^DELETE \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remember_ended'"], // TES-693
   [/^POST \/v1\/organizations\/:oid\/project-snapshots\/:source\/:id\/new-project$/, "'project.created'"],
+  [/^DELETE \/v1\/(organizations\/:oid|instance)\/backups\/kept\/:projectId$/, "'organization.backup.kept_deleted'"], // TES-925
   [/^POST \/v1\/organizations\/:oid\/deleted-projects\/:id\/restore$/, "'project.restored'"], [/^DELETE \/v1\/organizations\/:oid\/deleted-projects\/:id$/, "'project.deleted'"], [/^PATCH \/v1\/instance\/deleted-projects$/, "'instance.project_trash_updated'"], // TES-925
   [/^POST \/v1\/projects\/:pid\/(archive|unarchive)$/, "'project.archived'"], [/^PATCH \/v1\/projects\/:pid\/tokens\/:id$/, "'token.policy_changed'"],
   [/^PATCH \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.updated'"],

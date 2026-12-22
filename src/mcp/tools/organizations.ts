@@ -4,6 +4,7 @@
 // create_project lives in ./instance.ts. Everything else goes through call_api (/v1/organizations/<id>/…; TES-712: agent
 // connections, personal agent access, POST /v1/projects/<id>/transfer).
 // Every tool calls the HTTP route in-process as the credential's organization principal, so the route's checks apply.
+import type { keptView } from '../../backups/kept.ts'
 import { registerGlobalToolProvider, toolHelpers, ANN, type GlobalTool, type GlobalToolContext } from '../registry.ts'
 import { callApi } from '../dispatch.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -91,14 +92,19 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }: GlobalToolContex
       description: 'One organization: name, slug, your role, settings (default role, modules, plugins), whether it is suspended, quotas (organization.quotas; missing = no limit) and usage (projects, members, storage, API requests this month; past a quota: 409 or 429 quota_exceeded) and module states. ' +
         'overview: true returns the organization home instead ("what needs attention"): what you may do (can), projects with health and setup progress, members and pending invitations, your open tasks and new form submissions per project. Its activity: list_activity { scope: "organization" }. ' +
         'usage: true adds usageDetail: per project its storage by source and (administrators) its AI spend this month and budget, members by role, API requests per month for the last 12 months. ' +
-        'backups: true returns the backup policy instead (administrators; changed in the Studio) and every project\'s status, last success, next run and error. ' +
+        'backups: true returns the backup policy instead (administrators; changed in the Studio) and every project\'s status, last success, next run and error, and keptSnapshots: what projects deleted for good left on the targets, with sizes and dates. ' +
         'A connection limited to some projects gets only their counts, usage, home and backups (limitedTo).',
       inputSchema: toolHelpers.obj({ organizationId: orgIdProp, overview: bool('The organization home: projects with health and setup, members, tasks, submissions'),
         backups: bool('The backup policy and its state'),
         usage: bool('The usage in detail: storage and AI spend per project, members by role, API requests per month') }),
       run: async (a) => {
         const base = `/v1/organizations/${enc(organizationArg(app, cred, a))}`
-        if (a.backups === true) return callApi(app, as(), { method: 'GET', path: `${base}/backups` }) // TES-925
+        if (a.backups === true) { // TES-925
+          const r = await callApi<Record<string, unknown>>(app, as(), { method: 'GET', path: `${base}/backups` })
+          if (!(r.kept as { projects: number } | undefined)?.projects) return r
+          const { projects } = await callApi<ReturnType<typeof keptView>>(app, as(), { method: 'GET', path: `${base}/backups/kept` })
+          return { ...r, keptSnapshots: projects.map((p) => ({ ...p, targets: p.targets.map(({ snapshots, ...t }) => ({ ...t, snapshots: snapshots.length })) })) }
+        }
         if (a.overview !== true) return callApi(app, as(), { method: 'GET', path: base, ...(a.usage === true ? { query: { usage: 'detail' } } : {}) })
         // TES-416: the organization home's data; the activity it shows is list_activity's (thousands of tokens here).
         const { activity, ...home } = await callApi<Record<string, unknown>>(app, as(), { method: 'GET', path: `${base}/overview` })
