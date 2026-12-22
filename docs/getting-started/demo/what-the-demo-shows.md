@@ -165,7 +165,7 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - *Year in review*, a release with a planned date that is not scheduled yet;
   - the agent's draft *An alt text checklist for editors*, on the day of its published date;
   - the published posts, on the days they went out.
-- **History:** every document's history names the person, the agent or the automation that changed it.
+- **History:** every document's history names the person, the agent or the automation that changed it, and the fields that changed.
 - **Editing together:** open *Connect an AI agent* as `demo@example.com` in one browser and as `mira@example.com` in another (or a private window). Each sees the other's avatar in the header and next to the field they are in, and on the post's row in the Content list. Click into the body: the other sees your caret with your name, and the words you select. Type in different fields at once and both edits stay; type in the same paragraph of the body and both keep their text. A handbook page shows the same at its title and body. An agent's edit (the demo agent token, or the assistant) shows live with its name at the field ([Collaboration](../../guides/collaboration.md)).
 - **Trash:** the deleted post *Launch checklist (2025)* waits there and can be restored ([Trash](../../guides/drafts-and-publishing/trash.md)). Its **Comments**, **Notes** and **Discussions** tabs hold a comment on *Onboarding*, the note *Launch plan* of last year and the discussion *Office plants rota*, all deleted by the demo admin ([Comments, notes and discussions](../../guides/drafts-and-publishing/trash.md#comments-notes-and-discussions)).
 - **Media library:** pictures the demo draws, with no download ([Media library](../../guides/images-and-media.md)).
@@ -213,7 +213,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
   - The Demo site's dashboard shows its logo above the title, and the dark logo in dark mode. The use-case projects have no brand of their own, so their dashboards show the organization's logos the same way. While the Demo site is open, the browser tab shows its mark.
   - The site has no display name of its own, so it takes the organization's, *Demo*: **Settings › General › Brand** says so under **Display name**. **Organization settings › General › Brand** has the organization's images and name.
 - **The team at work:** the history of each document names the person who changed it:
-  - Amara wrote *A second pair of eyes: how we review every post*, Kenji tightened its excerpt and Amara published it.
+  - Amara wrote *A second pair of eyes: how we review every post*, Kenji edited it and Amara published it. **History** shows what Kenji changed: the excerpt, two sentences of the body and the SEO description.
   - Kenji wrote and published *Plain words for expert readers*.
   - Lena and Anna each wrote a German draft that waits for an editor.
   - Sofía asked for a review of her draft *What our first content audit found*, and Kenji sent it back with a comment (**All tasks › Automations › Closed**).

@@ -204,7 +204,6 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/dataops/BackupsSettings.tsx': [1, 'a status: how a schedule’s last run ended'],
   'screens/dataops/SnapshotPage.tsx': [1, 'a status: the snapshot is missing'],
   'screens/editor/DataIntegrity.tsx': [1, 'invalid values found in the content (validation)'],
-  'screens/editor/HistoryView.tsx': [1, 'the removed side of a diff'],
   'screens/email/EmailLog.tsx': [1, 'the error column of a sent email'],
   'screens/email/MailLog.tsx': [1, 'the error column of a sent email'],
   'screens/email/TransportStatusCard.tsx': [1, 'a status: the saved transport cannot send (the server, an organization, a project)'],

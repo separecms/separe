@@ -362,7 +362,7 @@ Document types:
  },
  {
   "name": "get_history",
-  "description": "Revision history of a document (draft + published), newest first, paged: { revisions, page, pageSize, total, pages } (newest 1000). Rows have version (draft|published). group: true also groups consecutive edits by one author within groupWindow minutes (default settings.history.groupWindowMinutes, 10).",
+  "description": "Revisions of a document (draft + published), newest first, paged: { revisions, page, pageSize, total, pages } (newest 1000). previous: the rev before (get_revision_diff from it: what it changed). group: true groups one author's edits within groupWindow minutes (default settings.history.groupWindowMinutes, 10).",
   "parameters": {
    "type": "object",
    "properties": {
@@ -386,7 +386,7 @@ Document types:
     "groupWindow": {
      "type": "integer",
      "minimum": 0,
-     "description": "Minutes; 0 = no grouping"
+     "description": "0 = no grouping"
     },
     "dataset": {
      "type": "string",

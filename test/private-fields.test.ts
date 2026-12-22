@@ -188,6 +188,23 @@ test('history: revisions and diffs leave private fields out for readers without 
   assert.ok(leaks(full.json), 'an editor sees the stored revision')
 })
 
+test('TES-950: the changed fields of a history list never name a private field to somebody who cannot read it', async () => {
+  const url = `${P}/data/history/production/documents/p1`
+  const [last] = (await h.call('GET', url, { token: viewer })).json.revisions
+  assert.ok('previous' in last)
+  const all = await h.call('GET', `${url}/changes?pairs=~${last.rev}`, { token: editor })
+  assert.equal(all.status, 200, all.text)
+  for (const f of ['title', ...PRIVATE]) assert.ok(all.json.changes[0].fields.includes(f), `an editor sees ${f}`)
+  for (const [who, auth] of [['viewer', { token: viewer }], ['read token', { token: site }]] as const) {
+    const r = await h.call('GET', `${url}/changes?pairs=~${last.rev}`, auth)
+    assert.equal(r.status, 200, r.text)
+    assert.ok(r.json.changes[0].fields.includes('title'), who)
+    for (const f of PRIVATE) assert.ok(!r.text.includes(f), `${who}: ${f}`)
+  }
+  // The same access as the history itself.
+  assert.equal((await h.call('GET', `${url}/changes?pairs=~${last.rev}`, anon)).status, (await h.call('GET', url, anon)).status)
+})
+
 test('releases: versions are read without private fields; a version cannot change them blindly', async () => {
   const created = await act([{ actionType: 'sanity.action.release.create', metadata: { title: 'Next', releaseType: 'asap' } }])
   const rel = created.json.releases[0].id
