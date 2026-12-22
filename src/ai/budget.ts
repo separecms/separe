@@ -16,10 +16,9 @@ import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { spendByProjectSince, spendSince } from './log.ts'
 import { projectPayer, type AiPayer } from './connection.ts'
+import type { AiBudget, BudgetPeriod } from './settings.ts'
 
-export const BUDGET_PERIODS = ['day', 'week', 'month'] as const
-export type BudgetPeriod = (typeof BUDGET_PERIODS)[number]
-export interface AiBudget { limitUsd: number; period: BudgetPeriod }
+export { BUDGET_PERIODS, type AiBudget, type BudgetPeriod } from './settings.ts'
 
 const DAY = 86_400_000
 

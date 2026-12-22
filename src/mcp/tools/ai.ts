@@ -42,10 +42,10 @@ const query = (a: Record<string, unknown>, keys: string[]) => Object.fromEntries
 registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
   name: 'test_ai', toolset: 'ai', title: 'Test the AI models', group: 'ai', perm: 'admin', module: 'ai', annotations: { title: 'Test the AI models', ...ANN.read, openWorldHint: true },
   policyFor: (a) => (a.scope === 'instance' ? { group: 'instance', readOnly: true } : a.scope === 'organization' ? { group: 'organizations', readOnly: true } : undefined),
-  description: 'Make one tiny call to each model and report, per model, the time it took and its short answer (results[]). Nothing is saved. Instance admins only (403 forbidden otherwise); scope "organization" also the organization\'s administrators. ' +
+  description: 'Make one tiny call to each model; results[] has the time and short answer of each. Nothing is saved. Instance admins only (403 otherwise). ' +
     'scope "project" (default): this project\'s set, or a draft passed as models (validated like the "ai" settings section; null = the server\'s chain). ' +
-    'scope "instance": the server\'s LLM in effect: the main model and every fallback of Server admin › AI, and each purpose chain (assistant, translation) under purposes. ' +
-    'scope "organization": the organization\'s AI connection (Organization settings › AI). ' +
+    'scope "instance": the server\'s LLM in effect: the main model and every fallback of Server admin › AI, and each purpose chain under purposes. ' +
+    'scope "organization": its AI connection (its administrators too). ' +
     '409 llm_not_configured when no model has a connection; 422 llm_test_failed with a hint when the main model (of the default chain or of a purpose chain) fails; a failing fallback shows ok: false in its result.',
   inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose models'), organizationId: organizationIdProp, models: { type: ['array', 'null'], maxItems: 10, description: 'scope project: a draft set to test instead of the saved one', items: MODEL_ENTRY } }),
   run: (a) => {

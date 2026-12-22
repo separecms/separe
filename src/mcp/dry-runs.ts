@@ -53,6 +53,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /p/:pid/:ver/forms/:dataset/:type/submissions',
   'PATCH /p/:pid/:ver/notes/:dataset/:id',
   'PATCH /v1/instance/ai',
+  'PATCH /v1/organizations/:oid/ai', // TES-864: a person's
   'PATCH /v1/instance/two-factor', 'POST /v1/instance/two-factor/reminders', // TES-835
   'PATCH /v1/organizations/:oid/two-factor', 'POST /v1/organizations/:oid/two-factor/reminders',
   'PATCH /v1/projects/:pid/two-factor', 'POST /v1/projects/:pid/two-factor/reminders',

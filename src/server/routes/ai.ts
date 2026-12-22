@@ -36,7 +36,7 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
   }
   const view = (org: string | null) => (org ? { ...instanceLlmView(app, org), privateAddresses: allowPrivateNetwork(app.config.publicUrl), projects: connectionsOfProjects(app, org) } : instanceLlmView(app))
   const record = (c: Context<Env>, org: string | null, what: 'updated' | 'reset', details?: Record<string, unknown>) => app.activity.record({
-    action: org ? `organization.ai_${what}` : `instance.ai_${what}`, ...(org ? { organizationId: org } : {}), actor: c.get('principal'), target: { type: 'llm', id: org ?? 'instance' }, ...(details ? { details } : {}) })
+    action: what === 'updated' ? (org ? 'organization.ai_updated' : 'instance.ai_updated') : (org ? 'organization.ai_reset' : 'instance.ai_reset'), ...(org ? { organizationId: org } : {}), actor: c.get('principal'), target: { type: 'llm', id: org ?? 'instance' }, ...(details ? { details } : {}) })
 
   for (const level of ['instance', 'organization'] as const) {
     const base = level === 'instance' ? '/v1/instance/ai' : '/v1/organizations/:oid/ai'

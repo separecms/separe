@@ -20,8 +20,12 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { BUILTIN_ROLES } from '../identity/service.ts'
 import { instanceConnections } from './instance.ts'
-import { BUDGET_PERIODS, type AiBudget, type BudgetPeriod } from './budget.ts'
 import { stmt } from '../store/sqlite/db.ts' // TES-844: the custom agents a suggestion rule may name
+
+// Here and not in budget.ts: the budget reads the log and the connection, which both read these settings (an import cycle).
+export const BUDGET_PERIODS = ['day', 'week', 'month'] as const
+export type BudgetPeriod = (typeof BUDGET_PERIODS)[number]
+export interface AiBudget { limitUsd: number; period: BudgetPeriod }
 
 /** One model of a project's own set. */
 export interface ProjectAiModel {
