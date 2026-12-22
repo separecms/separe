@@ -209,10 +209,11 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   const instanceLink = e.isInstanceAdmin && <Button asChild size="sm" variant="outline" className="mt-3 no-underline!"><Link to={`/instance/ai/projects/${encodeURIComponent(p.pid)}`} data-testid="ai-open-instance-detail">Server admin › AI › Projects › {p.project.name}</Link></Button>
   if (!e.available) {
     return (
-      <Alert data-testid="ai-state" data-state="unavailable"><ServerCog /><AlertTitle>{byOrganization ? 'The organization’s AI connection does not work' : 'No language model on this server'}</AlertTitle>
-        <AlertDescription><p>{e.reason === 'llm_not_configured' && e.message ? e.message : 'AI features are unavailable until an instance admin sets up a provider in Server admin › AI.'}</p>
-          {byOrganization ? <p className="text-muted-foreground">An administrator of the organization checks it in Organization settings › AI › Connections.</p>
-            : e.isInstanceAdmin ? <Button asChild size="sm" variant="outline" className="no-underline!"><Link to="/instance/ai">Set up providers</Link></Button> : <p className="text-muted-foreground">Ask an instance admin (the people who run this Separe server).</p>}</AlertDescription></Alert>
+      <Alert data-testid="ai-state" data-state="unavailable"><ServerCog /><AlertTitle>{byOrganization ? 'The organization’s AI connection does not work' : e.source === 'project' ? 'The project’s own models do not work' : 'No language model on this server'}</AlertTitle>
+        <AlertDescription>{byOrganization ? <><p>{e.message ?? 'AI features are unavailable until it works again.'}</p><p className="text-muted-foreground">An administrator of the organization checks it in Organization settings › AI › Connections.</p></>
+            : e.source === 'project' ? <><p>{e.message ?? 'None of their connections is set up in Server admin › AI.'}</p>{instanceLink || <p className="text-muted-foreground">Ask an instance admin (the people who run this Separe server) to choose the models again.</p>}</>
+            : e.isInstanceAdmin ? <><p>Add one in Server admin › AI to use AI here: a provider with a key, or Ollama on your own server.</p><Button asChild size="sm" variant="outline" className="no-underline!"><Link to="/instance/ai">Add a model</Link></Button></>
+              : <p>Ask an instance admin (the people who run this Separe server) to add one in Server admin › AI.</p>}</AlertDescription></Alert>
     )
   }
   if (!s.enabled && !byOrganization) {

@@ -325,7 +325,7 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
       )}
 
       {!empty && (
-        <Advanced className="bg-card" testId="instance-ai-use-for" title="Use for" hint="Other models for the assistant, translation or transcription" inUse={Object.keys(view.settings.purposes ?? {}).length > 0}>
+        <Advanced card testId="instance-ai-use-for" title="Use for" hint="Other models for the assistant, translation or transcription" inUse={Object.keys(view.settings.purposes ?? {}).length > 0}>
           <p className="text-sm text-muted-foreground">Everything uses the models above. Here one purpose can have models of its own. A project with its own models uses those for everything.</p>
           {!draft.models.length ? (
             <p className="py-2 text-center text-sm text-muted-foreground" data-testid="instance-ai-purposes-empty">Add the main model first. Then you can choose other models for single purposes.</p>

@@ -168,7 +168,7 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
       {audience === 'instance' && <AgentsCard ctx={ctx} admin={proj} link={projectLink} />}
       <KnowledgeCard ctx={ctx} sources={draft.knowledge.sources} onChange={(sources) => set('knowledge', { sources })} disabled={!proj} />
 
-      <Advanced testId="ai-advanced" className="bg-card" hint={`${connectionIsRare && v.effective.organization ? 'Connection, a' : 'A'}gent suggestions, files of private datasets${audience === 'project' ? ', how long the log is kept' : ''}`}
+      <Advanced card testId="ai-advanced" hint={`${connectionIsRare && v.effective.organization ? 'Connection, a' : 'A'}gent suggestions, files of private datasets${audience === 'project' ? ', how long the log is kept' : ''}`}
         inUse={v.settings.privateMedia === true || (v.settings.suggestions?.length ?? 0) > 0 || (connectionIsRare && (v.settings.connection ?? 'auto') !== 'auto')}>
         {v.effective.organization && connectionIsRare && <ConnectionCard plain view={v} value={draft.connection} onChange={(c) => set('connection', c)} disabled={!proj} />}
         <SuggestionsCard ctx={ctx} rules={draft.suggestions} onChange={(r) => set('suggestions', r)} disabled={!proj} />

@@ -499,7 +499,7 @@ function Effect({ check, dirty, creating, prev, tooLong }: { check: Check; dirty
     <div className="space-y-2" data-testid="instruction-effect" data-state={r.warnings.length ? 'warning' : 'ok'}>
       <p className={cn(box, 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-300')}>
         <CircleCheck className="mt-px size-3.5 shrink-0" />
-        <span>Ready to save{creating ? '' : ` as version ${r.instruction.version}`}: about <span className="tabular-nums">{r.instruction.tokensEst.toLocaleString('en')}</span> tokens{prev && prev.tokensEst !== r.instruction.tokensEst ? ` (${r.instruction.tokensEst > prev.tokensEst ? '+' : ''}${(r.instruction.tokensEst - prev.tokensEst).toLocaleString('en')})` : ''}.</span>
+        <span>Ready to save{creating ? '' : ` as version ${r.instruction.version}`}{prev && prev.tokensEst !== r.instruction.tokensEst ? ` (${r.instruction.tokensEst > prev.tokensEst ? '+' : ''}${(r.instruction.tokensEst - prev.tokensEst).toLocaleString('en')} tokens)` : ''}.</span>
       </p>
       {r.warnings.map((w) => (
         <p key={w.code} className={cn(box, 'border-amber-500/40 bg-amber-500/5 text-amber-900 dark:text-amber-200')} data-testid="instruction-warning" data-code={w.code}>
