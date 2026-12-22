@@ -245,7 +245,7 @@ export const post = defineType({
     corrections: true,
     // The planned date of a draft: the publishing calendar shows the draft on that day.
     dates: { published: 'publishedAt', updated: 'updatedAt', planned: 'plannedFor' },
-    // The generated share card (Share images plugin): the demo template, the first category as the eyebrow.
+    // The generated share card (Share images): the demo template, the first category as the eyebrow.
     og: { template: DEMO_OG_TEMPLATE, eyebrow: 'categories[0]->title' },
   },
   fields: [

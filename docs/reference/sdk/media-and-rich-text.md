@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # SDK: images, media and rich text
@@ -260,7 +260,7 @@ toHTML(post.body, {
 
 ### Portable Text to Markdown
 
-`toMarkdown` is the one Portable Text → Markdown converter. The server uses it when MCP tools and AI actions show block fields as Markdown, and the GEO plugin uses it for a page's Markdown version.
+`toMarkdown` is the one Portable Text → Markdown converter. The server uses it when MCP tools and AI actions show block fields as Markdown, and AI visibility uses it for a page's Markdown version.
 
 ```ts
 import { toMarkdown } from 'separe/portable-text'

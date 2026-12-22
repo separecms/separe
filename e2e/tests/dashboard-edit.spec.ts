@@ -8,7 +8,7 @@
 // the definition. Every test holds the dashboard lock and puts the demo's definition back.
 // TES-817: tabs: the demo's two tabs in edit mode, Add tab with a name and roles, saved as { tabs }; the editor's
 // sections are the open tab's. Start from a template in edit mode (the suggested template, the dry run's change list, Replace) and Copy as
-// code while the dashboard is managed in code; Reset to default shows the template of the project's purpose.
+// code while the dashboard is managed in code; Reset to default shows the template of the project's use case.
 // TES-725 (0.135): the demo's dashboard is defined in code (owner "code"): the Studio shows it read-only with a notice
 // and the write routes answer 409 dashboard_managed_in_code; an admin's Edit in the Studio hands it to live editing
 // (a confirm with the dry run's note). The edit-mode tests hand it over through the API first and hand it back after.
@@ -203,7 +203,7 @@ test('edit mode: Cancel asks before it discards changes; Reset to default return
   await confirm.getByTestId('dashboard-editor-confirm-ok').click()
   await expect(editor(page)).toHaveCount(0)
   const grid = page.getByTestId('dashboard-grid')
-  // TES-817: a project nobody arranged shows the template of its purpose; the demo looks like a website.
+  // TES-817: a project nobody arranged shows the template of its use case; the demo looks like a website.
   await expect(grid).toHaveAttribute('data-layout', 'sections')
   await expect(grid.getByRole('heading', { level: 2, name: 'Team', exact: true })).toBeVisible()
   await expect(grid.locator('[data-widget="recently-edited"]').first()).toBeVisible()
@@ -218,7 +218,7 @@ test('Start from a template: the suggested one, a dry run that says what changes
   const gallery = page.getByTestId('dashboard-templates')
   await expect(gallery.getByRole('heading', { name: 'Start from a template' })).toBeVisible()
   const website = gallery.getByTestId('dashboard-template-website')
-  await expect(website.getByTestId('dashboard-template-suggested')).toBeVisible()
+  await expect(website.getByTestId('template-suggested')).toBeVisible()
   await expect(gallery).toContainText('looks like a website')
   await expect(website.getByTestId('dashboard-template-preview')).toContainText('Content at a glance')
   // Workspace: the dry run's change list in the confirmation; Cancel saves nothing, Replace saves.

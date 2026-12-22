@@ -154,7 +154,7 @@ test('build a site over MCP: project, locales, schema, media, content, integrati
   await ok(pat, 'upsert_type', { ...P, definition: { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }] } })
   const full = (await ok(pat, 'get_schema', { ...P, format: 'full' })).types
   assert.deepEqual(full.filter((t: any) => !t.plugin).map((t: any) => t.name).sort(), ['author', 'page', 'post'])
-  assert.deepEqual(full.filter((t: any) => t.plugin).map((t: any) => t.name).sort(), ['seo', 'seoJsonLd', 'seoSite', 'seoSitePage', 'seoSiteType']) // the built-in SEO plugin's types
+  assert.deepEqual(full.filter((t: any) => t.plugin).map((t: any) => t.name).sort(), ['geoEntity', 'geoFaq', 'geoHowTo', 'geoSettings', 'seo', 'seoJsonLd', 'seoSite', 'seoSitePage', 'seoSiteType']) // the built-in SEO plugin's types
 
   // 4. media from a data URL
   const png = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#3366ff' } }).png().toBuffer()

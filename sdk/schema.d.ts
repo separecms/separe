@@ -407,7 +407,7 @@ export interface TypeDef {
       fields?: { title?: string; summary?: string; content?: string; image?: string; author?: string; categories?: string[]; published?: string; updated?: string }
     }
     /**
-     * 0.44, document types, with the Share images plugin (`og`): the generated share card. `false` turns cards off for
+     * 0.44, document types, with Share images on (the SEO plugin): the generated share card. `false` turns cards off for
      * the type; `true` uses the defaults; the object names the template (a built-in name or `defineOgTemplate(...)` from
      * `separe/og`) and the GROQ-lite expressions that fill it (docs/guides/share-images.md).
      */
@@ -490,9 +490,9 @@ export interface SepareConfig {
  * - a module specifier resolved from the config file (`'./plugins/seo-insights/index.js'`, `'separe-plugin-x'`)
  *   whose default export is a plugin or a zero-argument factory returning one,
  * - `{ use, options, enabled }`: instance-level option defaults and the default enablement for projects that have
- *   not chosen (default `true`).
+ *   not chosen (default `true`); `parts: { "<part>": false }` is the same default for one part of a plugin.
  */
-export type PluginEntry = SeparePlugin<any> | string | { use: SeparePlugin<any> | string; options?: Record<string, unknown>; enabled?: boolean; /** Grant (true) or deny (false) private documents to the plugin's hooks; overrides the plugin's own `includePrivate`. */ includePrivate?: boolean }
+export type PluginEntry = SeparePlugin<any> | string | { use: SeparePlugin<any> | string; options?: Record<string, unknown>; enabled?: boolean; parts?: Record<string, boolean>; /** Grant (true) or deny (false) private documents to the plugin's hooks; overrides the plugin's own `includePrivate`. */ includePrivate?: boolean }
 
 /** Returns the config with `schema` normalized to `{ types }`. */
 export function defineConfig<const C extends SepareConfig>(config: C): Omit<C, 'schema'> & ('schema' extends keyof C ? { schema: SchemaDefinition } : {})
@@ -506,7 +506,7 @@ export const SUPPORTED_PLUGIN_API_VERSIONS: readonly number[]
 /**
  * 0.18 (plugin API 2): an error with an HTTP status, a stable snake_case code and a next step. Over HTTP it becomes
  * `{ error: { code, message, hint, details } }` with that status, over MCP an `isError` result; it is not counted as a
- * plugin failure. Codes start with the plugin name (`geo_no_site`) or are generic (`bad_request`, `not_found`, …);
+ * plugin failure. Codes start with the plugin name (`seo_no_site_url`) or are generic (`bad_request`, `not_found`, …);
  * other codes get the plugin name as a prefix.
  */
 export class PluginError extends Error {
@@ -748,6 +748,8 @@ export interface PluginContext<O = Record<string, unknown>> {
   siteOptions(site?: string | null): O
   /** `label` (0.32): the user's name (or email), the token's label, `System` or `Anonymous`. */
   actor: { kind: 'user' | 'token' | 'anonymous' | 'system'; id: string; label: string; via?: 'agent' }
+  /** The plugin's parts that are on in the project, by name (empty: the plugin has no parts). */
+  readonly parts: Record<string, boolean>
   store: PluginStore
   log: PluginLogger
   /**
@@ -1199,6 +1201,12 @@ export interface PluginDefinition<O = Record<string, unknown>> {
    * meta-validated. Return issues with paths relative to the key; any issue refuses the save (`422 invalid_schema`).
    */
   typeOptions?: Record<string, (value: unknown, info: { type: TypeDef; types: TypeDef[]; /** A GROQ-lite parse error, or null. */ checkExpression(expr: string): string | null }) => { path?: string; message: string }[]>
+  /**
+   * What each part of the manifest's `parts` adds. A part has its own switch (`<plugin>.<part>`) next to the plugin's;
+   * while it is off, its routes answer 404 and its tools, types, validators and widgets are not there
+   * (docs/reference/plugin-api/options-and-hooks.md#parts). Hooks, the sitemap and type options stay on the plugin.
+   */
+  parts?: Record<string, Pick<PluginDefinition<O>, 'routes' | 'mcpTools' | 'schemaTypes' | 'validators' | 'dashboardWidgets'>>
   /** Browser ES module for the Studio. `entry` is a file URL or absolute path; `assets` (default: its folder) is served. */
   studio?: { entry: string | URL; assets?: string | URL }
   /** Once at server start. May return a cleanup function (called on shutdown). */
@@ -1362,6 +1370,8 @@ export interface PluginSettingsPage {
    * screen links there instead of showing a second form. The settings API still reads and writes the page.
    */
   tool?: string
+  /** The part of the plugin the page belongs to: the page is there while that part is on. */
+  part?: string
 }
 
 /** v2: a plugin manifest, `manifestVersion` 1 (docs/reference/plugin-catalog.md). */
@@ -1383,6 +1393,8 @@ export interface PluginManifest {
   builtin?: boolean
   /** The project default when the config entry does not set `enabled`. */
   defaultEnabled?: boolean
+  /** Parts with their own switch; `guide` is the part's page in Separe's Help (default: `about.guide`). */
+  parts?: { name: string; title: string; description?: string; /** Default: true. */ defaultEnabled?: boolean; guide?: string }[]
   compatibility: { separe: string; pluginApi: 2 | 2[]; node?: string }
   extensionPoints?: string[]
   provides?: Record<string, unknown>

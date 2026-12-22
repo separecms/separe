@@ -1,7 +1,6 @@
 // What this plugin needs from the server, through the stable plugin API 2 context (no server imports, so the plugin
-// loads from any folder): ctx.assets (the media pipeline), ctx.llm (the core LLM for vision), ctx.fetch (outbound
+// loads from any folder): ctx.assets (the media pipeline), ctx.llm (whether the server has an LLM and who may use AI), ctx.fetch (outbound
 // calls pinned to the manifest's network hosts), ctx.audit, ctx.can, and PluginError-branded errors.
-// Before 0.18 this file reached into src/ through `unstable_core`; CORE-NEEDS.md lists what moved where.
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 
@@ -41,11 +40,6 @@ export function coreOf(pctx) {
   return pctx
 }
 
-/** The server's LLM (Server admin › AI) through ctx.llm, or null when none is configured. */
-export function coreLlm(pctx) {
-  return pctx?.llm?.available ? pctx.llm : null
-}
-
 /** Upload bytes through the normal pipeline (assets:write check, sniffing, metadata stripping, dedupe, commit). */
 export function uploadImage(pctx, bytes, opts) {
   return pctx.assets.upload(bytes, { kind: 'image', ...opts })
@@ -59,11 +53,6 @@ export function getDoc(pctx, id) {
 /** Patch an asset's editable metadata through ContentService (validation, history, webhooks, assets:write). */
 export function patchAsset(pctx, id, set) {
   return pctx.assets.update(id, set)
-}
-
-/** GROQ with the caller's permissions (drafts perspective). */
-export function query(pctx, groq, params = {}) {
-  return pctx.content.query(groq, params, 'drafts')
 }
 
 /** The asset's original file as bytes (remote storage downloads it). Private assets are refused by ctx.assets. */
@@ -94,8 +83,7 @@ export function mediaAllowed(pctx) {
 }
 
 /**
- * TES-549: every path that sends an image to a provider (alt text, AI focal points, edits, tags) asks first: private
- * files never (422 ai_assets_private_asset), files of a private dataset only with settings.ai.privateMedia (403
+ * An edit asks first, because it sends the image to a provider: private files never (422 ai_assets_private_asset), files of a private dataset only with settings.ai.privateMedia (403
  * ai_private_media, the core's code, passed through unprefixed).
  */
 export function assertMediaMaySend(pctx, asset) {
@@ -111,10 +99,4 @@ export function assertMediaMaySend(pctx, asset) {
 /** Can the principal write assets in this dataset? */
 export function canWriteAssets(pctx) {
   return pctx.can('assets:write')
-}
-
-/** Clamp a hotspot to the core's shape `{ x, y, width, height }` (fractions of the image; what ctx.assets.update stores). */
-export function normalizeHotspot(h) {
-  const f = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, Number(v))) * 10000) / 10000 // the core keeps 4 decimals
-  return { x: f(h.x, 0, 1), y: f(h.y, 0, 1), width: f(h.width ?? 1, 0.0001, 1), height: f(h.height ?? 1, 0.0001, 1) }
 }

@@ -33,10 +33,13 @@ import { loadConfigFile, resolvePluginEntry, serverConfigPath, type ResolvedEntr
 import { PluginDataStore } from './store.ts'
 import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // TES-244; TES-455
 import { checkOptionsSchema, checkSiteOptions, optionDefaults, resolveImageOptions, secretFields, siteOptions, validateOptions, withSiteOptions, type AssetFinder } from './options.ts'
+import { foldFormerEntries } from './former.ts' // TES-892
 import { BUILTIN_PREFIX, builtinEntries, builtinName, expandBuiltin } from './builtin.ts' // 0.18: built-in plugins
 import { registerPluginSteps, unregisterPluginSteps, pluginStepType, type PluginStepHost } from '../automations/plugin-steps.ts' // WS-K (0.10)
 import { checkManifest, type PluginManifest } from './manifest.ts' // 0.18 (TES-323): manifests
 import { checkSettings, settingsPagesOf, type ResolvedSettingsPage, type SettingsPage } from './settings.ts' // 2026-11-17
+import { mergeSwitchMap } from '../lib/switches.ts'
+import { joinParts, splitSwitchName, switchNames, type PartOwners, type PluginPart } from './parts.ts' // TES-892
 import { instancePluginState, pluginState } from './enablement.ts' // TES-517 (B12): the three-level switch (src/lib/switches.ts)
 import { moduleEnabled, type ModuleName } from '../modules.ts' // 0.54: plugins that need the AI module
 import { PluginCache } from './cache.ts' // 0.18 (TES-323): ctx.cache
@@ -63,7 +66,7 @@ const SECRET_MASK = '••••••'
 export interface HealthEntry { at: string; where: string; projectId?: string; message: string; /** Repeats of the same error in a row. */ count?: number }
 /** A plugin entry that failed to load (bad module, invalid definition or manifest, incompatible, duplicate name). */
 export interface LoadError { source: string; message: string; /** The plugin name when it is known. */ name?: string; code: 'plugin_load_failed' | 'plugin_incompatible' | 'plugin_manifest_invalid'; hint?: string; at: string }
-export interface ProjectPluginSettings { enabled?: boolean; options?: Obj }
+export interface ProjectPluginSettings { enabled?: boolean; /** TES-892: the switches of its parts. */ parts?: Record<string, boolean>; options?: Obj }
 /**
  * 0.21 (WS-W): where a loaded plugin comes from. builtin: ships with the server and loads by default; config: an entry in
  * separe.config.* (or registered by an embedder); admin: a bundled plugin an instance admin installed in Server admin › Modules & plugins.
@@ -108,6 +111,9 @@ export interface LoadedPlugin {
   jobs: Map<string, JobDefinition>
   /** TES-518: its dashboard widgets (src/dashboards/plugin-widgets.ts). */
   widgets: PluginWidget[]
+  /** TES-892: its parts with their own switch, and which part owns which type, validator and widget (src/plugins/parts.ts). */
+  parts: PluginPart[]
+  owners: PartOwners
 }
 
 /** The site ids of a project (Settings › Websites). */
@@ -201,7 +207,10 @@ export class PluginRuntime implements PluginStepHost {
     // deploy`, which reports its mistakes; it never keeps the server from starting.
     const { config, dir, file: abs } = await loadConfigFile(file, { checkSchema: false })
     this.configFile = abs
-    await this.register(config.plugins ?? [], dir)
+    const { entries, warnings } = foldFormerEntries(config.plugins ?? []) // TES-892
+    await this.register(entries, dir)
+    const seo = this.plugins.get('seo')
+    for (const w of warnings) { seo?.warnings.push(w); console.warn(`[separe] ${w}`) }
     return this
   }
 
@@ -223,7 +232,7 @@ export class PluginRuntime implements PluginStepHost {
   }
 
   async #add(r: ResolvedEntry, origin: PluginOrigin) {
-    const { plugin } = r
+    let { plugin } = r
     if (this.plugins.has(plugin.name)) return this.#loadError(r.source, `Duplicate plugin name "${plugin.name}"`, { name: plugin.name })
     // 0.18 (TES-323): the manifest must be valid and agree with the definition; an incompatible plugin is refused.
     let manifest: PluginManifest | null = null
@@ -240,6 +249,10 @@ export class PluginRuntime implements PluginStepHost {
       manifest = r.manifest as PluginManifest
       warnings.push(...check.warnings.map((w) => `manifest: ${w}`))
     }
+    // TES-892: what the parts add joins the plugin's own lists (src/plugins/parts.ts).
+    const joined = joinParts(plugin, manifest?.parts, r.parts)
+    if ('error' in joined) return this.#loadError(r.source, `${plugin.name}: ${joined.error}`, { name: plugin.name, hint: 'docs/reference/plugin-api/options-and-hooks.md#parts' })
+    plugin = joined.def
     const apiVersion = Number((plugin as { apiVersion?: unknown }).apiVersion ?? PLUGIN_API_VERSION) // a plain object without definePlugin
     if (!SUPPORTED_PLUGIN_API_VERSIONS.includes(apiVersion)) return this.#loadError(r.source, `${plugin.name}: plugin API ${apiVersion} is not supported`, { name: plugin.name, code: 'plugin_incompatible' })
     const optionFields = (plugin.options ?? manifest?.options ?? []) as FieldDef[]
@@ -287,7 +300,7 @@ export class PluginRuntime implements PluginStepHost {
     const calls = (plugin as { calls?: unknown }).calls ?? manifest?.calls
     if (calls !== undefined && (!Array.isArray(calls) || calls.some((x) => typeof x !== 'string' || !PLUGIN_NAME_RE.test(x) || x === plugin.name))) {
       unregisterPluginFieldTypes(plugin.name)
-      return this.#loadError(r.source, `${plugin.name}: calls must be a list of other plugins' names, e.g. ["geo"]`, { name: plugin.name })
+      return this.#loadError(r.source, `${plugin.name}: calls must be a list of other plugins' names, e.g. ["seo"]`, { name: plugin.name })
     }
     // 0.31 (TES-356): the definition's icon wins over the manifest's; a refused custom icon is a warning, not an error.
     const icon = resolvePluginIcon((plugin as { icon?: unknown }).icon ?? manifest?.icon, pluginFolder(plugin.name, r.manifestFile, r.modulePath, manifest))
@@ -296,7 +309,7 @@ export class PluginRuntime implements PluginStepHost {
     const instanceOnlyNames = Array.isArray(manifest?.instanceOnlyOptions) ? manifest!.instanceOnlyOptions!.filter((x) => typeof x === 'string') : []
     const ownSettings = (plugin as { settings?: unknown }).settings
     if (ownSettings !== undefined) {
-      const check = checkSettings(ownSettings, optionFields, instanceOnlyNames)
+      const check = checkSettings(ownSettings, optionFields, instanceOnlyNames, joined.parts.map((p) => p.name))
       if (check.errors.length) { unregisterPluginFieldTypes(plugin.name); return this.#loadError(r.source, `${plugin.name}: invalid settings: ${check.errors.slice(0, 3).join('; ')}`, { name: plugin.name, hint: 'docs/reference/plugin-api/options-and-hooks.md#settings-screens' }) }
       warnings.push(...check.warnings)
     }
@@ -315,7 +328,7 @@ export class PluginRuntime implements PluginStepHost {
       includePrivate: r.includePrivate ?? plugin.includePrivate === true,
       health: { calls: 0, failures: 0, errors: [] },
       manifest, manifestFile: r.manifestFile, warnings, skillsDir, modulePath: r.modulePath, origin, loadedAt: nowIso(),
-      calls: [...new Set((calls as string[] | undefined) ?? [])], icon, settings, jobs: jobs.defs, widgets: widgets.widgets,
+      calls: [...new Set((calls as string[] | undefined) ?? [])], icon, settings, jobs: jobs.defs, widgets: widgets.widgets, parts: joined.parts, owners: joined.owners,
     }
     if (skillsDir) for (const p of checkPluginSkills({ plugin: lp.name, dir: skillsDir }).problems) warnings.push(`skill ${p}`)
     this.plugins.set(lp.name, lp)
@@ -402,6 +415,21 @@ export class PluginRuntime implements PluginStepHost {
     return pluginState(this.app, name, { project }).enabled
   }
 
+  /** TES-892: is the part of the plugin that owns something on in the project? Without a part (the plugin's own): yes. */
+  partOn(project: Project, lp: LoadedPlugin, part: string | undefined): boolean {
+    return !part || this.isEnabled(project, `${lp.name}.${part}`)
+  }
+
+  /** The parts of the plugin that are on in the project, by name (`ctx.parts`). */
+  partsOf(project: Project, lp: LoadedPlugin): Record<string, boolean> {
+    return Object.fromEntries(lp.parts.map((p) => [p.name, this.isEnabled(project, `${lp.name}.${p.name}`)]))
+  }
+
+  /** Every switch name: the plugins, and their parts as `<plugin>.<part>`. */
+  switchNames(): string[] {
+    return [...this.plugins.values()].flatMap(switchNames)
+  }
+
   /** 0.54: a plugin whose manifest says `"llm": "required"` needs the AI module; it is off wherever the module is off. */
   offByModule(project: Project, lp: LoadedPlugin): ModuleName | null {
     return lp.manifest?.llm === 'required' && !moduleEnabled(this.app, 'ai', project.id) ? 'ai' : null
@@ -409,7 +437,9 @@ export class PluginRuntime implements PluginStepHost {
 
   /** 0.18 (TES-323): is the plugin on for the instance? Off means: no routes, tools, hooks, Studio module or types anywhere. */
   instanceEnabled(name: string): boolean {
-    return this.plugins.has(name) && instancePluginState(this.app, name).enabled
+    const [plugin, part] = splitSwitchName(name)
+    const lp = this.plugins.get(plugin)
+    return !!lp && (!part || lp.parts.some((p) => p.name === part)) && instancePluginState(this.app, name).enabled
   }
 
   enabledFor(project: Project): LoadedPlugin[] {
@@ -555,15 +585,24 @@ export class PluginRuntime implements PluginStepHost {
     const project = this.app.project(projectId)
     const all: Record<string, ProjectPluginSettings> = { ...(isObj(project.settings.plugins) ? project.settings.plugins as Record<string, ProjectPluginSettings> : {}) }
     for (const [name, on] of Object.entries(changes)) {
-      if (!this.plugins.has(name)) throw new SepareError(404, 'not_found', `No plugin "${name}" is installed`, { hint: 'GET /v1/plugins/catalog lists the installed plugins (MCP list_plugin_catalog)' })
-      const { enabled: _old, ...rest } = all[name] ?? {}
-      const next: ProjectPluginSettings = on === null ? rest : { ...rest, enabled: on }
-      if (Object.keys(next).length) all[name] = next; else delete all[name]
+      const [plugin, part] = splitSwitchName(name)
+      if (!this.switchNames().includes(name)) throw new SepareError(404, 'not_found', `No plugin "${name}" is installed`, { hint: 'GET /v1/plugins/catalog lists the installed plugins (MCP list_plugin_catalog)' })
+      let next: ProjectPluginSettings
+      if (part) {
+        const { parts, ...rest } = all[plugin] ?? {}
+        const map = mergeSwitchMap(parts, { [part]: on })
+        next = map ? { ...rest, parts: map } : rest
+      } else {
+        const { enabled: _old, ...rest } = all[plugin] ?? {}
+        next = on === null ? rest : { ...rest, enabled: on }
+      }
+      if (Object.keys(next).length) all[plugin] = next; else delete all[plugin]
     }
     const after = { ...project, settings: { ...project.settings, plugins: all } } as Project
     const changed = Object.keys(changes).filter((n) => this.isEnabled(project, n) !== this.isEnabled(after, n))
+    const pluginsOf = [...new Set(Object.keys(changes).map((n) => splitSwitchName(n)[0]))]
     if (!opts.force) {
-      const used = changed.filter((n) => !this.isEnabled(after, n)).flatMap((n) => this.#typesInUse(project, this.plugins.get(n)!).map((t) => ({ plugin: n, type: t })))
+      const used = changed.filter((n) => !this.isEnabled(after, n)).flatMap((n) => { const [plugin, part] = splitSwitchName(n); return this.#typesInUse(project, this.plugins.get(plugin)!, part).map((t) => ({ plugin: n, type: t })) })
       if (used.length) {
         const names = [...new Set(used.map((u) => u.plugin))]
         throw new SepareError(409, 'plugin_types_in_use', `The schema uses types provided by ${names.map((n) => `"${n}"`).join(', ')}: ${used.map((u) => u.type).join(', ')}`, { details: { types: used.map((u) => u.type), plugins: names }, hint: 'Remove those fields first, or resend with force: true' })
@@ -571,9 +610,9 @@ export class PluginRuntime implements PluginStepHost {
     }
     if (opts.dryRun) return { changed }
     this.app.admin.updateProject(projectId, { settings: { plugins: all } })
-    for (const n of Object.keys(changes)) this.cache.clearPlugin(n, projectId)
+    for (const n of pluginsOf) this.cache.clearPlugin(n, projectId)
     // Enablement changes the effective schema (plugin types) and validator availability.
-    if (changed.some((n) => this.plugins.get(n)!.def.schemaTypes?.length)) setImmediate(() => this.app.content.revalidateProject(projectId))
+    if (changed.length && pluginsOf.some((n) => this.plugins.get(n)!.def.schemaTypes?.length)) setImmediate(() => this.app.content.revalidateProject(projectId))
     return { changed }
   }
 
@@ -593,8 +632,9 @@ export class PluginRuntime implements PluginStepHost {
     }
   }
 
-  #typesInUse(project: Project, lp: LoadedPlugin): string[] {
-    const provided = new Set((lp.def.schemaTypes ?? []).map((t) => t.name))
+  /** The types of the plugin (or of one part) that the project's schema uses; types of a part that is off already count as gone. */
+  #typesInUse(project: Project, lp: LoadedPlugin, part: string | null): string[] {
+    const provided = new Set((lp.def.schemaTypes ?? []).map((t) => t.name).filter((n) => { const owner = lp.owners.types.get(n); return part ? owner === part : this.partOn(project, lp, owner) }))
     if (!provided.size) return []
     const stored = this.app.admin.schema(project.id).definition
     const used = new Set<string>()
@@ -618,6 +658,8 @@ export class PluginRuntime implements PluginStepHost {
     return {
       name: lp.name, version: lp.version, apiVersion: d.apiVersion, title: d.title ?? m?.title ?? lp.name, description: d.description ?? m?.description ?? '',
       enabled: state.enabled, source: state.source, enabledByDefault: lp.enabledByDefault, configured: this.projectSettings(project, lp.name).enabled !== undefined,
+      // TES-892: its parts with their own switch (`<plugin>.<part>`).
+      parts: lp.parts.map((p) => ({ name: p.name, title: p.title, description: p.description, ...pluginState(this.app, `${lp.name}.${p.name}`, { project }), enabledByDefault: p.enabledByDefault, instanceEnabled: this.instanceEnabled(`${lp.name}.${p.name}`) })),
       offByModule: this.offByModule(project, lp), // 0.54: off because a module it needs (ai) is off
       // 0.18 (TES-323): the instance switch (a project cannot turn on a plugin the instance has off) and listing data.
       instanceEnabled: this.instanceEnabled(lp.name),
@@ -631,7 +673,7 @@ export class PluginRuntime implements PluginStepHost {
       routesBase: d.routes ? `/plugins/${lp.name}` : null,
       calls: lp.calls, // TES-327: the plugins whose routes it calls (ctx.plugins.call)
       // 2026-11-17: its settings screens (project pages: Settings › Plugin settings while it is on here).
-      settings: lp.settings.map((p) => ({ id: p.id, title: p.title, description: p.description ?? null, scope: p.scope, icon: p.icon ?? null, component: !!p.component, tool: p.tool ?? null })),
+      settings: lp.settings.map((p) => ({ id: p.id, title: p.title, description: p.description ?? null, scope: p.scope, icon: p.icon ?? null, component: !!p.component, tool: p.tool ?? null, part: p.part ?? null })),
       ...(includeHealth ? { health: { calls: lp.health.calls, failures: lp.health.failures, errors: lp.health.errors.filter((e) => e.projectId === project.id /* TES-219: only this project */) }, warnings: lp.warnings } : {}),
     }
   }
@@ -720,6 +762,7 @@ export class PluginRuntime implements PluginStepHost {
       } as never,
       dataset: ds ? { name: ds.name, visibility: ds.visibility } : null,
       options,
+      get parts() { return app.plugins.partsOf(project, lp) }, // TES-892
       siteOptions: (site?: string | null) => siteOptions(lp.optionFields, options, site),
       actor,
       store: {
@@ -772,7 +815,7 @@ export class PluginRuntime implements PluginStepHost {
    */
   async #callRoute(project: Project, ds: Dataset | null, access: Access, from: string, target: string, req: PluginCallRequest): Promise<PluginCallResult> {
     const caller = this.plugins.get(from)
-    if (typeof target !== 'string' || !PLUGIN_NAME_RE.test(target)) throw new SepareError(400, 'bad_request', 'ctx.plugins.call needs a plugin name, e.g. ctx.plugins.call("geo", "GET", `/${ctx.project.id}/robots`)')
+    if (typeof target !== 'string' || !PLUGIN_NAME_RE.test(target)) throw new SepareError(400, 'bad_request', 'ctx.plugins.call needs a plugin name, e.g. ctx.plugins.call("seo", "GET", `/${ctx.project.id}/meta`)')
     if (target === from) throw new SepareError(400, 'bad_request', `"${from}" cannot call its own routes through ctx.plugins.call; call its code directly`)
     if (!caller?.calls.includes(target)) {
       throw new SepareError(403, 'plugin_call_not_declared', `Plugin "${from}" does not declare calls to "${target}"`, {
@@ -949,7 +992,7 @@ export class PluginRuntime implements PluginStepHost {
     const withTypes = this.#withTypes()
     if (!withTypes.length) return ''
     const project = this.app.admin.project(projectId)
-    return project ? withTypes.filter((lp) => this.isEnabled(project, lp.name)).map((lp) => lp.name).join(',') : ''
+    return project ? withTypes.filter((lp) => this.isEnabled(project, lp.name)).map((lp) => [lp.name, ...lp.parts.filter((p) => this.partOn(project, lp, p.name)).map((p) => p.name)].join('.')).join(',') : ''
   }
 
   /** Types contributed by plugins enabled in a project, each marked with `plugin: <name>`. */
@@ -963,6 +1006,7 @@ export class PluginRuntime implements PluginStepHost {
     for (const lp of withTypes) {
       if (!this.isEnabled(project, lp.name)) continue
       for (const t of lp.def.schemaTypes as TypeDef[]) {
+        if (!this.partOn(project, lp, lp.owners.types.get(t.name))) continue
         if (seen.has(t.name)) continue // first plugin wins; later duplicates are ignored
         seen.add(t.name)
         out.push({ ...clone(t), fields: clone(t.fields ?? []), plugin: lp.name })
@@ -1062,6 +1106,8 @@ export class PluginRuntime implements PluginStepHost {
     const skip = (message: string, code = 'plugin_unavailable'): PluginRuleIssue[] => [{ message, level: 'warning', code }]
     if (!lp) return skip(`Plugin "${name}" is not installed on this server; rule ${rule.plugin} was skipped`)
     if (!this.isEnabled(project, name)) return skip(`Plugin "${name}" is disabled in this project; rule ${rule.plugin} was skipped`)
+    const part = lp.owners.validators.get(fn)
+    if (!this.partOn(project, lp, part)) return skip(`"${lp.parts.find((p) => p.name === part)!.title}" of the plugin "${name}" is off in this project; rule ${rule.plugin} was skipped`)
     const validator = lp.def.validators?.[fn]
     if (!validator) return skip(`Plugin "${name}" has no validator "${fn}"`)
     lp.health.calls++
@@ -1119,21 +1165,22 @@ export class PluginRuntime implements PluginStepHost {
 
   #buildRoutes(lp: LoadedPlugin): Hono<any> | null {
     const router = new Hono<any>()
-    const api = {
+    const apiFor = (part?: string) => ({
       name: lp.name,
-      context: (c: Context, opts: { project?: string; dataset?: string; permission?: Permission | 'public' | null } = {}) => this.#routeContext(lp, c, opts),
+      context: (c: Context, opts: { project?: string; dataset?: string; permission?: Permission | 'public' | null } = {}) => this.#routeContext(lp, c, opts, part),
       // TES-323 (N2): Cache-Control from the project's cache settings, an ETag over the content version, Cache-Tag; 304 when it matches.
       cache: (c: Context, pctx: PluginContext<any>, opts: { tags?: string[]; extra?: unknown } = {}) => this.#httpCache(lp, c, pctx, opts),
       // TES-471: the caller's address as the core sees it (X-Forwarded-For only from SEPARE_TRUSTED_PROXIES), for rate limits.
       clientIp: (c: Context) => clientIp(c),
-    }
+    })
     // TES-323: a plugin that is off for the instance has no routes at all (project enablement is checked by api.context).
     router.use('*', async (c, next) => {
       if (!this.instanceEnabled(lp.name) || this.plugins.get(lp.name) !== lp) throw new SepareError(404, 'plugin_disabled', `Plugin "${lp.name}" is off for this instance`, { hint: 'An instance admin turns it on in Server admin › Modules & plugins (PATCH /v1/instance/plugins, MCP update_settings { scope: "instance", section: "plugins" })' })
       await next()
     })
     try {
-      lp.def.routes!(router as never, api as never)
+      lp.def.routes!(router as never, apiFor() as never)
+      for (const p of lp.parts) p.routes?.(router, apiFor(p.name)) // TES-892: api.context answers 404 while the part is off
     } catch (e) {
       this.#fail(lp, 'routes', undefined, e)
       return null
@@ -1172,11 +1219,11 @@ export class PluginRuntime implements PluginStepHost {
     if (!cacheable) { c.header('Cache-Control', PRIVATE_CACHE_CONTROL); return null }
     // TES-327: the settings of the plugins it calls are part of the answer too.
     const called = lp.calls.map((n) => [n, this.isEnabled(project, n), this.#stampOptions(project, n)])
-    const stamp = JSON.stringify([c.req.path, c.req.query(), this.#stampOptions(project, lp.name), called, this.app.schemas.get(project.id).version, lp.version, opts.extra ?? null])
+    const stamp = JSON.stringify([c.req.path, c.req.query(), this.#stampOptions(project, lp.name), called, this.partsOf(project, lp), this.app.schemas.get(project.id).version, lp.version, opts.extra ?? null])
     const etag = `W/"${this.app.admin.contentVersion(ds.id)}-${createHash('sha1').update(stamp).digest('hex').slice(0, 16)}"`
     c.header('ETag', etag)
     c.header('Cache-Control', publicCacheControl(project.settings))
-    // R-07: every tag in the project's namespace, the plugin's own tags too (`geo` and `separe:geo` become `separe:<pid>:geo`).
+    // R-07: every tag in the project's namespace, the plugin's own tags too (`seo` and `separe:seo` become `separe:<pid>:seo`).
     const tags = [projectTag(project.id), datasetTag(project.id, ds.name), pluginTag(project.id, lp.name), ...(opts.tags ?? []).filter((t) => typeof t === 'string' && /^[\w:.-]{1,100}$/.test(t)).map((t) => pluginCustomTag(project.id, t))]
     c.header('Cache-Tag', tags.join(','))
     c.header('Surrogate-Key', tags.join(' '))
@@ -1197,7 +1244,7 @@ export class PluginRuntime implements PluginStepHost {
   /** Requests already counted toward the organization's API requests (a handler may ask for its context twice). */
   #charged = new WeakSet<Request>()
 
-  #routeContext(lp: LoadedPlugin, c: Context, opts: { project?: string; dataset?: string; permission?: Permission | 'public' | null }) {
+  #routeContext(lp: LoadedPlugin, c: Context, opts: { project?: string; dataset?: string; permission?: Permission | 'public' | null }, part?: string) {
     const pid = opts.project ?? c.req.param('pid') ?? c.req.query('project')
     if (!pid) throw new SepareError(400, 'bad_request', 'Which project? Use a :pid route param or ?project=')
     // TES-327: a ctx.plugins.call carries the caller's access; it stays in the caller's project.
@@ -1207,6 +1254,10 @@ export class PluginRuntime implements PluginStepHost {
     const project = this.app.admin.project(pid)
     if (!project) throw new SepareError(404, 'not_found', `Project ${pid} not found`, { hint: `The project id follows the plugin name: /plugins/${lp.name}/<project>/… (Settings › API shows it; GET /v1/projects lists yours)` })
     if (!this.isEnabled(project, lp.name)) throw new SepareError(404, 'plugin_disabled', `Plugin "${lp.name}" is not enabled in project ${pid}`, { hint: `A project admin turns it on in Settings › Modules & plugins (MCP update_settings { section: "plugins", value: { "${lp.name}": true } })` })
+    if (!this.partOn(project, lp, part)) {
+      const name = `${lp.name}.${part}`
+      throw new SepareError(404, 'plugin_disabled', `"${lp.parts.find((p) => p.name === part)!.title}" of the plugin "${lp.name}" is not enabled in project ${pid}`, { hint: `A project admin turns it on in Settings › Modules & plugins (MCP update_settings { section: "plugins", value: { "${name}": true } })` })
+    }
     const access = inherited ?? this.app.identity.access(c.get('principal'), pid) // WS-B: custom roles + type scope
     // WS-O3 (O3-10): plugin routes live outside /v1/projects/:pid and /p/:pid, so the HTTP guard and the API request
     // count do not see them: writes to archived projects and suspended organizations are refused here, and every call
@@ -1281,7 +1332,8 @@ export class PluginRuntime implements PluginStepHost {
           ...(w.settings ? { settings: w.settings } : {}),
           studio: lp.studio ? { entry: `/admin/plugins/${lp.name}/${lp.studio.entry}`, version: lp.version } : null,
           visible: (a, ctx) => {
-            if (!a.pluginOn(lp.name)) return false
+            const part = lp.owners.widgets.get(w.name)
+            if (!a.pluginOn(part ? `${lp.name}.${part}` : lp.name)) return false
             if (!w.visible) return true
             try { return !!w.visible(a, this.#widgetInfo(lp, ctx)) } catch (e) { this.#fail(lp, `widget ${w.name} visible()`, ctx.project?.id, e); return false }
           },
@@ -1333,7 +1385,8 @@ export class PluginRuntime implements PluginStepHost {
       let list: PluginTool[]
       try {
         ai ??= aiStatus(this.app, access, 'plugin')
-        list = lp.def.mcpTools({ project: { id: project.id, name: project.name }, options: this.options(project, lp.name), permissions: [...access.perms], get digest() { return typeof digest === 'function' ? digest() : digest }, llm: { available: ai.canUse, model: ai.model } } as never) ?? []
+        const tc = { project: { id: project.id, name: project.name }, options: this.options(project, lp.name), permissions: [...access.perms], get digest() { return typeof digest === 'function' ? digest() : digest }, llm: { available: ai.canUse, model: ai.model } } as never
+        list = [lp.def.mcpTools, ...lp.parts.filter((p) => this.partOn(project, lp, p.name)).map((p) => p.mcpTools)].flatMap((fn) => (fn?.(tc) ?? []) as PluginTool[])
       } catch (e) {
         this.#fail(lp, 'mcpTools', project.id, e)
         continue

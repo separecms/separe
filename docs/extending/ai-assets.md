@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # AI Assets
 
-AI Assets is a first-party plugin for image work with AI. It generates images from a prompt into the media library, edits them, writes alt text in every project locale, tags images with what they show, and finds the subject of an image to set its focal point. This page installs it and describes each feature for editors, agents and the HTTP API.
+AI Assets is a first-party plugin for image work with AI. It generates images from a prompt into the media library and edits them. This page installs it and describes each feature for editors, agents and the HTTP API.
 
-For text in the ✨ menus, read [Saved AI actions](../guides/ai-instructions.md#saved-ai-actions) and [AI actions](../guides/ai-agents.md#ai-actions) instead. For plugins in general, read [Plugins](plugins.md).
+Alt text, tags and focal points need no plugin: they are part of the media library ([AI for images](../guides/images-and-media/library.md#ai-for-images)). For text in the ✨ menus, read [Saved AI actions](../guides/ai-instructions.md#saved-ai-actions) and [AI actions](../guides/ai-agents.md#ai-actions) instead. For plugins in general, read [Plugins](plugins.md).
 
 It is an **optional plugin**, not built in. The server operator installs it, and a project admin enables it. It does nothing until an image provider and its API key are set.
 
@@ -20,9 +20,6 @@ Everything it writes goes on the image asset, so every field that uses the image
 - [Options](#options)
 - [Generate an image](#generate-an-image)
 - [Edit an image](#edit-an-image)
-- [Alt text](#alt-text)
-- [Tags](#tags)
-- [Focal points](#focal-points)
 - [For agents (MCP)](#for-agents-mcp)
 - [HTTP API](#http-api)
 - [Limits, costs and the audit log](#limits-costs-and-the-audit-log)
@@ -41,17 +38,8 @@ Everything it writes goes on the image asset, so every field that uses the image
 - **Edit an image**: a variation, background removal, or extending the canvas to an aspect ratio.
   - Studio: **Edit with AI** in the image's **AI** tab. You see a preview, and accepting saves it as the image's next version.
   - Agents: `ai_assets_edit_image` (a new image, or the next version with `asVersion: true`).
-- **Alt text in every project locale**, for one image, a selection or in bulk.
-  - Studio: **Write alt text in every language** in the **AI** menu of an image's details and in the ✨ of its alt text (for review, then **Save changes**); **Generate alt text** for the selected images in Media; **AI assets › Alt text › Fill missing alt text**.
-  - Agents: `ai_assets_describe_image`.
-- **Tags of what an image shows**, suggested for an editor to accept, or applied at once; for new uploads too, when the project turns it on.
-  - Studio: **Suggest tags** in the **AI** menu of an image's details and in the ✨ of its tags; the tag suggestions of the image's **AI** tab; **Suggest tags** for the selected images in Media; **AI assets › Tags** to review the suggestions.
-  - Agents: `ai_assets_suggest_tags`.
-- **The subject as the asset's default hotspot** (focal point).
-  - Studio: **Suggest focal point** in the **AI** menu of an image's details and in the ✨ of its focal point; **Suggest focal points** for the selected images in Media.
-  - Agents: `ai_assets_suggest_hotspot`.
 - **Provider, limits, today's images and cost.**
-  - Studio: **AI assets › Provider**. Usage and cost over time are in **Settings › AI › Usage**, with the rest of the project's AI.
+  - Studio: the generate form says how many images are left today. Usage and cost are in **Settings › AI › Usage**, with the rest of the project's AI.
   - Agents: `ai_assets_status`, and `get_ai_usage` for the period.
 
 Generated images are ordinary image assets. They go through the normal upload pipeline: content-hash dedupe, metadata stripping, dimensions, palette and LQIP. They are marked so you can find them later:
@@ -138,16 +126,13 @@ curl -X PUT "$SEPARE/v1/projects/$PROJECT/plugins/ai-assets/settings/limits" \
   -d '{ "values": { "maxImagesPerDay": 50 } }'
 ```
 
-Agents with `admin` do the same with `update_plugin_settings` (pages `images`, `tags`, `limits`). Every path validates the options against the plugin's options schema and answers `422 invalid_options`. A provider or key sent to a project answers `422 plugin_option_instance_only`.
-
-Alt text and focal points use the server's LLM ([Server admin › AI](../guides/ai.md)), not the image provider. Set one up with a model that accepts images, and turn AI on in the project ([Which model writes it](#which-model-writes-it)).
+Agents with `admin` do the same with `update_plugin_settings` (pages `images`, `limits`). Every path validates the options against the plugin's options schema and answers `422 invalid_options`. A provider or key sent to a project answers `422 plugin_option_instance_only`.
 
 ### 4. Check it
 
-The **AI assets** page appears in the sidebar's **Content** section. Until the provider has a key:
+**Generate image** appears next to **Upload** in Media. Until the provider has a key:
 
-- the page shows what is missing;
-- the image field shows no AI actions;
+- the form says what is missing;
 - the MCP tools are not listed;
 - the routes answer `409 ai_assets_not_configured`.
 
@@ -172,7 +157,7 @@ The providers sit behind one small adapter interface (`plugins/ai-assets/lib/pro
   - Negative prompt: no. Edits: variation.
 - **Mock**: `provider: "mock"`, no key. Deterministic test images. Negative prompt and all edits: yes ([the mock provider](#testing-and-demos-the-mock-provider)).
 
-No provider describes images: alt text and focal points are the server's LLM's job ([Alt text](#alt-text)).
+No provider describes images: alt text, tags and focal points are the job of the server's LLM ([AI for images](../guides/images-and-media/library.md#ai-for-images)).
 
 ### Notes from the providers' docs
 
@@ -205,7 +190,7 @@ No provider describes images: alt text and focal points are the server's LLM's j
 Each option has one place. A field you leave alone uses its default, or the server's value when the plugin's `separe.config.*` entry sets one.
 
 - **The server's options** (instance admins): **Configure** on the AI Assets row in **Server admin › Modules & plugins**. No project can change them. **Check the provider** in the header tests the provider and its key.
-- **A project's options**: **Configure** on the AI Assets row in **Settings › Modules & plugins**. The **AI assets** page has a **Settings** button to the same pages.
+- **A project's options**: **Configure** on the AI Assets row in **Settings › Modules & plugins**.
 
 Each item below is the label in the Studio, then the option's key and its default.
 
@@ -230,19 +215,9 @@ The keys are [secret options](../reference/plugin-api/options-and-hooks.md#optio
 ### Project: Images
 
 - **Default style** (`defaultStyle`, `none`): the style the Studio preselects.
-- **Alt text in every locale** (`perLocaleAltText`, `true`): alt text in each of the project's languages (`altTextI18n`), not only the default one.
 - **Store the prompt on the asset** (`storePrompt`, `true`): keeps the prompt in `source.prompt`. Everyone who can read the dataset can read it.
 - **Credit line** (`creditLine`, `AI-generated ({model})`): `{model}` and `{provider}` are replaced.
 - **Tags for generated images** (`tags`, `["ai-generated"]`).
-
-### Project: Tags
-
-- **Tags for new images** (`uploadTags`, `off`): what happens when someone uploads an image ([On upload](#on-upload)).
-  - `off` does nothing.
-  - `suggest` makes tag suggestions for an editor to accept.
-  - `apply` adds the tags to the image at once.
-- **Tags per image** (`maxTags`, `8`): the most tags per suggestion, 1–15.
-- **New images tagged per day** (`maxAutoTagsPerDay`, `200`): automatic tags per project and UTC day. More uploads wait for the next day. `0` means no limit.
 
 ### Project: Limits
 
@@ -333,99 +308,6 @@ The same rule applies on the server and in the Studio. `POST …/edit` and `ai_a
 
 Rotating, flipping, cropping and scaling need no AI: use the [image editor](../guides/images-and-media/library.md#editing-an-image). To crop to an aspect ratio on the website, set the focal point and use the [focal-point crop](../guides/images-and-media/images.md#focal-point-cropping) in the image URL. The file is not changed.
 
-## Alt text
-
-### For one image
-
-On the image's page in Media, or in **Image details** of an image field, open the **AI** menu next to **Details** and choose **Write alt text in every language** (or the ✨ of one language's alt text). The texts come back for review as a diff per language. Accept them, then **Save changes**. Image fields whose `alt` sub-field is empty use the saved text at once.
-
-### For a selection
-
-1. Select images in Media.
-2. Choose **Generate alt text** in the selection bar.
-3. To rewrite existing alt text, tick **Replace existing alt text**.
-
-The dialog writes the locales each image still lacks, one image at a time, with progress, a result per image and a **Stop** button.
-
-### In bulk
-
-1. Open **AI assets › Alt text**. It lists images without alt text, and each row names the locales that are still missing.
-2. Click **Fill missing alt text**. It works through them five at a time, with progress and a **Stop** button.
-
-One failing image does not stop the run. A missing vision model, AI that is off or over its budget does.
-
-An image is listed when its alt text resolves to nothing in the project's default locale. This is the same rule as `separe::imageAlt()`, validation and the media library's **Missing alt text** filter ([Alt text](../guides/images-and-media/images.md#alt-text)). An image with default alt text is not listed, because the other locales fall back to it.
-
-Agents use `ai_assets_describe_image` with `missing: true`, and call it again while `remaining` is above 0.
-
-### Which model writes it
-
-Alt text is written by the core `altText` action ([AI actions](../guides/ai-agents.md)) on the server's LLM, the same action editors run from ✨ on an image field. There is one alt text writer in Separe; the plugin adds per-locale alt text on the asset and the bulk fill.
-
-- The server's LLM must be set up in [Server admin › AI](../guides/ai.md) with a model that accepts images. The server sends images only to such models ([Images](../guides/ai/models.md#images-vision)).
-- The project's AI rules apply: AI on in the project, the caller needs `ai:use` (and `content:write`, like every AI action), and the project's budget counts the calls.
-- Each call is in the project's [AI log](../guides/ai/projects.md#the-ai-log) as `plugin:ai-assets`.
-
-Without a model that sees images, `409 ai_assets_no_vision` says what to change.
-
-### How it is written
-
-- **Locales.** One `altText` action per locale. The default locale goes to `altText`, and the others to `altTextI18n` (`{ "de": "…" }`). With `perLocaleAltText: false`, only the default locale is written.
-- **Existing text is kept.** Only locales without alt text are written, unless you pass `overwrite: true`.
-- **Style.** One sentence of at most 125 characters, describing what matters to someone who cannot see the image. A leading "Image of" is removed. `instruction` adds context, such as "the person is our CEO, Jana Novák". The asset's title and description go along as context too.
-
-## Tags
-
-AI tags name what an image shows: its subjects and objects, the setting, the scene, dominant colours, the season or time of day, the style and broad concepts. Editors then find images by content ("harbour", "people") without typing tags, and agents get better `list_assets` searches.
-
-- **Who writes them:** the server's LLM (Server admin › AI), a model that accepts images. The image is sent once, as a JPEG of at most 1024 px. Like alt text, it runs on the project's AI: the caller needs `ai:use`, and the project's AI budget applies.
-- **The language:** the project's default language.
-- **People are never identified.** The model is told not to name anyone or guess who someone is, nor their age, origin, gender, health, religion or mood. "person", "people" and "crowd" are fine. That keeps tags out of biometric data (GDPR Art. 9).
-- **Clean tags:** lower case, one to three words, no `#`, at most 40 characters, nothing the image already has.
-
-### Suggest, then accept
-
-Tags are suggestions first. Nothing is written until an editor accepts them.
-
-1. Open an image in Media, then its **AI** tab. Click **Suggest tags**.
-2. Click a tag to add it to the image, or **Add all**. **Dismiss** drops the rest.
-3. For many images, select them in Media and click **Suggest tags**. Review them on **AI assets › Tags**, where **Add** and **Dismiss** work per image.
-
-Suggestions wait in the plugin's store, per dataset and image, until they are accepted or dismissed. A new suggestion for the same image replaces the old one.
-
-### On upload
-
-**Tags for new images**, on the plugin's **Tags** settings page in the project, turns it on:
-
-- **Suggest:** every new image upload gets suggestions, to accept as above.
-- **Apply at once:** the tags are added to the image.
-
-How it runs:
-
-- The plugin's `onAssetUpload` hook schedules one [background job](../reference/plugin-api/context.md#background-jobs) per new image. The job runs within seconds, as the person or token that uploaded, and is retried twice when the provider fails.
-- **A bulk upload never blocks the uploader.** Background AI calls have their own rate, 10 a minute per project, separate from the uploader's own AI calls. Jobs over it wait for the next minute; waiting is not a failed attempt. A thousand uploads are tagged over about a hundred minutes.
-- **A daily cap:** **New images tagged per day** (`maxAutoTagsPerDay`, default 200, `0` for no limit). Uploads over it wait for the next UTC day, so `apply` cannot spend without limit when the project has no AI budget.
-- Uploads from the Studio, `upload_asset`, URL imports and the new file of a replace count. Images the plugin generates do not (they get `tags`), nor SVGs.
-- An organization or instance token cannot schedule jobs, so its uploads get no automatic tags. Suggest them afterwards.
-- No `ai:use`, AI off in the project or the budget spent: the job fails and the image stays untagged. **Suggest tags** says why.
-- Uploads into a private dataset are skipped while the project does not allow AI to send its files ([Private datasets](#private-datasets)).
-
-### Private datasets
-
-Images of a private dataset are sent only when the project allows it: **Settings › AI › Access › AI may send files of private datasets** (`settings.ai.privateMedia`). The rule covers every AI Assets feature that sends an image: alt text, AI focal points, image edits and tags. Until then, they answer `403 ai_private_media` there, the **AI** tab says why, and a focal point with `method: "auto"` uses the local method, which sends nothing. Private files (form uploads) are never sent. See [Private datasets and AI](../guides/images-and-media/other-files-and-privacy.md#private-datasets-and-ai).
-
-## Focal points
-
-**Suggest focal point** (the **AI** menu of an image's details, or the ✨ of its focal point) and **Suggest focal points** (the selection bar in Media) find the subject. The first proposes it for review, and **Save changes** writes it; the selection bar saves it at once. It becomes the asset's **default hotspot**. Image fields without a hotspot of their own use it, and so does the [focal-point crop](../guides/images-and-media/images.md#focal-point-cropping) (`crop=focalpoint`). See [Defaults on the asset](../guides/images-and-media/images.md#defaults-on-the-asset).
-
-The `method` decides how:
-
-- **`ai`**: the server's LLM (a model that accepts images) returns the subject's box. The plugin checks it before saving: numbers 0–1, the box kept inside the image, at least 5 % per side.
-- **`saliency`**: local and free. The pixels that differ most in colour from the image's border form the subject. It works well for a subject on a calm background, and less well for busy photos.
-- **`auto`** (default): `ai` when the server's LLM can see images, otherwise `saliency`. If the model's answer is unusable, it falls back to `saliency` (`fallback: true`).
-
-Vector images (SVG) have no focal point. `dryRun: true` returns the hotspot without saving it, along with the `previous` one.
-
 ## For agents (MCP)
 
 The tools exist in projects where the plugin is enabled and a provider is configured. Like every plugin tool, their names start with the plugin name (`ai_assets_…`). The write tools need `assets:write`, which tokens with the `contributor` role or above have.
@@ -443,13 +325,13 @@ A typical agent run:
 1. Call `ai_assets_status` to see the provider, its aspect ratios and what is left today.
 2. Call `ai_assets_generate_image` with `dryRun: true`, tell the user the estimated cost, then call it again without `dryRun`.
 3. Put the returned `imageValue` into the document with `edit_document`.
-4. Call `ai_assets_describe_image` for the new asset to write its alt text in every locale.
+4. Write the new asset's alt text with `run_agent_action` (`altText`) and `update_assets`, or pass `altText` to the generation.
 
 The plugin README has a ready-made [skill section](../../plugins/ai-assets/README.md#skill-for-agents).
 
 ### The tools
 
-- **`ai_assets_status`** (read-only): input `dataset?`. Returns the provider, model, capabilities (aspect ratios, edits, negative prompt), whether the server's LLM can describe images (`vision`), limits, today's usage and cost, the last 7 days, and the locales.
+- **`ai_assets_status`** (read-only): input `dataset?`. Returns the provider, model, capabilities (aspect ratios, edits, negative prompt), limits, today's usage and cost, and the last 7 days.
 
 - **`ai_assets_generate_image`** (write, open world): input `prompt`, `negativePrompt?`, `style?`, `aspectRatio?`, `n?` (1–4), `title?`, `altText?`, `dryRun?`, `dataset?`. Returns the shape below. Put `imageValue` into an image field. `dryRun` returns the estimated cost and whether the daily limit allows it.
 
@@ -459,37 +341,11 @@ The plugin README has a ready-made [skill section](../../plugins/ai-assets/READM
 
 - **`ai_assets_edit_image`** (write, destructive, open world): input `assetId`, `operation` (`variation`, `remove-background`, `extend`), `prompt?`, `aspectRatio?` (required for `extend`), `asVersion?`, `scope?` (`all` or `drafts`), `dryRun?`, `dataset?`. Returns like generate, with one asset. With `asVersion: true` it needs `confirm: true` and returns the replace ([Save an edit as a new version](#save-an-edit-as-a-new-version)).
 
-- **`ai_assets_describe_image`** (write, idempotent, open world): input `assetId`, or `missing: true` with `limit?` (1–25); also `locales?`, `overwrite?`, `instruction?`, `dryRun?`. Needs `ai:use` and `content:write` too (the core `altText` action). Returns the first shape below for one image, the second in bulk.
-
-  ```text
-  → { altText, altTextI18n, suggestions, written, model }
-  → { processed, filled, failed, remaining, results }
-  ```
-
-- **`ai_assets_suggest_tags`** (write, open world): input `assetId`, `apply?`, `dryRun?`; or `pending: true` with `limit?` (no AI call) for the images with suggestions waiting. Needs `ai:use`. Without `apply`, the tags wait as a suggestion. Returns the first shape below, or the second with `pending`.
-
-  ```text
-  → { assetId, suggested, applied, tags, dryRun, model, language }
-  → { total, assets: [{ assetId, tags, model, at, source, asset }] }
-  ```
-
-- **`ai_assets_suggest_hotspot`** (write, idempotent): input `assetId`, `method?`, `dryRun?`. Returns the shape below.
-
-  ```text
-  → { hotspot, method, subject, fallback, written, previous }
-  ```
-
 ## HTTP API
 
 The plugin routes are under `/plugins/ai-assets/:projectId/` and take `?dataset=`. They answer `404 plugin_disabled` where the plugin is off.
 
 - **`GET /status`** (`content:read`): returns what `ai_assets_status` returns, without history.
-
-- **`GET /missing-alt`** (`content:read`): with `?limit=` (≤ 200).
-
-  ```text
-  → { total, locales, assets: [{ _id, url, title, missing }] }
-  ```
 
 - **`POST /generate`** (`assets:write`): the body below. Without `save`, it returns candidates as WebP previews of at most 512 px. With `save: true`, it returns `{ assets }`.
 
@@ -510,51 +366,13 @@ The plugin routes are under `/plugins/ai-assets/:projectId/` and take `?dataset=
   { assetId, operation, prompt?, aspectRatio?, save?, dryRun? }
   ```
 
-- **`POST /describe`** (`assets:write`): body and result below.
-
-  ```text
-  { assetId, locales?, overwrite?, instruction?, dryRun? }
-  → { altText, altTextI18n, suggestions, written, model }
-  ```
-
-- **`POST /describe/missing`** (`assets:write`): with `{ limit?, skip?, locales?, dryRun? }`.
-
-  ```text
-  → { processed, filled, failed, remaining, results }
-  ```
-
-- **`POST /hotspot`** (`assets:write`): with `{ assetId, method?, dryRun? }`.
-
-  ```text
-  → { hotspot, method, subject, fallback, written, previous }
-  ```
-
-- **`GET /tags`** (`content:read`): with `?assetId=`, the image's waiting suggestion (`{ suggestion }`, or `null`). Without it, the images with suggestions waiting (`?limit=`, ≤ 200).
-
-  ```text
-  → { suggestion: { assetId, tags, model, at, source } | null }
-  → { total, assets: [{ assetId, tags, model, at, source, asset: { _id, url, title, tags } }] }
-  ```
-
-- **`POST /tags`** (`assets:write`): suggest tags for one image, with `{ assetId, apply?, dryRun? }`.
-
-  ```text
-  → { assetId, suggested, applied, tags, dryRun, model, language }
-  ```
-
-- **`POST /tags/accept`** and **`POST /tags/dismiss`** (`assets:write`): with `{ assetId, tags? }`. Without `tags`, all of the suggestion. Accepting adds them to the image's tags.
-
-  ```text
-  → { assetId, tags, pending, accepted, dismissed }
-  ```
-
 Cookie-authenticated `POST` requests need the `X-CSRF-Token` header, as everywhere else. The Studio's `usePluginApi('ai-assets')` sends it.
 
 ## Limits, costs and the audit log
 
 ### The daily limit
 
-`maxImagesPerDay` counts images per project per UTC day: every candidate of a generation and every edit. Alt text, tags and focal points do not count toward it.
+`maxImagesPerDay` counts images per project per UTC day: every candidate of a generation and every edit.
 
 - A request that would go over it fails with `429 ai_assets_daily_limit`.
 - The error's `details` hold `limit`, `used`, `remaining` and `resetsAt`. Its hint says how many you may still ask for.
@@ -568,14 +386,14 @@ Gemini and Replicate publish no fixed price. Their cost is recorded as unknown (
 
 ### The audit log
 
-The audit log gets one entry per call: `plugin.ai-assets.generate`, `plugin.ai-assets.edit`, `plugin.ai-assets.save`, `plugin.ai-assets.describe`, `plugin.ai-assets.tags` (suggested, accepted or dismissed) and `plugin.ai-assets.hotspot`. See it under **Activity**, or at `GET /v1/projects/:pid/activity`.
+The audit log gets one entry per call: `plugin.ai-assets.generate`, `plugin.ai-assets.edit` and `plugin.ai-assets.save`. See it under **Activity**, or at `GET /v1/projects/:pid/activity`.
 
 - Each entry holds the provider, model, image count, `costUsd`, token usage when the provider reports it, and the outcome or error code.
 - It never holds the prompt itself. It holds only `promptChars`, a 40-character `promptPreview` and a short `promptSha256`.
 
 ### Usage
 
-Every image the provider makes, and every alt text, tag and focal point call, is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record` for the image provider). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
+Every image the provider makes is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record`). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
 
 ## Security and privacy
 
@@ -591,20 +409,17 @@ Every image the provider makes, and every alt text, tag and focal point call, is
   - Results must be PNG, JPEG or WebP by their magic bytes, and their declared content type must agree. SVG and anything else is refused.
   - The upload pipeline then decodes the image, strips its metadata and stores it.
 - **Private assets** (form uploads) are never sent to a provider: `422 ai_assets_private_asset`.
-- **Private datasets.** Alt text, AI focal points, edits and tags send images of a private dataset only with `settings.ai.privateMedia` (`403 ai_private_media`).
-- **No identification of people** in tags (see [Tags](#tags)).
-- **Prompts in logs.** The plugin logs and audits only a short preview and a hash of a prompt. The asset keeps the full prompt in `source.prompt` unless `storePrompt` is off. Its MCP tools mark `prompt`, `negativePrompt` and `instruction` as [sensitive arguments](../reference/plugin-api/routes-and-tools.md#mcp-tools), so the core `mcp.tool` audit entry stores only their length and a hash.
+- **Private datasets.** An edit sends an image of a private dataset only with `settings.ai.privateMedia` (`403 ai_private_media`).
+- **Prompts in logs.** The plugin logs and audits only a short preview and a hash of a prompt. The asset keeps the full prompt in `source.prompt` unless `storePrompt` is off. Its MCP tools mark `prompt` and `negativePrompt` as [sensitive arguments](../reference/plugin-api/routes-and-tools.md#mcp-tools), so the core `mcp.tool` audit entry stores only their length and a hash.
 - **Permissions.** Writes need `assets:write` in the dataset. A token without it sees only `ai_assets_status`. A candidate can be saved only by the principal that generated it. Edits need `ai:use` when the server has an LLM. Saving an edit as a new version with scope `all` publishes through the caller's `content:publish`; the manifest lists both.
 
 ## Errors
 
 - **`ai_assets_not_configured`** (status: 409): No provider, its key is missing, or the mock is not allowed here
 - **`ai_assets_daily_limit`** (status: 429): The request would go over `maxImagesPerDay`
-- **`ai_assets_no_vision`** (status: 409): Alt text or `method: "ai"` without a model that sees images in Server admin › AI, or without AI for the caller in the project
-- **`ai_assets_unsupported`** (status: 422): The provider cannot do this edit (the hint names one that can), or an SVG focal point
+- **`ai_assets_unsupported`** (status: 422): The provider cannot do this edit (the hint names one that can)
 - **`ai_assets_private_asset`** (status: 422): The asset is private
-- **`ai_private_media`** (status: 403): Alt text, an AI focal point, an edit or tags for an image of a private dataset while the project does not allow AI to send its files (`settings.ai.privateMedia`)
-- **`ai_assets_daily_tag_limit`** (status: 429): A background tag job over `maxAutoTagsPerDay`: it waits for the next UTC day (not a failure)
+- **`ai_private_media`** (status: 403): An edit of an image of a private dataset while the project does not allow AI to send its files (`settings.ai.privateMedia`)
 - **`ai_assets_save_failed`** (status: 500): `ai_assets_edit_image` with `asVersion` made the image but could not save it as a version. A save error with its own code keeps that code and status. `details.generationId` names the kept result
 - **`ai_assets_generation_expired`** (status: 404): The candidates are older than 30 minutes, or someone else generated them
 - **`ai_assets_nothing_to_do`** (status: 422): `extend` to the ratio the image already has
@@ -615,9 +430,8 @@ Every image the provider makes, and every alt text, tag and focal point call, is
 - **`ai_assets_provider_rate_limited`** (status: 503): The provider is rate limiting
 - **`ai_assets_provider_unreachable`, `ai_assets_provider_timeout`** (status: 502, 504): Network failure or no answer in time (120 s, Replicate up to 3 min)
 - **`ai_assets_provider_error`** (status: 502): Any other provider failure
-- **`ai_assets_bad_response`** (status: 502): Not JSON, no image, not PNG/JPEG/WebP, mismatched content type, no alt text
-- **`llm_not_configured`, `ai_disabled`, `ai_forbidden`, `ai_budget_exceeded`** (status: 409, 403, 403, 402): Alt text, tags and focal points run on the project's AI ([AI governance](../guides/ai/projects.md#projects))
-- **`ai_assets_invalid_hotspot`** (status: 502): The model's focal point is unusable (`method: "ai"`)
+- **`ai_assets_bad_response`** (status: 502): Not JSON, no image, not PNG/JPEG/WebP, mismatched content type
+- **`ai_disabled`, `ai_forbidden`** (status: 403): An edit while the project's AI is off, or without `ai:use` ([AI governance](../guides/ai/projects.md#projects))
 - **`ai_assets_result_too_large`** (status: 413): A result over `maxDownloadMb`
 - **`ai_assets_untrusted_url`** (status: 400): A provider URL outside the adapter's hosts, not https, or with credentials
 - **`ai_assets_core_unavailable`** (status: 500): The server does not expose what the plugin needs (the plugin runs outside `plugins/`, or the server does not match its `compatibility`)
@@ -627,7 +441,7 @@ Every error carries a `hint` when there is a next step.
 
 ## Testing and demos: the mock provider
 
-`provider: "mock"` generates deterministic images without any network call or cost. Alt text needs the server's LLM, also with the mock. It exists for tests, demos and screenshots.
+`provider: "mock"` generates deterministic images without any network call or cost. It exists for tests, demos and screenshots.
 
 1. Write a config that uses the mock:
 
@@ -677,16 +491,13 @@ Set the **Credit line** and the **Tags for generated images** in the project's *
 ## FAQ
 
 **Why do the image fields show no Generate tab?**
-The chosen provider has no API key yet, or the plugin is off in the project. The **AI assets** page says what is missing.
-
-**Does alt text need the image provider?**
-No. Alt text and focal points come from the server's LLM (Server admin › AI), with a model that accepts images. The image provider only makes images.
+The chosen provider has no API key yet, or the plugin is off in the project. **Media › Generate image** says what is missing.
 
 **Can anyone read our API key?**
 No. Keys are stored encrypted and never shown again, not even to admins.
 
 **What happens when the daily limit is reached?**
-Generation and edits are refused until midnight UTC. Alt text and focal points do not count toward the limit.
+Generation and edits are refused until midnight UTC.
 
 **Can a client project use its own image provider key?**
 No. The provider and its key are the server's, like the server's LLM. Each project's images and their cost show in its **Settings › AI › Usage**, so you can bill a client for its share.
@@ -695,7 +506,6 @@ No. The provider and its key are the server's, like the server's LLM. Each proje
 
 - **Not covered:** inpainting with a mask, upscaling, and video.
 - **Costs of Gemini and Replicate** are recorded only when you set `costPerImageUsd`.
-- **The bulk alt text fill** is on the **AI assets** page, not in Media.
 
 For plugin authors: AI Assets uses only [plugin API 2](../reference/plugin-api/context.md#the-plugin-context) (`ctx.assets`, `ctx.llm`, `ctx.fetch`, `ctx.audit`) and the Studio's [media library extension points](../reference/plugin-api/studio.md#media-actions), so it is a reference for writing a plugin.
 

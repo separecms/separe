@@ -1,5 +1,5 @@
 // 0.21 (WS-W) / 0.22 (TES-336): Server admin › AI. The server's LLM (AI actions, AI steps in automations, AI translation and
-// plugins such as AI Assets), built like Server admin › Email:
+// plugins such as SEO insights), built like Server admin › Email:
 //  - providers: Anthropic, OpenAI, OpenRouter or a custom OpenAI-compatible endpoint, each with its own form, a sealed
 //    key (custom endpoints also sealed extra headers) and "Check key", which lists its models for free;
 //  - models: the main model, then fallbacks tried in order when a provider fails; per model "Accepts images" and an
@@ -67,7 +67,7 @@ export function InstanceAiPanel() {
 const INSTANCE = { kind: 'instance' } as const
 const INSTANCE_PATHS: AiPaths = { calls: adminHref('ai', 'calls') }
 const AI_PAGES: Record<string, { title: string; description: string; render: () => ReactNode }> = {
-  providers: { title: 'AI', description: 'The language models this server uses for AI actions, the assistant, AI steps in automations, AI translation, saved AI actions and plugins such as AI Assets. Projects use them as chosen in AI › Projects; keys are never shown again.', render: () => <ProvidersPage /> },
+  providers: { title: 'AI', description: 'The language models this server uses for AI actions, the assistant, AI steps in automations, AI translation, saved AI actions and plugins such as SEO insights. Projects use them as chosen in AI › Projects; keys are never shown again.', render: () => <ProvidersPage /> },
   projects: { title: 'AI projects', description: 'Which projects may use AI, with which models, within which budget, and how long their AI log is kept. Open a project for all of its AI settings.', render: () => <InstanceAiProjects /> },
   // TES-551 (W-G2): the server's instructions, first in every project's prompts (locked ones as binding policy).
   instructions: { title: 'AI instructions', description: 'Instructions every project on this server follows, before its organization’s and its own: plain language, legal lines, what never to write. Lock one to make it binding policy that no project can replace.', render: () => <InstructionsView scope={{ kind: 'instance' }} canWrite /> },

@@ -1,4 +1,4 @@
-// The share card template of the demo (the Share images plugin): data built with h() from separe/og, deployed with the
+// The share card template of the demo (Share images, a part of the SEO plugin): data built with h() from separe/og, deployed with the
 // schema through `options.og` on post and page. The Separe seed defines the same template (src/cli/seed-og.ts).
 // Guide: docs/guides/share-images.md in the Separe repository.
 import { defineOgTemplate, fit, h } from 'separe/og'

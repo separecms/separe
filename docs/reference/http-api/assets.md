@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: assets
@@ -173,6 +173,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 
 - **GET `/p/:projectId/v1/assets/:dataset`**: `{ assets, page, pageSize, total, pages, sort, order, facets }`, one [page](../http-api.md#paged-lists). Each asset is the asset document plus `kind`, `usageCount` and `uploadedBy` (`{ id, kind: "user" | "token" | "system", name }`). The filters: [List query parameters](#list-query-parameters).
 - **GET `/p/:projectId/v1/assets/:dataset/stats`**: query `months` (1–60, default 12) and `largest` (1–100, default 20). Other values are `400 bad_request`. The answer: [Storage overview](#storage-overview).
+- **DELETE `/p/:projectId/v1/assets/:dataset/:assetId/suggested-tags`** (`assets:write`): dismisses the [AI tags](../../guides/images-and-media/library.md#tags-for-new-images) that wait on an image. `?tags=a,b` dismisses only these. Returns `{ id, suggestedTags }`, the ones left. An asset with tags waiting carries `suggestedTags` in the library's answers.
 - **GET `/p/:projectId/v1/assets/:dataset/:assetId/similar`**: the [near-duplicates](../../guides/images-and-media/library.md#near-duplicates) in the dataset's library, nearest first. Query `maxDistance` (0–32, default 12) and `limit` (1–100, default 20).
 
   ```text
@@ -280,6 +281,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 | `accept` | `image/*,.pdf` | A field's accept list |
 | `duplicates` | `1` | Only images with a [near-duplicate](../../guides/images-and-media/library.md#near-duplicates) in the dataset |
 | `similarTo` | `image-…` | Only images that look like this asset |
+| `suggested` | `1` | Only images with [AI tags](../../guides/images-and-media/library.md#tags-for-new-images) waiting for a review |
 | `versions` | `all` | `current` (default) leaves out the earlier [versions](../../guides/images-and-media/library.md#versions) of replaced files; `all` lists them too |
 | `sort` | `size` | `created` (upload time, the default), `name` or `size` |
 | `order` | `asc` | `desc` (the default: newest and largest first) or `asc`; `name` sorts A to Z unless `order` is `desc` |
@@ -287,7 +289,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 | `subfolders` | `true` | With `folder`: also the files of the folders below it |
 | `page`, `pageSize` | `2`, `60` | The [page](../http-api.md#paged-lists); `pageSize` defaults to 20, at most 200 |
 
-`facets` count every asset that matches the other filters: `kinds`, `mimeTypes`, `tags`, `uploaders`, `usage`, `altText` (`{ missing, present }`, images only) and `nearDuplicates` (a number, only in answers to `duplicates=1`).
+`facets` count every asset that matches the other filters: `kinds`, `mimeTypes`, `tags`, `uploaders`, `usage`, `altText` (`{ missing, present }`, images only), `suggestedTags` (images with AI tags waiting, only while there are some) and `nearDuplicates` (a number, only in answers to `duplicates=1`).
 
 The unused PDFs and documents uploaded since October, largest first:
 

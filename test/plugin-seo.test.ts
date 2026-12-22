@@ -9,6 +9,7 @@ import sharp from 'sharp'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
+import { joinParts } from '../src/plugins/parts.ts'
 import { BUILTIN_PLUGINS, builtinEntries, expandBuiltin } from '../src/plugins/builtin.ts'
 import { validateOptions } from '../src/plugins/options.ts'
 import { sitemapXml } from '../src/i18n/resolver.ts'
@@ -683,7 +684,7 @@ test('robots: rules, blockAll, sitemap URLs and the text format', () => {
   const r = robotsFor(s, { sitemapUrls: ['https://x.test/sitemap.xml'] })
   assert.deepEqual(r, { rules: [{ userAgent: '*', allow: '/', disallow: ['/search'] }, { userAgent: 'GPTBot', disallow: ['/'] }], sitemap: ['https://x.test/sitemap.xml'] })
   assert.equal(robotsTxt(r), 'User-agent: *\nAllow: /\nDisallow: /search\n\nUser-agent: GPTBot\nDisallow: /\n\nSitemap: https://x.test/sitemap.xml\n')
-  // GEO's AI crawler groups are appended; a group for the same agents is kept once (SEO's wins).
+  // The AI crawler groups are appended; a group for the same agents is kept once (SEO's wins).
   const geo = { rules: [{ userAgent: ['GPTBot', 'ClaudeBot'], disallow: '/' }, { userAgent: 'GPTBot', allow: '/' }, { userAgent: ['OAI-SearchBot'], allow: '/' }] }
   const both = composeRobots(r, geo)
   assert.deepEqual(both.rules.map((x: any) => x.userAgent), ['*', 'GPTBot', ['GPTBot', 'ClaudeBot'], ['OAI-SearchBot']])
@@ -714,12 +715,20 @@ test('manifest: the marketplace listing matches the plugin and its package', asy
   assert.equal(plugin.name, m.name)
   assert.equal(plugin.version, m.version)
   assert.equal(plugin.options, m.options)
-  for (const key of m.extensionPoints.filter((k: string) => !k.startsWith('studio.'))) assert.ok(plugin[key] !== undefined, `extension point ${key}`)
-  assert.deepEqual(plugin.schemaTypes.map((t: any) => t.name), m.provides.schemaTypes)
-  assert.deepEqual(Object.keys(plugin.validators).map((v) => `seo.${v}`), m.provides.validators)
-  assert.deepEqual(plugin.mcpTools({ project: { id: 'x', name: 'x' }, options: {}, permissions: [], digest: '' }).map((t: any) => t.name), m.provides.mcpTools)
+  // What the parts add together is what the manifest lists (TES-892).
+  const joined = joinParts(plugin, m.parts)
+  assert.ok(!('error' in joined), JSON.stringify(joined))
+  if ('error' in joined) return
+  const def = joined.def as any
+  assert.deepEqual(joined.parts.map((p) => p.name), ['search', 'ai', 'images'])
+  for (const key of m.extensionPoints.filter((k: string) => !k.startsWith('studio.'))) assert.ok(key.split('.').reduce((o: any, k: string) => o?.[k], def) !== undefined, `extension point ${key}`)
+  assert.deepEqual(def.schemaTypes.map((t: any) => t.name), m.provides.schemaTypes)
+  assert.deepEqual(Object.keys(def.validators).map((v) => `seo.${v}`), m.provides.validators)
+  const tc = { project: { id: 'x', name: 'x' }, options: {}, permissions: [], digest: '' }
+  assert.deepEqual(joined.parts.flatMap((p) => (p.mcpTools?.(tc) ?? []) as { name: string }[]).map((t) => t.name), m.provides.mcpTools)
   const routes: string[] = []
-  plugin.routes({ get: (p: string) => routes.push(`GET /plugins/seo${p}`), post: (p: string) => routes.push(`POST /plugins/seo${p}`) }, {})
+  const router = Object.fromEntries(['get', 'post', 'put'].map((k) => [k, (p: string) => routes.push(`${k.toUpperCase()} /plugins/seo${p}`)]))
+  for (const register of [plugin.routes, ...joined.parts.map((p) => p.routes)]) register?.(router as never, {} as never)
   assert.deepEqual(routes, m.provides.routes)
   for (const f of pkg.files) assert.ok(statSync(join(ROOT, 'plugins/seo', f)), f)
   // The options schema validates its own defaults and refuses bad values with paths.
@@ -734,9 +743,9 @@ test('Studio module: only the shared modules or relative files, and only names t
   const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : f.endsWith('.js') ? [join(dir, f)] : []))
   for (const file of walk(join(ROOT, 'plugins/seo/studio'))) {
     const src = readFileSync(file, 'utf8')
-    for (const m of src.matchAll(/import\s+(?:\{([^}]*)\}|[\w*\s,{}]+)\s+from\s+'([^']+)'/g)) {
+    for (const m of src.matchAll(/^import\s+(?:\{([^}]*)\}|[\w*\s,{}]+)\s+from\s+'([^']+)'/gm)) {
       const spec = m[2]
-      assert.ok(['react', '@separecms/studio'].includes(spec) || spec.startsWith('./'), `${file} imports ${spec}`)
+      assert.ok(['react', '@separecms/studio'].includes(spec) || spec.startsWith('./') || spec.startsWith('../'), `${file} imports ${spec}`)
       if (spec === '@separecms/studio') for (const n of m[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean)) assert.ok(exported.has(n), `@separecms/studio has no export "${n}"`)
     }
   }
@@ -794,7 +803,7 @@ let writeOnly = ''
 
 test('server: the SEO plugin is built in and on by default; its types merge into the schema', async () => {
   assert.deepEqual(app.plugins.loadErrors, [])
-  assert.deepEqual([...app.plugins.plugins.keys()], ['seo', 'geo', 'og', 'menus']) // 0.44: og is built in, off per project (TES-727: menus too)
+  assert.deepEqual([...app.plugins.plugins.keys()], ['seo', 'menus'])
   const s = await call('POST', '/v1/auth/setup', { body: { setupToken: 'setup-1', email: 'o@test.dev', password: 'password1234', projectName: 'Coffee' } })
   csrf = s.json.csrfToken
   pid = s.json.project.id
@@ -802,7 +811,7 @@ test('server: the SEO plugin is built in and on by default; its types merge into
   assert.equal(p.enabled, true)
   assert.equal(p.enabledByDefault, true)
   assert.equal(p.provides.sitemap, true)
-  assert.deepEqual(p.provides.schemaTypes, ['seo', 'seoJsonLd', 'seoSite', 'seoSiteType', 'seoSitePage'])
+  assert.deepEqual(p.provides.schemaTypes, ['seo', 'seoJsonLd', 'seoSite', 'seoSiteType', 'seoSitePage', 'geoFaq', 'geoHowTo', 'geoEntity', 'geoSettings'])
   const mod = await http.request(`http://cms.test${p.studio.entry}`)
   assert.equal(mod.status, 200)
   assert.equal((await http.request(`http://cms.test/admin/plugins/seo/lib/analyze.js`)).status, 200) // shared code is served to the Studio
@@ -837,7 +846,7 @@ test('schema from code: deploying again keeps the plugin types; the plan never l
   const again = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: own } } })
   assert.equal(again.status, 200, JSON.stringify(again.json))
   const after = (await call('GET', `/v1/projects/${pid}/schema`)).json
-  assert.deepEqual((after.schema ?? after).types.filter((t: any) => t.plugin === 'seo').map((t: any) => t.name).sort(), ['seo', 'seoJsonLd', 'seoSite', 'seoSitePage', 'seoSiteType'])
+  assert.deepEqual((after.schema ?? after).types.filter((t: any) => t.plugin === 'seo').map((t: any) => t.name).sort(), ['geoEntity', 'geoFaq', 'geoHowTo', 'geoSettings', 'seo', 'seoJsonLd', 'seoSite', 'seoSitePage', 'seoSiteType'])
   // A deploy that also sends the plugin types (a config that inlined them) is accepted without breaking anything.
   const inlined = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: (after.schema ?? after).types }, dryRun: true } })
   assert.equal(inlined.status, 200, JSON.stringify(inlined.json))
@@ -1002,21 +1011,20 @@ test('robots: routes point at each site\'s sitemap; per-site blockAll; robots.tx
   const shop = await call('GET', `/plugins/seo/${pid}/robots.txt?site=shop`, { token: null })
   assert.equal(shop.text, 'User-agent: *\nDisallow: /\n', 'a site that blocks every crawler gets no AI groups')
   assert.match(shop.headers.get('content-type') ?? '', /text\/plain/)
-  // TES-327: GEO's AI crawler rules come in through ctx.plugins.call (SEO declares calls: ["geo"]), as the caller.
+  // The rules for AI crawlers are part of the one robots.txt while AI visibility is on.
   const gpt = (r: any) => r.json.rules.find((x: any) => ([] as string[]).concat(x.userAgent).includes('GPTBot'))
   assert.equal(gpt(main).allow, '/')
-  assert.equal(main.headers.get('link'), null, 'no Link header workaround')
-  // The ETag covers the called plugin's settings: a GEO policy change is a new answer, not a 304.
-  const geoOpts = (await call('GET', `/v1/projects/${pid}/plugins/geo`)).json.plugin.options
-  assert.equal((await putOptions('geo', { ...geoOpts, training: 'disallow' })).status, 200)
+  // The ETag covers the settings: a policy change is a new answer, not a 304.
+  const geoOpts = (await call('GET', `/v1/projects/${pid}/plugins/seo`)).json.plugin.options
+  assert.equal((await putOptions('seo', { ...geoOpts, aiTraining: 'disallow' })).status, 200)
   const again = await call('GET', `/plugins/seo/${pid}/robots?site=main`, { token: null, headers: { 'if-none-match': main.headers.get('etag')! } })
   assert.equal(again.status, 200)
   assert.equal(gpt(again).disallow, '/')
-  assert.equal((await putOptions('geo', geoOpts)).status, 200)
-  // GEO off: SEO's own rules only.
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { geo: false } } })).status, 200)
+  assert.equal((await putOptions('seo', geoOpts)).status, 200)
+  // AI visibility off: the SEO rules only.
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { 'seo.ai': false } } })).status, 200)
   assert.equal(gpt(await call('GET', `/plugins/seo/${pid}/robots?site=main`, { token: null })), undefined)
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { geo: true } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { 'seo.ai': true } } })).status, 200)
 })
 
 test('meta route: public for published content; drafts and private datasets need a token', async () => {
@@ -1039,11 +1047,10 @@ test('meta route: public for published content; drafts and private datasets need
   assert.equal((await call('GET', `/plugins/seo/${pid}/meta?id=brew&dataset=staging`, { token: null })).status, 401)
 })
 
-test('TES-354 per-site options: verification codes, robots and the sitemap; the editorial options are gone', async () => {
+test('TES-354 per-site options: verification codes, robots and the sitemap', async () => {
   const opts = (await call('GET', `/v1/projects/${pid}/plugins/seo`)).json.plugin
   const sitesField = opts.optionsSchema.find((f: any) => f.name === 'sites')
-  assert.deepEqual(sitesField.of[0].fields.slice(1).map((f: any) => f.name), ['sitemap', 'robots', 'news', 'verification']) // TES-558: the Google News sitemap per site
-  for (const gone of ['siteName', 'titleTemplate', 'defaultDescription', 'defaultOgImage', 'twitterSite']) assert.ok(!opts.optionsSchema.some((f: any) => f.name === gone), gone)
+  assert.deepEqual(sitesField.of[0].fields.slice(1).map((f: any) => f.name).slice(0, 4), ['sitemap', 'robots', 'news', 'verification']) // TES-558: the Google News sitemap per site
   const put = (options: Record<string, unknown>) => putOptions('seo', { ...opts.options, ...options })
   const ok = await put({ verification: { google: 'g-all', bing: 'b-all' }, sites: [{ site: 'shop', verification: { google: 'g-shop' } }] })
   assert.equal(ok.status, 200, JSON.stringify(ok.json))
@@ -1092,13 +1099,13 @@ test('TES-354 site defaults: the homepage, archives, app routes and language roo
   const about = await meta('path=/about&site=main')
   assert.deepEqual([about.description, about.openGraph.description.slice(0, 6), about.twitter.site], ['', 'Guides', '@coffee'])
   assert.equal((await meta('path=/tags/espresso&site=main')).robots.index, false)
-  // GEO's Article points at the SEO identity as its publisher.
+  // The Article points at the SEO identity as its publisher.
   const post = await meta('path=/blog/coffee-brewing&site=main')
   const article = post.jsonLd.find((j: any) => j['@type'] === 'Article')
   assert.equal(article?.publisher?.['@id'], 'https://coffee.test/#organization', JSON.stringify(post.jsonLd))
   assert.equal(article.publisher.name, 'Coffee')
-  const geo = await call('GET', `/plugins/geo/${pid}/jsonld?id=brew&site=main`, { token: null })
-  assert.equal(geo.json.jsonLd[0].publisher['@id'], 'https://coffee.test/#organization', 'GEO on its own asks SEO through ctx.plugins.call')
+  const geo = await call('GET', `/plugins/seo/${pid}/jsonld?id=brew&site=main`, { token: null })
+  assert.equal(geo.json.jsonLd[0].publisher['@id'], 'https://coffee.test/#organization', 'the Article names the site identity')
   // The layout route.
   const site = (await call('GET', `/plugins/seo/${pid}/site?site=main&lang=sk`, { token: null })).json
   assert.deepEqual([site.lang, site.tag, site.title.default, site.title.template, site.metadataBase], ['sk', 'sk-SK', 'Káva · Čerstvá káva', '%s · Káva', 'https://coffee.test'])
@@ -1312,7 +1319,7 @@ test('TES-589 server: a JobPosting item saves with the preset\'s fields, renders
   await act([{ actionType: 'delete', id: 'job589' }])
 })
 
-test('TES-688 the author check: a story with a byline but no author is a warning in the analysis, seo_audit and the site audit; GEO leaves it to SEO', async () => {
+test('TES-688 the author check: a story with a byline but no author is a warning in the analysis, seo_audit and the site audit; citation readiness leaves it to SEO', async () => {
   const current = (await call('GET', `/v1/projects/${pid}/schema`)).json
   const own = (current.schema ?? current).types.filter((t: any) => !t.plugin)
   const dep = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: [...own,
@@ -1351,11 +1358,11 @@ test('TES-688 the author check: a story with a byline but no author is a warning
   // 0.121 (CON-3): one page of rows, worst first, without the per-document suggestions.
   assert.deepEqual([site.page, site.pageSize, site.total, site.pages], [1, 20, site.documents, Math.max(1, Math.ceil(site.documents / 20))])
   assert.ok(site.results.length <= 20 && site.results.every((r: any) => !('suggestions' in r)))
-  // GEO reads the people the same way and, with SEO on, leaves the missing author to the SEO analysis (reported once).
-  const geo = (await call('GET', `/plugins/geo/${pid}/audit?id=none688`, { token: readToken })).json
+  // Citation readiness reads the people the same way and, with Search on, leaves the missing author to the SEO analysis (reported once).
+  const geo = (await call('GET', `/plugins/seo/${pid}/ai/audit?id=none688`, { token: readToken })).json
   assert.deepEqual([geo.facts.authorRef, geo.facts.authorBySeo, geo.checks.find((c: any) => c.id === 'author')?.status], [false, true, 'skip'], JSON.stringify(geo.facts))
-  assert.equal((await call('GET', `/plugins/geo/${pid}/audit?id=photos688`, { token: readToken })).json.facts.authorRef, false, 'a photographer alone names no author')
-  assert.equal((await call('GET', `/plugins/geo/${pid}/audit?id=by688`, { token: readToken })).json.facts.authorRef, true)
+  assert.equal((await call('GET', `/plugins/seo/${pid}/ai/audit?id=photos688`, { token: readToken })).json.facts.authorRef, false, 'a photographer alone names no author')
+  assert.equal((await call('GET', `/plugins/seo/${pid}/ai/audit?id=by688`, { token: readToken })).json.facts.authorRef, true)
   await act(['none688', 'photos688', 'by688', 'ada688'].map((id) => ({ actionType: 'delete', id })))
 })
 
@@ -1395,7 +1402,7 @@ test('TES-558 server: NewsArticle replaces the Article with its authors and payw
     assert.match(refused.text, /paywallSelector/)
     assert.equal(putOptions('seo', { ...before, news: { types: ['story', 'siteSettings'], publicationName: 'Coffee Times' }, paywallSelector: '.paywall' }).status, 200)
 
-    // The page: one NewsArticle (GEO's Article folded in, with both authors), dated from options.dates, paywalled.
+    // The page: one NewsArticle (the generated Article folded in, with both authors), dated from options.dates, paywalled.
     const meta = (await call('GET', `/plugins/seo/${pid}/meta?path=/news/fresh558&site=main`, { token: null })).json
     const types = meta.jsonLd.map((j: any) => j['@type'])
     assert.ok(types.includes('NewsArticle') && !types.includes('Article'), JSON.stringify(types))
@@ -1403,9 +1410,9 @@ test('TES-558 server: NewsArticle replaces the Article with its authors and payw
     assert.deepEqual(news.author?.map?.((a: any) => a.name), ['Mira', 'Ada'], JSON.stringify(news))
     assert.equal(news.datePublished, (await call('GET', `/p/${pid}/v1/data/doc/production/fresh558`)).json.documents[0].publishedAt)
     assert.deepEqual([news.isAccessibleForFree, news.hasPart], [false, { '@type': 'WebPageElement', isAccessibleForFree: false, cssSelector: '.paywall' }])
-    // A page without a preset keeps GEO's Article, dated by the type's field; it says nothing about access it does not state.
+    // A page without a preset keeps the generated Article, dated by the type's field; it says nothing about access it does not state.
     const plain = (await call('GET', `/plugins/seo/${pid}/meta?path=/news/old558&site=main`, { token: null })).json.jsonLd.find((j: any) => /Article/.test(j['@type']))
-    assert.equal(plain?.['@type'], 'Article', 'GEO\'s Article')
+    assert.equal(plain?.['@type'], 'Article', 'the generated Article')
     assert.ok(!('isAccessibleForFree' in plain) && plain.datePublished === (await call('GET', `/p/${pid}/v1/data/doc/production/old558`)).json.documents[0].publishedAt, JSON.stringify(plain))
 
     // The news sitemap: public, published pages of the last two days that the sitemap lists; never drafts or noindex pages.
@@ -1541,7 +1548,7 @@ test('MCP: SEO tools are listed with read-only annotations, run with the caller\
   const list = await mcp(readToken, 'tools/list', {}, 'core,seo')
   assert.ok(list.result.tools.some((t: any) => t.name === 'query')) // core stays
   const tools = list.result.tools.filter((t: any) => t.name.startsWith('seo_'))
-  assert.deepEqual(tools.map((t: any) => t.name).sort(), ['seo_audit', 'seo_meta', 'seo_settings_check', 'seo_sitemap_check'])
+  assert.deepEqual(tools.map((t: any) => t.name).sort(), ['seo_ai_audit', 'seo_ai_page', 'seo_audit', 'seo_crawler_hits', 'seo_llms_txt', 'seo_llms_txt_check', 'seo_meta', 'seo_robots', 'seo_settings_check', 'seo_sitemap_check'])
   for (const t of tools) { assert.equal(t.annotations.readOnlyHint, true, t.name); assert.equal(t.annotations.destructiveHint, false); assert.ok(t.title) }
   const audit = (await mcp(readToken, 'tools/call', { name: 'seo_audit', arguments: { id: 'about', site: 'main' } })).result
   assert.ok(!audit.isError, JSON.stringify(audit))

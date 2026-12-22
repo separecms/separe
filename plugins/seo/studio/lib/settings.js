@@ -26,9 +26,9 @@ export const SITEMAP_DEFAULTS = Object.freeze({ images: true, pageSize: 10_000, 
 export const SERVED_FROM = ['website', 'separe']
 /**
  * JSON-LD presets of the `seoJsonLd` type. Article (with author Person and publisher Organization), FAQPage and HowTo
- * belong to the GEO plugin (geoEntity, geoFaq, geoHowTo; GET /plugins/geo/:pid/jsonld), so they are not repeated here.
+ * belong to the AI visibility part (geoEntity, geoFaq, geoHowTo; GET /plugins/seo/:pid/jsonld), so they are not repeated here.
  * JobPosting, RealEstateListing and RealEstateAgent (TES-589) are the vertical presets of the Careers and Real estate guides;
- * NewsArticle, LiveBlogPosting and ProductGroup (TES-558) those of news sites and shops (they replace the GEO Article).
+ * NewsArticle, LiveBlogPosting and ProductGroup (TES-558) those of news sites and shops (they replace the AI visibility part's Article).
  */
 export const JSONLD_PRESETS = ['WebPage', 'Product', 'ProductGroup', 'LocalBusiness', 'Event', 'BreadcrumbList', 'NewsArticle', 'LiveBlogPosting', 'JobPosting', 'RealEstateListing', 'RealEstateAgent', 'Custom']
 /** TES-558: a CSS class selector of a paywalled section (Google reads class selectors only). */

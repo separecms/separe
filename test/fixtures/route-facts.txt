@@ -63,6 +63,7 @@ GET /p/:pid/:ver/assets/:dataset/:assetId/rendition  tier=open anonymous=404:not
 POST /p/:pid/:ver/assets/:dataset/:assetId/replace  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/assets/:dataset/:assetId/restore  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /p/:pid/:ver/assets/:dataset/:assetId/similar  tier=open anonymous=401:unauthorized reader=404:not_found
+DELETE /p/:pid/:ver/assets/:dataset/:assetId/suggested-tags  tier=agent anonymous=401:unauthorized reader=403:forbidden
 PUT /p/:pid/:ver/assets/:dataset/:assetId/thumbnail  tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/assets/:dataset/:assetId/transcribe  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/assets/:dataset/bulk  tier=agent dry anonymous=401:unauthorized reader=403:forbidden

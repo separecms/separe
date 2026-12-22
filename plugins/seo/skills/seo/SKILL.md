@@ -1,6 +1,6 @@
 ---
 name: seo
-description: Audit and improve a page's or a whole site's SEO with the built-in SEO plugin (meta title and description, focus keyphrase, alt text, canonical, robots, sitemap, JSON-LD presets such as NewsArticle, ProductGroup, JobPosting and RealEstateListing, the Google News sitemap) and set up the site defaults (site name, title template, homepage description, share image, organization). Use when a person asks why a page does not rank or why it has a certain title, to fill missing meta fields, to set up homepage or site-wide SEO, to check the sitemap or robots.txt, or to prepare pages for search engines.
+description: Audit and improve a page's or a whole site's SEO with the built-in SEO plugin (meta title and description, focus keyphrase, alt text, canonical, robots, sitemap, JSON-LD presets such as NewsArticle, ProductGroup, JobPosting and RealEstateListing, the Google News sitemap), set up the site defaults (site name, title template, homepage description, share image, organization), make a site citable in AI answers (llms.txt, Markdown pages, AI crawler rules) and generate branded share images. Use when a person asks why a page does not rank or why it has a certain title, to fill missing meta fields, to check the sitemap or robots.txt, to be cited by ChatGPT, Claude or Perplexity, or why a shared link shows the wrong image.
 metadata:
   plugin: seo
   audience: server
@@ -10,7 +10,14 @@ metadata:
 
 > **Audience:** server skill of a plugin, for an agent connected to a Separe server over MCP where the plugin is on. Map of skills, packages and agent surfaces: [Ecosystem](../../../../docs/getting-started/ecosystem.md).
 
-The SEO plugin is built in and on by default. Its tools are read-only (`content:read`), except `seo_configure` (admin); you change documents with the core edit tools (dry run first), so validation and history apply. Load them with `…/mcp?toolsets=core,seo` or call them by name. Guide: [SEO](../../../../docs/guides/seo.md).
+The SEO plugin is built in and on by default. Its tools for search are read-only (`content:read`), except `seo_configure` (admin); you change documents with the core edit tools (dry run first), so validation and history apply. Load them with `…/mcp?toolsets=core,seo` or call them by name. Guide: [SEO](../../../../docs/guides/seo.md).
+
+## Quick Reference
+
+The plugin has three parts, each with its own switch in **Settings › Modules & plugins** (`seo.search`, `seo.ai`, `seo.images`). The tools of a part that is off are not listed. This page is about Search; load the topic you need:
+
+- [references/ai-visibility.md](references/ai-visibility.md): llms.txt, Markdown pages, AI crawler rules, citation readiness, crawler hits
+- [references/share-images.md](references/share-images.md): generated share images: types, templates, colours, fonts, previews
 
 ## Which types get SEO
 
@@ -48,20 +55,20 @@ Every value in a page's `<head>` comes from one cascade: the page's own `seo` fi
 
 1. `seo_audit { id, lang }`: a 0–100 score, traffic-light checks with a `fix` hint and the field `path`, and `suggestions`: deterministic set operations for empty fields (meta title from the title and the template, description from the excerpt, share image from the main image), joined in `apply.set` for `edit_document`.
 2. The suggestions never overwrite a value, and it never copies the type's featured image into `seo.ogImage`: the featured image is the share image already.
-   - The share image is `seo.ogImage` → the generated card when the Share images plugin (`og`) is on for the type (`sources.ogImage.plugin: "og"`; its skill `og` covers templates and settings) → the type's featured image (`featuredImage` on the type; `get_schema` shows `[featured image: <field>]`) → an image named `mainImage`, `image`, `cover` or `heroImage` → the type's and the site's share image. The `social-image` check says which one a page uses.
+   - The share image is `seo.ogImage` → the generated card when Share images is on for the type (`sources.ogImage.level: "plugin"`; [share images](references/share-images.md)) → the type's featured image (`featuredImage` on the type; `get_schema` shows `[featured image: <field>]`) → an image named `mainImage`, `image`, `cover` or `heroImage` → the type's and the site's share image. The `social-image` check says which one a page uses.
    - A page without a share image: set its featured image. Change the schema only when the type has no featured image yet (the user's call).
    - Breadcrumbs and the article section come from the primary category (`primaryCategory` when the categories array has `options: { primary: true }`; the first category before one is set). To change them, set the primary category with `edit_document`, never a text field.
 3. Apply the fixes with `edit_document` (dry run first). Write a real description when the suggestion is a cut excerpt: 120–155 characters, the page's promise first. An empty meta title is fine when the template gives a good title.
-4. Images without alt text: write it yourself, or use `run_agent_action` with action `altText` (or `ai_assets_describe_image` when the AI Assets plugin is on).
+4. Images without alt text: write it yourself, or use `run_agent_action` with action `altText`.
    - An `author` check that warns: the page names nobody with the role author. Its `path` is the byline (or author) field. Ask the user who wrote it and add that person with `edit_document`; never guess a name.
 5. Run `seo_audit { id }` again and report the new score.
 
 ## Structured data (JSON-LD presets)
 
-A page's `seo.jsonLd` is an array of `seoJsonLd` items, each `{ _key, _type: "seoJsonLd", preset, …fields }`. Presets: `WebPage`, `Product`, `ProductGroup`, `LocalBusiness`, `Event`, `BreadcrumbList`, `NewsArticle`, `LiveBlogPosting`, `JobPosting`, `RealEstateListing`, `RealEstateAgent`, `Custom` (`json`). Article, FAQPage and HowTo come from the GEO plugin, WebSite and Organization from the site settings: never add them as `Custom`.
+A page's `seo.jsonLd` is an array of `seoJsonLd` items, each `{ _key, _type: "seoJsonLd", preset, …fields }`. Presets: `WebPage`, `Product`, `ProductGroup`, `LocalBusiness`, `Event`, `BreadcrumbList`, `NewsArticle`, `LiveBlogPosting`, `JobPosting`, `RealEstateListing`, `RealEstateAgent`, `Custom` (`json`). Article, FAQPage and HowTo come from AI visibility (fields `geoFaq` and `geoHowTo`), WebSite and Organization from the site settings: never add them as `Custom`.
 
 - **Pick the preset by the page.** A job posting: `JobPosting`. A property for sale or rent: `RealEstateListing`. A real estate office or agent: `RealEstateAgent`. Another shop or office: `LocalBusiness`. A news story: `NewsArticle`. Live coverage of an event: `LiveBlogPosting`. A product sold in sizes or colors: `ProductGroup`; one without variants: `Product`.
-- **Articles.** `NewsArticle` and `LiveBlogPosting` replace GEO's Article on the page and keep its authors. Their dates come from the type's `options.dates`; the authors from the byline. A live blog reads its updates from the document's `liveUpdates` array (`time`, `headline`, `text`); `coverageStartTime` is the item's or the document's.
+- **Articles.** `NewsArticle` and `LiveBlogPosting` replace the generated Article on the page and keep its authors. Their dates come from the type's `options.dates`; the authors from the byline. A live blog reads its updates from the document's `liveUpdates` array (`time`, `headline`, `text`); `coverageStartTime` is the item's or the document's.
 - **Paywalled pages.** A page is paywalled only when its `isAccessibleForFree` field is `false`; never set that field on your own. Without a paywalled-section class the audit's `paywall` check says so: an admin sets it with `update_plugin_settings { plugin: "seo", section: "structured", values: { paywallSelector: ".paywall" } }`, the class the website wraps the paywalled part in.
 - **Products.** Each variant needs its own `sku` or `gtin`; `productGroupID` is required. Ratings and reviews come only from the document (`aggregateRating`, `reviews`): never invent a rating or a review to fill a gap.
 - **Leave the item's fields empty when the document has the value.** The vertical presets read the document's own fields: `datePosted`, `validThrough`, `employmentType`, `remote`, `locality`, `country`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryUnit`, `externalId` for jobs; `price`, `currency`, `priceOnRequest`, `offer`, `status`, `propertyType`, `areaM2`, `rooms`, `address`, `location`, `reference` for listings; `address`, `phone`, `email`, `location` for offices. Copying them into the item makes them go stale.

@@ -207,7 +207,7 @@ const KIND_WORDS = { byline: 'byline', reference: 'reference', references: 'list
 
 /**
  * TES-688: which field holds the authors (`options.byline`): Automatic (the default; the line under it says which field
- * that is right now, by the server's own order), or a byline or reference field of the type. SEO, GEO, feeds and author
+ * that is right now, by the server's own order), or a byline or reference field of the type. SEO, feeds and author
  * archives read the people from it. Without a byline field, a button adds one (like the date fields above).
  */
 function AuthorsOption({ byline, fieldTitle, shown, onChange, onAdd }: { byline: ReturnType<typeof bylineOf>; fieldTitle: (name: string) => string; shown: (name: string | undefined) => ReactNode; onChange: (v: string | undefined) => void; onAdd: () => void }) {

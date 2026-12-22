@@ -48,13 +48,6 @@ edit_comment  module=workspace.comments tier=agent group=content.write perm=cont
 edit_document  tier=agent group=content.write perm=content:write toolset=content dry
 export_csv  tier=agent group=content.read perm=content:read toolset=pages read
 export_dataset  tier=agent group=content.read perm=content:read toolset=data read
-geo_audit  tier=agent group=plugins.tools perm=content:read toolset=geo read
-geo_crawler_hits  tier=agent group=plugins.tools perm=content:read toolset=geo read
-geo_llms_txt  tier=agent group=plugins.tools perm=content:read toolset=geo read
-geo_llms_txt_check_site  tier=agent group=plugins.tools perm=content:read toolset=geo read
-geo_llms_txt_update  tier=approval:plugins group=plugins.tools perm=admin toolset=geo dry
-geo_page  tier=agent group=plugins.tools perm=content:read toolset=geo read
-geo_robots  tier=agent group=plugins.tools perm=content:read toolset=geo read
 geocode_address  tier=agent group=content.read perm=content:read toolset=content read
 get_activity_event  tier=agent group=admin.audit perm=activity:read toolset=admin read
 get_ai_eval_run  module=agents tier=agent group=evals perm=content:read toolset=ai read
@@ -164,11 +157,6 @@ menus_overview  tier=agent group=plugins.tools perm=content:read toolset=menus r
 merge_terms  tier=agent group=content.publish perm=content:publish toolset=pages dry destructive
 move_page  tier=agent group=content.write perm=content:write toolset=pages dry destructive
 mutate  tier=agent group=content.write perm=content:write toolset=content dry destructive
-og_configure  tier=approval:plugins group=plugins.tools perm=admin toolset=og dry
-og_install_font  tier=approval:plugins group=plugins.tools perm=admin toolset=og dry
-og_preview  tier=agent group=plugins.tools perm=content:read toolset=og read
-og_regenerate  tier=agent group=plugins.tools perm=content:publish toolset=og dry
-og_templates  tier=agent group=plugins.tools perm=content:read toolset=og read
 preview_ai_prompt  module=ai tier=agent group=ai perm=admin toolset=ai read
 preview_digest  module=notifications tier=agent group=admin.integrations perm=admin toolset=email read
 preview_server_backup_retention  tier=agent group=instance perm=admin toolset=instance read
@@ -220,15 +208,27 @@ search_knowledge  surfaces=assistant module=ai tier=agent group=content.read per
 send_digest  module=notifications tier=agent group=admin.integrations perm=admin toolset=email dry destructive
 send_test_email  tier=agent group=email.manage perm=email:manage toolset=email destructive confirm
 send_test_submission  module=forms tier=agent group=forms perm=content:write toolset=forms
+seo_ai_audit  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_ai_page  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_audit  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_card_font  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry
+seo_card_preview  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_card_regenerate  tier=agent group=plugins.tools perm=content:publish toolset=seo dry
+seo_card_templates  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_card_types  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry
 seo_configure  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry
+seo_crawler_hits  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_insights_document  tier=agent group=plugins.tools perm=content:read toolset=seo-insights read
 seo_insights_links  tier=agent group=plugins.tools perm=content:read toolset=seo-insights read
 seo_insights_opportunities  tier=agent group=plugins.tools perm=content:read toolset=seo-insights read
 seo_insights_site  tier=agent group=plugins.tools perm=content:read toolset=seo-insights read
 seo_insights_sync  tier=agent group=plugins.tools perm=content:write toolset=seo-insights
 seo_insights_test_connection  tier=agent group=plugins.tools perm=admin toolset=seo-insights
+seo_llms_txt  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_llms_txt_check  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_llms_txt_update  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry
 seo_meta  tier=agent group=plugins.tools perm=content:read toolset=seo read
+seo_robots  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_settings_check  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_sitemap_check  tier=agent group=plugins.tools perm=content:read toolset=seo read
 set_ai_agents_paused  module=agents tier=agent|studio:ai-resume group=admin.agents perm=admin toolset=ai

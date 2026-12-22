@@ -385,7 +385,7 @@ export const careers: UseCase = {
   summary: 'Fennick Robotics, a maker of warehouse robots: job postings with JobPosting markup and closing dates, departments and locations, an application form with a private CV, applications triaged by the hiring managers, automations that close postings and route applications, and the hiring team\'s discussions and notes.',
   private: false,
   modules: ['forms', 'automations', 'workspace.comments', 'workspace.discussions', 'workspace.notes', 'ai'],
-  plugins: ['og'],
+  plugins: ['seo.images'],
   pins: ['submissions', 'notes'],
   members: { mira: 'editor', elif: 'editor', jonas: 'editor', amara: 'editor', kenji: 'editor', leo: 'contributor', priya: 'admin' },
   settings: {

@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # Share images reference
 
-This page lists every key, binding, setting, route, MCP tool and error of the built-in **Share images** plugin (`og`). To set it up, read the [Share images guide](../guides/share-images.md).
+This page lists every key, binding, setting, route, MCP tool and error of **Share images**, a part of the built-in [SEO plugin](../guides/seo.md) (`seo.images`). To set it up, read the [Share images guide](../guides/share-images.md).
 
 **On this page**
 
@@ -68,7 +68,7 @@ A change to `options.og` is the schema change `type_options_changed` ([Schema ch
 Keys:
 
 - **`name`** (required): `^[a-z][a-zA-Z0-9-]{0,47}$`.
-- **`title`**, **`description`**: shown in the Studio and in `og_templates`.
+- **`title`**, **`description`**: shown in the Studio and in `seo_card_templates`.
 - **`size`**: `{ width, height }`, 200–2400 × 100–2400. Default 1200 × 630.
 - **`format`**: `jpeg` (default, quality 86) or `png`.
 - **`theme`**: [theme tokens](#theme-tokens) the template fixes.
@@ -114,47 +114,47 @@ The built-in templates:
 ## Theme tokens
 
 - **Colours** (CSS colours): `background`, `text`, `muted`, `accent`, `fallbackBackground` (behind the image area when there is no image).
-- **Fonts**: `headingFont`, `bodyFont`. `Inter`, `Funnel Display`, `Source Serif 4`, an [installed Google font](#google-fonts) by its family name (`Playfair Display`), or the id of a TTF, OTF or WOFF file in the media library (`file-…`). A family that is not installed renders in Inter, and `og_templates` lists it in `issues`.
+- **Fonts**: `headingFont`, `bodyFont`. `Inter`, `Funnel Display`, `Source Serif 4`, an [installed Google font](#google-fonts) by its family name (`Playfair Display`), or the id of a TTF, OTF or WOFF file in the media library (`file-…`). A family that is not installed renders in Inter, and `seo_card_templates` lists it in `issues`.
 - **Images** (image ids, `image-…`): `logo`, `fallbackImage`.
 
 Defaults: white background, `#111827` text, `#4b5563` secondary text, `#2b3fd8` accent, `#e5e7eb` fallback background, Inter for both fonts, no logo and no fallback image.
 
 ## Settings
 
-The plugin's options are project options.
+They are project options of the SEO plugin, on the settings pages `templates` and `brand`.
 
-- **People** edit them on the **Share images** tab of **SEO**. **Settings › Modules & plugins › Share images › Configure** lists the pages **Templates** and **Brand** and links there.
-- **Agents** use `update_plugin_settings` (`PUT /v1/projects/:pid/plugins/og/settings/<page>`), and `og_configure` for which types get cards.
+- **People** edit them on the **Share images** tab of **SEO**. **Settings › Modules & plugins › SEO › Configure** lists the pages **Templates** and **Brand** and links there.
+- **Agents** use `update_plugin_settings` (`PUT /v1/projects/:pid/plugins/seo/settings/<page>`), and `seo_card_types` for which types get cards.
 - **A server** gives every project its defaults in the plugin's `separe.config.*` entry:
 
   ```js
-  { use: 'builtin:og', options: { template, accent, … } }
+  { use: 'builtin:seo', options: { template, accent, … } }
   ```
 
 The options:
 
-- **`appliesTo`**: `{ on: [...], off: [...] }`, the types that differ from the default ([Which types get cards](../guides/share-images.md#which-types-get-cards)). `on` lists types without a URL that get cards anyway; `off` lists types with a URL that get none.
+- **`cardTypes`**: `{ on: [...], off: [...] }`, the types that differ from the default ([Which types get cards](../guides/share-images.md#which-types-get-cards)). `on` lists types without a URL that get cards anyway; `off` lists types with a URL that get none.
 - **`template`**: the default template (default `standard`).
 - **`typeTemplates`**: `[{ type, template }]`, a template per type.
-- **`siteName`**: the name on the card. Empty: the website's name (**Settings › Websites**), else the project name.
+- **`cardSiteName`**: the name on the card. Empty: the website's name (**Settings › Websites**), else the project name.
 - **The theme**: `background`, `text`, `muted`, `accent`, `fallbackBackground`, `headingFont`, `bodyFont`, and the image options `logo` and `fallbackImage` (`{ _type: 'image', asset: { _ref } }`).
 
-`siteName` and the theme are [per site](plugin-api/options-and-hooks.md#per-site-options): `sites: [{ site, …values }]`.
+`cardSiteName` and the theme are [per site](plugin-api/options-and-hooks.md#per-site-options): `sites: [{ site, …values }]`.
 
-Types with `options.og` in the schema ignore `appliesTo`, and the schema's `options.og.template` wins over `typeTemplates`. Private types and form types never get cards.
+Types with `options.og` in the schema ignore `cardTypes`, and the schema's `options.og.template` wins over `typeTemplates`. Private types and form types never get cards.
 
 ## Google Fonts
 
 An admin installs a Google Fonts family once. Then a theme names it like a bundled font.
 
-- **Install:** the Studio's **Google font** button, `POST …/fonts/google` or `og_install_font`.
+- **Install:** the Studio's **Google font** button, `POST …/cards/fonts/google` or `seo_card_font`.
 - **Hosts:** the server asks `fonts.googleapis.com` (the CSS API) for the family's TTF files and downloads them from `fonts.gstatic.com`. Only the family name is sent. These are the plugin's only outbound hosts (`network.hosts` in its manifest).
 - **Weights:** regular (400) and bold (700), the weights the built-in templates use. A family without one of them uses its nearest weight; the answer lists it in `substituted`.
 - **Storage:** the files are font assets in the dataset's media library (`<Family> <weight> (Google Fonts)`), recorded in the plugin's store per dataset. Cards render from them offline. Installing again reuses the same files.
 - **Datasets:** a family is installed per dataset. In another dataset it renders in Inter until you install it there too (`issues` says so).
 - **Licence:** Google Fonts are under the SIL Open Font License or the Apache License 2.0. Both allow images such as share cards.
 
-`og_templates` returns `googleFonts` (`installed` always, `suggested` with `detail: true`):
+`seo_card_templates` returns `googleFonts` (`installed` always, `suggested` with `detail: true`):
 
 ```json
 {
@@ -181,34 +181,34 @@ Theme tokens, first match wins:
 
 The template: the type's `options.og.template`, then `typeTemplates`, then `template`, then `standard`.
 
-Whether a type gets cards (`reason` in `og_templates` and `/info`; `source` says who decided: `private`, `code`, `settings` or `default`):
+Whether a type gets cards (`reason` in `seo_card_templates` and `/cards/info`; `source` says who decided: `private`, `code`, `settings` or `default`):
 
 - `private_type`, `not_a_document_type`: never;
 - `on_in_code`, `off_in_code`: the schema's `options.og`;
-- `turned_on`, `turned_off`: the `appliesTo` setting;
+- `turned_on`, `turned_off`: the `cardTypes` setting;
 - `has_url`, `no_url`: by default, a type gets cards when it has a permalink.
 
-The share image order of the SEO plugin is in [The share image](../guides/seo.md#the-share-image).
+The order in which a page takes its share image is in [The share image](../guides/seo.md#the-share-image).
 
 ## HTTP routes
 
-All under `/plugins/og/:projectId`, with `?dataset=` (default: the project's default dataset).
+All under `/plugins/seo/:projectId`, with `?dataset=` (default: the project's default dataset).
 
 - **`GET …/card/:dataset/:id.jpg?v=&site=&lang=`** (or `.png`): the card. Public for published content of public datasets; a private dataset needs a token (`401`).
-  - `site` and `lang` choose the card of another site or language than the document's own. Take the whole URL from `…/info`.
-  - The response has `x-separe-og: hit | miss`, an ETag and the project's cache headers.
+  - `site` and `lang` choose the card of another site or language than the document's own. Take the whole URL from `…/cards/info`.
+  - The response has `x-separe-card: hit | miss`, an ETag and the project's cache headers.
   - With the current `?v=`: `Cache-Control: public, max-age=31536000, immutable`.
-  - `404 og_no_card` for a type without cards; `404 not_found` for a missing document or one the caller cannot read (a private type's, for anonymous callers).
-- **`GET …/info?id=&lang=&site=`**: `{ id, type, covered, reason, prefer, template, url, width, height, mimeType, alt, v }`. Public like the card. The SEO plugin calls it.
+  - `404 seo_no_card` for a type without cards; `404 not_found` for a missing document or one the caller cannot read (a private type's, for anonymous callers).
+- **`GET …/cards/info?id=&lang=&site=`**: `{ id, type, covered, reason, prefer, template, url, width, height, mimeType, alt, v }`. Public like the card.
   - `url` carries `&site=` and `&lang=` when the card is for another site or language than the document's own, so the URL serves exactly that card.
   - `lang` must be a language of the project. Any other value is ignored.
-- **`GET …/preview?id=&perspective=drafts|published&template=&theme=<JSON>&siteName=&site=&lang=`**: the card as an image, drafts by default, never cached on disk. Needs `content:read`.
+- **`GET …/cards/preview?id=&perspective=drafts|published&template=&theme=<JSON>&siteName=&site=&lang=`**: the card as an image, drafts by default, never cached on disk. Needs `content:read`.
   - `template`, `theme` and `siteName` try unsaved settings.
   - `json=1` returns the values, sources and locks instead.
-  - A private type's document answers `422 og_private_type`.
-- **`GET …/templates`**: what `og_templates` returns. Needs `content:read`.
-- **`POST …/regenerate`** `{ ids?, type?, all?, limit?, dryRun? }`: what `og_regenerate` does. Needs `content:publish`.
-- **`POST …/fonts/google`** `{ family, use?, dryRun? }`: what `og_install_font` does. Needs `admin`. With `use`, the answer also has `configured`:
+  - A private type's document answers `422 seo_private_type`.
+- **`GET …/cards/templates`**: what `seo_card_templates` returns. Needs `content:read`.
+- **`POST …/cards/regenerate`** `{ ids?, type?, all?, limit?, dryRun? }`: what `seo_card_regenerate` does. Needs `content:publish`.
+- **`POST …/cards/fonts/google`** `{ family, use?, dryRun? }`: what `seo_card_font` does. Needs `admin`. With `use`, the answer also has `configured`:
 
   ```text
   { family, installed, dataset, files: [{ weight, asset, from }], substituted, note? }
@@ -216,46 +216,47 @@ All under `/plugins/og/:projectId`, with `?dataset=` (default: the project's def
 
 ## MCP tools
 
-The tools are in the toolset `og`:
+The tools are in the toolset `seo`, while Share images is on:
 
 ```text
-…/mcp?toolsets=core,og
+…/mcp?toolsets=core,seo
 ```
 
-- **`og_templates`** (`content:read`, read-only): `{ type?, detail? }`. The renderer, the templates, which types get cards (`covered`, `source` and `reason`), the settings' problems and the cache size.
+- **`seo_card_templates`** (`content:read`, read-only): `{ type?, detail? }`. The renderer, the templates, which types get cards (`covered`, `source` and `reason`), the settings' problems and the cache size.
   - By default each type is a short row: `covered`, `reason`, `source`, `template`.
   - `type` returns one type in full: the expressions that fill the card, the theme and the locked tokens.
   - `detail: true` returns every type in full and the suggested Google Fonts.
-- **`og_preview`** (`content:read`, read-only): `{ id, perspective?, template?, theme?, siteName?, site?, lang?, includeImage? }`. The card's URL, values and sources. `template`, `theme` and `siteName` try another template, theme or site name without saving. `includeImage` adds the image as base64.
-- **`og_regenerate`** (`content:publish`, idempotent): `{ ids?, type?, all?, limit?, dryRun? }`. Drops cached cards and renders them again.
+- **`seo_card_preview`** (`content:read`, read-only): `{ id, perspective?, template?, theme?, siteName?, site?, lang?, includeImage? }`. The card's URL, values and sources. `template`, `theme` and `siteName` try another template, theme or site name without saving. `includeImage` adds the image as base64.
+- **`seo_card_regenerate`** (`content:publish`, idempotent): `{ ids?, type?, all?, limit?, dryRun? }`. Drops cached cards and renders them again.
   - `ids`: those published documents.
   - `type`: the latest published documents of the type, up to `limit` (default 50, at most 500).
   - `all: true` empties the whole cache. Cards then render on their next request.
-- **`og_configure`** (`admin`, idempotent): `{ types, dryRun? }`. `types` is `{ "<type>": true | false | null }`: cards on, off, or back to the default. The answer has the saved `appliesTo` and every type's `covered`, `source` and `reason`. The other options are the settings pages `templates` and `brand` (`update_plugin_settings`).
-- **`og_install_font`** (`admin`, idempotent, open world): `{ family, use?, dryRun? }`. Downloads a [Google font](#google-fonts). `use: "heading" | "body" | "both"` also saves it as that font for every site. `dryRun` lists the files without downloading.
+- **`seo_card_types`** (`admin`, idempotent): `{ types, dryRun? }`. `types` is `{ "<type>": true | false | null }`: cards on, off, or back to the default. The answer has the saved `cardTypes` and every type's `covered`, `source` and `reason`. The other options are the settings pages `templates` and `brand` (`update_plugin_settings`).
+- **`seo_card_font`** (`admin`, idempotent, open world): `{ family, use?, dryRun? }`. Downloads a [Google font](#google-fonts). `use: "heading" | "body" | "both"` also saves it as that font for every site. `dryRun` lists the files without downloading.
 
 ## Errors
 
-- **`og_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori`.
-- **`og_busy`** (503): too many cards are being rendered at once. Two render at a time and up to 40 wait. Try again in a few seconds; a card that was rendered once is served from the cache.
-- **`og_no_card`** (404): the document's type gets no card.
-- **`og_private_type`** (422): a private type's document has no card, not even a preview; or `og_configure` tried to turn a private type on.
-- **`og_type_locked`** (409): `og_configure` tried to switch a type whose schema sets `options.og`.
-- **`og_unknown_type`** (404): `og_configure` named a type the schema does not have.
-- **`og_unknown_template`** (404): `template=` names no template.
-- **`og_render_failed`** (422): Satori could not lay out the template (unsupported CSS).
-- **`og_empty_card`** (422): the root element's `$if` is empty for this document.
-- **`og_font_unknown`** (404): Google Fonts has no such family. Check the spelling and capitals on fonts.google.com.
-- **`og_font_unreachable`** (502): the server could not reach `fonts.googleapis.com` or `fonts.gstatic.com`. The hint suggests uploading the TTF files instead.
-- **`og_font_unusable`** (422 or 502): a file is larger than 10 MB, or not a TTF, OTF or WOFF file.
-- **`og_font_weight_unavailable`** (422): the family has no regular-style file the renderer can use.
+- **`plugin_disabled`** (404): Share images, or the whole SEO plugin, is off in the project.
+- **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori`.
+- **`seo_card_busy`** (503): too many cards are being rendered at once. Two render at a time and up to 40 wait. Try again in a few seconds; a card that was rendered once is served from the cache.
+- **`seo_no_card`** (404): the document's type gets no card.
+- **`seo_private_type`** (422): a private type's document has no card, not even a preview; or `seo_card_types` tried to turn a private type on.
+- **`seo_type_locked`** (409): `seo_card_types` tried to switch a type whose schema sets `options.og`.
+- **`seo_unknown_type`** (404): `seo_card_types` named a type the schema does not have.
+- **`seo_unknown_template`** (404): `template=` names no template.
+- **`seo_card_render_failed`** (422): Satori could not lay out the template (unsupported CSS).
+- **`seo_card_empty`** (422): the root element's `$if` is empty for this document.
+- **`seo_font_unknown`** (404): Google Fonts has no such family. Check the spelling and capitals on fonts.google.com.
+- **`seo_font_unreachable`** (502): the server could not reach `fonts.googleapis.com` or `fonts.gstatic.com`. The hint suggests uploading the TTF files instead.
+- **`seo_font_unusable`** (422 or 502): a file is larger than 10 MB, or not a TTF, OTF or WOFF file.
+- **`seo_font_weight_unavailable`** (422): the family has no regular-style file the renderer can use.
 - **`bad_request`** (400): a missing `id`, an invalid `theme`, unknown settings.
 
 ## Rendering and cache
 
 - Satori lays the card out and draws it as SVG; sharp rasterizes it and encodes JPEG (quality 86, mozjpeg) or PNG. A card with a photo is about 30–150 KB.
 - Images are read from the media library as the caller, resized to the card size, and embedded.
-- The cache key (`v`) is a hash of the template, the size, the format, the values, the image ids and the theme. Files live in `<data dir>/cache/plugins/og/<projectId>/<v>.jpg`, at most 2,000 per project (the oldest go first).
+- The cache key (`v`) is a hash of the template, the size, the format, the values, the image ids and the theme. Files live in `<data dir>/cache/plugins/seo/<projectId>/<v>.jpg`, at most 2,000 per project (the oldest go first).
 - Publishing renders the cards of the published documents (up to 20 per publish) in the background.
 - A card is only ever served to a caller who computed the same `v` from content they may read.
 - The disk cache is per server. With several servers, each renders its own copy; a CDN in front absorbs it.

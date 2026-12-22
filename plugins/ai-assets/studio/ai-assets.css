@@ -39,31 +39,6 @@
 @media (prefers-reduced-motion: reduce) { .aia-skeleton { animation: none; } }
 .aia-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; font-size: .75rem; color: var(--muted-foreground); }
 
-/* ---------------------------------------------------------------- tool page */
-.aia-page { max-width: 72rem; margin: 0 auto; padding: 1rem; display: flex; flex-direction: column; gap: 1.5rem; }
-@media (min-width: 640px) { .aia-page { padding: 1.5rem 2rem 3rem; } }
-.aia-panel { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: 1rem; }
-@media (min-width: 640px) { .aia-panel { padding: 1.25rem 1.5rem; } }
-.aia-split { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1024px) { .aia-split { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); } }
-.aia-stats { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 768px) { .aia-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.aia-stat { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem .875rem; background: var(--card); min-width: 0; }
-.aia-stat-label { font-size: .75rem; color: var(--muted-foreground); }
-.aia-stat-value { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: .125rem; overflow-wrap: anywhere; }
-.aia-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.aia-item { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .75rem; align-items: center; padding: .625rem .75rem; border-top: 1px solid var(--border); font-size: .8125rem; }
-.aia-item:first-child { border-top: 0; }
-.aia-thumb { width: 3rem; height: 3rem; border-radius: calc(var(--radius) - 4px); object-fit: cover; background: var(--muted); border: 1px solid var(--border); }
-.aia-item-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aia-item-sub { color: var(--muted-foreground); overflow-wrap: anywhere; }
 .aia-err { color: var(--destructive); }
-.aia-bars { display: flex; align-items: flex-end; gap: 2px; height: 4rem; }
-.aia-bars > div { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: color-mix(in oklab, var(--primary) 70%, transparent); }
-.aia-bars > div[data-zero="true"] { background: var(--muted); height: 2px !important; }
-.aia-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .375rem 1rem; font-size: .8125rem; }
-.aia-kv dt { color: var(--muted-foreground); }
-.aia-kv dd { margin: 0; overflow-wrap: anywhere; }
-.aia-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .aia-spin { animation: aia-spin 1s linear infinite; }
 @keyframes aia-spin { to { transform: rotate(360deg) } }

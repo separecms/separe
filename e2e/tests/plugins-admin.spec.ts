@@ -1,13 +1,11 @@
 // 0.18 (TES-323), 0.21 (WS-W): Server admin › Plugins. The catalog as cards that open each plugin's page: header with status,
 // Install / Uninstall and the instance switch, the README, what it adds, permissions, network access, configuration,
-// where it is on and health. The seeded server loads the built-in SEO and GEO plugins plus the demo plugins
+// where it is on and health. The seeded server loads the built-in SEO and Menus plugins plus the demo plugins
 // (e2e/support/separe.config.mjs); AI Assets ships with Separe and is not installed, so the install test installs it,
-// configures it, tests it and uninstalls it again (desktop only, restored in a finally block). The switch test turns GEO
+// configures it, tests it and uninstalls it again (desktop only, restored in a finally block). The switch test turns Menus
 // off and on again and restores the stored state.
 import type { APIRequestContext, Page } from '@playwright/test'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { test, expect, studio, PID, withInstanceLlm } from '../support/fixtures.ts'
+import { test, expect, studio, PID } from '../support/fixtures.ts'
 
 interface Entry { name: string; title: string; builtin: boolean; status: string; origin: string; instance: { enabled: boolean; source: string } }
 
@@ -56,7 +54,7 @@ test('Server admin › Modules & plugins: cards open a details page with the REA
   const dev = details.getByTestId('plugin-developers')
   await dev.click()
   await expect(details.getByText('GET /plugins/seo/:pid/meta')).toBeVisible() // routes under "For developers"
-  await expect(details.locator('#plugin-network')).toContainText('Makes no calls to other servers')
+  await expect(details.locator('#plugin-network')).toContainText('fonts.googleapis.com')
   // 2026-11-17: the settings have their own screens; the page lists the project pages (none is server-wide).
   await expect(details.getByTestId('plugin-settings-card')).toContainText('Analysis')
   await expect(details.getByTestId('plugin-settings-card')).toContainText('None: every option is set in each project')
@@ -142,7 +140,7 @@ test('install a bundled plugin from Server admin, set an instance secret, test i
 
 // 0.30 (TES-327): AI Assets on the Studio's media extension points, with the mock provider (SEPARE_AI_ASSETS_MOCK=1).
 // It lives in this file because it installs the plugin like the test above, and tests in one file run in turn.
-test('AI Assets in the Studio: Generate in Media and in the image picker, alt text for a selection, the AI tab', async ({ page, api }, info) => {
+test('AI Assets in the Studio: Generate in Media and in the image picker, the AI tab', async ({ page, api }, info) => {
   test.skip(info.project.name !== 'desktop', 'installing changes the whole server: run it from one project only')
   const before = (await catalog(api)).plugins.find((p) => p.name === 'ai-assets')!
   const installHere = before.origin === 'bundled'
@@ -173,52 +171,14 @@ test('AI Assets in the Studio: Generate in Media and in the image picker, alt te
     await expect(gen).toHaveCount(0)
     await expect(page.getByText('Image saved to the media library')).toBeVisible()
 
-    // Selection › Generate alt text: progress and a result per image. TES-517 (C5): alt text is the core altText action
-    // on the server's LLM (a mock that sees images, set in Server admin › AI for the moment of this step).
-    await withInstanceLlm(async () => {
-      const llm = await (await api.get('/v1/instance/ai')).json()
-      if (llm.source === 'stored') return // a saved setting decides; another test owns Server admin › AI
-      const mock = createServer((req, res) => {
-        let raw = ''
-        req.on('data', (c) => { raw += c })
-        req.on('end', () => {
-          const schema = (() => { try { return JSON.parse(raw).response_format?.json_schema?.schema } catch { return null } })()
-          const fill = (s: any): unknown => s?.type === 'object' ? Object.fromEntries(Object.entries(s.properties ?? {}).map(([k, v]) => [k, fill(v)])) : s?.type === 'string' ? 'A red bicycle on a green hill' : null
-          res.setHeader('content-type', 'application/json')
-          res.end(JSON.stringify({ model: 'e2e-vision', choices: [{ message: { content: JSON.stringify(fill(schema)) }, finish_reason: 'stop' }], usage: { prompt_tokens: 300, completion_tokens: 12 } }))
-        })
-      })
-      await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()))
-      try {
-        const base = `http://127.0.0.1:${(mock.address() as AddressInfo).port}/v1`
-        const put = await api.patch('/v1/instance/ai', { data: {
-          providers: [{ id: 'mock', kind: 'openai-compatible', label: 'E2E vision', baseUrl: base, effort: null, referer: null, title: null, headers: [] }],
-          models: [{ provider: 'mock', model: 'e2e-vision', vision: true }], secrets: { mock: { apiKey: 'sk-e2e-vision-0123456789' } },
-        } })
-        expect(put.ok(), await put.text()).toBe(true)
-        await page.reload()
-        await page.getByRole('checkbox', { name: `Select ${name}` }).click()
-        await page.getByTestId('bulk-bar').getByRole('button', { name: 'Generate alt text' }).click()
-        const alt = page.getByRole('dialog', { name: 'Generate alt text' })
-        await alt.getByRole('button', { name: 'Generate', exact: true }).click()
-        await expect(alt.getByText('Finished: 1 written.')).toBeVisible()
-        await alt.getByRole('button', { name: 'Close', exact: true }).first().click()
-        await page.getByTestId('bulk-bar').getByRole('button', { name: 'Clear selection' }).click()
-        // The one AI usage view: the calls are in the project's AI log as plugin:ai-assets.
-        const usage = await (await api.get(`/v1/projects/${pid}/ai/usage`)).json()
-        expect(JSON.stringify(usage.byFeature)).toContain('plugin:ai-assets')
-      } finally {
-        await api.delete('/v1/instance/ai')
-        await new Promise<void>((r) => mock.close(() => r()))
-      }
-    })
+    // The one AI usage view: the image is in the project's AI log as plugin:ai-assets.
+    expect(JSON.stringify((await (await api.get(`/v1/projects/${pid}/ai/usage`)).json()).byFeature)).toContain('plugin:ai-assets')
 
-    // The file page's AI tab: the origin; alt text, tags and the focal point are in the ✨ AI menu (media-ai.spec.ts).
+    // The file page's AI tab: the origin and edits; alt text, tags and the focal point are the core's (media-ai.spec.ts).
     await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
     await expect(page.getByTestId('asset-page')).toBeVisible()
     await page.getByRole('tab', { name: 'AI', exact: true }).click()
     await expect(page.getByTestId('ai-asset-panel')).toContainText('Not generated with AI Assets.')
-    await expect(page.getByTestId('ai-asset-panel')).toContainText('✨ AI menu')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('media-page')).toBeVisible()
 
@@ -243,33 +203,33 @@ test('AI Assets in the Studio: Generate in Media and in the image picker, alt te
 test('turning a plugin off for the server from its page locks it off in Settings › Modules & plugins', async ({ page, api }, info) => {
   test.skip(info.project.name !== 'desktop', 'the instance setting is shared: toggle it from one project only')
   const before = await catalog(api)
-  const geo = before.plugins.find((p) => p.name === 'geo')!
-  const geoOn = async () => (await catalog(api)).plugins.find((p) => p.name === 'geo')!.instance.enabled
+  const menus = before.plugins.find((p) => p.name === 'menus')!
+  const menusOn = async () => (await catalog(api)).plugins.find((p) => p.name === 'menus')!.instance.enabled
   try {
-    if (!geo.instance.enabled) expect((await api.patch('/v1/instance/plugins', { data: { plugins: { geo: true } } })).ok()).toBeTruthy()
-    await page.goto('/admin/instance/plugins/geo')
+    if (!menus.instance.enabled) expect((await api.patch('/v1/instance/plugins', { data: { plugins: { menus: true } } })).ok()).toBeTruthy()
+    await page.goto('/admin/instance/plugins/menus')
     const sw = page.getByTestId('plugin-instance-switch')
     await expect(sw).toBeChecked()
     await sw.click()
     // modules-ui: turning off asks first.
-    await expect(page.getByRole('alertdialog')).toContainText(`Turn off ${geo.title} for this server?`)
+    await expect(page.getByRole('alertdialog')).toContainText(`Turn off ${menus.title} for this server?`)
     await page.getByRole('alertdialog').getByRole('button', { name: 'Turn off' }).click()
     await expect(sw).not.toBeChecked()
-    await expect(page.getByText(`${geo.title} turned off for this server`)).toBeVisible()
-    await expect.poll(geoOn).toBe(false)
+    await expect(page.getByText(`${menus.title} turned off for this server`)).toBeVisible()
+    await expect.poll(menusOn).toBe(false)
     await expect(page.getByTestId('plugin-status')).toHaveText('Off')
 
     // The project's plugin page: off for the server, the switch disabled, a link back to Admin.
-    await page.goto(studio('/settings/plugins/geo'))
+    await page.goto(studio('/settings/plugins/menus'))
     await expect(page.getByTestId('project-plugin-page')).toBeVisible()
     await expect(page.getByTestId('plugin-instance-off')).toContainText('Off for this server')
     await expect(page.getByTestId('project-plugin-page').getByRole('switch').first()).toBeDisabled()
     await page.getByTestId('plugin-instance-off').getByRole('link', { name: 'Server admin › Modules & plugins' }).click()
-    await expect(page).toHaveURL(/\/admin\/instance\/plugins\/geo$/)
+    await expect(page).toHaveURL(/\/admin\/instance\/plugins\/menus$/)
     await page.getByTestId('plugin-instance-switch').click()
     await expect(page.getByTestId('plugin-instance-switch')).toBeChecked()
-    await expect.poll(geoOn).toBe(true)
+    await expect.poll(menusOn).toBe(true)
   } finally {
-    await api.patch('/v1/instance/plugins', { data: { plugins: { geo: geo.instance.enabled } } })
+    await api.patch('/v1/instance/plugins', { data: { plugins: { menus: menus.instance.enabled } } })
   }
 })

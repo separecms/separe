@@ -14,7 +14,8 @@ Separe has one LLM setup per server, and an organization can add [connections of
 - AI automation steps;
 - AI translation (the `llm` translation provider);
 - the [AI assistant](../guides/ai-assistant.md) in the Studio;
-- plugins that call `ctx.llm`, such as [AI Assets](../extending/ai-assets.md) (alt text and focal points).
+- [AI for images](images-and-media/library.md#ai-for-images): alt text, tags and focal points;
+- plugins that call `ctx.llm`, such as [SEO insights](seo-insights.md) (title suggestions).
 
 The setup has four provider kinds (Anthropic, OpenAI, OpenRouter and any OpenAI-compatible endpoint), a main model with ordered fallbacks, and prices for cost reporting. It is stored in the admin database and applied without a restart, like [Server admin › Email](../self-hosting/email.md#server-email). The LLM has no environment variables.
 

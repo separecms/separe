@@ -55,15 +55,20 @@ export interface CatalogRow {
   action?: { to: string; label: string; ariaLabel: string; testId: string }
   /** The switch, or a link to the page that owns it. */
   control?: ReactNode
+  /** TES-892: the parts of a plugin that have their own switch, listed under the row. */
+  parts?: PartRow[]
   /** What Details opens. */
   details: ReactNode
   /** More words to search by (author, what it adds). */
   keywords?: string
   /** TES-891: the parts of a module (Workspace: Comments, Discussions, Notes), each with its own switch, listed under its row. */
-  parts?: CatalogRow[]
+  moduleParts?: CatalogRow[]
   /** data-* attributes of the row (data-module, data-plugin, data-status). */
   data: Record<string, string | undefined>
 }
+
+/** A part of a plugin with its own switch (`<plugin>.<part>` in the switches of every level). */
+export interface PartRow { /** The switch: `seo.images`. */ name: string; title: string; description: string; on: boolean; disabled: boolean; badges?: ReactNode; switchLabel: string; onToggle: (on: boolean) => void }
 
 export interface CatalogTabSpec {
   rows: CatalogRow[] | undefined
@@ -128,14 +133,14 @@ function CatalogTabView({ tab, spec, params }: { tab: CatalogTab; spec: CatalogT
   const status = params.status as RowStatus | 'all'
   const category = params.category
   const q = words(params.q)
-  const matches = (r: CatalogRow) => !q.length || q.every((w) => [r.title, r.name, r.summary ?? '', catTitle(catOf(r)), r.keywords ?? ''].join(' ').toLowerCase().includes(w))
-  const hasStatus = (r: CatalogRow, s: RowStatus) => r.status === s || !!r.parts?.some((x) => x.status === s)
+  const matches = (r: CatalogRow) => !q.length || q.every((w) => [r.title, r.name, r.summary ?? '', catTitle(catOf(r)), r.keywords ?? '', ...(r.parts ?? []).map((x) => x.title)].join(' ').toLowerCase().includes(w))
+  const hasStatus = (r: CatalogRow, s: RowStatus) => r.status === s || !!r.moduleParts?.some((x) => x.status === s)
   // A module is listed when it or one of its parts matches; then the parts that match are listed under it, or all of them when only the module does.
   const shown = (rows ?? []).flatMap((r) => {
     if (category !== 'all' && catOf(r) !== category) return []
-    const named = r.parts?.filter(matches) ?? []
-    const parts = r.parts && (named.length ? named : matches(r) ? r.parts : []).filter((x) => status === 'all' || x.status === status)
-    return parts?.length || (matches(r) && (status === 'all' || r.status === status)) ? [parts ? { ...r, parts } : r] : []
+    const named = r.moduleParts?.filter(matches) ?? []
+    const moduleParts = r.moduleParts && (named.length ? named : matches(r) ? r.moduleParts : []).filter((x) => status === 'all' || x.status === status)
+    return moduleParts?.length || (matches(r) && (status === 'all' || r.status === status)) ? [moduleParts ? { ...r, moduleParts } : r] : []
   })
   const statusCount = (s: RowStatus) => (rows ?? []).filter((r) => hasStatus(r, s)).length
   const statuses = (spec.statuses ?? ['on', 'off']).filter((s) => s === 'on' || s === 'off' || statusCount(s) > 0 || status === s)
@@ -235,13 +240,26 @@ function CatalogRowView({ row: r }: { row: CatalogRow }) {
             </CollapsibleTrigger>
           </div>
         </div>
+        {!!r.parts?.length && (
+          <ul aria-label={`Parts of ${r.title}`} className={cn('mb-2 space-y-1 px-3 sm:pr-14 sm:pl-16', r.muted && 'text-muted-foreground')} data-testid="row-parts">
+            {r.parts.map((x) => (
+              <li key={x.name} className="flex items-center gap-3 py-1" data-part={x.name} data-status={x.on ? 'on' : 'off'}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">{x.title}{x.badges}</div>
+                  <p className="line-clamp-2 text-xs text-muted-foreground sm:line-clamp-1">{x.description}</p>
+                </div>
+                <Switch size="sm" checked={x.on} disabled={x.disabled} onCheckedChange={x.onToggle} aria-label={x.switchLabel} />
+              </li>
+            ))}
+          </ul>
+        )}
         <CollapsibleContent id={detailsId}>
           <div className="space-y-3 border-t bg-muted/30 px-3 py-3 text-sm sm:px-4 sm:pl-16" data-testid="row-details">{r.details}</div>
         </CollapsibleContent>
       </Collapsible>
-      {!!r.parts?.length && (
+      {!!r.moduleParts?.length && (
         <ul className="divide-y border-t pl-6 sm:pl-12" aria-label={`Parts of ${r.title}`} data-testid="row-parts">
-          {r.parts.map((x) => <CatalogRowView key={x.name} row={x} />)}
+          {r.moduleParts.map((x) => <CatalogRowView key={x.name} row={x} />)}
         </ul>
       )}
     </li>
@@ -350,7 +368,7 @@ export function moduleCatalogRows(modules: ModuleRow[], row: (m: ModuleRow) => C
     const parts = modules.filter((x) => x.partOf === m.name).map(row)
     if (!parts.length) return r
     const on = parts.filter((x) => x.status === 'on').length
-    return { ...r, parts, badges: <>{r.badges}{r.status === 'on' && <RowBadge testId="row-parts-on">{on} of {parts.length} on</RowBadge>}</> }
+    return { ...r, moduleParts: parts, badges: <>{r.badges}{r.status === 'on' && <RowBadge testId="row-parts-on">{on} of {parts.length} on</RowBadge>}</> }
   })
 }
 

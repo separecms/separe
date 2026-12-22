@@ -109,8 +109,8 @@ test('declared calls are loaded and listed; an invalid calls list refuses the pl
   assert.deepEqual(listed.calls, ['target', 'loopy', 'off'])
   assert.throws(() => definePlugin({ name: 'x', version: '1.0.0', calls: ['x'] } as any), /calls must be a list/)
   const m = { manifestVersion: 1, name: 'm', version: '1.0.0', title: 'M', description: 'M', compatibility: { separe: '>=0.18.0', pluginApi: 2 } }
-  assert.deepEqual(checkManifest({ ...m, calls: ['geo'] }).errors, [])
-  assert.ok(checkManifest({ ...m, calls: 'geo' }).errors.some((e) => /calls/.test(e)))
+  assert.deepEqual(checkManifest({ ...m, calls: ['menus'] }).errors, [])
+  assert.ok(checkManifest({ ...m, calls: 'menus' }).errors.some((e) => /calls/.test(e)))
 })
 
 test('a call runs the target route in-process as the caller, with the query and the dataset passed on', async () => {

@@ -28,7 +28,7 @@ Requirements: **Node.js 24+** and npm.
 git clone https://github.com/separecms/separe.git separe
 cd separe
 npm install
-npm --prefix plugins/og install   # the share card renderer (satori) of the built-in Share images plugin
+npm --prefix plugins/seo install   # the share card renderer (satori) of the built-in SEO plugin
 npm run build:admin     # once, so the server can serve the Studio (installs admin/ dependencies only when they changed; never over a linked admin/node_modules)
 npm run demo            # demo project; prints logins and tokens (npm run demo -- --photos adds Pexels photos and videos; needs network)
 npm run dev             # server with --watch on http://localhost:4400
@@ -1000,7 +1000,7 @@ The map by directory is in [LICENSING.md](LICENSING.md#license-map): the server,
 
 - **No license headers by default.** The directory decides. Do not add headers to existing files.
 - **Nothing in `src/` is MIT.** The engine (GROQ, schema validation, the type generator) is AGPL, and the `separe` package (MIT) holds no module of `src/`. The client CLI lives in `sdk/cli/`; a command that needs the engine asks `localServer()` or `localEngine()` in `sdk/cli/local-backend.ts`, which only the server CLI fills (`src/cli/local-server.ts`), or calls an HTTP route. `scripts/pack.mjs`, `test/packages.test.ts` and `test/cli-client.test.ts` fail when the client imports a module of `src/`.
-- **`// SPDX-License-Identifier: MIT` in `plugins/` is a closed list:** the Next.js helpers of the GEO and SEO plugins (`plugins/geo/next.js`, `plugins/seo/next.js` and their `.d.ts` files), which import nothing from their plugin. Never add the line to another file of `src/` or `plugins/`: code a website needs belongs in `sdk/`, and the maintainer decides ([LICENSING.md](LICENSING.md#file-headers)).
+- **`// SPDX-License-Identifier: MIT` in `plugins/` is a closed list:** the Next.js helpers of the SEO and Menus plugins (`plugins/seo/next.js`, `plugins/menus/next.js` and their `.d.ts` files), which import nothing from their plugin. Never add the line to another file of `src/` or `plugins/`: code a website needs belongs in `sdk/`, and the maintainer decides ([LICENSING.md](LICENSING.md#file-headers)).
 - **Never import server code into `sdk/`** (an `import type` is erased and is fine), and never copy AGPL code (server, Studio, first-party plugins) into an MIT part. The server may import `sdk/`: `sdk/cli/` also holds the small helpers both sides use (the error class, the config and `.env` readers, the skills installer).
 - **Third-party code:** copy only code whose license allows use under both the AGPL and the MIT License (MIT, BSD, Apache-2.0, ISC), keep its notice in a comment at the top of the file, and say so in the pull request. Never copy GPL, AGPL or unlicensed code.
 - **New packages, plugins and skills:** a first-party plugin has `"license": "AGPL-3.0-only"` in `manifest.json` and `package.json`; a client skill has `license: MIT` in its front matter; an npm package has a `LICENSE` file that matches its `license` field (`scripts/pack.mjs` checks it).

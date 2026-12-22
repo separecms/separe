@@ -8,6 +8,7 @@ import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { quickPasswordHash } from './password-helpers.ts'
 import { BUILTIN_PLUGINS, OPTIONAL_FIRST_PARTY } from '../src/plugins/builtin.ts'
+import { switchNames } from '../src/plugins/parts.ts'
 
 export interface Res { status: number; json: any; text: string; headers: Headers }
 export interface CallOpts { body?: unknown; token?: string; raw?: BodyInit; headers?: Record<string, string>; cookie?: string; csrf?: string; anonymous?: boolean }
@@ -88,7 +89,7 @@ export async function securityHarness(overrides: Partial<Config> = {}, opts: {
   if (opts.rich) {
     const deployed = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: RICH_TYPES } } })
     if (deployed.status >= 300) throw new Error(`rich schema: ${deployed.status} ${deployed.text}`)
-    const on = await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: Object.fromEntries(bundled.length ? [...BUILTIN_PLUGINS, ...OPTIONAL_FIRST_PARTY].map((b) => [b.name, true]) : []) } })
+    const on = await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: Object.fromEntries(bundled.length ? [...app.plugins.plugins.values()].flatMap(switchNames).map((n) => [n, true]) : []) } })
     if (on.status >= 300) throw new Error(`plugins: ${on.status} ${on.text}`)
   }
 

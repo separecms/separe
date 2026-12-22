@@ -71,7 +71,7 @@ test('page previews, empty states, field hints and about are validated', () => {
 test('every bundled plugin orients people: about with a guide that exists, hints without warnings, anchors and pictures that exist', async () => {
   const dir = join(process.cwd(), 'plugins')
   const names = readdirSync(dir).filter((n) => existsSync(join(dir, n, 'manifest.json')))
-  assert.ok(names.length >= 5, names.join(', '))
+  assert.ok(names.length >= 4, names.join(', '))
   for (const name of names) {
     const m = JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8'))
     const def = (await import(join(dir, name, 'index.js'))).default
@@ -81,13 +81,19 @@ test('every bundled plugin orients people: about with a guide that exists, hints
     // TES-517 (C12): about.instance says what Admin sets, so it is there exactly when the plugin has instance-only options.
     const instancePages = (m.settings ?? []).some((p: any) => p.scope === 'instance')
     assert.equal(!!m.about.instance, instancePages, `${name}: about.instance ${instancePages ? 'names the server-wide keys' : 'is left out (no instance-only options)'}`)
-    const guide = join(process.cwd(), 'docs', `${m.about.guide}.md`)
-    assert.ok(existsSync(guide), `${name}: docs/${m.about.guide}.md exists`)
+    // The page of a part links to the part's guide (TES-892), the others to the plugin's.
+    const anchors = (guide: string) => {
+      const file = join(process.cwd(), 'docs', `${guide}.md`)
+      assert.ok(existsSync(file), `${name}: docs/${guide}.md exists`)
+      return new Set(headingsOf(readFileSync(file, 'utf8')).map((x) => x.anchor))
+    }
+    anchors(m.about.guide)
+    const pageOf = (field: string) => (m.settings ?? []).find((p: any) => JSON.stringify(p.sections ?? p.fields ?? []).includes(`"${field}"`))
+    const guideOf = (field: string): string => (m.parts ?? []).find((p: any) => p.name === pageOf(field)?.part)?.guide ?? m.about.guide
     assert.deepEqual(checkFieldHints(options), [], name)
-    const anchors = new Set(headingsOf(readFileSync(guide, 'utf8')).map((x) => x.anchor))
     for (const f of options) {
       const a = (f.options as { docsAnchor?: string } | undefined)?.docsAnchor
-      if (a) assert.ok(anchors.has(a), `${name}: options.${f.name}.docsAnchor "${a}" is a heading of docs/${m.about.guide}.md`)
+      if (a) assert.ok(anchors(guideOf(f.name)).has(a), `${name}: options.${f.name}.docsAnchor "${a}" is a heading of docs/${guideOf(f.name)}.md`)
       for (const c of [...((f.options as any)?.list ?? []), ...((f.options as any)?.suggestions ?? [])]) {
         if (typeof c?.preview === 'string' && !/^(https:|data:)/.test(c.preview)) assert.ok(existsSync(join(dir, name, 'studio', c.preview)), `${name}: studio/${c.preview} exists`)
       }

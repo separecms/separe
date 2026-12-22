@@ -2,7 +2,7 @@
 
 Which modules and installed plugins are on, for the instance and for a project, and their options. Writing a plugin is the client skill `separe-best-practices` (reference `plugins`). Guides: [Modules](../../../docs/self-hosting/modules.md), [Plugins](../../../docs/extending/plugins.md#install-and-enable-a-plugin), [Plugins in Server admin for agents](../../../docs/extending/plugins.md#plugins-in-server-admin-for-agents).
 
-Modules are parts of Separe's core: always installed, only switched on or off. Plugins are extensions with their own versions and settings (SEO, Share images, GEO, AI Assets…). Use the module tools for the first and the plugin tools for the second.
+Modules are parts of Separe's core: always installed, only switched on or off. Plugins are extensions with their own versions and settings (SEO, Menus, SEO insights, AI Assets…). Use the module tools for the first and the plugin tools for the second.
 
 ## Modules
 
@@ -63,7 +63,7 @@ Settings of client details, section `clientDetails` (instance admins set the cap
    - **Organization** (organization administrators): `scope: "organization"`, `value: { "<plugin>": false }`; `true` or `null` follows the server again.
    - **Project** (project admins): the default scope. A project turns on only what the server and its organization leave on. Turning off a plugin whose types the schema uses answers `409 plugin_types_in_use`; `dryRun: true` checks, `force: true` turns it off anyway (confirm with the user).
 3. **Configure it** in the project: change its settings one page at a time, as the person sees them in Settings › Modules & plugins: `get_plugin_settings { plugin }` lists the pages and shows one (values in effect, `overridden`, what a reset gives, which secrets are set), then `update_plugin_settings { plugin, section, values, dryRun: true }` and again with `confirm: true` (it waits for approval). Only the keys you send change; `null` goes back to the server's value. Secret options are Studio only (`403 studio_only` with `details.url`). A plugin that is off answers `409 plugin_not_active`.
-4. **Which types get SEO and share images**: one "Applies to" list per plugin, public types with a URL by default, never private types; `options.seo` / `options.og` in the schema wins. Change it with the plugin's own tools, not raw options: `seo_configure { types: { "tag": false }, dryRun: true }` and `og_configure { types: { … }, dryRun: true }` (admin; `null` restores the default), then without `dryRun` (it waits for approval). `seo_settings_check` and `og_templates` list every type with its reason. Details: [Which types get SEO](../../../docs/guides/seo.md#which-types-get-seo).
+4. **Which types get SEO and share images**: one "Applies to" list per plugin, public types with a URL by default, never private types; `options.seo` / `options.og` in the schema wins. Change it with the plugin's own tools, not raw options: `seo_configure { types: { "tag": false }, dryRun: true }` and `seo_card_types { types: { … }, dryRun: true }` (admin; `null` restores the default), then without `dryRun` (it waits for approval). `seo_settings_check` and `seo_card_templates` list every type with its reason. Details: [Which types get SEO](../../../docs/guides/seo.md#which-types-get-seo).
 5. Before turning on a plugin that calls out (`network.hosts`) or uses the server LLM, tell the person which servers it talks to and that LLM calls cost money.
 
 ### Install a bundled first-party plugin
@@ -74,7 +74,7 @@ First-party plugins with `install.installable: true` (for example `ai-assets`, `
 2. The same call with `confirm: true` after they agree; it waits in the instance admins' Inbox.
 3. Remove it with `POST /v1/instance/plugins/<name>/uninstall` (dry run first). `restartRecommended: true` means a restart finishes the job.
 
-Built-in plugins (`seo`, `geo`, `og`) always load, without a config entry; `seo` and `geo` are on by default, and an instance admin turns one off for the whole server with `update_settings { scope: "instance", section: "plugins", value: { "<name>": false } }`. Any other plugin is a server deploy: add it to `plugins: [...]` in `separe.config.*` and restart. Tell the person; that is not an MCP call.
+Built-in plugins (`seo`, `menus`) always load, without a config entry; `seo` is on by default, and an instance admin turns one off for the whole server with `update_settings { scope: "instance", section: "plugins", value: { "<name>": false } }`. `seo` has three parts with their own switches in the same maps: `seo.search`, `seo.ai` (AI visibility) and `seo.images` (Share images, off until a project turns it on). Any other plugin is a server deploy: add it to `plugins: [...]` in `separe.config.*` and restart. Tell the person; that is not an MCP call.
 
 ### Instance options and secrets
 
@@ -87,7 +87,7 @@ Plugin options live on settings pages, and one pair of tools reads and changes t
 
 ### Plugin tools and skills
 
-A plugin's MCP tools are offered while it is on for the project; load them with the plugin's name as a toolset (for example `?toolsets=core,seo`). Plugin skills (`seo`, `geo`, `og`, `seo-insights`, `ai-assets`) are served as MCP resources only where the plugin is on: read the one for the plugin you use.
+A plugin's MCP tools are offered while it is on for the project; load them with the plugin's name as a toolset (for example `?toolsets=core,seo`). Plugin skills (`seo`, `menus`, `seo-insights`, `ai-assets`) are served as MCP resources only where the plugin is on: read the one for the plugin you use.
 
 ### Plugin background jobs
 

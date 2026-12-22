@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "name": "seo",
   "title": "SEO",
-  "description": "Meta fields, site defaults for titles and sharing, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD and SEO audits for agents.",
+  "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
   "version": "3.30.0",
   "author": {
     "name": "Jan Horecny",
@@ -18,18 +18,24 @@
     "json-ld",
     "yoast",
     "readability",
-    "nextjs"
+    "nextjs",
+    "geo",
+    "aeo",
+    "ai-seo",
+    "llms.txt",
+    "markdown",
+    "ai-crawlers",
+    "faq",
+    "citations",
+    "share-image",
+    "satori"
   ],
   "icon": "./icon.svg",
   "category": "seo",
   "builtin": true,
   "defaultEnabled": true,
-  "calls": [
-    "geo",
-    "og"
-  ],
   "compatibility": {
-    "separe": ">=0.80.0 <1.0.0",
+    "separe": ">=0.213.0 <1.0.0",
     "pluginApi": 2,
     "node": ">=24"
   },
@@ -41,10 +47,13 @@
     "sitemap",
     "routes",
     "mcpTools",
+    "hooks",
+    "hooks.onPublish",
     "setup",
     "studio.fieldTypes",
     "studio.fieldComponents",
     "studio.documentViews",
+    "studio.documentPanels",
     "studio.tools",
     "studio.stylesheets",
     "skills",
@@ -57,7 +66,11 @@
       "seoJsonLd",
       "seoSite",
       "seoSiteType",
-      "seoSitePage"
+      "seoSitePage",
+      "geoFaq",
+      "geoHowTo",
+      "geoEntity",
+      "geoSettings"
     ],
     "validators": [
       "seo.metaTitle",
@@ -69,13 +82,14 @@
       "seo.logo",
       "seo.pageRoute",
       "seo.xHandle",
-      "seo.score"
+      "seo.score",
+      "seo.citationReady"
     ],
     "routes": [
-      "GET /plugins/seo/:pid/meta",
-      "GET /plugins/seo/:pid/site",
       "GET /plugins/seo/:pid/robots",
       "GET /plugins/seo/:pid/robots.txt",
+      "GET /plugins/seo/:pid/meta",
+      "GET /plugins/seo/:pid/site",
       "GET /plugins/seo/:pid/news-sitemap.xml",
       "GET /plugins/seo/:pid/news-sitemap",
       "GET /plugins/seo/:pid/analyze",
@@ -84,31 +98,73 @@
       "GET /plugins/seo/:pid/audit",
       "GET /plugins/seo/:pid/sitemap/check",
       "GET /plugins/seo/:pid/settings/check",
-      "GET /plugins/seo/:pid/types"
+      "GET /plugins/seo/:pid/types",
+      "GET /plugins/seo/:pid/llms.txt",
+      "GET /plugins/seo/:pid/llms-full.txt",
+      "GET /plugins/seo/:pid/md",
+      "GET /plugins/seo/:pid/jsonld",
+      "GET /plugins/seo/:pid/llms-preview",
+      "GET /plugins/seo/:pid/llms/config",
+      "PUT /plugins/seo/:pid/llms/config",
+      "POST /plugins/seo/:pid/llms/preview",
+      "POST /plugins/seo/:pid/llms/section-test",
+      "GET /plugins/seo/:pid/llms/history",
+      "POST /plugins/seo/:pid/llms/history/:id/restore",
+      "POST /plugins/seo/:pid/llms/exclude",
+      "GET /plugins/seo/:pid/llms/check",
+      "GET /plugins/seo/:pid/ai/audit",
+      "GET /plugins/seo/:pid/hits",
+      "POST /plugins/seo/:pid/hits",
+      "GET /plugins/seo/:pid/card/:dataset/:file",
+      "GET /plugins/seo/:pid/cards/info",
+      "GET /plugins/seo/:pid/cards/preview",
+      "GET /plugins/seo/:pid/cards/templates",
+      "POST /plugins/seo/:pid/cards/regenerate",
+      "POST /plugins/seo/:pid/cards/fonts/google"
     ],
     "mcpTools": [
       "seo_audit",
       "seo_meta",
       "seo_sitemap_check",
       "seo_settings_check",
-      "seo_configure"
+      "seo_configure",
+      "seo_ai_audit",
+      "seo_llms_txt",
+      "seo_llms_txt_update",
+      "seo_llms_txt_check",
+      "seo_ai_page",
+      "seo_robots",
+      "seo_crawler_hits",
+      "seo_card_templates",
+      "seo_card_preview",
+      "seo_card_regenerate",
+      "seo_card_types",
+      "seo_card_font"
     ],
     "studio": {
       "documentViews": [
-        "seo"
+        "seo",
+        "share-image"
+      ],
+      "documentPanels": [
+        "ai-readiness"
       ],
       "tools": [
-        "seo"
+        "seo",
+        "ai",
+        "share-images"
       ],
       "fieldTypes": [
         "seo"
       ],
       "fieldComponents": [
         "seoAppliesTo",
-        "seoSitemap"
+        "seoSitemap",
+        "ogAppliesTo"
       ],
       "dashboardWidgets": [
-        "score"
+        "score",
+        "ai-visibility"
       ]
     },
     "next": "./next.js",
@@ -116,26 +172,49 @@
       "seo"
     ],
     "dashboardWidgets": [
-      "seo.score"
+      "seo.score",
+      "seo.ai-visibility"
     ]
   },
   "about": {
-    "summary": "Checks each page's search title, meta description and text while people write, scores it out of 100, and builds the sitemap.xml and robots.txt your website serves.",
+    "summary": "Helps people find each page: it checks titles, descriptions and text while people write, builds the sitemap.xml and robots.txt, gives AI assistants an llms.txt and Markdown pages to read, and draws the picture shown when a link is shared.",
     "results": [
-      "The SEO tab and score in the editor",
-      "Google and social previews of each page",
-      "sitemap.xml and robots.txt on your website",
-      "SEO in the sidebar: the site audit, with Search insights, AI visibility and Share images as tabs",
-      "Meta tags on your website (Next.js helpers)"
+      "The SEO tab, score and previews in the editor",
+      "sitemap.xml, robots.txt, llms.txt and meta tags on your website",
+      "A Markdown twin of every page, for AI assistants",
+      "A share card for pages without a share image (off until you turn it on)",
+      "SEO in the sidebar: the site audit, AI visibility and Share images as tabs"
     ],
-    "project": "which document types get SEO, the limits of the analysis (the defaults follow Google's current limits), the sitemap and robots.txt rules, and verification codes from Google Search Console or Bing.",
+    "project": "which of the three parts are on, which document types they cover, the limits of the analysis, the sitemap and crawler rules, llms.txt, and the brand on share cards.",
     "guide": "guides/seo"
+  },
+  "permissions": {
+    "read": "content:read",
+    "write": "content:write",
+    "regenerate": "content:publish",
+    "configure": "admin",
+    "fonts": "admin"
+  },
+  "network": {
+    "outbound": true,
+    "siteHosts": true,
+    "hosts": [
+      "fonts.googleapis.com",
+      "fonts.gstatic.com"
+    ],
+    "note": "Only for \"Check my site\": the server fetches /llms.txt and /llms-full.txt from the project's own site URLs (Settings › Websites), narrowed to that site's host on every call. Private and local addresses are refused by the core outbound guard. Only when an admin installs a Google font for share cards: the server asks the Google Fonts CSS API for a family's TTF files and downloads them once into the media library. Only the family name is sent. Rendering never goes online.",
+    "purposes": {
+      "siteHosts": "The llms.txt site check: the project's own websites",
+      "fonts.googleapis.com": "Google Fonts CSS API: which files a family has",
+      "fonts.gstatic.com": "Google Fonts files (TTF), downloaded once per family"
+    }
   },
   "settings": [
     {
       "id": "content",
       "title": "Content types",
       "scope": "project",
+      "part": "search",
       "description": "Which document types get SEO: the SEO tab and score, the SEO field, the site audit and the sitemap.",
       "icon": "FileText",
       "sections": [
@@ -158,6 +237,7 @@
       "id": "analysis",
       "title": "Analysis",
       "scope": "project",
+      "part": "search",
       "description": "The limits of the SEO analysis and score in this project. The defaults follow Google's current limits.",
       "icon": "Gauge",
       "sections": [
@@ -192,6 +272,7 @@
       "id": "crawling",
       "title": "Sitemap and robots.txt",
       "scope": "project",
+      "part": "search",
       "description": "What the sitemap lists and what robots.txt allows, for every site or one site.",
       "icon": "Globe",
       "fields": [
@@ -203,6 +284,7 @@
       "id": "structured",
       "title": "Structured data",
       "scope": "project",
+      "part": "search",
       "description": "The Google News sitemap and the markup of paywalled articles. Which schema.org types a page emits is set on the page (SEO › Structured data).",
       "icon": "Code",
       "sections": [
@@ -226,10 +308,182 @@
       "id": "verification",
       "title": "Site verification",
       "scope": "project",
+      "part": "search",
       "description": "Codes from Google Search Console, Bing Webmaster Tools and others. Your website prints them as meta tags so these services can confirm you own the domain.",
       "icon": "Check",
       "fields": [
         "verification"
+      ]
+    },
+    {
+      "id": "llms",
+      "title": "llms.txt",
+      "scope": "project",
+      "part": "ai",
+      "description": "The website's /llms.txt: a short guide to the site for AI assistants, edited with a live preview in SEO › AI visibility › llms.txt.",
+      "tool": "ai#llms",
+      "icon": "FileText",
+      "sections": [
+        {
+          "title": "File",
+          "fields": [
+            "llmsTxt",
+            "llmsMode",
+            "combine",
+            "languageLabels"
+          ]
+        },
+        {
+          "title": "Header",
+          "description": "The top of the file: who you are, in one or two sentences.",
+          "fields": [
+            "llmsSiteName",
+            "summary",
+            "notes",
+            "variants"
+          ]
+        },
+        {
+          "title": "Content",
+          "fields": [
+            "blocks",
+            "entries",
+            "customMarkdown"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "full",
+      "title": "llms-full.txt",
+      "scope": "project",
+      "part": "ai",
+      "description": "Every listed page as Markdown in one file, edited with a live preview in SEO › AI visibility › llms-full.txt.",
+      "tool": "ai#full",
+      "icon": "FileText",
+      "fields": [
+        "llmsFull",
+        "fullMaxKb",
+        "fullOptional",
+        "fullPreamble"
+      ]
+    },
+    {
+      "id": "markdown",
+      "title": "Markdown pages",
+      "scope": "project",
+      "part": "ai",
+      "description": "A Markdown version of every page with a public URL, for agents.",
+      "icon": "Code",
+      "fields": [
+        "markdown",
+        "markdownFields"
+      ]
+    },
+    {
+      "id": "readiness",
+      "title": "AI readiness",
+      "scope": "project",
+      "part": "ai",
+      "description": "The fields the readiness checks read, and which types show the AI readiness panel.",
+      "icon": "Gauge",
+      "sections": [
+        {
+          "fields": [
+            "panelTypes",
+            "freshnessMonths"
+          ]
+        },
+        {
+          "title": "Fields the checks read",
+          "description": "The names of fields in your schema. The defaults match the demo schema; change them when yours differ.",
+          "fields": [
+            "summaryField",
+            "authorField",
+            "authorTypes",
+            "publishedField"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crawlers",
+      "title": "AI crawlers",
+      "scope": "project",
+      "part": "ai",
+      "description": "Which AI crawlers may visit this project's websites, and whether their visits are counted.",
+      "icon": "Globe",
+      "fields": [
+        "aiTraining",
+        "aiSearch",
+        "hitsTracking"
+      ]
+    },
+    {
+      "id": "templates",
+      "title": "Templates",
+      "scope": "project",
+      "part": "images",
+      "description": "Which document types get a share card, and the layout each one uses. Edited in SEO › Share images, with a preview of real pages.",
+      "icon": "Image",
+      "tool": "share-images",
+      "sections": [
+        {
+          "title": "Which pages get a card",
+          "description": "Public types with a URL get cards unless you turn them off. Private types never do.",
+          "fields": [
+            "cardTypes"
+          ]
+        },
+        {
+          "title": "Layout",
+          "fields": [
+            "template",
+            "typeTemplates"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "brand",
+      "title": "Brand",
+      "scope": "project",
+      "part": "images",
+      "description": "The name, colours, fonts and images on this project's cards; with several websites, each can have its own. Edited in SEO › Share images, with a preview of real pages.",
+      "icon": "Palette",
+      "tool": "share-images",
+      "sections": [
+        {
+          "title": "Name and logo",
+          "fields": [
+            "cardSiteName",
+            "logo"
+          ]
+        },
+        {
+          "title": "Colours",
+          "description": "Leave a colour empty to use the default colour, shown in grey.",
+          "fields": [
+            "background",
+            "text",
+            "muted",
+            "accent",
+            "fallbackBackground"
+          ]
+        },
+        {
+          "title": "Fonts",
+          "fields": [
+            "headingFont",
+            "bodyFont"
+          ]
+        },
+        {
+          "title": "When a page has no image",
+          "fields": [
+            "fallbackImage"
+          ]
+        }
       ]
     }
   ],
@@ -717,6 +971,1295 @@
       "options": {
         "docsAnchor": "verification-codes"
       }
+    },
+    {
+      "name": "llmsTxt",
+      "type": "boolean",
+      "title": "Serve llms.txt",
+      "description": "A short guide to your site at /llms.txt, built from published pages. AI assistants read it to understand what the site is about.",
+      "initialValue": true,
+      "options": {
+        "docsAnchor": "the-site-llmstxt"
+      }
+    },
+    {
+      "name": "llmsMode",
+      "type": "string",
+      "title": "How llms.txt is built",
+      "description": "Start with Generated; switch when you want to choose what it lists.",
+      "options": {
+        "list": [
+          {
+            "title": "Generated",
+            "value": "generated",
+            "description": "One section per page type, newest pages first. Nothing to maintain."
+          },
+          {
+            "title": "Generated + custom blocks",
+            "value": "blocks",
+            "description": "Your own sections, links and text blocks, in your order."
+          },
+          {
+            "title": "Fully custom",
+            "value": "custom",
+            "description": "Your own Markdown, with {{placeholders}} for the generated parts."
+          }
+        ],
+        "layout": "radio",
+        "docsAnchor": "modes"
+      },
+      "initialValue": "generated"
+    },
+    {
+      "name": "llmsSiteName",
+      "type": "string",
+      "title": "Name in llms.txt",
+      "description": "Default: the site name",
+      "perSite": true,
+      "options": {
+        "example": "Cactus Shop"
+      }
+    },
+    {
+      "name": "summary",
+      "type": "text",
+      "title": "Summary",
+      "description": "One or two sentences for llms.txt: what the site is and who it is for",
+      "perSite": true,
+      "options": {
+        "example": "Hardy cacti and how to keep them alive."
+      }
+    },
+    {
+      "name": "notes",
+      "type": "text",
+      "title": "Notes",
+      "description": "More context for agents in llms.txt (paragraphs or lists, no headings)",
+      "perSite": true,
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "blocks",
+      "type": "array",
+      "title": "llms.txt blocks",
+      "description": "The file after its header, in order (mode \"blocks\" or \"custom\"): generated sections, custom links, text, citation policy, usage, organization, contact and metadata. Edit them in AI visibility › llms.txt",
+      "of": [
+        {
+          "type": "object",
+          "name": "geoSection",
+          "title": "Generated section",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Title",
+              "validation": {
+                "required": true
+              }
+            },
+            {
+              "name": "types",
+              "type": "array",
+              "title": "Document types",
+              "description": "Empty: every type with a permalink",
+              "of": [
+                {
+                  "type": "string"
+                }
+              ],
+              "options": {
+                "layout": "tags"
+              }
+            },
+            {
+              "name": "filter",
+              "type": "string",
+              "title": "GROQ filter",
+              "description": "Extra condition, e.g. featured == true"
+            },
+            {
+              "name": "order",
+              "type": "string",
+              "title": "Order",
+              "description": "e.g. publishedAt desc (default: last updated first)"
+            },
+            {
+              "name": "limit",
+              "type": "number",
+              "title": "Limit",
+              "validation": {
+                "min": 1,
+                "max": 500,
+                "integer": true
+              }
+            },
+            {
+              "name": "descriptionField",
+              "type": "string",
+              "title": "Description field",
+              "description": "Default: the summary field"
+            },
+            {
+              "name": "descriptions",
+              "type": "boolean",
+              "title": "Descriptions",
+              "description": "Off: titles and links only",
+              "initialValue": true
+            },
+            {
+              "name": "intro",
+              "type": "text",
+              "title": "Intro",
+              "description": "A sentence under the heading"
+            },
+            {
+              "name": "optional",
+              "type": "boolean",
+              "title": "Optional",
+              "description": "List under \"## Optional\": links an agent can skip"
+            },
+            {
+              "name": "full",
+              "type": "boolean",
+              "title": "In llms-full.txt",
+              "description": "Include these pages in llms-full.txt",
+              "initialValue": true
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoLinks",
+          "title": "Custom links",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Title",
+              "validation": {
+                "required": true
+              }
+            },
+            {
+              "name": "intro",
+              "type": "text",
+              "title": "Intro"
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "title": "Links",
+              "of": [
+                {
+                  "type": "object",
+                  "name": "geoLink",
+                  "title": "Link",
+                  "fields": [
+                    {
+                      "name": "title",
+                      "type": "string",
+                      "title": "Title",
+                      "validation": {
+                        "required": true
+                      }
+                    },
+                    {
+                      "name": "url",
+                      "type": "url",
+                      "title": "URL",
+                      "validation": {
+                        "required": true
+                      }
+                    },
+                    {
+                      "name": "description",
+                      "type": "string",
+                      "title": "Description"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "optional",
+              "type": "boolean",
+              "title": "Optional"
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoText",
+          "title": "Text",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Heading",
+              "description": "Optional: an H2 above the block"
+            },
+            {
+              "name": "markdown",
+              "type": "text",
+              "title": "Markdown",
+              "description": "Paragraphs, lists, blockquotes"
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoCitation",
+          "title": "Citation policy",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Heading",
+              "description": "Optional: an H2 above the block"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "title": "Name to cite",
+              "description": "Default: the SEO site name"
+            },
+            {
+              "name": "source",
+              "type": "url",
+              "title": "Primary source",
+              "description": "Default: the site URL"
+            },
+            {
+              "name": "markdown",
+              "type": "text",
+              "title": "Own wording",
+              "description": "Replaces the default sentence"
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoUsage",
+          "title": "Usage and license",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Heading",
+              "description": "Optional: an H2 above the block"
+            },
+            {
+              "name": "markdown",
+              "type": "text",
+              "title": "Statement",
+              "description": "Default: AI models may use this content with attribution"
+            },
+            {
+              "name": "source",
+              "type": "url",
+              "title": "Attribution to",
+              "description": "Default: the site URL"
+            },
+            {
+              "name": "license",
+              "type": "string",
+              "title": "License",
+              "description": "e.g. CC BY 4.0"
+            },
+            {
+              "name": "licenseUrl",
+              "type": "url",
+              "title": "License URL"
+            },
+            {
+              "name": "copyright",
+              "type": "string",
+              "title": "Copyright",
+              "description": "e.g. © {{year}} Cactus Shop"
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoOrganization",
+          "title": "Organization",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Heading",
+              "description": "Optional: an H2 above the block"
+            },
+            {
+              "name": "fromSeo",
+              "type": "boolean",
+              "title": "Use the SEO site identity",
+              "description": "Empty fields come from the site settings (name, legal name, URL, profiles, email, telephone)",
+              "initialValue": true
+            },
+            {
+              "name": "legalName",
+              "type": "string",
+              "title": "Legal name"
+            },
+            {
+              "name": "address",
+              "type": "text",
+              "title": "Address"
+            },
+            {
+              "name": "ids",
+              "type": "array",
+              "title": "Company ids",
+              "description": "Registration number, VAT id, …",
+              "of": [
+                {
+                  "type": "object",
+                  "name": "geoOrgId",
+                  "title": "Id",
+                  "fields": [
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "title": "Label"
+                    },
+                    {
+                      "name": "value",
+                      "type": "string",
+                      "title": "Value"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "contacts",
+              "type": "array",
+              "title": "Contacts",
+              "description": "Per department: sales, support, press",
+              "of": [
+                {
+                  "type": "object",
+                  "name": "geoOrgContact",
+                  "title": "Contact",
+                  "fields": [
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "title": "Label"
+                    },
+                    {
+                      "name": "email",
+                      "type": "string",
+                      "title": "Email"
+                    },
+                    {
+                      "name": "phone",
+                      "type": "string",
+                      "title": "Phone"
+                    },
+                    {
+                      "name": "url",
+                      "type": "url",
+                      "title": "URL"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "websites",
+              "type": "array",
+              "title": "Websites",
+              "description": "Per language or market",
+              "of": [
+                {
+                  "type": "object",
+                  "name": "geoOrgWebsite",
+                  "title": "Website",
+                  "fields": [
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "title": "Label",
+                      "description": "e.g. EN"
+                    },
+                    {
+                      "name": "url",
+                      "type": "url",
+                      "title": "URL"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "social",
+              "type": "array",
+              "title": "Profiles",
+              "of": [
+                {
+                  "type": "object",
+                  "name": "geoOrgProfile",
+                  "title": "Profile",
+                  "fields": [
+                    {
+                      "name": "label",
+                      "type": "string",
+                      "title": "Label",
+                      "description": "e.g. LinkedIn"
+                    },
+                    {
+                      "name": "url",
+                      "type": "url",
+                      "title": "URL"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoContact",
+          "title": "Contact",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Heading",
+              "description": "Optional: an H2 above the block"
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "title": "Label",
+              "description": "Default: Contact"
+            },
+            {
+              "name": "email",
+              "type": "string",
+              "title": "Email"
+            },
+            {
+              "name": "phone",
+              "type": "string",
+              "title": "Phone"
+            },
+            {
+              "name": "url",
+              "type": "url",
+              "title": "URL"
+            },
+            {
+              "name": "markdown",
+              "type": "text",
+              "title": "More text"
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "name": "geoMeta",
+          "title": "Metadata",
+          "fields": [
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Heading",
+              "description": "Optional: an H2 above the block"
+            },
+            {
+              "name": "updated",
+              "type": "boolean",
+              "title": "Last updated",
+              "description": "The date of the newest listed page",
+              "initialValue": true
+            },
+            {
+              "name": "sitemap",
+              "type": "boolean",
+              "title": "Sitemap link",
+              "initialValue": false
+            },
+            {
+              "name": "llmsFull",
+              "type": "boolean",
+              "title": "llms-full.txt link",
+              "description": "When llms-full.txt is on",
+              "initialValue": true
+            },
+            {
+              "name": "markdownTwins",
+              "type": "boolean",
+              "title": "Markdown note",
+              "description": "Say that every page has a .md version",
+              "initialValue": true
+            },
+            {
+              "name": "languages",
+              "type": "boolean",
+              "title": "Other languages",
+              "description": "Links to the llms.txt of the other languages",
+              "initialValue": true
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Only on site",
+              "description": "Site id; empty: every site"
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Only in language",
+              "description": "Language id; empty: every language"
+            }
+          ]
+        }
+      ],
+      "initialValue": [],
+      "options": {
+        "advanced": true,
+        "docsAnchor": "blocks"
+      }
+    },
+    {
+      "name": "entries",
+      "type": "array",
+      "title": "llms.txt entry overrides",
+      "description": "Per document: pin it to the top of its section, or another title or description in llms.txt",
+      "of": [
+        {
+          "type": "object",
+          "name": "geoEntry",
+          "title": "Entry",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "title": "Document id",
+              "validation": {
+                "required": true
+              }
+            },
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Language",
+              "description": "Empty: every language"
+            },
+            {
+              "name": "pin",
+              "type": "boolean",
+              "title": "Pin to the top"
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Title in llms.txt"
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "title": "Description in llms.txt"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "advanced": true,
+        "docsAnchor": "per-page-pin-override-exclude"
+      }
+    },
+    {
+      "name": "customMarkdown",
+      "type": "text",
+      "title": "Fully custom llms.txt",
+      "description": "Mode \"custom\": the whole file. Placeholders: {{title}}, {{summary}}, {{notes}}, {{header}}, {{sections}}, {{section:<key>}}, {{block:<key>}}, {{updated}}, {{lang}}, {{url}}",
+      "perSite": true,
+      "options": {
+        "advanced": true,
+        "docsAnchor": "fully-custom-and-placeholders"
+      }
+    },
+    {
+      "name": "variants",
+      "type": "array",
+      "title": "Other languages",
+      "description": "The llms.txt header (and custom file) in another language",
+      "of": [
+        {
+          "type": "object",
+          "name": "geoVariant",
+          "title": "Language",
+          "fields": [
+            {
+              "name": "lang",
+              "type": "string",
+              "title": "Language",
+              "validation": {
+                "required": true
+              }
+            },
+            {
+              "name": "site",
+              "type": "string",
+              "title": "Site",
+              "description": "Empty: every site"
+            },
+            {
+              "name": "llmsSiteName",
+              "type": "string",
+              "title": "Name in llms.txt"
+            },
+            {
+              "name": "summary",
+              "type": "text",
+              "title": "Summary"
+            },
+            {
+              "name": "notes",
+              "type": "text",
+              "title": "Notes"
+            },
+            {
+              "name": "customMarkdown",
+              "type": "text",
+              "title": "Fully custom llms.txt"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "combine",
+      "type": "string",
+      "title": "Languages in one file",
+      "description": "One llms.txt per language (?lang=), every language of the site, or every site and language, each entry at its own origin",
+      "options": {
+        "list": [
+          {
+            "title": "One language per file",
+            "value": "none"
+          },
+          {
+            "title": "Every language of the site",
+            "value": "languages"
+          },
+          {
+            "title": "Every site and language",
+            "value": "sites"
+          }
+        ],
+        "layout": "radio",
+        "advanced": true
+      },
+      "initialValue": "none"
+    },
+    {
+      "name": "languageLabels",
+      "type": "string",
+      "title": "Language labels",
+      "description": "With several languages in one file: a label after each title, or one section per language",
+      "options": {
+        "list": [
+          {
+            "title": "Label each entry",
+            "value": "suffix"
+          },
+          {
+            "title": "A section per language",
+            "value": "sections"
+          }
+        ],
+        "layout": "radio",
+        "advanced": true
+      },
+      "initialValue": "suffix"
+    },
+    {
+      "name": "llmsFull",
+      "type": "boolean",
+      "title": "Serve llms-full.txt",
+      "description": "Every listed page as Markdown in one file. Most agents prefer llms.txt plus Markdown pages. Preview it in AI visibility › llms-full.txt",
+      "initialValue": false,
+      "options": {
+        "docsAnchor": "llms-fulltxt"
+      }
+    },
+    {
+      "name": "fullMaxKb",
+      "type": "number",
+      "title": "Size cap of llms-full.txt",
+      "description": "Pages after this size are left out, so the file stays fast to download.",
+      "initialValue": 1024,
+      "validation": {
+        "min": 16,
+        "max": 8192,
+        "integer": true
+      },
+      "options": {
+        "unit": "KB",
+        "advanced": true
+      }
+    },
+    {
+      "name": "fullOptional",
+      "type": "boolean",
+      "title": "Optional sections in llms-full.txt",
+      "description": "Also include the pages of optional sections",
+      "initialValue": false,
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "fullPreamble",
+      "type": "string",
+      "title": "llms-full.txt starts with",
+      "options": {
+        "list": [
+          {
+            "title": "The header and text blocks",
+            "value": "header"
+          },
+          {
+            "title": "The whole llms.txt",
+            "value": "index"
+          }
+        ],
+        "layout": "radio",
+        "advanced": true
+      },
+      "initialValue": "header"
+    },
+    {
+      "name": "markdown",
+      "type": "boolean",
+      "title": "Markdown pages",
+      "description": "Serve a Markdown version of every page with a public URL at the same address plus .md. Agents read it more reliably than HTML.",
+      "initialValue": true,
+      "options": {
+        "docsAnchor": "markdown-pages"
+      }
+    },
+    {
+      "name": "markdownFields",
+      "type": "array",
+      "title": "Markdown fields per type",
+      "description": "Default: the title, the summary and every rich text, FAQ, how-to and section field in document order",
+      "of": [
+        {
+          "type": "object",
+          "name": "geoTypeFields",
+          "title": "Type",
+          "fields": [
+            {
+              "name": "type",
+              "type": "string",
+              "title": "Document type",
+              "validation": {
+                "required": true
+              }
+            },
+            {
+              "name": "fields",
+              "type": "array",
+              "title": "Fields, in order",
+              "of": [
+                {
+                  "type": "string"
+                }
+              ],
+              "options": {
+                "layout": "tags"
+              }
+            }
+          ]
+        }
+      ],
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "summaryField",
+      "type": "string",
+      "title": "Summary field",
+      "description": "The TL;DR (60 words or fewer) used in llms.txt, Markdown and the readiness checks",
+      "initialValue": "summary",
+      "options": {
+        "example": "summary"
+      }
+    },
+    {
+      "name": "authorField",
+      "type": "string",
+      "title": "Author field",
+      "description": "The author field of types without a byline (a reference, or an inline geoEntity). A type's byline always holds its people.",
+      "initialValue": "author",
+      "options": {
+        "example": "author"
+      }
+    },
+    {
+      "name": "authorTypes",
+      "type": "array",
+      "title": "Author document types",
+      "description": "Document types that hold authors, so a page's author reference counts as a named author. Empty: author, person and the byline's own types.",
+      "of": [
+        {
+          "type": "string"
+        }
+      ],
+      "options": {
+        "layout": "tags",
+        "widget": "documentTypes",
+        "emptyMeans": "no type counts as an author."
+      },
+      "initialValue": [
+        "author",
+        "person"
+      ]
+    },
+    {
+      "name": "publishedField",
+      "type": "string",
+      "title": "Publication date field",
+      "initialValue": "publishedAt",
+      "options": {
+        "example": "publishedAt"
+      }
+    },
+    {
+      "name": "freshnessMonths",
+      "type": "number",
+      "title": "Pages count as stale after",
+      "description": "Pages not updated for longer get a \"refresh it\" hint in the readiness checks. 0 turns the check off.",
+      "initialValue": 12,
+      "validation": {
+        "min": 0,
+        "max": 120,
+        "integer": true
+      },
+      "options": {
+        "unit": "months",
+        "slider": true,
+        "recommended": "12 months",
+        "effect": "A page not updated for {value} gets the \"refresh it\" hint."
+      }
+    },
+    {
+      "name": "aiTraining",
+      "type": "string",
+      "title": "AI training crawlers",
+      "description": "GPTBot, ClaudeBot, Google-Extended, CCBot and others collect text to train future models.",
+      "options": {
+        "list": [
+          {
+            "value": "allow",
+            "title": "Allow",
+            "description": "Your pages may help train future models. Most sites allow it."
+          },
+          {
+            "value": "disallow",
+            "title": "Block",
+            "description": "Keeps your content out of future training. Has no effect on AI search."
+          }
+        ],
+        "layout": "radio",
+        "docsAnchor": "ai-crawlers-and-robotstxt"
+      },
+      "initialValue": "allow",
+      "perSite": true
+    },
+    {
+      "name": "aiSearch",
+      "type": "string",
+      "title": "AI search crawlers",
+      "description": "OAI-SearchBot, Claude-SearchBot, PerplexityBot and others fetch pages to answer questions and cite sources.",
+      "options": {
+        "list": [
+          {
+            "value": "allow",
+            "title": "Allow",
+            "description": "AI assistants can find, quote and link your pages. Recommended."
+          },
+          {
+            "value": "disallow",
+            "title": "Block",
+            "description": "Your site disappears from AI search answers and citations."
+          }
+        ],
+        "layout": "radio",
+        "docsAnchor": "ai-crawlers-and-robotstxt"
+      },
+      "initialValue": "allow",
+      "perSite": true
+    },
+    {
+      "name": "hitsTracking",
+      "type": "boolean",
+      "title": "Count AI crawler hits",
+      "description": "Count visits by AI crawlers that your website reports (llms.txt, Markdown pages and pages it forwards). Shown in AI visibility.",
+      "initialValue": true
+    },
+    {
+      "name": "panelTypes",
+      "type": "array",
+      "title": "AI readiness panel types",
+      "description": "Document types that show the AI readiness panel in the editor.",
+      "of": [
+        {
+          "type": "string"
+        }
+      ],
+      "options": {
+        "layout": "tags",
+        "widget": "documentTypes",
+        "emptyMeans": "every type with a URL shows it."
+      }
+    },
+    {
+      "name": "template",
+      "type": "string",
+      "title": "Default template",
+      "description": "The layout for every document type that has no template of its own (below, or in the schema).",
+      "initialValue": "standard",
+      "options": {
+        "component": "ogTemplate",
+        "layout": "cards",
+        "docsAnchor": "templates",
+        "suggestions": [
+          {
+            "value": "standard",
+            "title": "Standard",
+            "description": "Text on the left, the page's image down the right edge. Fits most sites.",
+            "preview": "cards/previews/template-standard.jpg"
+          },
+          {
+            "value": "split",
+            "title": "Split",
+            "description": "The image on the left half, the text on a panel in your accent colour.",
+            "preview": "cards/previews/template-split.jpg"
+          },
+          {
+            "value": "banner",
+            "title": "Banner",
+            "description": "The image fills the card, the title in white on a dark fade. For photo-led sites.",
+            "preview": "cards/previews/template-banner.jpg"
+          },
+          {
+            "value": "minimal",
+            "title": "Minimal",
+            "description": "Type only: a large title and an accent rule. For sites without photos.",
+            "preview": "cards/previews/template-minimal.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "name": "typeTemplates",
+      "type": "array",
+      "title": "Template per document type",
+      "description": "Give one type another layout, for example Banner for blog posts and Minimal for docs pages. A template set in the schema (options.og.template) wins.",
+      "options": {
+        "advanced": true,
+        "component": "ogTypeTemplates"
+      },
+      "of": [
+        {
+          "type": "object",
+          "name": "ogTypeTemplate",
+          "title": "Type and template",
+          "fields": [
+            {
+              "name": "type",
+              "type": "string",
+              "title": "Document type"
+            },
+            {
+              "name": "template",
+              "type": "string",
+              "title": "Template"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cardTypes",
+      "type": "object",
+      "title": "Document types",
+      "description": "Switch a type on to give its pages a share card and the Share image tab. A type the schema decides (options.og) shows Set in code.",
+      "options": {
+        "component": "ogAppliesTo",
+        "docsAnchor": "which-types-get-cards"
+      },
+      "fields": [
+        {
+          "name": "on",
+          "type": "array",
+          "title": "Turned on",
+          "description": "Types without a URL that get cards anyway.",
+          "of": [
+            {
+              "type": "string"
+            }
+          ],
+          "options": {
+            "layout": "tags"
+          }
+        },
+        {
+          "name": "off",
+          "type": "array",
+          "title": "Turned off",
+          "description": "Types with a URL that get no cards.",
+          "of": [
+            {
+              "type": "string"
+            }
+          ],
+          "options": {
+            "layout": "tags"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cardSiteName",
+      "type": "string",
+      "title": "Site name on the card",
+      "description": "Shown next to the logo and in the image's alt text. Leave it empty to use the website's name (Settings › Websites).",
+      "perSite": true,
+      "options": {
+        "example": "Acme Journal"
+      }
+    },
+    {
+      "name": "background",
+      "type": "color",
+      "title": "Background",
+      "description": "Behind the text. In Split it colours the text, in Banner the logo chip.",
+      "perSite": true,
+      "options": {
+        "fallback": "#ffffff"
+      }
+    },
+    {
+      "name": "text",
+      "type": "color",
+      "title": "Text",
+      "description": "The title and the site name.",
+      "perSite": true,
+      "options": {
+        "fallback": "#111827"
+      }
+    },
+    {
+      "name": "muted",
+      "type": "color",
+      "title": "Secondary text",
+      "description": "The subtitle and the site address.",
+      "perSite": true,
+      "options": {
+        "fallback": "#4b5563"
+      }
+    },
+    {
+      "name": "accent",
+      "type": "color",
+      "title": "Accent",
+      "description": "The small label above the title and the short rule. In Split, the whole text panel.",
+      "perSite": true,
+      "options": {
+        "fallback": "#2b3fd8"
+      }
+    },
+    {
+      "name": "fallbackBackground",
+      "type": "color",
+      "title": "Image area without an image",
+      "description": "Fills the image area of Split and Banner when a page has no image and there is no fallback image.",
+      "perSite": true,
+      "options": {
+        "fallback": "#e5e7eb",
+        "advanced": true
+      }
+    },
+    {
+      "name": "headingFont",
+      "type": "string",
+      "title": "Heading font",
+      "description": "The title and the site name, in bold.",
+      "perSite": true,
+      "options": {
+        "widget": "font",
+        "component": "ogFont",
+        "allowOther": true,
+        "fallback": "Inter",
+        "docsAnchor": "fonts",
+        "suggestions": [
+          {
+            "value": "Inter",
+            "title": "Inter",
+            "description": "Neutral sans, very legible",
+            "preview": "cards/previews/font-inter.png"
+          },
+          {
+            "value": "Funnel Display",
+            "title": "Funnel Display",
+            "description": "Characterful display sans",
+            "preview": "cards/previews/font-funnel-display.png"
+          },
+          {
+            "value": "Source Serif 4",
+            "title": "Source Serif 4",
+            "description": "Editorial serif",
+            "preview": "cards/previews/font-source-serif-4.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bodyFont",
+      "type": "string",
+      "title": "Body font",
+      "description": "The label above the title, the subtitle and the site address.",
+      "perSite": true,
+      "options": {
+        "widget": "font",
+        "component": "ogFont",
+        "allowOther": true,
+        "fallback": "Inter",
+        "docsAnchor": "fonts",
+        "suggestions": [
+          {
+            "value": "Inter",
+            "title": "Inter",
+            "description": "Neutral sans, very legible",
+            "preview": "cards/previews/font-inter.png"
+          },
+          {
+            "value": "Funnel Display",
+            "title": "Funnel Display",
+            "description": "Characterful display sans",
+            "preview": "cards/previews/font-funnel-display.png"
+          },
+          {
+            "value": "Source Serif 4",
+            "title": "Source Serif 4",
+            "description": "Editorial serif",
+            "preview": "cards/previews/font-source-serif-4.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "logo",
+      "type": "image",
+      "title": "Logo",
+      "description": "Top left, next to the site name. A PNG or SVG with a transparent background works best.",
+      "perSite": true
+    },
+    {
+      "name": "fallbackImage",
+      "type": "image",
+      "title": "Fallback image",
+      "description": "Takes the place of the page's image when a page has none, for example a photo of your team or office.",
+      "perSite": true
     }
   ],
   "tools": {
@@ -739,6 +2282,74 @@
     "seo_configure": {
       "title": "Switch SEO per type",
       "description": "Which document types get SEO: on, off or the default. Admin only; dry runs show the result."
+    },
+    "seo_ai_audit": {
+      "title": "Check citation readiness",
+      "description": "Whether AI answer engines can quote and credit a page (or the whole site): summary, dates, author, sources."
+    },
+    "seo_llms_txt": {
+      "title": "Read llms.txt",
+      "description": "The site's llms.txt (and llms-full.txt) as AI agents will read them with what is left out and why, the configuration and saved versions, or what a section would list."
+    },
+    "seo_llms_txt_update": {
+      "title": "Change the llms.txt configuration",
+      "description": "Sections, custom links, text blocks, header, modes and llms-full.txt, with a dry run that shows the change."
+    },
+    "seo_llms_txt_check": {
+      "title": "Check the website's llms.txt",
+      "description": "Whether the website serves the current llms.txt or llms-full.txt."
+    },
+    "seo_ai_page": {
+      "title": "Markdown or JSON-LD of a page",
+      "description": "The Markdown copy of a page that agents fetch at <page>.md, or its Article, FAQ and how-to JSON-LD."
+    },
+    "seo_robots": {
+      "title": "AI crawler rules",
+      "description": "Which AI training and AI search crawlers robots.txt allows."
+    },
+    "seo_crawler_hits": {
+      "title": "AI crawler visits",
+      "description": "How often AI crawlers fetched the site over the last days."
+    },
+    "seo_card_templates": {
+      "title": "Templates and settings",
+      "description": "The templates, which types get cards and why (private types never), the expressions that fill them and the theme tokens the code locks."
+    },
+    "seo_card_preview": {
+      "title": "Preview a card",
+      "description": "Render a document's card (draft or published), with templates or theme tokens to try."
+    },
+    "seo_card_regenerate": {
+      "title": "Regenerate cards",
+      "description": "Drop cached cards and render them again."
+    },
+    "seo_card_types": {
+      "title": "Switch cards per type",
+      "description": "Which document types get cards: on, off or the default."
+    },
+    "seo_card_font": {
+      "title": "Install a Google font",
+      "description": "Download a Google Fonts family into the media library so cards can use it as the heading or body font."
     }
-  }
+  },
+  "parts": [
+    {
+      "name": "search",
+      "title": "Search",
+      "description": "The SEO tab and score in the editor, meta tags, the sitemap, your robots.txt rules and the site audit."
+    },
+    {
+      "name": "ai",
+      "title": "AI visibility",
+      "description": "llms.txt, Markdown pages, rules for AI crawlers, answer markup and the AI readiness checks.",
+      "guide": "guides/geo"
+    },
+    {
+      "name": "images",
+      "title": "Share images",
+      "description": "A share card drawn from a template for every page with a URL.",
+      "defaultEnabled": false,
+      "guide": "guides/share-images"
+    }
+  ]
 }

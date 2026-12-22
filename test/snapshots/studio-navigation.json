@@ -194,7 +194,7 @@
  },
  "tabsOfSeo": [
   "seo/seo",
-  "og/share-images"
+  "seo/share-images"
  ],
  "settings": [
   {
@@ -978,7 +978,7 @@
  "people": {
   "viewer, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: notes inbox discussions",
     "Insights: seo/seo",
     "Developer: query other/tool"
@@ -1107,7 +1107,7 @@
   },
   "contributor, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: notes inbox discussions",
     "Insights: seo/seo",
     "Developer: query other/tool"
@@ -1236,7 +1236,7 @@
   },
   "editor, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: seo/seo",
     "Developer: query other/tool"
@@ -1361,7 +1361,7 @@
   },
   "developer, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: analytics email seo/seo",
     "Developer: schema query other/tool"
@@ -1476,7 +1476,7 @@
   },
   "admin, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: analytics activity email seo/seo",
     "Developer: schema query other/tool"
@@ -1566,7 +1566,7 @@
   },
   "editor, modules none": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: seo/seo",
     "Developer: query other/tool"
@@ -1702,7 +1702,7 @@
   },
   "editor, modules some": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: seo/seo",
     "Developer: query other/tool"
@@ -1834,7 +1834,7 @@
   },
   "admin, modules none": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: activity email seo/seo",
     "Developer: schema query other/tool"
@@ -1949,7 +1949,7 @@
   },
   "admin, modules some": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: activity email seo/seo",
     "Developer: schema query other/tool"
@@ -2052,7 +2052,7 @@
   },
   "admin, suspended organization": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash ai-assets/studio",
+    "Content: content media releases calendar presentation translations trash other/gallery",
     "Work: notes inbox automations",
     "Insights: analytics activity email seo/seo",
     "Developer: query other/tool"
@@ -2157,7 +2157,7 @@
   },
   "editor, an empty project": {
    "sidebar": [
-    "Content: content media releases calendar trash ai-assets/studio",
+    "Content: content media releases calendar trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: seo/seo",
     "Developer: query other/tool"

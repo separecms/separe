@@ -12,7 +12,6 @@ import { createHttpApp } from '../src/server/http.ts'
 import { agents } from '../src/agent/index.ts'
 import { normalizeAssetFields } from '../src/media/fields.ts'
 import { mediaLibrary } from '../src/media/library.ts'
-import type { LlmProvider, LlmRequest } from '../src/ai/provider.ts'
 import { sendsOut } from '../src/ai/runtime/taint.ts'
 import { decideCall } from '../src/ai/autonomy.ts'
 import type { Permission } from '../src/store/types.ts'
@@ -28,7 +27,6 @@ const imp = (p: string) => import(join(PLUGIN, p) as string) as Promise<any>
 const { default: pluginDef, manifest } = await imp('index.js')
 // (filled below, once the manifest is loaded)
 const http_ = await imp('lib/http.js')
-const image = await imp('lib/image.js')
 const providers = await imp('lib/providers/index.js')
 const { openAiSize } = await imp('lib/providers/openai.js')
 const { geminiImages } = await imp('lib/providers/gemini.js')
@@ -83,12 +81,6 @@ async function mcp(token: string, name: string, args: Record<string, unknown> = 
 // 0.17: plugin tools are offered in the plugin's own tool set (and in `plugins`), not in the default `core` list.
 const toolNames = async (token: string, toolsets = 'core,ai-assets') => (await call('POST', `/mcp?toolsets=${toolsets}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, token)).json.result.tools.map((t: any) => t.name) as string[]
 const token = (permissions: Permission[]) => app.admin.createToken({ projectId: pid, label: `t-${permissions.join('-')}`, permissions }).secret
-async function upload(seed: string) {
-  const png = await sharp({ create: { width: 320, height: 200, channels: 3, background: `#${seed.padEnd(6, '0').slice(0, 6)}` } }).png().toBuffer()
-  const r = await call('POST', `/p/${pid}/v1/assets/images/production?filename=${seed}.png`, new Uint8Array(png))
-  assert.equal(r.status, 201, JSON.stringify(r.json))
-  return r.json.document._id as string
-}
 const getAsset = async (id: string) => (await call('GET', `/p/${pid}/v1/data/doc/production/${id}`)).json.documents[0]
 
 INSTANCE_ONLY.push(...manifest.instanceOnlyOptions)
@@ -245,7 +237,7 @@ test('agent path: MCP generate_image saves to the library, dry run first, annota
   assert.equal(gen.annotations.readOnlyHint, false)
   assert.equal(gen.annotations.openWorldHint, true)
   assert.equal(list.find((x: any) => x.name === 'ai_assets_status').annotations.readOnlyHint, true)
-  for (const n of ['ai_assets_status', 'ai_assets_generate_image', 'ai_assets_edit_image', 'ai_assets_describe_image', 'ai_assets_suggest_hotspot']) assert.ok(list.some((x: any) => x.name === n), n)
+  for (const n of ['ai_assets_status', 'ai_assets_generate_image', 'ai_assets_edit_image']) assert.ok(list.some((x: any) => x.name === n), n)
   const dry = await mcp(t, 'ai_assets_generate_image', { prompt: 'A blue teapot on a wooden table', dryRun: true })
   assert.equal(dry.structuredContent.dryRun, true)
   const r = await mcp(t, 'ai_assets_generate_image', { prompt: 'A blue teapot on a wooden table', aspectRatio: '3:2', altText: 'A blue teapot' })
@@ -265,10 +257,10 @@ test('MCP toolsets: not in the default list, offered by the plugin\'s toolset, n
   for (const ts of ['ai-assets', 'core,ai-assets']) assert.ok((await toolNames(t, ts)).includes('ai_assets_generate_image'), ts)
   const ctx = (await mcp(t, 'get_project_context', { setup: false, tools: true })).structuredContent
   const set = ctx.toolsets.available.find((x: any) => x.name === 'ai-assets')
-  assert.ok(set && set.tools.includes('ai_assets_describe_image'), JSON.stringify(ctx.toolsets.available))
+  assert.ok(set && set.tools.includes('ai_assets_edit_image'), JSON.stringify(ctx.toolsets.available))
 })
 
-test('TES-551: ai_assets_status reads stored data only (egress: false); the tools that call the provider or the LLM wait in a tainted run', () => {
+test('TES-551: ai_assets_status reads stored data only (egress: false); the tools that call the provider wait in a tainted run', () => {
   const tok = app.admin.createToken({ projectId: pid, label: 'egress', permissions: ['content:read', 'assets:write'] }).token
   const tools = app.plugins.tools(app.project(pid)!, app.identity.access({ kind: 'token', token: tok }, pid), '').filter((t) => t.plugin === 'ai-assets')
   assert.deepEqual(tools.map((t) => t.name).sort(), [...manifest.provides.mcpTools].sort())
@@ -305,7 +297,7 @@ test('permission denial: assets:write is required on HTTP and MCP; anonymous get
   const reader = token(['content:read'])
   const h1 = await call('POST', plug('/generate'), { prompt: 'A red bicycle' }, reader)
   assert.equal(h1.status, 403)
-  for (const path of ['/save', '/describe', '/describe/missing', '/hotspot', '/edit']) assert.equal((await call('POST', plug(path), {}, reader)).status, 403, path)
+  for (const path of ['/save', '/edit']) assert.equal((await call('POST', plug(path), {}, reader)).status, 403, path)
   assert.equal((await call('GET', plug('/status'), undefined, reader)).status, 200, 'reading the status is fine')
   const names = await toolNames(reader)
   assert.ok(names.includes('ai_assets_status'))
@@ -335,149 +327,6 @@ test('daily limit per project: 429 with details, parallel requests cannot oversh
 })
 
 // ------------------------------------------------------------------------------------------------ alt text
-
-/**
- * TES-517 (C5): alt text is the core altText action on the server's LLM. This fake answers it: every string the output
- * schema asks for gets "<text>" in English, "[de] <text>" in German (the task names the language).
- */
-function altModel(text = 'A bright disc on a soft gradient background', seen: LlmRequest[] = []): LlmProvider {
-  const fill = (s: any, lang: string): unknown => s?.type === 'object' ? Object.fromEntries(Object.entries(s.properties ?? {}).map(([k, v]) => [k, fill(v, lang)])) : s?.type === 'string' ? (lang === 'German' ? `[de] ${text}` : text) : null
-  return { name: 'fake', model: 'fake-vision', canSeeImages: true, complete: async (req) => {
-    seen.push(req)
-    const lang = /image in ([A-Za-z]+)/.exec(`${req.system}\n${req.input}`)?.[1] ?? 'English'
-    return { output: fill(req.jsonSchema, lang), model: 'fake-vision' }
-  } } as LlmProvider
-}
-
-test('alt text: single image in every locale, bulk "fill missing" in batches, existing text kept', async () => {
-  await configure({ provider: 'mock', maxImagesPerDay: 0 })
-  agents(app).setProvider(altModel())
-  try {
-  const ids = [await upload('aa3311'), await upload('11aa33'), await upload('3311aa')]
-  // One image already has English alt text: only German is written for it.
-  await call('POST', `/p/${pid}/v1/data/mutate/production`, { mutations: [{ patch: { id: ids[0], set: { altText: 'Kept by a person' } } }] })
-  const single = await call('POST', plug('/describe'), { assetId: ids[0] })
-  assert.equal(single.status, 200, JSON.stringify(single.json))
-  assert.equal(single.json.written, true)
-  let d = await getAsset(ids[0])
-  assert.equal(d.altText, 'Kept by a person')
-  assert.match(d.altTextI18n.de, /^\[de\]/)
-  const missing = await call('GET', plug('/missing-alt'))
-  const before = missing.json.total
-  assert.ok(before >= 2)
-  assert.deepEqual(missing.json.locales, ['en', 'de'])
-  const b1 = await call('POST', plug('/describe/missing'), { limit: 1 })
-  assert.equal(b1.status, 200, JSON.stringify(b1.json))
-  assert.equal(b1.json.filled, 1)
-  assert.equal(b1.json.remaining, before - 1)
-  const b2 = await call('POST', plug('/describe/missing'), { limit: 25 })
-  assert.equal(b2.json.remaining, 0)
-  d = await getAsset(ids[2])
-  assert.equal(d.altText, 'A bright disc on a soft gradient background')
-  assert.ok(d.altTextI18n.de)
-  assert.equal((await call('GET', plug('/missing-alt'))).json.total, 0)
-  // MCP: describe one image as a dry run (nothing written).
-  // Alt text runs on the project's AI: a token needs ai:use (which counts while AI is on in the project) and content:write.
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/ai`, { enabled: true })).status, 200)
-  const t = token(['content:read', 'content:write', 'assets:write', 'ai:use']) // the core altText action needs content:write
-  const r = await mcp(t, 'ai_assets_describe_image', { assetId: ids[1], overwrite: true, dryRun: true })
-  assert.equal(r.structuredContent?.written, false, JSON.stringify(r))
-  assert.equal(r.structuredContent.dryRun, true)
-  } finally { agents(app).setProvider(null) }
-})
-
-test('alt text needs the server\'s LLM: without one, 409 ai_assets_no_vision with a hint', async () => {
-  await configure({ provider: 'mock', maxImagesPerDay: 0 })
-  const id = await upload('77ee77')
-  const r = await call('POST', plug('/describe'), { assetId: id })
-  assert.equal(r.status, 409, JSON.stringify(r.json))
-  assert.equal(r.json.error.code, 'ai_assets_no_vision')
-  assert.match(r.json.error.hint, /Server admin › AI/)
-  assert.equal((await call('GET', plug('/status'))).json.vision.available, false)
-})
-
-test('TES-346: the bulk list counts an image as missing alt only when the default locale resolves to nothing', async () => {
-  await configure({ provider: 'mock', maxImagesPerDay: 0 })
-  const [enOnly, deOnly] = [await upload('5566aa'), await upload('aa5566')]
-  // English (the default) only: German falls back to it (separe::imageAlt), so the image is not missing alt text.
-  // German only: the default locale resolves to nothing, so it is listed, with the locales describe would write.
-  await call('POST', `/p/${pid}/v1/data/mutate/production`, { mutations: [
-    { patch: { id: enOnly, set: { altText: 'A teal square' } } },
-    { patch: { id: deOnly, set: { altTextI18n: { de: 'Ein blaues Quadrat' } } } },
-  ] })
-  const m = await call('GET', plug('/missing-alt?limit=200'))
-  assert.equal(m.status, 200, JSON.stringify(m.json))
-  const ids = m.json.assets.map((a: any) => a._id)
-  assert.ok(!ids.includes(enOnly), 'an image with default-locale alt text is not missing')
-  assert.deepEqual(m.json.assets.find((a: any) => a._id === deOnly)?.missing, ['en'])
-  const q = await call('POST', `/p/${pid}/v1/data/mutate/production`, { mutations: [{ patch: { id: deOnly, set: { altText: 'A blue square' } } }] })
-  assert.equal(q.status, 200)
-  assert.equal((await call('GET', plug('/missing-alt?limit=200'))).json.assets.some((a: any) => a._id === deOnly), false)
-})
-
-test('alt text runs the core altText action once per locale, in the project\'s AI log', async () => {
-  const seen: LlmRequest[] = []
-  agents(app).setProvider(altModel('Image of a green square', seen))
-  try {
-    const id = await upload('22cc22')
-    const r = await call('POST', plug('/describe'), { assetId: id })
-    assert.equal(r.status, 200, JSON.stringify(r.json))
-    assert.equal(r.json.model, 'fake-vision')
-    assert.equal(seen.length, 2, 'one core action per locale')
-    assert.ok(seen.every((q) => q.images?.length === 1))
-    const d = await getAsset(id)
-    assert.equal(d.altText, 'A green square', '"Image of" is dropped')
-    assert.equal(d.altTextI18n.de, '[de] Image of a green square')
-    // The one AI usage view: the calls are in the project's AI log as plugin:ai-assets.
-    const usage = await call('GET', `/v1/projects/${pid}/ai/usage`)
-    assert.equal(usage.status, 200, JSON.stringify(usage.json))
-    assert.ok(usage.json.byFeature.some((f: any) => f.feature === 'plugin:ai-assets'), JSON.stringify(usage.json.byFeature))
-  } finally { agents(app).setProvider(null) }
-})
-
-// ------------------------------------------------------------------------------------------------ hotspot
-
-test('hotspot validation: clamps into the image, rejects non-numbers', () => {
-  assert.deepEqual(image.validateHotspot({ x: 0.5, y: 0.5, width: 0.4, height: 0.3 }), { x: 0.5, y: 0.5, width: 0.4, height: 0.3 })
-  const edge = image.validateHotspot({ x: 0.9, y: 1.4, width: 0.8, height: 2 })
-  assert.equal(edge.x, 0.9)
-  assert.equal(edge.y, 1)
-  assert.ok(Math.abs(edge.width - 0.2) < 1e-9, 'the box is shrunk to stay inside the image')
-  assert.equal(edge.height, 0.05)
-  assert.equal(image.validateHotspot({ x: '0.25', y: 0.75 }).x, 0.25)
-  assert.throws(() => image.validateHotspot({ x: 'left', y: 0.5 }), (e: any) => e.code === 'ai_assets_invalid_hotspot')
-  assert.throws(() => image.validateHotspot(null), (e: any) => e.code === 'ai_assets_invalid_hotspot')
-})
-
-test('suggest hotspot: finds the subject, saves the default hotspot, dry run and model fallback', async () => {
-  // A mock image with its bright subject disc in a known place.
-  const g = await call('POST', plug('/generate'), { prompt: 'Hotspot subject', save: true })
-  const id = g.json.assets[0].asset._id
-  const dry = await call('POST', plug('/hotspot'), { assetId: id, dryRun: true })
-  assert.equal(dry.status, 200, JSON.stringify(dry.json))
-  assert.equal(dry.json.written, false)
-  assert.equal((await getAsset(id)).hotspot ?? null, null)
-  const r = await call('POST', plug('/hotspot'), { assetId: id, method: 'saliency' })
-  assert.equal(r.json.method, 'saliency')
-  const doc = await getAsset(id)
-  assert.deepEqual(doc.hotspot, r.json.hotspot)
-  for (const k of ['x', 'y', 'width', 'height']) assert.ok(doc.hotspot[k] >= 0 && doc.hotspot[k] <= 1)
-  const { subject } = await image.mockImage('Hotspot subject|none|0', '1:1') // where the mock drew the subject disc
-  assert.ok(Math.abs(doc.hotspot.x - subject.x) < 0.12 && Math.abs(doc.hotspot.y - subject.y) < 0.12, `hotspot ${JSON.stringify(doc.hotspot)} near ${JSON.stringify(subject)}`)
-  // A model that returns garbage: method "ai" fails, "auto" falls back to the local method.
-  agents(app).setProvider({ name: 'fake', model: 'bad', complete: async () => ({ output: { subject: 'x', x: 'left', y: 2, width: 1, height: 1 } }) })
-  try {
-    const bad = await call('POST', plug('/hotspot'), { assetId: id, method: 'ai' })
-    assert.equal(bad.json.error.code, 'ai_assets_invalid_hotspot')
-    const auto = await call('POST', plug('/hotspot'), { assetId: id })
-    assert.equal(auto.json.method, 'saliency')
-    assert.equal(auto.json.fallback, true)
-  } finally { agents(app).setProvider(null) }
-  // MCP
-  const t = token(['content:read', 'assets:write'])
-  const m = await mcp(t, 'ai_assets_suggest_hotspot', { assetId: id, dryRun: true })
-  assert.equal(m.structuredContent.dryRun, true)
-})
 
 test('edits: variation, background removal and extend with the mock; unsupported operations explain who can', async () => {
   const id = (await call('POST', plug('/generate'), { prompt: 'Edit me', save: true })).json.assets[0].asset._id
@@ -558,7 +407,8 @@ test('TES-547: an AI edit saved as the next version through replace; ai:use, sco
   } finally { lib.replace = real }
   // With the server's LLM set up, AI edits are for people with ai:use (without one, nobody has it, and the edit stays
   // open to everyone who may edit the image, as above).
-  agents(app).setProvider(altModel())
+  await call('PATCH', `/v1/projects/${pid}/ai`, { enabled: true })
+  agents(app).setProvider({ name: 'fake', model: 'fake', complete: async () => { throw new Error('an edit never calls the LLM') } })
   try {
     const noAiToken = token(['content:read', 'assets:write'])
     const noAi = (await call('GET', plug('/status'), undefined, noAiToken)).json.edit
@@ -724,231 +574,4 @@ test('adapters: request shapes and response parsing for OpenAI, Gemini, Stabilit
 test('core: asset source keeps prompt and model', () => {
   const out = normalizeAssetFields({ source: { name: 'ai', prompt: '  A cat  ', model: 'gpt-image-2', bogus: 1 } })
   assert.deepEqual(out.source, { name: 'ai', prompt: 'A cat', model: 'gpt-image-2' })
-})
-
-// ------------------------------------------------------------------------------------------------ tags (TES-549)
-
-/** The server's LLM for tags: answers the tag schema with `tags` (and records what it was asked). */
-function tagModel(tags: string[], seen: LlmRequest[] = []): LlmProvider {
-  return { name: 'fake', model: 'fake-vision', canSeeImages: true, complete: async (req) => {
-    seen.push(req)
-    return { output: { tags }, model: 'fake-vision', usage: { inputTokens: 900, outputTokens: 20, costUsd: 0.002 } }
-  } } as LlmProvider
-}
-const tagsOf = async (id: string) => (await getAsset(id)).tags ?? []
-const settle = async () => { await app.plugins.idle(); await app.plugins.runDueJobs(Date.now() + 1000); await app.plugins.idle() }
-
-test('AI tags: suggestions wait for an editor (accept some, dismiss the rest), apply writes at once, dryRun stores nothing', async () => {
-  await configure({ provider: 'mock', maxImagesPerDay: 0, maxTags: 4 })
-  const seen: LlmRequest[] = []
-  agents(app).setProvider(tagModel(['Harbour', '#boats', 'harbour', 'blue sky', 'sunset', 'gulls', 'x'.repeat(60)], seen))
-  try {
-    const id = await upload('1f6fa8')
-    await call('POST', `/p/${pid}/v1/data/mutate/production`, { mutations: [{ patch: { id, set: { tags: ['Boats'] } } }] })
-    const dry = await call('POST', plug('/tags'), { assetId: id, dryRun: true })
-    assert.equal(dry.status, 200, JSON.stringify(dry.json))
-    assert.deepEqual(dry.json.suggested, ['harbour', 'blue sky', 'sunset', 'gulls'], 'clean, distinct, new, at most maxTags')
-    assert.equal((await call('GET', plug(`/tags?assetId=${id}`))).json.suggestion, null, 'a dry run stores nothing')
-    // The prompt asks for what is visible and never to identify people; the image is sent once, as a small JPEG.
-    assert.equal(seen[0].images?.length, 1)
-    assert.match(seen[0].input, /Never identify people/)
-    assert.match(seen[0].input, /in English/)
-    assert.match(seen[0].input, /already has these tags; do not repeat them: boats/)
-
-    const r = await call('POST', plug('/tags'), { assetId: id })
-    assert.deepEqual([r.json.applied, r.json.suggested.length], [false, 4])
-    assert.deepEqual(await tagsOf(id), ['Boats'], 'a suggestion is not written')
-    const pending = await call('GET', plug('/tags'))
-    assert.deepEqual(pending.json.assets.map((a: any) => [a.assetId, a.tags.length]), [[id, 4]])
-    const acc = await call('POST', plug('/tags/accept'), { assetId: id, tags: ['harbour', 'sunset'] })
-    assert.equal(acc.status, 200, JSON.stringify(acc.json))
-    assert.deepEqual(await tagsOf(id), ['Boats', 'harbour', 'sunset'])
-    assert.deepEqual(acc.json.pending, ['blue sky', 'gulls'])
-    const dis = await call('POST', plug('/tags/dismiss'), { assetId: id })
-    assert.deepEqual(dis.json.dismissed, ['blue sky', 'gulls'])
-    assert.equal((await call('GET', plug(`/tags?assetId=${id}`))).json.suggestion, null)
-
-    // apply: added to the image's tags at once (no suggestion left).
-    const ap = await call('POST', plug('/tags'), { assetId: id, apply: true })
-    assert.equal(ap.json.applied, true)
-    assert.deepEqual(await tagsOf(id), ['Boats', 'harbour', 'sunset', 'blue sky', 'gulls'])
-    // Every call is in the project's AI log (plugin:ai-assets); the daily counter has them.
-    const usage = await call('GET', `/v1/projects/${pid}/ai/usage`)
-    assert.ok(usage.json.byFeature.some((f: any) => f.feature === 'plugin:ai-assets'))
-    assert.ok((await call('GET', plug('/status'))).json.usage.tags >= 3)
-    // MCP: suggest and the waiting list; listed with assets:write.
-    const t = token(['content:read', 'content:write', 'assets:write', 'ai:use'])
-    assert.ok((await toolNames(t)).includes('ai_assets_suggest_tags'))
-    const m = await mcp(t, 'ai_assets_suggest_tags', { assetId: id, dryRun: true })
-    assert.equal(m.structuredContent?.dryRun, true, JSON.stringify(m))
-    const list = await mcp(t, 'ai_assets_suggest_tags', { pending: true })
-    assert.equal(list.structuredContent.total, 0)
-  } finally { agents(app).setProvider(null) }
-})
-
-test('AI tags on upload: off by default; "suggest" runs a background job as the uploader; "apply" writes the tags', async () => {
-  agents(app).setProvider(tagModel(['meadow', 'flowers']))
-  try {
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'off' })
-    const off = await upload('0a0b0c')
-    await settle()
-    assert.equal((await call('GET', plug(`/tags?assetId=${off}`))).json.suggestion, null, 'off: nothing happens')
-
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'suggest' })
-    const sug = await upload('0c0b0a')
-    await settle()
-    const s = (await call('GET', plug(`/tags?assetId=${sug}`))).json.suggestion
-    assert.deepEqual([s?.tags, s?.source], [['meadow', 'flowers'], 'upload'])
-    assert.deepEqual(await tagsOf(sug), [])
-
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'apply' })
-    const ap = await upload('a0b0c0')
-    await settle()
-    assert.deepEqual(await tagsOf(ap), ['meadow', 'flowers'])
-    // Generated images (the plugin's own uploads) do not trigger it.
-    const g = await call('POST', plug('/generate'), { prompt: 'Not tagged by the hook', save: true })
-    await settle()
-    assert.deepEqual(await tagsOf(g.json.assets[0].asset._id), ['ai-generated'])
-  } finally { agents(app).setProvider(null); await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'off' }) }
-})
-
-test('AI tags: denials (private dataset until privateMedia, no ai:use, the budget, assets:write)', async () => {
-  await configure({ provider: 'mock', maxImagesPerDay: 0 })
-  const seen: LlmRequest[] = []
-  agents(app).setProvider(tagModel(['secret plans'], seen))
-  try {
-    if (!app.admin.datasets(pid).some((d) => d.name === 'vault')) app.admin.createDataset(pid, 'vault', 'private')
-    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#123456' } }).png().toBuffer()
-    const up = await call('POST', `/p/${pid}/v1/assets/images/vault?filename=vault.png`, new Uint8Array(png))
-    assert.equal(up.status, 201, JSON.stringify(up.json))
-    const id = up.json.document._id
-    const r = await call('POST', `${plug('/tags')}?dataset=vault`, { assetId: id })
-    assert.deepEqual([r.status, r.json.error?.code, seen.length], [403, 'ai_private_media', 0])
-    assert.match(r.json.error.hint, /privateMedia/)
-    assert.equal((await call('GET', `${plug('/status')}?dataset=vault`)).json.tags.allowed, false)
-    assert.equal((await call('PATCH', `/v1/projects/${pid}/ai`, { privateMedia: true })).status, 200)
-    try {
-      const ok = await call('POST', `${plug('/tags')}?dataset=vault`, { assetId: id })
-      assert.equal(ok.status, 200, JSON.stringify(ok.json))
-    } finally { await call('PATCH', `/v1/projects/${pid}/ai`, { privateMedia: false }) }
-
-    const pub = await upload('fe0001')
-    const noAi = await mcp(token(['content:read', 'content:write', 'assets:write']), 'ai_assets_suggest_tags', { assetId: pub })
-    assert.equal(noAi.isError, true)
-    assert.match(JSON.stringify(noAi), /ai_forbidden/)
-    const ro = await mcp(token(['content:read', 'ai:use']), 'ai_assets_suggest_tags', { assetId: pub })
-    assert.equal(ro.isError, true)
-    // The budget: spent beyond the limit → 402 ai_budget_exceeded (the reason, not "no vision model").
-    assert.equal((await call('PATCH', `/v1/projects/${pid}/ai`, { budget: { limitUsd: 0.01, period: 'day' } })).status, 200) // the tag calls above cost 0.002 each
-    try {
-      const over = await call('POST', plug('/tags'), { assetId: pub })
-      assert.deepEqual([over.status, over.json.error?.code], [402, 'ai_budget_exceeded'])
-    } finally { await call('PATCH', `/v1/projects/${pid}/ai`, { budget: null }) }
-  } finally { agents(app).setProvider(null) }
-})
-
-// ------------------------------------------------------------------------------------------------ review fixes (2026-11-22)
-
-test('review 1: no path sends an image of a private dataset without privateMedia: alt text, AI focal point, edits, tags', async () => {
-  await configure({ provider: 'mock', maxImagesPerDay: 0 })
-  const seen: LlmRequest[] = []
-  agents(app).setProvider({ name: 'fake', model: 'fake-vision', canSeeImages: true, complete: async (req: LlmRequest) => {
-    seen.push(req)
-    return { output: { tags: ['x'], subject: 's', x: 0.5, y: 0.5, width: 0.3, height: 0.3, altText: 'An image' }, model: 'fake-vision' }
-  } } as LlmProvider)
-  try {
-    if (!app.admin.datasets(pid).some((d) => d.name === 'vault')) app.admin.createDataset(pid, 'vault', 'private')
-    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#654321' } }).png().toBuffer()
-    const up = await call('POST', `/p/${pid}/v1/assets/images/vault?filename=v2.png`, new Uint8Array(png))
-    assert.ok(up.status === 201 || up.status === 200, JSON.stringify(up.json))
-    const id = up.json.document._id
-    const q = '?dataset=vault'
-    for (const [path, body] of [['/describe', { assetId: id }], ['/hotspot', { assetId: id, method: 'ai' }], ['/edit', { assetId: id, operation: 'variation' }], ['/tags', { assetId: id }]] as const) {
-      const r = await call('POST', `${plug(path)}${q}`, body)
-      assert.deepEqual([path, r.status, r.json.error?.code], [path, 403, 'ai_private_media'])
-    }
-    assert.equal(seen.length, 0, 'nothing reached a model')
-    // auto: the local method, which sends nothing; saliency as asked.
-    const auto = await call('POST', `${plug('/hotspot')}${q}`, { assetId: id, dryRun: true })
-    assert.deepEqual([auto.status, auto.json.method, seen.length], [200, 'saliency', 0])
-    const st = (await call('GET', `${plug('/status')}${q}`)).json
-    assert.deepEqual(st.media, { allowed: false, privateDataset: true })
-    // With privateMedia, every path sends again.
-    assert.equal((await call('PATCH', `/v1/projects/${pid}/ai`, { privateMedia: true })).status, 200)
-    try {
-      assert.equal((await call('POST', `${plug('/hotspot')}${q}`, { assetId: id, method: 'ai', dryRun: true })).status, 200)
-      assert.equal((await call('POST', `${plug('/tags')}${q}`, { assetId: id, dryRun: true })).status, 200)
-      assert.equal(seen.length, 2)
-    } finally { await call('PATCH', `/v1/projects/${pid}/ai`, { privateMedia: false }) }
-  } finally { agents(app).setProvider(null) }
-})
-
-test('review 4: 105 uploads with tags applied: background jobs keep their own rate (deferred, never failed), all get tagged, the uploader is never rate limited', async () => {
-  let calls = 0
-  const perTick: number[] = []
-  agents(app).setProvider({ name: 'fake', model: 'fake-vision', canSeeImages: true, complete: async () => { calls++; return { output: { tags: ['meadow'] }, model: 'fake-vision' } } } as LlmProvider)
-  const lim = agents(app).limiter
-  let clock = Date.now() + 3600_000 // a fresh hour for every limiter key
-  lim.now = () => clock
-  try {
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'apply', maxAutoTagsPerDay: 0 })
-    const ids: string[] = []
-    for (let i = 0; i < 105; i++) {
-      const png = await sharp({ create: { width: 24, height: 24, channels: 3, background: { r: i, g: 77, b: 200 - i } } }).png().toBuffer()
-      const u = await call('POST', `/p/${pid}/v1/assets/images/production?filename=bulk${i}.png`, new Uint8Array(png))
-      assert.equal(u.status, 201, JSON.stringify(u.json))
-      ids.push(u.json.document._id)
-    }
-    await app.plugins.idle()
-    for (let tick = 0; tick < 40; tick++) {
-      const before = calls
-      // Several worker ticks within one minute, then the next minute.
-      for (let k = 0; k < 3; k++) { await app.plugins.runDueJobs(clock + 1000, { wait: true }); await app.plugins.idle() }
-      perTick.push(calls - before)
-      if (tick === 0) {
-        // The uploader's own AI call right after the bulk upload: its slot is untouched by the jobs.
-        const mine = await call('POST', plug('/tags'), { assetId: ids[0], dryRun: true })
-        assert.equal(mine.status, 200, JSON.stringify(mine.json))
-      }
-      const rows = app.plugins.jobStore.list(pid, 'ai-assets', { limit: 500 }).filter((r: any) => ids.includes(JSON.parse(r.payload).assetId))
-      if (rows.every((r: any) => r.status === 'done')) break
-      clock += 61_000
-    }
-    assert.ok(perTick.every((n) => n <= agents(app).jobActionLimit + 1), JSON.stringify(perTick)) // + the uploader's own call
-    const rows = app.plugins.jobStore.list(pid, 'ai-assets', { limit: 500 }).filter((r: any) => ids.includes(JSON.parse(r.payload).assetId))
-    assert.equal(rows.length, 105)
-    assert.deepEqual([...new Set(rows.map((r: any) => r.status))], ['done'])
-    assert.equal(Math.max(...rows.map((r: any) => Number(r.attempts))), 1, 'a deferral never counts an attempt')
-    for (const id of [ids[0], ids[52], ids[104]]) assert.deepEqual(await tagsOf(id), ['meadow'])
-  } finally {
-    lim.now = () => Date.now()
-    agents(app).setProvider(null)
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'off' })
-  }
-})
-
-test('review 4: maxAutoTagsPerDay caps automatic tags; the rest wait for the next UTC day without failing', async () => {
-  agents(app).setProvider({ name: 'fake', model: 'fake-vision', canSeeImages: true, complete: async () => ({ output: { tags: ['capped'] }, model: 'fake-vision' }) } as LlmProvider)
-  const lim = agents(app).limiter
-  lim.now = () => Date.now() + 7200_000
-  try {
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'apply', maxAutoTagsPerDay: 3 })
-    const used = (await call('GET', plug('/status'))).json.usage.autoTags as number
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'apply', maxAutoTagsPerDay: used + 3 })
-    const ids: string[] = []
-    for (let i = 0; i < 5; i++) {
-      const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: { r: 9, g: i * 40, b: 9 } } }).png().toBuffer()
-      ids.push((await call('POST', `/p/${pid}/v1/assets/images/production?filename=cap${i}.png`, new Uint8Array(png))).json.document._id)
-    }
-    await settle()
-    const rows = app.plugins.jobStore.list(pid, 'ai-assets', { limit: 500 }).filter((r: any) => ids.includes(JSON.parse(r.payload).assetId))
-    assert.deepEqual(rows.map((r: any) => r.status).sort(), ['done', 'done', 'done', 'pending', 'pending'])
-    const waiting = rows.filter((r: any) => r.status === 'pending')
-    assert.ok(waiting.every((r: any) => Number(r.attempts) === 0 && r.next_attempt_at > new Date().toISOString().slice(0, 10)), JSON.stringify(waiting.map((r: any) => [r.attempts, r.next_attempt_at])))
-    assert.equal((await call('GET', plug('/status'))).json.usage.autoTags, used + 3)
-  } finally {
-    lim.now = () => Date.now()
-    agents(app).setProvider(null)
-    await configure({ provider: 'mock', maxImagesPerDay: 0, uploadTags: 'off' })
-  }
 })

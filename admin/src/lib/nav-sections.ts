@@ -27,10 +27,9 @@ export const navSectionOf = (v: unknown): NavSectionId => (typeof v === 'string'
 
 /**
  * The built-in plugins' tools in the order the owner set (2026-11-16): SEO, then its tabs Search insights, AI
- * visibility and Share images; AI assets after Trash. Other plugins' tools follow them, in plugin
- * load order. The same order sorts the tabs of a tool with children.
+ * visibility and Share images. Other plugins' tools follow them, in plugin load order. The same order sorts the tabs of a tool with children.
  */
-export const PLUGIN_TOOL_ORDER = ['seo/seo', 'seo-insights/insights', 'geo/geo', 'og/share-images', 'ai-assets/studio']
+export const PLUGIN_TOOL_ORDER = ['seo/seo', 'seo-insights/insights', 'seo/ai', 'seo/share-images']
 
 export interface NavGroup<T> { section: NavSection; items: T[] }
 

@@ -1,4 +1,4 @@
-// 0.44 (TES-414): the demo's share card template (Share images plugin), defined in code like the site would
+// 0.44 (TES-414): the demo's share card template (Share images, a part of the SEO plugin), defined in code like the site would
 // (examples/next-site/lib/og.ts is the same template). Posts and pages use it through `options.og` in the demo schema;
 // the logo and the colours the template leaves open are Studio settings (Share images).
 import { defineOgTemplate, fit, h } from '../../sdk/og.js'

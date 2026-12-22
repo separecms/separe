@@ -10,7 +10,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 **Every module on the website:** [separe.dev/modules](https://separe.dev/modules/) describes each one for the public, with screenshots and its changes per release.
 
-**Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Share images, GEO (AI visibility), SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
+**Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Menus, SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
 
 **On this page**
 

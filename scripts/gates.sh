@@ -98,8 +98,8 @@ locking=0; [[ "${SEPARE_GATES_LOCK:-1}" != "0" ]] && locking=1
 # Each run takes a share of the machine, not all of it: unit test files run 6 at a time (two slots fill a 12-core machine;
 # node's default is cores - 1).
 export SEPARE_TEST_CONCURRENCY="${SEPARE_TEST_CONCURRENCY:-6}"
-# 0.44 (TES-414): the Share images plugin renders with its own dependency (plugins/og/package.json: satori).
-[[ -e plugins/og/node_modules/satori ]] || npm --prefix plugins/og ci --no-audit --no-fund >/dev/null 2>&1 || echo "warn: npm --prefix plugins/og ci failed; the og plugin tests need satori"
+# 0.44 (TES-414): the SEO plugin draws share images with its own dependency (plugins/seo/package.json: satori).
+[[ -e plugins/seo/node_modules/satori ]] || npm --prefix plugins/seo ci --no-audit --no-fund >/dev/null 2>&1 || echo "warn: npm --prefix plugins/seo ci failed; the share image tests need satori"
 fail=0
 # Result cache: a gate that already passed on exactly the same inputs is not run again. The key of a
 # gate is a hash of its input paths as they are on disk (tracked files with their staged and unstaged changes, plus

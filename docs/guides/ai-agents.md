@@ -295,7 +295,7 @@ AI actions run on the Separe server with your LLM provider.
 - Every field has a ✨ button: **Generate**, **Improve writing**, **Shorten**, **Custom instruction**, **Translate to…** and **Generate alt text**.
 - The editor header has a document menu: **Fill empty fields**, **Write summary**, **SEO title & description** and **Translate document to…**.
 - The result opens as a diff. **Accept** (⌘↵) writes exactly what you saw to the draft. **Reject** drops it. **Regenerate** asks again.
-- A media file's page has the same pattern: an **AI** menu with **Fill missing metadata** and a ✨ next to the alt text, title, description, tags and focal point. Accepted results go into the file's form, and **Save changes** writes them ([AI in the details](images-and-media/library.md#ai-in-the-details)).
+- A media file's page has the same pattern: an **AI** menu with **Fill missing metadata** and a ✨ next to the alt text, title, description, tags and focal point. Accepted results go into the file's form, and **Save changes** writes them ([AI for images](images-and-media/library.md#ai-for-images)).
 
 **Over MCP**, use `run_agent_action`.
 
@@ -318,7 +318,7 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/agent/action/production" \
 - **`seo`** with `{documentId, paths?}`: writes `seo.metaTitle` and `seo.metaDescription`, or the paths given.
 - **`altText`** with `{documentId, path}`: writes the image field's `alt` sub-field, from the image itself.
 - **`altText`** with `{assetId}`: writes nothing and returns a suggestion.
-- **`describeImage`** with `{assetId, paths?, locale?, instruction?}`: a title and a description for an image asset, from the image itself. It writes nothing and returns a suggestion, `{ assetId, title, description }`. `paths` picks `title`, `description` or both (the default). Files that are not images get `422 not_an_image`.
+- **`describeImage`** with `{assetId, paths?, locale?, instruction?}`: describes an image asset from the image itself. It writes nothing and returns a suggestion with the fields asked for: `{ assetId, title, description, tags, hotspot }`. `paths` picks them (default `title` and `description`). `tags` are new tags only, and never identify people. `hotspot` is the focal point, as `{ x, y, width, height }` fractions. See [AI for images](images-and-media/library.md#ai-for-images). Files that are not images get `422 not_an_image`.
 - **`points`** with `{documentId, path, instruction?}`: suggests [image points](images-and-media/images.md#image-points) for an image field with `options.points`. The model looks at the image and names what it sees; a keyword search links each point to a document of the allowed types. The points are added after the existing ones, and the image's own values stay. Run it with `dryRun: true` for a proposal to review.
 
 What actions can write:

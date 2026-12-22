@@ -233,7 +233,7 @@ Other keys in `options` belong to plugins, which check them at save time ([type 
   - See [Locked types](../../guides/content-modeling/deploying.md#locked-types).
 - **`corrections`** (`true` or `{ field }`): a built-in list of dated notes for readers. See [Corrections](#corrections).
 - **`seo`**: whether the [SEO plugin](../../guides/seo.md#which-types-get-seo) applies to the type, over the admin's list: `false`, `true` or `{ sitemap: false | { priority, changefreq } }`. A private type cannot take it.
-- **`og`**: the generated share card of the [Share images](../share-images.md#type-options) plugin: `false`, `true` or `{ template, title, subtitle, eyebrow, image, alt, theme, prefer }`. A private type takes only `false`.
+- **`og`**: the generated share card of [Share images](../share-images.md#type-options): `false`, `true` or `{ template, title, subtitle, eyebrow, image, alt, theme, prefer }`. A private type takes only `false`.
 
   ```ts
   defineType({

@@ -32,6 +32,8 @@ export interface PluginProvides {
   skills?: string[]
 }
 
+export interface PluginPartEntry { name: string; title: string; description: string; defaultEnabled: boolean; instance: { enabled: boolean } }
+
 export interface CatalogEntry {
   name: string
   title: string
@@ -77,6 +79,8 @@ export interface CatalogEntry {
   provides: PluginProvides
   skills: string[]
   instance: { enabled: boolean; source: 'default' | 'instance' }
+  /** TES-892: its parts with their own switch (`<plugin>.<part>`) and whether the server has each on. */
+  parts?: PluginPartEntry[]
   /** Instance admins only. */
   projects?: { id: string; name: string; dataset?: string; enabled: boolean; source: string; organization?: { id: string; name: string } | null }[]
   enabledProjects?: number

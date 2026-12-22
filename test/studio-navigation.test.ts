@@ -47,8 +47,8 @@ const PEOPLE: [string, Any][] = [
   ['editor, an empty project', project('editor', MODULES, { full: false })],
 ]
 const PLUGINS = [
-  { plugin: 'og', name: 'share-images', title: 'Share images', section: 'insights', parent: 'seo/seo' }, { plugin: 'other', name: 'tool', title: 'Other', section: 'nowhere' },
-  { plugin: 'seo', name: 'seo', title: 'SEO', tabTitle: 'Audit', section: 'insights' }, { plugin: 'ai-assets', name: 'studio', title: 'AI assets', section: 'content' },
+  { plugin: 'seo', name: 'share-images', title: 'Share images', section: 'insights', parent: 'seo/seo' }, { plugin: 'other', name: 'tool', title: 'Other', section: 'nowhere' },
+  { plugin: 'seo', name: 'seo', title: 'SEO', tabTitle: 'Audit', section: 'insights' }, { plugin: 'other', name: 'gallery', title: 'Gallery', section: 'content' },
 ]
 
 // ------------------------------------------------------------------------------------------------ the project's tools

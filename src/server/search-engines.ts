@@ -3,7 +3,7 @@
 //
 //   the administration (the Studio, the APIs, MCP, OAuth, sign-in and setup, signed private files: every non-public
 //   route group of ROUTE_PREFIXES)    always X-Robots-Tag: noindex, nofollow, and Disallow in robots.txt. Not a setting.
-//   public images, thumbs and share cards (/images/, /thumbs/, /plugins/og/)
+//   public images, thumbs and share cards (/images/, /thumbs/, /plugins/seo/<project>/card/)
 //                                     crawlable and indexable: no header (websites use them as og:image and in pages)
 //   public files (/files/)            crawlable, X-Robots-Tag: noindex (documents such as PDFs stay out of results)
 //   anything else (plugin routes, preview links, llms.txt, errors of unknown paths)
@@ -44,12 +44,13 @@ const ADMINISTRATION = ((all: string[]) => all.filter((p) => !all.some((q) => q 
 const ASSETS = ROUTE_PREFIXES.filter((r) => r.group === 'assets' && !r.private).map((r) => r.prefix)
 /** Documents: public, crawlable, never in search results. */
 const FILES = '/files/'
-/** The share cards of the bundled share image plugin (og:image of the websites' pages). */
-const SHARE_CARDS = '/plugins/og/'
+/** The share cards of the SEO plugin (og:image of the websites' pages), at their address before 0.214 too. */
+const SHARE_CARD = /^\/plugins\/(seo|og)\/[^/]+\/card\//
+const SHARE_CARDS = '/plugins/seo/<project>/card/'
 /** Plugin routes: website-facing (share cards and the like) or behind their own permission checks. */
 const PLUGINS = '/plugins/'
 /** Images, thumbs and share cards: what "Hide media from search engines" covers. */
-const MEDIA = [...ASSETS.filter((p) => p !== FILES), SHARE_CARDS]
+const MEDIA = ASSETS.filter((p) => p !== FILES)
 
 /** A prefix without a trailing slash matches itself and what is below it: "/mcp" matches /mcp and /mcp/x, not /mcpx. */
 const under = (path: string, prefixes: readonly string[]) => prefixes.some((p) => p.endsWith('/') ? path.startsWith(p) : path === p || path.startsWith(`${p}/`))
@@ -76,7 +77,7 @@ export function robotsTxt(): string {
 export function robotsTagFor(s: SearchEngineSettings, path: string): string | null {
   if (under(path, ADMINISTRATION)) return ROBOTS_TAG
   if (under(path, [FILES])) return 'noindex'
-  if (under(path, MEDIA)) return s.hideMedia ? 'noindex' : null
+  if (under(path, MEDIA) || SHARE_CARD.test(path)) return s.hideMedia ? 'noindex' : null
   return ROBOTS_TAG
 }
 
@@ -94,7 +95,7 @@ function view(s: SearchEngineSettings) {
     settings: s, default: DEFAULT_SEARCH_ENGINES,
     paths: {
       administration: { prefixes: ADMINISTRATION, header: ROBOTS_TAG, crawlable: false },
-      media: { prefixes: MEDIA, header: s.hideMedia ? 'noindex' : null, crawlable: true },
+      media: { prefixes: [...MEDIA, SHARE_CARDS], header: s.hideMedia ? 'noindex' : null, crawlable: true },
       files: { prefixes: [FILES], header: 'noindex', crawlable: true },
     },
     robotsTxt: robotsTxt(),

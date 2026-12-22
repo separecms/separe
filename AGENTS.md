@@ -14,7 +14,7 @@ Separe is an **agentic-first** content platform and headless CMS for what a team
 ## Commands
 
 ```bash
-npm install && npm --prefix admin install && npm --prefix plugins/og install   # deps (server, Studio, the share card renderer)
+npm install && npm --prefix admin install && npm --prefix plugins/seo install   # deps (server, Studio, the share card renderer)
 npm run demo                                # demo project; prints logins and tokens
 npm run dev                                 # server on :4400 (Studio at /admin/ needs a build or dev:admin)
 npm run dev:admin                           # Studio dev server with HMR
@@ -124,7 +124,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 Larger work is split into workstreams, one agent each, in its own git worktree. A workstream agent:
 
 - Stays inside its scope; a shared contract is agreed with the orchestrating agent, not changed by editing another workstream's area.
-- Symlinks `node_modules` (root, `admin`, `e2e`, `plugins/og`) from the main checkout instead of reinstalling.
+- Symlinks `node_modules` (root, `admin`, `e2e`, `plugins/seo`) from the main checkout instead of reinstalling.
 - Runs `scripts/gates.sh --auto` before reporting, merges `main` last, and reports what changed, how it was verified (the plan it ran) and what is left.
 
 ## Browser testing

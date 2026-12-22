@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Server AI: providers and models
@@ -191,7 +191,7 @@ A request with images goes only to models that accept them, in the list's order.
 - When none is left, the call fails with `422 llm_vision_unavailable` and a hint.
 - The Studio warns when no model is known to accept images.
 - `GET /v1/instance/ai` reports it as `effective.canSeeImages` (`true`, `false` or `null`).
-- Plugins read it as [`ctx.llm.canSeeImages`](../../reference/plugin-api/context.md#ctxllm). AI Assets then uses its own image provider (OpenAI or Gemini) for alt text, or explains why it cannot.
+- Plugins read it as [`ctx.llm.canSeeImages`](../../reference/plugin-api/context.md#ctxllm).
 
 ## Costs
 

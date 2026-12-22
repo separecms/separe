@@ -34,7 +34,7 @@ const TOOLS: Record<DemoPinTool, { label: string; on: (app: App, project: Projec
   email: { label: 'Email log', on: () => true },
   schema: { label: 'Schema', on: () => true },
   query: { label: 'Query', on: () => true },
-  'seo/seo': { label: 'SEO', on: plugin('seo', 'seo') },
+  'seo/seo': { label: 'SEO', on: plugin('seo.search', 'seo') },
 }
 
 /** The Demo site's pins: its live preview, its German translations and the form submissions waiting for the team. */
@@ -43,7 +43,7 @@ export const DEMO_SITE_PINS: readonly DemoPinTool[] = ['presentation', 'translat
 function moduleOn(m: ModuleName) { return (app: App, p: Project) => moduleEnabled(app, m, p.id) }
 function plugin(name: string, tool: string) {
   return (app: App, p: Project) => {
-    const lp = app.plugins.plugins.get(name)
+    const lp = app.plugins.plugins.get(name.split('.')[0])
     const tools = (lp?.manifest?.provides as { studio?: { tools?: unknown } } | undefined)?.studio?.tools
     return !!lp && app.plugins.instanceEnabled(name) && app.plugins.isEnabled(p, name) && !app.plugins.offByModule(p, lp) && Array.isArray(tools) && tools.includes(tool)
   }

@@ -26,6 +26,8 @@ import { isObj, clone, type Obj } from '../lib/json.ts'
 import { projectRoles, type PortableRole } from '../dataops/core.ts'
 import { callApi } from '../mcp/dispatch.ts'
 import { pageWrites } from '../plugins/settings-api.ts'
+import { pageFields } from '../plugins/settings.ts'
+import { readSwitchMap } from '../lib/switches.ts'
 import { addedEnvRefs, deepMergeSettingsPatch, isInstanceAdminPrincipal, prepareSettingsPatch } from '../content/project-settings.ts'
 import { settingsKey, settingsKeys } from '../content/settings-keys.ts' // TES-894
 import { normalizeI18n } from '../i18n/permalinks.ts'
@@ -47,7 +49,7 @@ export const SETTINGS_FILE_VERSION = 1
 /** Retention values are set on Data retention (PATCH …/retention), not in settings: the file's "retention" section. */
 const RETENTION: Record<string, string[]> = { analytics: ['retentionDays'], activity: ['retentionDays'], history: ['retention', 'days', 'keepLast'] }
 const topKeys = () => ['format', 'version', 'project', 'settings', 'plugins', 'roles', 'webhooks', ...fileSections().map((s) => s.key)]
-const PLUGIN_KEYS = ['enabled', 'options']
+const PLUGIN_KEYS = ['enabled', 'parts', 'options']
 const ROLE_KEYS = ['name', 'description', 'permissions', 'datasets', 'types']
 const WEBHOOK_KEYS = ['name', 'dataset', 'url', 'host', 'events', 'filter', 'projection', 'includePrivate', 'debounceSeconds', 'enabled']
 /** TES-531: the values of Data retention, as PATCH /v1/projects/:pid/retention takes them. */
@@ -78,7 +80,7 @@ export interface SettingsFile {
   /** Where it was pulled from: for reading, ignored by push. */
   project?: { id: string; name: string }
   settings: Obj
-  plugins: Record<string, { enabled?: boolean; options?: Obj }>
+  plugins: Record<string, { enabled?: boolean; /** TES-892 */ parts?: Record<string, boolean>; options?: Obj }>
   roles: PortableRole[]
   webhooks: WebhookEntry[]
   /** TES-531: the settings of each form, by form type (settings.forms). */
@@ -124,8 +126,10 @@ function exportablePlugins(app: App, project: Project): SettingsFile['plugins'] 
     if (!isObj(v)) continue
     const lp = app.plugins.plugins.get(name)
     const secret = new Set([...(lp?.secrets ?? []), ...(lp ? app.plugins.instanceOnly(lp) : [])])
-    const entry: { enabled?: boolean; options?: Obj } = {}
+    const entry: SettingsFile['plugins'][string] = {}
     if (typeof v.enabled === 'boolean') entry.enabled = v.enabled
+    const parts = readSwitchMap(v.parts)
+    if (parts && Object.keys(parts).length) entry.parts = parts
     if (isObj(v.options)) {
       const options = Object.fromEntries(Object.entries(v.options).filter(([k]) => !secret.has(k)))
       if (Object.keys(options).length) entry.options = clone(options)
@@ -287,11 +291,14 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
   const current = exportablePlugins(app, project)
   for (const [name, v] of Object.entries((file.plugins ?? {}) as Obj)) {
     const at = `plugins.${name}`
-    if (!isObj(v)) { problems.push({ path: at, code: 'invalid', message: `${at} must be an object { enabled?, options? }` }); continue }
-    keysOf(v, PLUGIN_KEYS, at, problems, 'A plugin entry has enabled and options')
+    if (!isObj(v)) { problems.push({ path: at, code: 'invalid', message: `${at} must be an object { enabled?, parts?, options? }` }); continue }
+    keysOf(v, PLUGIN_KEYS, at, problems, 'A plugin entry has enabled, parts and options')
     const lp = app.plugins.plugins.get(name)
     if (!lp) { problems.push({ path: at, code: 'not_found', message: `Plugin "${name}" is not installed on this server`, hint: 'Install it (Server admin › Modules & plugins), or remove it from the file' }); continue }
     if (v.enabled !== undefined && typeof v.enabled !== 'boolean') { problems.push({ path: `${at}.enabled`, code: 'invalid', message: 'enabled must be true or false' }); continue }
+    const partNames = lp.parts.map((p) => p.name)
+    const fileParts = isObj(v.parts) ? v.parts : {}
+    if (v.parts !== undefined && (!isObj(v.parts) || Object.entries(fileParts).some(([k, x]) => !partNames.includes(k) || typeof x !== 'boolean'))) { problems.push({ path: `${at}.parts`, code: 'invalid', message: partNames.length ? `parts must be { "<part>": true | false } (${partNames.join(', ')})` : `Plugin "${name}" has no parts` }); continue }
     if (v.options !== undefined && !isObj(v.options)) { problems.push({ path: `${at}.options`, code: 'invalid', message: 'options must be an object' }); continue }
     const hidden = new Set([...lp.secrets, ...app.plugins.instanceOnly(lp)])
     const bad = Object.keys((v.options ?? {}) as Obj).filter((k) => hidden.has(k))
@@ -301,21 +308,30 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
     const fileOptions = v.options === undefined ? undefined : withoutForeignAssets(app, projectId, clone(v.options as Obj), `${at}.options`, warnings)
     const leaf: { parts: string[]; from: unknown; to: unknown }[] = []
     if (v.enabled !== undefined && v.enabled !== cur.enabled) leaf.push({ parts: ['enabled'], from: cur.enabled, to: v.enabled })
+    const switches: Record<string, boolean> = {}
+    for (const [k, x] of Object.entries(fileParts)) if (x !== cur.parts?.[k]) { leaf.push({ parts: ['parts', k], from: cur.parts?.[k], to: x }); switches[`${name}.${k}`] = x as boolean }
     if (fileOptions !== undefined) mergeChanges(cur.options ?? {}, fileOptions, ['options'], leaf)
     if (!leaf.length) continue
     for (const c of leaf) changes.push({ section: 'plugins', path: `${at}.${pathOf(c.parts)}`, action: c.to === null ? 'clear' : 'set', from: c.from, to: c.to })
     // TES-677: the switch goes to the project's plugin switches, the options to the plugin's settings pages (each page's
     // keys of the merged set; secrets stay as they are).
     const options = fileOptions !== undefined ? deepMerge(cur.options ?? {}, fileOptions) : undefined
-    const on = v.enabled !== undefined && v.enabled !== cur.enabled ? v.enabled as boolean : undefined
+    if (v.enabled !== undefined && v.enabled !== cur.enabled) switches[name] = v.enabled as boolean
+    const switched = Object.keys(switches).length > 0
     try {
-      if (on !== undefined) app.plugins.switchProject(projectId, { [name]: on }, { dryRun: true })
+      if (switched) app.plugins.switchProject(projectId, switches, { dryRun: true })
       if (options) app.plugins.configure(projectId, name, { options }, { dryRun: true })
     } catch (e) { fail(problems, at, e) }
-    if (on !== undefined) steps.push({ label: `${at}.enabled`, method: 'PATCH', path: `${base}/plugins`, body: { plugins: { [name]: on } } })
+    if (switched) steps.push({ label: `${at}.enabled`, method: 'PATCH', path: `${base}/plugins`, body: { plugins: switches } })
     // 0.121 (DUP-9): the options go through the plugin's settings pages, the one write path, a page at a time.
-    const loaded = options ? app.plugins.plugins.get(name) : undefined
-    if (options && loaded) for (const w of pageWrites(loaded, options)) steps.push({ label: `${at}.options.${w.page}`, method: 'PUT', path: `${base}/plugins/${encodeURIComponent(name)}/settings/${encodeURIComponent(w.page)}`, body: { values: w.values } })
+    // TES-892: the settings of a part that stays off have no page: they are left out, with a warning when the file changes them.
+    const partOn = (part: string) => switches[`${name}.${part}`] ?? app.plugins.isEnabled(project, `${name}.${part}`)
+    if (options) for (const p of lp.settings) {
+      if (p.scope !== 'project' || !p.part || partOn(p.part)) continue
+      const lost = pageFields(p).filter((k) => leaf.some((c) => c.parts[0] === 'options' && c.parts[1] === k))
+      if (lost.length) warnings.push(`${at}.options: ${lost.join(', ')} not changed, because "${name}.${p.part}" is off in this project; turn it on and push again`)
+    }
+    if (options) for (const w of pageWrites(lp, options, partOn)) steps.push({ label: `${at}.options.${w.page}`, method: 'PUT', path: `${base}/plugins/${encodeURIComponent(name)}/settings/${encodeURIComponent(w.page)}`, body: { values: w.values } })
   }
 
   // ---- roles (by name; created or updated, never deleted)

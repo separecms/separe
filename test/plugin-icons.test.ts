@@ -76,7 +76,7 @@ test('icon files: missing, outside the plugin folder (.., symlink) and lucide na
   assert.match(resolvePluginIcon(pathToFileURL(join(dir, 'icon.svg')), null).iconUrl!, /^data:/)
 })
 
-const FIRST_PARTY = ['plugins/seo', 'plugins/geo', 'plugins/ai-assets', 'plugins/seo-insights', 'examples/plugins/reading-time', 'examples/plugins/color-palette',
+const FIRST_PARTY = ['plugins/seo', 'plugins/ai-assets', 'plugins/seo-insights', 'examples/plugins/reading-time', 'examples/plugins/color-palette',
   'examples/plugins/automation-step-example', 'e2e/support/plugins/pt-blocks-example', 'e2e/support/plugins/studio-points-example']
 
 test('every plugin in the repository has its own icon.svg that passes the check, and no two are alike', () => {

@@ -1,7 +1,7 @@
 // The use case "Company and marketing websites" (separe.dev/use-cases/company): the website of Halvard Acoustics, an
 // invented maker of acoustic panels. Pages are built from nine kinds of sections (four with layout variants, one hidden
 // and one scheduled on the home page), products and case studies are their own types, a contact form takes requests that
-// name the product page they came from, a scheduled release holds a product launch, and the SEO and Share images plugins
+// name the product page they came from, a scheduled release holds a product launch, and the SEO plugin
 // read the same documents. The model and the content follow the use-case page (separe-web, cases/company.ts).
 import { defineForm } from '../../../../sdk/forms.js'
 import type { FieldDef, MemberDef, SchemaDefinition, TypeDef } from '../../../schema/types.ts'
@@ -397,7 +397,7 @@ export const company: UseCase = {
   summary: 'Halvard Acoustics, a maker of acoustic panels: pages built from nine kinds of sections, products, case studies, a contact form with triaged requests, a scheduled product launch and SEO checks.',
   private: false,
   modules: ['forms', 'workspace.comments', 'ai', 'workspace.discussions', 'workspace.notes'],
-  plugins: ['og'],
+  plugins: ['seo.images'],
   pins: ['discussions', 'seo/seo'],
   members: { mira: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer', priya: 'admin' },
   settings: {

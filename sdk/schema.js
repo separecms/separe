@@ -16,7 +16,7 @@ export const SUPPORTED_PLUGIN_API_VERSIONS = Object.freeze([2])
 
 const PLUGIN_NAME = /^[a-z][a-z0-9-]{0,47}$/
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
-const PLUGIN_KEYS = new Set(['apiVersion', 'name', 'version', 'title', 'description', 'options', 'schemaTypes', 'hooks', 'routes', 'mcpTools', 'validators', 'studio', 'setup', 'fieldTypes', 'includePrivate', 'automationSteps', 'sitemap', 'manifest', 'skills', 'calls', 'icon', 'typeOptions', 'settings', 'about', 'settingsPreview', 'checkOptions', 'jobs', 'dashboardWidgets', 'fileSources'])
+const PLUGIN_KEYS = new Set(['apiVersion', 'name', 'version', 'title', 'description', 'options', 'schemaTypes', 'hooks', 'routes', 'mcpTools', 'validators', 'studio', 'setup', 'fieldTypes', 'includePrivate', 'automationSteps', 'sitemap', 'manifest', 'skills', 'calls', 'icon', 'typeOptions', 'settings', 'about', 'settingsPreview', 'checkOptions', 'jobs', 'dashboardWidgets', 'fileSources', 'parts'])
 const HOOKS = new Set(['beforeWrite', 'onPublish', 'onAssetUpload'])
 
 function fail(message) {
@@ -131,7 +131,7 @@ export function defineStep(step) {
  * 0.18 (TES-323): an error with an HTTP status, a stable snake_case code and a next step. Thrown from a plugin route,
  * tool, hook or provider, it reaches the caller like a core error (`{ error: { code, message, hint, details } }` over
  * HTTP, `isError: true` over MCP) and does not count as a plugin failure in Settings › Modules & plugins health. Codes start
- * with the plugin name (`geo_no_site`), or are one of the generic core codes (bad_request, not_found, forbidden, …).
+ * with the plugin name (`seo_no_site_url`), or are one of the generic core codes (bad_request, not_found, forbidden, …).
  */
 export class PluginError extends Error {
   constructor(status, code, message, opts = {}) {
@@ -169,6 +169,8 @@ export function definePlugin(plugin) {
   // 0.31: a lucide icon name, a relative .svg path or new URL('./icon.svg', import.meta.url)
   if (plugin.icon !== undefined && typeof plugin.icon !== 'string' && !(plugin.icon instanceof URL)) fail(`definePlugin(${name}): icon must be a lucide icon name or an .svg file (new URL('./icon.svg', import.meta.url))`)
   // 2026-11-17: settings screens (checked in full when the server loads the plugin)
+  // TES-892: parts with their own switch (checked in full when the server loads the plugin)
+  if (plugin.parts !== undefined && !isObj(plugin.parts)) fail(`definePlugin(${name}): parts must be an object { <part>: { routes, mcpTools, schemaTypes, validators, dashboardWidgets } }`)
   if (plugin.settings !== undefined && !Array.isArray(plugin.settings)) fail(`definePlugin(${name}): settings must be a list of pages [{ id, title, scope, fields | sections | component }]`)
   if (plugin.includePrivate !== undefined && typeof plugin.includePrivate !== 'boolean') fail(`definePlugin(${name}): includePrivate must be true or false`)
   if (plugin.about !== undefined && !isObj(plugin.about)) fail(`definePlugin(${name}): about must be an object { summary, results, instance, project, guide }`)

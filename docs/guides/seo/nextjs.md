@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # SEO: Next.js helpers
@@ -52,7 +52,7 @@ The Next.js helpers are `separe/next/seo`: dependency-free and typed, the same f
 3. Add robots.txt and the sitemap:
 
    ```ts
-   // app/robots.ts: SEO's rules and sitemap lines, plus the GEO plugin's AI crawler rules when it is enabled
+   // app/robots.ts: the rules, the sitemap lines and the rules for AI crawlers
    export default () => seo.robots()
 
    // app/sitemap.ts: SEO › Sitemap settings applied, one file per id at /sitemap/<id>.xml (no token needed)
@@ -63,6 +63,8 @@ The Next.js helpers are `separe/next/seo`: dependency-free and typed, the same f
    A sitemap call returns one file. When the sitemap has several, serve the index at `/sitemap.xml` too ([Next.js guide](../frameworks/nextjs.md#sitemap)). With a language on its own domain, pass the request's `host` to `seo.sitemap()` and `seo.robots()`.
 
    A news site adds the [Google News sitemap](sitemaps.md#google-news-sitemap) with `seo.newsSitemap()` in a route handler.
+
+4. Add `/llms.txt` and the Markdown pages with the same helper: [AI visibility: Next.js setup](../geo.md#nextjs-setup).
 
 [`examples/next-site`](../../../examples/next-site/lib/seo.ts) wires all of it.
 
@@ -89,7 +91,7 @@ GET /plugins/seo/:pid/meta?path=/blog/hello&site=main
 - `alternates.languages` (hreflang);
 - `openGraph`, with `locale` and `alternateLocale`;
 - `twitter`;
-- `jsonLd`: WebSite and Organization on the homepage, the page's presets, and, when GEO is on, the GEO plugin's Article, FAQPage and HowTo for published documents;
+- `jsonLd`: WebSite and Organization on the homepage, the page's presets, and, with AI visibility on, the Article, FAQPage and HowTo for published documents;
 - `kind` (`document`, `archive`, `app`, `root`) and `isHome`.
 
 Every path the route index knows has metadata: documents, the homepage, archives such as `/blog`, app routes from `pathnames` such as `/contact`, and a language root without a front page. Redirects (old slugs, `/` → `/en`) are followed. Paths listed in the site defaults' [`pages[]`](../seo.md#app-routes), such as `/search`, have metadata too (`kind: "app"`).
