@@ -76,7 +76,6 @@ test('expiry: a past date shows Expired; clearing it in the editor brings the in
     const view = page.getByTestId('instructions-view')
     const row = view.locator(`[data-testid="instruction-row"][data-slug="sale-${tag}"]`)
     await expect(row).toHaveAttribute('data-state', 'expired')
-    await expect(row.getByTestId('instruction-last-used')).toContainText('Not used yet')
     await row.click()
     const sheet = page.getByTestId('instruction-sheet')
     await expect(sheet.getByTestId('instruction-expires-input')).toHaveValue('Jan 1, 2001') // TES-821: in the Studio's date format

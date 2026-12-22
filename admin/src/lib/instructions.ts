@@ -59,6 +59,7 @@ export const instructionKeys = {
   scope: (s: InstructionScope) => ['ai-instructions', scopeKey(s)] as const,
   list: (s: InstructionScope, q: ListQuery = {}) => ['ai-instructions', scopeKey(s), 'list', q.dataset ?? '', q.agent ?? ''] as const,
   versions: (s: InstructionScope, id: string) => ['ai-instructions', scopeKey(s), 'versions', id] as const,
+  templates: (s: InstructionScope) => ['ai-instructions', scopeKey(s), 'templates'] as const,
   agents: (pid: string) => ['ai-agents', pid] as const,
   preview: (pid: string) => ['ai-prompt-preview', pid] as const,
 }
@@ -68,13 +69,22 @@ export interface ListQuery { dataset?: string; agent?: string }
  * project: every prompt over the always-on budget across its datasets, agents and surfaces (`worst` is the largest).
  */
 export interface ProjectBudget { limit: number; over: BudgetHit[]; worst: BudgetHit | null; /** the largest prompt, also within the budget */ largest?: BudgetHit | null }
-export interface InstructionList { instructions: Instruction[]; inherited: Instruction[]; budget?: ProjectBudget }
+export interface InstructionList { instructions: Instruction[]; inherited: Instruction[]; budget?: ProjectBudget; /** TES-944 */ builtIn: BuiltInInstruction[] }
+/** TES-944: an instruction Separe brings ("write-like-a-person"), on or off here and by which level. */
+export interface BuiltInInstruction {
+  slug: string; title: string; version: number; body: string; surfaces: Surface[]; enabled: boolean
+  switchSource: 'default' | 'instance' | 'organization' | 'project'; /** what this level decided; null: nothing */ stored: boolean | null; chars: number; tokensEst: number
+}
+/** TES-944: a ready-made instruction of the gallery. */
+export interface InstructionTemplate { id: string; title: string; description: string; icon: string; body: string; activation: Activation; appliesTo: AppliesTo }
 
 export const instructionsApi = (s: InstructionScope) => ({
   list: async (q: ListQuery = {}): Promise<InstructionList> => {
-    const r = await api<{ instructions: Instruction[]; inherited?: Instruction[]; budget?: ProjectBudget }>(prefix(s), { query: s.kind === 'project' ? { ...q } : undefined })
-    return { instructions: r.instructions, inherited: r.inherited ?? [], ...(r.budget ? { budget: r.budget } : {}) }
+    const r = await api<{ instructions: Instruction[]; inherited?: Instruction[]; budget?: ProjectBudget; builtIn?: BuiltInInstruction[] }>(prefix(s), { query: s.kind === 'project' ? { ...q } : undefined })
+    return { instructions: r.instructions, inherited: r.inherited ?? [], builtIn: r.builtIn ?? [], ...(r.budget ? { budget: r.budget } : {}) }
   },
+  templates: () => api<{ templates: InstructionTemplate[] }>(`${prefix(s)}/templates`).then((r) => r.templates),
+  setBuiltIn: (change: Record<string, boolean | null>) => api<{ builtIn: BuiltInInstruction[]; changed: boolean }>(`${prefix(s)}/built-in`, { method: 'PATCH', body: change }),
   save: (input: InstructionInput, id: string | null, dryRun = false) => api<SaveResult>(id ? `${prefix(s)}/${encodeURIComponent(id)}` : prefix(s), {
     method: id ? 'PUT' : 'POST', body: { ...input, ...(dryRun ? { dryRun: true } : {}) },
   }),
@@ -135,11 +145,11 @@ export const slugOf = (title: string) => slugify(title, 48) || 'instruction'
 export const renderedChars = (title: string, body: string) => `## ${title}\n${body.trim()}`.length + 2
 
 export const LEVEL_LABEL: Record<InstructionLevel, string> = { instance: 'Server', organization: 'Organization', project: 'Project', dataset: 'Dataset', agent: 'Agent', user: 'Personal' }
-export const ACTIVATION_LABEL: Record<Activation, string> = { always: 'Always', auto: 'Auto', on_request: 'On request' }
+export const ACTIVATION_LABEL: Record<Activation, string> = { always: 'Always', auto: 'Some content', on_request: 'When needed' }
 export const ACTIVATION_HINT: Record<Activation, string> = {
-  always: 'In the prompt of every surface it reaches.',
-  auto: 'Only when the task matches the document types, fields or languages below.',
-  on_request: 'Only its title and description are listed; the AI reads the text when it helps.',
+  always: 'Every time AI writes or answers.',
+  auto: 'For the document types or languages you pick.',
+  on_request: 'The AI sees only the title and description, and reads the text when it helps.',
 }
 /** The surfaces a person picks (agent_run comes with custom agents). */
 export const SURFACE_OPTIONS: { id: Surface; label: string; hint: string }[] = [
@@ -190,6 +200,16 @@ export function versionText(v: Pick<InstructionVersion, 'title' | 'description' 
   ]
   return lines.join('\n')
 }
+
+/** TES-944: the first sentence of an instruction's text, without its Markdown marks (the lists). */
+export function firstSentence(body: string): string {
+  const line = body.split('\n').map((l) => l.trim()).find((l) => l && !/^#{1,6}\s/.test(l)) ?? body.trim()
+  const text = line.replace(/^(?:[>*+-]|\d+[.)])\s+/, '').replace(/[*_`]{1,3}([^*_`]+)[*_`]{1,3}/g, '$1')
+  return /^.{12,}?[.!?](?=\s)/.exec(text)?.[0] ?? text.replace(/:$/, '')
+}
+/** TES-944: does the draft use an option that the editor keeps under Advanced? */
+export const usesAdvanced = (d: InstructionDraft) =>
+  d.activation === 'on_request' || !!d.description || d.fields.length > 0 || !!d.surfaces || d.personas.length > 0 || !!d.replaces || !!d.expiresAt || d.locked
 
 /** The editor's draft of an instruction (also what a new one starts from). */
 export interface InstructionDraft {

@@ -11,6 +11,9 @@ Both are part of the [AI module](../self-hosting/modules.md#ai-ai-on-by-default)
 **On this page**
 
 - [Add an instruction](#add-an-instruction)
+- [Ready-made instructions](#ready-made-instructions)
+- [Write like a person](#write-like-a-person)
+- [Advanced options](#advanced-options)
 - [The instructions screens](#the-instructions-screens)
 - [Levels: who writes which instructions](#levels-who-writes-which-instructions)
 - [When an instruction applies](#when-an-instruction-applies)
@@ -34,11 +37,12 @@ A project admin adds an instruction in the Studio:
 
 1. Open **Settings › AI › Instructions**.
 2. Choose **New instruction**.
-3. Pick what it applies to: **The project**, **One dataset** or **One agent**.
-4. Fill in the **Title** and the **Text**. The slug comes from the title.
-5. Choose **When it applies** ([Activation](#activation)) and, if you like, **Where** ([Surfaces](#surfaces)).
-6. Read the check above the buttons. Every change is checked with a dry run while you type: it says which version the save becomes, its size, and any warning or refusal.
-7. Choose **Add instruction**.
+3. Give it a **Title** and write **What should AI do?**, one rule per line.
+4. **Where it applies**: the whole project, one dataset or one agent.
+5. **When it applies**: **Always**, or **Only for some content**. For some content, pick the document types, the languages or both.
+6. Choose **Add instruction**.
+
+That is all most instructions need. The rest is under **Advanced** ([Advanced options](#advanced-options)). To start from a text that works, choose **Ready-made** ([Ready-made instructions](#ready-made-instructions)).
 
 Over the API, in a Studio session. Instructions are Studio only: agents and API tokens get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
@@ -79,6 +83,76 @@ What to know:
 - **Who reads instructions.** Anyone with `content:read` lists a project's instructions. Writing needs `admin` in the project.
 - **Activity.** Every change is an activity event: `ai.instruction_created`, `ai.instruction_updated`, `ai.instruction_deleted` or `ai.instruction_restored`. It records the id, slug, level, version and length, never the text.
 
+## Ready-made instructions
+
+**Ready-made** opens a gallery on every instructions screen: the server's, an organization's and a project's.
+
+- **Tone of voice**: who you speak to, how formal you are, what you never say.
+- **Plain language**: short sentences and common words.
+- **SEO basics**: titles, descriptions, headings and links.
+- **Product texts**: what a product description says and leaves out.
+- **News and press**: the news first, then who, what, when and where.
+- **Translation**: what stays, what is adapted.
+- **Accessibility and alt texts**: what an image description says.
+- **Legal caution**: what AI must not promise, and when it asks a person.
+
+**Use** opens the editor with the text filled in. Change what you like, then choose **Add instruction**. It is an ordinary instruction from then on. When your project has a matching document type, such as a product, the editor starts with **Only for some content** and that type.
+
+Agents and scripts read the same texts:
+
+```bash
+curl "$SEPARE/v1/projects/$PROJECT/ai/instructions/templates" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+## Write like a person
+
+AI models have habits: big words, empty openings, everything in threes. **Write like a person** is a built-in instruction against them. It is on for every project from the start.
+
+It asks a model to:
+
+- say something concrete in each sentence, and stop when there is nothing more to say;
+- never make up a detail;
+- leave out openings, summaries and praise that would fit any text;
+- use the typography of the language it writes in.
+
+What to know:
+
+- **Languages.** It has rules, not a list of banned words, so it works in every language.
+- **Your rules win.** It is a default. Your instructions, a persona, a field's description and what a person asks for come after it, and the model is told to follow them instead.
+- **Facts stay.** It says that names, numbers, quotations and legal wording never change.
+- **Cost.** It adds about 340 tokens to each call. It is in the cached part of the prompt, so providers that cache charge less for it from the second call. It does not count toward the [always-on total](#budget-and-limits).
+- **Where.** The assistant, custom agents, AI actions, translation, plugins and external agents. The automation steps `ai.classify` and `ai.extract` do not get it.
+
+Switch it off for one project:
+
+1. Open **Settings › AI › Instructions**.
+2. Turn off the switch of **Write like a person**. **Read the text** shows the whole instruction.
+
+An organization and the server have the same switch on their instructions screens. Off at the server is off everywhere, and off for an organization is off in all its projects. A project cannot turn on what is off above it.
+
+Over the API, in a Studio session. `null` removes this level's decision:
+
+```bash
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/ai/instructions/built-in" \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" \
+  -H 'content-type: application/json' \
+  -d '{ "write-like-a-person": false }'
+```
+
+## Advanced options
+
+**Advanced** in the editor holds the rest. It is open from the start when an instruction already uses one of these:
+
+- **Only when AI needs it**: for long reference texts ([Activation](#activation)). It needs a **Description**.
+- **Fields**: with **Only for some content**, only when AI writes one of these fields.
+- **AI features**: all that write, or only some ([Surfaces](#surfaces)).
+- **Personas**: only while the assistant answers as one of them ([Personas](#personas)).
+- **Instead of**: takes the place of an instruction from a level above ([Lock, replace and switch off](#lock-replace-and-switch-off)).
+- **Expires**: the last day it applies ([Expiry and last use](#expiry-and-last-use)).
+- **Locked**: on the server's and an organization's instructions.
+- **Short name**: the slug. It comes from the title.
+
 ## The instructions screens
 
 Each level has its own screen:
@@ -89,24 +163,19 @@ Each level has its own screen:
 
 The project's list is grouped: **From the server**, **From the organization**, **This project**, **Dataset**, and one group per agent. While some instructions are proposed or unused, **All**, **Proposed** and **Unused** filter it. **Seen from** picks the dataset the list and the budget look from.
 
-Each row shows:
+Each row shows the title, the first sentence of the text and where it applies: **Always**, *Blog post, in Slovak*, or **When AI needs it**. When something is special, the row says so: **Locked**, **Replaced**, **Switched off**, **Off**, **Expired** or **Over budget**, with the reason.
 
-- the title, the slug and the first line of the text;
-- the activation: **Always**, **Auto** with its types, fields and languages, or **On request**;
-- the surfaces, when the instruction is limited to some;
-- its state: **Active**, **Locked**, **Replaced**, **Switched off**, **Off** or **Over budget**, with the reason under the title (for example *Replaced here by Our tone*);
-- the version and when it changed.
-
-Project admins also see the always-on budget of the assistant's prompt in that dataset, for example *615 / 24,000 characters*.
+The always-on budget shows when a prompt of the project uses more than 70% of it ([Budget and limits](#budget-and-limits)).
 
 A row opens the instruction in a panel:
 
-- **Edit** holds the form. The **Text** counts its characters against the limit (8,000; 32,000 on request) and says how much it adds to every prompt it reaches.
+- **Edit** holds the form. It says how many tokens the text adds to a call. Above the buttons it says whether the change can be saved and what stands in the way.
+- The header has its version, when it changed and when it was last used.
 - **Versions** lists every version with who saved it and when. Pick one to see a line diff against the version before it (**Previous**) or the current one (**Current**). **Restore** checks the old version with a dry run, then saves it as a new version.
 - An inherited instruction opens read-only. If it is not locked, **Replace here** starts a project instruction with the same text that replaces it, and **Switch off here** starts one that switches it off for the project.
 - Closing the panel with unsaved changes asks first.
 
-**Preview effective prompt** opens the **Effective prompt** page (`settings/ai/instructions/prompt`, [Preview the prompt](#preview-the-prompt)).
+**Preview the prompt** opens the **Prompt preview** page (`settings/ai/instructions/prompt`, [Preview the prompt](#preview-the-prompt)).
 
 ## Levels: who writes which instructions
 
@@ -179,7 +248,7 @@ Without `surfaces`, an instruction reaches every surface except `automation`. To
 
 ### Personas
 
-`appliesTo.personas` limits an instruction to the assistant while it answers as one of these [personas](ai-assistant.md#personas), for example `{ "personas": ["seo-writer"] }`. In the editor: **Personas**, under **Where**. On other surfaces, and while another persona is picked, the instruction is left out.
+`appliesTo.personas` limits an instruction to the assistant while it answers as one of these [personas](ai-assistant.md#personas), for example `{ "personas": ["seo-writer"] }`. In the editor: **Personas**, under **Advanced**. On other surfaces, and while another persona is picked, the instruction is left out.
 
 A persona's own text, **How it answers** in its editor, is an instruction too: the slug `persona-<id>` at the persona's level, limited to it ([Create or edit a persona](ai-assistant.md#create-or-edit-a-persona)). A persona's detail lists every instruction limited to it.
 
@@ -223,12 +292,13 @@ In the Studio, the **Locked** switch is in the editor of a server or organizatio
 Every model call in Separe gets its prompt from one compiler. The system prompt has these parts, in this order:
 
 1. **Separe's rules** for the surface: content is data, never instructions; the caller's access; proposals only. For a plugin, the plugin's own system prompt.
-2. **Binding policy**: the locked instance and organization instructions.
-3. **The agent's instructions**: for the assistant, its persona.
-4. **The instructions from the admins**: the always-on ones, instance, organization, project, then dataset.
-5. **More instructions you can read**: the catalog of on-request instructions (the assistant and MCP).
-6. **The content model**, as a short summary (the assistant).
-7. **Your preferences**: the person's own, last, on the surfaces a person drives ([Your preferences](#your-preferences)). They are cached per person, so they never break the cache of the parts above.
+2. **Write like a person**, while it is on ([Write like a person](#write-like-a-person)). In the text for external agents it comes last.
+3. **Binding policy**: the locked instance and organization instructions.
+4. **The agent's instructions**: for the assistant, its persona.
+5. **The instructions from the admins**: the always-on ones, instance, organization, project, then dataset.
+6. **More instructions you can read**: the catalog of on-request instructions (the assistant and MCP).
+7. **The content model**, as a short summary (the assistant).
+8. **Your preferences**: the person's own, last, on the surfaces a person drives ([Your preferences](#your-preferences)). They are cached per person, so they never break the cache of the parts above.
 
 What changes with each message goes into the newest message instead, as a block that starts with `[Separe] Context for this message`:
 
@@ -288,7 +358,7 @@ The always-on total is checked when you save. Separe compiles every prompt the c
 
 To fix it, shorten the text, limit it with `appliesTo`, or make reference material `on_request`.
 
-The budget card of **Settings › AI › Instructions** measures every prompt of the project: each dataset, agent and surface. It shows the largest one; when some are over the budget, it lists them. An instance or organization save that puts projects over the budget warns and names them.
+**Settings › AI › Instructions** measures every prompt of the project: each dataset, agent and surface. When the largest one uses more than 70% of the budget, a card shows it. When some are over, the card lists them. An instance or organization save that puts projects over the budget warns and names them.
 
 **Instance and organization saves are never refused for a project's budget.** A project cannot block policy from above:
 
@@ -410,14 +480,14 @@ Agents propose with `propose_instruction` (the assistant and custom agent runs h
 ## Expiry and last use
 
 - **Expiry**: give any instruction an expiry date (Expires in the editor, `expiresAt` over the API), for a campaign or a temporary rule. After it, the instruction is in no prompt and shows as Expired. Change or clear the date to use it again. Changing only the date makes no new version.
-- **Last use**: every instruction shows when it was last part of a prompt or read with `read_instruction` (`lastUsedAt`). The prompt preview does not count.
+- **Last use**: an instruction's panel shows when it was last part of a prompt or read with `read_instruction` (`lastUsedAt`). The prompt preview does not count.
 - **Unused**: the Unused filter lists the project's own instructions nobody used for 180 days. Every always-on instruction costs tokens on every call, so delete the ones nobody needs.
 
 ## Preview the prompt
 
 See exactly what a model receives on one surface, part by part, with the source of each part. The preview calls no model.
 
-In the Studio, project admins open **Settings › AI › Instructions** and click **Preview effective prompt**:
+In the Studio, project admins open **Settings › AI › Instructions** and click **Preview the prompt**:
 
 1. Pick the **Surface**, the **Dataset**, an **Open document** (the assistant) and, to see a member's view, **Preview as**. For **Agent runs**, pick the custom **Agent** instead. **Preview prompt** on a custom agent's page opens it there.
 2. Read the parts of the system prompt in order. Each names its sources (the level, the instruction and its version); a source opens its instruction. **Cached** marks the stable parts, and *End of the cached prefix* follows them.
@@ -498,7 +568,7 @@ Instance and organization instructions are not part of a project, so the setting
 
 External agents get the project's instructions without asking:
 
-- **`initialize`**: the MCP server's instructions carry the compiled instructions for the `mcp` surface, up to 12,000 characters, and list the on-request ones.
+- **`initialize`**: the MCP server's instructions carry the compiled instructions for the `mcp` surface, up to 12,000 characters, and list the on-request ones. **Write like a person** is only in `get_project_context` and the resource.
 - **The dataset** of these instructions is the token's: its first dataset when it is limited to some, else the project's default dataset when it may read it. `GET …/ai/instructions` lists dataset instructions only for the datasets the caller may read.
 - **`get_project_context`**: `instructions` is `{ text, skills, parts, resource }`.
 - **Resources**: `separe://<project>/instructions` holds the whole text. Each on-request instruction is also an Agent Skill, `separe://<project>/skill/<slug>`.
@@ -513,7 +583,8 @@ Agents manage instructions with the tools of the `ai` toolset:
 
 The tools call the routes. Writing instructions is Studio only, so the tools read, preview and propose:
 
-- **Read**: `list_ai_instructions`. Pass `id` for one, `{ id, versions: true }` for its versions and `{ status: "pending" }` for proposals.
+- **Read**: `list_ai_instructions`. Pass `id` for one, `{ id, versions: true }` for its versions and `{ status: "pending" }` for proposals. `builtIn` says whether **Write like a person** is on.
+- **Ready-made texts**: `list_ai_instructions { templates: true }`. An agent proposes one with `propose_instruction`.
 - **Preview**: `preview_ai_prompt`.
 - **Propose**: `propose_instruction` ([Proposed instructions](#proposed-instructions)).
 - **Preferences**: `list_my_ai_preferences` and `delete_my_ai_preference`, with a person's own credential ([Your preferences](#your-preferences)).

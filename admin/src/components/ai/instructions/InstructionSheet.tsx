@@ -1,5 +1,5 @@
-// TES-551 (W-G2): one instruction in a sheet: the editor (title, slug, activation and its conditions, the text with its
-// count against the limits, surfaces, lock, replace and on/off), its versions with a line diff and restore, and a
+// TES-551 (W-G2): one instruction in a sheet: the editor (TES-944: a title, the text, where and when it applies;
+// the rest under Advanced), its versions with a line diff and restore, and a
 // read-only view of an inherited instruction. Every change is checked with a dry run while you type: the
 // effect (the version it becomes, its size, over-budget warnings) or the refusal (ai_instruction_locked, too large)
 // shows above Save, and Save sends exactly the draft that was checked. Unsaved changes ask before the sheet closes.
@@ -7,6 +7,7 @@
 // (with the changes made here, checked the same way) or rejects it. Every instruction can have an expiry date, and the
 // header says when it was last used. TES-551 (M5): Run evals compares the saved instruction with the edited one on the
 // project's eval cases (components/ai/evals/RunEvalsDialog).
+import { Advanced } from '@/components/app/Advanced'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,8 +21,8 @@ import { proposalsApi } from '@/lib/ai-memory'
 import { usePersonas } from '@/lib/personas'
 import { RunEvalsDialog } from '@/components/ai/evals/RunEvalsDialog'
 import {
-  ACTIVATION_HINT, ACTIVATION_LABEL, LEVEL_LABEL, MAX_BODY, MAX_DESCRIPTION, MAX_ON_REQUEST_BODY, MAX_TITLE, SLUG_RE, SURFACE_LABEL, SURFACE_OPTIONS,
-  draftOf, inputOf, instructionKeys, instructionsApi, isRefusal, renderedChars, slugOf, versionText, whoLabel,
+  ACTIVATION_HINT, LEVEL_LABEL, MAX_BODY, MAX_DESCRIPTION, MAX_ON_REQUEST_BODY, MAX_TITLE, SLUG_RE, SURFACE_LABEL, SURFACE_OPTIONS,
+  draftOf, inputOf, instructionKeys, instructionsApi, isRefusal, renderedChars, slugOf, usesAdvanced, versionText, whoLabel,
   type Activation, type AiAgent, type Instruction, type InstructionDraft, type InstructionScope, type InstructionVersion, type SaveResult, type Surface,
 } from '@/lib/instructions'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -37,7 +38,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Notice } from '@/components/app/Notice'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
@@ -45,7 +46,7 @@ import { LineDiff } from '@/components/app/LineDiff'
 import { confirmDialog } from '@/components/app/confirm'
 import { SavedFromChat } from '@/components/ai/SavedFromChat'
 import { cn } from '@/lib/utils'
-import { ACTIVATION_ICON, ActivationBadge, LevelBadge, MultiPicker, StateBadge, type PickOption } from './parts'
+import { ActivationBadge, LevelBadge, MultiPicker, StateBadge, type PickOption } from './parts'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
 /** What the project screens know (datasets, agents, the schema's types, fields and languages). */
@@ -148,6 +149,20 @@ export function InstructionSheet({ scope, target, onClose, onStart, canWrite, pr
 }
 
 // ------------------------------------------------------------------------------------------------ the editor
+// TES-944: a title, the text, where and when it applies; everything else is under Advanced, which starts open when the
+// instruction uses something in it. The short name (slug) comes from the title.
+
+/** The short name a title gives: a second "Tone" of the same place becomes tone-2, and a locked name is left alone. */
+function freeSlug(title: string, d: Pick<InstructionDraft, 'level' | 'dataset' | 'agent'>, related: Instruction[]): string {
+  const base = slugOf(title)
+  const taken = new Set(related.filter((r) => r.locked || (r.level === d.level && (r.level !== 'dataset' || r.dataset === d.dataset) && (r.level !== 'agent' || r.agent === d.agent))).map((r) => r.slug))
+  for (let n = 1; ; n++) { const s = n === 1 ? base : `${base.slice(0, 45)}-${n}`; if (!taken.has(s)) return s }
+}
+/** A new draft that brings a title (a ready-made instruction) gets its short name from it. */
+const withSlug = (d: InstructionDraft, related: Instruction[]): InstructionDraft => (d.title && !d.slug ? { ...d, slug: freeSlug(d.title, d, related) } : d)
+
+/** What is missing that is filled in under Advanced. */
+const ADVANCED_FIXES = new Set(['a description', 'a valid short name', 'at least one AI feature', 'a valid expiry date'])
 
 type Check =
   | { state: 'idle' } | { state: 'invalid'; missing: string[] } | { state: 'checking'; key: string }
@@ -164,7 +179,7 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
   const pending = prev?.status === 'pending'
   const pid = scope.kind === 'project' ? scope.pid : null
   const [evalsOpen, setEvalsOpen] = useState(false)
-  const initial = useMemo(() => draftOf(prev, { level: levelOfScope === 'project' ? 'project' : levelOfScope, dataset: project?.dataset ?? '', agent: project?.agents[0]?.slug ?? '', ...(target.kind === 'new' ? target.defaults : {}) }),
+  const initial = useMemo(() => withSlug(draftOf(prev, { level: levelOfScope === 'project' ? 'project' : levelOfScope, dataset: project?.dataset ?? '', agent: project?.agents[0]?.slug ?? '', ...(target.kind === 'new' ? target.defaults : {}) }), related),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [])
   const [d, setD] = useState<InstructionDraft>(initial)
@@ -185,10 +200,10 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
   const missing: string[] = []
   if (!d.title.trim()) missing.push('a title')
   if (!d.body.trim()) missing.push('the text')
-  if (d.activation === 'on_request' && !d.description.trim()) missing.push('a description (on request)')
-  if (d.activation === 'auto' && !d.types.length && !d.fields.length && !d.locales.length) missing.push('a type, field or language (auto)')
-  if (creating && d.slug && !SLUG_RE.test(d.slug)) missing.push('a valid slug')
-  if (d.surfaces && !d.surfaces.length) missing.push('at least one surface')
+  if (d.activation === 'on_request' && !d.description.trim()) missing.push('a description')
+  if (d.activation === 'auto' && !d.types.length && !d.fields.length && !d.locales.length) missing.push('a document type or a language')
+  if (creating && d.slug && !SLUG_RE.test(d.slug)) missing.push('a valid short name')
+  if (d.surfaces && !d.surfaces.length) missing.push('at least one AI feature')
   if (d.expiresAt && Number.isNaN(Date.parse(d.expiresAt))) missing.push('a valid expiry date')
   if (creating && d.level === 'dataset' && !d.dataset) missing.push('a dataset')
   if (creating && d.level === 'agent' && !d.agent) missing.push('an agent')
@@ -236,7 +251,7 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
       const r = await proposalsApi(pid).accept(prev.id, dirty ? { title, body, description, activation, appliesTo, expiresAt } : { expiresAt })
       await qc.invalidateQueries({ queryKey: instructionKeys.all })
       void qc.invalidateQueries({ queryKey: ['ai-prompt-preview'] })
-      toast.success(`“${r.instruction.title}” accepted`, { description: 'It is in the prompts it applies to from now on.' })
+      toast.success(`“${r.instruction.title}” accepted`, { description: 'AI gets it from now on.' })
       onDone()
     } catch (error) {
       if (isRefusal(error)) setCheck({ state: 'refused', key: reqKey, error })
@@ -255,7 +270,7 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
   }
   const remove = async () => {
     if (!prev) return
-    if (!(await confirmDialog({ title: `Delete “${prev.title}”?`, description: 'Its versions are deleted too. Every AI surface stops getting it at once.', confirmLabel: 'Delete', destructive: true }))) return
+    if (!(await confirmDialog({ title: `Delete “${prev.title}”?`, description: 'Its versions are deleted too. AI stops getting it at once.', confirmLabel: 'Delete', destructive: true }))) return
     try {
       await instructionsApi(scope).remove(prev.id)
       await qc.invalidateQueries({ queryKey: instructionKeys.all })
@@ -288,112 +303,102 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
         {/* TES-770: saved with "Remember" in an assistant chat: when, and a link to the chat (read-only for an admin). */}
         {!pending && prev && <SavedFromChat i={prev} className="mb-4" audit={(t) => scope.kind === 'instance' ? `/instance/ai/calls/${encodeURIComponent(t)}` : scope.kind === 'project' ? `/p/${encodeURIComponent(scope.pid)}/${encodeURIComponent(project?.dataset || 'production')}/settings/ai/calls/${encodeURIComponent(t)}` : null} />}
         <fieldset disabled={ro} className="grid gap-6">
-          {creating && levelOfScope === 'project' && project && (
-            <Field label="Applies to" htmlFor={id('where')} hint="The project's instructions reach every dataset and agent; a dataset's or an agent's only that one.">
-              <RadioGroup id={id('where')} value={d.level} onValueChange={(v) => set('level', v as InstructionDraft['level'])} className="grid gap-2 sm:grid-cols-3" aria-label="Applies to">
-                {(['project', 'dataset', 'agent'] as const).map((l) => (
-                  <OptionCard key={l} value={l} checked={d.level === l} title={l === 'project' ? 'The project' : l === 'dataset' ? 'One dataset' : 'One agent'} testId={`instruction-level-${l}`} />
-                ))}
-              </RadioGroup>
-              {d.level === 'dataset' && (
-                <Select value={d.dataset} onValueChange={(v) => set('dataset', v)}>
-                  <SelectTrigger className="mt-2 w-full sm:w-64" aria-label="Dataset" data-testid="instruction-dataset"><SelectValue placeholder="Pick a dataset" /></SelectTrigger>
-                  <SelectContent>{project.datasets.map((x) => <SelectItem key={x} value={x}><span className="font-mono">{x}</span></SelectItem>)}</SelectContent>
-                </Select>
-              )}
-              {d.level === 'agent' && (
-                <Select value={d.agent} onValueChange={(v) => set('agent', v)}>
-                  <SelectTrigger className="mt-2 w-full sm:w-64" aria-label="Agent" data-testid="instruction-agent"><SelectValue placeholder="Pick an agent" /></SelectTrigger>
-                  <SelectContent>{project.agents.map((a) => <SelectItem key={a.slug} value={a.slug}>{a.name}</SelectItem>)}</SelectContent>
-                </Select>
-              )}
-            </Field>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
-            <Field label="Title" htmlFor={id('title')} count={[d.title.length, MAX_TITLE]}>
-              <Input id={id('title')} value={d.title} maxLength={MAX_TITLE} autoFocus={creating} placeholder="e.g. Brand voice" data-testid="instruction-title"
-                onChange={(e) => setD((x) => ({ ...x, title: e.target.value, ...(creating && !x.slugTouched ? { slug: e.target.value.trim() ? slugOf(e.target.value) : '' } : {}) }))} />
-            </Field>
-            <Field label="Slug" htmlFor={id('slug')} hint={creating ? 'What {{instruction:<slug>}} and replaces name. It cannot change later.' : 'It cannot change.'}>
-              <Input id={id('slug')} value={d.slug} readOnly={!creating} maxLength={48} className="font-mono text-[13px]" placeholder="brand-voice" aria-invalid={(creating && !!d.slug && !SLUG_RE.test(d.slug)) || undefined}
-                onChange={(e) => setD((x) => ({ ...x, slug: e.target.value.toLowerCase(), slugTouched: true }))} data-testid="instruction-slug" />
-            </Field>
-          </div>
+          <Field label="Title" htmlFor={id('title')} count={[d.title.length, MAX_TITLE]}>
+            <Input id={id('title')} value={d.title} maxLength={MAX_TITLE} autoFocus={creating} placeholder="e.g. Brand voice" data-testid="instruction-title"
+              onChange={(e) => setD((x) => ({ ...x, title: e.target.value, ...(creating && !x.slugTouched ? { slug: e.target.value.trim() ? freeSlug(e.target.value, x, related) : '' } : {}) }))} />
+          </Field>
 
           <div className="grid gap-1.5">
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <Label htmlFor={id('body')}>Text</Label>
+              <Label htmlFor={id('body')}>What should AI do?</Label>
               <span className={cn('text-xs tabular-nums', d.body.length > max ? 'font-medium text-destructive' : d.body.length > max * 0.9 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')} data-testid="instruction-body-count">
                 {d.body.length.toLocaleString('en')} / {max.toLocaleString('en')}
               </span>
             </div>
-            <Textarea id={id('body')} value={d.body} onChange={(e) => set('body', e.target.value)} rows={12} className="min-h-56 font-mono text-[13px] leading-relaxed" data-testid="instruction-body"
-              placeholder={'Markdown. Short rules, one per line, as you would brief a new colleague:\n\n- Headlines use sentence case.\n- Say "you", never "the user".'} aria-describedby={id('body-help')} />
+            <Textarea id={id('body')} value={d.body} onChange={(e) => set('body', e.target.value)} rows={10} className="min-h-48 text-sm leading-relaxed" data-testid="instruction-body"
+              placeholder={'Write it as you would brief a new colleague, one rule per line:\n\n- Headlines use sentence case.\n- Say "you", never "the user".'} aria-describedby={id('body-help')} />
             <p id={id('body-help')} className="text-xs text-muted-foreground">
-              {d.activation === 'always' && d.enabled
-                ? <>In the prompt it adds <span className="tabular-nums">{rendered.toLocaleString('en')}</span> characters (about {Math.ceil(rendered / 4).toLocaleString('en')} tokens) to the always-on budget of 24,000 for each prompt it reaches.</>
-                : d.activation === 'auto' ? 'Auto instructions go with the task, not into the cached system prompt, and do not count toward the always-on budget.'
-                : d.activation === 'on_request' ? 'Only the title and description are in the prompt; the AI reads this text with read_instruction when it needs it.'
-                : 'While it is off, it is in no prompt.'}
+              {!d.enabled ? 'It is off: AI does not get it.'
+                : d.activation === 'on_request' ? 'AI gets only the title and description, and reads this text when it needs it.'
+                : <>About {Math.ceil(rendered / 4).toLocaleString('en')} tokens {d.activation === 'always' ? 'with every call' : 'with each task it applies to'}. Markdown works.</>}
             </p>
           </div>
 
-          <Field label="When it applies" htmlFor={id('activation')}>
-            <RadioGroup id={id('activation')} value={d.activation} onValueChange={(v) => set('activation', v as Activation)} className="grid gap-2 sm:grid-cols-3" aria-label="When it applies">
-              {(['always', 'auto', 'on_request'] as const).map((a) => (
-                <OptionCard key={a} value={a} checked={d.activation === a} title={ACTIVATION_LABEL[a]} hint={ACTIVATION_HINT[a]} icon={ACTIVATION_ICON[a]} testId={`instruction-activation-${a}`} />
-              ))}
-            </RadioGroup>
-          </Field>
-
-          {d.activation === 'auto' && (
-            <div className="grid gap-4 rounded-xl border bg-muted/20 p-4" data-testid="instruction-conditions">
-              <p className="text-xs text-muted-foreground">It joins the task's context when every condition you name holds: the document's type, a field the task writes, the language it writes.</p>
-              <Field label="Document types" htmlFor={id('types')}>
-                <MultiPicker id={id('types')} label="Document types" values={d.types} options={project?.types ?? []} free={!project} onChange={(v) => set('types', v)} placeholder="Add a type" disabled={ro} />
-              </Field>
-              <Field label="Fields" htmlFor={id('fields')} hint="A field also matches its sub-fields: seo matches seo.metaTitle.">
-                <MultiPicker id={id('fields')} label="Fields" values={d.fields} options={fieldOptions} free onChange={(v) => set('fields', v)} placeholder="Add a field" disabled={ro} />
-              </Field>
-              <Field label="Languages" htmlFor={id('locales')}>
-                <MultiPicker id={id('locales')} label="Languages" values={d.locales} options={project?.locales ?? []} free={!project} onChange={(v) => set('locales', v)} placeholder="Add a language" disabled={ro} />
-              </Field>
-            </div>
+          {creating && levelOfScope === 'project' && project && (
+            <Field label="Where it applies" htmlFor={id('where')}>
+              <Select value={d.level === 'dataset' ? `dataset:${d.dataset}` : d.level === 'agent' ? `agent:${d.agent}` : 'project'}
+                onValueChange={(v) => { const [l, ...rest] = v.split(':'); const name = rest.join(':'); setD((x) => ({ ...x, level: l as InstructionDraft['level'], ...(l === 'dataset' ? { dataset: name } : l === 'agent' ? { agent: name } : {}) })) }}>
+                <SelectTrigger id={id('where')} className="w-full sm:w-80" data-testid="instruction-where"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="project">The whole project</SelectItem>
+                  <SelectGroup><SelectLabel>One dataset</SelectLabel>{project.datasets.map((x) => <SelectItem key={x} value={`dataset:${x}`}>Only the dataset {x}</SelectItem>)}</SelectGroup>
+                  <SelectGroup><SelectLabel>One agent</SelectLabel>{project.agents.map((x) => <SelectItem key={x.slug} value={`agent:${x.slug}`}>Only {x.name}</SelectItem>)}</SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
           )}
 
-          <Field label="Description" htmlFor={id('description')} count={[d.description.length, MAX_DESCRIPTION]}
-            hint={d.activation === 'on_request' ? 'Required: the AI reads the text only when this says it helps.' : 'Optional: what it is for, for the people who read this list.'}>
-            <Textarea id={id('description')} rows={2} value={d.description} onChange={(e) => set('description', e.target.value)} placeholder={d.activation === 'on_request' ? 'e.g. Before writing a press release' : 'e.g. How we sound'} data-testid="instruction-description" />
-          </Field>
-
-          <Field label="Where" htmlFor={id('surfaces')} hint="Without a choice it reaches every surface except automation labels (ai.classify, ai.extract): tone rules distort labels.">
-            <RadioGroup id={id('surfaces')} value={d.surfaces ? 'some' : 'all'} onValueChange={(v) => set('surfaces', v === 'all' ? null : d.surfaces ?? ['assistant', 'action'])} className="grid gap-2 sm:grid-cols-2" aria-label="Where">
-              <OptionCard value="all" checked={!d.surfaces} title="Every surface" testId="instruction-surfaces-all" />
-              <OptionCard value="some" checked={!!d.surfaces} title="Only some" testId="instruction-surfaces-some" />
+          <Field label="When it applies" htmlFor={id('activation')}>
+            <RadioGroup id={id('activation')} value={d.activation} onValueChange={(v) => set('activation', v as Activation)} className="grid gap-2 sm:grid-cols-2" aria-label="When it applies">
+              <OptionCard value="always" checked={d.activation === 'always'} title="Always" hint={ACTIVATION_HINT.always} testId="instruction-activation-always" />
+              <OptionCard value="auto" checked={d.activation === 'auto'} title="Only for some content" hint={ACTIVATION_HINT.auto} testId="instruction-activation-auto" />
             </RadioGroup>
-            {d.surfaces && (
-              <div className="mt-2 grid gap-2 sm:grid-cols-2" role="group" aria-label="Surfaces">
-                {SURFACE_OPTIONS.map((s) => (
-                  <label key={s.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors hover:bg-accent/40 has-[[data-state=checked]]:border-brand/40 has-[[data-state=checked]]:bg-brand/5" data-testid="instruction-surface" data-surface={s.id}>
-                    <Checkbox checked={d.surfaces!.includes(s.id)} onCheckedChange={(c) => set('surfaces', c === true ? [...d.surfaces!, s.id] : d.surfaces!.filter((x) => x !== s.id))} className="mt-0.5" aria-label={s.label} />
-                    <span className="min-w-0"><span className="block text-sm font-medium">{s.label}</span><span className="block text-xs text-muted-foreground">{s.hint}</span></span>
-                  </label>
-                ))}
+            {d.activation === 'on_request' && <p className="text-xs text-muted-foreground" data-testid="instruction-on-request-note">Now: only when AI needs it (under Advanced). Pick one here to change that.</p>}
+            {d.activation === 'auto' && (
+              <div className="mt-2 grid gap-4 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2" data-testid="instruction-conditions">
+                <Field label="Document types" htmlFor={id('types')}>
+                  <MultiPicker id={id('types')} label="Document types" values={d.types} options={project?.types ?? []} free={!project} onChange={(v) => set('types', v)} placeholder="Add a type" disabled={ro} fill />
+                </Field>
+                <Field label="Languages" htmlFor={id('locales')}>
+                  <MultiPicker id={id('locales')} label="Languages" values={d.locales} options={project?.locales ?? []} free={!project} onChange={(v) => set('locales', v)} placeholder="Add a language" disabled={ro} fill />
+                </Field>
+                {(d.types.length > 0 || d.fields.length > 0) && d.locales.length > 0 && <p className="text-xs text-muted-foreground sm:col-span-2">It applies when both match.</p>}
               </div>
             )}
           </Field>
 
-          <Field label="Personas" htmlFor={id('personas')} hint="Only while the assistant answers as one of these personas. Leave it empty for every persona.">
-            <MultiPicker id={id('personas')} label="Personas" values={d.personas} options={personaOptions} free={!personas.data} onChange={(v) => set('personas', v)} placeholder="Add a persona" disabled={ro}
-              invalid={personas.data ? d.personas.filter((x) => !personaOptions.some((o) => o.value === x)) : undefined} />
-          </Field>
+          {!creating && !pending && (
+            <SwitchRow id={id('enabled')} label="On" checked={d.enabled} onChange={(v) => set('enabled', v)} testId="instruction-enabled"
+              hint={d.enabled ? 'AI gets it wherever it applies.' : d.replaces ? `Off, and it switches “${d.replaces}” off here too.` : 'Kept here, but AI does not get it.'} />
+          )}
 
-          <div className="grid gap-4 rounded-xl border p-4">
+          <Advanced inUse={usesAdvanced(initial) || (creating && !initial.enabled)} force={missing.some((m) => ADVANCED_FIXES.has(m)) || d.description.length > MAX_DESCRIPTION} testId="instruction-advanced" hint="AI features, personas, expiry, short name">
+            <SwitchRow id={id('on-request')} label="Only when AI needs it" checked={d.activation === 'on_request'} testId="instruction-on-request"
+              onChange={(v) => set('activation', v ? 'on_request' : d.types.length || d.fields.length || d.locales.length ? 'auto' : 'always')}
+              hint="For long reference texts, such as a press release procedure. AI sees the title and description, and reads the text when it helps." />
+            <Field label="Description" htmlFor={id('description')} count={[d.description.length, MAX_DESCRIPTION]}
+              hint={d.activation === 'on_request' ? 'Required: AI decides from it whether to read the text.' : 'A note for the people who manage instructions. AI does not get it.'}>
+              <Textarea id={id('description')} rows={2} value={d.description} onChange={(e) => set('description', e.target.value)} placeholder={d.activation === 'on_request' ? 'e.g. Before writing a press release' : 'e.g. How we sound'} data-testid="instruction-description" />
+            </Field>
+            {d.activation === 'auto' && (
+              <Field label="Fields" htmlFor={id('fields')} hint="Only when AI writes one of these fields. seo also covers seo.metaTitle.">
+                <MultiPicker id={id('fields')} label="Fields" values={d.fields} options={fieldOptions} free onChange={(v) => set('fields', v)} placeholder="Add a field" disabled={ro} />
+              </Field>
+            )}
+            <Field label="AI features" htmlFor={id('surfaces')}>
+              <RadioGroup id={id('surfaces')} value={d.surfaces ? 'some' : 'all'} onValueChange={(v) => set('surfaces', v === 'all' ? null : d.surfaces ?? ['assistant', 'action'])} className="grid gap-2 sm:grid-cols-2" aria-label="AI features">
+                <OptionCard value="all" checked={!d.surfaces} title="All that write" hint="Not the labels and data that automations extract." testId="instruction-surfaces-all" />
+                <OptionCard value="some" checked={!!d.surfaces} title="Only some" testId="instruction-surfaces-some" />
+              </RadioGroup>
+              {d.surfaces && (
+                <div className="mt-2 grid gap-2 sm:grid-cols-2" role="group" aria-label="Which AI features">
+                  {SURFACE_OPTIONS.map((s) => (
+                    <label key={s.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors hover:bg-accent/40 has-[[data-state=checked]]:border-brand/40 has-[[data-state=checked]]:bg-brand/5" data-testid="instruction-surface" data-surface={s.id}>
+                      <Checkbox checked={d.surfaces!.includes(s.id)} onCheckedChange={(c) => set('surfaces', c === true ? [...d.surfaces!, s.id] : d.surfaces!.filter((x) => x !== s.id))} className="mt-0.5" aria-label={s.label} />
+                      <span className="min-w-0"><span className="block text-sm font-medium">{s.label}</span><span className="block text-xs text-muted-foreground">{s.hint}</span></span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </Field>
+            <Field label="Personas" htmlFor={id('personas')} hint="Only while the assistant answers as one of these. Empty: every persona.">
+              <MultiPicker id={id('personas')} label="Personas" values={d.personas} options={personaOptions} free={!personas.data} onChange={(v) => set('personas', v)} placeholder="Add a persona" disabled={ro}
+                invalid={personas.data ? d.personas.filter((x) => !personaOptions.some((o) => o.value === x)) : undefined} />
+            </Field>
             {level !== 'instance' && (
-              <Field label="Replaces" htmlFor={id('replaces')} hint="Hides an inherited instruction with this slug here. Locked ones cannot be replaced.">
+              <Field label="Instead of" htmlFor={id('replaces')} hint="Takes the place of an instruction from a level above. A locked one stays.">
                 {levelOfScope === 'organization' ? (
-                  <Input id={id('replaces')} value={d.replaces ?? ''} placeholder="The slug of a server instruction" className="font-mono text-[13px] sm:w-72" onChange={(e) => set('replaces', e.target.value.trim() ? e.target.value.trim().toLowerCase() : null)} data-testid="instruction-replaces" />
+                  <Input id={id('replaces')} value={d.replaces ?? ''} placeholder="The short name of a server instruction" className="font-mono text-[13px] sm:w-72" onChange={(e) => set('replaces', e.target.value.trim() ? e.target.value.trim().toLowerCase() : null)} data-testid="instruction-replaces" />
                 ) : (
                   <Select value={d.replaces ?? '__none'} onValueChange={(v) => set('replaces', v === '__none' ? null : v)}>
                     <SelectTrigger id={id('replaces')} className="w-full sm:w-80" data-testid="instruction-replaces"><SelectValue /></SelectTrigger>
@@ -410,10 +415,8 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
                 )}
               </Field>
             )}
-            <SwitchRow id={id('enabled')} label="On" checked={d.enabled} onChange={(v) => set('enabled', v)} testId="instruction-enabled"
-              hint={d.enabled ? 'In use wherever it applies.' : d.replaces ? `Off with Replaces: it switches “${d.replaces}” off here, with no text of its own.` : 'Kept, but in no prompt.'} />
             {/* TES-551 (M4): an expiry date: a campaign rule, a temporary note. */}
-            <Field label="Expires" htmlFor={id('expires')} hint={d.expiresAt ? `After ${dateOnly(d.expiresAt)} (end of day, UTC) it is in no prompt; it stays here until you delete it.` : 'Optional: after this date it is in no prompt (for a campaign or a temporary rule).'}>
+            <Field label="Expires" htmlFor={id('expires')} hint={d.expiresAt ? `AI stops getting it after ${dateOnly(d.expiresAt)} (end of day, UTC). It stays here until you delete it.` : 'For a campaign or another temporary rule.'}>
               <div className="flex flex-wrap items-center gap-2">
                 <DateTimeInput id={id('expires')} value={d.expiresAt} onChange={(v) => set('expiresAt', v)} dateClassName="w-full sm:w-48" readOnly={ro} data-testid="instruction-expires-input" />
                 {d.expiresAt && !ro && <Button type="button" variant="ghost" size="sm" onClick={() => set('expiresAt', '')} data-testid="instruction-expires-clear">Never expires</Button>}
@@ -421,9 +424,17 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
             </Field>
             {lockable && (
               <SwitchRow id={id('locked')} label="Locked" checked={d.locked} onChange={(v) => set('locked', v)} testId="instruction-locked"
-                hint={<>Nothing below can replace or switch it off, and it comes first in every prompt as binding policy. <span className="font-medium text-foreground">A lock guarantees that the text is in the prompt, not that a model obeys it:</span> what must hold belongs in roles, permissions and agent policies.</>} />
+                hint={<>Nobody below can replace it or switch it off, and it comes first in every prompt. <span className="font-medium text-foreground">AI always gets it, but may still not follow it:</span> use roles and permissions for what must never happen.</>} />
             )}
-          </div>
+            {creating && (
+              <SwitchRow id={id('enabled')} label="On" checked={d.enabled} onChange={(v) => set('enabled', v)} testId="instruction-enabled"
+                hint={d.enabled ? 'AI gets it as soon as you add it.' : d.replaces ? `Off, and it switches “${d.replaces}” off here too.` : 'Kept here, but AI does not get it.'} />
+            )}
+            <Field label="Short name" htmlFor={id('slug')} hint={creating ? 'Made from the title. Saved actions name the instruction by it: {{instruction:short-name}}. It cannot change later.' : 'Saved actions name the instruction by it. It cannot change.'}>
+              <Input id={id('slug')} value={d.slug} readOnly={!creating} maxLength={48} className="font-mono text-[13px] sm:w-80" placeholder="brand-voice" aria-invalid={(creating && !!d.slug && !SLUG_RE.test(d.slug)) || undefined}
+                onChange={(e) => setD((x) => ({ ...x, slug: e.target.value.toLowerCase(), slugTouched: true }))} data-testid="instruction-slug" />
+            </Field>
+          </Advanced>
         </fieldset>
       </div>
 
@@ -463,11 +474,11 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
 /** The dry run's answer for the current draft: what saving does, or why it is refused. */
 function Effect({ check, dirty, creating, prev, tooLong }: { check: Check; dirty: boolean; creating: boolean; prev: Instruction | null; tooLong: boolean }) {
   const box = 'flex items-start gap-2 rounded-lg border px-3 py-2 text-xs'
-  if (!dirty) return <p className={cn(box, 'border-dashed text-muted-foreground')} data-testid="instruction-effect" data-state="unchanged"><Info className="mt-px size-3.5 shrink-0" />{creating ? 'Fill in a title and the text. Every change is checked with a dry run before you save.' : prev?.status === 'pending' ? 'Accept it as it is, or change it first: every change is checked with a dry run.' : 'No changes yet. Every change is checked with a dry run before you save.'}</p>
+  if (!dirty) return <p className={cn(box, 'border-dashed text-muted-foreground')} data-testid="instruction-effect" data-state="unchanged"><Info className="mt-px size-3.5 shrink-0" />{creating ? 'Add a title and the text.' : prev?.status === 'pending' ? 'Accept it as it is, or change it first.' : 'No changes yet.'}</p>
   if (check.state === 'invalid' || tooLong) {
-    return <p className={cn(box, 'text-muted-foreground')} data-testid="instruction-effect" data-state="invalid"><Info className="mt-px size-3.5 shrink-0" />{tooLong ? 'Something is longer than its limit: shorten it to check the effect.' : `To check the effect, add ${(check as { missing: string[] }).missing.join(', ')}.`}</p>
+    return <p className={cn(box, 'text-muted-foreground')} data-testid="instruction-effect" data-state="invalid"><Info className="mt-px size-3.5 shrink-0" />{tooLong ? 'Something is longer than its limit.' : `Still missing: ${(check as { missing: string[] }).missing.join(', ')}.`}</p>
   }
-  if (check.state === 'checking' || check.state === 'idle') return <p className={cn(box, 'text-muted-foreground')} data-testid="instruction-effect" data-state="checking" role="status"><Loader2 className="mt-px size-3.5 shrink-0 animate-spin" />Checking the effect with a dry run…</p>
+  if (check.state === 'checking' || check.state === 'idle') return <p className={cn(box, 'text-muted-foreground')} data-testid="instruction-effect" data-state="checking" role="status"><Loader2 className="mt-px size-3.5 shrink-0 animate-spin" />Checking…</p>
   if (check.state === 'refused') {
     const e = check.error
     const hits = e instanceof ApiError && e.code === 'ai_instructions_too_large' ? (e.details?.surfaces ?? []) as { dataset: string | null; agent: string | null; surface: Surface; chars: number }[] : []
@@ -488,7 +499,7 @@ function Effect({ check, dirty, creating, prev, tooLong }: { check: Check; dirty
     <div className="space-y-2" data-testid="instruction-effect" data-state={r.warnings.length ? 'warning' : 'ok'}>
       <p className={cn(box, 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-300')}>
         <CircleCheck className="mt-px size-3.5 shrink-0" />
-        <span>Checked with a dry run. {creating ? 'It is added as version 1' : `It becomes version ${r.instruction.version}`}: <span className="tabular-nums">{r.instruction.chars.toLocaleString('en')}</span> characters, about <span className="tabular-nums">{r.instruction.tokensEst.toLocaleString('en')}</span> tokens{prev && prev.chars !== r.instruction.chars ? ` (${r.instruction.chars > prev.chars ? '+' : ''}${(r.instruction.chars - prev.chars).toLocaleString('en')})` : ''}.</span>
+        <span>Ready to save{creating ? '' : ` as version ${r.instruction.version}`}: about <span className="tabular-nums">{r.instruction.tokensEst.toLocaleString('en')}</span> tokens{prev && prev.tokensEst !== r.instruction.tokensEst ? ` (${r.instruction.tokensEst > prev.tokensEst ? '+' : ''}${(r.instruction.tokensEst - prev.tokensEst).toLocaleString('en')})` : ''}.</span>
       </p>
       {r.warnings.map((w) => (
         <p key={w.code} className={cn(box, 'border-amber-500/40 bg-amber-500/5 text-amber-900 dark:text-amber-200')} data-testid="instruction-warning" data-code={w.code}>
@@ -540,7 +551,7 @@ function InheritedView({ i, related, canWrite, onStart, own }: { i: Instruction;
       {i.description && <p className="text-sm text-muted-foreground">{i.description}</p>}
       <pre className="max-h-[50svh] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-[12px] leading-relaxed break-words whitespace-pre-wrap" data-testid="instruction-inherited-body">{i.body}</pre>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
-        <dt className="text-muted-foreground">Surfaces</dt><dd>{i.appliesTo.surfaces?.length ? i.appliesTo.surfaces.map((s) => SURFACE_LABEL[s] ?? s).join(', ') : 'Every surface except automation labels'}</dd>
+        <dt className="text-muted-foreground">AI features</dt><dd>{i.appliesTo.surfaces?.length ? i.appliesTo.surfaces.map((s) => SURFACE_LABEL[s] ?? s).join(', ') : 'All that write'}</dd>
         <dt className="text-muted-foreground">Size</dt><dd className="tabular-nums">{i.chars.toLocaleString('en')} characters, about {i.tokensEst.toLocaleString('en')} tokens</dd>
         <dt className="text-muted-foreground">Changed</dt><dd><TimeAgo date={i.updatedAt} /> · version {i.version}</dd>
       </dl>

@@ -4,7 +4,7 @@
 //    and usage, the assistant, knowledge sources and the AI log. Project admins edit roles, the assistant and knowledge;
 //    the instance admins' cards are read-only for them.
 //  - Instructions (TES-551 W-G2): the project's, its datasets' and its agents', with what it inherits. Project admins
-//    open the Effective prompt from it (settings/ai/instructions/prompt, ?surface=, ?dataset=, ?agent=).
+//    open the Prompt preview from it (settings/ai/instructions/prompt, ?surface=, ?dataset=, ?agent=).
 //  - Agents (TES-551 M2): the built-in assistant and actions and the custom agents (the agents module) with the project's
 //    kill switch; an agent opens on settings/ai/agents/<slug> (new: …/agents/new), with its eval cases and eval runs
 //    (TES-551 M5; ?evalRun=<id>, ?fromRun=<run id>).
@@ -120,7 +120,7 @@ function UnknownActivity({ calls }: { calls: string }) {
   )
 }
 
-// ------------------------------------------------------------------------------------------------ the Effective prompt
+// ------------------------------------------------------------------------------------------------ the Prompt preview
 /** settings/ai/instructions/prompt: what a model receives on each surface (project admins), opened from Instructions or an agent. */
 function PromptPage() {
   const p = useProject()
@@ -129,14 +129,14 @@ function PromptPage() {
   const back = <BackLink to={`${list}${searchWithout(search, ['surface', 'agent', 'document', 'as'])}`} testId="prompt-back">Instructions</BackLink>
   if (!p.can('admin')) {
     return (
-      <DetailMissing back={back} testId="prompt-page" missing icon={Lock} heading="Effective prompt" title="Only project admins see the effective prompt" backTo={list} backLabel="Back to Instructions">
+      <DetailMissing back={back} testId="prompt-page" missing icon={Lock} heading="Prompt preview" title="Only project admins see the prompt preview" backTo={list} backLabel="Back to Instructions">
         It shows every instruction a model receives here, including the preferences of the person an admin previews as.
       </DetailMissing>
     )
   }
   return (
     <div className="space-y-6" data-testid="prompt-page">
-      <DetailHeader back={back} title="Effective prompt" subtitle="What a model receives on each AI surface, part by part, with the instruction, level and version each part comes from. No model is called." />
+      <DetailHeader back={back} title="Prompt preview" subtitle="What a model receives on each AI surface, part by part, with the instruction, level and version each part comes from. No model is called." />
       <PromptPreviewView instructionHref={(id, ds) => `${list}?open=${encodeURIComponent(id)}${ds !== p.ds ? `&dataset=${encodeURIComponent(ds)}` : ''}`} />
     </div>
   )
@@ -145,7 +145,7 @@ function PromptPage() {
 // ------------------------------------------------------------------------------------------------ the Instructions tab
 function InstructionsTab() {
   const p = useProject()
-  // TES-551 (W-G2): ?dataset= (from a link of the effective prompt) picks the dataset the list is seen from.
+  // TES-551 (W-G2): ?dataset= (from a link of the prompt preview) picks the dataset the list is seen from.
   const [params, setParams] = useSearchParams()
   const asked = params.get('dataset')
   const [dataset, setDatasetState] = useState(asked && p.datasets.some((d) => d.name === asked) ? asked : p.ds)

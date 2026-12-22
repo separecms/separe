@@ -48,6 +48,7 @@ test('inheritance and lock: server instructions in the project, a locked one ref
     // A project instruction with the locked slug: the dry run refuses it, Add stays off.
     await view.getByTestId('instructions-new').click()
     await sheet.getByTestId('instruction-title').fill('Our policy')
+    await sheet.getByTestId('instruction-advanced-toggle').click()
     await sheet.getByTestId('instruction-slug').fill(`policy-${tag}`)
     await sheet.getByTestId('instruction-body').fill('Anything goes.')
     const effect = sheet.getByTestId('instruction-effect')
@@ -132,7 +133,7 @@ test('the editor: a dry run before Add, version 2, the diff, restore version 1 a
     await sheet.getByTestId('instruction-body').fill('Headlines use sentence case.')
     await expect(sheet.getByTestId('instruction-body-count')).toHaveText('28 / 8,000')
     await expect(effect).toHaveAttribute('data-state', 'ok')
-    await expect(effect).toContainText('version 1')
+    await expect(effect).toContainText('Ready to save')
     await noOverflow(page)
     await sheet.getByTestId('instruction-save').click()
     await expect(sheet).toBeHidden()
@@ -144,7 +145,7 @@ test('the editor: a dry run before Add, version 2, the diff, restore version 1 a
     // Version 2.
     await row.click()
     await sheet.getByTestId('instruction-body').fill('Headlines use sentence case.\nAt most 70 characters.')
-    await expect(effect).toContainText('becomes version 2')
+    await expect(effect).toContainText('as version 2')
     await sheet.getByTestId('instruction-save').click()
     await expect(sheet).toBeHidden()
 
@@ -163,6 +164,67 @@ test('the editor: a dry run before Add, version 2, the diff, restore version 1 a
     const after = (await ok(api.get(`/v1/projects/${PID}/ai/instructions/${created.id}`))).instruction
     expect(after).toMatchObject({ version: 3, body: 'Headlines use sentence case.' })
   } finally {
+    await cleanup(api, ids)
+  }
+})
+
+test('TES-944: a ready-made instruction, only for some content; Write like a person switched off and on', async ({ page, api }) => {
+  test.setTimeout(120_000)
+  const title = `Our voice ${uid()}`
+  const ids = { instance: [] as string[], project: [] as string[] }
+  const builtIn = async () => (await ok(api.get(`/v1/projects/${PID}/ai/instructions`))).builtIn[0]
+  try {
+    await page.goto(studio('/settings/ai/instructions'))
+    const view = page.getByTestId('instructions-view')
+
+    // The gallery fills the editor; the title gives the short name, and the rare options stay folded away.
+    await view.getByTestId('instructions-gallery').click()
+    const gallery = page.getByTestId('instruction-gallery')
+    await expect(gallery.getByTestId('instruction-template')).toHaveCount(8)
+    await gallery.getByRole('button', { name: 'Use Tone of voice' }).click()
+    await expect(gallery).toBeHidden()
+    const sheet = page.getByTestId('instruction-sheet')
+    await expect(sheet.getByTestId('instruction-title')).toHaveValue('Tone of voice')
+    await expect(sheet.getByTestId('instruction-body')).toHaveValue(/Speak to the reader directly/)
+    await expect(sheet.getByTestId('instruction-slug')).toBeHidden()
+    await sheet.getByTestId('instruction-title').fill(title)
+
+    // Only for some content: it needs a type or a language.
+    await sheet.getByTestId('instruction-activation-auto').click()
+    const effect = sheet.getByTestId('instruction-effect')
+    await expect(effect).toHaveAttribute('data-state', 'invalid')
+    await expect(effect).toContainText('a document type or a language')
+    await sheet.getByTestId('instruction-conditions').getByRole('button', { name: /type/i }).first().click()
+    await page.getByRole('option', { name: /post/i }).first().click()
+    await page.keyboard.press('Escape')
+    await expect(effect).toHaveAttribute('data-state', /ok|warning/)
+    await sheet.getByTestId('instruction-save').click()
+    await expect(sheet).toBeHidden()
+    const made = (await ok(api.get(`/v1/projects/${PID}/ai/instructions?level=project`))).instructions.find((i: { title: string }) => i.title === title)
+    ids.project.push(made.id)
+    expect(made).toMatchObject({ activation: 'auto', enabled: true, appliesTo: { types: ['post'] } })
+    const row = view.getByTestId('instruction-row').filter({ hasText: title })
+    await expect(row.getByTestId('instruction-summary')).toHaveText('Speak to the reader directly, as one competent person to another.')
+    await expect(row.getByTestId('instruction-applies')).toContainText(/post/i)
+    // Nothing advanced in use: the section stays closed for it.
+    await row.click()
+    await expect(sheet.getByTestId('instruction-advanced')).not.toHaveAttribute('data-open', 'true')
+    await sheet.getByTestId('instruction-close').click()
+
+    // The built-in instruction: its text, off for the project, on again.
+    const card = view.getByTestId('built-in-instruction')
+    await expect(card).toHaveAttribute('data-enabled', 'true')
+    await card.getByTestId('built-in-read').click()
+    await expect(card.getByTestId('built-in-text')).toContainText('Never make up a detail')
+    await card.getByTestId('built-in-switch').click()
+    await expect(card).toHaveAttribute('data-enabled', 'false')
+    await expect(card.getByTestId('built-in-off')).toHaveText('Off here')
+    expect(await builtIn()).toMatchObject({ enabled: false, switchSource: 'project' })
+    await card.getByTestId('built-in-switch').click()
+    await expect(card).toHaveAttribute('data-enabled', 'true')
+    expect(await builtIn()).toMatchObject({ enabled: true, stored: null })
+  } finally {
+    await api.patch(`/v1/projects/${PID}/ai/instructions/built-in`, { data: { 'write-like-a-person': null } })
     await cleanup(api, ids)
   }
 })

@@ -422,7 +422,7 @@ Each card says who sets it: *Set by instance admins* or *Set by project admins*.
   - the number of calls;
   - the last 30 days' cost, calls and tokens, with a cost-per-day chart;
   - a link to the project's Usage.
-- **Agents and instructions:** whether the built-in `assistant` and `actions` agents are on, how many instructions the project has and inherits, and links to **Settings › AI › Instructions**, **Agents** and **Instructions › Effective prompt**, where they are changed ([The assistant agent](../ai-assistant.md#the-assistant-agent)).
+- **Agents and instructions:** whether the built-in `assistant` and `actions` agents are on, how many instructions the project has and inherits, and links to **Settings › AI › Instructions**, **Agents** and **Instructions › Prompt preview**, where they are changed ([The assistant agent](../ai-assistant.md#the-assistant-agent)).
 - **Knowledge sources:** the datasets (private ones are marked) and, per dataset, the document types the assistant may read besides the open dataset.
 - **AI log:** how many days the log is kept, the five latest calls (who, feature, model, cost, when, status), and links to the project's calls and its assistant conversations in **Settings › AI › Calls**.
 
@@ -433,7 +433,7 @@ One save bar at the bottom names the unsaved changes, and saves them together. *
 In a project, **Settings › AI** (`/admin/p/<project>/<dataset>/settings/ai`) has these tabs:
 
 - **Settings**;
-- **Instructions**: the project's [instructions](../ai-instructions.md#the-instructions-screens), its datasets' and its agents', and what it inherits. Project admins open the **Effective prompt** from it ([Preview the prompt](../ai-instructions.md#preview-the-prompt));
+- **Instructions**: the project's [instructions](../ai-instructions.md#the-instructions-screens), its datasets' and its agents', and what it inherits. Project admins open the **Prompt preview** from it ([Preview the prompt](../ai-instructions.md#preview-the-prompt));
 - **Agents**: the built-in `assistant` and `actions` agents ([The assistant agent](../ai-assistant.md#the-assistant-agent)), and with the `agents` module the custom agents and the project's **Pause all agents** switch ([Custom AI agents](../custom-agents.md)). A custom agent's page has its **Evals**, for project admins ([AI feedback, evals and traces](../ai-evals.md));
 - **Usage**, for project admins and `analytics:read`: the server's Usage page for this project (tiles, charts and breakdowns), with the budget and **By agent**: each agent's calls, cost and prompt-cache use ([Cost and cache per agent](../ai-evals.md#cost-and-cache-per-agent));
 - **Calls**: the server's Calls page for this project. It switches between **Calls** (the AI log, for project admins and `activity:read`; prompts and responses are for admins only), **Conversations** (for project admins) and **Runs** (the project's AI runs, your own or, for project admins, every run; [Runs page, cancel and revert](../custom-agents.md#runs-page-cancel-and-revert)). Each opens on its own page, `settings/ai/calls/<id>`.

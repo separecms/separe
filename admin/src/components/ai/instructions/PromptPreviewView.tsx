@@ -1,4 +1,4 @@
-// TES-551 (W-G2): Settings › AI › Instructions › Effective prompt: what a model receives on one surface, part by part, from the server's
+// TES-551 (W-G2): Settings › AI › Instructions › Prompt preview: what a model receives on one surface, part by part, from the server's
 // preview (POST /v1/projects/:pid/ai/prompt/preview; no model is called). Each part names its sources (level, the
 // instruction, its version) and links to the instruction; the stable parts providers cache come first and a marker ends
 // them; the context that goes with the newest message follows; then what the request reaches but leaves out, and why

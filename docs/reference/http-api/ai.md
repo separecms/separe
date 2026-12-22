@@ -505,10 +505,16 @@ For agents and tokens, writing instructions and personas, and creating, changing
 |---|---|---|---|---|
 | GET, POST | `/v1/instance/ai/instructions` | S | instance admin | The server's instructions. |
 | GET, PUT, DELETE | `/v1/instance/ai/instructions/:id` | S | instance admin | One of them. |
+| GET | `/v1/instance/ai/instructions/templates` | S | instance admin | Ready-made instructions. |
+| PATCH | `/v1/instance/ai/instructions/built-in` | S | instance admin | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET, POST | `/v1/organizations/:oid/ai/instructions` | S, O | read: members; write: administrators | The organization's instructions. |
 | GET, PUT, DELETE | `/v1/organizations/:oid/ai/instructions/:id` | S, O | read: members; write: administrators | One of them. |
+| GET | `/v1/organizations/:oid/ai/instructions/templates` | S, O | members | Ready-made instructions. |
+| PATCH | `/v1/organizations/:oid/ai/instructions/built-in` | S | administrators | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET, POST | `/v1/projects/:pid/ai/instructions` | S, T | read: `content:read`; write: `admin` | The project's own instructions and what it inherits. |
 | GET, PUT, DELETE | `/v1/projects/:pid/ai/instructions/:id` | S, T | read: `content:read`; write: `admin` | One of the project's own. |
+| GET | `/v1/projects/:pid/ai/instructions/templates` | S, T | `content:read` | Ready-made instructions. |
+| PATCH | `/v1/projects/:pid/ai/instructions/built-in` | S | `admin` | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET | `…/ai/instructions/:id/versions` | as the prefix | the level's admins | The versions, newest first (at most 100). |
 | POST | `…/ai/instructions/:id/restore` | as the prefix | the level's admins | `{ version, dryRun? }`: a new version with that version's content. |
 | POST | `/v1/projects/:pid/ai/instructions/propose` | S, T | `content:write` (level `user`: a person's credential) | Propose an instruction; it waits as `pending` until a person accepts it. |
@@ -579,10 +585,13 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
 **The routes:**
 
-- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions }`.
-- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
+- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions, builtIn }`.
+- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget, builtIn }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
   - `budget` measures the always-on instructions of every prompt of the project (each dataset, agent and surface): `{ limit, over: [{ projectId, dataset, agent, surface, chars }], worst, largest }`. `over` lists the prompts over the 24,000 characters (at most 20), `worst` is the largest of them, `largest` the largest prompt also when all are within the budget.
 - **GET `/v1/organizations/:oid/ai/instructions`** adds `inherited`: the server's instructions the organization inherits, with their state, read-only there.
+- **`builtIn`** in every list: the instructions Separe brings, `[{ slug, title, version, body, surfaces, enabled, switchSource, stored, chars, tokensEst }]`. The only one is `write-like-a-person`. `switchSource` is the level that decided: `default`, `instance`, `organization` or `project`. `stored` is this level's own decision, or null. Guide: [Write like a person](../../guides/ai-instructions.md#write-like-a-person).
+- **PATCH `…/built-in`**: `{ "write-like-a-person": true | false | null, dryRun? }`; `null` removes the level's decision. Answers `{ builtIn, changed, dryRun? }`. Turning on what a level above keeps off answers `409 switched_off_above`.
+- **GET `…/templates`**: `{ templates: [{ id, title, description, icon, body, activation, appliesTo }] }`. In a project that has a document type the text is for, `activation` is `auto` with that type. Send `title`, `body`, `activation` and `appliesTo` to `POST` to add one. MCP: `list_ai_instructions { templates: true }`.
 - **POST** (any prefix): the fields above. The project route also takes `level` (`project`, the default; `dataset` with `dataset`; `agent` with `agent`, an id or slug). Answers `201 { instruction, created: true, warnings }`, or `200` with `dryRun: true`.
 - **PUT `…/:id`**: the fields to change. The others keep their value, and fields of the `GET` shape are ignored. Answers `{ instruction, created: false, warnings }`. An unchanged save makes no new version.
 - **DELETE `…/:id`**: `{ deleted: true, id, slug }`. `?dryRun=true` answers `{ dryRun: true, deleted: false, instruction }`.
@@ -660,7 +669,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   surface,
   agent: { id, slug, name } | null,
   segments: [{
-    id: "platform" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
+    id: "platform" | "style" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
     tokensEst,
     sources: [{ level, id, slug, title, version, locked? }]
   }],
@@ -1123,7 +1132,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 
 - The chat routes need a signed-in person (session). Tokens get `403 forbidden`.
 - Each model call is in the [AI log](#project-ai-and-the-ai-log), with feature `assistant` and the conversation and message ids.
-- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The effective prompt is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
+- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The prompt preview is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
 - Its tools: `decide_task` and `call_tool` are never offered, and `call_api` is limited to the conversation's toolsets ([The HTTP API](../../guides/ai-assistant.md#the-http-api)).
 
 | Method | Path | Auth | Permission | Description |

@@ -748,7 +748,7 @@ In the Studio, project admins open **Settings › AI › Agents**. The page has 
 - **Name**, saved with **Save**. Leaving the page with unsaved changes asks first. What the agent does is written in the card's header.
 - The switch turns the agent on or off. Turning it off asks first and says what stops.
 - **Its instructions**: the agent's own instructions. **Add** opens the instruction editor for this agent; the assistant's persona goes here.
-- **Preview its prompt** opens the **Effective prompt** (Settings › AI › Instructions) for the agent's surface.
+- **Preview its prompt** opens the **Prompt preview** (Settings › AI › Instructions) for the agent's surface.
 
 Over the API:
 

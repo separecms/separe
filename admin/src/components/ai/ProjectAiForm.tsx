@@ -6,7 +6,7 @@
 //   Models              instance default or the project's own set, with Test models (instance admins; read-only else)
 //   Budget & usage      limit per day, week or month, 0 = unlimited (instance admins); the period's spend, a small chart
 //   Agents and instructions  TES-551 (W-G2): the built-in agents' state and the instructions, with links to their
-//                       tabs (Settings › AI › Instructions, Agents, Effective prompt), where they are edited
+//                       tabs (Settings › AI › Instructions, Agents, Prompt preview), where they are edited
 //   Knowledge sources   datasets and types the assistant reads (project admins)
 //   Agent suggestions   TES-773: per document type and field, show, hide or apply an agent's suggested edit (project admins)
 //   AI log              retention (instance admins); the latest calls; links to the log and the conversations
@@ -199,7 +199,7 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
 
 /**
  * TES-551 (W-G2): the built-in agents' state and the instructions at a glance. They are edited on their own tabs:
- * Settings › AI › Instructions, Agents and (project admins) Effective prompt.
+ * Settings › AI › Instructions, Agents and (project admins) Prompt preview.
  */
 function AgentsCard({ ctx, admin, link }: { ctx: AiProjectCtx; admin: boolean; link: (...segs: string[]) => string }) {
   const agents = useAgents(ctx.pid)
@@ -230,7 +230,7 @@ function AgentsCard({ ctx, admin, link }: { ctx: AiProjectCtx; admin: boolean; l
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'instructions')} data-testid="ai-open-instructions"><BookText />Instructions</Link></Button>
           <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'agents')} data-testid="ai-open-agents"><Bot />Agents</Link></Button>
-          {admin && <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'instructions', 'prompt')} data-testid="ai-open-prompt"><Eye />Effective prompt</Link></Button>}
+          {admin && <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'instructions', 'prompt')} data-testid="ai-open-prompt"><Eye />Prompt preview</Link></Button>}
         </div>
       </div>
     </SectionCard>

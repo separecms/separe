@@ -58,6 +58,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `ai_instruction_slug_taken` | The scope has an instruction with that slug. Change that one, or pick another slug. |
 | 409 | `ai_instruction_locked` | `replaces` names a locked instance or organization instruction, or a new instruction takes the slug of one. Add your own instruction next to it with another slug, or ask its admin to unlock it. |
 | 409 | `ai_instruction_limit` | The scope holds 100 instructions already. Delete or merge some. |
+| 409 | `switched_off_above` | The built-in instruction is switched off for the server or the organization (`details.source`), so this level cannot turn it on. |
 | 422 | `ai_instructions_too_large` | The save would put a prompt over 24,000 characters of always-on instructions. |
 | 422 | `no_organization` | An instruction tool with `level: "organization"` in a project that belongs to no organization. Use `level: "project"`. |
 | 400 | `invalid_ai_agent` | `PUT …/ai/agents/:id` with an unknown field, or a name or description that is not valid (`details.field`). |

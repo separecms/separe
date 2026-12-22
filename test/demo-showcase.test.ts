@@ -1267,6 +1267,7 @@ test('TES-551: layered instructions: an instance default, the project voice, a d
   const prod = sources('production', 'assistant', { type: 'post' })
   assert.deepEqual(prod.segs.inherited, ['instance:plain-language', 'project:brand-voice'])
   assert.deepEqual(prod.segs.agent, ['agent:persona'])
+  assert.ok(prod.segs.style, 'TES-944: Write like a person is on in the demo')
   assert.deepEqual(prod.segs.catalog, ['project:press-release'])
   assert.deepEqual(prod.context, ['project:blog-posts'], 'the auto instruction for blog posts')
   assert.deepEqual(sources('staging', 'action').segs.inherited, ['instance:plain-language', 'project:brand-voice', 'dataset:staging-content'], 'the staging dataset has its own rule')

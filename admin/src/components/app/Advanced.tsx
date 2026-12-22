@@ -1,0 +1,27 @@
+// TES-944: rare options of a form, folded away under "Advanced". `inUse`: the thing on screen already uses one of them,
+// so the section starts open and nothing that has an effect is hidden; `force` keeps it open while something in it
+// needs a fix. The content stays mounted: a value typed there survives a fold.
+import { useState, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { cn } from '@/lib/utils'
+
+export function Advanced({ inUse = false, force = false, title = 'Advanced', hint, children, className, testId = 'advanced' }: {
+  inUse?: boolean; force?: boolean; title?: string
+  /** What is inside, in a few words, next to the title. */
+  hint?: string
+  children: ReactNode; className?: string; testId?: string
+}) {
+  const [wanted, setWanted] = useState(inUse)
+  const open = wanted || force
+  return (
+    <Collapsible open={open} onOpenChange={setWanted} className={cn('rounded-xl border', className)} data-testid={testId} data-open={open || undefined}>
+      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50" data-testid={`${testId}-toggle`}>
+        <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
+        <span className="shrink-0 text-sm font-medium">{title}</span>
+        {hint && <span className="min-w-0 truncate text-xs text-muted-foreground">{hint}</span>}
+      </CollapsibleTrigger>
+      <CollapsibleContent forceMount hidden={!open}><div className="grid gap-6 border-t px-4 py-4">{children}</div></CollapsibleContent>
+    </Collapsible>
+  )
+}
