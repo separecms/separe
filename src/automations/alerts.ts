@@ -149,7 +149,7 @@ export function alertIssues(app: App, project: Project, def: AutomationDefinitio
     if (!members.some((m) => m.role === r)) warn(`settings.alerts.notify.roles[${i}]`, 'no_members_in_role', `No member of this project has the role ${String(r)}`, 'Roles: owner, admin, editor, viewer (or a custom role)')
   }
   if (typeof a.webhook === 'string' && a.webhook && !hasSecret(ALERT_SECRET)) {
-    warn('settings.alerts.webhook', 'alert_secret_missing', `The alert webhook is signed with the automation secret ${ALERT_SECRET}, which is not set; the webhook is not sent without it`, `PUT /v1/projects/${project.id}/automation-secrets/${ALERT_SECRET} { "value": "<at least 16 random characters>" }`)
+    warn('settings.alerts.webhook', 'alert_secret_missing', `The alert webhook is signed with the automation secret ${ALERT_SECRET}, which is not set; the webhook is not sent without it`, `A person sets ${ALERT_SECRET} in the Studio (Automations › Secrets): at least 16 random characters`)
   }
   return issues
 }
