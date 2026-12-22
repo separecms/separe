@@ -619,8 +619,8 @@
      "subs": [
       {
        "id": "providers",
-       "label": "Providers",
-       "hint": "Connections, keys, the main model and its fallbacks",
+       "label": "Connections",
+       "hint": "Providers, keys, the main model and its fallbacks",
        "keywords": "llm key anthropic openai openrouter fallback"
       },
       {
@@ -2368,7 +2368,7 @@
     "Server admin › Notifications › Delivery log → /instance/notifications/log",
     "Server admin › Email → /instance/email",
     "Server admin › AI → /instance/ai",
-    "Server admin › AI › Providers → /instance/ai/providers",
+    "Server admin › AI › Connections → /instance/ai/providers",
     "Server admin › AI › Projects → /instance/ai/projects",
     "Server admin › AI › Instructions → /instance/ai/instructions",
     "Server admin › AI › Personas → /instance/ai/personas",
