@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 # Plugin API: routes, MCP tools and automation steps
@@ -120,7 +120,7 @@ mcpTools: (tc) => [{
 
 - **Errors.** A thrown [`PluginError`](packaging.md#errors-pluginerror) becomes an `isError: true` result with `{ error: { code, message, hint } }`, like core tool errors. Do not return error objects as successful results.
 - **Confirmation**. `confirm: true` on a tool, or `confirmFor(args)` for some calls, makes callers pass `confirm: true` (or `dryRun: true`), like the core tools that replace or remove data. The server adds `confirm` to the input schema and answers `confirmation_required` without it.
-- **Untrusted output and egress**. `untrustedOutput: true` marks a tool that returns text from outside the project's team (search queries, fetched pages, what visitors sent). `egress: true` marks a tool that sends data out of Separe. The tools of a plugin whose manifest declares `network.outbound` count as egress unless a tool says `egress: false` (a tool that only reads stored data). An egress or open-world tool counts as untrusted output too, unless it says `untrustedOutput: false`. An AI run (the assistant, a custom agent) that called an untrusted tool is tainted: from then on its egress calls, open-world tools (`openWorldHint: true`) and publishing wait for a person ([Untrusted content](../../guides/custom-agents.md#untrusted-content)).
+- **Untrusted output and egress**. `untrustedOutput: true` marks a tool that returns text from outside the project's team (search queries, fetched pages, what visitors sent). `egress: true` marks a tool that sends data out of Separe. The tools of a plugin whose manifest declares `network.outbound` count as egress unless a tool says `egress: false` (a tool that only reads stored data). An egress or open-world tool counts as untrusted output too, unless it says `untrustedOutput: false`. After an AI run (the assistant, a custom agent) called an untrusted tool, it has read text from outside: from then on its egress calls, open-world tools (`openWorldHint: true`) and publishing wait for a person ([Untrusted content](../../guides/custom-agents.md#untrusted-content)).
 - **Sensitive arguments.** Every call of a tool that is not read-only is written to the audit log with its arguments. `sensitiveArgs: ['prompt', 'apiKey']` keeps those arguments out of the log and of approval summaries. The entry stores `{ redacted: true, chars, sha256 }` instead, where `sha256` is a 16-character SHA-256 prefix.
 
 ## Automation steps

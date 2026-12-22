@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Error codes: agents, AI and MCP
@@ -85,7 +85,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `ai_agent_builtin` | Deleting a built-in agent. Turn it off instead. |
 | 409 | `ai_agent_credential_missing` | The agent's credential is gone (a database restore). Save the agent again. |
 | 422 | `ai_agent_not_runnable` | A background run or a standing goal of a built-in agent. Runs and goals are for custom agents. |
-| 400 | `invalid_ai_goal` | A standing goal's field is missing, unknown or invalid: an empty title, a filter that does not parse, an unknown type, a schedule under 60 minutes, an unknown event or dataset (`details.field`). |
+| 400 | `invalid_ai_goal` | A standing goal's field is missing, unknown or invalid: an empty title, a filter that does not parse, a rule about a field its types do not have or an operator the field does not offer, an unknown type, a schedule under 60 minutes, an unknown event or dataset (`details.field`). |
 | 404 | `ai_goal_not_found` | No standing goal with that id on this agent. |
 | 422 | `ai_goal_limit` | The agent has 10 standing goals, the most an agent has (`details.max`). |
 | 404 | `ai_goal_report_not_found` | No report with that id of this goal. A goal keeps its newest 20 reports and those whose fixes ran. |
