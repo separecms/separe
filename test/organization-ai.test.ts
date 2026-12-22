@@ -13,7 +13,7 @@ import { securityHarness, type CallOpts, type Res } from './security-helpers.ts'
 import { agents } from '../src/agent/index.ts'
 import { aiProvider, aiStatus, projectAiSettings, recordAiUsage, serverAiProvider } from '../src/ai/access.ts'
 import { agentsStopped } from '../src/ai/kill.ts'
-import { budgetState, overBudget } from '../src/ai/budget.ts'
+import { budgetClock, budgetState, overBudget, tightestBudget } from '../src/ai/budget.ts'
 import { projectConnection } from '../src/ai/connection.ts'
 import { organizationLlmKey } from '../src/ai/instance.ts'
 import { listAiCalls } from '../src/ai/log.ts'
@@ -130,16 +130,17 @@ test('precedence: the project\'s own models, the organization\'s, the server\'s;
   assert.deepEqual(list.projects.map((p: { id: string; source: string }) => [p.id, p.source]), [[pid, 'organization']])
 })
 
-test('the organization pays: its calls are logged so and leave the project\'s budget alone', async () => {
+test('the organization pays: its calls are logged so; the project\'s budget holds for each payer\'s money by itself', async () => {
   app.admin.db.exec('DELETE FROM ai_calls')
   await ok(call('PATCH', P, { body: { budget: { limitUsd: 1, period: 'month' } } }))
-  await ask() // one dollar at the prices above
-  await ask()
+  const held = await (async () => { await ask(); return aiProvider(app, access(), 'action') })().catch((e) => e) // one dollar at the prices above
+  assert.equal(held.code, 'ai_budget_exceeded')
+  recordAiUsage(app, { projectId: pid, access: access(), feature: 'action', paidBy: 'organization', payerId: ORG, usage: { costUsd: 1 }, status: 'ok' })
   const b = projectAiSettings(app, pid).budget
-  assert.equal(overBudget(app, pid, b), null)
+  assert.equal(overBudget(app, pid, b)?.code, 'ai_budget_exceeded', 'the project\'s own budget still holds')
   const s = budgetState(app, pid, b)
-  assert.deepEqual([s.paidBy, s.spentUsd, s.limitUsd, s.over], ['organization', 2, null, false])
-  assert.ok(listAiCalls(app, { projectId: pid }, { page: 1, pageSize: 5 }).calls.every((c) => c.paidBy === 'organization'))
+  assert.deepEqual([s.paidBy, s.spentUsd, s.limitUsd, s.over], ['organization', 2, 1, true])
+  assert.ok(listAiCalls(app, { projectId: pid }, { page: 1, pageSize: 5 }).calls.every((c) => c.status === 'budget' || c.paidBy === 'organization'))
   // Back on the server's connection only the server's calls count.
   await ok(call('PATCH', P, { body: { connection: 'instance' } }))
   assert.deepEqual([budgetState(app, pid, b).spentUsd, budgetState(app, pid, b).over], [0, false])
@@ -152,6 +153,80 @@ test('the organization pays: its calls are logged so and leave the project\'s bu
   recordAiUsage(app, { projectId: pid, access: access(), feature: 'plugin', provider: 'images', usage: { costUsd: 1 }, status: 'ok' })
   assert.deepEqual([why(), aiStatus(app, access(), 'plugin').reason], [null, 'ai_budget_exceeded'])
   await ok(call('PATCH', P, { body: { budget: null } }))
+})
+
+test('an organization\'s spending cap: only its connection\'s money counts, and at the cap nothing calls it and nothing takes over', async () => {
+  app.admin.db.exec('DELETE FROM ai_calls')
+  const cap = (limitUsd: number | null, who: CallOpts = boss) => call('PATCH', O, { ...who, body: { budget: limitUsd === null ? null : { limitUsd, period: 'month' } } })
+  // Who may set it: the organization's administrators and the instance admin, never a project admin or another organization.
+  for (const [who, status] of [[plain, 403], [developer, 403], [stranger, 404], [{ anonymous: true }, 401]] as [CallOpts, number][]) assert.equal((await cap(1, who)).status, status)
+  assert.ok([403, 404].includes((await cap(1, projectAdmin)).status))
+  assert.equal((await refused(cap(-1), 422, 'invalid_llm_settings')).details.field, 'budget.limitUsd')
+  await refused(call('PATCH', '/v1/instance/ai', { body: { budget: { limitUsd: 1 } } }), 422, 'invalid_llm_settings')
+  const dry = await ok(call('PATCH', O, { ...boss, body: { budget: { limitUsd: 2 }, dryRun: true } }))
+  assert.deepEqual([dry.preview.settings.budget, dry.usage.limitUsd], [{ limitUsd: 2, period: 'month' }, null])
+  const v = await ok(cap(2))
+  assert.deepEqual([v.settings.budget, v.settings.models[0].model, v.secrets.providers.main.apiKey.set, v.usage.spentUsd], [{ limitUsd: 2, period: 'month' }, 'alpha-model', true, 0], 'the connection stays as it was')
+  // The server's money and another organization's do not count.
+  recordAiUsage(app, { projectId: pid, access: access(), feature: 'action', usage: { costUsd: 50 }, status: 'ok' })
+  recordAiUsage(app, { projectId: pid, access: access(), feature: 'action', paidBy: 'organization', payerId: other, usage: { costUsd: 50 }, status: 'ok' })
+  assert.equal(await ask(), 'alpha alpha-model')
+  const held = aiProvider(app, access(), 'action')
+  const digest = serverAiProvider(app, ORG, access(), 'digest')
+  await digest.complete(ASK) // the organization's digests count too: 2 of 2 dollars
+  const now = await ok(call('GET', O, boss))
+  assert.deepEqual([now.usage.spentUsd, now.usage.calls, now.usage.over, now.usage.remainingUsd], [2, 2, true, 0])
+  hits.length = 0
+  const err = (() => { try { aiProvider(app, access(), 'action') } catch (e) { return e as { code: string; message: string; hint: string; details: Record<string, unknown> } } })()!
+  assert.deepEqual([err.code, err.details.scope, err.details.organizationId], ['ai_budget_exceeded', 'organization', ORG])
+  assert.ok(!/USD|\d\.\d\d/.test(err.message + err.hint) && !('spentUsd' in err.details), 'members of one project do not read what all of them spent')
+  await assert.rejects(held.complete(ASK), { code: 'ai_budget_exceeded' })
+  await assert.rejects(digest.complete(ASK), { code: 'ai_budget_exceeded' })
+  await refused(call('POST', `${O}/test`, { ...boss, body: {} }), 402, 'ai_budget_exceeded')
+  await refused(call('POST', `${P}/test`, { body: {} }), 402, 'ai_budget_exceeded')
+  assert.deepEqual(hits, [], 'neither the organization\'s key nor the server\'s was used')
+  // The server's own money is not capped: a project on it, and a plugin's own services.
+  assert.equal(aiStatus(app, access(), 'plugin').canUse, true)
+  await ok(call('PATCH', P, { ...projectAdmin, body: { connection: 'instance' } }))
+  assert.equal(await ask(), 'server server-model')
+  await ok(call('PATCH', P, { ...projectAdmin, body: { connection: 'auto' } }))
+  // An agent cannot raise it, over MCP or with the organization's token.
+  const secret = (await ok(call('POST', `/v1/organizations/${ORG}/tokens`, { ...boss, body: { label: 'cap', role: 'administrator', currentPassword: PW } }))).secret as string
+  const r = await call('POST', '/mcp?toolsets=all', { token: secret, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_settings', arguments: { scope: 'organization', organizationId: ORG, section: 'ai', value: { budget: null }, confirm: true } } } })
+  assert.match(r.json.result.content[0].text, /studio_only/)
+  assert.equal(why(), 'ai_budget_exceeded')
+  // Raised by a person: the next call goes through, also of work that kept its provider.
+  await ok(cap(10))
+  hits.length = 0
+  await held.complete(ASK)
+  assert.deepEqual(hits, ['alpha alpha-model'])
+})
+
+test('of the project\'s budget and the organization\'s cap the stricter one stops the call; the next period starts at zero', async () => {
+  app.admin.db.exec('DELETE FROM ai_calls')
+  const set = async (project: number, organization: number) => {
+    await ok(call('PATCH', P, { body: { budget: { limitUsd: project, period: 'month' } } }))
+    await ok(call('PATCH', O, { ...boss, body: { budget: { limitUsd: organization, period: 'day' } } }))
+    return tightestBudget(app, pid, projectAiSettings(app, pid).budget)!
+  }
+  await set(100, 100)
+  await ask()
+  const scope = () => { try { aiProvider(app, access(), 'action'); return null } catch (e) { return ((e as { details: { scope?: string } }).details.scope ?? 'project') } }
+  assert.equal((await set(1, 5)).organizationId, null)
+  assert.equal(scope(), 'project')
+  assert.equal((await set(5, 1)).organizationId, ORG)
+  assert.equal(scope(), 'organization')
+  await set(5, 5)
+  assert.equal(scope(), null)
+  await set(5, 1)
+  const real = budgetClock.now
+  try {
+    budgetClock.now = () => new Date(Date.now() + 86_400_000)
+    assert.equal(scope(), null, 'a new day')
+  } finally { budgetClock.now = real }
+  await ok(call('PATCH', P, { body: { budget: null } }))
+  await ok(call('PATCH', O, { ...boss, body: { budget: null } }))
+  assert.equal(scope(), null)
 })
 
 test('the organization\'s digest summaries use its connection; the server\'s own keep the server\'s', async () => {

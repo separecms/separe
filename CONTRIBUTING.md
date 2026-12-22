@@ -657,7 +657,7 @@ r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => …)       // the route
 - **`moduleCheck: 'route'`:** the route asks for the module itself, after its permission check (`h.levelCaller` at an organization's level).
 - **`dryRun`:** the route takes `dryRun: true`. `call_api` and `describe_api` offer it, and it needs no approval.
 - **`whilePaused`:** a write method that still answers while saving is paused for database maintenance: a read that takes a body.
-- **`whileReadOnly`:** a write method that is served for an archived project: a read that takes a body, or a request that takes access or work away.
+- **`whileReadOnly`:** a write method that is served for an archived project or in a suspended organization: a read that takes a body, or a request that only takes access or work away. It never creates, switches on, extends, widens or moves anything. An organization route also passes `write: 'removes'` to `orgCaller`.
 
 The server does not start with a route that has no module, a route registered past `Routes`, or a write route without an agent tier. The tiers stay in one table, `ROUTE_RULES` in `src/auth/agent-boundaries.ts`, so that a reviewer reads all boundaries in one place.
 
@@ -747,10 +747,26 @@ Every tool costs every agent that loads it: clients send the list with each call
 - `test/agent-surface.test.ts`: the core list (`CORE_LIST_BUDGET`, `CORE_TOOL_MAX` in `src/mcp/toolsets.ts`).
 - `test/tool-budget.test.ts`: the whole surface (`?toolsets=all` with every module on) and each toolset, by tool count and characters. The limits sit a little above the current numbers.
 
-A new tool must add something a route cannot: a dry run shaped for agents, a combined read, redaction, or a workflow of several routes. Otherwise agents reach the route with `call_api`, and the tool is not added.
-
-When a new tool passes that test and the budget fails, raise the number in `test/tool-budget.test.ts` in the same change and give the reason in the commit message. A new toolset (policy group) needs its own row. Prefer to shorten descriptions or move a manual into `describe_api` or `read_docs` first.
+A new tool must pass the rule below. When it does and the budget fails, raise the number in `test/tool-budget.test.ts` in the same change and give the reason in the commit message. A new toolset (policy group) needs its own row. Prefer to shorten descriptions or move a manual into `describe_api` or `read_docs` first.
 - A tool that writes published documents when the caller may publish (moves, imports, refreshes) sets `policyFor` so the call is in `content.publish` then: "Ask before publishing" must hold every way to publish.
+
+### Agent tools: which actions get a tool
+
+Every write route an agent may call is reached in one known way. Take the first line that fits:
+
+1. **Studio only.** The [agent boundaries](docs/reference/permissions.md#agent-boundaries) give the change to a person: the `studio` tier in `src/auth/agent-boundaries.ts`, and no tool.
+2. **A settings section.** The action sets how a project, an organization or the server works: a switch, a limit, a pause, a policy. It is a section of `get_settings` and `update_settings` (`src/mcp/tools/settings.ts`), not a new tool.
+3. **An argument of an existing tool.** The action is one more thing done to what a tool already handles: another filter, another part, on and off, one or many (`set_project_archived { archived }`, `update_asset_folder`).
+4. **A tool of its own.** It adds what a route cannot: a combined read, a dry run shaped for agents, redaction, or a workflow of several routes. Or agents need it in everyday work, and would have to find the route each time.
+5. **`call_api`, on purpose.** Everything else: one plain route, used now and then (retry, resend, cancel, test, delete a rare thing). It gets a recipe, the tested request, in the `references/` of the module's server skill.
+
+`test/agent-paths.test.ts` holds the rule. It runs every tool with arguments made from its input schema, records the write routes they call, and fails on a write route that no tool, recipe or `studio` tier reaches:
+
+- A tool that does a route's work through the services, without calling it, names the route in `covers`.
+- A route that is no action for an agent (public intake, what a Studio screen sends by itself) is a row of `PLUMBING` in the test, with the reason.
+- `test/skills.test.ts` checks each recipe: the route exists, `dryRun` and `confirm` are what the call needs, and it is not Studio only.
+
+Reads need nothing: `describe_api` lists them and `call_api` makes them.
 
 ### Agent tools: argument names and answers
 

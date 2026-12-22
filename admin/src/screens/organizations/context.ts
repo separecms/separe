@@ -7,10 +7,12 @@ export interface OrgPageCtx {
   org: Organization
   detail: OrgDetail
   access: OrgAccess
-  /** Suspended organizations are read-only for everyone but the superadmin's quota and suspension switches. */
+  /** Suspended organizations are read-only (the superadmin's quota and suspension switches aside), except for `canTakeAway`. */
   suspended: boolean
   /** Administrators (or the superadmin) of an active organization may change it. */
   canManage: boolean
+  /** TES-894: administrators may revoke tokens and connections and remove people, also while it is suspended. */
+  canTakeAway: boolean
   /** Where a section (and its sub-page) is: Organization settings, or Server admin › Organization (TES-624). */
   settingsPath: (section: string, sub?: string) => string
   /** TES-624: the sections are part of Server admin (single-organization mode). */

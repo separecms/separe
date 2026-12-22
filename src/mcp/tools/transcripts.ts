@@ -16,6 +16,7 @@ registerToolProvider(({ app, access }) => {
   if (!ai.available || !(ai.canUse || ai.reason === 'ai_budget_exceeded')) return list
   list.push({
     name: 'transcribe_asset', toolset: 'media', title: 'Transcribe audio or video', perm: 'content:write', module: 'ai', group: 'content.write',
+    covers: ['POST /p/:pid/:ver/assets/:dataset/:assetId/transcribe'],
     policyFor: (a: Obj) => ({ group: 'content.write', readOnly: a.dryRun === true }),
     annotations: { title: 'Transcribe audio or video', ...ANN.write, openWorldHint: true },
     description: 'Turn the speech of an audio or uploaded video file into a transcript { text, lang, segments: [{ start, end, text }] } (seconds) through the project\'s AI provider. '

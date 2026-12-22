@@ -115,7 +115,7 @@ export function InvitationsSettings() {
   return (
     <div className="space-y-6">
       <SettingsHeader plain title="Invitations" description={<>People invited to this project who have not joined yet, and earlier invitations.{pending > 0 && <> {pending} pending.</>}</>}
-        actions={<InviteButton />} />
+        actions={p.can('admin') && <InviteButton />} />
       <ProjectInvitations q={invites} />
     </div>
   )
@@ -204,15 +204,15 @@ function MembersTable() {
     { id: 'joined', header: 'Joined', sortable: true, showFrom: '3xl', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => <TimeAgo date={m.joinedAt} /> },
     // TES-493: one menu per row, so the role select and the actions fit at 375 px. "See as this user" is for admins: not
     // as an owner unless they are one, not as an account that is not active, never while already seeing as someone.
-    { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => !ro && m.id !== me?.user.id && (
+    { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => p.canTakeAway('admin') && m.id !== me?.user.id && (
       <div data-no-row-click onClick={(e) => e.stopPropagation()}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${m.email}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild><Link to={memberTo(m)}><IdCard />{p.moduleOn('profiles') ? 'Open profile' : 'Open member'}</Link></DropdownMenuItem>
           {canChangeRole(p, me, m) && <DropdownMenuItem onSelect={() => setChanging(m)} data-testid="member-change-role"><UserCog />Change role…</DropdownMenuItem>}
-          {!me?.seeAs && m.status === 'active' && !(m.role === 'owner' && !m.roleId && p.role !== 'owner') && <SeeAsMenuItem target={{ user: m, projectId: p.pid, role: m.roleName ?? m.role }} />}
-          <DropdownMenuItem onSelect={() => resetWelcome(m)} data-testid="member-reset-welcome"><Hand />Show the welcome again</DropdownMenuItem>
+          {!ro && !me?.seeAs && m.status === 'active' && !(m.role === 'owner' && !m.roleId && p.role !== 'owner') && <SeeAsMenuItem target={{ user: m, projectId: p.pid, role: m.roleName ?? m.role }} />}
+          {!ro && <DropdownMenuItem onSelect={() => resetWelcome(m)} data-testid="member-reset-welcome"><Hand />Show the welcome again</DropdownMenuItem>}
           <DropdownMenuItem variant="destructive" onSelect={() => remove(m)}><UserMinus />Remove from project</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -305,7 +305,7 @@ function ProjectInvitations({ q }: { q: ReturnType<typeof useQuery<Invitation[]>
     <>
       {stepUp.dialog}
       <InvitationsTable query={q} onChanged={() => qc.invalidateQueries({ queryKey: ['invitations', p.pid] })}
-        resend={(i) => stepUp.run((proof) => p.papi.send<InviteResult>(`/invitations/${i.id}/resend`, { method: 'POST', body: proof }))}
+        resend={!p.can('admin') ? undefined : (i) => stepUp.run((proof) => p.papi.send<InviteResult>(`/invitations/${i.id}/resend`, { method: 'POST', body: proof }))}
         revoke={(i) => p.papi.send(`/invitations/${i.id}`, { method: 'DELETE' })}
         empty={{ title: 'No invitations yet', text: 'People you invite appear here until they accept.' }} />
     </>

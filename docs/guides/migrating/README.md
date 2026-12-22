@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Migrating to Separe
@@ -284,7 +284,7 @@ What the agent does, and the tools it uses:
 
 - **Verifies** with `query`, `validate_documents`, `list_assets` and `resolve_route` ([Verify](#verify)).
 
-The core toolset lists the [core tools](../../reference/mcp-tools/core-tools.md#core-tools). `mutate`, `upsert_documents`, `update_redirects`, `import_archive` and `update_dataset` are in the `content`, `data` and `admin` toolsets. An agent can call them by name anyway, or list them all with `?toolsets=all` on the MCP URL ([Toolsets](../../reference/mcp-tools.md#toolsets)).
+The core toolset lists the [core tools](../../reference/mcp-tools/core-tools.md#core-tools). `mutate`, `upsert_documents`, `update_redirects`, `import_archive` and `update_dataset` are in the `content`, `data` and `admin` toolsets. An agent can call them by name anyway, or list them with `?toolsets=core,content,data,admin` on the MCP URL ([Toolsets](../../reference/mcp-tools.md#toolsets)).
 
 **Permissions and approvals.**
 

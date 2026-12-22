@@ -20,12 +20,13 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
     return a
   }
   const decision = (b: unknown): TaskDecisionInput => {
-    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "publish" | "cancel", "comment"?: string, "input"?: { … }, "fields"?: [path], "values"?: { path: value }, "learn"?: boolean }')
+    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "publish" | "cancel", "comment"?: string, "input"?: { … }, "fields"?: [path], "values"?: { path: value }, "learn"?: boolean, "reviewed"?: boolean }')
     if (!(TASK_DECISIONS as readonly unknown[]).includes(b.decision)) throw badRequest(DECISION_WORDS)
     if (b.comment !== undefined && b.comment !== null && typeof b.comment !== 'string') throw badRequest('comment must be a string')
+    if (b.reviewed !== undefined && typeof b.reviewed !== 'boolean') throw badRequest('reviewed must be true or false')
     // TES-771: fields (some of an AI proposal's fields), values (edited values), learn (the reason as a proposed instruction).
     return { decision: b.decision as TaskDecisionInput['decision'], ...(typeof b.comment === 'string' ? { comment: b.comment } : {}), ...(b.input !== undefined ? { input: b.input } : {}),
-      ...(b.fields !== undefined ? { fields: b.fields } : {}), ...(b.values !== undefined ? { values: b.values } : {}), ...(b.learn !== undefined ? { learn: b.learn } : {}) }
+      ...(b.fields !== undefined ? { fields: b.fields } : {}), ...(b.values !== undefined ? { values: b.values } : {}), ...(b.learn !== undefined ? { learn: b.learn } : {}), ...(b.reviewed === true ? { reviewed: true } : {}) }
   }
 
   http.get('/v1/projects/:pid/tasks', (c) => {
@@ -48,7 +49,8 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
    * One or several tasks with one decision; each is processed on its own. { ids, decision, comment?, input?, revs?, dryRun? }
    * → { results }. TES-796: dryRun (body or ?dryRun=true) decides nothing: each result says what would happen (`outcome`)
    * or the error the decision would answer. TES-931: revs { taskId: rev } names the draft revision the caller looked at
-   * (details.rev of a draft review): a draft that changed since answers 409 revision_mismatch.
+   * (details.rev of a draft review): a draft that changed since answers 409 revision_mismatch. TES-935: reviewed: true says
+   * that a person read the whole change at that revision (one draft review only).
    */
   // whileReadOnly: rejecting or cancelling takes work away; decideTask refuses every other decision itself.
   http.post('/v1/projects/:pid/tasks/decide', { dryRun: true, whileReadOnly: true }, async (c) => {
@@ -57,6 +59,8 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
     const ids = isObj(b) && Array.isArray(b.ids) ? [...new Set((b.ids as unknown[]).map(String))] : []
     if (!ids.length || ids.length > 100) throw badRequest('ids must list 1 to 100 task ids', undefined, 'Body: { "ids": ["step:…"], "decision": "approve" | "reject" | "publish" | "cancel" }; GET …/tasks lists the ids')
     const one = decision(b)
+    // TES-935: a review is of one draft at one revision, never of a selection.
+    if (one.reviewed && ids.length > 1) throw badRequest('reviewed is for one draft review at a time', undefined, 'Decide the tasks one by one, or leave reviewed out')
     const dryRun = h.bool(c.req.query('dryRun')) || (isObj(b) && b.dryRun === true)
     const revs = isObj(b) && isObj(b.revs) ? b.revs : {}
     const results: { id: string; ok: boolean; task?: unknown; outcome?: string; error?: unknown }[] = []

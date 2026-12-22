@@ -35,7 +35,7 @@ const STATUS: Record<OrgAgentConnection['status'], StatusInfo> = {
 }
 
 export function OrgAgentAccess() {
-  const { oid, org, canManage } = useOrg()
+  const { oid, org, canManage, canTakeAway } = useOrg()
   const qc = useQueryClient()
   const key = [...orgKeys.detail(oid), 'agent-connections']
   const q = useQuery({ queryKey: key, queryFn: () => orgAgentApi.list(oid) })
@@ -94,7 +94,7 @@ export function OrgAgentAccess() {
                       {c.revokedAt && <> · revoked <TimeAgo date={c.revokedAt} />{c.revokedBy ? ` by ${c.revokedBy}` : ''}</>}
                     </div>
                   </div>
-                  {canManage && c.status !== 'revoked' && (
+                  {canTakeAway && c.status !== 'revoked' && (
                     <Button size="sm" variant="outline" className="shrink-0" onClick={() => revoke(c)} aria-label={`Revoke ${c.client ?? c.label} of ${c.user.email}`}><Unplug />Revoke</Button>
                   )}
                 </li>

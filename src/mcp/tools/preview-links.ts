@@ -45,6 +45,7 @@ registerToolProvider((tc): Tool[] => {
     }),
     apiTool(tc, {
       name: 'revoke_preview_links', toolset: 'content', title: 'Revoke preview links', group: 'content.write', perm: 'preview:share', ann: 'destructive',
+      covers: ['DELETE /v1/projects/:pid/preview-links/:id'],
       description: 'Turn preview links off at once and for good (the page then says the preview is no longer available). Up to 200 ids; every id must be a link you may manage, else nothing changes (404 preview_link_not_found). Returns { revoked, links }. Deleting a document or a release revokes its links by itself.',
       props: { ids: strs('Ids of the links to revoke ("plk_…", from list_preview_links)') },
       required: ['ids'],

@@ -11,6 +11,7 @@ registerToolProvider(({ app }): Tool[] => {
     {
       // 0.12.1: the Studio cannot read the Presentation frame, so a site that answers "Invalid secret" needs a check from the server.
       name: 'check_preview', toolset: 'content', untrustedOutput: true, egress: true, title: 'Check the website preview', perm: 'content:read', group: 'content.read',
+      covers: ['POST /p/:pid/:ver/preview/:dataset/check'],
       annotations: { title: 'Check the website preview', ...ANN.read, openWorldHint: true },
       description: 'Calls each site\'s draft-mode route from the server, the way Presentation does (POST with a fresh short-lived token as `secret`), and reports per site ' +
         '{ site, label, url, status, httpStatus?, response?, message, hint? }. status: ok, invalid_secret (the site\'s SEPARE_PREVIEW_SECRET differs from the project\'s preview secret, ' +

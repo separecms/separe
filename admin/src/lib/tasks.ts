@@ -44,7 +44,9 @@ export function shownApproval(t: Pick<Task, 'approval' | 'publish'>): { a: TaskA
 /** TES-931: `publish` is for draft reviews: approve keeps the agent's change in the draft and publishes nothing. */
 export type Decision = 'approve' | 'reject' | 'publish' | 'cancel'
 /** What goes with a decision: a comment (a rejection's reason), a step's input, and (TES-771) a proposal's kept fields and edited values, learn. */
-export interface DecideExtra { comment?: string; input?: unknown; fields?: string[]; values?: Record<string, unknown>; learn?: boolean }
+export interface DecideExtra { comment?: string; input?: unknown; fields?: string[]; values?: Record<string, unknown>; learn?: boolean
+  /** TES-935: the person read the whole change, shown at `rev` (one draft review; approve or publish). */
+  reviewed?: boolean }
 export interface DecideResult { id: string; ok: boolean; task?: Task; /** TES-796: a dry run's answer: what the decision would do. */ outcome?: string; error?: { status?: number; code?: string; message: string; hint?: string; details?: unknown } }
 
 const enc = encodeURIComponent

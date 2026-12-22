@@ -21,6 +21,10 @@ import { VERSION } from '../src/version.ts'
 import { headingsOf } from '../src/server/routes/docs.ts'
 import { docFrontMatter } from '../src/lib/markdown.ts'
 import { agentsCli } from '../sdk/cli/agents.ts'
+import { apiRecipes, recipePath } from './api-recipes.ts'
+import { needsConfirm, parseCall } from '../src/mcp/api.ts'
+import { routeFor } from '../src/mcp/dispatch.ts'
+import { routeBoundary } from '../src/auth/agent-boundaries.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -593,4 +597,25 @@ test('bulk action names in the skills are the ones src/content/bulk.ts knows (TE
   assert.deepEqual(bad, [], `bulk actions unknown to src/content/bulk.ts (${BULK_ACTIONS.join(', ')})`)
   const ops = readFileSync(join(ROOT, 'skills/separe-content-ops/SKILL.md'), 'utf8')
   for (const a of BULK_ACTIONS) assert.match(ops, new RegExp('`' + a + '`'), `separe-content-ops names the bulk action ${a}`)
+})
+
+test('TES-893: every call_api recipe of the skills is a call an agent can make as written', () => {
+  const recipes = apiRecipes()
+  assert.ok(recipes.length > 50, `${recipes.length} recipes`)
+  const bad: string[] = []
+  for (const { file, text, call } of recipes) {
+    const at = (why: string) => bad.push(`${file}: ${why}: ${text}`)
+    if (!SERVER.some((n) => file.startsWith(`skills/${n}/`))) at('call_api needs MCP, so recipes belong to server skills')
+    const extra = Object.keys(call).filter((k) => !['method', 'path', 'query', 'body', 'dryRun', 'confirm'].includes(k))
+    if (extra.length) at(`call_api takes no ${extra.join(', ')}`)
+    const path = recipePath(call.path, pid)
+    const route = routeFor(app, call.method, path)
+    if (!route) { at('no such route'); continue }
+    const parsed = parseCall({ ...call, path })
+    if (routeBoundary(app, call.method, path, call.body)?.tier === 'studio') at('Studio only')
+    if (call.method === 'GET') continue
+    if (route.dryRun !== (call.dryRun === true)) at(route.dryRun ? 'the route has a dry run: write "dryRun": true' : 'the route has no dry run')
+    if (needsConfirm(parsed) !== (call.confirm === true)) at(needsConfirm(parsed) ? 'the call needs "confirm": true' : 'the call needs no confirm')
+  }
+  assert.deepEqual(bad, [])
 })

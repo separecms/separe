@@ -152,7 +152,7 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
 
       <SectionCard id="ai-budget" title={<CardTitle icon={Wallet} owner="instance">Budget and usage</CardTitle>}
         description="A spend limit per day, week or month (UTC). At the limit, AI calls stop until the period resets.">
-        {v.usage.paidBy === 'organization' && <p className="mb-4 text-sm text-muted-foreground" data-testid="ai-budget-organization">The organization pays for this project’s calls, so the limit does not apply: it caps the server’s money. The spend below is what went through the organization’s connection.</p>}
+        {v.usage.paidBy === 'organization' && <p className="mb-4 text-sm text-muted-foreground" data-testid="ai-budget-organization">The organization pays for this project’s calls. The spend below is what went through the organization’s connection. The limit holds for it too, next to the spending cap the organization may have set.</p>}
         <div className="grid gap-5" data-testid="ai-budget">
           <div className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-start">
             {inst ? <BudgetFields value={draft.budget} onChange={(b) => set('budget', b)} idPrefix="ai-budget" />

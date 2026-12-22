@@ -209,7 +209,7 @@ The tools for [digests](../../guides/digests.md) (the `notifications` module), i
 - **`delete_digest`**: a digest that has channels is deleted in the Studio only (`403 studio_only`).
 - **`preview_digest`** `{ scope?, id, as? }`: a preview `as` a recipient is recorded in the activity log (`digest.previewed`).
 - **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient and posts to the digest's channels now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. A test writes the AI summary when it is on (one model call). While the digests are paused a real send answers `409 notifications_paused`.
-- **Pausing every digest** of a place is a route, not a tool: `call_api` with `PUT /v1/projects/<id>/notification-pauses` (or `/v1/organizations/<id>/…`, `/v1/instance/…`) and `{ part: "digests", paused, until? }` ([HTTP API: pauses](../http-api/automations-and-webhooks.md#notifications-to-channels)). The same route pauses the rules and the chat app.
+- **Pausing every digest** of a place is a settings section: `update_settings { section: "notificationPauses", value: { part: "digests", paused, until? } }`, in the scope of the place ([Sections](settings.md#sections)). The same section pauses the rules and the chat app.
 
 ## ops.backups
 

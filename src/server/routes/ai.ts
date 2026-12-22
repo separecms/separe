@@ -3,11 +3,13 @@
 // instance admins. Agents read them and test them; changing them is a person's (src/auth/agent-boundaries.ts, 'ai-providers').
 //
 //   GET    …/ai          the settings (the API key never: set, last four characters) and their source; for an
-//                        organization also its projects and whose connection each uses
+//                        organization also its projects and whose connection each uses, and the spend against its cap
 //   PATCH  …/ai          { providers, models, secrets: { <provider id>: { apiKey, headers } } };
 //                        TES-520: purposes { assistant?, translation?: [models] | null }; dryRun?, verify?
+//                        an organization: budget { limitUsd, period } | null, the spending cap of its connection
 //   DELETE …/ai          back to no LLM (an organization's projects fall back to the server's connection)
-//   POST   …/ai/test     one tiny call per model of the LLM in effect (the default chain and the purpose chains)
+//   POST   …/ai/test     one tiny call per model of the LLM in effect (the default chain and the purpose chains); refused
+//                        once an organization's cap is reached
 //   POST   …/ai/models   0.22: a provider's model list (saved, or from the form before saving)
 //
 // under /v1/instance and /v1/organizations/:oid.
@@ -18,6 +20,7 @@ import { isObj } from '../../lib/json.ts'
 import { instanceLlmView, listInstanceModels, putInstanceLlm, resetInstanceLlm, testCurrentLlm } from '../../ai/instance.ts'
 import { allowPrivateNetwork } from '../../lib/outbound.ts'
 import { connectionsOfProjects } from '../../ai/connection.ts'
+import { organizationBudgetState, overOrganizationBudget } from '../../ai/budget.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 
 export function registerInstanceAi(http: Http, app: App, h: Helpers) {
@@ -34,7 +37,7 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
     const t = h.levelCaller(c, 'organization', { write, limited: false, module: 'ai' }).org! // the whole organization's settings: not for a connection limited to some projects
     return { org: t.organization.id, by: t.user?.id ?? (t.token ? `token:${t.token.label}` : null) }
   }
-  const view = (org: string | null) => (org ? { ...instanceLlmView(app, org), privateAddresses: allowPrivateNetwork(app.config.publicUrl), projects: connectionsOfProjects(app, org) } : instanceLlmView(app))
+  const view = (org: string | null) => (org ? { ...instanceLlmView(app, org), privateAddresses: allowPrivateNetwork(app.config.publicUrl), usage: organizationBudgetState(app, org), projects: connectionsOfProjects(app, org) } : instanceLlmView(app))
   const record = (c: Context<Env>, org: string | null, what: 'updated' | 'reset', details?: Record<string, unknown>) => app.activity.record({
     action: what === 'updated' ? (org ? 'organization.ai_updated' : 'instance.ai_updated') : (org ? 'organization.ai_reset' : 'instance.ai_reset'), ...(org ? { organizationId: org } : {}), actor: c.get('principal'), target: { type: 'llm', id: org ?? 'instance' }, ...(details ? { details } : {}) })
 
@@ -49,7 +52,7 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
       const saved = await putInstanceLlm(app, patch, { dryRun: dry, verify: flag(verify, 'verify'), by }, org)
       if (saved.saved) {
         const main = saved.settings.models[0]
-        record(c, org, 'updated', { provider: main ? saved.settings.providers.find((p) => p.id === main.provider)?.kind ?? null : 'none', model: main?.model ?? null, fields: saved.fields, apiKey: saved.key, secrets: saved.secretsChanged, verified: !!saved.verify,
+        record(c, org, 'updated', { provider: main ? saved.settings.providers.find((p) => p.id === main.provider)?.kind ?? null : 'none', model: main?.model ?? null, fields: saved.fields, ...(saved.fields.includes('budget') ? { budget: saved.settings.budget } : {}), apiKey: saved.key, secrets: saved.secretsChanged, verified: !!saved.verify,
           fallbacks: saved.settings.models.slice(1).map((m) => `${m.provider}:${m.model ?? 'default'}`),
           purposes: Object.fromEntries(Object.entries(saved.settings.purposes).map(([p, list]) => [p, list.map((m) => `${m.provider}:${m.model ?? 'default'}`)])) })
       }
@@ -61,7 +64,12 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
       record(c, org, 'reset')
       return c.json(view(org))
     })
-    r.post(`${base}/test`, async (c) => c.json(await testCurrentLlm(app, owner(c, level, true).org)))
+    r.post(`${base}/test`, async (c) => {
+      const { org } = owner(c, level, true)
+      const spent = overOrganizationBudget(app, org)
+      if (spent) throw spent
+      return c.json(await testCurrentLlm(app, org))
+    })
     r.post(`${base}/models`, async (c) => {
       const { org } = owner(c, level, true)
       return c.json(await listInstanceModels(app, await json(c), org))

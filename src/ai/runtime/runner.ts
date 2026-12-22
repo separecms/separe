@@ -45,7 +45,7 @@ import { checkCall } from '../../agent/call-check.ts'
 import { blockingProposals, publishTargets } from '../publish-order.ts' // TES-931
 import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
-import { payerOf, projectConnection } from '../connection.ts' // TES-864
+import { paidFor, projectConnection } from '../connection.ts' // TES-864
 import { budgetLimit, overBudget, periodBounds, periodLabel, type AiBudget } from '../budget.ts'
 import { agentOfProject, getAgent, type AgentProfile } from '../agents.ts'
 import { tasksView } from '../../inbox/paths.ts' // TES-879: a held call waits in the Inbox's All tasks
@@ -625,7 +625,7 @@ export class AgentRunner {
     const app = this.app
     const settings = projectAiSettings(app, run.projectId)
     const pErr = overBudget(app, run.projectId, settings.budget)
-    if (pErr) { this.#end(run, 'failed', { error: err(pErr.code, pErr.message, pErr.hint, { ...(isObj(pErr.details) ? pErr.details : {}), scope: 'project' }) }, state); return 'stop' }
+    if (pErr) { this.#end(run, 'failed', { error: err(pErr.code, pErr.message, pErr.hint, { scope: 'project', ...(isObj(pErr.details) ? pErr.details : {}) }) }, state); return 'stop' }
     // The agent's period budget again: finished runs, what other active runs hold, and this run's own spend. Each run
     // reserved its share when it started; this stops runs whose model calls went past what they reserved.
     if (budgetLimit(agent.budget as AiBudget | null) !== null) {
@@ -677,7 +677,7 @@ export class AgentRunner {
     const record = (o: { result?: ChatResult; error?: SepareError }) => recordAiUsage(app, {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
       automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null,
-      provider: o.result?.provider ?? provider.name, paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
+      provider: o.result?.provider ?? provider.name, ...paidFor(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
       usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? (o.error.code === 'ai_budget_exceeded' ? 'budget' : 'error') : o.result?.stopReason === 'refusal' ? 'refused' : 'ok',
       ...(o.error ? callErrorLog(o.error) : {}),
@@ -748,7 +748,7 @@ export class AgentRunner {
     const system = [{ id: 'summary', text: RUN_SUMMARY_SYSTEM, cache: 'none' as const }]
     const log = (o: { result?: ChatResult; error?: SepareError }) => recordAiUsage(this.app, {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
-      automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
+      automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, ...paidFor(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
       fallback: !!o.result?.fallbackFrom?.length, usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? 'error' : 'ok', ...(o.error ? callErrorLog(o.error) : {}), details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
       bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: callErrorBody(o.error) }),
@@ -1117,7 +1117,7 @@ function decider(app: App, key: string): string | null {
   return null
 }
 function withScope(e: SepareError, scope: string): SepareError {
-  return new SepareError(e.status, e.code, e.message, { details: { ...(isObj(e.details) ? e.details : {}), scope }, hint: e.hint })
+  return new SepareError(e.status, e.code, e.message, { details: { scope, ...(isObj(e.details) ? e.details : {}) }, hint: e.hint })
 }
 export function agentDisabled(a: Pick<AgentProfile, 'name' | 'slug' | 'projectId' | 'paused'>): SepareError {
   return new SepareError(403, 'ai_agent_disabled', a.paused ? `The ${a.name} agent was turned off: ${a.paused.message}` : `The ${a.name} agent is turned off`, { details: { agent: a.slug, ...(a.paused ? { paused: a.paused } : {}) },

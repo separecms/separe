@@ -27,7 +27,7 @@ import { assertMediaMaySend as assertDatasetMediaMaySend } from '../ai/media-pri
 import type { Access } from '../auth/permissions.ts'
 import { TRANSCRIPTION_HINT, transcriptionPerMinute, type TranscriptSegment } from '../ai/provider.ts'
 import { BITRATES, RATES } from './probe.ts'
-import { budgetExceeded, budgetState } from '../ai/budget.ts'
+import { tightestBudget } from '../ai/budget.ts'
 import { projectAiSettings } from '../ai/access.ts'
 import { recordAiUsage } from '../ai/log.ts'
 import { agents } from '../agent/index.ts'
@@ -297,17 +297,17 @@ export function transcriptVtt(t: unknown, duration?: number): string {
 // ------------------------------------------------------------------------------------------------ transcribe
 
 /**
- * TES-457: refuse up front (402 ai_budget_exceeded, logged as a budget refusal) when the project's AI budget has less
+ * TES-457: refuse up front (402 ai_budget_exceeded, logged as a budget refusal) when the project's AI budget, or the cap of its organization's connection, has less
  * left than the estimated cost of the whole file.
  */
 function assertBudgetCovers(app: App, ctx: Ctx, estimateUsd: number, facts: { parts: number; seconds: number; model: string }) {
   const s = projectAiSettings(app, ctx.project.id)
-  const st = budgetState(app, ctx.project.id, s.budget)
-  if (st.limitUsd === null || st.remainingUsd === null || estimateUsd <= st.remainingUsd) return
-  const base = budgetExceeded(ctx.project.id, st)
-  const err = new SepareError(402, 'ai_budget_exceeded', `This transcription is estimated at ${estimateUsd.toFixed(4)} USD (${Math.round(facts.seconds / 60)} min, ${facts.parts} request${facts.parts === 1 ? '' : 's'}); the project has ${st.remainingUsd.toFixed(4)} USD left of its AI budget for ${st.period === 'day' ? 'today' : `this ${st.period}`}`, {
-    details: { ...(base.details as object), estimatedCostUsd: estimateUsd, remainingUsd: st.remainingUsd, ...facts },
-    hint: `Nothing was sent. Transcribe a shorter file, wait for the budget to reset (${st.resetsAt}), or an instance admin raises it in Server admin › AI › Projects`,
+  const b = tightestBudget(app, ctx.project.id, s.budget)
+  if (!b || estimateUsd <= b.remainingUsd) return
+  const { state: st, error: base } = b
+  const err = new SepareError(402, 'ai_budget_exceeded', `This transcription is estimated at ${estimateUsd.toFixed(4)} USD (${Math.round(facts.seconds / 60)} min, ${facts.parts} request${facts.parts === 1 ? '' : 's'}); ${b.organizationId ? 'less is left of the spending cap of the organization\'s AI connection' : `the project has ${b.remainingUsd.toFixed(4)} USD left of its AI budget`} for ${st.period === 'day' ? 'today' : `this ${st.period}`}`, {
+    details: { ...(base.details as object), estimatedCostUsd: estimateUsd, ...(b.organizationId ? {} : { remainingUsd: b.remainingUsd }), ...facts },
+    hint: `Nothing was sent. Transcribe a shorter file, wait for the budget to reset (${st.resetsAt}), or ${b.organizationId ? 'an administrator of the organization raises the cap in Organization settings › AI › Connections' : 'an instance admin raises it in Server admin › AI › Projects'}`,
   })
   recordAiUsage(app, { projectId: ctx.project.id, access: ctx.access, feature: 'transcribe', dataset: ctx.ds.name, status: 'budget', errorCode: err.code, errorMessage: err.message, modelRequested: facts.model, details: { estimatedCostUsd: estimateUsd, parts: facts.parts } })
   throw err

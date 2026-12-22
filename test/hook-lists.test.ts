@@ -72,7 +72,7 @@ test('the app: every hook list holds what the modules attached, in the order the
   assert.deepEqual(app.store.hooks.guards.names, ['write-gate'])
   assert.deepEqual(app.store.hooks.beforeCommit.names, ['search', 'automations'])
   assert.deepEqual(app.store.hooks.afterLoad.names, ['inherited-visibility'])
-  assert.deepEqual(app.store.hooks.afterPurge.names, ['search'])
+  assert.deepEqual(app.store.hooks.afterPurge.names, ['content-reviews', 'search'])
   assert.deepEqual(app.store.hooks.afterDrop.names, ['search', 'passages'])
   assert.deepEqual(app.schemas.hooks.guards.names, ['sharing'])
   assert.deepEqual(app.schemas.hooks.changed.names, ['revalidate', 'automations'])

@@ -54,6 +54,7 @@ import { proposeType } from '../../schema/propose.ts' // TES-480
 import { integritySummary } from '../../content/integrity.ts' // TES-514
 import { moduleStates, moduleEnabled, requireModule } from '../../modules.ts' // 0.17 (WS-C)
 import { organizationForNewProject, createProjectIn, organizationRef, organizationsOf } from './organizations.ts' // 0.18 (WS-O1)
+import { organizationSuspended } from '../../organizations/access.ts'
 import { datasetDetail, datasetContents as contentsOf } from '../../content/dataset-detail.ts'
 import { DATASET_NAME } from '../../lib/names.ts'
 import { projectApi } from '../../setup/project-hosts.ts' // TES-417
@@ -128,6 +129,9 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const dryRun = bool(c.req.query('dryRun')) || b.dryRun === true
     const project = app.project(a.projectId)
     const already = archive === !!project.archivedAt
+    // TES-894: nothing is switched on in a suspended organization; archiving takes work away and stays possible.
+    const suspended = archive || already ? null : app.admin.suspendedOrganization(project.id)
+    if (suspended) throw organizationSuspended(suspended)
     const effects = archive
       ? ['Content, schema, settings, datasets, media, webhooks and redirects become read-only: writes get 409 project_archived.',
         'Queries, the delivery API, assets and exports keep working.', 'The project is hidden from project lists (show it with archived=include).',
