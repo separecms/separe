@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Digests
 
 A digest is one email on a schedule that tells people what happened: what the team edited, which tasks wait for them, which documents cannot be published, how many form submissions arrived, what the AI agents did, whether the project is healthy. An administrator defines it once for a project or an organization, and an instance admin for the server. Each recipient gets their own copy, rendered with their own access, at the hour in their own time zone.
 
-Digests are an optional [module](../self-hosting/modules.md#digests-digests). It is off until an instance admin turns it on. A person's own daily digest of mentions and replies (**Account › Notifications**) is not part of it and works either way.
+Digests are part of the optional [Notifications module](../self-hosting/modules.md#notifications-notifications). It is off until an instance admin turns it on. A person's own daily digest of mentions and replies (**Account › Notifications**) is not part of it and works either way.
 
 **On this page**
 
@@ -31,24 +31,24 @@ Digests are an optional [module](../self-hosting/modules.md#digests-digests). It
 
 ## Turn it on
 
-1. An instance admin opens **Server admin › Modules & plugins** and turns on **Digests**.
-2. A project admin opens **Settings › Digests** in the project, an organization administrator opens **Organization settings › Digests**, or an instance admin opens **Server admin › Digests**.
+1. An instance admin opens **Server admin › Modules & plugins** and turns on **Notifications**.
+2. A project admin opens **Settings › Notifications › Digests** in the project, an organization administrator opens **Organization settings › Notifications › Digests**, or an instance admin opens **Server admin › Notifications › Digests**.
 3. Select **New digest**, add sections, choose the recipients and the schedule, and check the preview on the right.
 4. Select **Create digest**, then **Send a test to me**.
 
 From the command line:
 
 ```bash
-npx separe-server instance on digests
+npx separe-server instance on notifications
 ```
 
 An organization or a project can turn the module off for itself in its **Modules & plugins**.
 
 ## Project, organization and server digests
 
-- **A project digest**: **Settings › Digests**. Only project admins define them. Its sections are the project's dashboard widgets, read in one dataset (the project's default unless you choose another).
-- **An organization digest**: **Organization settings › Digests**. Only organization administrators define them. Its sections are the organization's dashboard widgets: projects that need attention, usage and activity.
-- **A server digest**: **Server admin › Digests**. Only instance admins define them, and only instance admins get them. Its sections are the server's dashboard widgets: **Server health** (failing and warning checks), **Backups** (failed runs and warnings), **Disk and storage** (news only when a disk runs low; otherwise a note) and **Updates** (a new release, and whether it has security fixes).
+- **A project digest**: **Settings › Notifications › Digests**. Only project admins define them. Its sections are the project's dashboard widgets, read in one dataset (the project's default unless you choose another).
+- **An organization digest**: **Organization settings › Notifications › Digests**. Only organization administrators define them. Its sections are the organization's dashboard widgets: projects that need attention, usage and activity.
+- **A server digest**: **Server admin › Notifications › Digests**. Only instance admins define them, and only instance admins get them. Its sections are the server's dashboard widgets: **Server health** (failing and warning checks), **Backups** (failed runs and warnings), **Disk and storage** (news only when a disk runs low; otherwise a note) and **Updates** (a new release, and whether it has security fixes).
 
 ## Sections
 
@@ -122,8 +122,9 @@ Each person's period starts where their last digest of this definition ended, at
 
 A digest can also go to a team chat or a webhook. Under **Channels** in the editor, select **Add a channel** and pick one of its place's:
 
-- **Notification channels** (the [notifications module](notification-channels.md)): a chat's incoming webhook (Slack, Microsoft Teams, Google Chat, Discord), email addresses, SMS numbers or signed JSON. A project digest picks the project's channels, an organization digest the organization's (**Organization settings › Notifications**) and a server digest the server's (**Server admin › Notifications**).
-- **Chat connections** (the [chat module](chat-channels.md)), project digests only: a space of a Google Chat connection. Type the space as `spaces/<id>`; its address in Google Chat ends with `/space/<id>`. Add the app to the space first.
+- A project digest picks the project's channels, an organization digest the organization's, and a server digest the server's.
+- The channels are those of **Notifications › Channels**: Slack, Microsoft Teams, Google Chat, Discord, a signed webhook, email addresses or SMS ([Channels](notification-channels.md#channels)).
+- To post as the project's chat app, pick a Google Chat channel that [posts through it](chat-channels.md#post-activity-to-a-space).
 
 A channel has no person, so its copy is rendered as a role you choose under **Channels see it as**:
 
@@ -133,9 +134,9 @@ A channel has no person, so its copy is rendered as a role you choose under **Ch
 - **An organization digest**: the role in each of the organization's projects, in their public datasets. Sections only administrators see, such as **Usage**, are left out.
 - **A server digest** has no role to choose: its sections are about the server, and its channels get the copy an instance admin gets.
 
-The preview on the right shows what the channels get under **Channels get**: each section's outcome and the Markdown that chat apps, Discord and signed JSON receive. Each channel's period starts where its last copy ended, as a person's does. Channels get theirs at the digest's hour in the digest's own time zone.
+The preview on the right shows what the channels get under **Channels get**: each section's outcome and the Markdown that chats and signed webhooks receive. Each channel's period starts where its last copy ended, as a person's does. Channels get theirs at the digest's hour in the digest's own time zone.
 
-Every channel is a delivery of the run in the [history](#history). A notification channel's copy is also in that channel's delivery log, where a failed attempt is retried. Channels need their module on at the digest's level: the notifications module for notification channels, the chat module for chat spaces. While a module is off, its channels fail in the history.
+Every channel is a delivery of the run in the [history](#history). Its copy is also in the channel's delivery log, where a failed attempt is retried.
 
 Only a person signed in to the Studio adds, changes or removes a digest's channels and their role. Agents and API tokens are refused with `403 studio_only` ([agent boundaries](../reference/permissions.md#agent-boundaries)); they can still change everything else of the digest. This holds for project, organization and server digests.
 
@@ -168,32 +169,21 @@ The **History** tab lists each run, newest first: scheduled or by hand, how many
 - **No address**
 - **Failed**, with the error
 
-A channel's row names the channel or the chat space. A copy without its AI summary shows the line it carried instead.
+A channel's row names the channel. A copy without its AI summary shows the line it carried instead.
 
 Runs are kept for 90 days. The emails themselves are in the [email log](../self-hosting/email.md) with the source `digest`.
 
 ## Pause every digest
 
-**Pause all** on the Digests page stops every digest of the place at once: for a holiday, an incident or a migration. Choose how long:
-
-- until someone resumes them
-- for a day
-- for a week
-- for 30 days
-
-A pause reaches down:
-
-- **The server's** pause (**Server admin › Digests**) holds every defined digest of the server.
-- **An organization's** holds its own digests and those of its projects.
-- **A project's** holds its own.
+**Pause all** on the Digests page stops every digest of the place at once, until someone resumes them or for a day, a week or 30 days. It works as the pauses of rules and the chat app do: [Pause rules, digests or the chat app](notification-channels.md#pause-rules-digests-or-the-chat-app).
 
 While digests are paused:
 
 - Scheduled runs are skipped. Each person's next digest covers the time since their last one, as after quiet days.
-- **Send now** is refused (`409 digests_paused`). A dry run and **Send a test to me** still work.
+- **Send now** is refused (`409 notifications_paused`). A dry run and **Send a test to me** still work.
 - The page shows the pause, and who lifts it: a pause of the organization or the server is lifted there.
 
-**Resume all** (or **Resume now** on the notice) lifts it; a pause with an end lifts itself. The activity log records `digest.paused` and `digest.resumed`. A person's own daily digest (**Account › Notifications**) is never paused here.
+A person's own daily digest (**Account › Notifications**) is never paused here.
 
 ## Unsubscribing
 
@@ -225,7 +215,7 @@ Every part has an agent path. The MCP tools take `scope` (`project`, `organizati
 - `delete_digest`
 - `preview_digest`: the email as you get it, or `as` one recipient.
 - `send_digest`: `test: true` to you, `dryRun: true` for who would get it, otherwise a real send (`confirm: true`).
-- Pausing every digest is a route an agent calls with `call_api`: `PUT …/digests/pause` with `{ "paused": true, "until": "<ISO time>" }` (`until` optional), `{ "paused": false }` to resume. `list_digests` answers the pause in force (`pause`).
+- Pausing every digest is a route an agent calls with `call_api`: `PUT …/notification-pauses` with `{ "part": "digests", "paused": true, "until": "<ISO time>" }` (`until` optional), `"paused": false` to resume. `GET …/notification-pauses` answers the pause in force.
 
 A good order for an agent:
 

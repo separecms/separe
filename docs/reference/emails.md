@@ -474,7 +474,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 #### Defined digest
 
-- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `digests` module), at its hour in each recipient's own time zone, or **Send now**. Organization digests are the same, through the organization's transport and its email log; server digests go to instance admins through the server's transport. Nothing is sent while the digests are [paused](../guides/digests.md#pause-every-digest).
+- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `notifications` module), at its hour in each recipient's own time zone, or **Send now**. Organization digests are the same, through the organization's transport and its email log; server digests go to instance admins through the server's transport. Nothing is sent while the digests are [paused](../guides/digests.md#pause-every-digest).
 - **Recipients:** the people and roles the digest names, or the members who subscribed; each gets their own copy, rendered with their own access. Nobody gets an empty one unless the digest says so.
 - **Template:** `definedDigestEmail`, tag `digest`. Subject: `<digest>: 12 updates · <project>` (or `3 sections` when the sections have no lists); `[Test] ` before it for a test.
 - **Link:** the project in the Studio, and the links of each section's items.

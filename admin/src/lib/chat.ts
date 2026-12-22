@@ -1,4 +1,4 @@
-// TES-833: chat channels (the chat module). A project's chat app connections (Settings › AI › Chat channels, project
+// TES-833: the chat app (the notifications module). A project's chat app connections (Settings › Notifications › Chat app, project
 // admins) and a person's linked chat accounts (Account › Chat accounts). Routes: src/server/routes/chat.ts.
 import { api } from './api'
 import type { Tone } from './tone'

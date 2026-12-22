@@ -1,7 +1,7 @@
-// TES-819: the digests module (on in the demo). Settings › Digests lists the two demo digests; the weekly one opens
+// TES-819: digests (the notifications module). Settings › Notifications › Digests lists the two demo digests; the weekly one opens
 // with its live preview (each section's outcome) and a history with its run. A new digest picks a section from the
-// list, saves, and is deleted again through the API. Pause all shows the notice and Resume all lifts it. Account ›
-// Notifications lists the digests with a switch each. Server admin › Digests is the same editor for the server.
+// list, saves, and is deleted again through the API. Pause all shows the notice and Resume lifts it. Account ›
+// Notifications lists the digests with a switch each. Server admin › Notifications › Digests is the same editor for the server.
 // Desktop width.
 import { test, expect, uid, PID, studio } from '../support/fixtures.ts'
 
@@ -10,7 +10,7 @@ test('digests: the demo digests, the live preview, the history, and a new digest
   const name = uid('Digest ')
   let createdId: string | null = null
   try {
-    await page.goto(studio('/settings/digests'))
+    await page.goto(studio('/settings/notifications/digests'))
     const settings = page.getByTestId('digests-settings')
     await expect(settings.getByRole('heading', { name: 'Digests' })).toBeVisible()
     const list = page.getByTestId('digests-list')
@@ -54,15 +54,15 @@ test('digests: the demo digests, the live preview, the history, and a new digest
     await page.getByTestId('digests-resume').click()
     await expect(page.getByTestId('digests-paused')).toHaveCount(0)
 
-    // Server admin › Digests: the same editor for the server's digests.
-    await page.goto('/admin/instance/digests')
-    await expect(page.getByTestId('instance-digests').getByRole('heading', { name: 'Digests' })).toBeVisible()
+    // Server admin › Notifications › Digests: the same editor for the server's digests.
+    await page.goto('/admin/instance/notifications/digests')
+    await expect(page.getByTestId('digests-settings').first().getByRole('heading', { name: 'Digests' })).toBeVisible()
 
     // Account › Notifications: the digests with a switch each.
     await page.goto('/admin/account/notifications')
     await expect(page.getByTestId('account-digests')).toContainText('Weekly editorial digest')
   } finally {
     if (createdId) await api.delete(`${base}/digests/${createdId}`)
-    await api.put(`${base}/digests/pause`, { data: { paused: false } })
+    await api.put(`${base}/notification-pauses`, { data: { part: 'digests', paused: false } })
   }
 })

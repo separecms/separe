@@ -1,4 +1,4 @@
-// TES-833: Account › Chat accounts (the chat module). A person links their chat account with a one-time code they send to
+// TES-833: Account › Chat accounts. A person links their chat account with a one-time code they send to
 // the project's chat app in a direct message (never matched by name or email); the app then answers them with their own
 // access. Below the accounts: which notifications also come as a direct message (GET/PATCH /v1/auth/notifications, `chat`).
 // Agents: call_api POST /v1/auth/chat-link-codes, GET /v1/auth/chat-links, DELETE /v1/auth/chat-links/<id>.
@@ -21,7 +21,7 @@ import { Section } from './Shell'
 interface ChatPrefs { chat: Record<string, boolean>; kinds: { id: string; label: string; description: string; chat?: boolean }[] }
 const PREFS_KEY = ['account', 'notifications']
 
-/** `moduleOn` false: the chat module is off for the server; the person can still see and unlink their accounts. */
+/** `moduleOn` false: no chat app can answer on the server (the notifications or ai module is off); the person can still see and unlink their accounts. */
 export function ChatAccountsSection({ moduleOn = true }: { moduleOn?: boolean }) {
   return (
     <div className="space-y-6" data-testid="account-chat">
@@ -47,7 +47,7 @@ function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
   const links = q.data ?? []
   return (
     <Section title="Linked accounts" description={moduleOn ? 'Link your team chat account to ask the AI assistant and decide what waits for you from a direct message with the project\'s chat app. It acts with your own access. Ask a project admin which chat app the project uses.'
-      : 'Chat channels are turned off on this server: no chat app answers you or sends you anything. You can still unlink your accounts.'}
+      : 'Chat apps are turned off on this server: no chat app answers you or sends you anything. You can still unlink your accounts.'}
       actions={moduleOn && <Button size="sm" variant={links.length ? 'outline' : 'default'} onClick={getCode} disabled={busy} data-testid="chat-link-code">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Get a link code</Button>}>
       <div className="space-y-4">
         {code && (

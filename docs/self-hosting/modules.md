@@ -112,17 +112,24 @@ When off: webhooks, scheduled publishing and releases keep working. Automations 
 
 On the website: [separe.dev/modules/notifications](https://separe.dev/modules/notifications/) (what it does, with screenshots).
 
-Rules that send chosen activity of the server, an organization or a project to channels outside Separe: Google Chat, Slack, Microsoft Teams, Discord, signed JSON to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway. See [Notifications to channels](../guides/notification-channels.md).
+What leaves Separe for a team, and the chat app that answers it. Off by default. It has one page at each level (**Settings › Notifications**, **Organization settings › Notifications**, **Server admin › Notifications**) with these tabs:
 
-When off: a person's own notifications (the Inbox, **Account › Notifications** and their emails) keep working. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes `…/notification-channels`, `…/notification-rules` and `…/notification-deliveries` answer `404 module_disabled`. Channels, rules and the delivery log are kept; waiting messages go out when it is on again.
+- **Rules**: which activity goes to which channel as it happens. See [Notifications to channels](../guides/notification-channels.md).
+- **Channels**: Slack, Microsoft Teams, Google Chat, Discord, a signed webhook to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway.
+- **Digests**: one email on a schedule with what happened, for the people and roles an administrator chooses or for members who subscribe, and for channels. Each recipient's copy is rendered with their own access. See [Digests](../guides/digests.md).
+- **Chat app** (projects, needs the [AI module](#ai-ai-on-by-default)): people ask the AI assistant and decide what waits for them from Google Chat, after they linked their account in **Account › Chat accounts**. See [Chat app](../guides/chat-channels.md).
+- **Delivery log**: every message to a channel.
 
-### Digests (`digests`)
+Rules, digests and the chat app can each be paused for a whole project, organization or server without turning the module off ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)).
 
-On the website: [separe.dev/modules/digests](https://separe.dev/modules/digests/) (what it does, with screenshots).
+It is off by default because it sends project content to outside services, and the chat app answers requests from one.
 
-Digests a project admin, an organization administrator or an instance admin defines: one email on a schedule with what happened (recent edits, tasks, submissions, activity, project health, AI runs and spend, automation runs, email delivery, plugin sections; for the server its health, backups, disk and updates), for the people and roles they choose or for members who subscribe. Each recipient's copy is rendered with their own access, at the hour in their own time zone. Every digest of a place can be paused at once. See [Digests](../guides/digests.md).
+When off:
 
-When off: a person's own daily digest (**Account › Notifications**) keeps working; it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes `…/digests` and `…/digest-sources` (of a project, an organization and `/v1/instance`) answer `404 module_disabled`. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.
+- A person's own notifications (the Inbox, **Account › Notifications**, their emails and their daily digest) keep working. So do content webhooks, form emails and the assistant in the Studio.
+- No activity and no digest is sent, and the chat app does not answer. The Notifications pages and tools are hidden.
+- The routes `…/notification-channels`, `…/notification-rules`, `…/notification-deliveries`, `…/notification-pauses`, `…/digests`, `…/digest-sources` and `…/chat-connections`, and the chat app's events, answer `404 module_disabled`.
+- Everything is kept. Waiting messages go out when it is on again; digests that came due meanwhile are skipped. A person can still see and remove their linked chat accounts (`GET` and `DELETE /v1/auth/chat-links`).
 
 ### Firewall (`firewall`)
 
@@ -238,27 +245,6 @@ RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of the website. See [Feeds](../guides/
 
 When off: content, URLs, the sitemap and `options.feed` in the schema stay as they are. The feed routes answer `404 module_disabled`, **Settings › Feeds** and the settings section are hidden, and no WebSub ping is sent. The feed settings are kept.
 
-### Chat channels (`chat`)
-
-On the website: [separe.dev/modules/chat](https://separe.dev/modules/chat/) (what it does, with screenshots).
-
-Talk to the project from a team chat (Google Chat): the AI assistant in a direct message, and decisions with buttons. See [Chat channels](../guides/chat-channels.md). Off by default.
-
-It needs the AI module. While AI is off, chat channels are off too, with `details.requires: "ai"`.
-
-It adds:
-
-- **Settings › AI › Chat channels**: a project's chat app connections, with the events URL, the key (stored encrypted), a test and the setup steps;
-- **Account › Chat accounts**: a person links their chat account with a one-time code, and chooses which notifications come as direct messages;
-- the assistant in a direct message (or a shared space, when the connection allows it), with the person's own access;
-- cards for Needs you items, held calls and proposed changes, decided in a direct message;
-- the notification channel kind `chat` (a project's [notification channels](../guides/notification-channels.md) post as the chat app);
-- the routes `/v1/projects/:projectId/chat-connections`, `/p/:projectId/v1/chat/:id/events` and `POST /v1/auth/chat-link-codes`. Their changes are Studio only for agents ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
-
-It is off by default because it sends project content to an outside service and answers requests from it.
-
-When off: the assistant in the Studio and over MCP keeps working. The chat app's events answer `404 module_disabled`, nothing is sent to chat, and Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts (`GET` and `DELETE /v1/auth/chat-links`).
-
 ### Not modules
 
 These areas look optional but are core. They have no module switch; where they have a choice, it is a setting on their own page:
@@ -274,16 +260,17 @@ These areas look optional but are core. They have no module switch; where they h
 - **Client details.** Two areas (forms, security), each off until an instance admin turns it on in **Server admin › Client details**; an organization or a project can turn one off for itself. See [Client details](../guides/client-details.md).
 - **Passages and file text.** The text of documents and uploaded files in passages that agents cite (`get_passages`, `search_documents { passages: true }`). See [Passages and file text](../guides/passages.md).
 - **Knowledge base.** Ordinary content: a document type with the `tree` option, public or private. `knowledge` is not a module name. See [Knowledge base](../guides/knowledge-base.md).
+- **Digests and the chat app.** They are part of the [Notifications](#notifications-notifications) module, and each has a pause of its own.
 
-A switch write that names one of them (`calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` or `knowledge`) answers `400 not_a_module`. Its `hint` says where the setting is, and nothing is changed.
+A switch write that names one of them (`digests`, `chat`, `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` or `knowledge`) answers `400 not_a_module`. Its `hint` says where the setting is, and nothing is changed.
 
 ## Categories
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
-- **AI** (`ai`): AI, AI agents, Chat channels.
+- **AI** (`ai`): AI, AI agents.
 - **Content and workflow** (`content`): Automations, Translation workflow.
-- **Collaboration** (`collaboration`): Notifications, Digests, Comments, Discussions, Notes.
+- **Collaboration** (`collaboration`): Notifications, Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
 - **Insights** (`insights`): Analytics.
 - **Security and operations** (`security`): Firewall.

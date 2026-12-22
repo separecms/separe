@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # MCP: schema and project administration
@@ -194,7 +194,7 @@ Notification channels are Studio only: agents read them with `list_notification_
 
 ## Digests
 
-The tools of the [digests module](../../guides/digests.md) (`digests`), in the toolset `email` and the policy group `admin.integrations` (`organizations` for that scope). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/email.md#digests) of that level: project admins, organization administrators and, with `instance` (the policy group `instance`), instance admins with a personal agent token may use them.
+The tools for [digests](../../guides/digests.md) (the `notifications` module), in the toolset `email` and the policy group `admin.integrations` (`organizations` for that scope). Each takes `scope` (`project`, `organization` or `instance`) and `organizationId`, and runs the [HTTP routes](../http-api/email.md#digests) of that level: project admins, organization administrators and, with `instance` (the policy group `instance`), instance admins with a personal agent token may use them.
 
 | Tool | Permission | Purpose |
 |---|---|---|
@@ -208,8 +208,8 @@ The tools of the [digests module](../../guides/digests.md) (`digests`), in the t
 - **`upsert_digest`** `{ scope?, id?, name, description?, dataset?, sections, recipients, schedule, skipWhenEmpty?, enabled?, aiSummary?, dryRun? }`: the body of [a digest](../http-api/email.md#digests). Run it with `dryRun: true` first and read `preview.sections` (each section's outcome) and `upcoming` (the next three runs, each in its time zone). `aiSummary: { enabled }` opens each copy with an AI summary: a project's model and budget, or for an organization or the server the server's models, with no budget. A digest's channels (`targets`, `audienceRole`) are not an input: they are Studio only, and a call that changes them answers `403 studio_only`. `list_digests` shows them.
 - **`delete_digest`**: a digest that has channels is deleted in the Studio only (`403 studio_only`).
 - **`preview_digest`** `{ scope?, id, as? }`: a preview `as` a recipient is recorded in the activity log (`digest.previewed`).
-- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient and posts to the digest's channels now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. A test writes the AI summary when it is on (one model call). While the digests are paused a real send answers `409 digests_paused`.
-- **Pausing every digest** of a place is a route, not a tool: `call_api` with `PUT /v1/projects/<id>/digests/pause` (or `/v1/organizations/<id>/…`, `/v1/instance/…`) and `{ paused, until? }` ([HTTP API: digests](../http-api/email.md#digests)). `list_digests` answers the pause in force.
+- **`send_digest`** `{ scope?, id, test?, dryRun?, confirm? }`: a real send mails every recipient and posts to the digest's channels now (`openWorldHint`) and needs `confirm: true`; a test or a dry run does not. A test writes the AI summary when it is on (one model call). While the digests are paused a real send answers `409 notifications_paused`.
+- **Pausing every digest** of a place is a route, not a tool: `call_api` with `PUT /v1/projects/<id>/notification-pauses` (or `/v1/organizations/<id>/…`, `/v1/instance/…`) and `{ part: "digests", paused, until? }` ([HTTP API: pauses](../http-api/automations-and-webhooks.md#notifications-to-channels)). The same route pauses the rules and the chat app.
 
 ## ops.backups
 

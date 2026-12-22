@@ -1,4 +1,4 @@
-// TES-819: the digests module (`digests`, src/modules.ts): digests an administrator defines for a project, an
+// TES-819: digests (part of the notifications module): digests an administrator defines for a project, an
 // organization or the server itself (instance admins), sent by email on a schedule. Docs: docs/guides/digests.md.
 //
 //   1. A definition (./definition.ts) names sections, recipients and a schedule. Its sections are dashboard widgets
@@ -15,10 +15,9 @@
 //   5. A daily, weekly or monthly digest reaches a person who set their own time zone (Account › Notifications) at its
 //      hour in their zone: the digest is due at the next send time of any recipient's zone, and a run mails the people
 //      whose own send time came since the last scheduled run (recipientZone, ./definition.ts).
-//   6. A pause (./pause.ts) holds every digest of a project, an organization or the server at once.
+//   6. A pause (src/notifications/pause.ts, the part `digests`) holds every digest of a project, an organization or the server at once.
 //   7. TES-819 (4): an optional AI summary opens each copy, one model call per distinct copy (./summary.ts).
-//   8. TES-819 (5): a digest also goes to notification channels of its place (and a project digest to chat spaces),
-//      rendered as its audience role (./targets.ts); each target is a delivery of the run.
+//   8. TES-819 (5): a digest also goes to notification channels of its place rendered as its audience role (./targets.ts); each target is a delivery of the run.
 // The personal daily digest (./personal.ts) is core and never depends on this module.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
@@ -39,7 +38,7 @@ import { optOut } from '../email/unsubscribe.ts'
 import { isTimeZone, ownTimeZone } from '../email/notifications.ts'
 import { DigestStore, type DigestDelivery, type DeliveryStatus, type StoredDigest } from './store.ts'
 import { DIGEST_LIMITS, checkDefinition, recipientZone, scheduleLabel, type CheckContext, type DigestOwner } from './definition.ts'
-import { ownPause, pauseFor, setPause, type DigestPause } from './pause.ts'
+import { pausedError, pauseFor, type Pause } from '../notifications/pause.ts'
 import { MAX_PERIOD_MS, lookback, nextRun, nextRuns, type DigestSchedule } from './schedule.ts'
 import { digestMarkdown, normalizeSection, type DigestSectionView } from './blocks.ts'
 import { organizationBrand } from '../branding/brand.ts' // TES-830: an organization digest carries the organization's brand
@@ -82,7 +81,7 @@ export class Digests {
 
   /** Is the module on where this digest lives? */
   moduleOn(o: Pick<DigestOwner, 'level' | 'projectId' | 'organizationId'>): boolean {
-    return o.level === 'project' ? moduleEnabled(this.app, 'digests', o.projectId!) : o.level === 'organization' ? moduleEnabled(this.app, 'digests', undefined, o.organizationId) : moduleEnabled(this.app, 'digests')
+    return o.level === 'project' ? moduleEnabled(this.app, 'notifications', o.projectId!) : o.level === 'organization' ? moduleEnabled(this.app, 'notifications', undefined, o.organizationId) : moduleEnabled(this.app, 'notifications')
   }
   /** The name of the place (the email's subject and heading line). */
   placeName(o: DigestOwner): string {
@@ -90,7 +89,7 @@ export class Digests {
     return o.level === 'project' ? this.app.admin.project(o.projectId!)?.name ?? 'a project' : this.app.identity.orgs.get(o.organizationId!)?.name ?? 'an organization'
   }
   /** The pause that holds this digest now (its place's, its organization's or the server's), or null. */
-  paused(o: Pick<DigestOwner, 'level' | 'projectId' | 'organizationId'>): DigestPause | null { return pauseFor(this.app, o) }
+  paused(o: Pick<DigestOwner, 'level' | 'projectId' | 'organizationId'>): Pause | null { return pauseFor(this.app, 'digests', o) }
   #studio() { return `${this.app.config.publicUrl.replace(/\/$/, '')}/admin` }
   /** The Studio's page of the place, and of the digest. */
   placeUrl(o: DigestOwner, dataset?: string | null): string {
@@ -101,8 +100,8 @@ export class Digests {
     return `${this.#studio()}/p/${encodeURIComponent(o.projectId!)}/${encodeURIComponent(ds)}`
   }
   digestUrl(d: StoredDigest): string {
-    if (d.level === 'instance') return `${this.placeUrl(d)}/digests/${encodeURIComponent(d.id)}`
-    return d.level === 'organization' ? `${this.placeUrl(d)}/settings/digests/${encodeURIComponent(d.id)}` : `${this.placeUrl(d, d.definition.dataset)}/settings/digests/${encodeURIComponent(d.id)}`
+    if (d.level === 'instance') return `${this.placeUrl(d)}/notifications/digests/${encodeURIComponent(d.id)}`
+    return d.level === 'organization' ? `${this.placeUrl(d)}/settings/notifications/digests/${encodeURIComponent(d.id)}` : `${this.placeUrl(d, d.definition.dataset)}/settings/notifications/digests/${encodeURIComponent(d.id)}`
   }
 
   /** The dashboard place a project access renders in (null: it cannot read the digest's dataset). */
@@ -230,21 +229,6 @@ export class Digests {
     this.app.activity.record({ action: 'digest.deleted', projectId: o.projectId ?? undefined, organizationId: o.organizationId ?? undefined, actor: principal,
       target: { type: 'digest', id: d.id, label: d.definition.name }, details: { name: d.definition.name } })
     return { deleted: true, id: d.id }
-  }
-
-  /** The pause of this place (its own; `effective` adds one from a level above it, which only that level lifts). */
-  pauseState(o: DigestOwner) {
-    const id = o.level === 'project' ? o.projectId : o.level === 'organization' ? o.organizationId : null
-    return { own: ownPause(this.app, o.level, id), effective: this.paused(o) }
-  }
-  /** Pause or resume every digest of this place at once (PUT …/digests/pause; agents reach it with call_api). */
-  pause(o: DigestOwner, body: Record<string, unknown>, principal: Principal) {
-    const r = setPause(this.app, o, body, principal.kind === 'user' ? principal.user.id : null)
-    if (r.changed) {
-      this.app.activity.record({ action: r.pause ? 'digest.paused' : 'digest.resumed', projectId: o.projectId ?? undefined, organizationId: o.organizationId ?? undefined, actor: principal,
-        target: { type: 'digests', id: o.projectId ?? o.organizationId ?? 'instance', label: this.placeName(o) }, details: { level: o.level, ...(r.pause?.until ? { until: r.pause.until } : {}) } })
-    }
-    return { changed: r.changed, pause: this.pauseState(o) }
   }
 
   /** A definition from a body that is not saved (the editor's live preview). */
@@ -438,7 +422,7 @@ export class Digests {
   /** TES-819 (5): a target's message (the audience role's rendering, in the digest's own time zone). */
   targetMessage(d: StoredDigest, r: Rendered, period: DigestPeriod, summary: Pick<SummaryResult, 'text' | 'line'> | null) {
     return targetMessage({ name: d.definition.name, place: this.placeName(d), period: this.periodText(period, this.zoneFor(d, null)), url: this.placeUrl(d, d.definition.dataset),
-      summary: summary?.text ?? summary?.line ?? null, views: r.views, screen: d.level === 'project' ? 'Settings › Digests' : d.level === 'organization' ? 'Organization settings › Digests' : 'Server admin › Digests' })
+      summary: summary?.text ?? summary?.line ?? null, views: r.views, screen: `${d.level === 'project' ? 'Settings' : d.level === 'organization' ? 'Organization settings' : 'Server admin'} › Notifications › Digests` })
   }
 
   /** TES-819 (5): what the targets get: the audience role's rendering, its Markdown and the message the channels get. */
@@ -520,10 +504,7 @@ export class Digests {
   async send(d: StoredDigest, o: { at?: number; kind: 'scheduled' | 'manual'; principal?: Principal | null; dryRun?: boolean }) {
     const at = o.at ?? Date.now()
     const pause = this.paused(d)
-    if (pause && o.kind === 'manual' && !o.dryRun) {
-      throw new SepareError(409, 'digests_paused', `The digests of ${pause.level === 'instance' ? 'this server' : pause.level === d.level ? `this ${d.level}` : `its ${pause.level}`} are paused${pause.until ? ` until ${pause.until}` : ''}`, {
-        details: { pause }, hint: pause.level === d.level ? 'Resume them first (PUT …/digests/pause { "paused": false }), or send yourself a test' : `An administrator of the ${pause.level} resumes them; a test to yourself still works` })
-    }
+    if (pause && o.kind === 'manual' && !o.dryRun) throw pausedError(pause, d.level)
     let recipients = this.recipients(d)
     let targetsDue = true
     if (o.kind === 'scheduled') {
@@ -531,7 +512,7 @@ export class Digests {
       // time (planned before someone changed their zone, or moved by hand) mails everyone, as without recipient zones.
       const due = recipients.filter((r) => this.#due(d, r.user, at))
       if (due.length) recipients = due
-      // TES-819 (5): channels and chat spaces get theirs at the digest's own time (or with everyone, as above).
+      // TES-819 (5): channels get theirs at the digest's own time (or with everyone, as above).
       targetsDue = this.#due(d, null, at) || !due.length
     }
     if (o.dryRun) {
@@ -589,7 +570,7 @@ export class Digests {
         const rendered = await this.render(d, place, period, { forTarget: true })
         if (!rendered.worth && d.definition.skipWhenEmpty) { counts.skipped++; row('skipped_empty'); continue }
         const summary = await summaries.for(rendered.views)
-        const res = await deliverToTarget(this.app, d, t, this.targetMessage(d, rendered, period, summary))
+        const res = await deliverToTarget(this.app, d, t, this.targetMessage(d, rendered, period, summary), `${run.id}:${key}`)
         if (res.ok) { counts.sent++; row('sent', { emailMessageId: res.ref, summary: summary?.outcome ?? null }) } else { counts.failed++; row('failed', { error: res.error, summary: summary?.outcome ?? null }) }
       } catch (e) {
         counts.failed++
@@ -609,12 +590,12 @@ export class Digests {
     const deliveries = this.store.deliveries(runs.map((r) => r.id))
     const people = new Map<string, { name: string | null; email: string } | null>()
     const who = (id: string) => { if (!people.has(id)) { const u = this.app.admin.userById(id); people.set(id, u ? { name: u.name ?? null, email: u.email } : null) } return people.get(id) }
-    // TES-819 (5): a target's delivery names its channel or chat space (null name: it was deleted since).
+    // TES-819 (5): a target's delivery names its channel (null name: it was deleted since).
     const names = new Map(targetViews(this.app, d, d.definition).map((t) => [t.key, t]))
     const targetOf = (key: string) => {
       if (!names.has(key)) { const t = targetFromKey(key); const v = t ? targetViews(this.app, d, { targets: [t] })[0] : undefined; if (v) names.set(key, v) }
       const v = names.get(key)
-      return { key, kind: v?.kind ?? (key.startsWith('chat:') ? 'chat' : 'channel'), name: v?.name ?? null, detail: v?.detail ?? null }
+      return { key, name: v?.name ?? null, kind: v?.kind ?? null, kindTitle: v?.kindTitle ?? null }
     }
     return {
       runs: runs.map((r) => ({ ...r, deliveries: deliveries.filter((x) => x.runId === r.id).map((x) => (x.target || isTargetKey(x.userId) ? { ...x, user: null, target: targetOf(x.target ?? x.userId) } : { ...x, user: who(x.userId) })) })),
@@ -715,5 +696,5 @@ export function digests(app: App): Digests {
 
 /** Start the `digest-runs` job (every 5 minutes): the defined digests that are due. */
 export function startDigests(app: App): () => void {
-  return app.jobs.every('digest-runs', { intervalMs: 5 * 60_000, firstMs: 3 * 60_000, module: 'digests', run: () => digests(app).tick() })
+  return app.jobs.every('digest-runs', { intervalMs: 5 * 60_000, firstMs: 3 * 60_000, module: 'notifications', run: () => digests(app).tick() })
 }

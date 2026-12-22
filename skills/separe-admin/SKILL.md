@@ -65,8 +65,8 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 ### Instance and operations
 
 - [modules-and-plugins](references/modules-and-plugins.md) - modules at three levels and how they differ from plugins, plugin catalog, instance and project switches, bundled plugin installs, plugin settings pages
-- [notification-channels](references/notification-channels.md) - chat, email and SMS channels, rules, deliveries
-- [chat-channels](references/chat-channels.md) - the chat module
+- [notification-channels](references/notification-channels.md) - channels, rules, deliveries, pausing
+- [chat-channels](references/chat-channels.md) - the project's chat app
 - [digests](references/digests.md) - scheduled email digests
 - [email](references/email.md) - project email delivery, providers, tests, domain checks, sandbox, suppressions, the organization transport and the server's own
 - [custom-agents](references/custom-agents.md) - custom AI agents (the agents module): plan one for a person to create, role and autonomy, limits and budgets, start and follow runs, held calls in the Inbox, kill switches, revert

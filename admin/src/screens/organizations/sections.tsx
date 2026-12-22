@@ -20,7 +20,6 @@ import { OrgTwoFactor } from './OrgTwoFactor' // TES-835
 import { OrgNotifications } from './OrgNotifications' // the notifications module
 import { OrgDeletedProjects } from './DeletedProjects' // TES-925
 import { OrgBackups } from './OrgBackups' // TES-925
-import { OrgDigests } from './OrgDigests' // TES-819: the digests module
 
 export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
   general: () => <OrgGeneral />,
@@ -38,7 +37,6 @@ export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
   'client-details': () => <OrgClientDetails />,
   backups: () => <OrgBackups />,
   notifications: () => <OrgNotifications />,
-  digests: () => <OrgDigests />,
   'deleted-projects': () => <OrgDeletedProjects />,
 }
 

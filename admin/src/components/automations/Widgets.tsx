@@ -1,6 +1,7 @@
 // TES-857: the purpose-built field editors of the automation forms. A step type's schema names the editor of each field
 // with "x-ui" (src/automations/definition/registry.ts): people and roles, a document, a type and its fields, a channel,
 // a schedule, a duration, a date, a condition. Each one stores the same value an agent writes; none needs code.
+import { channelKind } from '@/components/notifications/kinds'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Plus, X } from 'lucide-react'
@@ -328,11 +329,10 @@ export function ChannelWidget({ id, value, onChange, ctx, label, invalid, descri
     queryFn: () => api<{ channels: { id: string; name: string; kind: string; enabled: boolean; state: string }[] }>(`/v1/projects/${encodeURIComponent(p.pid)}/notification-channels`) })
   const v = typeof value === 'string' ? value : ''
   if (q.error) return <Input id={id} value={v} onChange={(e) => onChange(e.target.value || undefined)} placeholder="Channel id (nch_…)" aria-invalid={invalid || undefined} aria-describedby={describedBy} disabled={ctx.disabled} />
-  const options = (q.data?.channels ?? []).map((c) => ({ value: c.id, label: c.name, hint: `${KIND[c.kind] ?? sentenceCase(c.kind)}${c.state !== 'active' ? ` · ${c.state}` : ''}` }))
+  const options = (q.data?.channels ?? []).map((c) => ({ value: c.id, label: c.name, hint: `${channelKind(c.kind).label}${c.state !== 'active' ? ` · ${c.state}` : ''}` }))
   if (q.data && !options.length) return <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">No channel yet. Add Slack, Teams, Google Chat or another channel under Settings › Notifications › Channels.</p>
   return <Combo id={id} value={v} options={options} onChange={onChange} placeholder={q.isLoading ? 'Loading channels…' : 'Choose a channel'} label={label} disabled={ctx.disabled} invalid={invalid} describedBy={describedBy} testId="channel-picker" />
 }
-const KIND: Record<string, string> = { slack: 'Slack', teams: 'Microsoft Teams', googleChat: 'Google Chat', discord: 'Discord', email: 'Email list', sms: 'SMS', webhook: 'Signed JSON' }
 
 export function ReleaseWidget({ id, value, onChange, ctx, label }: WidgetProps) {
   const p = useProject()

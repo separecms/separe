@@ -1,11 +1,11 @@
 // TES-847: the project's notifications to channels in its settings file (src/setup/settings-file.ts): the "notifications"
 // section, { channels: [...], rules: [...] }, while the notifications module is on.
 //
-//   - Channels are matched by name and carry their settings: kind, enabled, the webhook format and threads, the email
+//   - Channels are matched by name and carry their settings: kind, enabled, threads (Google Chat), the email
 //     addresses, the SMS provider, numbers, sender, daily cap, Account SID and shortLinks. Never a secret: a webhook URL,
 //     a token or a key is in the file only as an environment reference ("url": "env:TEAM_CHAT_WEBHOOK", set by an
 //     instance admin), anything else is refused (secret_in_file). A secret field left out or null keeps the target's.
-//     The signing secret of a signed JSON channel is the server's and never travels; the Vonage API key neither.
+//     The signing secret of a signed webhook is the server's and never travels; the Vonage API key neither.
 //   - Rules are matched by name and name their channels by name (a channel of the same file or of the project).
 //   - Push creates and updates, never deletes, through the notification routes (POST and PATCH …/notification-channels,
 //     …/notification-rules), so their checks, permissions and activity entries apply.
@@ -15,12 +15,14 @@ import { isObj, type Obj } from '../lib/json.ts'
 import { isEnvRef } from '../lib/secrets.ts'
 import { notifications } from './service.ts'
 import { checkRule } from './rules.ts'
-import { SECRET_KEYS, type Channel, type Owner, type Rule } from './types.ts'
+import { CHANNELS } from '../channels/registry.ts'
+import { SECRET_KEYS, type Channel, type Owner } from '../channels/types.ts'
+import type { Rule } from './types.ts'
 import { fail as failed, moduleOff, same, type SettingsChange, type SettingsFileSection, type SettingsPlan, type SettingsProblem } from '../setup/settings-file-section.ts'
 import { moduleEnabled } from '../modules.ts'
 
 /** The settings of a channel the file carries (besides the secret fields, as env: references only). */
-const CHANNEL_CONFIG_KEYS = ['format', 'threads', 'addresses', 'provider', 'sender', 'numbers', 'dailyCap', 'accountSid', 'shortLinks'] as const
+const CHANNEL_CONFIG_KEYS = Object.values(CHANNELS).flatMap((k) => k.settings)
 const CHANNEL_KEYS = ['name', 'kind', 'enabled', ...CHANNEL_CONFIG_KEYS, ...SECRET_KEYS]
 const RULE_KEYS = ['name', 'enabled', 'filters', 'channels', 'template', 'batchSeconds', 'maxPerHour', 'quietHours', 'includePrivate'] as const
 

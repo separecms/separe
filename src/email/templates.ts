@@ -363,8 +363,8 @@ export function channelNotificationEmail(o: { to: string; title: string; text: s
 }
 
 /** WS-N: a form submission notification (fields as a table; none when the form sets notify.includeData: false). */
-export function formSubmissionEmail(o: { to: string[]; subject: string; formName: string; project: string; receivedAt: string; fields: { label: string; value: string }[]; url: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
-  return { ...render(o.to[0] ?? '', o.subject, 'form.submitted', {
+export function formSubmissionEmail(o: { to: string; subject: string; formName: string; project: string; receivedAt: string; fields: { label: string; value: string }[]; url: string; brand?: Brand; details?: EmailDetail[] }): EmailMessage {
+  return render(o.to, o.subject, 'form.submitted', {
     details: o.details,
     preheader: `New submission: ${o.formName}`,
     heading: `New submission: ${o.formName}`,
@@ -373,7 +373,7 @@ export function formSubmissionEmail(o: { to: string[]; subject: string; formName
     button: { label: 'Open in Submissions', url: o.url },
     footer: `Received ${o.receivedAt} by ${o.project}.`,
     brand: o.brand,
-  }), to: o.to }
+  })
 }
 
 /** TES-486: Inbox submissions assigned to someone (a link only: never the submitted data). */
@@ -760,7 +760,7 @@ export function digestEmail(o: { to: string; server: string; /** shown as it is:
 }
 
 /**
- * TES-819: a digest an administrator defined (the digests module): its name, the period, then its sections, each
+ * TES-819: a digest an administrator defined (the notifications module): its name, the period, then its sections, each
  * rendered for this recipient. The subject and preheader carry the digest's name, the place and counts only, never a
  * document title or submission data (the email log shows subjects to every email:read holder). `test`: the subject
  * starts with [Test] and there is no unsubscribe link (a test goes to the person who asked for it).

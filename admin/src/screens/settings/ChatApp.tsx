@@ -1,4 +1,4 @@
-// TES-833: Settings › AI › Chat channels (the chat module, project admins). A project's chat app connections (Google
+// TES-833: Settings › Notifications › Chat app (the notifications module, with the ai module; project admins). A project's chat app connections (Google
 // Chat): the events URL to paste into the app's configuration, the Cloud project number and the service account key
 // (stored encrypted, never shown again), the dataset, shared spaces, on or off, a test, and the setup steps while the
 // connection is not complete. People link their own chat account in Account › Chat accounts.
@@ -25,22 +25,25 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { ApiError } from '@/lib/api'
+import { PauseButton, PauseNotice, usePause } from '@/components/notifications/pause'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 
 const DEFAULT_DATASET = '__default'
 
-export function ChatChannelsSettings() {
+export function ChatAppSettings() {
   const p = useProject()
   const qc = useQueryClient()
   const capi = chatConnectionsApi(p.pid)
   const admin = p.can('admin')
   const q = useQuery({ queryKey: capi.key(), queryFn: capi.list, enabled: admin })
+  const pause = usePause(`/v1/projects/${encodeURIComponent(p.pid)}`, 'chat')
   const [adding, setAdding] = useState(false)
   const refresh = () => qc.invalidateQueries({ queryKey: capi.key() })
   return (
-    <div className="space-y-6" data-testid="chat-channels">
-      <SettingsHeader title="Chat channels" description="Connect a chat app, so people ask the AI assistant and decide what waits for them from their team chat. Each person links their own chat account once (Account › Chat accounts); the app then answers them with their own access. People who have not linked get instructions and nothing else."
-        actions={admin && q.data && q.data.length > 0 && <Button onClick={() => setAdding(true)} data-testid="chat-add"><Plus />Add a connection</Button>} />
+    <div className="space-y-6" data-testid="chat-app">
+      <SettingsHeader title="Chat app" description="Connect a chat app, so people ask the AI assistant and decide what waits for them from their team chat. Each person links their own chat account once (Account › Chat accounts); the app then answers them with their own access. People who have not linked get instructions and nothing else."
+        actions={admin && q.data && q.data.length > 0 && <><PauseButton control={pause} /><Button onClick={() => setAdding(true)} data-testid="chat-add"><Plus />Add a connection</Button></>} />
+      <PauseNotice control={pause} level="project" />
       <ReadOnlyNotice hidden="Chat connections and their keys are shown to admins only." />
       {!admin ? null : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-64 rounded-xl" aria-busy="true" aria-label="Loading the chat connections" /> : q.data!.length === 0 ? (
         <EmptyState icon={MessagesSquare} title="No chat connected" variant="card" action={<Button onClick={() => setAdding(true)} data-testid="chat-add"><Plus />Connect Google Chat</Button>}>
@@ -265,7 +268,7 @@ function InUseDialog({ name, channels, onClose }: { name: string; channels: { id
           {channels?.map((c) => (
             <li key={c.id}>
               <Link className="flex items-center gap-2 px-3 py-2 underline-offset-4 hover:bg-muted/50 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                to={`${p.to('settings', 'notifications')}?tab=channels&channel=${encodeURIComponent(c.id)}`} onClick={onClose}>
+                to={`${p.to('settings', 'notifications', 'channels')}?channel=${encodeURIComponent(c.id)}`} onClick={onClose}>
                 <BellRing className="size-4 shrink-0 text-muted-foreground" aria-hidden />{c.name}
               </Link>
             </li>

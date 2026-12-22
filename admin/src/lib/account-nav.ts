@@ -4,7 +4,7 @@ import { Bell, Bot, LayoutDashboard, MessagesSquare, MonitorSmartphone, ShieldCh
 import { nodePath, type NavEnv, type NavNode, type NavTree } from './nav-tree'
 
 export type AccountSectionId = 'overview' | 'profile' | 'security' | 'sessions' | 'notifications' | 'ai' | 'chat' | 'connections'
-/** `single`: the server has one organization (TES-624). `chat`: the chat module is on, or the person still has a linked account to remove. */
+/** `single`: the server has one organization (TES-624). `chat`: chat apps can answer (the notifications and ai modules), or the person still has a linked account to remove. */
 export interface AccountEnv extends NavEnv { single: boolean; chat: boolean }
 export const accountEnv = (e: { single: boolean; chat: boolean }): AccountEnv => ({ ...e, can: () => true, moduleOn: () => true })
 
@@ -19,7 +19,7 @@ export const ACCOUNT: NavTree<AccountEnv, NavNode<AccountEnv> & { id: AccountSec
     { id: 'security', label: 'Security', icon: ShieldCheck, group: 'security', hint: 'Password and two-factor authentication' },
     { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone, group: 'security', hint: 'Active sessions and sign-in history' },
     { id: 'ai', label: 'AI', icon: Sparkles, group: 'agents', hint: 'How every AI you use works for you, and what it asks to remember' }, // TES-551 (M4)
-    { id: 'chat', label: 'Chat accounts', icon: MessagesSquare, group: 'agents', when: (e) => e.chat, hint: 'Your team chat accounts linked to the chat app, and which notifications come as direct messages' }, // TES-833 (the chat module)
+    { id: 'chat', label: 'Chat accounts', icon: MessagesSquare, group: 'agents', when: (e) => e.chat, hint: 'Your team chat accounts linked to the chat app, and which notifications come as direct messages' }, // TES-833
     { id: 'connections', label: 'Connections', icon: Bot, group: 'agents', hint: 'Apps and agent tokens connected with your account, across organizations' }, // TES-628
   ],
 }

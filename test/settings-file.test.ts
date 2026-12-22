@@ -426,11 +426,11 @@ test('TES-531: the new sections are checked first: secrets, unknown keys and for
   assert.equal((await pull(src.pid)).json.forms, undefined, 'no forms section while the module is off')
 })
 
-test('TES-819: the digest agent (Digest summaries) travels in ai.agents while the digests module is on', async () => {
+test('TES-819: the digest agent (Digest summaries) travels in ai.agents while the notifications module is on', async () => {
   const src = await project('Digest agent source')
   const dst = await project('Digest agent target')
   assert.equal((await pull(src.pid)).json.ai.agents.digest, undefined, 'not in the file while the module is off')
-  assert.equal((await h.call('PATCH', '/v1/instance/modules', { body: { modules: { digests: true } } })).status, 200)
+  assert.equal((await h.call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } })).status, 200)
   try {
     assert.equal((await h.call('PUT', `/v1/projects/${src.pid}/ai/agents/digest`, { body: { name: 'Weekly summaries', enabled: false } })).status, 200)
     const file = (await pull(src.pid)).json
@@ -444,16 +444,16 @@ test('TES-819: the digest agent (Digest summaries) travels in ai.agents while th
     assert.deepEqual([builtinAgent(h.app, dst.pid, 'digest').name, builtinAgent(h.app, dst.pid, 'digest').enabled], ['Weekly summaries', false])
     assert.deepEqual((await push(file, '?dryRun=true', dst.pid)).json.changes, [], 'pushed again: nothing to change')
     // The module off in the target: refused, with the way to turn it on in the file.
-    assert.equal((await h.call('PATCH', `/v1/projects/${dst.pid}/modules`, { body: { modules: { digests: false } } })).status, 200)
+    assert.equal((await h.call('PATCH', `/v1/projects/${dst.pid}/modules`, { body: { modules: { notifications: false } } })).status, 200)
     const off = await push({ format: 'separe-project-settings', version: 1, ai: { agents: { digest: { enabled: true } } } }, '?dryRun=true', dst.pid)
     assert.equal(off.json.error.details.problems[0].path, 'ai.agents.digest', off.text)
     assert.equal(off.json.error.details.problems[0].code, 'module_disabled')
-    assert.match(off.json.error.details.problems[0].hint, /"modules": \{ "digests": true/)
+    assert.match(off.json.error.details.problems[0].hint, /"modules": \{ "notifications": true/)
     const unknown = await push({ format: 'separe-project-settings', version: 1, ai: { agents: { helper: { enabled: true } } } }, '?dryRun=true', src.pid)
     assert.equal(unknown.json.error.details.problems[0].code, 'unknown_key')
     assert.match(unknown.json.error.details.problems[0].hint, /digest/)
   } finally {
-    await h.call('PATCH', '/v1/instance/modules', { body: { modules: { digests: false } } })
+    await h.call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: false } } })
   }
 })
 
@@ -527,7 +527,7 @@ test('TES-847: notification channels and rules travel by name; secrets only as e
     const S = `/v1/projects/${src.pid}/notification-channels`
     const mail = (await ok(h.call('POST', S, { body: { name: 'Editors', kind: 'email', addresses: ['editors@agency.test'] } }), 201)).channel
     // A webhook by an env: reference (the owner is an instance admin); its URL is the variable's.
-    const chat = (await ok(h.call('POST', S, { body: { name: 'Team chat', kind: 'webhook', format: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } }), 201)).channel
+    const chat = (await ok(h.call('POST', S, { body: { name: 'Team chat', kind: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } }), 201)).channel
     assert.equal(chat.secrets.url.set, true)
     assert.equal(chat.target, 'https://chat.example.test/…')
     await ok(h.call('POST', `/v1/projects/${src.pid}/notification-rules`, { body: { name: 'Publishes', filters: { action: ['document.published'] }, channels: [mail.id, chat.id], batchSeconds: 60 } }), 201)
@@ -584,7 +584,7 @@ test('TES-847: notification channels and rules travel by name; secrets only as e
     assert.equal(denied.status, 422)
     assert.ok(denied.json.error.details.problems.some((p: any) => p.path === 'notifications.channels[1]' && p.code === 'env_reference_forbidden'), denied.text)
     // The same channel through the route: 403.
-    const direct = await h.call('POST', `/v1/projects/${third.pid}/notification-channels`, { cookie: admin3.cookie, csrf: admin3.csrf, body: { name: 'Team chat', kind: 'webhook', format: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } })
+    const direct = await h.call('POST', `/v1/projects/${third.pid}/notification-channels`, { cookie: admin3.cookie, csrf: admin3.csrf, body: { name: 'Team chat', kind: 'slack', url: 'env:SEPARE_TEST_TEAM_CHAT' } })
     assert.equal(direct.status, 403)
     assert.equal(direct.json.error.code, 'env_reference_forbidden')
   } finally {

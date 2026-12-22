@@ -197,7 +197,7 @@ export const dashboardWidgets = [{
       opportunities: o.opportunities,
     }
   },
-  // A digest section (Settings › Digests): clicks and impressions of the digest's period against the period before,
+  // A digest section (Settings › Notifications › Digests): clicks and impressions of the digest's period against the period before,
   // and the top queries. Search Console reports with a delay of two or three days; a period it has no days of yet
   // shows the last 28 days instead. Empty while Search Console is not connected or not refreshed yet.
   digest(ctx, settings, period) {

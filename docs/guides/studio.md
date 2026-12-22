@@ -399,7 +399,7 @@ Opening it then shows the content at once. Only what you may read is preloaded.
 [Modules](../self-hosting/modules.md) are parts of Separe's core that you switch on or off. Plugins are extensions with their own versions and settings. Both are switched on one page with the same layout at every level: **Server admin › Modules & plugins** for the server, **Modules & plugins** in an organization's settings, and **Settings › Modules & plugins** in a project.
 
 - **On by default**: AI (Server admin › AI, Settings › AI, the assistant and the ✨ AI assist menus), forms and Submissions, and discussions.
-- **Off by default**: AI agents, automations, notifications, digests, the firewall, the translation workflow, analytics, user profiles, comments, notes, feeds and chat channels.
+- **Off by default**: AI agents, automations, notifications (rules, digests and the chat app), the firewall, the translation workflow, analytics, user profiles, comments, notes and feeds.
 - **Not modules**: email providers, Presentation, server backups, the publishing calendar, type locks and preview links are core. The magic link, answering other servers' reachability checks and client details are switched on their own pages ([Not modules](../self-hosting/modules.md#not-modules)).
 
 An instance admin turns them on or off in **Server admin › Modules & plugins**. Each module's **Details** there says what keeps working while it is off, and turning one off asks first. An organization's administrator or a project admin can turn one off for their projects.

@@ -183,7 +183,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'components/identity/NameFields.tsx': [1, 'a field’s own validation message'],
   'components/identity/TwoFactorPolicy.tsx': [1, 'the two-factor deadline (a status of the account: overdue)'],
   'components/identity/roles.tsx': [1, 'the problems of a role plan, before it is saved'],
-  'components/notifications/NotificationsSettings.tsx': [2, 'a status: a notification channel paused or failing (the banner, and the channel’s sheet)'],
+  'components/notifications/ChannelsPage.tsx': [2, 'a status: a notification channel paused or failing (the banner, and the channel’s sheet)'],
   'components/preview/PreviewCheck.tsx': [1, 'the preview check’s result: a status of the website with the steps to fix it'],
   'components/profiles/AccountProfileForm.tsx': [1, 'a field’s own validation messages'],
   'components/routing/UrlPreview.tsx': [1, 'URL conflicts found by the preview, before saving'],

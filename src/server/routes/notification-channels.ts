@@ -5,8 +5,10 @@
 //   /v1/organizations/:oid          organization administrators (a credential limited to some projects reads only)
 //   /v1/projects/:pid               project admins
 //
+//   GET    …/notification-pauses                         { parts: { rules, digests, chat } }, each { own, effective }
+//   PUT    …/notification-pauses                         { part, paused, until? }: pause or resume one part of the place
 //   GET    …/notification-channels                       { channels }
-//   POST   …/notification-channels                       create { name, kind, … } (?dryRun); a signed JSON channel answers its signingSecret once
+//   POST   …/notification-channels                       create { name, kind, … } (?dryRun); a signed webhook answers its signingSecret once
 //   PATCH  …/notification-channels/:id                   change (absent fields keep their value; a secret set to null is removed; paused: false resumes)
 //   DELETE …/notification-channels/:id                   delete (rules that sent to it lose it: rulesChanged)
 //   POST   …/notification-channels/:id/test              send a test message now: { ok, status, response, error, delivery }
@@ -32,7 +34,9 @@ import { SepareError } from '../../lib/errors.ts'
 import { notifications } from '../../notifications/service.ts'
 import { actionCatalog } from '../../notifications/catalog.ts'
 import { studio } from '../../email/notices.ts'
-import { DELIVERY_STATUSES, type DeliveryStatus, type Level, type Owner } from '../../notifications/types.ts'
+import { pauseStates } from '../../notifications/pause.ts'
+import type { Level, Owner } from '../../channels/types.ts'
+import { DELIVERY_STATUSES, type DeliveryStatus } from '../../notifications/types.ts'
 
 interface Target { owner: Owner; manage: boolean; principal: Principal; who: string | null }
 
@@ -65,6 +69,12 @@ export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
   const routes = (prefix: string, level: Level) => {
     const p = (path: string) => `${prefix}${path}`
     const r = http.scope({ moduleCheck: level === 'organization' ? 'route' : 'gate' }) // an organization's is checked by `target`, after who asks
+    r.get(p('/notification-pauses'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, parts: pauseStates(app, t.owner) }) })
+    r.put(p('/notification-pauses'), async (c) => {
+      const t = target(c, level, true)
+      const r = svc().setPause(t.owner, await objectBody(h, c), t.principal)
+      return c.json({ changed: r.changed, part: r.part, ...pauseStates(app, t.owner)[r.part] })
+    })
     r.get(p('/notification-channels'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, channels: svc().channels(t.owner) }) })
     r.post(p('/notification-channels'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)

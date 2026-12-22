@@ -10,7 +10,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 **On this page**
 
 - [Agents and AI actions](#agents-and-ai-actions)
-- [Chat channels](#chat-channels)
+- [Chat app](#chat-app)
 
 ## Agents and AI actions
 
@@ -679,7 +679,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 - `warnings` may hold `ai_instructions_dropped`: always-on instructions left out over the budget.
 - `prefixVersion` changes when the cached part (the stable segments and the tool names) changes.
 
-**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions), and `digest` (the [AI summary of digests](../../guides/digests.md#ai-summary)) while the digests module is on. With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents` and `set_ai_agents_paused` (pausing). Creating, changing, deleting and resuming agents is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
+**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions), and `digest` (the [AI summary of digests](../../guides/digests.md#ai-summary)) while the notifications module is on. With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents` and `set_ai_agents_paused` (pausing). Creating, changing, deleting and resuming agents is Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 ```text
 {
@@ -1412,11 +1412,11 @@ How the assistant answers: the built-ins `separe` (the default, always on), `sho
 
 The server adds it to the context of this message as data, never to the system prompt, so the cached prompt stays the same on every screen. The text says that this location replaces any earlier one in the conversation, and "No document is open." when no `documentId` came with it. The location is stored with the person's message (with `documentId`), so the transcript shows where each question was asked.
 
-## Chat channels
+## Chat app
 
-The `chat` [module](../../self-hosting/modules.md#chat-channels-chat): a project's chat app connections (Google Chat), the platform's events, and a person's linked chat accounts. Guide: [Chat channels](../../guides/chat-channels.md). Agents read the connections with `call_api`; connection changes and a person's chat links are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
+Part of the `notifications` [module](../../self-hosting/modules.md#notifications-notifications), and it needs `ai`: a project's chat app connections (Google Chat), the platform's events, and a person's linked chat accounts. Guide: [Chat app](../../guides/chat-channels.md). Agents read the connections with `call_api`; connection changes and a person's chat links are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
-While the module is off, the connection routes, the events route and `POST /v1/auth/chat-link-codes` answer `404 module_disabled`. A person's linked accounts (`GET` and `DELETE /v1/auth/chat-links`) always answer.
+While either module is off, the connection routes, the events route and `POST /v1/auth/chat-link-codes` answer `404 module_disabled`. A person's linked accounts (`GET` and `DELETE /v1/auth/chat-links`) always answer.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
@@ -1440,7 +1440,7 @@ The fields of `POST` and `PATCH`:
 - `enabled`: `false` stops the app without removing the connection. Default `true`.
 - `sharedSpaces`: `true` lets the app answer in spaces with more people. Default `false`.
 
-Each connection in the answers lists `channels`: the notification channels of kind `chat` that send through it (`{ id, name }`). Deleting a connection with channels is `409 chat_connection_in_use`, and `details.channels` lists them; delete them or point them at another connection first.
+Each connection in the answers lists `channels`: the Google Chat channels that send through it (`{ id, name }`). Deleting a connection with channels is `409 chat_connection_in_use`, and `details.channels` lists them; delete them or point them at another connection first.
 
 A connection can be created without the project number and the key: it is in the `setup` state, and its `eventsUrl` is what the Chat app's configuration needs first. An unknown field is `400 bad_request`; an invalid one `422 invalid_chat_connection` with `details.field`.
 

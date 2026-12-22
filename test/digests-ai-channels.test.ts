@@ -103,7 +103,7 @@ const digestMail = () => mail.sent.filter((m) => m.tag === 'digest')
 
 let editor1: Awaited<ReturnType<typeof h.member>>
 let editor2: Awaited<ReturnType<typeof h.member>>
-let channelId = '', downId = '', connId = ''
+let channelId = '', downId = '', connId = '', spaceId = ''
 let projectToken = ''
 
 const base = {
@@ -125,21 +125,22 @@ before(async () => {
   await ok(call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [
     { create: { _id: 'p1', _type: 'post', title: 'Spring launch' } }, { create: { _id: 'm1', _type: 'memo', title: 'Secret board memo' } },
   ] } }))
-  channelId = (await ok(call('POST', `${V}/notification-channels`, { body: { name: 'Team webhook', kind: 'webhook', format: 'json', url: `${hookBase}/team` } }))).channel.id
-  downId = (await ok(call('POST', `${V}/notification-channels`, { body: { name: 'Broken webhook', kind: 'webhook', format: 'discord', url: `${hookBase}/down` } }))).channel.id
+  channelId = (await ok(call('POST', `${V}/notification-channels`, { body: { name: 'Team webhook', kind: 'webhook', url: `${hookBase}/team` } }))).channel.id
+  downId = (await ok(call('POST', `${V}/notification-channels`, { body: { name: 'Broken webhook', kind: 'discord', url: `${hookBase}/down` } }))).channel.id
   const key = JSON.stringify({ type: 'service_account', client_email: 'bot@demo.iam.gserviceaccount.com', private_key: appKey.privateKey.export({ type: 'pkcs8', format: 'pem' }) })
   connId = (await ok(call('POST', `${V}/chat-connections`, { body: { platform: 'google_chat', name: 'Team chat', projectNumber: '123456789012', serviceAccountKey: key, dataset: 'production' } }))).connection.id
+  spaceId = (await ok(call('POST', `${V}/notification-channels`, { body: { name: 'Team chat', kind: 'google_chat', connectionId: connId, space: 'spaces/AAQATeam' } }))).channel.id
   projectToken = await h.token(['admin'])
 })
 
 // ------------------------------------------------------------------------------------------- the AI summary
 
-test('the digest agent: a built-in agent listed while the digests module is on, with its own switch', () => {
+test('the digest agent: a built-in agent listed while the notifications module is on, with its own switch', () => {
   const list = listAgents(app, pid).map((a) => a.slug)
   assert.ok(list.includes('digest'), list.join(','))
-  setInstanceModules(app, { digests: false })
+  setInstanceModules(app, { notifications: false })
   assert.ok(!listAgents(app, pid).map((a) => a.slug).includes('digest'), 'hidden while the module is off')
-  setInstanceModules(app, { digests: true })
+  setInstanceModules(app, { notifications: true })
 })
 
 test('the summary is off by default; the editor\'s preview never calls the model and shows where it goes', async () => {
@@ -228,12 +229,11 @@ const callsAbove = () => stmt(app.admin.db, 'SELECT feature, status, project_id 
 test('an organization digest: an AI summary from the server\'s models (no project budget) and the organization\'s notification channels', async () => {
   const oid = app.admin.project(pid)!.organizationId as string
   const O = `/v1/organizations/${oid}`
-  const orgChannel = (await ok(call('POST', `${O}/notification-channels`, { body: { name: 'Org webhook', kind: 'webhook', format: 'json', url: `${hookBase}/org` } }))).channel.id
+  const orgChannel = (await ok(call('POST', `${O}/notification-channels`, { body: { name: 'Org webhook', kind: 'webhook', url: `${hookBase}/org` } }))).channel.id
   const sources = await ok(call('GET', `${O}/digest-sources`))
   assert.equal(sources.aiSummary.available, true, JSON.stringify(sources.aiSummary))
   assert.deepEqual(sources.targets.channels.map((c: any) => c.id), [orgChannel], 'the organization\'s own channels, not its projects\'')
-  assert.deepEqual(sources.targets.chatConnections, [])
-  // A project's channel or a chat space is not the organization's.
+  // A project's channel is not the organization's, and a target is always a channel.
   assert.equal((await call('POST', `${O}/digests`, { body: { ...orgBody, targets: [{ channel: channelId }] } })).status, 400)
   const chatTarget = await call('POST', `${O}/digests`, { body: { ...orgBody, targets: [{ chat: connId, space: 'spaces/AAQATeam' }] } })
   assert.equal(chatTarget.status, 400)
@@ -291,7 +291,7 @@ test('an organization digest\'s audience: the role in each project\'s public dat
 
 test('a server digest: an AI summary from the server\'s models and the server\'s notification channels; no audience role', async () => {
   const I = '/v1/instance'
-  const serverChannel = (await ok(call('POST', `${I}/notification-channels`, { body: { name: 'Ops webhook', kind: 'webhook', format: 'json', url: `${hookBase}/ops` } }))).channel.id
+  const serverChannel = (await ok(call('POST', `${I}/notification-channels`, { body: { name: 'Ops webhook', kind: 'webhook', url: `${hookBase}/ops` } }))).channel.id
   const sources = await ok(call('GET', `${I}/digest-sources`))
   assert.ok(sources.targets.channels.some((c: any) => c.id === serverChannel))
   assert.deepEqual(sources.targets.audienceRoles, [])
@@ -320,20 +320,20 @@ test('a server digest: an AI summary from the server\'s models and the server\'s
 // ------------------------------------------------------------------------------------------- channel targets
 
 let targeted = ''
-test('targets: checked against the project\'s channels and chat connections; the catalogue lists them', async () => {
+test('targets: checked against the project\'s channels; the catalogue lists them', async () => {
   const sources = await ok(call('GET', `${V}/digest-sources`))
   assert.deepEqual(sources.targets.audienceRoles, ['viewer', 'contributor', 'editor', 'developer'])
   assert.ok(sources.targets.channels.some((c: any) => c.id === channelId && c.name === 'Team webhook'))
-  assert.ok(sources.targets.chatConnections.some((c: any) => c.id === connId))
+  assert.ok(sources.targets.channels.some((c: any) => c.id === spaceId && c.kind === 'google_chat'))
   const unknown = await call('POST', `${V}/digests`, { body: { ...base, name: 'X', targets: [{ channel: 'nch_nope' }] } })
   assert.equal(unknown.status, 400)
   assert.ok(unknown.json.error.hint)
-  const noSpace = await call('POST', `${V}/digests`, { body: { ...base, name: 'X', targets: [{ chat: connId }] } })
-  assert.equal(noSpace.status, 400)
+  const space = await call('POST', `${V}/digests`, { body: { ...base, name: 'X', targets: [{ chat: connId, space: 'spaces/AAQATeam' }] } })
+  assert.equal(space.status, 400, 'a chat space is a channel first')
   const admin = await call('POST', `${V}/digests`, { body: { ...base, name: 'X', targets: [{ channel: channelId }], audienceRole: 'admin' } })
   assert.equal(admin.status, 400, 'admin data never goes to a channel')
   const d = (await ok(call('POST', `${V}/digests`, { body: { ...base, name: 'Channel digest', aiSummary: { enabled: true },
-    targets: [{ channel: channelId }, { channel: downId }, { chat: connId, space: 'spaces/AAQATeam' }], audienceRole: 'viewer' } }), 201)).digest
+    targets: [{ channel: channelId }, { channel: downId }, { channel: spaceId }], audienceRole: 'viewer' } }), 201)).digest
   targeted = d.id
   assert.deepEqual(d.targets.map((t: any) => t.name), ['Team webhook', 'Broken webhook', 'Team chat'])
   assert.equal(d.audienceRole, 'viewer')
@@ -373,26 +373,12 @@ test('a run delivers to each target; a failed delivery shows in the history', as
   assert.equal(dry.targets.length, 3)
 })
 
-test('targets need their module: the notifications module off refuses a new channel target and fails a delivery', async () => {
-  await ok(call('PATCH', `${V}/digests/${targeted}`, { body: { skipWhenEmpty: false } }))
-  setInstanceModules(app, { notifications: false })
-  try {
-    const r = await call('POST', `${V}/digests`, { body: { ...base, name: 'Off', targets: [{ channel: channelId }] } })
-    assert.equal(r.status, 404, r.text)
-    assert.equal(r.json.error.code, 'module_disabled')
-    const sent = await digests(app).send(digests(app).store.get(targeted)!, { kind: 'manual', at: Date.now() + 5000 })
-    const row = sent!.deliveries!.find((x) => x.target === `channel:${channelId}`)!
-    assert.equal(row.status, 'failed')
-    assert.match(row.error ?? '', /notifications module is off/)
-  } finally { setInstanceModules(app, { notifications: true }) }
-})
-
 // ------------------------------------------------------------------------------------------- Studio only
 
 test('changesTargets: only a change of the targets or the audience role counts', () => {
-  const prev = { targets: [{ channel: 'a' }, { chat: 'c', space: 'spaces/x' }], audienceRole: 'viewer' }
+  const prev = { targets: [{ channel: 'a' }, { channel: 'c' }], audienceRole: 'viewer' }
   assert.equal(changesTargets(prev, { name: 'x' }), false)
-  assert.equal(changesTargets(prev, { targets: [{ chat: 'c', space: 'spaces/x' }, { channel: 'a' }] }), false, 'order does not matter')
+  assert.equal(changesTargets(prev, { targets: [{ channel: 'c' }, { channel: 'a' }] }), false, 'order does not matter')
   assert.equal(changesTargets(prev, { audienceRole: 'viewer' }), false)
   assert.equal(changesTargets(prev, { targets: [{ channel: 'a' }] }), true)
   assert.equal(changesTargets(prev, { targets: [] }), true)
@@ -407,7 +393,7 @@ test('Studio only: a token, an MCP call and an AI agent cannot add, change or re
     const r = await call('PATCH', `${V}/digests/${targeted}`, { token: projectToken, body })
     assert.equal(r.status, 403, `${JSON.stringify(body)}: ${r.text}`)
     assert.equal(r.json.error.code, 'studio_only')
-    assert.match(r.json.error.details.url ?? '', /settings\/digests/)
+    assert.match(r.json.error.details.url ?? '', /settings\/notifications\/digests/)
   }
   const create = await call('POST', `${V}/digests`, { token: projectToken, body: { ...base, name: 'Agent made', targets: [{ channel: channelId }] } })
   assert.equal(create.json.error?.code, 'studio_only', create.text)
@@ -416,7 +402,7 @@ test('Studio only: a token, an MCP call and an AI agent cannot add, change or re
   // The same token edits the rest of a digest that has targets, keeping them (sent back unchanged, or left out).
   const name = await call('PATCH', `${V}/digests/${targeted}`, { token: projectToken, body: { name: 'Channel digest (renamed)' } })
   assert.equal(name.status, 200, name.text)
-  const same = await call('PATCH', `${V}/digests/${targeted}`, { token: projectToken, body: { description: 'Kept', targets: name.json.digest.targets.map((t: any) => (t.kind === 'chat' ? { chat: t.chat, space: t.space } : { channel: t.channel })), audienceRole: 'viewer' } })
+  const same = await call('PATCH', `${V}/digests/${targeted}`, { token: projectToken, body: { description: 'Kept', targets: name.json.digest.targets.map((t: any) => ({ channel: t.channel })), audienceRole: 'viewer' } })
   assert.equal(same.status, 200, same.text)
   assert.equal(same.json.digest.targets.length, 3)
   // MCP: upsert_digest does not offer targets; passing them anyway is refused by the route's boundary.

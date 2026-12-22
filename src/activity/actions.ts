@@ -26,6 +26,8 @@ const the = (noun: string, name: unknown, a = 'a') => (str(name) ? `the ${noun} 
 const previewTarget = (d: D, l: string) => (d.kind === 'release' ? the('release', l) : l ? quote(l) : 'a document')
 /** The first name-like detail, else the target's label. */
 const named = (d: D, l: string, ...keys: string[]) => { for (const k of keys) { const v = str(d[k]); if (v) return v } return l || null }
+/** TES-889: a part of the notifications module at its place: "the digests of this project". */
+const partName = (d: D) => `${d.part === 'digests' ? 'every digest' : d.part === 'chat' ? 'the chat app' : 'the notification rules'} of ${d.level === 'instance' ? 'the server' : `this ${d.level === 'organization' ? 'organization' : 'project'}`}`
 /** Modules and plugins switched on and off: { seo: true, forms: false } → "seo on, forms off". */
 const switched = (v: unknown) => { const e = v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'boolean') : []; return e.length ? `: ${e.slice(0, 6).map(([k, x]) => `${k} ${x ? 'on' : 'off'}`).join(', ')}${e.length > 6 ? ', …' : ''}` : '' }
 /** TES-830: a brand image slot in words. */
@@ -541,10 +543,12 @@ const SUMMARIES = {
 
   // The notifications module: channels and rules that send activity outside Separe
   ...family('notification', {
-    channel_created: (d, l) => `Added the notification channel ${quote(named(d, l, 'name'))}${str(d.format) ? ` (${d.format})` : str(d.provider) ? ` (${d.provider})` : str(d.kind) ? ` (${d.kind})` : ''}`,
+    channel_created: (d, l) => `Added the notification channel ${quote(named(d, l, 'name'))}${str(d.provider) ? ` (${d.provider})` : str(d.kind) ? ` (${d.kind})` : ''}`,
     channel_updated: (d, l) => `${d.resumed === true ? 'Resumed' : 'Changed'} the notification channel ${quote(named(d, l, 'name'))}${d.resumed === true ? '' : fields(d.fields)}`,
     channel_deleted: (d, l) => `Deleted the notification channel ${quote(named(d, l, 'name'))}`,
     channel_tested: (d, l) => `Sent a test message to the notification channel ${quote(named(d, l, 'name'))}${d.ok === false ? ' (it failed)' : ''}`,
+    paused: (d) => `Paused ${partName(d)}${str(d.until) ? ` until ${String(d.until).slice(0, 16).replace('T', ' ')} UTC` : ''}`,
+    resumed: (d) => `Resumed ${partName(d)}`,
     channel_paused: (d, l) => `Paused the notification channel ${quote(named(d, l, 'name'))} after repeated failures`,
     rule_created: (d, l) => `Added the notification rule ${quote(named(d, l, 'name'))}`,
     rule_updated: (d, l) => `Changed the notification rule ${quote(named(d, l, 'name'))}${fields(d.fields)}`,
@@ -561,11 +565,9 @@ const SUMMARIES = {
     sent: (d, l) => `${d.kind === 'manual' ? 'Sent' : 'Ran'} the digest ${quote(named(d, l, 'name'))}: ${count(d.sent, 'email')} sent${num(d.skipped) ? `, ${d.skipped} skipped` : ''}${num(d.failed) ? `, ${d.failed} failed` : ''}`,
     subscribed: (d, l) => `Subscribed to the digest ${quote(named(d, l, 'name'))}`,
     unsubscribed: (d, l) => `Unsubscribed from the digest ${quote(named(d, l, 'name'))}`,
-    paused: (d) => `Paused every digest of ${d.level === 'instance' ? 'the server' : `this ${d.level === 'organization' ? 'organization' : 'project'}`}${str(d.until) ? ` until ${String(d.until).slice(0, 16).replace('T', ' ')} UTC` : ''}`,
-    resumed: (d) => `Resumed the digests of ${d.level === 'instance' ? 'the server' : `this ${d.level === 'organization' ? 'organization' : 'project'}`}`,
   }),
 
-  // TES-833: the chat module: connected chat apps and people's chat accounts
+  // TES-833: connected chat apps and people's chat accounts
   ...family('chat', {
     connection_created: (d, l) => `Connected the chat app ${quote(named(d, l, 'name'))}${str(d.platform) ? ` (${d.platform === 'google_chat' ? 'Google Chat' : d.platform})` : ''}`,
     connection_updated: (d, l) => `Changed the chat connection ${quote(named(d, l, 'name'))}${fields(d.fields)}`,

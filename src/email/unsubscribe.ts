@@ -23,7 +23,7 @@ const MAX_TOKEN = 400
 const key = (app: App) => subKey('email-unsubscribe', secretKeyFile(app.config))
 const signed = (userId: string, kind: string) => `unsubscribe:v1\n${userId}\n${kind}`
 
-/** TES-819: `digest:<id>`, one digest an administrator defined (the digests module, src/digest/service.ts). */
+/** TES-819: `digest:<id>`, one digest an administrator defined (the notifications module, src/digest/service.ts). */
 export const DEFINED_DIGEST = /^digest:[A-Za-z0-9_-]{1,64}$/
 
 /** The signed token for this person and kind. */

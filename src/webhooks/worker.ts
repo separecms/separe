@@ -1,17 +1,13 @@
 // Webhook fan-out (outbox) and delivery worker with retries + HMAC signatures.
 import type { Jobs } from '../lib/jobs.ts'
-import { createHmac } from 'node:crypto'
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
 import type { Doc } from '../query/index.ts'
 import { parse, prepareQuery, evaluateIn, viewFromDocs, type DeltaContext } from '../query/index.ts'
 import type { Webhook } from '../store/types.ts'
-import { outboundRequest, allowPrivateNetwork } from '../lib/outbound.ts'
+import { allowPrivateNetwork } from '../lib/outbound.ts'
+import { post } from '../channels/transport.ts'
 
 const DEFAULT_PROJECTION = '{_id, _type, _rev, "slug": slug.current}'
-
-export function signBody(secret: string, body: string, t = Math.floor(Date.now() / 1000)): string {
-  return `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`
-}
 
 /** WS-I: privacy options. Without them every document is treated as public (backwards compatible). */
 interface EnqueuePrivacy {
@@ -91,7 +87,7 @@ function render(hook: Webhook, doc: Doc, lookup: (id: string) => Doc | undefined
   }
 }
 
-/** Admin-defined webhook headers minus the ones Separe owns (content-type, separe-*). */
+/** Admin-defined webhook headers minus the ones Separe owns (content-type, user-agent, separe-*). */
 export function customHeaders(hook: Pick<Webhook, 'headers'>): Record<string, string> {
   return Object.fromEntries(Object.entries(hook.headers ?? {}).filter(([k]) => !/^(content-type|content-length|host|separe-.*)$/i.test(k)))
 }
@@ -106,8 +102,6 @@ export async function deliver(admin: AdminStore, d: any, opts: { allowPrivate?: 
   // TES-212: custom headers can never replace the signature, the separe-* metadata or the content type.
   const headers: Record<string, string> = {
     ...customHeaders(hook),
-    'content-type': 'application/json',
-    'user-agent': 'Separe-Webhooks/1',
     'separe-operation': d.operation,
     'separe-document-id': d.document_id,
     'separe-transaction-id': d.transaction_id,
@@ -115,18 +109,9 @@ export async function deliver(admin: AdminStore, d: any, opts: { allowPrivate?: 
     ...(d.dataset_name ? { 'separe-dataset': d.dataset_name } : {}), // TES-147
     'separe-webhook-id': hook.id,
     'separe-delivery-id': d.id,
-    'separe-signature': signBody(hook.secret, d.body),
   }
-  try {
-    // TES-212: guarded against private addresses (unless allowed), no redirects, 10 s, response capped.
-    const res = await outboundRequest(hook.url, { method: 'POST', headers, body: d.body, timeoutMs: 10_000, maxBytes: 64 * 1024, allowPrivate: opts.allowPrivate })
-    const text = res.body.toString('utf8')
-    const ok = res.status >= 200 && res.status < 300
-    admin.finishDelivery(d.id, ok, { status: res.status, response: text, webhookId: hook.id,
-      nextAttemptAt: ok ? null : nextAttempt(admin, d.attempts), error: ok ? undefined : `HTTP ${res.status}` })
-  } catch (e) {
-    admin.finishDelivery(d.id, false, { error: (e as Error).message, webhookId: hook.id, nextAttemptAt: nextAttempt(admin, d.attempts) })
-  }
+  const r = await post(hook.url, d.body, { headers, secret: hook.secret, allowPrivate: opts.allowPrivate })
+  admin.finishDelivery(d.id, r.ok, { ...(r.status ? { status: r.status, response: r.response ?? '' } : {}), webhookId: hook.id, nextAttemptAt: r.ok ? null : nextAttempt(admin, d.attempts), error: r.error ?? undefined })
 }
 
 /** C16: the next try after a failure (the shared backoff), null when the delivery gives up. `attempts` is the count before this try. */

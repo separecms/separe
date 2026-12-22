@@ -307,7 +307,7 @@ Most servers have one organization. While the server has exactly one, the Studio
 
 - **No switcher** and no **All organizations**. The logo and **All projects** open the organization's home. `/admin/organizations` opens it too.
 - **Server admin › Organization**: for the instance admin, the organization's own sections are a group of Server admin, after **People**: General, Projects, Usage, Members, Roles, Two-factor and Project backups. Each is at `/admin/instance/organization/<section>`.
-- **One page for what both have**: API, Approvals, Client details, Notifications, Digests, Email, AI and Modules & plugins are one Server admin page each, the server's part first and the organization's part under it (**Organization: …**, `#organization`). The organization's AI tabs are the same tabs of Server admin › AI, and its activity settings are part of **Server admin › Activity › Settings**; the server's activity log already has the organization's events.
+- **One page for what both have**: API, Approvals, Client details, Notifications, Email, AI and Modules & plugins are one Server admin page each, the server's part first and the organization's part under it (**Organization: …**, `#organization`). The organization's AI tabs are the same tabs of Server admin › AI, and its activity settings are part of **Server admin › Activity › Settings**; the server's activity log already has the organization's events.
 - The links on the organization home and its sidebar stay in the organization: **Settings** there opens the [organization's settings](#organization-settings), for the instance admin too. Server admin has the same settings beside the server's.
 - **Account** opens on **Profile** and has no Overview.
 
@@ -420,7 +420,7 @@ The sections:
   - Who: administrators.
 - **Client details**: how every log of the organization keeps IP addresses, which of the [areas](client-details.md) the server records (forms, security) its projects record too, and how long client details are kept, within the server's limits.
   - Who: administrators.
-- **Notifications**: while the [notifications](notification-channels.md) module is on for the organization. Rules that send chosen activity of the organization and its projects to a team chat, email addresses or phones.
+- **Notifications**: while the [notifications](notification-channels.md) module is on for the organization. Rules that send chosen activity of the organization and its projects to a team chat, email addresses or phones, their channels, the organization's [digests](digests.md) and the delivery log.
   - Who: administrators.
 - **Activity**: what happened in the organization and its projects (members, tokens, modules, projects).
   - It has the [Activity](activity.md#in-the-studio) page's timeline, filters, export and archive.

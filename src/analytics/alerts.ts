@@ -9,6 +9,7 @@ import type { Project } from '../store/types.ts'
 import { ALERT_DEFAULTS, effectiveAnalytics, type AlertMetric, type AlertRule, type AlertSettings } from './settings.ts'
 import type { AlertEventRow, AlertStateRow } from './store.ts'
 import { analyticsAlertEmail } from '../email/templates.ts'
+import { emailEach } from '../channels/email.ts'
 
 export type AlertState = 'ok' | 'firing' | 'disabled' | 'unknown'
 export interface AlertStatus {
@@ -154,15 +155,9 @@ export class Alerts {
     // TES-450: the built-in layout (HTML and text) like every other email.
     const message = (to: string) => analyticsAlertEmail({ to, project: project.name, projectId: project.id, kind: test ? 'test' : ev.kind as 'fired' | 'resolved', label: ev.label, rule: ev.rule,
       measure: `${METRIC_LABEL[ev.metric]} over the last ${ev.windowMinutes} min: ${formatValue(ev.metric, ev.value)} (threshold ${formatValue(ev.metric, ev.threshold)})`, time: ev.time, url: studio, brand: app.email.brand(project.id) })
-    const out: NotifyResult = { email: [], webhooks: [] }
-    for (const to of channels.email ?? []) {
-      // WS-N: the project's email pipeline (settings, log, retries); a queued retry counts as accepted.
-      try {
-        const r = await app.email.send({ projectId: project.id, source: 'analytics', ref: { rule: ev.rule, alertId: ev.id }, message: message(to), ...(test ? {} : { idempotencyKey: `analytics:${ev.id}:${ev.kind}:${to.toLowerCase()}` }) })
-        const ok = r.status === 'sent' || r.status === 'captured' || r.status === 'queued'
-        out.email.push({ to, ok, ...(ok ? {} : { error: r.error?.message ?? r.status }) })
-      } catch (e) { out.email.push({ to, ok: false, error: (e as Error).message }) }
-    }
+    // WS-N: the project's email pipeline (settings, log, retries).
+    const out: NotifyResult = { webhooks: [], email: await emailEach(app.email, channels.email ?? [], { projectId: project.id, source: 'analytics', ref: { rule: ev.rule, alertId: ev.id }, message,
+      ...(test ? {} : { key: (to: string) => `analytics:${ev.id}:${ev.kind}:${to.toLowerCase()}` }) }) }
     const body = JSON.stringify({ _operation: test ? 'alert.test' : `alert.${ev.kind}`, alert: { project: project.id, projectName: project.name, rule: ev.rule, label: ev.label, metric: ev.metric, value: ev.value, threshold: ev.threshold, windowMinutes: ev.windowMinutes, kind: test ? 'test' : ev.kind, time: ev.time, url: studio } })
     for (const id of channels.webhooks ?? []) {
       const hook = app.admin.hook(project.id, id)

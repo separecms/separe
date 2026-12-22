@@ -66,7 +66,7 @@ export const DIGEST_KINDS = ['submissions.assigned', 'tasks.approval', 'comments
   'review.waiting', 'review.requested', 'review.decided', 'agents.escalated', 'agents.goals', 'automations.failed', 'automations.message', 'views.matched'] as const // TES-771, TES-857
 const DIGESTIBLE = new Set<string>(DIGEST_KINDS)
 /**
- * TES-833: kinds a person can also get as a direct message from a chat app they linked (the chat module). Off until the
+ * TES-833: kinds a person can also get as a direct message from a chat app they linked (the chat app). Off until the
  * person turns one on, except the decisions that wait for them (CHAT_DEFAULT_ON), which are on once they link an account.
  */
 export const CHAT_KINDS = ['review.waiting', 'review.reminder', 'review.requested', 'review.decided', 'agents.escalated', 'agents.run', 'agents.goals', 'automations.failed', 'automations.message'] as const

@@ -96,7 +96,7 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
   // Project Settings › AI: state, roles, the agents and instructions summary and knowledge, no horizontal scroll.
   await page.goto(studio('/settings/ai'))
   await expect(page.getByTestId('ai-roles').getByTestId('ai-role')).not.toHaveCount(0)
-  await expect(page.getByTestId('ai-agents-summary').getByTestId('ai-agent-summary')).toHaveCount(8) // the assistant, AI actions, digest summaries (the digests module is on) and the demo's custom agents (SEO reviewer and the multi-agent ones)
+  await expect(page.getByTestId('ai-agents-summary').getByTestId('ai-agent-summary')).toHaveCount(8) // the assistant, AI actions, digest summaries (the notifications module is on) and the demo's custom agents (SEO reviewer and the multi-agent ones)
   await expect(page.getByTestId('ai-knowledge-dataset').first()).toBeVisible()
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
 })

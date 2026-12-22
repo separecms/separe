@@ -404,7 +404,7 @@ test('TES-842, TES-847: notifications to channels: the rule "Published posts to 
 })
 
 test('TES-819: digests: "Weekly editorial digest" to the editors with a run in its history; "Daily agent report" for subscribers', async () => {
-  assert.equal(moduleEnabled(app, 'digests', pid), true, 'the seed turns the module on')
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = digests(app)
   const list = svc.list({ level: 'project', projectId: pid, organizationId: null })
   const weekly = list.find((d) => d.name === DEMO_DIGESTS.weekly)!
@@ -426,7 +426,7 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
 })
 
 test('TES-833: chat channels: a Google Chat connection in its setup state, and the demo admin\'s sample linked account', () => {
-  assert.equal(moduleEnabled(app, 'chat', pid), true, 'the seed turns the module on')
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = chat(app)
   const [conn] = svc.connections(pid)
   assert.ok(conn, 'a connection')

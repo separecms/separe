@@ -5,7 +5,7 @@
 
 export const CATEGORIES = ['content', 'media', 'schema', 'access', 'settings', 'plugins', 'automations', 'data', 'security', 'agents', 'system'] as const
 export type Category = typeof CATEGORIES[number]
-/** TES-833: `chat`: a person in a team chat (the chat module): a decision from a card, linking an account. */
+/** TES-833: `chat`: a person in a team chat (the chat app): a decision from a card, linking an account. */
 export const VIAS = ['studio', 'mcp', 'api', 'cli', 'automation', 'plugin', 'webhook', 'chat', 'system'] as const
 export type Via = typeof VIAS[number]
 export const OUTCOMES = ['success', 'denied', 'failed'] as const
