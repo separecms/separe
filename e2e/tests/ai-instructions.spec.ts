@@ -181,7 +181,7 @@ test('Settings › AI: Instructions lists the project\'s; the persona from the a
     try {
       // From the Settings tab to the Instructions tab, which lists Brand voice.
       await page.goto(`/admin/p/${PID}/production/settings/ai`)
-      await page.locator('a[href$="/settings/ai/instructions"]').first().click()
+      await page.getByRole('tab', { name: 'Instructions' }).click()
       await expect(page.locator('[data-testid="instruction-row"][data-slug="brand-voice"]')).toBeVisible()
       expect(await noScroll(page)).toBe(true)
 
