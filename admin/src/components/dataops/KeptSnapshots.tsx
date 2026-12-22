@@ -30,7 +30,7 @@ function Target({ t }: { t: KeptTarget }) {
   return (
     <li className="min-w-0">
       <div className="truncate" title={t.path ? `${t.name}: ${t.path}` : t.name}>{t.name}</div>
-      {t.state !== 'ok' && <div className="flex items-start gap-1.5 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-2 [overflow-wrap:anywhere]" title={WRONG[t.state](t)}>{WRONG[t.state](t)}</span></div>}
+      {t.state !== 'ok' && <div className="flex items-start gap-1.5 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="line-clamp-3 [overflow-wrap:anywhere]" title={WRONG[t.state](t)}>{WRONG[t.state](t)}</span></div>}
       {waiting && t.state !== 'gone' && <div className="text-xs text-muted-foreground">The delete is tried again every hour</div>}
     </li>
   )
