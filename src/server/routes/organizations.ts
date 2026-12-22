@@ -331,7 +331,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     return c.json({ members: rows, ...out, ...info })
   })
 
-  http.post('/v1/organizations/:oid/members', async (c) => {
+  http.post('/v1/organizations/:oid/members', { dryRun: true }, async (c) => {
     const p = P(c)
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
     const oid = caller.organization.id
@@ -475,7 +475,8 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
 
   // A project moves to another organization with its content, members and project tokens. The caller needs the
   // administrator role in the source and administrator or developer in the target (or is the superadmin).
-  http.post('/v1/projects/:pid/transfer', async (c) => {
+  // whileReadOnly: the transfer checks suspension itself.
+  http.post('/v1/projects/:pid/transfer', { dryRun: true, whileReadOnly: true }, async (c) => {
     const p = organizationPrincipal(app, c.get('principal'))
     if (p.kind === 'anonymous') throw unauthorized()
     const project = app.admin.project(c.req.param('pid'))

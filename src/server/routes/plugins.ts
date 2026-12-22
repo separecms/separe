@@ -94,7 +94,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(pluginDetails(app, c.req.param('name')))
   })
-  http.post('/v1/instance/plugins/:name/install', async (c) => {
+  http.post('/v1/instance/plugins/:name/install', { dryRun: true }, async (c) => {
     const me = h.instanceAdmin(c)
     const b = await bodyOf(c)
     const dryRun = flag(b.dryRun, 'dryRun') || c.req.query('dryRun') === 'true'
@@ -102,7 +102,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
     if (r.changed) app.activity.record({ action: 'instance.plugin_installed', actor: c.get('principal'), target: { type: 'plugin', id: c.req.param('name') }, details: { version: r.plugin.version } })
     return c.json(r, r.changed ? 201 : 200)
   })
-  http.post('/v1/instance/plugins/:name/uninstall', async (c) => {
+  http.post('/v1/instance/plugins/:name/uninstall', { dryRun: true }, async (c) => {
     const me = h.instanceAdmin(c)
     const b = await bodyOf(c)
     const dryRun = flag(b.dryRun, 'dryRun') || c.req.query('dryRun') === 'true'
@@ -125,7 +125,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
     const lp = loadedPlugin(app, c.req.param('name'))
     return c.json(instancePageView(app, lp, findPage(lp, 'instance', c.req.param('page'))))
   })
-  http.put('/v1/instance/plugins/:name/settings/:page', async (c) => {
+  http.put('/v1/instance/plugins/:name/settings/:page', { dryRun: true }, async (c) => {
     const me = h.instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')
     const lp = loadedPlugin(app, c.req.param('name'))
@@ -182,7 +182,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
   // (a partial change; null takes the default again), like the instance and the organization. A project can only turn
   // on what the instance and its organization leave on. Turning off a plugin whose types the schema uses needs force
   // (409 plugin_types_in_use); dryRun checks without saving.
-  http.patch('/v1/projects/:pid/plugins', async (c) => {
+  http.patch('/v1/projects/:pid/plugins', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid')); h.need(a, 'admin')
     const b = await h.body<{ plugins?: unknown; force?: unknown; dryRun?: unknown }>(c)
     const changes = checkSwitchChanges(b.plugins, [...rt.plugins.keys()], 'plugins')
@@ -240,7 +240,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
     const lp = loadedPlugin(app, c.req.param('name'))
     return c.json(projectPageView(app, app.project(a.projectId), lp, findPage(lp, 'project', c.req.param('page')), { readOnly: !can(a, 'admin') }))
   })
-  http.put('/v1/projects/:pid/plugins/:name/settings/:page', async (c) => {
+  http.put('/v1/projects/:pid/plugins/:name/settings/:page', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid')); h.need(a, 'admin')
     c.header('Cache-Control', 'private, no-store')
     const lp = loadedPlugin(app, c.req.param('name'))

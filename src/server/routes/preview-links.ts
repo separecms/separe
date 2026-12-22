@@ -93,7 +93,7 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     const { a, project } = caller(c)
     return c.json(settingsView(project.id, a))
   })
-  http.patch(`${base}/settings`, async (c) => {
+  http.patch(`${base}/settings`, { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid')!)
     h.need(a, 'admin')
     const b = await h.body<Record<string, unknown>>(c)

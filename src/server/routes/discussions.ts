@@ -1,7 +1,7 @@
 // TES-585: project discussions (the `discussions` module; src/discussions/service.ts has the rules,
 // docs/guides/discussions.md the guide). Project-level routes: every one needs a person with discussions:read (a Studio
 // session, a person's agent credential) or a project token with discussions:write. While the module is off they answer
-// 404 module_disabled (src/modules.ts ROUTE_RULES).
+// 404 module_disabled (its scope in src/server/http.ts).
 //   GET    /v1/projects/:pid/discussions                      ?category=&filter=&q=&page=&pageSize=&order=  the list (pinned first)
 //   POST   /v1/projects/:pid/discussions                      { title, body, categoryId?, attachments?, dryRun? } start one (201)
 //   GET    /v1/projects/:pid/discussions/people               the people who may be mentioned
@@ -25,7 +25,7 @@
 //   POST   /v1/projects/:pid/discussions/:id/read             mark it read for you
 //   GET    /v1/projects/:pid/discussions/:id/history          its activity (who started, replied, edited, moderated)
 // Notifications of posts are in the person's Inbox (TES-879: GET /v1/projects/:pid/inbox?tab=updates, core).
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
@@ -41,7 +41,7 @@ const pendingIds = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x 
 export function registerDiscussions(http: Http, app: App, h: Helpers) {
   const svc = discussions(app)
   const att = commentAttachments(app)
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/v1/projects/:pid/discussions' })
   const dctx = (c: Context<Env>): DCtx => {
     const access = h.access(c, c.req.param('pid')!)
     c.header('Cache-Control', 'private, no-store')
@@ -70,7 +70,7 @@ export function registerDiscussions(http: Http, app: App, h: Helpers) {
     refuseOffsetPaging(q)
     return c.json(svc.list(ctx, { category: q.category, filter: q.filter || undefined, q: q.q, page: q.page, pageSize: q.pageSize, sort: q.sort, order: q.order }))
   })
-  r.post('/', async (c) => {
+  r.post('/', { dryRun: true }, async (c) => {
     const ctx = dctx(c)
     const b = await object(c, 'Body: { "title": "…", "body": "Text, mention with <@user id>", "categoryId"?: "dcat_…", "attachments"?: ["catt_…" | { "assetId" } | { "url" }], "dryRun"?: true }')
     const out = await withFiles(c, ctx, b, (attachments) => svc.start(ctx, { title: b.title, body: b.body, categoryId: b.categoryId, attachments }, { dryRun: dry(c, b) }))
@@ -132,7 +132,7 @@ export function registerDiscussions(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- posts
-  r.patch('/posts/:postId', async (c) => {
+  r.patch('/posts/:postId', { dryRun: true }, async (c) => {
     const ctx = dctx(c)
     const b = await object(c, 'Body: { "body"?: "The new text", "attachments"?: ["catt_…"] (the files after the edit), "dryRun"?: true }')
     return c.json(await withFiles(c, ctx, b, (attachments) => svc.editPost(ctx, c.req.param('postId'), { body: b.body, attachments: b.attachments === undefined ? undefined : attachments }, { dryRun: dry(c, b) })))
@@ -147,13 +147,13 @@ export function registerDiscussions(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------- one discussion
   r.get('/:id', (c) => c.json({ discussion: svc.get(dctx(c), c.req.param('id')) }))
-  r.patch('/:id', async (c) => {
+  r.patch('/:id', { dryRun: true }, async (c) => {
     const ctx = dctx(c)
     const b = await object(c, 'Body: { "title"?, "categoryId"?: "dcat_…" | null, "pinned"?: true | false, "locked"?: true | false, "answerId"?: "<post id>" | null, "dryRun"?: true }')
     return c.json(svc.update(ctx, c.req.param('id'), { title: b.title, categoryId: b.categoryId, pinned: b.pinned, locked: b.locked, answerId: b.answerId }, { dryRun: dry(c, b) }))
   })
   r.delete('/:id', (c) => c.json({ discussion: svc.trash(dctx(c), c.req.param('id')) }))
-  r.post('/:id/replies', async (c) => {
+  r.post('/:id/replies', { dryRun: true }, async (c) => {
     const ctx = dctx(c)
     const b = await object(c, 'Body: { "body": "Text, mention with <@user id>", "attachments"?: ["catt_…" | { "assetId" } | { "url" }], "dryRun"?: true }')
     const out = await withFiles(c, ctx, b, (attachments) => svc.reply(ctx, c.req.param('id'), { body: b.body, attachments }, { dryRun: dry(c, b) }))
@@ -168,5 +168,4 @@ export function registerDiscussions(http: Http, app: App, h: Helpers) {
   r.post('/:id/read', (c) => c.json(svc.markRead(dctx(c), c.req.param('id'))))
   r.get('/:id/history', (c) => c.json(svc.history(dctx(c), c.req.param('id'))))
 
-  http.route('/v1/projects/:pid/discussions', r)
 }

@@ -1,5 +1,4 @@
 // Desk structure API (WS-J): read/replace the structure tree and resolve desk paths with dynamic items and badges.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, forbidden, unauthorized } from '../../lib/errors.ts'
@@ -29,7 +28,7 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     return c.json(svc.state(a.projectId, a))
   })
-  http.put('/v1/projects/:pid/structure', async (c) => {
+  http.put('/v1/projects/:pid/structure', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     const input = structureFromBody(b)
@@ -37,7 +36,7 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
     return c.json(svc.save(a.projectId, input, opts))
   })
   // TES-343: ?repair=true also resets a code-owned Structure that points at missing document types (admins only, dry run first).
-  http.delete('/v1/projects/:pid/structure', (c) => {
+  http.delete('/v1/projects/:pid/structure', { dryRun: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     return c.json(svc.reset(a.projectId, { author: a.author, actor: a, dryRun: bool(c.req.query('dryRun')), repair: bool(c.req.query('repair')) }))
   })
@@ -79,7 +78,7 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
     return c.json(svc.resolve(ctx, pathOf(c.req.query('path')), { site: c.req.query('site'), inspect: bool(c.req.query('inspect')) }))
   })
   // Preview an unsaved structure (the Settings → Structure editor): admin only, nothing is stored.
-  http.post('/p/:pid/:ver/structure/:dataset/resolve', async (c) => {
+  http.post('/p/:pid/:ver/structure/:dataset/resolve', { whilePaused: true, whileReadOnly: true }, async (c) => {
     const ctx = ctxOf(c)
     const b = await body(c)
     let structure
@@ -102,5 +101,4 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
     if (problems.length) r.warnings = [...problems, ...(r.warnings ?? [])]
     return c.json(r)
   })
-  allowWhilePaused(http, 'POST', '/p/:pid/:ver/structure/:dataset/resolve') // TES-460: answers while saving is paused
 }

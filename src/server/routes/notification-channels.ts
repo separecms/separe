@@ -49,7 +49,7 @@ export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
   // TES-847: an SMS short link (channel option shortLinks): the code is a delivery id without its prefix (about 100
   // random bits). It leads only to a Studio link of this server (which asks for a sign-in as any Studio link does),
   // never elsewhere, and ends with the delivery (pruned after 30 days).
-  http.get('/n/:code', (c) => {
+  http.get('/n/:code', { module: 'core' }, (c) => {
     const code = c.req.param('code')!
     const d = /^[0-9a-z]{16,32}$/i.test(code) ? svc().store.delivery(`ndl_${code}`) : null
     const url = d?.message.url
@@ -64,37 +64,38 @@ export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
 
   const routes = (prefix: string, level: Level) => {
     const p = (path: string) => `${prefix}${path}`
-    http.get(p('/notification-channels'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, channels: svc().channels(t.owner) }) })
-    http.post(p('/notification-channels'), async (c) => {
+    const r = http.scope({ moduleCheck: level === 'organization' ? 'route' : 'gate' }) // an organization's is checked by `target`, after who asks
+    r.get(p('/notification-channels'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, channels: svc().channels(t.owner) }) })
+    r.post(p('/notification-channels'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
       const r = svc().upsertChannel(t.owner, null, rest, t.principal, dry)
       return c.json(r, dry ? 200 : 201)
     })
-    http.patch(p('/notification-channels/:id'), async (c) => {
+    r.patch(p('/notification-channels/:id'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
       return c.json(svc().upsertChannel(t.owner, c.req.param('id')!, rest, t.principal, dry))
     })
-    http.delete(p('/notification-channels/:id'), (c) => { const t = target(c, level, true); return c.json(svc().deleteChannel(t.owner, c.req.param('id')!, t.principal)) })
-    http.post(p('/notification-channels/:id/test'), async (c) => { const t = target(c, level, true); return c.json(await svc().testChannel(t.owner, c.req.param('id')!, t.principal, t.who)) })
+    r.delete(p('/notification-channels/:id'), (c) => { const t = target(c, level, true); return c.json(svc().deleteChannel(t.owner, c.req.param('id')!, t.principal)) })
+    r.post(p('/notification-channels/:id/test'), async (c) => { const t = target(c, level, true); return c.json(await svc().testChannel(t.owner, c.req.param('id')!, t.principal, t.who)) })
 
-    http.get(p('/notification-rules'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, rules: svc().rules(t.owner) }) })
+    r.get(p('/notification-rules'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, rules: svc().rules(t.owner) }) })
     // TES-847: with the projects a rule of the organization or the server may name (the Studio's project picker).
-    http.get(p('/notification-rules/actions'), (c) => { const t = target(c, level, false); return c.json({ ...actionCatalog(level), ...(level === 'project' ? {} : { projects: svc().projectChoices(t.owner) }) }) })
-    http.post(p('/notification-rules'), async (c) => {
+    r.get(p('/notification-rules/actions'), (c) => { const t = target(c, level, false); return c.json({ ...actionCatalog(level), ...(level === 'project' ? {} : { projects: svc().projectChoices(t.owner) }) }) })
+    r.post(p('/notification-rules'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
       return c.json(svc().upsertRule(t.owner, null, rest, t.principal, dry), dry ? 200 : 201)
     })
-    http.patch(p('/notification-rules/:id'), async (c) => {
+    r.patch(p('/notification-rules/:id'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
       return c.json(svc().upsertRule(t.owner, c.req.param('id')!, rest, t.principal, dry))
     })
-    http.delete(p('/notification-rules/:id'), (c) => { const t = target(c, level, true); return c.json(svc().deleteRule(t.owner, c.req.param('id')!, t.principal)) })
+    r.delete(p('/notification-rules/:id'), (c) => { const t = target(c, level, true); return c.json(svc().deleteRule(t.owner, c.req.param('id')!, t.principal)) })
 
-    http.get(p('/notification-deliveries'), (c) => {
+    r.get(p('/notification-deliveries'), (c) => {
       const t = target(c, level, false)
       const status = (c.req.query('status') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
       const wrong = status.find((s) => !(DELIVERY_STATUSES as readonly string[]).includes(s))
@@ -102,7 +103,7 @@ export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
       return c.json(svc().deliveries(t.owner, { channelId: c.req.query('channel') || undefined, ruleId: c.req.query('rule') || undefined, status: status as DeliveryStatus[],
         page: queryInt(c.req.query('page'), { def: 1, min: 1, name: 'page' }), pageSize: queryInt(c.req.query('pageSize'), { def: 50, min: 1, max: 200, name: 'pageSize' }) }))
     })
-    http.post(p('/notification-deliveries/:id/retry'), (c) => { const t = target(c, level, true); return c.json(svc().retryDelivery(t.owner, c.req.param('id')!, t.principal)) })
+    r.post(p('/notification-deliveries/:id/retry'), (c) => { const t = target(c, level, true); return c.json(svc().retryDelivery(t.owner, c.req.param('id')!, t.principal)) })
   }
   routes('/v1/instance', 'instance')
   routes('/v1/organizations/:oid', 'organization')

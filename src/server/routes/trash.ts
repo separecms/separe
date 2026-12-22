@@ -11,7 +11,7 @@
 // discussion), and discussions need discussions:read instead of content:read. Deleting for good (TES-660): comments by
 // project admins; notes, discussions and replies by the people who may restore them.
 import { readFileSync } from 'node:fs'
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import { type Env, type Http, type Helpers, checkApiVersion } from './shared.ts'
@@ -25,7 +25,7 @@ import { isAnimated } from '../../media/optimize.ts'
 
 export function registerTrash(http: Http, app: App, h: Helpers) {
   const { access, need, body, bool } = h
-  const t = new Hono<Env>()
+  const t = http.scope({ base: '/p/:pid/:ver' })
   const tctx = (c: Context<Env>): Ctx => {
     checkApiVersion(c.req.param('ver'))
     const a = access(c, c.req.param('pid')!)
@@ -91,7 +91,7 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     return new Response(readFileSync(path), { status: 200, headers: { 'content-type': type, 'cache-control': 'private, no-store', vary: 'Accept', ...assetSecurityHeaders(type) } })
   })
 
-  t.post('/trash/:dataset/restore', async (c) => {
+  t.post('/trash/:dataset/restore', { dryRun: true }, async (c) => {
     const ctx = tctx(c)
     const b = (await body(c, { nullable: true })) ?? {}
     const kind = kindOf(b.kind)
@@ -110,7 +110,7 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     return c.json(restoreFromTrash(app, ctx, ids, { as: b.as, dryRun }))
   })
 
-  t.post('/trash/:dataset/purge', async (c) => {
+  t.post('/trash/:dataset/purge', { dryRun: true }, async (c) => {
     const ctx = tctx(c)
     const b = (await body(c, { nullable: true })) ?? {}
     const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
@@ -130,5 +130,4 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     return c.json(single ? { ...r.results[0], dryRun } : r)
   })
 
-  http.route('/p/:pid/:ver', t)
 }

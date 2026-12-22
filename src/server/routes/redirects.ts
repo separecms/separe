@@ -90,7 +90,7 @@ export function registerRedirects(http: Http, app: App, h: Helpers) {
     const { project, ds } = scope(c, 'content:read')
     return c.body(redirectsToCsv(app.redirects.list(project.id, ds.id)), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="redirects-${ds.name}.csv"` })
   })
-  http.post('/v1/projects/:pid/redirects/:dataset', async (c) => {
+  http.post('/v1/projects/:pid/redirects/:dataset', { dryRun: true }, async (c) => {
     const { a, project, ds } = scope(c, 'content:publish')
     const b = await body(c)
     const dryRun = !!b.dryRun || bool(c.req.query('dryRun'))
@@ -98,12 +98,12 @@ export function registerRedirects(http: Http, app: App, h: Helpers) {
     changed(project, ds, dryRun)
     return c.json(r, dryRun ? 200 : 201)
   })
-  http.post('/v1/projects/:pid/redirects/:dataset/import', async (c) => {
+  http.post('/v1/projects/:pid/redirects/:dataset/import', { dryRun: true }, async (c) => {
     const { a, project, ds } = scope(c, 'content:publish')
     const b = await body(c)
     return c.json(importRedirects(app, project, ds, { ...b, dryRun: !!b.dryRun || bool(c.req.query('dryRun')) }, a))
   })
-  http.post('/v1/projects/:pid/redirects/:dataset/delete', async (c) => {
+  http.post('/v1/projects/:pid/redirects/:dataset/delete', { dryRun: true }, async (c) => {
     const { a, project, ds } = scope(c, 'content:publish')
     const b = await body(c)
     if (!Array.isArray(b.ids) || b.ids.some((x: unknown) => typeof x !== 'string')) throw badRequest('Body must be { "ids": ["rdr_…"] }')
@@ -111,7 +111,7 @@ export function registerRedirects(http: Http, app: App, h: Helpers) {
     changed(project, ds, r.dryRun || !r.deleted.length)
     return c.json(r)
   })
-  http.patch('/v1/projects/:pid/redirects/:dataset/:id', async (c) => {
+  http.patch('/v1/projects/:pid/redirects/:dataset/:id', { dryRun: true }, async (c) => {
     const { a, project, ds } = scope(c, 'content:publish')
     const b = await body(c)
     const dryRun = !!b.dryRun || bool(c.req.query('dryRun'))

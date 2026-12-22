@@ -51,7 +51,7 @@ export function registerTranslation(http: Http, app: App, h: Helpers) {
   })
 
   http.get(`${base}/settings`, (c) => { const a = projectAccess(c, 'content:read'); return c.json(svc().settingsView(app.project(a.projectId))) })
-  http.patch(`${base}/settings`, async (c) => {
+  http.patch(`${base}/settings`, { dryRun: true }, async (c) => {
     const a = projectAccess(c, 'admin')
     const b = await json(c)
     const extra = Object.keys(b).filter((k) => k !== 'defaultProvider' && k !== 'dryRun')
@@ -65,7 +65,7 @@ export function registerTranslation(http: Http, app: App, h: Helpers) {
     const ctx = ctxOf(c, 'content:read')
     return c.json({ jobs: svc().jobs(ctx, { status: c.req.query('status') || undefined, limit: queryInt(c.req.query('limit'), { def: 50, max: 200 }) }) })
   })
-  http.post(`${base}/jobs`, async (c) => {
+  http.post(`${base}/jobs`, { dryRun: true }, async (c) => {
     const b = await json(c)
     const ctx = ctxOf(c, 'content:write', b.dataset)
     const r = svc().startJob(ctx, { ...selection(b), provider: str(b.provider) }, { dryRun: !!b.dryRun })
@@ -80,7 +80,7 @@ export function registerTranslation(http: Http, app: App, h: Helpers) {
     h.need(ctx.access, 'content:read', ctx.ds.name)
     return c.json(svc().pendingWork(ctx, { jobId: c.req.query('job') || undefined, limit: queryInt(c.req.query('limit'), { def: 5, max: 50 }) }))
   })
-  http.post(`${base}/jobs/:id/submit`, async (c) => {
+  http.post(`${base}/jobs/:id/submit`, { dryRun: true }, async (c) => {
     const b = await json(c)
     const ctx = ctxOf(c, 'content:write', b.dataset)
     if (!str(b.documentId) || !str(b.locale) || (!isObj(b.translations) && !Array.isArray(b.translations))) throw badRequest('Body must be { "documentId", "locale", "translations": { "<segment id>": "text" } }')
@@ -90,7 +90,7 @@ export function registerTranslation(http: Http, app: App, h: Helpers) {
   // ------------------------------------------------------------------------------------------------ review
   http.get(`${base}/review`, (c) => c.json({ items: svc().review(ctxOf(c, 'content:read'), { jobId: c.req.query('job') || undefined }) }))
   // 0.121 (HTTP-2): one route with the decision (it was …/review/accept and …/review/reject).
-  http.post(`${base}/review`, async (c) => {
+  http.post(`${base}/review`, { dryRun: true }, async (c) => {
     const b = await json(c)
     const example = '{ "decision": "accept", "items": [{ "jobId": "tj_…" }], "dryRun": true } (documentId and locale narrow an item to one translation)'
     if (b.decision !== 'accept' && b.decision !== 'reject') throw new SepareError(400, 'bad_request', 'decision must be "accept" or "reject"', { hint: example })
@@ -104,12 +104,12 @@ export function registerTranslation(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c, 'content:read')
     return c.json({ entries: svc().store.glossary(a.projectId, c.req.query('source') || undefined) })
   })
-  http.post(`${base}/glossary`, async (c) => {
+  http.post(`${base}/glossary`, { dryRun: true }, async (c) => {
     const a = projectAccess(c, 'content:write')
     const b = await json(c)
     return c.json({ entry: svc().glossaryUpsert(app.project(a.projectId), b, undefined, !!b.dryRun, a), ...(b.dryRun ? { dryRun: true } : {}) }, b.dryRun ? 200 : 201)
   })
-  http.put(`${base}/glossary/:id`, async (c) => {
+  http.put(`${base}/glossary/:id`, { dryRun: true }, async (c) => {
     const a = projectAccess(c, 'content:write')
     const b = await json(c)
     return c.json({ entry: svc().glossaryUpsert(app.project(a.projectId), b, c.req.param('id'), !!b.dryRun, a), ...(b.dryRun ? { dryRun: true } : {}) })

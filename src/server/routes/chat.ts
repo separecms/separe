@@ -24,12 +24,12 @@ export function registerChat(http: Http, app: App, h: Helpers) {
   const admin = (c: Parameters<Helpers['userOf']>[0]) => { const a = h.access(c, c.req.param('pid')!); h.need(a, 'admin'); return a }
 
   http.get('/v1/projects/:pid/chat-connections', (c) => { const a = admin(c); return c.json({ connections: svc().connections(a.projectId) }) })
-  http.post('/v1/projects/:pid/chat-connections', async (c) => {
+  http.post('/v1/projects/:pid/chat-connections', { dryRun: true }, async (c) => {
     const a = admin(c)
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
     return c.json(svc().upsert(a, null, rest, dry), dry ? 200 : 201)
   })
-  http.patch('/v1/projects/:pid/chat-connections/:id', async (c) => {
+  http.patch('/v1/projects/:pid/chat-connections/:id', { dryRun: true }, async (c) => {
     const a = admin(c)
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
     return c.json(svc().upsert(a, c.req.param('id')!, rest, dry))
@@ -39,7 +39,7 @@ export function registerChat(http: Http, app: App, h: Helpers) {
 
   // The platform's events. Authorization carries the platform's token, not a Separe credential (src/server/http.ts
   // lets it through for this path only); the connection's adapter verifies it before the body is used.
-  http.post('/p/:pid/:ver/chat/:id/events', async (c) => {
+  http.post('/p/:pid/:ver/chat/:id/events', { ownCredential: true }, async (c) => {
     const pid = c.req.param('pid')!
     app.project(pid)
     // TES-915: the size is refused after the platform is verified, so the answer does not tell a real project from an unknown one.
@@ -58,6 +58,6 @@ export function registerChat(http: Http, app: App, h: Helpers) {
     return h.userOf(c)
   }
   http.post('/v1/auth/chat-link-codes', (c) => c.json(svc().linkCode(person(c)), 201))
-  http.get('/v1/auth/chat-links', (c) => c.json({ links: svc().links(person(c)) }))
-  http.delete('/v1/auth/chat-links/:id', (c) => c.json(svc().unlink(person(c), c.req.param('id')!)))
+  http.get('/v1/auth/chat-links', { module: 'core' }, (c) => c.json({ links: svc().links(person(c)) }))
+  http.delete('/v1/auth/chat-links/:id', { module: 'core' }, (c) => c.json(svc().unlink(person(c), c.req.param('id')!)))
 }

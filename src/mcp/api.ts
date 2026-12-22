@@ -12,12 +12,11 @@ import type { App } from '../server/context.ts'
 import type { ToolContext, Tool, ApiLimit, GlobalTool } from './registry.ts'
 import { ANN, toolHelpers, registerGlobalToolProvider } from './registry.ts'
 import { noteUntrusted } from '../lib/read-tracker.ts'
-import { callApi, routeTable, type ApiCall } from './dispatch.ts'
+import { callApi, routeFor, routeTable, type ApiCall } from './dispatch.ts'
 import { SepareError } from '../lib/errors.ts'
 import { changesPublished } from './policy.ts'
 import { can, type Principal } from '../auth/permissions.ts'
 import { PUBLISHING_BULK } from '../content/bulk.ts' // TES-533
-import { DRY_RUN_ROUTES } from './dry-runs.ts' // DEAD-2
 import { searchDocs } from '../server/routes/docs.ts' // TOOL-3: the docs section of a route
 
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
@@ -495,23 +494,23 @@ function fullCatalog(app: App, projectId: string, o: CatalogOptions): RouteInfo[
   const seen = new Set<string>()
   const out: RouteInfo[] = []
   const organizationId = app.admin.project(projectId)?.organizationId ?? '' // 0.18 (WS-O1): the project's organization routes too
-  const add = (method: string, key: string, concrete: string, query?: Record<string, string>) => {
+  const add = (method: string, key: string, concrete: string, dryRun: boolean, query?: Record<string, string>) => {
     if (seen.has(`${method} ${concrete}`)) return
     seen.add(`${method} ${concrete}`)
     let p: ParsedCall
     try { p = parseCall({ method, path: concrete.replace(/:[a-zA-Z]+/g, 'x'), ...(query ? { query } : {}) }) } catch { return }
-    out.push({ method, path: concrete, group: p.group, readOnly: p.readOnly, dryRun: DRY_RUN_ROUTES.has(key), ...(p.also ? { also: p.also } : {}), ...(query ? { query } : {}),
+    out.push({ method, path: concrete, group: p.group, readOnly: p.readOnly, dryRun, ...(p.also ? { also: p.also } : {}), ...(query ? { query } : {}),
       ...(STREAM_ROUTES[key] ? { stream: true as const, callable: false as const } : {}) })
   }
   for (const r of routeTable(app)) {
     if (!(METHODS as readonly string[]).includes(r.method)) continue
     const path = r.path.replace(/\/$/, '')
     const key = `${r.method} ${path}`
-    if (/^\/v1\/projects\/:pid(\/|$)|^\/p\/:pid\/:ver\/|^\/v1\/organizations\/:oid(\/|$)/.test(path)) add(r.method, key, path.replace(':pid', projectId).replace(':ver', 'v1').replace(':oid', organizationId))
+    if (/^\/v1\/projects\/:pid(\/|$)|^\/p\/:pid\/:ver\/|^\/v1\/organizations\/:oid(\/|$)/.test(path)) add(r.method, key, path.replace(':pid', projectId).replace(':ver', 'v1').replace(':oid', organizationId), r.dryRun)
     // TES-712: the project's saved views (scope "project:<project>") and dashboards, and with an instance admin's credential the instance.
-    else if (/^\/v1\/views\/:kind(\/|$)/.test(path)) add(r.method, key, path, { scope: `project:${projectId}` })
-    else if (/^\/v1\/dashboards\/:scope\/:id(\/|$)/.test(path)) add(r.method, key, path.replace(':scope', 'project').replace(':id', projectId))
-    else if (o.instance && /^\/v1\/instance(\/|$)/.test(path)) add(r.method, key, path)
+    else if (/^\/v1\/views\/:kind(\/|$)/.test(path)) add(r.method, key, path, r.dryRun, { scope: `project:${projectId}` })
+    else if (/^\/v1\/dashboards\/:scope\/:id(\/|$)/.test(path)) add(r.method, key, path.replace(':scope', 'project').replace(':id', projectId), r.dryRun)
+    else if (o.instance && /^\/v1\/instance(\/|$)/.test(path)) add(r.method, key, path, r.dryRun)
   }
   // TES-712: the routes of the plugins that are on in the project (/plugins/<plugin>/<project>/…).
   const project = app.admin.project(projectId)
@@ -521,29 +520,16 @@ function fullCatalog(app: App, projectId: string, o: CatalogOptions): RouteInfo[
         if (!(METHODS as readonly string[]).includes(r.method)) continue
         const path = r.path.replace(/\/$/, '')
         if (!path.startsWith(`/plugins/${lp.name}/:pid`)) continue
-        add(r.method, `${r.method} ${path}`, path.replace(':pid', projectId))
+        add(r.method, `${r.method} ${path}`, path.replace(':pid', projectId), false)
       }
     }
   }
   return out.sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
 }
 
-/** TES-712: the registered route (`METHOD pattern`) of a concrete path, the most literal one when several match; null for none (plugin routes). */
-export function routeKeyOf(app: App, method: string, path: string): string | null {
-  let best: string | null = null
-  let score = -1
-  for (const r of routeTable(app)) {
-    if (r.method !== method) continue
-    const pattern = r.path.replace(/\/$/, '')
-    if (!matches(pattern, path)) continue
-    const literal = pattern.split('/').filter((s) => !s.startsWith(':')).length
-    if (literal > score) { score = literal; best = `${method} ${pattern}` }
-  }
-  return best
-}
 /** TES-712: the refusal of a call to a live stream, or null (STREAM_ROUTES). */
 function streamError(app: App, p: ParsedCall): SepareError | null {
-  const key = routeKeyOf(app, p.method, p.path)
+  const key = routeFor(app, p.method, p.path)?.key
   const alt = key ? STREAM_ROUTES[key] : undefined
   if (!alt) return null
   return new SepareError(400, 'stream_not_supported', `${p.method} ${p.path} is a live stream (server-sent events); call_api returns one answer and cannot read it`, { details: { route: key }, hint: alt })
@@ -640,8 +626,7 @@ async function dispatch(app: App, principal: Principal, p: ParsedCall, a: Record
   if (a.body !== undefined && p.method !== 'GET') call.body = a.body
   if (a.dryRun === true) {
     if (p.readOnly) return { dryRun: true, note: 'A read; nothing to check without running it.' }
-    const key = p.account ? null : routeKeyOf(app, p.method, p.path)
-    if (!key || !DRY_RUN_ROUTES.has(key)) throw new SepareError(400, 'dry_run_unsupported', `${p.method} ${p.path} has no dry run`, { hint: 'Run it without dryRun (DELETE needs confirm: true), or use a route that supports dryRun (describe_api marks them)' })
+    if (p.account || !routeFor(app, p.method, p.path)?.dryRun) throw new SepareError(400, 'dry_run_unsupported', `${p.method} ${p.path} has no dry run`, { hint: 'Run it without dryRun (DELETE needs confirm: true), or use a route that supports dryRun (describe_api marks them)' })
     call.query!.dryRun = 'true'
     if (call.body && typeof call.body === 'object' && !Array.isArray(call.body)) call.body = { ...(call.body as object), dryRun: true }
   }
@@ -664,7 +649,7 @@ function outsideCatalog(app: App, instance: boolean): RouteInfo[] {
     if (!(METHODS as readonly string[]).includes(r.method) || !(instance && /^\/v1\/instance(\/|$)/.test(path)) && !/^\/v1\/organizations\/:oid(\/|$)/.test(path)) continue
     try {
       const p = parseCall({ method: r.method, path: path.replace(/:[a-zA-Z]+/g, 'x') })
-      out.push({ method: r.method, path, group: p.group, readOnly: p.readOnly, dryRun: DRY_RUN_ROUTES.has(`${r.method} ${path}`) })
+      out.push({ method: r.method, path, group: p.group, readOnly: p.readOnly, dryRun: r.dryRun })
     } catch { /* not reachable */ }
   }
   return out
@@ -782,7 +767,7 @@ export function describeRoute(app: App, projectId: string, catalog: RouteInfo[],
   const outside = limitError(limit, r) // TES-711: a route the agent cannot call says which toolset allows it
   if (outside) throw outside
   // TES-712: the registered pattern (core routes), or the plugin route's own pattern.
-  const key = routeKeyOf(app, method, r.path) ?? `${method} ${r.path.replace(`/${projectId}`, '/:pid')}`
+  const key = routeFor(app, method, r.path)?.key ?? `${method} ${r.path.replace(`/${projectId}`, '/:pid')}`
   const shape = ROUTE_SHAPES[key]
   let confirm = false
   try { confirm = needsConfirm(parseCall({ method, path: r.path.replace(/:[a-zA-Z]+/g, 'x'), ...(r.query ? { query: r.query } : {}) })) } catch { /* outside call_api */ }

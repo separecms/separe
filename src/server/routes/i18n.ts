@@ -8,7 +8,7 @@
 //   GET  /p/:pid/v1/data/translations/:dataset       ?type=<i18n type> translation matrix
 //   GET  /p/:pid/v1/data/translations/:dataset/:id   one document's translation group
 //   GET  /p/:pid/v1/i18n/coverage/:dataset           per-locale coverage report
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { badRequest } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
@@ -39,7 +39,7 @@ export function registerI18n(http: Http, app: App, h: Helpers) {
     return c.json(view(app.project(a.projectId).settings))
   })
 
-  http.put('/v1/projects/:pid/sites', async (c) => {
+  http.put('/v1/projects/:pid/sites', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     if (!Array.isArray(b.sites)) throw badRequest('Body must be { "sites": [{ "id", "name", "url", "previewUrl"?, "i18n"?: { "languages"?, "defaultLanguage"? } }] }')
@@ -66,7 +66,7 @@ export function registerI18n(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- project data API
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   const { pctx } = h
   const reader = (c: Context<Env>) => {
     const ctx = pctx(c)
@@ -90,5 +90,4 @@ export function registerI18n(http: Http, app: App, h: Helpers) {
   p.get('/data/translations/:dataset/:id', (c) => c.json(translationGroupReport(app.content, reader(c), c.req.param('id'))))
   p.get('/i18n/coverage/:dataset', (c) => c.json(coverageReport(app.content, reader(c))))
 
-  http.route('/p/:pid/:ver', p)
 }

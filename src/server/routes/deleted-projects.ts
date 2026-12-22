@@ -35,7 +35,7 @@ export function registerDeletedProjects(http: Http, app: App, h: Helpers) {
     return c.json({ days: projectTrashSettings(app).days, projects: app.admin.trashedProjects(caller.organization.id).map((p) => trashedProjectView(app, p)) })
   })
 
-  http.post(`${O}/:id/restore`, async (c) => {
+  http.post(`${O}/:id/restore`, { dryRun: true }, async (c) => {
     const { principal, project } = place(c, 'Restoring a project')
     const { dry } = dryRunOf(c, await objectBody(h, c))
     noStore(c)
@@ -54,7 +54,7 @@ export function registerDeletedProjects(http: Http, app: App, h: Helpers) {
     return c.json({ settings: projectTrashSettings(app), projects: app.admin.trashedProjects().map((p) => trashedProjectView(app, p)) })
   })
 
-  http.patch(I, async (c) => {
+  http.patch(I, { dryRun: true }, async (c) => {
     h.instanceAdmin(c); noStore(c)
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
     const from = projectTrashSettings(app).days

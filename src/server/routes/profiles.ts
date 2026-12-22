@@ -2,8 +2,8 @@
 //   /v1/profiles/…                 the account part: the basic fields, their visibility and the avatar
 //   /v1/projects/:pid/profiles/…   profiles in a project (the Studio, agents): public, slug and the custom fields
 //   /p/:pid/:ver/profiles/…        the website: public profiles and author archives, the public view only
-// While the module is off every route here answers 404 module_disabled (src/modules.ts ROUTE_RULES).
-import { Hono, type Context } from 'hono'
+// While the module is off every route here answers 404 module_disabled (its scope in src/server/http.ts).
+import type { Context } from 'hono'
 import { readFileSync } from 'node:fs'
 import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
@@ -160,7 +160,7 @@ export function registerProfiles(http: Http, app: App, h: Helpers) {
     return c.json({ ...one, content: svc.content({ project, ds, access: a }, user.id, { types, limit: queryInt(c.req.query('limit'), { def: 50, max: 200 }), offset: queryInt(c.req.query('offset'), { def: 0, min: 0, name: 'offset' }) }) })
   })
 
-  http.patch('/v1/projects/:pid/profiles/:uid', async (c) => {
+  http.patch('/v1/projects/:pid/profiles/:uid', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     // A credential that is nobody's and not an admin's changes no profile: refused before the member is looked up.
     if (!svc.personOf(a.principal) && !can(a, 'admin')) throw forbidden('admin')
@@ -175,7 +175,7 @@ export function registerProfiles(http: Http, app: App, h: Helpers) {
   })
 
   // ================================================================ the website: public profiles and author archives
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   /** A website read of a dataset: anonymous on a public dataset, or a credential with content:read (or any on a public one). */
   const siteCtx = (c: Context<Env>): { ctx: Ctx; shared: boolean } => {
     const ctx = h.pctx(c)
@@ -217,5 +217,4 @@ export function registerProfiles(http: Http, app: App, h: Helpers) {
     const r = svc.content(s.ctx, user.id, { types, limit: pg.pageSize, offset: pg.offset })
     return send(c, s, { profile, ...r, ...pageInfo(pg, r.total) })
   })
-  http.route('/p/:pid/:ver', p)
 }

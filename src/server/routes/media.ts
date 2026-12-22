@@ -3,7 +3,7 @@
 // ZIP download, (TES-707) warming image sizes, client-made thumbnails and (QQ) the
 // delivered rendition and optimize, (RR) the storage overview, (TES-546) folders.
 // Uploads and DELETE stay in data.ts. See docs/reference/http-api/assets.md#media-library.
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import { Readable } from 'node:stream'
 import type { App } from '../context.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
@@ -17,7 +17,7 @@ import { type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerMedia(http: Http, app: App, h: Helpers) {
   const { body, bool } = h
-  const m = new Hono<Env>()
+  const m = http.scope({ base: '/p/:pid/:ver' })
   const lib = mediaLibrary(app)
   const folders = assetFolders(app) // TES-546
 
@@ -49,25 +49,25 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     return c.json(mediaStats(app, ctx, parseStatsQuery(c.req.query())))
   })
   // TES-542: { action: "update" | "delete", ids, … }; update also moves files into a folder (TES-546: folder).
-  m.post('/assets/:dataset/bulk', async (c) => c.json(await lib.bulk(pctx(c), await body(c))))
+  m.post('/assets/:dataset/bulk', { dryRun: true }, async (c) => c.json(await lib.bulk(pctx(c), await body(c))))
   // TES-546: folders (virtual, nested, one per asset); files move with the bulk update's folder. Before /:assetId.
   m.get('/assets/:dataset/folders', (c) => { noStore(c); return c.json(folders.list(pctx(c))) })
-  m.post('/assets/:dataset/folders', async (c) => {
+  m.post('/assets/:dataset/folders', { dryRun: true }, async (c) => {
     const b = await body(c)
     const r = folders.create(pctx(c), { name: b.name, parent: b.parent, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) })
     return c.json(r, r.dryRun ? 200 : 201)
   })
   m.get('/assets/:dataset/folders/:folderId', (c) => { noStore(c); return c.json({ folder: folders.get(pctx(c), c.req.param('folderId')) }) })
-  m.patch('/assets/:dataset/folders/:folderId', async (c) => {
+  m.patch('/assets/:dataset/folders/:folderId', { dryRun: true }, async (c) => {
     const b = await body(c)
     return c.json(folders.update(pctx(c), c.req.param('folderId'), { name: b.name, parent: b.parent, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) }))
   })
-  m.delete('/assets/:dataset/folders/:folderId', async (c) => {
+  m.delete('/assets/:dataset/folders/:folderId', { dryRun: true }, async (c) => {
     const q = c.req.query()
     return c.json(await folders.delete(pctx(c), c.req.param('folderId'), { moveTo: q.moveTo, dryRun: bool(q.dryRun) }))
   })
   // TES-707: make the sizes websites ask for ahead of the first visitor ({ documentId | assetIds | all, dryRun?, wait? }; assets:write).
-  m.post('/assets/:dataset/warm', async (c) => {
+  m.post('/assets/:dataset/warm', { dryRun: true }, async (c) => {
     const b = await body(c).catch(() => ({}))
     const dry = bool(c.req.query('dryRun'))
     noStore(c)
@@ -86,8 +86,8 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     noStore(c)
     return c.json(await lib.detail(ctx, c.req.param('assetId'), { history: c.req.query('history') !== '0' }))
   })
-  m.patch('/assets/:dataset/:assetId', async (c) => c.json(lib.update(pctx(c), c.req.param('assetId'), await body(c), { dryRun: bool(c.req.query('dryRun')) })))
-  m.post('/assets/:dataset/:assetId/replace', async (c) => {
+  m.patch('/assets/:dataset/:assetId', { dryRun: true }, async (c) => c.json(lib.update(pctx(c), c.req.param('assetId'), await body(c), { dryRun: bool(c.req.query('dryRun')) })))
+  m.post('/assets/:dataset/:assetId/replace', { dryRun: true }, async (c) => {
     const ctx = pctx(c)
     lib.needWrite(ctx)
     const old = lib.get(ctx, c.req.param('assetId'))
@@ -97,7 +97,7 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     return c.json(r, r.dryRun ? 200 : 201)
   })
   // TES-545: make an earlier version of the file current again ({ versionId, scope?, dryRun? }; the versions are in the detail).
-  m.post('/assets/:dataset/:assetId/restore', async (c) => {
+  m.post('/assets/:dataset/:assetId/restore', { dryRun: true }, async (c) => {
     const ctx = pctx(c)
     lib.needWrite(ctx)
     const b = await body<{ versionId?: unknown; scope?: unknown; dryRun?: unknown }>(c)
@@ -108,7 +108,7 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
   })
   // TES-547: the image editor: rotate, flip, crop and scale down, saved as the file's new version through replace
   // ({ rotate?, flipHorizontal?, flipVertical?, crop?, maxWidth?, maxHeight?, scope?, dryRun?, preview? }).
-  m.post('/assets/:dataset/:assetId/edit', async (c) => {
+  m.post('/assets/:dataset/:assetId/edit', { dryRun: true }, async (c) => {
     const ctx = pctx(c)
     lib.needWrite(ctx)
     const b = await body<Record<string, unknown>>(c)
@@ -131,7 +131,7 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     noStore(c)
     return c.json(await lib.rendition(ctx, c.req.param('assetId')))
   })
-  m.post('/assets/:dataset/:assetId/optimize', async (c) => {
+  m.post('/assets/:dataset/:assetId/optimize', { dryRun: true }, async (c) => {
     const ctx = pctx(c)
     const b = await body<{ dryRun?: boolean }>(c).catch(() => ({} as { dryRun?: boolean }))
     const r = await lib.optimize(ctx, c.req.param('assetId'), { dryRun: b.dryRun === true || bool(c.req.query('dryRun')) })
@@ -145,11 +145,10 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     return c.json(await lib.setThumbnail(ctx, c.req.param('assetId'), bytes, { duration: q.duration, width: q.width, height: q.height, pages: q.pages }))
   })
 
-  http.route('/p/:pid/:ver', m)
 
   // H (0.15): recompute stored asset URLs after SEPARE_MEDIA_URL or SEPARE_PUBLIC_URL changed (project admins).
   //   POST /v1/projects/:pid/media/rewrite-urls   { dryRun?, datasets? } (or ?dryRun=1) → report
-  http.post('/v1/projects/:pid/media/rewrite-urls', async (c) => {
+  http.post('/v1/projects/:pid/media/rewrite-urls', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid')); h.need(a, 'admin')
     const raw = await body(c)
     const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}

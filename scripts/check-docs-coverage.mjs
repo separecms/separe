@@ -237,21 +237,21 @@ export function mcpToolsIn(rawSrc) {
 // ------------------------------------------------------------------------------------------------ routes
 
 /**
- * Routes a server source registers: `<router>.<method>('/path' | `${CONST}/path`)`, with sub-routers mounted by
- * `http.route('/prefix', router)`. Unresolvable template parts become a parameter segment.
+ * Routes a server source registers: `<router>.<method>('/path' | `${CONST}/path`)`, where the router is `http` or a scope
+ * of it (`const p = http.scope({ base: '/prefix' })`, src/server/route-facts.ts). Unresolvable template parts become a parameter segment.
  */
 export function routesIn(rawSrc) {
   const src = stripComments(rawSrc)
   const consts = new Map()
   for (const m of src.matchAll(/const\s+(\w+)\s*=\s*(['`])([^'`$]*)\2/g)) consts.set(m[1], m[3])
   const resolveTpl = (s) => s.replace(/\$\{\s*(\w+)\s*\}/g, (_, n) => consts.has(n) ? consts.get(n) : ':param').replace(/\$\{[^}]*\}/g, ':param')
-  const mounts = new Map()
-  for (const m of src.matchAll(/\bhttp\.route\(\s*(['`])([^'`]+)\1\s*,\s*(\w+)\s*\)/g)) mounts.set(m[3], resolveTpl(m[2]))
+  const scopes = new Map([['http', '']])
+  for (const m of src.matchAll(/\bconst\s+(\w+)\s*=[^=\n]*?\bhttp\.scope\(\{([^}]*)\}/g)) scopes.set(m[1], resolveTpl(/\bbase:\s*(['`])([^'`]+)\1/.exec(m[2])?.[2] ?? ''))
   const out = []
   const add = (router, method, raw) => {
     if (!raw.startsWith('/') && !raw.startsWith('${')) return
-    if (router !== 'http' && !mounts.has(router)) return
-    const path = (mounts.get(router) ?? '') + resolveTpl(raw)
+    if (!scopes.has(router)) return
+    const path = scopes.get(router) + resolveTpl(raw)
     out.push({ method, path: path.replace(/\/$/, '') || '/' })
   }
   for (const m of src.matchAll(/\b(\w+)\.(get|post|put|patch|delete|all)\(\s*(['`])([^'`]+)\3/g)) add(m[1], m[2].toUpperCase(), m[4])

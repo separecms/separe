@@ -41,19 +41,19 @@ export function registerTemplates(http: Http, app: App, h: Helpers) {
     nostore(c)
     return c.json(svc().get(ctx, c.req.param('id')))
   })
-  http.post(`${P}/templates`, async (c) => {
+  http.post(`${P}/templates`, { dryRun: true }, async (c) => {
     const ctx = ctxFor(c)
     const { b, dryRun } = await input(c)
     const r = svc().save(ctx, b.from, { id: b.id, title: b.title, description: b.description, children: b.children, dryRun })
     return c.json(r, dryRun ? 200 : 201)
   })
-  http.post(`${P}/templates/:id/use`, async (c) => {
+  http.post(`${P}/templates/:id/use`, { dryRun: true }, async (c) => {
     const ctx = ctxFor(c)
     const { b, dryRun } = await input(c)
     const r = svc().use(ctx, c.req.param('id'), { id: b.id, parent: b.parent, attributes: b.attributes, type: b.type, dryRun })
     return c.json(r, dryRun ? 200 : 201)
   })
-  http.put(`${P}/types/:type/default-template`, async (c) => {
+  http.put(`${P}/types/:type/default-template`, { dryRun: true }, async (c) => {
     const ctx = ctxFor(c)
     const { b, dryRun } = await input(c)
     return c.json(svc().setDefault(ctx, c.req.param('type'), b.template, { dryRun }))

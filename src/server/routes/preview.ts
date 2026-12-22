@@ -5,8 +5,7 @@
 //   POST /p/:pid/:ver/preview/:dataset/check       0.12.1: call each site's draft-mode route from the server and report
 //                                                  ok, a wrong secret, not found, unreachable … (src/preview/check.ts)
 // All of them need content:read on the dataset: they reveal draft paths and open drafts on the website.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import { documentPreview, previewConfig, previewToken } from '../../preview/service.ts'
@@ -14,7 +13,7 @@ import { checkPreview } from '../../preview/check.ts'
 import { type Env, type Http, type Helpers, checkApiVersion } from './shared.ts'
 
 export function registerPreview(http: Http, app: App, h: Helpers) {
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   const pctx = (c: Context<Env>): Ctx => {
     const ver = c.req.param('ver')
     checkApiVersion(ver)
@@ -28,13 +27,11 @@ export function registerPreview(http: Http, app: App, h: Helpers) {
   p.get('/preview/:dataset/config', (c) => c.json(previewConfig(pctx(c), app.config.publicUrl)))
   p.get('/preview/:dataset/doc/:id', (c) => c.json(documentPreview(app, pctx(c), c.req.param('id'), { site: c.req.query('site'), lang: c.req.query('lang') })))
   p.post('/preview/:dataset/token', (c) => c.json(previewToken(pctx(c))))
-  p.post('/preview/:dataset/check', async (c) => {
+  p.post('/preview/:dataset/check', { whilePaused: true }, async (c) => {
     const ctx = pctx(c)
     const b = await h.body(c).catch(() => ({})) as { site?: unknown; path?: unknown }
     const site = typeof b?.site === 'string' ? b.site : c.req.query('site')
     const path = typeof b?.path === 'string' ? b.path : c.req.query('path')
     return c.json(await checkPreview(app, ctx, { site: site || undefined, path: path || undefined }))
   })
-  allowWhilePaused(p, 'POST', '/preview/:dataset/check') // TES-460: answers while saving is paused
-  http.route('/p/:pid/:ver', p)
 }

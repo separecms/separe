@@ -82,7 +82,7 @@ export function registerCache(http: Http, app: App, h: Helpers) {
     return c.json(cacheStatus(app, app.project(a.projectId)))
   })
 
-  http.post('/v1/projects/:pid/cache/invalidate', async (c) => {
+  http.post('/v1/projects/:pid/cache/invalidate', { whileReadOnly: true }, async (c) => {
     const a = access(c, c.req.param('pid'))
     const b = await body<{ dataset?: string; purgeCdn?: boolean }>(c)
     need(a, 'admin', b.dataset) // TES-450: checked per dataset, should admin ever be limited to datasets (it is project-wide today)

@@ -73,7 +73,7 @@ export function registerUpdates(http: Http, app: App, h: Helpers) {
 
   // TES-775: start an update through the updater. A person in the Studio only, with a step-up confirmation (always
   // asked: a new version of the server's code). TES-856: updating the server is Studio only for agents.
-  http.post('/v1/instance/updates/start', async (c) => {
+  http.post('/v1/instance/updates/start', { dryRun: true }, async (c) => {
     const u = h.instanceAdmin(c)
     c.header('Cache-Control', 'no-store')
     const p = c.get('principal')

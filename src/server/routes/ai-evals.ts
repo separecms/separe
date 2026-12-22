@@ -60,7 +60,7 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------------------------------------- eval cases
   const C = `${P}/evals/cases`
   http.get(C, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); nocache(c); return c.json(listCases(app, a.projectId, c.req.query('agent') || null)) })
-  http.post(C, async (c) => {
+  http.post(C, { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
     const r = saveCase(app, a, rest, null, { dryRun: dry })
@@ -73,18 +73,18 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
     return c.json(caseFromRun(app, a, b.runId))
   })
   http.get(`${C}/:id`, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); requireModule(app, 'agents', a.projectId); nocache(c); return c.json({ case: caseView(app, getCase(app, a.projectId, c.req.param('id')!)) }) })
-  http.put(`${C}/:id`, async (c) => {
+  http.put(`${C}/:id`, { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
     return c.json(saveCase(app, a, rest, c.req.param('id')!, { dryRun: dry }))
   })
-  http.delete(`${C}/:id`, (c) => {
+  http.delete(`${C}/:id`, { dryRun: true }, (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     return c.json(deleteCase(app, a, c.req.param('id')!, { dryRun: c.req.query('dryRun') === 'true' }))
   })
 
   // ---------------------------------------------------------------------------------------------- eval runs
-  http.post(`${P}/evals/run`, async (c) => {
+  http.post(`${P}/evals/run`, { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
     const { confirm, ...input } = rest
@@ -111,7 +111,7 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------------------------------------- the trace export
   http.get('/v1/instance/ai/telemetry', (c) => { h.instanceAdmin(c); nocache(c); return c.json(telemetryView(app)) })
-  http.put('/v1/instance/ai/telemetry', async (c) => {
+  http.put('/v1/instance/ai/telemetry', { dryRun: true }, async (c) => {
     h.instanceAdmin(c)
     const { dry, rest } = dryOf(c, await body(c))
     return c.json(await updateTelemetry(app, rest, c.get('principal'), { dryRun: dry }))

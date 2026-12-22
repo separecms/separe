@@ -171,7 +171,7 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     return c.json({ grants: oauth.grants(a.projectId) })
   })
-  http.delete('/v1/projects/:pid/oauth/grants/:id', (c) => {
+  http.delete('/v1/projects/:pid/oauth/grants/:id', { whileReadOnly: true }, (c) => {
     const a = access(c, c.req.param('pid'))
     if (a.principal.kind === 'anonymous') throw unauthorized() // before the lookup: a 404 must not tell anonymous callers which grant ids exist
     const g = oauth.grantProject(c.req.param('id'))

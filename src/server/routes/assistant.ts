@@ -397,7 +397,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     if (!cv || cv.projectId !== null || cv.userId !== p.user.id) throw notYours()
     return { p, cv }
   }
-  http.get('/v1/ai/assistant/status', (c) => {
+  http.get('/v1/ai/assistant/status', { module: 'core' }, (c) => {
     const p = c.get('principal')
     if (p.kind === 'anonymous') throw unauthorized()
     const st = instanceStatus(app, p)
@@ -410,7 +410,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     return c.json({ ...st, ...(paused ? { paused } : {}), ...(tools ? { tools: [...tools.own, ...tools.mcp].map((t) => t.name) } : {}), ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit },
       memory: { options: memoryOptions({ kind: 'instance', projectId: null, principal: p, access: null }, false) }, attachments: attachmentsInfo(st.available ? () => instanceGate(app, p).provider : null) })
   })
-  http.get('/v1/ai/assistant/conversations', (c) => {
+  http.get('/v1/ai/assistant/conversations', { module: 'core' }, (c) => {
     const p = personAt(c)
     const pg = page(c)
     svc.sweep(null)
@@ -418,30 +418,30 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json({ conversations: r.conversations.map((cv) => row(cv, false)), ...pageInfo(pg, r.total) })
   })
-  http.get('/v1/ai/assistant/conversations/:id', (c) => {
+  http.get('/v1/ai/assistant/conversations/:id', { module: 'core' }, (c) => {
     const { p, cv } = instanceConversation(c)
     return c.json(readConversation(c, { principal: p }, cv, 'instance'))
   })
-  http.patch('/v1/ai/assistant/conversations/:id', async (c) => {
+  http.patch('/v1/ai/assistant/conversations/:id', { module: 'core' }, async (c) => {
     const { cv } = instanceConversation(c)
     const b = await h.body(c).catch(() => ({}))
     if (typeof b?.title !== 'string' || !b.title.trim()) throw new SepareError(400, 'bad_request', 'title is required', { hint: 'Send { "title": "…" }' })
     svc.store.rename(cv.id, b.title.trim())
     return c.json({ conversation: row(svc.store.get(cv.id)!, false) })
   })
-  http.delete('/v1/ai/assistant/conversations/:id', (c) => {
+  http.delete('/v1/ai/assistant/conversations/:id', { module: 'core' }, (c) => {
     const { p, cv } = instanceConversation(c)
     svc.store.delete(cv.id)
     app.activity.record({ action: 'ai.conversation_deleted', projectId: null, actor: p, target: { type: 'conversation', id: cv.id } })
     return c.json({ ok: true })
   })
-  http.post('/v1/ai/assistant', async (c) => {
+  http.post('/v1/ai/assistant', { moduleCheck: 'route' }, async (c) => {
     const p = personAt(c)
     const b = await turnBody(c, false)
     return sseTurn(c, (signal) => svc.instanceTurn({ ...b, principal: p, signal }))
   })
   for (const decision of ['run', 'cancel'] as const) {
-    http.post(`/v1/ai/assistant/calls/:id/${decision}`, async (c) => {
+    http.post(`/v1/ai/assistant/calls/:id/${decision}`, { module: 'core' }, async (c) => {
       const p = personAt(c)
       const b = await h.body(c).catch(() => ({}))
       if (typeof b?.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId is required', { hint: 'Send { "conversationId": "conv_…" }' })
@@ -487,16 +487,16 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     await assistantAttachments(app).remove(c.req.param('id')!, p.user.id, a.projectId)
     return c.json({ ok: true })
   })
-  http.post('/v1/ai/assistant/attachments', async (c) => {
+  http.post('/v1/ai/assistant/attachments', { moduleCheck: 'route' }, async (c) => {
     const p = personOnly(personAt(c), 'Attaching a file to the assistant')
     return upload(c, p.user.id, null, instanceGate(app, p).provider)
   })
-  http.get('/v1/ai/assistant/attachments/:id', async (c) => {
+  http.get('/v1/ai/assistant/attachments/:id', { module: 'core' }, async (c) => {
     const p = personOnly(personAt(c), 'An attachment of the assistant')
     const f = await assistantAttachments(app).file(c.req.param('id')!, p.user.id, null)
     return sendFile(c, f.row, f.path)
   })
-  http.delete('/v1/ai/assistant/attachments/:id', async (c) => {
+  http.delete('/v1/ai/assistant/attachments/:id', { module: 'core' }, async (c) => {
     const p = personOnly(personAt(c), 'An attachment of the assistant')
     await assistantAttachments(app).remove(c.req.param('id')!, p.user.id, null)
     return c.json({ ok: true })
@@ -548,11 +548,11 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const p = personOnly(a.principal, 'Undoing a memory from a chat')
     return forget(c, { kind: 'project', projectId: a.projectId, principal: p, access: a }, p.user.id)
   })
-  http.post('/v1/ai/assistant/memory', async (c) => {
+  http.post('/v1/ai/assistant/memory', { module: 'core' }, async (c) => {
     const p = personOnly(personAt(c), 'Saving a memory from a chat')
     return remember(c, { kind: 'instance', projectId: null, principal: p, access: null }, p.user.id)
   })
-  http.post('/v1/ai/assistant/memory/:id/undo', async (c) => {
+  http.post('/v1/ai/assistant/memory/:id/undo', { module: 'core' }, async (c) => {
     const p = personOnly(personAt(c), 'Undoing a memory from a chat')
     return forget(c, { kind: 'instance', projectId: null, principal: p, access: null }, p.user.id)
   })

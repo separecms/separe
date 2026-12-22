@@ -1,5 +1,4 @@
 // MCP endpoint, asset CDN (images with transforms, files) and the Studio SPA.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
 import { type Context } from 'hono'
 import { env } from '../../config.ts'
 import { createReadStream, statSync, existsSync, readFileSync } from 'node:fs'
@@ -34,7 +33,7 @@ import { can } from '../../auth/permissions.ts'
 export function registerDelivery(http: Http, app: App, h: Helpers) {
   const { body } = h
   // ---------------------------------------------------------------- MCP
-  http.post('/mcp', async (c) => {
+  http.post('/mcp', { whilePaused: true }, async (c) => {
     const pr = c.get('principal')
     // WS-O: project tokens, OAuth grants (one project or several) and personal agent tokens (src/mcp/credential.ts).
     const cred = mcpCredential(app, pr)
@@ -117,7 +116,6 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     }
     return c.json(res.json as object, res.status as 200, res.headers)
   })
-  allowWhilePaused(http, 'POST', '/mcp') // TES-460: answers while saving is paused
   // Stateless in every revision: no session (an Mcp-Session-Id header is ignored, none is minted), no GET stream.
   http.get('/mcp', (c) => c.body('This MCP endpoint is stateless (POST JSON-RPC only)', 405))
   http.delete('/mcp', (c) => c.body(null, 405))

@@ -68,7 +68,7 @@ export function registerAgents(http: Http, app: App, h: Helpers) {
   })
 
   /** Body: an AgentActionRequest, or { apply: proposalId, paths? } / { discard: proposalId } for previewed suggestions. */
-  http.post('/p/:pid/:ver/agent/action/:dataset', async (c) => {
+  http.post('/p/:pid/:ver/agent/action/:dataset', { module: 'ai', dryRun: true }, async (c) => {
     const ctx = pctx(c)
     need(ctx.access, 'content:write', ctx.ds.name)
     const b = await body(c)

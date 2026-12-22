@@ -132,7 +132,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
   })
 
   // TES-517: PATCH (keys left out keep their value), like every merging settings route.
-  http.patch('/v1/projects/:pid/ai', async (c) => {
+  http.patch('/v1/projects/:pid/ai', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid'))
     if (!projectAdmin(a) && !isInstanceAdmin(a)) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin' }, hint: 'A project admin changes roles, knowledge and privateMedia; an instance admin also enabled, models, budget and logRetentionDays' })
     const { dryRun, ...patch } = await json(c)
@@ -201,7 +201,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     return c.json(saveAction(app, ictx(c, 'content:write', b.dataset), b, c.req.param('id')))
   })
   http.delete('/v1/projects/:pid/ai/actions/:id', (c) => c.json(deleteAction(app, ictx(c, 'content:write'), c.req.param('id'))))
-  http.post('/v1/projects/:pid/ai/actions/:id/run', async (c) => {
+  http.post('/v1/projects/:pid/ai/actions/:id/run', { dryRun: true }, async (c) => {
     const b = await json(c)
     if (b.dryRun !== undefined && typeof b.dryRun !== 'boolean') throw new SepareError(400, 'bad_request', 'dryRun must be true or false')
     const ctx = ictx(c, 'content:write', b.dataset)

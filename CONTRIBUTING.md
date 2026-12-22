@@ -557,7 +557,33 @@ export function registerExample(http: Http, app: App, h: Helpers) {
 }
 ```
 
-Add one `registerExample(http, app, h)` line to `src/server/http.ts`. Use `h.access` and `h.need` for permission checks, and `h.body(c)` to parse JSON bodies. A route served at each level (the same path under `/v1/instance`, `/v1/organizations/:oid` and `/v1/projects/:pid`) asks `h.levelCaller(c, level, { write, module })` instead: the level's check, the module switch at that level (organization paths are not in the module table), and whether the caller may change what the level stores (`src/server/routes/levels.ts`). Project API routes live under `/p/:pid/:ver/...`. Where a route lives: content under `/p/:pid/:ver/…`, a project's management under `/v1/projects/:pid/…`, an organization's under `/v1/organizations/:oid/…`, and everything that reads or changes the whole instance (it needs an instance admin or an instance token) under `/v1/instance/…`. The signed-in account is `/v1/auth/…`; catalogs any member reads (`/v1/docs`, `/v1/skills`, `/v1/plugins/catalog`, `/v1/field-types`) and a person's own things (`/v1/views`, `/v1/profiles`, `/v1/calendar/feeds`) stay at `/v1/`.
+Add one `registerExample(core, app, h)` line to `src/server/http.ts`. Use `h.access` and `h.need` for permission checks, and `h.body(c)` to parse JSON bodies. A route served at each level (the same path under `/v1/instance`, `/v1/organizations/:oid` and `/v1/projects/:pid`) asks `h.levelCaller(c, level, { write, module })` instead: the level's check, the module switch at that level (the HTTP layer checks the module of the project or the instance only), and whether the caller may change what the level stores (`src/server/routes/levels.ts`). Project API routes live under `/p/:pid/:ver/...`. Where a route lives: content under `/p/:pid/:ver/…`, a project's management under `/v1/projects/:pid/…`, an organization's under `/v1/organizations/:oid/…`, and everything that reads or changes the whole instance (it needs an instance admin or an instance token) under `/v1/instance/…`. The signed-in account is `/v1/auth/…`; catalogs any member reads (`/v1/docs`, `/v1/skills`, `/v1/plugins/catalog`, `/v1/field-types`) and a person's own things (`/v1/views`, `/v1/profiles`, `/v1/calendar/feeds`) stay at `/v1/`.
+
+### Route facts
+
+`http` is a `Routes` (`src/server/route-facts.ts`). A route declares its facts where it is registered, as an optional argument before the handler; nothing else lists routes by path:
+
+```ts
+const r = http.scope({ base: '/p/:pid/:ver', module: 'notes' })   // facts and a path prefix for a group of routes
+r.get('/notes/:dataset', (c) => …)
+r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => …)       // the route's own facts win
+```
+
+- **`module`:** the optional module the route belongs to, or `'core'`. It comes from the scope the area is registered in. While the module is off the route answers `404 module_disabled`.
+- **`moduleCheck: 'route'`:** the route asks for the module itself, after its permission check (`h.levelCaller` at an organization's level).
+- **`dryRun`:** the route takes `dryRun: true`. `call_api` and `describe_api` offer it, and it needs no approval.
+- **`whilePaused`:** a write method that still answers while saving is paused for database maintenance: a read that takes a body.
+- **`whileReadOnly`:** a write method that is served for an archived project: a read that takes a body, or a request that takes access or work away.
+
+The server does not start with a route that has no module, a route registered past `Routes`, or a write route without an agent tier. The tiers stay in one table, `ROUTE_RULES` in `src/auth/agent-boundaries.ts`, so that a reviewer reads all boundaries in one place.
+
+`test/route-facts.test.ts` compares the facts of every route and MCP tool with `test/fixtures/route-facts.txt` and `tool-facts.txt`. After a new route or a deliberate change, update them and review the difference:
+
+```bash
+UPDATE_FACTS=1 npm test -- test/route-facts.test.ts
+```
+
+### Methods
 
 Methods follow one rule (TES-715):
 

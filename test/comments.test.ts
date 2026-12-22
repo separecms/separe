@@ -7,9 +7,10 @@
 // trashed or deleted), deleted documents, retention, the module switch at each level, and the MCP tools (a person's
 // agent credential acts as that person).
 import { test } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { MODULES, moduleEnabled, moduleForPath, setInstanceModules, setOrganizationModules, onlyModules } from '../src/modules.ts'
+import { MODULES, moduleEnabled, setInstanceModules, setOrganizationModules, onlyModules } from '../src/modules.ts'
 import { organizationOfProject } from '../src/lib/switches.ts'
 import { checkSchema } from '../src/schema/meta.ts'
 import { comments, mentionsOf } from '../src/comments/service.ts'
@@ -107,11 +108,11 @@ test('setup: schema, members, tokens and documents', async () => {
 test('comments is a module, off by default; while off every route answers 404 module_disabled and MCP has no comment tools', async () => {
   assert.ok(MODULES.includes('comments'))
   assert.equal(moduleEnabled(h.app, 'comments', h.pid), false)
-  assert.deepEqual(moduleForPath(`${C}/counts`), { module: 'comments', projectId: h.pid, also: ['notes'] }) // TES-586: a note's discussion is served while the notes module is on
-  assert.equal(moduleForPath(I), null, 'the Inbox of a person is core (TES-482 N3: page mentions notify without comments)')
-  assert.equal(moduleForPath(`${I}/state`), null)
-  assert.equal(moduleForPath(`${V}/comments/notifications`)?.module, 'comments', 'TES-879: no notification route of its own')
-  assert.equal(moduleForPath('/v1/auth/notifications'), null, 'a person can always turn comment emails off')
+  assert.equal(moduleAt(h.http, `${C}/counts`), 'comments') // TES-586: a note's discussion is served while the notes module is on
+  assert.equal(moduleAt(h.http, I), 'core', 'the Inbox of a person is core (TES-482 N3: page mentions notify without comments)')
+  assert.equal(moduleAt(h.http, `${I}/state`), 'core')
+  assert.equal(moduleAt(h.http, `${V}/comments/notifications`), null, 'TES-879: no notification route of its own')
+  assert.equal(moduleAt(h.http, '/v1/auth/notifications'), 'core', 'a person can always turn comment emails off')
   for (const [method, path] of [['GET', C], ['POST', C], ['GET', `${C}/counts?ids=p1`], ['GET', `${C}/people?documentId=p1`], ['PATCH', `${C}/cmt_x`], ['DELETE', `${C}/cmt_x`]] as const) {
     const r = await h.call(method, path, { body: method === 'GET' || method === 'DELETE' ? undefined : {} })
     assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'comments'], `${method} ${path}: ${r.text}`)

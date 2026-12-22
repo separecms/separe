@@ -20,7 +20,7 @@
 //   POST   /p/:pid/:ver/notes/:dataset/:id/read              mark your notices about the note read (the Studio opens it)
 // The discussion of a note is the comment routes (…/comments/:dataset?documentId=<note id>), open while the notes module
 // is on, with or without the comments module. While the notes module is off these routes answer 404 module_disabled.
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/types.ts'
 import { badRequest } from '../../lib/errors.ts'
@@ -33,7 +33,7 @@ import { type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerNotes(http: Http, app: App, h: Helpers) {
   const svc = notes(app)
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/p/:pid/:ver' })
   const nctx = (c: Context<Env>): Ctx => {
     const ctx = h.pctx(c)
     c.header('Cache-Control', 'private, no-store')
@@ -51,14 +51,14 @@ export function registerNotes(http: Http, app: App, h: Helpers) {
     refuseOffsetPaging(q)
     return c.json(svc.list(nctx(c), { notebook: q.notebook, visibility: q.visibility, pinned: q.pinned, q: q.q, linkedTo: q.linkedTo, page: q.page, pageSize: q.pageSize, sort: q.sort, order: q.order }))
   })
-  r.post('/notes/:dataset', async (c) => {
+  r.post('/notes/:dataset', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
     const b = await object(c, 'Body: { "title": "Launch checklist", "body": "Markdown or Portable Text", "notebook"?: "<id>", "visibility"?: "personal" | "shared", "pinned"?: true, "links"?: ["<document id>"], "icon"?: "📝", "cover"?: "<image asset id>", "properties"?: [{ "name": "Status", "kind": "select", "value": "Draft" }], "subscribers"?: ["usr_…"], "dryRun"?: true }')
     const out = svc.create(ctx, b, { dryRun: dry(c, b) })
     return c.json('dryRun' in out ? out : { note: out }, 'dryRun' in out ? 200 : 201)
   })
   r.get('/notes/:dataset/notebooks', (c) => c.json({ notebooks: svc.notebooks(nctx(c)) }))
-  r.post('/notes/:dataset/notebooks', async (c) => {
+  r.post('/notes/:dataset/notebooks', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
     const b = await object(c, 'Body: { "title": "Clients", "description"?: "…", "icon"?: "💼", "dryRun"?: true }')
     const out = svc.createNotebook(ctx, { title: b.title, description: b.description, icon: b.icon }, { dryRun: dry(c, b) })
@@ -69,18 +69,18 @@ export function registerNotes(http: Http, app: App, h: Helpers) {
     const b = await object(c, 'Body: { "title"?: "Clients", "description"?: "…", "icon"?: "💼" | null }')
     return c.json({ notebook: svc.updateNotebook(ctx, c.req.param('id'), { title: b.title, description: b.description, icon: b.icon }) })
   })
-  r.delete('/notes/:dataset/notebooks/:id', (c) => c.json(svc.deleteNotebook(nctx(c), c.req.param('id'), { dryRun: dry(c) })))
+  r.delete('/notes/:dataset/notebooks/:id', { dryRun: true }, (c) => c.json(svc.deleteNotebook(nctx(c), c.req.param('id'), { dryRun: dry(c) })))
   r.get('/notes/:dataset/type', (c) => c.json({ type: svc.editorType(nctx(c)) }))
 
   r.get('/notes/:dataset/:id', (c) => c.json({ note: svc.get(nctx(c), c.req.param('id')) }))
-  r.patch('/notes/:dataset/:id', async (c) => {
+  r.patch('/notes/:dataset/:id', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
     const b = await object(c, 'Body: { "title"?, "body"?, "notebook"?: "<id>" | null, "visibility"?: "personal" | "shared", "pinned"?: true | false, "links"?: ["<document id>"], "icon"?: "📝" | null, "cover"?: "<image asset id>" | null, "properties"?: [{ "name", "kind", "value" }] | null, "ifRevisionID"?: "<rev>", "dryRun"?: true }')
     const out = svc.update(ctx, c.req.param('id'), b, { dryRun: dry(c, b) })
     return c.json('dryRun' in out ? out : { note: out })
   })
-  r.delete('/notes/:dataset/:id', (c) => c.json(svc.remove(nctx(c), c.req.param('id'), { dryRun: dry(c) })))
-  r.post('/notes/:dataset/:id/revisions/restore', async (c) => {
+  r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => c.json(svc.remove(nctx(c), c.req.param('id'), { dryRun: dry(c) })))
+  r.post('/notes/:dataset/:id/revisions/restore', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
     const b = await object(c, 'Body: { "revision": "<rev>", "fields"?: ["title", "body", "icon", "cover", "properties"], "block"?: { "field": "body", "key": "<_key>" }, "dryRun"?: true }')
     const out = svc.restoreRevision(ctx, c.req.param('id'), { revision: b.revision, fields: b.fields, block: b.block }, { dryRun: dry(c, b) })
@@ -97,7 +97,7 @@ export function registerNotes(http: Http, app: App, h: Helpers) {
     return c.json({ note: b.following === false ? svc.unsubscribe(ctx, c.req.param('id'), input) : svc.subscribe(ctx, c.req.param('id'), input) })
   })
   r.get('/notes/:dataset/:id/people', (c) => c.json({ people: svc.people(nctx(c), c.req.param('id')) }))
-  r.post('/notes/:dataset/:id/reminders', async (c) => {
+  r.post('/notes/:dataset/:id/reminders', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
     const b = await object(c, 'Body: { "at": "2026-12-01T09:00:00Z", "text"?: "Check the figures", "dryRun"?: true }')
     const out = svc.addReminder(ctx, c.req.param('id'), { at: b.at, text: b.text }, { dryRun: dry(c, b) })
@@ -111,5 +111,4 @@ export function registerNotes(http: Http, app: App, h: Helpers) {
     const me = personOf(ctx.access)
     return c.json({ read: me ? notesNotify(app).markNoteRead(me, ctx.ds, d._id) : 0 })
   })
-  http.route('/p/:pid/:ver', r)
 }

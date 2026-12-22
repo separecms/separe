@@ -7,14 +7,14 @@
 import './all-modules.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { Hono } from 'hono'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { securityHarness } from './security-helpers.ts'
-import { MODULES, moduleForPath, onlyModules, setInstanceModules } from '../src/modules.ts'
+import { MODULES, onlyModules, setInstanceModules } from '../src/modules.ts'
 import { routeBoundary, routeRule, toolBoundary, type Boundary } from '../src/auth/agent-boundaries.ts'
-import { blockedWhileArchived } from '../src/content/archive.ts'
-import { allowedWhilePaused } from '../src/server/read-only.ts'
-import { routeTable } from '../src/mcp/dispatch.ts'
+import type { Env } from '../src/server/routes/shared.ts'
+import { Routes, assertRouteFacts, factsOf } from '../src/server/route-facts.ts'
 import { providers, globalProviders, type GlobalTool, type Tool } from '../src/mcp/registry.ts'
 import type { McpCredential } from '../src/mcp/credential.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
@@ -37,7 +37,7 @@ const concrete = (path: string) => path.replace(/:([a-zA-Z]+)(\{[^}]*\})?\??/g, 
 /** Paths of optional areas: with the modules off, the owner asks (their own check may come after the permission). */
 const AREA = /\/(ai|agents?|digests?|digest-sources|notification-[a-z]+|chat[a-z-]*|analytics|firewall|security|translation|profiles|comments|notes|discussions|feeds|forms|automation[a-z-]*)(\/|$)/
 
-const table = [...new Map(routeTable(app).filter((r) => r.method !== 'ALL').map((r) => [`${r.method} ${r.path}`, r])).values()]
+const table = [...new Map(http.routes.filter((r) => r.method !== 'ALL').map((r) => [`${r.method} ${r.path}`, r])).values()]
   .sort((a, b) => (a.path === b.path ? a.method.localeCompare(b.method) : a.path < b.path ? -1 : 1))
 
 async function answer(method: string, path: string, opts: Parameters<typeof call>[2]) {
@@ -70,12 +70,12 @@ test('the facts of every route', async () => {
     const path = concrete(r.path)
     const rule = routeRule(r.method, path)
     const f = [`tier=${rule ? tiers((b) => routeBoundary(app, r.method, path, b)) : 'open'}`]
-    const also = moduleForPath(path)?.also
-    if (also) f.push(`openedBy=${also.join(',')}`)
-    if (r.dryRun) f.push('dry')
+    const own = factsOf(r)!
+    if (own.openedBy) f.push(`openedBy=${own.openedBy.join(',')}`)
+    if (own.dryRun) f.push('dry')
     if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method)) {
-      if (allowedWhilePaused(http, r.method, path)) f.push('whilePaused')
-      if (!blockedWhileArchived(r.method, path)) f.push('whileArchived')
+      if (own.whilePaused) f.push('whilePaused')
+      if (own.whileReadOnly) f.push('whileArchived')
     }
     f.push(`anonymous=${word(await answer(r.method, path, { anonymous: true }))}`)
     if (/^\/(v1\/projects\/:pid|p\/:pid)/.test(r.path)) f.push(`reader=${word(await answer(r.method, path, { token: reader }))}`)
@@ -109,4 +109,34 @@ test('the facts of every MCP tool', () => {
   for (const p of providers) for (const t of p({ app, project, access, digest: '' })) if (!seen.has(t.name)) seen.set(t.name, line(t))
   for (const p of globalProviders) for (const t of p({ app, credential, catalog: true })) if (!seen.has(t.name)) seen.set(t.name, line(t))
   compare('tool-facts.txt', [...seen.keys()].sort().map((k) => seen.get(k)!))
+})
+
+// ------------------------------------------------------------------------------------------------ fail closed
+
+test('a route without facts, or a write route without an agent tier, does not start the server', () => {
+  const ok = () => true
+  const fresh = () => new Hono<Env>()
+  assert.throws(() => new Routes(fresh()).get('/v1/x', (c) => c.text('')), /has no module/)
+  assert.throws(() => new Routes(fresh()).scope({ base: '/v1' }).post('/x', { dryRun: true }, (c) => c.text('')), /has no module/)
+
+  const raw = fresh()
+  raw.get('/v1/raw', (c) => c.text(''))
+  assert.throws(() => assertRouteFacts(raw, ok), /without facts.*GET \/v1\/raw/)
+
+  const untiered = fresh()
+  new Routes(untiered, { module: 'core' }).delete('/v1/things/:id', (c) => c.text(''))
+  assert.throws(() => assertRouteFacts(untiered, () => false), /without an agent tier.*DELETE \/v1\/things\/:id/)
+  assert.doesNotThrow(() => assertRouteFacts(untiered, ok))
+})
+
+test('the facts of a scope reach its routes, and a route\'s own facts win', () => {
+  const http = fresh()
+  const notes = new Routes(http, { module: 'core' }).scope({ base: '/p/:pid', module: 'notes', openedBy: ['comments'] })
+  notes.get('/notes', (c) => c.text(''))
+  notes.delete('/notes/:id', { module: 'core', dryRun: true }, (c) => c.text(''))
+  assert.deepEqual(http.routes.map((r) => [r.path, factsOf(r)]), [
+    ['/p/:pid/notes', { module: 'notes', openedBy: ['comments'] }],
+    ['/p/:pid/notes/:id', { module: 'core', openedBy: ['comments'], dryRun: true }],
+  ])
+  function fresh() { return new Hono<Env>() }
 })

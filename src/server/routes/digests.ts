@@ -66,57 +66,58 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
 
   const routes = (prefix: string, level: DigestOwner['level']) => {
     const p = (path: string) => `${prefix}${path}`
+    const r = http.scope({ moduleCheck: level === 'project' ? 'gate' : 'route' }) // the others are checked by `target`, after who asks
     // TES-819: the answer also lists what a digest can go to besides people (the place's channels, a project's chat
     // spaces, the audience roles) and whether it can have an AI summary now.
-    http.get(p('/digest-sources'), (c) => {
+    r.get(p('/digest-sources'), (c) => {
       const t = target(c, level, false)
       return c.json({ level, sources: svc().sources(level, t.place), targets: targetChoices(app, t.owner), aiSummary: summaryStatus(app, t.owner) })
     })
-    http.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, pause: svc().pauseState(t.owner), digests: svc().list(t.owner) }) })
+    r.get(p('/digests'), (c) => { const t = target(c, level, false); return c.json({ level, canManage: t.manage, pause: svc().pauseState(t.owner), digests: svc().list(t.owner) }) })
     // Before /digests/:id: "pause" is not an id.
-    http.put(p('/digests/pause'), async (c) => {
+    r.put(p('/digests/pause'), async (c) => {
       const t = target(c, level, true)
       return c.json(svc().pause(t.owner, await objectBody(h, c), t.principal))
     })
-    http.post(p('/digests'), async (c) => {
+    r.post(p('/digests'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
       const r = await svc().upsert(t.owner, null, rest, caller(t, { projectId: t.owner.projectId, definition: { dataset: typeof rest.dataset === 'string' ? rest.dataset : null } }), dry)
       return c.json(r, dry ? 200 : 201)
     })
     // Before /digests/:id: "preview" is not an id.
-    http.post(p('/digests/preview'), async (c) => {
+    r.post(p('/digests/preview'), async (c) => {
       const t = target(c, level, false)
       const b = await objectBody(h, c)
       const draft = svc().draft(t.owner, b.definition ?? {}, t.place)
       return c.json(await svc().preview(draft, caller(t, draft), { as: typeof b.as === 'string' ? b.as : null }))
     })
-    http.get(p('/digests/:id'), (c) => {
+    r.get(p('/digests/:id'), (c) => {
       const t = target(c, level, false)
       const d = svc().get(t.owner, c.req.param('id')!)
       return c.json({ digest: svc().view(d) })
     })
-    http.patch(p('/digests/:id'), async (c) => {
+    r.patch(p('/digests/:id'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry, rest } = dryRunOf(c, await objectBody(h, c))
       const d = svc().get(t.owner, c.req.param('id')!)
       const dataset = rest.dataset !== undefined ? (typeof rest.dataset === 'string' ? rest.dataset : null) : d.definition.dataset
       return c.json(await svc().upsert(t.owner, d.id, rest, caller(t, { projectId: d.projectId, definition: { dataset } }), dry))
     })
-    http.delete(p('/digests/:id'), (c) => { const t = target(c, level, true); return c.json(svc().remove(t.owner, c.req.param('id')!, t.principal)) })
-    http.post(p('/digests/:id/preview'), async (c) => {
+    r.delete(p('/digests/:id'), (c) => { const t = target(c, level, true); return c.json(svc().remove(t.owner, c.req.param('id')!, t.principal)) })
+    r.post(p('/digests/:id/preview'), async (c) => {
       const t = target(c, level, false)
       const b = await objectBody(h, c)
       if (b.as !== undefined && b.as !== null && typeof b.as !== 'string') throw badRequest('as must be a user id', { field: 'as' }, 'Leave it out to preview the digest as you get it')
       const d = svc().get(t.owner, c.req.param('id')!)
       return c.json(await svc().preview(d, caller(t, d), { as: (b.as as string | undefined) ?? null }))
     })
-    http.post(p('/digests/:id/test'), async (c) => {
+    r.post(p('/digests/:id/test'), async (c) => {
       const t = target(c, level, true)
       const d = svc().get(t.owner, c.req.param('id')!)
       return c.json(await svc().test(d, caller(t, d)))
     })
-    http.post(p('/digests/:id/send'), async (c) => {
+    r.post(p('/digests/:id/send'), { dryRun: true }, async (c) => {
       const t = target(c, level, true)
       const { dry } = dryRunOf(c, await objectBody(h, c))
       const d = svc().get(t.owner, c.req.param('id')!)
@@ -125,7 +126,7 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
       if (!r) throw new SepareError(409, 'conflict', 'This digest is being sent right now', { hint: 'Wait a moment and read its history (GET …/runs)' })
       return c.json(r)
     })
-    http.get(p('/digests/:id/runs'), (c) => {
+    r.get(p('/digests/:id/runs'), (c) => {
       const t = target(c, level, false)
       const d = svc().get(t.owner, c.req.param('id')!)
       return c.json(svc().history(d, queryInt(c.req.query('page'), { def: 1, min: 1, name: 'page' }), queryInt(c.req.query('pageSize'), { def: 20, min: 1, max: 100, name: 'pageSize' })))
@@ -136,8 +137,8 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   routes('/v1/instance', 'instance')
 
   // ---------------------------------------------------------------- a person's own digests
-  http.get('/v1/auth/digests', (c) => { c.header('Cache-Control', 'private, no-store'); return c.json(svc().mine(h.userOf(c))) })
-  http.put('/v1/auth/digests/:id/subscription', async (c) => {
+  http.get('/v1/auth/digests', { module: 'core' }, (c) => { c.header('Cache-Control', 'private, no-store'); return c.json(svc().mine(h.userOf(c))) })
+  http.put('/v1/auth/digests/:id/subscription', { module: 'core' }, async (c) => {
     const user = h.userOf(c)
     const b = await objectBody(h, c)
     if (typeof b.subscribed !== 'boolean') throw badRequest('subscribed must be true or false', { field: 'subscribed' }, '{ "subscribed": false } unsubscribes you; true subscribes you (again)')

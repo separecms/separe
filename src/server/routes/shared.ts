@@ -1,5 +1,6 @@
 // Shared types and helpers for route modules.
-import type { Hono, Context } from 'hono'
+import type { Context } from 'hono'
+import type { MatchedRoute, Routes } from '../route-facts.ts' // TES-894
 import { resolve } from 'node:path'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import type { Permission, Perspective, User } from '../../store/types.ts'
@@ -26,8 +27,11 @@ export type Env = { Variables: { principal: Principal; internal?: boolean
   /** TES-429: the request carried a session cookie that no longer signs in, and why (401s say so). */
   sessionEnded?: SessionEndReason
   /** TES-902: the status of a refusal (401, 403) that the project boundary answered as an unknown project (404). */
-  refusedAs?: number } }
-export type Http = Hono<Env>
+  refusedAs?: number
+  /** TES-894: the route the request matched, with its facts (src/server/route-facts.ts routeOf); null for none. */
+  route?: MatchedRoute | null } }
+/** What a register function gets: Hono's methods, with the facts of each route (src/server/route-facts.ts). */
+export type Http = Routes
 export const ROOT = resolve(import.meta.dirname, '../../..')
 export const PERSPECTIVES: Perspective[] = ['published', 'drafts', 'raw']
 /** 0.17 (TES-316): the API version of a data-plane route (`/p/:pid/:ver/…`): v1 or a date like Sanity's v2025-02-19. */

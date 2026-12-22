@@ -20,9 +20,8 @@
 //   GET    …/comments/:dataset?awaiting=me                 the open threads that wait for your answer, grouped by document
 // A person's comment notices (mentions and replies) are in their Inbox's Updates (TES-879: GET /v1/projects/:pid/inbox?tab=updates,
 // read and unread with POST …/inbox/state); the emails are switched in Account › Notifications (kinds comments.mention, comments.reply).
-// While the module is off the comment routes answer 404 module_disabled (src/modules.ts ROUTE_RULES).
-import { allowWhilePaused } from '../read-only.ts' // TES-460
-import { Hono, type Context } from 'hono'
+// While the module is off the comment routes answer 404 module_disabled (its scope in src/server/http.ts).
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/types.ts'
 import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'
@@ -41,7 +40,7 @@ const pendingIds = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x 
 
 export function registerComments(http: Http, app: App, h: Helpers) {
   const svc = comments(app)
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/p/:pid/:ver' })
   const cctx = (c: Context<Env>): Ctx => {
     const ctx = h.pctx(c)
     c.header('Cache-Control', 'private, no-store')
@@ -67,13 +66,12 @@ export function registerComments(http: Http, app: App, h: Helpers) {
     if (!ids.length) throw badRequest('ids is required: document ids separated by commas', undefined, '?ids=post-1,post-2')
     return c.json({ counts: svc.counts(ctx, ids) })
   })
-  r.post('/comments/:dataset/counts', async (c) => {
+  r.post('/comments/:dataset/counts', { whilePaused: true }, async (c) => {
     const ctx = cctx(c)
     const b = await object(c, 'Body: { "ids": ["post-1", "post-2"] } (at most 500)')
     if (!Array.isArray(b.ids) || !b.ids.length || !b.ids.every((x) => typeof x === 'string' && x.length <= 200)) throw badRequest('ids is required: an array of document ids', undefined, '{ "ids": ["post-1", "post-2"] }')
     return c.json({ counts: svc.counts(ctx, b.ids as string[]) })
   })
-  allowWhilePaused(r, 'POST', '/comments/:dataset/counts') // TES-460: answers while saving is paused
   r.get('/comments/:dataset/people', (c) => {
     const ctx = cctx(c)
     return c.json({ people: svc.people(ctx, c.req.query('documentId')) })
@@ -128,7 +126,7 @@ export function registerComments(http: Http, app: App, h: Helpers) {
   r.delete('/comments/:dataset/:id/reactions', (c) => c.json({ comment: svc.react(cctx(c), c.req.param('id'), c.req.query('emoji'), false) }))
 
   r.get('/comments/:dataset/:id', (c) => c.json({ thread: svc.thread(cctx(c), c.req.param('id')) }))
-  r.post('/comments/:dataset', async (c) => {
+  r.post('/comments/:dataset', { dryRun: true }, async (c) => {
     const ctx = cctx(c)
     const b = await object(c, 'Body: { "documentId": "…", "body": "Text, mention with <@user id>", "anchor"?: { "field"?, "block"?, "text"? }, "threadId"?: "<comment id, to reply>", "attachments"?: ["catt_…" | { "assetId" } | { "url" }], "dryRun"?: true }')
     // Attachments given as an asset or a URL become pending uploads first (after the write checks, before any fetch).
@@ -142,7 +140,7 @@ export function registerComments(http: Http, app: App, h: Helpers) {
       return c.json(out, out.dryRun ? 200 : 201)
     } catch (e) { await att.discard(ctx.project.id, made); throw e }
   })
-  r.patch('/comments/:dataset/:id', async (c) => {
+  r.patch('/comments/:dataset/:id', { dryRun: true }, async (c) => {
     const ctx = cctx(c)
     const b = await object(c, 'Body: { "body"?: "The new text", "attachments"?: ["catt_…"] (the files after the edit), "dryRun"?: true }')
     const dryRun = dry(c, b)
@@ -161,7 +159,6 @@ export function registerComments(http: Http, app: App, h: Helpers) {
     return c.json({ thread: svc.resolve(ctx, c.req.param('id'), b.resolved !== false) })
   })
   r.delete('/comments/:dataset/:id', (c) => c.json({ comment: svc.trash(cctx(c), c.req.param('id')) }))
-  http.route('/p/:pid/:ver', r)
 
 }
 

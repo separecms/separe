@@ -71,9 +71,9 @@ export function registerClientDetails(http: Http, app: App, h: Helpers) {
   }
 
   http.get('/v1/instance/client-details', get('instance'))
-  http.patch('/v1/instance/client-details', patch('instance'))
+  http.patch('/v1/instance/client-details', { dryRun: true }, patch('instance'))
   http.get('/v1/organizations/:oid/client-details', get('organization'))
-  http.patch('/v1/organizations/:oid/client-details', patch('organization'))
+  http.patch('/v1/organizations/:oid/client-details', { dryRun: true }, patch('organization'))
   http.get('/v1/projects/:pid/client-details', get('project'))
-  http.patch('/v1/projects/:pid/client-details', patch('project'))
+  http.patch('/v1/projects/:pid/client-details', { dryRun: true }, patch('project'))
 }

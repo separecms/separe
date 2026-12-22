@@ -49,7 +49,8 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
    * or the error the decision would answer. TES-931: revs { taskId: rev } names the draft revision the caller looked at
    * (details.rev of a draft review): a draft that changed since answers 409 revision_mismatch.
    */
-  http.post('/v1/projects/:pid/tasks/decide', async (c) => {
+  // whileReadOnly: rejecting or cancelling takes work away; decideTask refuses every other decision itself.
+  http.post('/v1/projects/:pid/tasks/decide', { dryRun: true, whileReadOnly: true }, async (c) => {
     const a = acc(c)
     const b = await h.body(c)
     const ids = isObj(b) && Array.isArray(b.ids) ? [...new Set((b.ids as unknown[]).map(String))] : []

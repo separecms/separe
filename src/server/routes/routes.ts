@@ -10,7 +10,7 @@
 //   GET  /p/:pid/:ver/routes/:dataset/sitemap         one file as JSON (Next MetadataRoute.Sitemap)
 //   GET  /p/:pid/:ver/routes/:dataset/sitemap/pages   ?site=&host=&base=  the files of the sitemap (generateSitemaps)
 //   GET  /p/:pid/:ver/routes/:dataset/config          ?site=  public routing snapshot (what the Next proxy embeds)
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import { publicCacheControl, PRIVATE_CACHE_CONTROL } from '../../cache/http.ts' // WS-M
 import { projectTag, projectScoped, datasetTag } from '../../cache/tags.ts' // R-07
 import { createHash } from 'node:crypto'
@@ -122,7 +122,7 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
     return c.json(i18nView(app, app.project(a.projectId)))
   })
   // 0.17: PATCH (top-level i18n keys merge; send whole objects for the keys you change).
-  http.patch('/v1/projects/:pid/i18n', async (c) => {
+  http.patch('/v1/projects/:pid/i18n', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     // TES-677: one write of sites. A site's languages, routing and front page are part of the site (PUT …/sites).
@@ -142,7 +142,7 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- resolver API (public for public datasets)
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   const { pctx } = h
   /** Published routes of public datasets are public (cached + ETagged); drafts and private datasets need content:read. */
   const reader = (c: Context<Env>) => {
@@ -371,5 +371,4 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
     return cache(c, r) ?? c.json({ version: 1, defaultSite: configs[0]?.site ?? '', sites: configs })
   })
 
-  http.route('/p/:pid/:ver', p)
 }

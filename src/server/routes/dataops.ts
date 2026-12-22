@@ -106,7 +106,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   //   body: the archive (a Separe or Sanity .tar.gz, or NDJSON)
   // Through the write pipeline: content:write (assets:write for files, content:publish with as=published); the
   // archive's schema and settings need admin. Overwriting documents takes a safety snapshot first.
-  http.post('/p/:pid/:ver/import/:dataset', async (c) => {
+  http.post('/p/:pid/:ver/import/:dataset', { dryRun: true }, async (c) => {
     const ctx = h.pctx(c)
     const q = c.req.query()
     // Before the body is read: only callers who may import get to send one.
@@ -128,7 +128,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------- TES-482 (N4): a Notion export into one dataset
   //   POST /p/:pid/v1/import/:dataset/notion?dryRun=1&pageType=&publish=1&overwrite=1&columns=<JSON>   body: the .zip (Markdown & CSV)
   // content:write (assets:write for files, schema:write when types are created, content:publish with publish=1).
-  http.post('/p/:pid/:ver/import/:dataset/notion', async (c) => {
+  http.post('/p/:pid/:ver/import/:dataset/notion', { dryRun: true }, async (c) => {
     const ctx = h.pctx(c)
     need(ctx.access, 'content:write', ctx.ds.name) // before the body is read
     const q = c.req.query()
@@ -246,7 +246,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     const q = c.req.query()
     return c.json(await ops().snapshots.diff(a.projectId, c.req.param('id'), { target: ops().snapshots.holding(a.projectId, c.req.param('id'), q.target), against: q.against || 'live', againstTarget: q.againstTarget || undefined, datasets: list(q.datasets), limit: queryInt(q.limit, { def: 500 }) }))
   })
-  http.post(`${P}/snapshots/:id/restore`, async (c) => {
+  http.post(`${P}/snapshots/:id/restore`, { dryRun: true }, async (c) => {
     const a = admin(c)
     const b = await body(c)
     if (b.schema !== false && !b.ids && !can(a, 'schema:write')) throw forbidden('schema:write')
@@ -293,7 +293,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- promote, deploy, rename
-  http.post(`${P}/datasets/:name/promote`, async (c) => {
+  http.post(`${P}/datasets/:name/promote`, { dryRun: true }, async (c) => {
     const a = admin(c)
     const b = await body(c)
     if (!b.to || typeof b.to !== 'string') throw new SepareError(400, 'bad_request', 'to (target dataset) is required', { hint: 'Send { "to": "<dataset>", "dryRun": true } first to see the diff; createTarget: true creates a new target dataset' })
@@ -305,7 +305,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     return c.json(r)
   })
   // C4 (TES-517): copy this project to another Separe server (it was POST …/deploy).
-  http.post(`${P}/copy-to-server`, async (c) => {
+  http.post(`${P}/copy-to-server`, { dryRun: true }, async (c) => {
     const a = admin(c)
     const b = await body(c)
     if (!b.target) throw badRequest('target (a "separe" backup target) is required')
@@ -313,7 +313,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     if (!r.dryRun) app.activity.record({ action: 'dataops.copied_to_server', projectId: a.projectId, target: { type: 'snapshot', id: r.snapshotId }, details: { target: r.target }, actor: a })
     return c.json(r)
   })
-  http.post(`${P}/migrate/rename-field`, async (c) => {
+  http.post(`${P}/migrate/rename-field`, { dryRun: true }, async (c) => {
     const a = admin(c)
     const b = await body(c)
     if (b.schema !== false) need(a, 'schema:write')

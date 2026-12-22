@@ -10,8 +10,7 @@
 // Permissions: automations:read (reads, validation), automations:write (save, delete, enable, disable, dry runs),
 // automations:run (manual runs, retry, cancel, and `perform` in dry runs). Bodies are limited to 256 KB, hook bodies
 // to 64 KB.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import type { Access } from '../../auth/permissions.ts'
@@ -93,7 +92,7 @@ function service(app: App): AutomationService {
 }
 
 export function registerAutomations(http: Http, app: App, h: Helpers) {
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/v1/projects/:pid' })
 
   /** Access for a project route; `perm` is required (403 otherwise; 401 for anonymous). */
   const ctxFor = (c: Context<Env>, perm: 'automations:read' | 'automations:write' | 'automations:run'): Ctx => {
@@ -153,13 +152,12 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
     const formsOn = moduleEnabled(app, 'forms', ctx.project.id) // 0.54: form and submission triggers need the forms module
     return c.json({ triggerTypes: triggerTypes().filter((t) => formsOn || !['form.submitted', 'submission.status', 'submission.assigned'].includes(t.type)) })
   })
-  r.post('/automations/validate', async (c) => {
+  r.post('/automations/validate', { whilePaused: true, whileReadOnly: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:read')
     const def = definitionOf(await body(c))
     return c.json(service(app).validate(ctx, def))
   })
-  allowWhilePaused(r, 'POST', '/automations/validate') // TES-460: answers while saving is paused
-  r.post('/automations/dry-run', async (c) => {
+  r.post('/automations/dry-run', { whilePaused: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:write')
     const b = await body(c)
     // TES-517: one dry-run route: { id } tests the saved draft, { definition } an unsaved one.
@@ -168,7 +166,6 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
     assertValid(def)
     return c.json(await service(app).dryRun(ctx, def, dryRunInput(c, ctx.access, b)))
   })
-  allowWhilePaused(r, 'POST', '/automations/dry-run') // TES-460: answers while saving is paused
 
   // ---------------------------------------------------------------- templates (TES-774: recipes that make an automation)
   r.get('/automations/templates', (c) => {
@@ -177,7 +174,7 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   })
   // { params?, id?, title?, dryRun?, test? }: dryRun previews (the definition, its validation, a test run with test); without it the
   // automation is saved as a draft (off). A recipe with agents also installs them (project admin).
-  r.post('/automations/templates/:tid', async (c) => {
+  r.post('/automations/templates/:tid', { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:write')
     const b = await body(c)
     const o = isObj(b) ? b : {}
@@ -196,7 +193,7 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------- definitions
   r.get('/automations', (c) => c.json({ automations: service(app).list(ctxFor(c, 'automations:read')) }))
   r.get('/automations/:id', (c) => c.json(service(app).get(ctxFor(c, 'automations:read'), c.req.param('id'))))
-  r.put('/automations/:id', async (c) => {
+  r.put('/automations/:id', { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:write')
     const b = await body(c)
     if (!isObj(b) || !isObj(b.definition)) throw badRequest('Body: { "definition": { … }, "ifVersion"?: number, "dryRun"?: boolean }')
@@ -217,7 +214,8 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   })
   // 0.121 (HTTP-2): one switch: { enabled: true, version? } activates the draft (or that saved version); { enabled: false }
   // stops new runs (also on an archived project: src/content/archive.ts). The definition changes with PUT.
-  r.patch('/automations/:id', async (c) => {
+  // Read-only projects: switching one off is allowed; switching one on is refused in the service (assertWritable).
+  r.patch('/automations/:id', { whileReadOnly: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:write')
     const b = await body(c)
     const o = isObj(b) ? b : {}
@@ -247,7 +245,7 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   // TES-774: a readable diff of two versions (?from=&to=: a number, draft or active; default the draft and the version before it).
   r.get('/automations/:id/diff', (c) => c.json(service(app).diff(ctxFor(c, 'automations:read'), c.req.param('id'), { from: c.req.query('from') || undefined, to: c.req.query('to') || undefined })))
   // TES-774: roll back: the version's definition becomes a new draft version ({ dryRun?, ifVersion? }); enabling stays PATCH.
-  r.post('/automations/:id/versions/:version/restore', async (c) => {
+  r.post('/automations/:id/versions/:version/restore', { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:write')
     const b = await body(c)
     const o = isObj(b) ? b : {}
@@ -282,14 +280,14 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
     if (fromStep !== undefined && typeof fromStep !== 'string') throw badRequest('fromStep must be a step id')
     return c.json(await service(app).retry(ctx, c.req.param('runId'), fromStep ? { fromStep } : undefined), 202)
   })
-  r.post('/automation-runs/:runId/cancel', (c) => c.json(service(app).cancel(ctxFor(c, 'automations:run'), c.req.param('runId'))))
+  r.post('/automation-runs/:runId/cancel', { whileReadOnly: true }, (c) => c.json(service(app).cancel(ctxFor(c, 'automations:run'), c.req.param('runId'))))
 
-  http.route('/v1/projects/:pid', r)
 
   // ---------------------------------------------------------------- incoming hook
   // The key authenticates. Unknown project, unknown or disabled automation, a non-incoming trigger, a wrong key and an
   // archived project all get the same 404, so the endpoint reveals nothing; the service compares keys in constant time.
-  http.post('/p/:pid/:ver/automations/:id/hooks/:key', async (c) => {
+  // whileReadOnly: it answers its generic 404 itself (a 409 would tell a caller without the key that the project exists).
+  http.post('/p/:pid/:ver/automations/:id/hooks/:key', { whileReadOnly: true }, async (c) => {
     if (!/^v(1|\d{4}-\d{2}-\d{2})$/.test(c.req.param('ver'))) throw hookNotFound()
     // TES-915: a body that is too large or not JSON is refused once the key matched: before, the 404 is all there is.
     let raw: Buffer = Buffer.alloc(0), unreadable: unknown = null

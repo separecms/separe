@@ -319,7 +319,8 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- provider webhooks (public)
-  http.post('/p/:pid/:ver/email/events/:provider', async (c) => {
+  // whileReadOnly (WS-O3): bounces and complaints keep being recorded, so nobody is mailed again at a dead address later.
+  http.post('/p/:pid/:ver/email/events/:provider', { whileReadOnly: true }, async (c) => {
     const provider = c.req.param('provider')
     if (!(EVENT_PROVIDERS as readonly string[]).includes(provider)) throw new SepareError(404, 'not_found', 'Not found', { hint: `Providers: ${EVENT_PROVIDERS.join(', ')}` })
     const declared = Number(c.req.header('content-length'))
@@ -618,7 +619,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
   // The same routes at …/email of each level, like activity.ts's: a level leaves out only what does not apply to it.
   for (const [base, l] of [['/v1/projects/:pid/email', projectEmail], ['/v1/organizations/:oid/email', organizationEmail], ['/v1/instance/email', instanceEmail]] as const) {
     http.get(base, l.get)
-    http.patch(base, l.patch)
+    http.patch(base, { dryRun: true }, l.patch)
     if (l.delete) http.delete(base, l.delete)
     http.post(`${base}/test`, l.test)
     http.post(`${base}/domain-check`, l.domainCheck)

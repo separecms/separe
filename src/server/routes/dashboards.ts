@@ -107,21 +107,21 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(svc.readDefinition(place))
   })
-  http.put('/v1/dashboards/:scope/:id/definition', async (c) => {
+  http.put('/v1/dashboards/:scope/:id/definition', { dryRun: true }, async (c) => {
     const place = writePlace(c)
     const b = await h.body(c)
     if (!isObj(b)) throw badRequest('The body is the definition: { "sections": [...] }', undefined, 'GET …/definition returns the current one to start from')
     const { dryRun, ...def } = b
     return c.json(svc.saveDefinition(place, def, { dryRun: dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
-  http.patch('/v1/dashboards/:scope/:id/definition', async (c) => {
+  http.patch('/v1/dashboards/:scope/:id/definition', { dryRun: true }, async (c) => {
     const place = writePlace(c)
     const b = await h.body(c)
     if (!isObj(b)) throw badRequest('The body is { "sections"?: [...], "widgets"?: { "<key>": { width?, title?, settings? } | null } }', undefined, 'GET …/definition shows the keys')
     const { dryRun, ...patch } = b
     return c.json(svc.patchDefinition(place, patch, { dryRun: dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
-  http.delete('/v1/dashboards/:scope/:id/definition', (c) => {
+  http.delete('/v1/dashboards/:scope/:id/definition', { dryRun: true }, (c) => {
     const place = writePlace(c)
     return c.json(svc.resetDefinition(place, { dryRun: h.bool(c.req.query('dryRun')) }))
   })
@@ -135,7 +135,7 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
   })
   // TES-725 (0.135): who arranges the project dashboard: "code" (separe.config.ts, `separe schema deploy`) or "live"
   // (project admins in the Studio, HTTP and MCP). Admins only, with a dry run; the definition stays as it is.
-  http.put('/v1/dashboards/:scope/:id/owner', async (c) => {
+  http.put('/v1/dashboards/:scope/:id/owner', { dryRun: true }, async (c) => {
     const place = adminPlace(c)
     const b = await h.body(c)
     if (!isObj(b)) throw badRequest('The body is { "owner": "code" | "live", "dryRun"?: true }', undefined, 'PUT …/owner { "owner": "live", "dryRun": true }')
@@ -147,20 +147,20 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(svc.templates(place))
   })
-  http.post('/v1/dashboards/:scope/:id/templates/:template/apply', async (c) => {
+  http.post('/v1/dashboards/:scope/:id/templates/:template/apply', { dryRun: true }, async (c) => {
     const place = writePlace(c)
     const b = await h.body(c)
     const body = isObj(b) ? b : {}
     return c.json(svc.applyTemplate(place, c.req.param('template'), { mode: body.mode, tab: body.tab, dryRun: body.dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
-  http.post('/v1/dashboards/:scope/:id/templates', async (c) => {
+  http.post('/v1/dashboards/:scope/:id/templates', { dryRun: true }, async (c) => {
     const place = templatesAdmin(c)
     const b = await h.body(c)
     const body = isObj(b) ? b : {}
     const { dryRun, ...input } = body
     return c.json(svc.saveTemplate(place, input, { dryRun: dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
-  http.delete('/v1/dashboards/:scope/:id/templates/:template', (c) => {
+  http.delete('/v1/dashboards/:scope/:id/templates/:template', { dryRun: true }, (c) => {
     const place = templatesAdmin(c)
     return c.json(svc.deleteTemplate(place, c.req.param('template'), { dryRun: h.bool(c.req.query('dryRun')) }))
   })

@@ -10,7 +10,7 @@
 // Published content of public datasets is public (cached, ETag and Last-Modified); a private dataset needs a token
 // with content:read, like the route resolver. Private types and private documents never appear (the route index and
 // the public view hold neither). While the module is off, every route answers 404 module_disabled (src/modules.ts).
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import { createHash } from 'node:crypto'
 import type { App } from '../context.ts'
 import type { Project } from '../../store/types.ts'
@@ -87,7 +87,7 @@ export function registerFeeds(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await feedsView(app, app.project(a.projectId)))
   })
-  http.patch('/v1/projects/:pid/feeds', async (c) => {
+  http.patch('/v1/projects/:pid/feeds', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid'))
     h.need(a, 'admin')
     c.header('Cache-Control', 'private, no-store')
@@ -116,7 +116,7 @@ export function registerFeeds(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- the feeds (public for public datasets)
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   /** Who reads: published content of a public dataset is public; a private dataset needs content:read. */
   const reader = (c: Context<Env>): FeedRequest & { access: Access; cacheable: boolean } => {
     const ctx = h.pctx(c)
@@ -232,5 +232,4 @@ export function registerFeeds(http: Http, app: App, h: Helpers) {
       ...(q.path ? {} : { custom: ((cu) => cu.feeds.filter((f) => !q.lang || f.lang === q.lang).map((f) => listedCustom(cu, f)))((await customFeeds(app).catalog(r)).custom) }), // 0.100 (TES-656)
     })
   })
-  http.route('/p/:pid/:ver', p)
 }
