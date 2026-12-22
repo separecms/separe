@@ -505,3 +505,23 @@ test('TES-911: one Relation entry; several documents and the other side are its 
   assert.deepEqual([inverseFor({ name: 'story', title: 'Story' }), inverseFor({ name: 'news', title: 'News' }), inverseFor({ name: 'caseStudy' })],
     [{ name: 'stories', title: 'Stories' }, { name: 'news', title: 'News' }, { name: 'caseStudies', title: 'Case studies' }])
 })
+
+test('TES-947: a removed field takes along what only shows it, in the Studio and in the assistant; the schema stays valid', async () => {
+  const { openDraft, toTypeDef, removeField } = await import('../src/schema/type-editor.ts')
+  const { applyOps } = await import('../src/ai/schema-change.ts')
+  const { checkSchema } = await import('../src/schema/meta.ts')
+  const type = () => ({ name: 'story', type: 'document', title: 'Story', fields: [
+    { name: 'title', type: 'string', title: 'Title' }, { name: 'excerpt', type: 'text', title: 'Excerpt' }, { name: 'rank', type: 'number', title: 'Rank' },
+    { name: 'body', type: 'array', title: 'Body', of: [{ type: 'block' }] }],
+    editor: { mode: 'article', title: 'title', lead: 'excerpt', body: 'body', panels: [{ name: 'more', title: 'More', fields: ['rank'] }] },
+    preview: { select: { title: 'title', subtitle: 'excerpt' } }, orderings: [{ name: 'rank', title: 'Rank', by: [{ field: 'rank', direction: 'asc' }] }] })
+  const errors = (t: unknown) => checkSchema({ types: [t] })
+  assert.deepEqual(errors(type()), [])
+  const want = { editor: { mode: 'article', title: 'title', body: 'body' }, preview: { select: { title: 'title' } }, orderings: undefined }
+  const parts = (t: any) => ({ editor: t.editor, preview: t.preview, orderings: t.orderings })
+  let d = openDraft(type() as never)
+  for (const n of ['excerpt', 'rank']) d = removeField(d, d.def.fields.find((f) => f.name === n)!._k)
+  const studio = toTypeDef(d)
+  const ai = applyOps([type()] as never, ['excerpt', 'rank'].map((path) => ({ op: 'remove_field', type: 'story', path })) as never).types[0]
+  for (const t of [studio, ai]) { assert.deepEqual(parts(t), want); assert.deepEqual(errors(t), []) }
+})

@@ -104,8 +104,10 @@ export function renameInLayout(ed: Json, from: string, to: string): void {
   if (Array.isArray(ed.panels)) for (const p of ed.panels) if (isObj(p) && Array.isArray(p.fields)) p.fields = p.fields.map((x: unknown) => (x === from ? to : x))
 }
 
-/** A removed top-level field leaves the panels (a panel left empty goes too). */
+/** A removed top-level field leaves the canvas (that place is chosen automatically again), the properties and the panels (a panel left empty goes too). */
 export function dropFromLayout(ed: Json, name: string): void {
+  for (const k of ['title', 'lead', 'body', 'image'] as const) if (ed[k] === name) delete ed[k]
+  if (Array.isArray(ed.properties)) ed.properties = ed.properties.filter((x: unknown) => x !== name)
   if (!Array.isArray(ed.panels)) return
   ed.panels = ed.panels.map((p: unknown) => (isObj(p) && Array.isArray(p.fields) ? { ...p, fields: p.fields.filter((x: unknown) => x !== name) } : p))
     .filter((p: unknown) => !isObj(p) || !Array.isArray(p.fields) || p.fields.length > 0)

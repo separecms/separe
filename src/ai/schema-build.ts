@@ -38,7 +38,7 @@ export function builtField(spec: Json, list: Json[], ctx: BuilderContext): { fie
   const { of: _of, ...rest } = field
   return { field: { ...rest, type: 'reference', to: [{ type: taxonomy }] } }
 }
-export const FIELD_HINT = `Kinds: ${PROPOSAL_KINDS.join(', ')}; names are camelCase and unique in their list`
+export const FIELD_HINT = `Kinds: ${PROPOSAL_KINDS.join(', ')}; names are camelCase and unique in their list. A reference to a type or taxonomy that does not exist yet: add it in the same call (changes: add_taxonomy or add_type, and this field); another proposal does not exist before it is applied`
 
 /** Every field of a list, or the first problem: a field that cannot be built is never left out silently. */
 function builtFields(specs: unknown, ctx: BuilderContext): { fields: Json[] } | { problem: string } {

@@ -480,13 +480,31 @@ export function replaceField(d: Draft, key: string, json: Json): Draft {
   })
 }
 
+/**
+ * What only shows a removed top-level field goes with it: its places in the editor layout, the preview and the orderings.
+ * What decides when or whether a document is published (dates, embargo) or builds a value (a slug's source) stays, so the
+ * schema check names it and a person decides.
+ */
+export function dropFieldFromType(t: Json, name: string): void {
+  const inside = (s: unknown) => typeof s === 'string' && (s === name || s.startsWith(`${name}.`) || s.startsWith(`${name}[`))
+  if (isObj(t.editor)) dropFromLayout(t.editor, name)
+  if (isObj(t.preview) && isObj(t.preview.select)) {
+    for (const [k, v] of Object.entries(t.preview.select)) if (inside(v)) delete t.preview.select[k]
+    if (!Object.keys(t.preview.select).length) delete t.preview
+  }
+  if (Array.isArray(t.orderings)) {
+    t.orderings = t.orderings.map((o: unknown) => (isObj(o) && Array.isArray(o.by) ? { ...o, by: o.by.filter((b: unknown) => !isObj(b) || !inside(b.field)) } : o))
+      .filter((o: unknown) => !isObj(o) || !Array.isArray(o.by) || o.by.length > 0)
+    if (!(t.orderings as unknown[]).length) delete t.orderings
+  }
+}
+
 export function removeField(d: Draft, key: string): Draft {
   return change(d, (next) => {
     const f = findField(next, key)
     if (!f) return
     f.list.splice(f.index, 1)
-    // A top-level field leaves the editor's panels with it.
-    if (f.list === next.def.fields && isObj((next.def as Json).editor)) dropFromLayout((next.def as Json).editor as Json, String(f.node.name ?? ''))
+    if (f.list === next.def.fields) dropFieldFromType(next.def as Json, String(f.node.name ?? ''))
   })
 }
 
