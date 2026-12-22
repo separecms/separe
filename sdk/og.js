@@ -1,5 +1,5 @@
-// 0.44 (TES-414): share card templates for the Share images plugin (`og`). Dependency-free; it runs in Node, the
-// browser and the server, which uses the same checks and the same binding code (plugins/og/server/render.js).
+// 0.44 (TES-414): share card templates for Share images (the SEO plugin). Dependency-free; it runs in Node, the
+// browser and the server, which uses the same checks and the same binding code (plugins/seo/cards/render.js).
 //
 // A template is data, not code: a tree of elements in Satori's input shape ({ type, props: { style, children } })
 // with bindings. The server never runs template code, so a template deployed with the schema cannot fetch URLs, read

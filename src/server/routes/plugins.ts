@@ -7,7 +7,9 @@ import { can } from '../../auth/permissions.ts'
 import type { Context } from 'hono'
 import { NO_ROUTE_HEADER, PARENT_VARS, PLUGIN_API_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from '../../plugins/runtime.ts'
 import { pluginCatalog } from '../../plugins/catalog.ts' // 0.18 (TES-323)
-import { instancePluginState, pluginState, projectPluginSwitches, setInstancePlugins } from '../../plugins/enablement.ts'
+import { instancePluginState, pluginState, projectPluginSwitches, setInstancePlugins, switchRows } from '../../plugins/enablement.ts'
+import { keptAddress } from '../../plugins/former.ts' // TES-892
+import { splitSwitchName } from '../../plugins/parts.ts' // TES-892
 import { checkSwitchChanges, instanceSwitches } from '../../lib/switches.ts'
 import { installPlugin, pluginChangelog, pluginDetails, pluginReadme, testPlugin, uninstallPlugin } from '../../plugins/install.ts' // 0.21 (WS-W)
 import { findPage, instancePageView, instanceSettingsList, loadedPlugin, projectPageView, projectPreview, projectSettingsList, putInstancePage, putProjectPage, type SettingsPreviewImage } from '../../plugins/settings-api.ts' // 2026-11-17
@@ -21,10 +23,13 @@ function instancePluginsView(app: App) {
   return {
     stored: instanceSwitches(app, 'plugins') ?? {}, // TES-517 (B12): { "<name>": true | false }; a plugin left out is on
     apiVersion: PLUGIN_API_VERSION, supportedApiVersions: SUPPORTED_PLUGIN_API_VERSIONS, configFile: app.plugins.configFile ?? null,
-    plugins: [...app.plugins.plugins.values()].map((lp) => ({
-      name: lp.name, title: lp.def.title ?? lp.manifest?.title ?? lp.name, version: lp.version, description: lp.def.description ?? '', loadedFrom: lp.source,
-      enabledByDefault: lp.enabledByDefault, health: lp.health, warnings: lp.warnings,
-      ...instancePluginState(app, lp.name),
+    plugins: [...app.plugins.plugins.values()].flatMap((lp) => switchRows(lp).map((r) => {
+      const part = r.plugin ? lp.parts.find((p) => `${lp.name}.${p.name}` === r.name)! : null // TES-892
+      return {
+        ...r, version: lp.version, description: part ? part.description : lp.def.description ?? '', loadedFrom: lp.source,
+        enabledByDefault: (part ?? lp).enabledByDefault, ...(part ? {} : { health: lp.health, warnings: lp.warnings }),
+        ...instancePluginState(app, r.name),
+      }
     })),
     loadErrors: app.plugins.loadErrors,
   }
@@ -36,7 +41,7 @@ function instancePluginsView(app: App) {
  */
 function projectSwitchView(app: App, project: Project) {
   return {
-    plugins: [...app.plugins.plugins.values()].map((lp) => ({ name: lp.name, title: lp.def.title ?? lp.manifest?.title ?? lp.name, ...pluginState(app, lp.name, { project }) })),
+    plugins: [...app.plugins.plugins.values()].flatMap(switchRows).map((r) => ({ ...r, ...pluginState(app, r.name, { project }) })),
     stored: projectPluginSwitches(project),
   }
 }
@@ -72,10 +77,10 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
   })
   http.patch('/v1/instance/plugins', async (c) => {
     h.instanceAdmin(c)
-    const changes = checkSwitchChanges((await h.body<{ plugins?: unknown }>(c)).plugins, [...rt.plugins.keys()], 'plugins')
+    const changes = checkSwitchChanges((await h.body<{ plugins?: unknown }>(c)).plugins, rt.switchNames(), 'plugins')
     setInstancePlugins(app, changes)
     // Plugin schema types join or leave every project's schema.
-    for (const n of Object.keys(changes)) if (rt.plugins.get(n)?.def.schemaTypes?.length) { for (const p of app.admin.listProjects()) setImmediate(() => app.content.revalidateProject(p.id)); break }
+    for (const n of Object.keys(changes)) if (rt.plugins.get(splitSwitchName(n)[0])?.def.schemaTypes?.length) { for (const p of app.admin.listProjects()) setImmediate(() => app.content.revalidateProject(p.id)); break }
     app.activity.record({ action: 'instance.plugins', actor: c.get('principal'), details: { changes } })
     return c.json(instancePluginsView(app))
   })
@@ -185,7 +190,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
   http.patch('/v1/projects/:pid/plugins', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid')); h.need(a, 'admin')
     const b = await h.body<{ plugins?: unknown; force?: unknown; dryRun?: unknown }>(c)
-    const changes = checkSwitchChanges(b.plugins, [...rt.plugins.keys()], 'plugins')
+    const changes = checkSwitchChanges(b.plugins, rt.switchNames(), 'plugins')
     const force = b.force === true || h.bool(c.req.query('force'))
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))
     const r = rt.switchProject(a.projectId, changes, { force, dryRun })
@@ -278,11 +283,17 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
   // Plugin HTTP routes, isolated per plugin (errors are reported with the plugin name). 0.21 (WS-W): dispatched per
   // request to the plugin's own route app, so plugins installed or uninstalled at runtime gain and lose their routes at once.
   const dispatch = async (c: Context<Env>) => {
-    const name = c.req.param('name')!
-    if (!rt.plugins.has(name)) throw pluginNotFound(name)
+    let name = c.req.param('name')!
+    let request = c.req.raw
+    if (!rt.plugins.has(name)) {
+      const kept = keptAddress(c.req.url) // TES-892: addresses of plugins that joined another one
+      if (!kept || !rt.plugins.has('seo')) throw pluginNotFound(name)
+      name = 'seo'
+      request = new Request(kept, c.req.raw)
+    }
     const routes = rt.routeApp(name)
     if (routes) {
-      const res = await routes.fetch(c.req.raw, { ...(c.env as object), [PARENT_VARS]: c.var })
+      const res = await routes.fetch(request, { ...(c.env as object), [PARENT_VARS]: c.var })
       if (!res.headers.has(NO_ROUTE_HEADER)) return res
     }
     throw new SepareError(404, 'not_found', `Plugin "${name}" has no route ${c.req.method} ${c.req.path}`, { hint: `GET /v1/plugins/catalog lists each plugin's routes (provides.routes); the project id follows the plugin name: /plugins/${name}/<project>/…` })

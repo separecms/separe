@@ -33,7 +33,7 @@ import { orgCaller, organizationRequired, organizationSuspended, lastAdministrat
 export { organizationsOf, organizationRef, principalOrganization } from '../../organizations/access.ts'
 import { checkQuota, normalizeQuotas, usageFor, usageDetail, flushUsage, projectStorageBytes } from '../../organizations/usage.ts'
 import { organizationOverview } from '../../organizations/overview.ts' // TES-416
-import { pluginState, setOrganizationPlugins } from '../../plugins/enablement.ts'
+import { pluginState, switchRows, setOrganizationPlugins } from '../../plugins/enablement.ts'
 import type { Invitation } from '../../store/sqlite/identity-store.ts'
 import { type Env, type Http, type Helpers } from './shared.ts'
 import { tokenPage } from './projects.ts'
@@ -655,7 +655,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
   // 0.121: usage and quotas are part of GET /v1/organizations/:oid (organization.quotas, usage); its own route is gone.
   // TES-517 (B12): the organization's switches. Body: { modules | plugins: { "<name>": false } } turns a name off for the
   // organization's projects; true or null inherits the instance again. The answer lists every name with the level that decided.
-  const pluginStates = (oid: string) => [...app.plugins.plugins.values()].map((lp) => ({ name: lp.name, title: lp.def.title ?? lp.manifest?.title ?? lp.name, ...pluginState(app, lp.name, { organizationId: oid }) }))
+  const pluginStates = (oid: string) => [...app.plugins.plugins.values()].flatMap(switchRows).map((r) => ({ ...r, ...pluginState(app, r.name, { organizationId: oid }) }))
   http.patch('/v1/organizations/:oid/modules', async (c) => {
     const p = P(c)
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })

@@ -84,7 +84,7 @@ export class TemplateBuilder {
 }
 
 /** The titles of the built-in plugins' widgets, for a template that leaves one out while its plugin is off. */
-const PLUGIN_WIDGET_TITLES: Record<string, string> = { 'seo.score': 'SEO score', 'seo-insights.search': 'Search insights', 'geo.ai-visibility': 'AI visibility' }
+const PLUGIN_WIDGET_TITLES: Record<string, string> = { 'seo.score': 'SEO score', 'seo-insights.search': 'Search insights', 'seo.ai-visibility': 'AI visibility' }
 
 const REASONS: Record<string, string> = {
   'agent-activity': 'the Agents module is off',
@@ -93,7 +93,7 @@ const REASONS: Record<string, string> = {
   api: 'the Analytics module is off',
 }
 /** The reason a known widget is usually missing (a plugin's: its plugin). */
-const reason = (widget: string) => REASONS[widget] ?? (widget.includes('.') ? `the ${widget.split('.')[0]} plugin is off or not installed` : undefined)
+const reason = (widget: string) => REASONS[widget] ?? (widget.includes('.') ? `the ${widget.split('.')[0]} plugin, or its part, is off or not installed` : undefined)
 const w = (widget: string, width: number, o: Omit<Place, 'widget' | 'width'> = {}): Place => ({ widget, width, ...o, reason: o.reason ?? reason(widget) })
 
 /** Board, timeline and calendar views need the room (the View widget's minimum for them is 8 columns). */
@@ -108,7 +108,7 @@ export const PROJECT_TEMPLATES: DashboardTemplate[] = [
       const pages = f.views.filter((v) => f.slugTypes.includes(v.type)).slice(0, 2)
       if (!pages.length) b.skip('query', 'no shared saved view of a type with a slug')
       b.section('content', 'Content', [w('content-stats', 12, { key: 'stats' }), ...pages.map((v) => w('query', 6, { key: `count-${v.id}`.slice(0, 40), title: v.name, settings: { view: v.id, display: 'number' } }))])
-      b.section('website', 'Website', [w('site-status', 6, { key: 'site' }), w('api', 6), w('seo.score', 6, { key: 'seo' }), w('seo-insights.search', 6, { key: 'search' }), w('geo.ai-visibility', 6, { key: 'ai-visibility' }), w('webhook-deliveries', 6, { key: 'deliveries' })])
+      b.section('website', 'Website', [w('site-status', 6, { key: 'site' }), w('api', 6), w('seo.score', 6, { key: 'seo' }), w('seo-insights.search', 6, { key: 'search' }), w('seo.ai-visibility', 6, { key: 'ai-visibility' }), w('webhook-deliveries', 6, { key: 'deliveries' })])
       b.section('team', 'Team', [w('activity', 6), w('health', 6), w('backups', 6)])
     },
   },

@@ -1,19 +1,19 @@
 // AI visibility › llms.txt: the editor with its live preview. Edit the header, add a custom links block and see it
 // in the preview, save after reviewing the diff, leave a document out from the preview and include it again, switch
 // to fully custom with a placeholder, the llms-full.txt tab, the "Serve on your site" panel with the project id, and
-// 375 px without horizontal overflow. The interactive tests change the demo's GEO options and restore them (desktop
+// 375 px without horizontal overflow. The interactive tests change the demo's AI visibility options and restore them (desktop
 // only); the mobile project only reads.
 import { test, expect, uid, PID, adminApi, createDoc, studio } from '../support/fixtures.ts'
 
-const tool = (tab = 'llms') => studio(`/plugins/geo/geo#${tab}`)
+const tool = (tab = 'llms') => studio(`/plugins/seo/ai#${tab}`)
 const noOverflow = async (page: import('@playwright/test').Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 const previewText = (page: import('@playwright/test').Page) => page.getByTestId('llms-preview').locator('pre')
 
-// The GEO settings pages the tool writes, read and restored through the plugin options route
-// (GET and PUT /v1/projects/:pid/plugins/geo/settings/:page).
+// The settings pages the tool writes, read and restored through the plugin options route
+// (GET and PUT /v1/projects/:pid/plugins/seo/settings/:page).
 const PAGES = ['llms', 'full']
 type PageView = { values: Record<string, unknown>; overridden: string[] }
-const settingsUrl = (pageId: string) => `/v1/projects/${PID}/plugins/geo/settings/${pageId}`
+const settingsUrl = (pageId: string) => `/v1/projects/${PID}/plugins/seo/settings/${pageId}`
 
 test.describe('llms.txt editor', () => {
   let saved: Record<string, PageView> | null = null
@@ -86,7 +86,7 @@ test.describe('llms.txt editor', () => {
     await dialog.getByTestId('llms-save-confirm').click()
     await expect(dialog).toBeHidden()
     await expect(page.getByTestId('llms-savebar')).toContainText('Saved')
-    const served = await (await api.get(`/plugins/geo/${PID}/llms.txt?site=main`)).text()
+    const served = await (await api.get(`/plugins/seo/${PID}/llms.txt?site=main`)).text()
     expect(served).toContain(`> ${summary}`)
     expect(served).toContain('- [API reference](https://docs.example.com/api)')
     // The history lists the save.
@@ -107,7 +107,7 @@ test.describe('llms.txt editor', () => {
     await expect(left).toContainText('Excluded')
     await page.getByRole('tab', { name: 'Text' }).click()
     await expect(previewText(page)).not.toContainText(title)
-    expect(await (await api.get(`/plugins/geo/${PID}/llms.txt?site=main`)).text()).not.toContain(title) // published at once
+    expect(await (await api.get(`/plugins/seo/${PID}/llms.txt?site=main`)).text()).not.toContain(title) // published at once
     await left.getByRole('button', { name: 'Include' }).click()
     await expect(previewText(page)).toContainText(title)
     await expect(page.getByTestId('llms-left-out').locator(`[data-left-out="${id}"]`)).toHaveCount(0)
@@ -135,16 +135,16 @@ test.describe('llms.txt editor', () => {
     await expect(page.getByTestId('full-preview').locator('[data-status="included"]').first()).toBeVisible()
     await page.getByRole('button', { name: 'Discard' }).click()
     await page.getByRole('tab', { name: 'Serve on your site' }).click()
-    await expect(page.getByTestId('serve-urls')).toContainText(`/plugins/geo/${PID}/llms.txt`)
+    await expect(page.getByTestId('serve-urls')).toContainText(`/plugins/seo/${PID}/llms.txt`)
     await expect(page.getByTestId('serve-next')).toContainText(`SEPARE_PROJECT_ID=${PID}`)
     await page.getByTestId('site-check').locator('[data-site="main"]').getByTestId('check-llms').click()
     await expect(page.getByTestId('site-check').getByTestId('site-check-result').first()).toBeVisible({ timeout: 15_000 })
     // TES-517 (C1): llms.txt is edited here only. Settings › Plugin settings › AI visibility › llms.txt links to this tab,
     // which is a tab of the SEO page.
-    await page.goto(studio('/settings/plugin-settings/geo/llms'))
+    await page.goto(studio('/settings/plugin-settings/seo/llms'))
     await expect(page.getByTestId('plugin-settings-form')).toHaveCount(0)
     await page.getByTestId('plugin-settings-open-tool').click()
-    await expect(page).toHaveURL(/\/plugins\/geo\/geo#llms$/)
+    await expect(page).toHaveURL(/\/plugins\/seo\/ai#llms$/)
     await expect(page.getByTestId('tool-tabs').getByRole('link', { name: 'AI visibility' })).toHaveAttribute('aria-current', 'page')
   })
 

@@ -73,7 +73,7 @@ test('applies to: private types locked off; switching a public type off removes 
     await expect(page.getByRole('tab', { name: 'Content types' })).toHaveCount(0)
 
     // Share images: the same list under Types and templates; private types disabled with the lock. Switch topics off.
-    await page.goto(studio('/plugins/og/share-images'))
+    await page.goto(studio('/plugins/seo/share-images'))
     const ogTopic = page.getByTestId('og-type-topic')
     if (!(await page.getByTestId('og-type-jobApplication').isVisible())) await page.getByTestId('og-types').getByRole('button', { name: /Other types/ }).click() // TES-826: forms are not in Content
     await expect(page.getByTestId('og-type-jobApplication').getByTestId('private-badge')).toBeVisible()
@@ -88,8 +88,8 @@ test('applies to: private types locked off; switching a public type off removes 
     await expect(tabs(page).filter({ hasText: /SEO analysis/ })).toHaveCount(0)
     await expect(tabs(page).filter({ hasText: 'Share image' })).toHaveCount(0)
   } finally {
-    expect((await resetAppliesTo(api, 'seo', 'topic')).ok()).toBe(true)
-    expect((await resetAppliesTo(api, 'og', 'topic')).ok()).toBe(true)
+    expect((await resetAppliesTo(api, 'appliesTo', 'topic')).ok()).toBe(true)
+    expect((await resetAppliesTo(api, 'cardTypes', 'topic')).ok()).toBe(true)
   }
   await openDoc(page, 'topic', topic._id)
   await expect(tabs(page).filter({ hasText: /SEO analysis/ })).toHaveCount(1)

@@ -17,6 +17,7 @@ import type { LoadedPlugin } from './runtime.ts'
 import { pluginFolder, resolvePluginIcon } from './icon.ts'
 import { settingsPagesOf, type ResolvedSettingsPage, type SettingsPage } from './settings.ts' // 2026-11-17
 import type { FieldDef } from '../schema/types.ts'
+import type { PartListing } from './parts.ts'
 
 export const CATALOG_VERSION = 1
 
@@ -77,6 +78,8 @@ export interface CatalogEntry {
   settings: SettingsSummary[]
   /** The instance switch (Server admin › Modules & plugins). A plugin that is not loaded (status available or error) has none to turn. */
   instance: { enabled: boolean; source: 'default' | 'instance' }
+  /** TES-892: its parts with their own switch (`<plugin>.<part>`), and whether the instance has each on. */
+  parts: { name: string; title: string; description: string; defaultEnabled: boolean; instance: { enabled: boolean } }[]
   /** Projects where the plugin is on (instance admins only). */
   projects?: { id: string; name: string; dataset: string; enabled: boolean; source: string; organization: { id: string; name: string } | null }[]
   enabledProjects?: number
@@ -107,9 +110,9 @@ export function pluginKinds(e: Pick<CatalogEntry, 'category' | 'provides' | 'ext
 }
 
 /** One settings screen as the catalog lists it. */
-export interface SettingsSummary { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; tool: string | null; generated: boolean }
+export interface SettingsSummary { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; tool: string | null; generated: boolean; /** TES-892: the part it belongs to. */ part: string | null }
 export const settingsSummary = (pages: ResolvedSettingsPage[]): SettingsSummary[] => pages.map((p) => ({
-  id: p.id, title: p.title, description: p.description ?? null, scope: p.scope, icon: p.icon ?? null, component: !!p.component, tool: p.tool ?? null, generated: p.generated === true,
+  id: p.id, title: p.title, description: p.description ?? null, scope: p.scope, icon: p.icon ?? null, component: !!p.component, tool: p.tool ?? null, generated: p.generated === true, part: p.part ?? null,
 }))
 
 const authorOf = (a: unknown): CatalogEntry['author'] => {
@@ -137,12 +140,13 @@ export function fromManifest(m: Partial<PluginManifest> | null, fallback: { name
     extensionPoints: strList(m?.extensionPoints),
     tools: names.map((n) => ({ name: n, title: str(toolInfo[n]?.title) ?? toolTitle(n), description: str(toolInfo[n]?.description) })),
     llm: m?.llm === 'required' || m?.llm === 'optional' ? m.llm : null,
+    parts: (Array.isArray(m?.parts) ? m!.parts as PartListing[] : []).map((p) => ({ name: p.name, title: p.title, description: p.description ?? '', defaultEnabled: p.defaultEnabled !== false, instance: { enabled: false } })),
     test, instanceOnlyOptions: strList(m?.instanceOnlyOptions), firstParty: m?.firstParty === true || m?.builtin === true,
     settings: settingsSummary(settingsPagesOf(Array.isArray(m?.settings) ? m!.settings as SettingsPage[] : undefined, Array.isArray(m?.options) ? m!.options as FieldDef[] : [], strList(m?.instanceOnlyOptions))),
   }
 }
 
-/** `geo_crawler_hits` → "Crawler hits" (a fallback for tools the manifest does not describe). */
+/** `seo_crawler_hits` → "Crawler hits" (a fallback for tools the manifest does not describe). */
 const toolTitle = (n: string) => n.split('_').slice(1).join(' ').replace(/^./, (c) => c.toUpperCase()) || n
 
 type PluginLocation = { name?: string; modulePath?: string; manifestFile?: string; manifest?: { firstParty?: unknown; [k: string]: unknown } | null } | { module: string }
@@ -206,6 +210,7 @@ function loadedEntry(app: App, lp: LoadedPlugin, withProjects: boolean): Catalog
     skills: rt.skillsOf(lp).map((s) => s.name),
     readme: !!readmeFile(lp), changelog: !!changelogFile(lp), settings: settingsSummary(lp.settings),
     instance: { enabled: inst.enabled, source: inst.source as CatalogEntry['instance']['source'] },
+    parts: lp.parts.map((p) => ({ name: p.name, title: p.title, description: p.description, defaultEnabled: p.enabledByDefault, instance: { enabled: instancePluginState(app, `${lp.name}.${p.name}`).enabled } })),
     ...(projects ? { projects, enabledProjects: projects.filter((p) => p.enabled).length } : {}),
     warnings: lp.warnings, health: { calls: lp.health.calls, failures: lp.health.failures },
   }

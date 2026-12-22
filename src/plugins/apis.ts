@@ -436,7 +436,7 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
   return { routes, assets, llm, fetch: pluginFetch, audit, cache, configure, can: canDo, plugins, schema }
 }
 
-/** `ctx.project.modules`: which optional modules are on in the project (GEO reads whether the firewall is on). */
+/** `ctx.project.modules`: which optional modules are on in the project (the SEO plugin reads whether the firewall is on). */
 export function projectModules(app: App, projectId: string): Record<string, boolean> {
   return Object.fromEntries(moduleStates(app, projectId).map((m) => [m.name, m.enabled]))
 }

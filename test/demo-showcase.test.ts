@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEMO_ADMIN, DEMO_SUBCATEGORIES, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
+import { DEMO_ADMIN, DEMO_SUBCATEGORIES, DEMO_SEO_SITES, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
 import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.ts'
 import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION, DEMO_WAITING_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774, TES-845
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
@@ -703,7 +703,7 @@ test('website wiring: redirects, the revalidation webhook, firewall rules, a sna
   assert.equal(weekly.createdBy?.name, 'Weekly snapshot')
   assert.ok(weekly.summary.assets > 0 && weekly.summary.bytes < weekly.summary.totalBytes!, JSON.stringify(weekly.summary))
   assert.ok(activityEvents(app, { projectId: pid, action: 'snapshot.create' }).some((e) => e.target?.id === manual.id), 'the manual snapshot has its creation in the activity log')
-  if (app.plugins.plugins.has('geo')) assert.ok((app.plugins.options(project, 'geo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
+  assert.ok((app.plugins.options(project, 'seo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
 })
 
 test('TES-925: the demo organization has a backup policy: the use-case projects are backed up by it, the Demo site is left out with a reason', () => {
@@ -1178,7 +1178,7 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   assert.deepEqual(intro.data.ctas.map((c) => [c.url, c.primary]), [['content/post', true], ['media', false]])
   const blog = v.sections[2].widgets.map((w) => `${w.id}:${w.width}`)
   assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['intro', 'getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  for (const id of ['intro', 'getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'seo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
   assert.deepEqual(v.sections[1].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
@@ -1517,7 +1517,7 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {
   const http = createHttpApp(app)
   const sitemap = async (site: string) => (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string; priority?: number; changeFrequency?: string }[]
-  assert.deepEqual(app.plugins.projectSettings(project, 'seo').options?.sites, [DEMO_SITEMAP_OVERRIDE])
+  assert.deepEqual(app.plugins.projectSettings(project, 'seo').options?.sites, DEMO_SEO_SITES)
   const main = await sitemap('main')
   const blog = await sitemap('blog')
   const post = (list: typeof main) => list.find((e) => /\/blog\/[^/]+$/.test(e.url))!
@@ -1720,7 +1720,7 @@ test('TES-569: a co-authored post: two authors and a photos credit in the byline
   const article = meta.jsonLd.find((n: any) => ['Article', 'BlogPosting', 'NewsArticle'].includes(n['@type']))
   assert.deepEqual(article.author.map((a: any) => a.name), ['Mira Novak', 'Lena Brandt'])
   assert.equal(article.contributor?.name, 'Sam Okafor')
-  const md = await (await http.request(`http://localhost:4400/plugins/geo/${pid}/md?id=summit-venue-photo-story&site=main&lang=en`)).text()
+  const md = await (await http.request(`http://localhost:4400/plugins/seo/${pid}/md?id=summit-venue-photo-story&site=main&lang=en`)).text()
   assert.match(md, /\nauthor: "Mira Novak and Lena Brandt"\n/)
   assert.match(md, /_By Mira Novak and Lena Brandt\. Photos: Sam Okafor\._/)
   // RSS repeats dc:creator and Atom repeats author, one per author.
@@ -1756,7 +1756,7 @@ test('TES-567: blog posts keep a corrections log: a correction in both languages
   const article = meta.jsonLd.find((n) => n['@type'] === 'Article' || n['@type'] === 'BlogPosting')
   assert.deepEqual(article?.correction, [{ '@type': 'CorrectionComment', text: DEMO_CORRECTIONS[0].text, datePublished: DEMO_CORRECTIONS[0].date }], JSON.stringify(meta.jsonLd))
   // The GEO plugin's Markdown twin ends with the log.
-  const md = await (await http.request(`http://localhost:4400/plugins/geo/${pid}/md?path=/blog/hello-world&site=main`)).text()
+  const md = await (await http.request(`http://localhost:4400/plugins/seo/${pid}/md?path=/blog/hello-world&site=main`)).text()
   assert.match(md, /## Corrections and updates\n\n- \*\*Correction\*\* \(2026-11-02\): An earlier version/)
 })
 

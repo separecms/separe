@@ -259,7 +259,7 @@ test.describe('sidebar', () => {
   })
 
   test('TES-517: SEO is one page with tabs from four plugins; every tab has its own URL and keeps SEO active', async ({ page }) => {
-    await page.goto(studio('/plugins/geo/geo#llms'))
+    await page.goto(studio('/plugins/seo/ai#llms'))
     const tabs = page.getByTestId('tool-tabs')
     await expect(tabs).toHaveAttribute('data-tool', 'seo/seo')
     const labels = (await tabs.getByRole('link').allTextContents()).filter((x) => x !== 'Search insights') // on when the project turned it on
@@ -268,7 +268,7 @@ test.describe('sidebar', () => {
     // TES-917: under the tab's own heading, like every page's tabs.
     await expect(page.locator('[data-page-tabs]').getByTestId('tool-tabs')).toBeVisible()
     await tabs.getByRole('link', { name: 'Share images' }).click()
-    await expect(page).toHaveURL(/\/plugins\/og\/share-images$/)
+    await expect(page).toHaveURL(/\/plugins\/seo\/share-images$/)
     await expect(page.getByTestId('og-tool')).toBeVisible()
     await tabs.getByRole('link', { name: 'Audit' }).click()
     await expect(page).toHaveURL(/\/plugins\/seo\/seo$/)

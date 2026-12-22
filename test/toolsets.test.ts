@@ -50,7 +50,7 @@ test('every tool and global tool declares exactly one toolset: a TOOLSETS name, 
   const project = app.project(pid)
   const access = ownerAccess()
   const plugins = new Set(pluginToolsets(app))
-  assert.ok(plugins.has('seo') && plugins.has('og'), 'the bundled plugins have tools')
+  assert.ok(plugins.has('seo') && plugins.has('menus'), 'the bundled plugins have tools')
   const seen: string[] = []
   // Every provider, every surface (the assistant's and agent runs' own tools too), modules on.
   for (const p of providers) for (const t of p({ app, project, access, digest: '' })) {

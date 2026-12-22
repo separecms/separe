@@ -154,7 +154,7 @@ const PROJECT: Record<string, Section> = {
   plugins: { dryRun: true, group: 'plugins.config',
     get: async (c) => pluginSwitches(await callApi(c.env.app, c.as(true), { method: 'GET', path: `${c.base}/plugins` })),
     set: async (c, value, mode, extra) => pluginSwitches(await callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: await switchMap(c, value, mode, `${c.base}/plugins`), ...extra } })),
-    about: 'the plugins of this project, on or off: { "<plugin>": true | false } (null takes the default again: on, or off for a plugin whose manifest says defaultEnabled: false); mode "replace" stores exactly the given map. ' +
+    about: 'the plugins of this project, on or off: { "<plugin>": true | false }, a part of one as "<plugin>.<part>" (null takes the default again: on, or off for a plugin whose manifest says defaultEnabled: false); mode "replace" stores exactly the given map. ' +
       'A project turns on only what the instance and its organization leave on. Turning off a plugin whose types the schema uses answers 409 plugin_types_in_use (force: true turns it off anyway; dryRun checks first). ' +
       'Reading lists every installed plugin with enabled and the level that decided (source: default, instance, organization, project; module when the AI module it needs is off) and stored (what the project chose). ' +
       'Options are not here: get_plugin_settings and update_plugin_settings. list_plugin_catalog says what each plugin does' },
@@ -347,7 +347,7 @@ const INSTANCE: Record<string, Section> = {
   plugins: { group: 'plugins.config',
     get: async (c) => pluginSwitches(await callApi(c.env.app, c.as(true), { method: 'GET', path: '/v1/instance/plugins' })),
     set: async (c, value, mode) => pluginSwitches(await callApi(c.env.app, c.as(), { method: 'PATCH', path: '/v1/instance/plugins', body: { plugins: await switchMap(c, value, mode, '/v1/instance/plugins') } })),
-    about: 'which installed plugins are on for the whole server: { "<plugin>": true | false }; plugins left out keep their state, null puts one back to its default (on); mode "replace" stores exactly the given map. ' +
+    about: 'which installed plugins (and parts, "<plugin>.<part>") are on for the whole server: { "<plugin>": true | false }; plugins left out keep their state, null puts one back to its default (on); mode "replace" stores exactly the given map. ' +
       'While a plugin is off for the server it has no routes, MCP tools, hooks, schema types or Studio module in any project. list_plugin_catalog shows what is installed and the permissions and hosts each plugin uses: tell the person before turning on a plugin that calls out. ' +
       'Reading lists every installed plugin with enabled and source, and stored (what the server saved). Installing: call_api POST /v1/instance/plugins/<name>/install; options: update_plugin_settings { scope: "instance" }' },
   // TES-700: Server admin › Client details (the module's own settings; its switch is section "modules").

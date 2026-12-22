@@ -25,7 +25,8 @@ const posts = await client.fetch(POSTS)
 | `separe` | `createClient`, `defineQuery`, `Patch`, `Transaction`, stega and i18n helpers |
 | `separe/schema` | `defineType`, `defineField`, `defineConfig`, `definePlugin`: the schema, the site config and plugins as code |
 | `separe/next` | Next.js App Router: cached fetch helpers, draft mode, the routing proxy (`createSepareProxy`), the website firewall |
-| `separe/next/revalidate`, `separe/next/live`, `separe/next/visual-editing`, `separe/next/geo` | revalidation webhook route, live content, visual editing, GEO helpers |
+| `separe/next/revalidate`, `separe/next/live`, `separe/next/visual-editing` | revalidation webhook route, live content, visual editing |
+| `separe/next/seo`, `separe/next/menus` | the SEO plugin: metadata, JSON-LD, robots, sitemap, `llms.txt` and Markdown pages; navigation menus |
 | `separe/image` | the image URL builder (`createImageUrlBuilder`) and the `next/image` loader (`separeImageLoader`) |
 | `separe/portable-text` | Portable Text to HTML and plain text |
 | `separe/forms` | forms as code and validation |

@@ -1,4 +1,4 @@
-// /robots.txt from the SEO plugin: the site's rules, its sitemap and the GEO plugin's rules for AI crawlers
+// /robots.txt from the SEO plugin: the site's rules, its sitemap and the rules for AI crawlers
 // (AI visibility in the Studio). One file per host, like the sitemap.
 import type { MetadataRoute } from 'next'
 import { headers } from 'next/headers'

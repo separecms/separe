@@ -40,7 +40,7 @@ Everything in this repository is `AGPL-3.0-only` unless this map says otherwise.
 - `skills/`: the client skills (`metadata.audience: client`, `license: MIT` in their front matter). They are mirrored to `separecms/separe-skills`.
 - `examples/next-site/`: the Next.js example. Copy it into your own website.
 - `examples/plugins/color-palette/`, `examples/plugins/automation-step-example/` and `examples/plugins/blocks-kit/`: three example plugins. Copy them to start your own plugin. `blocks-kit` also shows the website part of a plugin: its React components (`next.js`) and styles, which websites import, are MIT like the rest of the folder. The fourth example, `examples/plugins/reading-time/` (the plugin tutorial), stays `AGPL-3.0-only`.
-- The Next.js helpers of the GEO and SEO plugins, `plugins/geo/next.js` and `plugins/seo/next.js` with their `.d.ts` files (`separe/next/geo`, `separe/next/seo`). They carry the line `SPDX-License-Identifier: MIT` ([File headers](#file-headers)).
+- The Next.js helpers of the SEO and Menus plugins, `plugins/seo/next.js` and `plugins/menus/next.js` with their `.d.ts` files (`separe/next/seo`, `separe/next/menus`). They carry the line `SPDX-License-Identifier: MIT` ([File headers](#file-headers)).
 - Code samples in the documentation. Copy them into your own code.
 
 The logo and the name are not licensed by either license ([Trademarks](#trademarks)). Fonts keep their own license (SIL Open Font License; the `OFL-*.txt` files next to them).
@@ -114,7 +114,7 @@ There is no `ee/` directory today. Every feature in this repository is under the
 
 Source files carry no license header by default. The [license map](#license-map) decides, by directory.
 
-One case needs a header. The MIT `separe` package ships four files that live in an AGPL directory: the Next.js helpers of the GEO and SEO plugins (`plugins/geo/next.js`, `plugins/seo/next.js` and their `.d.ts` files). They run in a website and call the plugin's HTTP routes. Each of these files starts with:
+One case needs a header. The MIT `separe` package ships four files that live in an AGPL directory: the Next.js helpers of the SEO and Menus plugins (`plugins/seo/next.js`, `plugins/menus/next.js` and their `.d.ts` files). They run in a website and call the plugin's HTTP routes. Each of these files starts with:
 
 ```js
 // SPDX-License-Identifier: MIT
@@ -137,4 +137,4 @@ The name "Separe" and the Separe logo are trademarks of the author. Neither the 
 
 ## Third-party software
 
-Separe depends on other open source packages. Each keeps its own license; the lockfiles (`package-lock.json`, `admin/package-lock.json`, `plugins/og/package-lock.json`) name them. Code adapted from other projects says so in a comment at the top of its file. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists that code with its licenses.
+Separe depends on other open source packages. Each keeps its own license; the lockfiles (`package-lock.json`, `admin/package-lock.json`, `plugins/seo/package-lock.json`) name them. Code adapted from other projects says so in a comment at the top of its file. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists that code with its licenses.

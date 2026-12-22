@@ -214,7 +214,7 @@ export async function demoSource(app: App, opts: Pick<DemoRefreshOptions, 'organ
     // The modules and plugins as the Demo site has them, so the seed writes what this Demo site can show.
     setInstanceModules(scratch, Object.fromEntries(MODULES.map((m) => [m, moduleEnabled(app, m, project.id)])), { replace: true })
     await scratch.plugins.loadFromEnv()
-    setInstanceSwitches(scratch, 'plugins', Object.fromEntries([...scratch.plugins.plugins.keys()].map((n) => [n, app.plugins.plugins.has(n) && app.plugins.isEnabled(project, n)])), { replace: true })
+    setInstanceSwitches(scratch, 'plugins', Object.fromEntries(scratch.plugins.switchNames().map((n) => [n, app.plugins.isEnabled(project, n)])), { replace: true })
     // The admin who owns the demo, by email, so the content they own (their notes, the agents' owner) maps back to them.
     // Active, as the real admin is: an account without a password would be "invited", and nobody may mention it.
     scratch.admin.createUser({ email: owner.email, name: owner.name, isInstanceAdmin: true, status: 'active' })

@@ -32,9 +32,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'admin': [17, 33000], // TES-856: tokens, members, roles, brand images, the firewall and destructive data tools are Studio only (32591 measured). // TES-830: set_brand_image and the section brand (61397 measured). TES-767: update_settings names the instance section security
   'instance': [8, 12000], // TES-856: users' roles, sign-ins, others' AI preferences, the security log and updates are Studio only (11800 measured)
   'organizations': [4, 5400], // TES-925: get_organization { backups } (the agent path to the backup policy and its overview, 5263 measured). TES-856: members, invitations and roles are Studio only (4857 measured)
-  'geo': [7, 11900], // the bundled plugins, by their name
-  'og': [5, 6600],
-  'seo': [5, 10100],
+  'seo': [17, 28600], // the bundled plugins, by their name
   'seo-insights': [6, 5300],
   'menus': [2, 2300],
 }
@@ -95,7 +93,7 @@ test('TES-715 (CON-2): one vocabulary of argument names (CONTRIBUTING § Agent t
     get_firewall: 'a settings read with a snapshot of the newest events; the paged event log is list_analytics_requests with filters.firewall',
     geocode_address: 'the geocoder answers its best matches (at most 10), with no further pages',
     seo_insights_links: 'the best link suggestions (at most 20), ranked, with no further pages',
-    og_regenerate: 'a write: how many share images one call renders',
+    seo_card_regenerate: 'a write: how many share images one call renders',
   }
   const extraLimits = []
   for (const t of listed) {

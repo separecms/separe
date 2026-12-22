@@ -171,10 +171,6 @@
       "types": "./sdk/next/visual-editing.d.ts",
       "default": "./sdk/next/visual-editing.js"
     },
-    "./next/geo": {
-      "types": "./plugins/geo/next.d.ts",
-      "default": "./plugins/geo/next.js"
-    },
     "./next/seo": {
       "types": "./plugins/seo/next.d.ts",
       "default": "./plugins/seo/next.js"
@@ -190,8 +186,6 @@
   },
   "files": [
     "sdk/",
-    "plugins/geo/next.js",
-    "plugins/geo/next.d.ts",
     "plugins/seo/next.js",
     "plugins/seo/next.d.ts",
     "plugins/menus/next.js",

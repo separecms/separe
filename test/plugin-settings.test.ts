@@ -145,7 +145,7 @@ test('per-site values of one page merge with the other pages\' per-site values',
 test('every bundled plugin with options declares its settings screens, and the declarations are valid', async () => {
   const dir = join(process.cwd(), 'plugins')
   const names = readdirSync(dir).filter((n) => existsSync(join(dir, n, 'manifest.json')))
-  assert.ok(names.length >= 5, names.join(', ')) // ai-assets, geo, og, seo, seo-insights (TES-517: ai-assist joined the AI module)
+  assert.ok(names.length >= 4, names.join(', ')) // ai-assets, menus, seo, seo-insights
   for (const name of names) {
     const m = JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8'))
     const def = (await import(join(dir, name, 'index.js'))).default

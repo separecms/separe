@@ -1,4 +1,4 @@
-// 0.44 (TES-414): share card templates for the Share images plugin (`og`). Docs: docs/reference/share-images.md.
+// 0.44 (TES-414): share card templates for Share images (the SEO plugin). Docs: docs/reference/share-images.md.
 
 /** A value a template binds: a card value or a theme token. */
 export type OgBinding =

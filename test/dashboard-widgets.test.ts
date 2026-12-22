@@ -9,7 +9,7 @@ import { securityHarness } from './security-helpers.ts'
 import { resolve } from 'node:path'
 
 process.env.SEPARE_UPDATE_CHECK = '0' // the Updates widget must not ask the npm registry
-const h = await securityHarness({}, { plugins: ['builtin:geo', 'builtin:seo', resolve(import.meta.dirname, '../plugins/seo-insights/index.js')] })
+const h = await securityHarness({}, { plugins: ['builtin:seo', resolve(import.meta.dirname, '../plugins/seo-insights/index.js')] })
 after(() => h.cleanup())
 const { app, call, pid } = h
 const P = `/v1/dashboards/project/${pid}`
@@ -121,7 +121,7 @@ test('project: a website nobody arranged shows the Website template (TES-817), e
   assert.deepEqual(r.json.sections.map((s: any) => s.title), ['Today', 'Content', 'Website', 'Team'])
   assert.deepEqual(ids(r).filter((x: string) => !x.includes('.')), ['tasks', 'recently-edited', 'upcoming', 'publish-blockers', 'getting-started', 'content-stats', 'site-status', 'api', 'webhook-deliveries', 'activity', 'health', 'backups'])
   const byId = new Map(r.json.widgets.map((w: any) => [w.id, w]))
-  const expect: Record<string, string> = { tasks: 'editorial', api: 'technical', health: 'technical', backups: 'technical', 'webhook-deliveries': 'technical', 'seo.score': 'marketing', 'geo.ai-visibility': 'marketing' }
+  const expect: Record<string, string> = { tasks: 'editorial', api: 'technical', health: 'technical', backups: 'technical', 'webhook-deliveries': 'technical', 'seo.score': 'marketing', 'seo.ai-visibility': 'marketing' }
   for (const [id, category] of Object.entries(expect)) assert.equal((byId.get(id) as any)?.category, category, id)
   // An editor: no analytics, no activity, no project health, backups or webhook deliveries.
   assert.deepEqual(ids(await call('GET', P, as(editor))).filter((x: string) => !x.includes('.')), ['tasks', 'recently-edited', 'upcoming', 'publish-blockers', 'getting-started', 'content-stats', 'site-status'])
@@ -176,7 +176,7 @@ test('plugins: SEO score and AI visibility where their plugins are on; search in
   assert.equal(seo.status, 200, seo.text)
   assert.ok('averageScore' in seo.json.data && 'byRating' in seo.json.data && Array.isArray(seo.json.data.weakest))
   assert.equal(seo.json.widget.plugin, 'seo')
-  const geo = await data(P, 'geo.ai-visibility', as(viewer), { period: '7d' })
+  const geo = await data(P, 'seo.ai-visibility', as(viewer), { period: '7d' })
   assert.equal(geo.status, 200, geo.text)
   assert.equal(geo.json.data.period, '7d')
   assert.equal(typeof geo.json.data.crawlers.total, 'number')
@@ -192,18 +192,17 @@ test('plugins: SEO score and AI visibility where their plugins are on; search in
   assert.equal(si.json.data.connected, false, 'no service account key: not connected, nothing synced')
   assert.equal(si.json.data.synced, false)
 
-  const off = await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { geo: false } } })
+  const off = await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { 'seo.ai': false } } })
   assert.equal(off.status, 200, off.text)
-  hidden(await data(P, 'geo.ai-visibility'))
-  assert.ok(!ids(await call('GET', P)).includes('geo.ai-visibility'))
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { geo: true } } })).status, 200)
+  hidden(await data(P, 'seo.ai-visibility'))
+  assert.ok(!ids(await call('GET', P)).includes('seo.ai-visibility'))
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { 'seo.ai': true } } })).status, 200)
 })
 
 test('plugins: the widgets are in the plugin catalog (provides.dashboardWidgets)', async () => {
   const r = await call('GET', `/v1/projects/${pid}/plugins`)
   const of = (name: string) => r.json.plugins.find((x: any) => x.name === name)?.provides?.dashboardWidgets?.map((w: any) => w.id)
-  assert.deepEqual(of('seo'), ['seo.score'])
-  assert.deepEqual(of('geo'), ['geo.ai-visibility'])
+  assert.deepEqual(of('seo'), ['seo.score', 'seo.ai-visibility'])
   assert.deepEqual(of('seo-insights'), ['seo-insights.search'])
 })
 

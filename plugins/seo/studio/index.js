@@ -2,8 +2,8 @@
 // a tab next to the form, with the SEO score as its badge), an input for the
 // `seo` field that shows what each empty field inherits (TES-354), an "SEO" tool page (site audit, site defaults,
 // sitemap and robots.txt as the website serves them) and the inputs of two options on the settings pages (content
-// types, sitemap rules). TES-517 (C1): the tool is the first tab, "Audit", of the one SEO page; Search insights, AI
-// visibility and Share images are tabs of it (their plugins name `parent: 'seo/seo'`). Settings are edited in
+// types, sitemap rules). TES-517 (C1): the tool is the first tab, "Audit", of the one SEO page; Search insights (its
+// own plugin), AI visibility (./ai) and Share images (./cards) are tabs of it (`parent: 'seo/seo'`). Settings are edited in
 // Settings › Modules & plugins › SEO › Configure; in a project with several sites, the Sitemap view
 // also edits the sitemap settings of all sites and of each site, next to the preview. Plain browser ES module: React and the Studio API come
 // from the Studio's import map, so there is no build step. The analysis and metadata code in ./lib is the same the
@@ -27,6 +27,8 @@ import { pixelWidth } from './lib/text.js'
 import { SerpPreview, hostOf } from './serp.js'
 import { AppRoutes } from './app-routes.js'
 import { SeoScoreWidget } from './widget.js'
+import { aiPart } from './ai/index.js'
+import { cardsPart } from './cards/index.js'
 
 const NAME = 'seo'
 const TONE = { good: 'seo-dot-good', improve: 'seo-dot-improve', problem: 'seo-dot-problem' }
@@ -789,14 +791,14 @@ function RobotsTab({ site }) {
   const { pid, ds } = useProject()
   const pluginApi = usePluginApi(NAME)
   const q = useQuery({ queryKey: ['plugin', NAME, pid, ds, 'robots', site ?? ''], queryFn: async () => {
-    // The route includes the GEO plugin's AI crawler rules when that plugin is on (composed on the server).
+    // The route includes the rules for AI crawlers while the AI visibility part is on.
     const robots = await pluginApi.get(`/robots${site ? `?site=${encodeURIComponent(site)}` : ''}`)
     const { plugins } = await api(`/v1/projects/${pid}/plugins`)
-    return { text: robotsTxt(robots), geo: plugins.some((x) => x.name === 'geo' && x.enabled) }
+    return { text: robotsTxt(robots), ai: !!plugins.find((x) => x.name === NAME)?.parts?.some((x) => x.name === 'ai' && x.enabled) }
   } })
   return h(Card, null,
     h(CardHeader, null, h(CardTitle, null, 'robots.txt'), h(CardDescription, null, 'What the website serves at /robots.txt (Next.js: app/robots.ts with seo.robots()). Edit the rules in Settings › Modules & plugins › SEO › Configure › Sitemap and robots.txt.',
-      q.data?.geo ? ' AI crawler rules come from the AI visibility plugin.' : '')),
+      q.data?.ai ? ' The rules for AI crawlers come from AI visibility.' : '')),
     h(CardContent, null, q.isLoading ? h(Skeleton, { className: 'h-32' }) : q.error ? h(ErrorState, { error: q.error, onRetry: () => q.refetch() }) : h(CodeBlock, { code: q.data.text, tall: true })))
 }
 
@@ -825,11 +827,12 @@ export default defineStudioPlugin({
   stylesheets: ['./seo.css'],
   // The view only on the types SEO applies to (private types never). TES-517: the analysis shows
   // once in the editor, as this view; the header panel with the same content is gone.
-  documentViews: [{ name: 'seo', title: 'SEO analysis', icon: 'Search', types: seoTypes, component: SeoView, useBadge: useSeoBadge }],
+  documentViews: [{ part: 'search', name: 'seo', title: 'SEO analysis', icon: 'Search', types: seoTypes, component: SeoView, useBadge: useSeoBadge }, ...cardsPart.documentViews],
+  documentPanels: aiPart.documentPanels,
   fieldTypes: { seo: SeoField },
-  fieldComponents: { seoAppliesTo: AppliesToField, seoSitemap: SitemapField },
-  // TES-517 (C1): the one SEO entry (Insights); its own tab is "Audit".
-  tools: [{ name: 'seo', title: 'SEO', tabTitle: 'Audit', icon: 'Search', section: 'insights', component: SeoTool }],
+  fieldComponents: { seoAppliesTo: AppliesToField, seoSitemap: SitemapField, ...cardsPart.fieldComponents },
+  // TES-517 (C1): the one SEO entry (Insights); its own tab is "Audit", AI visibility and Share images are tabs of it.
+  tools: [{ part: 'search', name: 'seo', title: 'SEO', tabTitle: 'Audit', icon: 'Search', section: 'insights', component: SeoTool }, ...aiPart.tools, ...cardsPart.tools],
   // TES-518: the SEO score on the project dashboard (the data comes from server/widgets.js).
-  dashboardWidgets: [{ name: 'score', scope: 'project', icon: 'Search', link: { tool: 'seo', label: 'Open audit' }, component: SeoScoreWidget }],
+  dashboardWidgets: [{ part: 'search', name: 'score', scope: 'project', icon: 'Search', link: { tool: 'seo', label: 'Open audit' }, component: SeoScoreWidget }, ...aiPart.dashboardWidgets],
 })

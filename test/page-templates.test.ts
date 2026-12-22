@@ -10,7 +10,7 @@ import { resolvePlaceholders, placeholdersIn, isTemplate, templatesAllowed } fro
 import { SchemaIndex } from '../src/schema/builtins.ts'
 import type { TypeDef } from '../src/schema/types.ts'
 
-const h = await securityHarness({}, { plugins: ['builtin:geo', 'builtin:seo'] })
+const h = await securityHarness({}, { plugins: ['builtin:seo'] })
 test.after(async () => { await h.app.plugins.dispose(); h.cleanup() })
 const P = `/p/${h.pid}/v1`
 const V = `/v1/projects/${h.pid}`
@@ -271,7 +271,7 @@ test('anonymous readers and the website: no template on any read path', async ()
   assert.equal(sitemap.text.split('"url":"https://site.test/handbook/meetings"').length - 1, 1, sitemap.text)
   assert.equal((await h.call('GET', `${P}/routes/production/resolve?path=${encodeURIComponent('/handbook/project-brief')}`, anon)).json.id, 'brief')
   assert.equal((await h.call('GET', `${P}/routes/production/resolve?path=${encodeURIComponent('/handbook/meetings')}`, anon)).json.id, 'meetings')
-  const llms = await h.call('GET', `/plugins/geo/${h.pid}/llms.txt`, anon)
+  const llms = await h.call('GET', `/plugins/seo/${h.pid}/llms.txt`, anon)
   assert.ok(!leaks(llms.text) && !/Meeting notes/.test(llms.text), llms.text.slice(0, 400))
   assert.equal(ok(await h.call('GET', T, anon), 401).status, 401)
   const s = ok(await h.call('POST', `${P}/search/production`, { anonymous: true, body: { q: 'brief' } })).json

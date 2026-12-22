@@ -384,7 +384,7 @@ const BY_CALL: Record<string, (args: Obj, app?: App) => Boundary> = {
 const APPROVAL_TOOLS: Record<string, AreaId> = {
   promote_dataset: 'promote', import_project_settings: 'settings-file',
   // the bundled plugins' configuration tools are plugin settings
-  og_configure: 'plugins', og_install_font: 'plugins', seo_configure: 'plugins', geo_llms_txt_update: 'plugins',
+  seo_card_types: 'plugins', seo_card_font: 'plugins', seo_configure: 'plugins', seo_llms_txt_update: 'plugins',
 }
 
 /**
@@ -442,7 +442,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   // the server (instance admins' credentials)
   'get_instance_status', 'get_server_backups', 'preview_server_backup_retention', 'run_server_backup', 'verify_server_backup', 'list_ai_models',
   // the bundled plugins' tools
-  'geo_audit', 'geo_crawler_hits', 'geo_llms_txt', 'geo_llms_txt_check_site', 'geo_page', 'geo_robots', 'menus_location', 'menus_overview', 'og_preview', 'og_templates', 'og_regenerate',
+  'seo_ai_audit', 'seo_crawler_hits', 'seo_llms_txt', 'seo_llms_txt_check', 'seo_ai_page', 'seo_robots', 'menus_location', 'menus_overview', 'seo_card_preview', 'seo_card_templates', 'seo_card_regenerate',
   'seo_audit', 'seo_meta', 'seo_settings_check', 'seo_sitemap_check', 'seo_insights_document', 'seo_insights_links', 'seo_insights_opportunities', 'seo_insights_site',
   'seo_insights_test_connection', 'seo_insights_sync', 'ai_assets_describe_image', 'ai_assets_edit_image', 'ai_assets_generate_image', 'ai_assets_status', 'ai_assets_suggest_hotspot',
   'ai_assets_suggest_tags',

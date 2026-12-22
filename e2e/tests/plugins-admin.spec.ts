@@ -1,8 +1,8 @@
 // 0.18 (TES-323), 0.21 (WS-W): Server admin › Plugins. The catalog as cards that open each plugin's page: header with status,
 // Install / Uninstall and the instance switch, the README, what it adds, permissions, network access, configuration,
-// where it is on and health. The seeded server loads the built-in SEO and GEO plugins plus the demo plugins
+// where it is on and health. The seeded server loads the built-in SEO and Menus plugins plus the demo plugins
 // (e2e/support/separe.config.mjs); AI Assets ships with Separe and is not installed, so the install test installs it,
-// configures it, tests it and uninstalls it again (desktop only, restored in a finally block). The switch test turns GEO
+// configures it, tests it and uninstalls it again (desktop only, restored in a finally block). The switch test turns Menus
 // off and on again and restores the stored state.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { createServer } from 'node:http'
@@ -243,33 +243,33 @@ test('AI Assets in the Studio: Generate in Media and in the image picker, alt te
 test('turning a plugin off for the server from its page locks it off in Settings › Modules & plugins', async ({ page, api }, info) => {
   test.skip(info.project.name !== 'desktop', 'the instance setting is shared: toggle it from one project only')
   const before = await catalog(api)
-  const geo = before.plugins.find((p) => p.name === 'geo')!
-  const geoOn = async () => (await catalog(api)).plugins.find((p) => p.name === 'geo')!.instance.enabled
+  const menus = before.plugins.find((p) => p.name === 'menus')!
+  const menusOn = async () => (await catalog(api)).plugins.find((p) => p.name === 'menus')!.instance.enabled
   try {
-    if (!geo.instance.enabled) expect((await api.patch('/v1/instance/plugins', { data: { plugins: { geo: true } } })).ok()).toBeTruthy()
-    await page.goto('/admin/instance/plugins/geo')
+    if (!menus.instance.enabled) expect((await api.patch('/v1/instance/plugins', { data: { plugins: { menus: true } } })).ok()).toBeTruthy()
+    await page.goto('/admin/instance/plugins/menus')
     const sw = page.getByTestId('plugin-instance-switch')
     await expect(sw).toBeChecked()
     await sw.click()
     // modules-ui: turning off asks first.
-    await expect(page.getByRole('alertdialog')).toContainText(`Turn off ${geo.title} for this server?`)
+    await expect(page.getByRole('alertdialog')).toContainText(`Turn off ${menus.title} for this server?`)
     await page.getByRole('alertdialog').getByRole('button', { name: 'Turn off' }).click()
     await expect(sw).not.toBeChecked()
-    await expect(page.getByText(`${geo.title} turned off for this server`)).toBeVisible()
-    await expect.poll(geoOn).toBe(false)
+    await expect(page.getByText(`${menus.title} turned off for this server`)).toBeVisible()
+    await expect.poll(menusOn).toBe(false)
     await expect(page.getByTestId('plugin-status')).toHaveText('Off')
 
     // The project's plugin page: off for the server, the switch disabled, a link back to Admin.
-    await page.goto(studio('/settings/plugins/geo'))
+    await page.goto(studio('/settings/plugins/menus'))
     await expect(page.getByTestId('project-plugin-page')).toBeVisible()
     await expect(page.getByTestId('plugin-instance-off')).toContainText('Off for this server')
     await expect(page.getByTestId('project-plugin-page').getByRole('switch').first()).toBeDisabled()
     await page.getByTestId('plugin-instance-off').getByRole('link', { name: 'Server admin › Modules & plugins' }).click()
-    await expect(page).toHaveURL(/\/admin\/instance\/plugins\/geo$/)
+    await expect(page).toHaveURL(/\/admin\/instance\/plugins\/menus$/)
     await page.getByTestId('plugin-instance-switch').click()
     await expect(page.getByTestId('plugin-instance-switch')).toBeChecked()
-    await expect.poll(geoOn).toBe(true)
+    await expect.poll(menusOn).toBe(true)
   } finally {
-    await api.patch('/v1/instance/plugins', { data: { plugins: { geo: geo.instance.enabled } } })
+    await api.patch('/v1/instance/plugins', { data: { plugins: { menus: menus.instance.enabled } } })
   }
 })

@@ -7,7 +7,7 @@
 // 2). A purpose applies at 2 points or more; the primary one has the highest score (ties: workspace, website, leads).
 // None reaching 2 (an empty new project): `general`, today's default dashboard.
 //
-//   website    sites or a preview URL · a public type with a slug · the seo or geo plugin · the feeds or analytics
+//   website    sites or a preview URL · a public type with a slug · the seo plugin · the feeds or analytics
 //              module · webhooks (deploy hooks are webhooks)
 //   workspace  pages (a type in document mode) · a private default dataset · the notes module, or a shared
 //              board or timeline view · page or database templates (TES-849: template documents of the default dataset)
@@ -62,7 +62,7 @@ export function purposeFacts(app: App, project: Project, dataset?: Dataset): Pur
   return {
     sites: (s.sites ?? []).length > 0 || !!s.preview?.url,
     publicSlugType: ds.visibility === 'public' && types.some((t) => t.visibility !== 'private' && (t.fields ?? []).some((f) => f.type === 'slug')),
-    plugins: ['seo', 'geo', 'seo-insights'].filter((n) => { try { return app.plugins.isEnabled(project, n) } catch { return false } }),
+    plugins: ['seo', 'seo-insights'].filter((n) => { try { return app.plugins.isEnabled(project, n) } catch { return false } }),
     modules: ['feeds', 'analytics', 'notes', 'forms', 'agents', 'comments'].filter(on),
     webhooks: app.admin.hooks(project.id).length,
     pages: types.some((t) => editorOptions(t)?.mode === 'document'),
@@ -80,9 +80,6 @@ function hasTemplate(app: App, ds: Dataset): boolean {
 }
 
 /** The purposes of a project from its facts (pure: tests call it with made-up facts). */
-/** The plugins' names in the signals people read. */
-const PLUGIN_NAMES: Record<string, string> = { seo: 'SEO', geo: 'AI visibility' }
-
 export function scorePurposes(f: PurposeFacts): ProjectPurposes {
   const has = (m: string) => f.modules.includes(m)
   const signals: Record<Purpose, string[]> = { workspace: [], website: [], leads: [] }
@@ -90,8 +87,7 @@ export function scorePurposes(f: PurposeFacts): ProjectPurposes {
   const add = (p: Purpose, signal: string, n = 1) => { signals[p].push(signal); points[p] += n }
   if (f.sites) add('website', 'sites')
   if (f.publicSlugType) add('website', 'public pages with a slug')
-  const seo = f.plugins.filter((p) => p === 'seo' || p === 'geo')
-  if (seo.length) add('website', `${seo.map((p) => PLUGIN_NAMES[p] ?? p).join(' and ')} plugin${seo.length > 1 ? 's' : ''}`)
+  if (f.plugins.includes('seo')) add('website', 'SEO plugin')
   const traffic = ['feeds', 'analytics'].filter(has)
   if (traffic.length) add('website', traffic.join(' and '))
   if (f.webhooks) add('website', 'webhooks')

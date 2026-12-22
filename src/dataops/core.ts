@@ -3,6 +3,7 @@
 // Documents are handled generically: every field (including system fields added by other features, e.g. _sites,
 // _lang, _translationOf, _hidden) is carried through unchanged. Only _id/_type/_rev/_createdAt/_updatedAt are
 // interpreted, and asset documents get their `url` recomputed for the receiving instance.
+import { foldFormerSettings } from '../plugins/former.ts' // TES-892
 import { keepBrandFiles } from '../branding/brand.ts' // TES-830
 import { assertTypesUnlocked } from '../content/type-lock.ts' // TES-684
 import { assertNotEmbargoed } from '../content/embargo.ts' // TES-559
@@ -116,6 +117,7 @@ export function prepareIncomingSettings(current: Obj, incoming: Obj, warnings: s
     if (JSON.stringify(kept) !== JSON.stringify(s.brand ?? null) && s.brand) warnings.push('settings.brand: the brand images were not applied (upload them with PUT /v1/projects/<project>/brand/<slot>)')
     s.brand = kept
   }
+  if (isObj(s.plugins)) s.plugins = foldFormerSettings(s.plugins) // TES-892: from an older server
   const merged = mergeSettingsKeepingSecrets(current, { ...stripSecrets(withoutAddedEnvRefs(current, s) as Obj), defaultDataset: current.defaultDataset })
   try {
     return { ...merged, ...(prepareSettingsPatch(current as never, merged as never).patch as Obj) }

@@ -429,7 +429,7 @@ test('plugin API: studio.assistActions and the AI pieces of the context stay in 
   const { EXTENSION_POINTS } = await import('../src/plugins/manifest.ts')
   assert.ok((EXTENSION_POINTS as readonly string[]).includes('studio.assistActions'))
   const dts = readFileSync(join(ROOT, 'sdk/studio.d.ts'), 'utf8')
-  for (const s of ['assistActions?: AssistAction[]', 'export interface AssistTarget', 'export interface AssistProposal', 'export function useAssist()']) assert.ok(dts.includes(s), s)
+  for (const s of ['assistActions?: OfPart<AssistAction>[]', 'export interface AssistTarget', 'export interface AssistProposal', 'export function useAssist()']) assert.ok(dts.includes(s), s)
   assert.match(readFileSync(join(ROOT, 'admin/public/plugin-shims/studio.js'), 'utf8'), /\buseAssist\b/)
   const schemaDts = readFileSync(join(ROOT, 'sdk/schema.d.ts'), 'utf8')
   for (const s of ['action(req: PluginAiActionRequest', 'callTool<T = unknown>', 'schema: PluginSchemaApi', 'context(): PluginContext<O>']) assert.ok(schemaDts.includes(s), s)

@@ -22,7 +22,7 @@ function allowed(txt: string, path: string): boolean {
   assert.equal(first, longest, `${path}: the two readings of robots.txt agree`)
   return longest
 }
-const MEDIA = ['/images/p1/production/a-1600x900.jpg', '/thumbs/p1/production/a.webp', '/plugins/og/p1/card/production/hello.jpg']
+const MEDIA = ['/images/p1/production/a-1600x900.jpg', '/thumbs/p1/production/a.webp', '/plugins/seo/p1/card/production/hello.jpg', '/plugins/og/p1/card/production/hello.jpg']
 const FILES = ['/files/p1/production/brochure.pdf']
 const OTHER_PUBLIC = ['/plugins/seo/p1/sitemap.xml', '/preview/tok', '/llms.txt']
 const ADMINISTRATION = ['/admin/', '/admin/login', '/admin/setup', '/v1/projects/p1', '/v1/auth/login', '/v1/auth/setup', '/oauth/authorize',
@@ -66,7 +66,7 @@ test('over HTTP: every administration route group answers noindex, nofollow; med
   }
   for (const path of ['/healthz', '/no/such/page']) assert.equal((await h.call('GET', path, { anonymous: true })).headers.get('x-robots-tag'), 'noindex, nofollow', path)
   assert.equal((await h.call('GET', `/images/${h.pid}/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null)
-  assert.equal((await h.call('GET', `/plugins/og/${h.pid}/card/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null)
+  assert.equal((await h.call('GET', `/plugins/seo/${h.pid}/card/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null)
   assert.equal((await h.call('GET', `/files/${h.pid}/production/x.pdf`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
   const robots = await h.call('GET', '/robots.txt', { anonymous: true })
   assert.equal(robots.status, 200)
@@ -86,7 +86,7 @@ test('Hide media from search engines: images, thumbs and share cards get noindex
   assert.deepEqual(r.json.settings, { hideMedia: true })
   assert.equal(h.app.admin.settings.get<{ hideMedia: boolean }>(SEARCH_ENGINES_KEY)?.hideMedia, true)
   assert.equal((await h.call('GET', `/images/${h.pid}/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
-  assert.equal((await h.call('GET', `/plugins/og/${h.pid}/card/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
+  assert.equal((await h.call('GET', `/plugins/seo/${h.pid}/card/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
   assert.equal((await h.call('GET', '/robots.txt', { anonymous: true })).text, robotsTxt(), 'robots.txt is the same in both modes')
   // The activity log names the change.
   const act = await h.call('GET', '/v1/instance/activity?action=instance.search_engines_updated')

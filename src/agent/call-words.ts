@@ -61,7 +61,7 @@ const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v
 const DOC_ARGS = ['documentId', 'documentIds', 'publishedId', 'draftId', 'pageId']
 /** Tools whose `id` or `ids` are documents (elsewhere an id may be an automation, a release, a comment, …). */
 const ID_IS_DOCUMENT = new Set(['publish', 'unpublish', 'discard_draft', 'delete_document', 'edit_document', 'run_bulk_action', 'restore_revision', 'move_page', 'sync_page_structure',
-  'copy_locale_values', 'set_translation_sync', 'add_correction', 'share_document', 'unshare_document', 'start_translation_job', 'og_regenerate', 'update_note', 'delete_note', 'set_note_reminder', 'clean_up_document_data'])
+  'copy_locale_values', 'set_translation_sync', 'add_correction', 'share_document', 'unshare_document', 'start_translation_job', 'seo_card_regenerate', 'update_note', 'delete_note', 'set_note_reminder', 'clean_up_document_data'])
 const mutationId = (m: Record<string, unknown>) => { const x = Object.values(m).find(isObj); return x ? base(x.id ?? x._id) : null }
 
 /** The documents a call names, each once, and the arguments that name nothing else (the card lists the documents instead). */

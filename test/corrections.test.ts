@@ -15,7 +15,7 @@ import { newCorrection, correctionsOf, CORRECTION_TEXT_MAX } from '../src/schema
 import { correctionsLogOf, correctionsLogPatch } from '../src/schema/type-editor.ts'
 
 const seoMeta = (await import('../plugins/seo/studio/lib/meta.js' as string)) as any
-const geoMd = (await import('../plugins/geo/server/markdown.js' as string)) as any
+const geoMd = (await import('../plugins/seo/ai/markdown.js' as string)) as any
 
 const h = await securityHarness()
 test.after(() => h.cleanup())

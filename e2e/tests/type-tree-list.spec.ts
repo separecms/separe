@@ -1,4 +1,4 @@
-// The type lists of the SEO and Share images plugins are grouped by the Content structure
+// The type lists of the SEO plugin (SEO and share cards) are grouped by the Content structure
 // (TypeTreeList from @separecms/studio): the demo's folders and order, titled dividers as sub-headings, a summary per
 // group, private-only groups collapsed and marked private (the crossed-out eye), collapse state remembered per screen. Desktop and 375 px; the
 // test that saves runs on desktop only and restores the list in a finally block (other specs share the server).
@@ -65,7 +65,7 @@ test('SEO › Content types: switching a type inside a group still saves, and th
     await page.reload()
     await expect(page.getByTestId('seo-applies-author')).toHaveAttribute('data-on', 'false')
   } finally {
-    expect((await resetAppliesTo(api, 'seo', 'author')).ok()).toBe(true)
+    expect((await resetAppliesTo(api, 'appliesTo', 'author')).ok()).toBe(true)
   }
 })
 
@@ -79,7 +79,7 @@ test('SEO › Sitemap and Share images: the same grouping', async ({ page }) => 
   await expect(sitemap.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText('5 of 5 listed')
   await noOverflow(page)
 
-  await page.goto(studio('/plugins/og/share-images'))
+  await page.goto(studio('/plugins/seo/share-images'))
   const og = page.getByTestId('og-types')
   await expect(og.getByTestId('og-type-post')).toBeVisible()
   expect(await outline(og)).toEqual([

@@ -66,7 +66,7 @@ The app has one route for every CMS URL and a few app routes of its own. Each fi
 - **`components/SiteFooter.tsx`:** the newsletter, the menu, the top-level pages the menu leaves out (*Field notebook*), and a Legal column with the *Legal* page and the policies.
 - **`components/views/PostView.tsx`:** a post: the byline with every author and credit, the AI disclosure under it, and its corrections and updates under the article (`options.corrections`), labelled in the post's language.
 - **`app/[site]/[lang]/demo/`:** what this demo shows.
-- **`app/sitemap.ts`, `app/robots.ts`, `app/llms.txt/`, `app/llms-full.txt/`, `app/geo-md/`:** sitemaps, robots, `llms.txt` and Markdown pages (`/blog/hello-world.md`) from the SEO and GEO plugins, one per site.
+- **`app/sitemap.ts`, `app/robots.ts`, `app/llms.txt/`, `app/llms-full.txt/`, `app/page-md/`:** sitemaps, robots, `llms.txt` and Markdown pages (`/blog/hello-world.md`) from the SEO plugin, one per site.
 - **`app/api/feed/`, `lib/feeds.ts`:** the feeds (`/feed.xml`, `/blog/feed.atom`, `/topics/<slug>/feed.json`, …; `next.config.ts` rewrites them here) and their autodiscovery links in the page metadata (the feeds module, Settings › Feeds).
 - **`app/api/draft-mode/`, `app/api/revalidate/`:** draft mode for the Studio's Preview and Presentation, and webhook revalidation.
 - **`proxy.ts`:** host and language from the URL, managed redirects and the Markdown rewrite, from `separe.routing.json`.
@@ -75,7 +75,7 @@ The app has one route for every CMS URL and a few app routes of its own. Each fi
 - **`components/plugin-blocks.ts`:** blocks and sections from a plugin. The example plugin Blocks kit ships React components (`examples/plugins/blocks-kit/next.js`), merged with `blockComponents()` from `separe/react`. `components/Sections.tsx` renders its pricing table with `<Sections>` (Services › Content strategy), and `components/Body.tsx` its call to action in rich text (*Connect an AI agent*). Here `tsconfig.json` maps `separe-plugin-blocks-kit/*` onto the plugin's folder; a site of your own installs the plugin's package instead ([Custom blocks and sections](../../docs/extending/custom-blocks-and-sections.md#5-render-them-on-the-website)).
 - **`components/`:** Portable Text with every article block, the header (menu, language and theme switch) and footer (the newsletter on the cobalt field), the brand's lockup and icons (`brand/`), and the views of pages, posts and topics.
 - **`components/forms/`:** one form component, rendered from the form definitions, and one server action for all seven forms.
-- **`lib/`:** the client and data access (`separe.ts`), the queries (`queries.ts`) and their generated types (`separe.types.ts`), routing (`i18n.ts`), UI strings (`copy.ts`, `ui-text.ts`), forms (`forms.ts`), SEO, GEO and the share card template.
+- **`lib/`:** the client and data access (`separe.ts`), the queries (`queries.ts`) and their generated types (`separe.types.ts`), routing (`i18n.ts`), UI strings (`copy.ts`, `ui-text.ts`), forms (`forms.ts`), SEO (`seo.ts`) and the share card template.
 
 The private types of the demo, the editorial handbook and the form submissions, are never read by this app.
 

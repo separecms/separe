@@ -51,7 +51,32 @@ export function toNextMetadata(meta: SeoMeta | null): Record<string, unknown>
 export function toNextSiteMetadata(site: SeoSite | null): Record<string, unknown>
 export function toNextVerification(v?: SeoSite['verification']): { google?: string; yandex?: string; other?: Record<string, string> } | undefined
 export function jsonLd(meta: { jsonLd?: Record<string, unknown>[] } | null): string
-export function createSeo(source: SeoSourceConfig | { config(): SeoSourceConfig }, defaults?: { site?: string; /** The cache mode of every read without its own `next` or `cache`. */ cache?: SeoCacheMode }): {
+/** The policy group: what blocking the bot costs (training: nothing for citations; search: AI search citations; user: always allowed). */
+export type BotGroup = 'training' | 'search' | 'user'
+/** The firewall category (TES-331), the same as the firewall lists and public list sources use. */
+export type BotCategory = 'ai-training' | 'ai-search' | 'ai-data-provider' | 'ai-undocumented' | 'ai-unclassified' | 'ai-assistant' | 'ai-agent' | 'ai-coding-agent'
+export interface AiBot { token: string; vendor: string; category: BotCategory; robotsOnly?: boolean; ua?: string[]; note?: string; docs?: string }
+export function classifyUserAgent(ua: string | null | undefined): { token: string; vendor: string; category: BotCategory; group: BotGroup } | null
+
+/** Serialize JSON-LD for a `<script type="application/ld+json">` tag (escapes `<`, `>`, `&`). */
+export function jsonLdScript(data: unknown): string
+
+export interface SeoDefaults {
+  /**
+   * Site id (multisite projects), or a function that picks it per request (by host or `?site=`): one deployment that
+   * serves several sites. It gets the incoming request (`undefined` for the calls that take no request).
+   */
+  site?: string | ((request?: Request) => string | null | undefined)
+  /** The cache mode of every read without its own `next` or `cache`. Bot visits to llms.txt and Markdown pages still go uncached. */
+  cache?: SeoCacheMode
+  /** Seconds the website caches the plugin's answers (Next data cache and CDN). Default 300. */
+  revalidate?: number
+  /** Forward AI crawler visits so the plugin counts them (default true). */
+  countHits?: boolean
+}
+/** For proxy.ts: the URL to rewrite a Markdown request (`/page.md`, `Accept: text/markdown`) to, or null. `route` default: /page-md. */
+export function markdownRewrite(request: Request, options?: { route?: string }): URL | null
+export function createSeo(source: SeoSourceConfig | { config(): SeoSourceConfig }, defaults?: SeoDefaults): {
   meta(o: PageOpts): Promise<SeoMeta | null>
   /** `generateMetadata` of a page: documents, the homepage, archives and app routes (absolute titles). */
   metadata(o: PageOpts): Promise<Record<string, unknown>>
@@ -59,7 +84,7 @@ export function createSeo(source: SeoSourceConfig | { config(): SeoSourceConfig 
   /** `generateMetadata` of a root layout: metadataBase, title template, description, sharing defaults, verification. */
   siteMetadata(o?: { site?: string; lang?: string } & FetchOpts): Promise<Record<string, unknown>>
   jsonLd(meta: { jsonLd?: Record<string, unknown>[] } | null): string
-  /** Robots rules, the GEO plugin's AI crawler rules included when it is on. */
+  /** The site's robots rules and the AI crawler rules. */
   /** `host`: the request's host; with the sitemap served by Separe, the `Sitemap:` line lists that host's sitemap. */
   robots(o?: { site?: string; host?: string } & FetchOpts): Promise<RobotsRules>
   /** One file of the sitemap: `page` (or Next's `id`), else the first. `host`: only the URLs on that host (domain per language). */
@@ -71,4 +96,11 @@ export function createSeo(source: SeoSourceConfig | { config(): SeoSourceConfig 
    * two days. `lang`: one language. Null when the site lists no news types.
    */
   newsSitemap(o?: { site?: string; lang?: string } & FetchOpts): Promise<string | null>
+  /** Route handlers of the AI visibility files: `app/llms.txt/route.ts`, `app/llms-full.txt/route.ts`, `app/page-md/route.ts`. */
+  llmsTxt(request: Request): Promise<Response>
+  llmsFullTxt(request: Request): Promise<Response>
+  markdown(request: Request): Promise<Response>
+  /** Count an AI crawler visit to an HTML page (from proxy.ts); null for everyone else. */
+  reportHit(request: Request, kind?: 'html' | 'md' | 'llms' | 'other'): ReturnType<typeof classifyUserAgent>
+  flushHits(): Promise<void>
 }
