@@ -126,7 +126,7 @@ export function DigestsSettings({ base, level, description, openId, pagePath, ch
     try { await api(`${base}/digests/${d.id}`, { method: 'DELETE' }); toast.success('Digest deleted', { description: d.name }); refresh() } catch (e) { toastError(e) }
   }
   const columns: Column<Digest>[] = [
-    { id: 'name', header: 'Name', primary: true, cell: (d) => <span className="min-w-0"><span className="block font-medium">{d.name}</span>{d.description && <span className="block truncate text-xs text-muted-foreground">{d.description}</span>}</span> },
+    { id: 'name', header: 'Name', primary: true, cell: (d) => <span className="block min-w-40"><span className="block font-medium">{d.name}</span>{d.description && <span className="block text-xs text-muted-foreground">{d.description}</span>}</span> },
     { id: 'when', header: 'Schedule', cell: (d) => <span className="text-sm">{d.scheduleLabel}</span> },
     { id: 'to', header: 'Recipients', showFrom: 'md', cell: (d) => <span className="text-sm">{recipientsLabel(d.recipients)}</span> },
     { id: 'status', header: 'Status', cell: (d) => <StatusChip status={!d.enabled ? 'off' : d.paused ? 'paused' : 'on'} map={DIGEST_STATUS} /> },

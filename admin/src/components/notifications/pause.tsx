@@ -41,14 +41,12 @@ export function usePause(base: string, part: NotificationPart) {
 }
 export type PauseControl = ReturnType<typeof usePause>
 
-/** Pause the part here, or resume it. */
+/** Pause the part here, for a while or until someone resumes. */
 export function PauseButton({ control: c }: { control: PauseControl }) {
-  if (!c.canManage || !c.state) return null
-  const icon = (I: typeof Play) => (c.busy ? <Loader2 className="animate-spin" /> : <I />)
-  if (c.state.own) return <Button variant="outline" onClick={() => void c.set(false)} disabled={c.busy} data-testid={`${c.part}-resume`}>{icon(Play)}Resume</Button>
+  if (!c.canManage || !c.state || c.state.own) return null // paused here: the notice resumes
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="outline" disabled={c.busy} data-testid={`${c.part}-pause`}>{icon(PauseIcon)}{c.part === 'chat' ? 'Pause' : 'Pause all'}</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button variant="outline" disabled={c.busy} data-testid={`${c.part}-pause`}>{c.busy ? <Loader2 className="animate-spin" /> : <PauseIcon />}{c.part === 'chat' ? 'Pause' : 'Pause all'}</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {PAUSE_FOR.map((p) => <DropdownMenuItem key={p.hours} onSelect={() => void c.set(true, p.hours)}>{p.label}</DropdownMenuItem>)}
       </DropdownMenuContent>
@@ -64,7 +62,7 @@ export function PauseNotice({ control: c, level }: { control: PauseControl; leve
   const own = p.level === level
   return (
     <Notice icon={PauseIcon} data-testid={`${c.part}-paused`} title={`${name} ${are} paused${own ? '' : ` for the whole ${LEVEL[p.level]}`}${p.until ? ` until ${fullDate(p.until)}` : ''}`}
-      actions={own && c.canManage && <Button size="sm" variant="outline" onClick={() => void c.set(false)} disabled={c.busy}><Play />Resume now</Button>}>
+      actions={own && c.canManage && <Button size="sm" variant="outline" onClick={() => void c.set(false)} disabled={c.busy} data-testid={`${c.part}-resume`}>{c.busy ? <Loader2 className="animate-spin" /> : <Play />}Resume</Button>}>
       {p.reason === 'upgrade' && `${name} ${c.part === 'chat' ? 'was' : 'were'} off here before an upgrade joined rules, digests and the chat app into one module, so nothing was started. `}
       {paused}{!own && ` An ${p.level === 'instance' ? 'instance admin' : 'administrator of the organization'} resumes ${them}.`}
     </Notice>
