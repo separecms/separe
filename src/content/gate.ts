@@ -8,7 +8,8 @@
 //   409 freeze_lost              this operation lost its freeze of the dataset
 //
 // and, at the commit only: documents of a locked type (409 type_locked, ./type-lock.ts) and published versions that
-// are still embargoed (./embargo.ts). The form retention job's erasures (deletes only) pass: private submissions must
+// are still embargoed (./embargo.ts), and published content a review rule covers that did not pass the review gate of
+// the write pipeline (409 review_required, src/inbox/document-reviews.ts). The form retention job's erasures (deletes only) pass: private submissions must
 // not outlive their retention period because the project is read-only.
 import type { App } from '../server/context.ts'
 import { assertWritable } from './archive.ts' // WS-G (TES-209)
@@ -39,6 +40,11 @@ export function installWriteGate(app: App) {
       const raw = w.previous ? undefined : app.store.load(ds)
       const was = (id: string) => (w.previous ? w.previous.get(id) : raw!.get(id))?._type
       assertTypesUnlocked(app, ds.projectId, [...w.upserts.flatMap((d) => [d._type, was(d._id)]), ...w.deletes.map(was)])
+    }
+    // TES-584: the write pipeline checked the reviews (w.reviewed); a commit that did not come through it is checked here.
+    if (!w.reviewed) {
+      const live = w.upserts.filter((d) => !d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.'))
+      if (live.length) { let raw: ReturnType<typeof app.store.load> | undefined; app.content.reviews?.assertChecked(ds.projectId, ds.name, live, (id) => (w.previous ? w.previous.get(id) : (raw ??= app.store.load(ds)).get(id))) }
     }
     // TES-559: no commit stores a published version that is still embargoed (the write pipeline checked it already;
     // this catches promotions and system writes). A restore brings the data back as it was (w.embargo).

@@ -822,8 +822,9 @@ export class PluginRuntime implements PluginStepHost {
         if (typeof key !== 'string' || !key || key.length > 200) throw new TypeError('ctx.content.memo keys must be 1-200 characters')
         return this.app.content.memo(ctx, opts.perspective ?? 'drafts', `${lp.name}\u0000${key}`, compute)
       },
-      actions: (actions, opts = {}) => guard(() => this.app.content.actions(ctx, actions as never, opts)),
-      mutate: (mutations, opts = {}) => guard(() => this.app.content.mutate(ctx, mutations as never, opts)),
+      // TES-584: a plugin never answers for a person: the review options are the server's.
+      actions: (actions, opts = {}) => guard(() => this.app.content.actions(ctx, actions as never, { ...opts, review: undefined })),
+      mutate: (mutations, opts = {}) => guard(() => this.app.content.mutate(ctx, mutations as never, { ...opts, review: undefined })),
     }
   }
 

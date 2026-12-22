@@ -104,7 +104,7 @@ export function isPerson(access: Pick<Access, 'principal'>): boolean {
  * A person approved one AI change: a held tool call, an AI agent's proposal, a previewed suggestion. `heldAt`: when it
  * was held or proposed. The person judged the documents as they were then: an AI change after it is not covered.
  */
-export interface HumanApproval { userId: string; tag: AgentTag | null; heldAt: string }
+export interface HumanApproval { userId: string; tag: AgentTag | null; heldAt: string; /** The Inbox task of a held call: the others who approved it are its votes (TES-584). */ task?: string }
 const approvals = new AsyncLocalStorage<HumanApproval>()
 
 /**

@@ -16,7 +16,7 @@ import type { Ctx } from '../content/service.ts'
 import { datasetFolders, mergeDatasetFolders, replaceDatasetFolders, keepTargetFolder } from '../media/folders.ts' // TES-546
 import { projectPolicy } from '../backups/policy.ts' // TES-430
 import { organizationBackups } from '../backups/organization.ts' // TES-925
-import { captureProject, contentKey, diffDocs, replaceDataset, ensureDataset, revalidate, isDraft, isAssetDoc, systemCtx } from './core.ts'
+import { captureProject, contentKey, diffDocs, promotionReview, type PromotionReview, replaceDataset, ensureDataset, revalidate, isDraft, isAssetDoc, systemCtx } from './core.ts'
 import { imageWarm } from '../media/warm.ts' // TES-818: image sizes after imports, restores and promotions
 import { assertDatasetWritable, freezeBy, withFreeze } from '../content/freeze.ts' // TES-536
 import { assertTypesUnlocked } from '../content/type-lock.ts' // TES-684
@@ -155,7 +155,7 @@ export class DataOps {
    * and leaves the target's drafts alone; "all" mirrors the source exactly. deleteMissing removes published target
    * documents that do not exist in the source.
    */
-  async promote(projectId: string, from: string, to: string, opts: { mode?: 'published' | 'all'; deleteMissing?: boolean; ids?: string[]; dryRun?: boolean; author: string; notify?: boolean; createTarget?: boolean; /** TES-536: who the freeze names */ by?: DatasetFreeze['by']; /** TES-744: carry the managed redirects (default: yes, unless `ids` picks documents) */ redirects?: boolean }) {
+  async promote(projectId: string, from: string, to: string, opts: { mode?: 'published' | 'all'; deleteMissing?: boolean; ids?: string[]; dryRun?: boolean; author: string; notify?: boolean; createTarget?: boolean; /** TES-536: who the freeze names */ by?: DatasetFreeze['by']; /** TES-584 */ review?: PromotionReview; /** TES-744: carry the managed redirects (default: yes, unless `ids` picks documents) */ redirects?: boolean }) {
     if (from === to) throw new SepareError(400, 'bad_request', 'Source and target dataset are the same', { hint: 'Promote into another dataset of the project (list them with GET /v1/projects/<project>/datasets)' })
     const project = this.app.project(projectId)
     const src = this.app.dataset(project, from)
@@ -217,6 +217,7 @@ export class DataOps {
       // TES-559: and a published version it would bring in while it is embargoed.
       const schema = this.app.schemas.get(projectId)
       assertNotEmbargoed((t) => schema.get(t), [...after.values()].filter((d) => { const c = current.get(d._id); return !c || contentKey(c) !== contentKey(d) }), (id) => current.get(id))
+      promotionReview(this.app, project, dst ?? { ...src, name: to }, [...after.values()].filter((d) => { const c = current.get(d._id); return !c || contentKey(c) !== contentKey(d) }), current, opts.review ?? {}, opts.author, true) // TES-584
       return { from, to, mode, dryRun: true, diff, draftsLeft: draftsLeft(), redirects: redirectsOf(true), restricted: this.app.sharing.carry(src, null, movingIds(), { dryRun: true }) }
     }
     return this.snapshots.lock(projectId, () => withFreeze(this.app.admin, projectId, [to], { reason: 'promote', label: `promote ${from} → ${to}`, by: opts.by }, async () => {
@@ -231,7 +232,7 @@ export class DataOps {
       if (mirror) replaceDatasetFolders(this.app, dst.id, folders, opts.author)
       else mergeDatasetFolders(this.app, dst.id, folders, opts.author)
       const restricted = this.app.sharing.carry(src, dst, movingIds()) // before the documents: never a moment they are open
-      const r = replaceDataset(this.app, project, dst, next, { author: opts.author, kind: 'promote', notify: opts.notify ?? true, label: `promote ${from} → ${to}` })
+      const r = replaceDataset(this.app, project, dst, next, { author: opts.author, kind: 'promote', notify: opts.notify ?? true, review: opts.review, label: `promote ${from} → ${to}` })
       const redirects = redirectsOf(false)
       if (redirects.carried && (redirects.created || redirects.updated)) announceChange(this.app, project, 'redirects', [dst])
       revalidate(this.app, projectId)

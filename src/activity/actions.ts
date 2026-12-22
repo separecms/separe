@@ -331,6 +331,12 @@ const SUMMARIES = {
   'organization.approval_rules_updated': (d) => `Changed the organization's approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
   'instance.approval_rules_updated': (d) => `Changed the server's approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
   'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)} of ${d.need} approvals)` : ''}`,
+  // TES-584: the review before a document goes live.
+  'review.requested': (_d, l, t) => `Asked for the review of ${docName(l ?? t.label, t.id)} before it is published`,
+  'review.approved': (d, l, t) => `Approved ${docName(l ?? t.label, t.id)}${d.published ? ' and published it' : ' for publishing'}`,
+  'review.rejected': (d, l, t) => `Did not approve ${docName(l ?? t.label, t.id)}${str(d.comment) ? `: ${d.comment}` : ''}`,
+  'review.cancelled': (_d, l, t) => `Withdrew the review request of ${docName(l ?? t.label, t.id)}`,
+  'review.exception': (d, l, t) => `Allowed ${docName(l ?? t.label, t.id)} to be published without the review${str(d.reason) ? `: ${d.reason}` : ''}`,
   'document.review_requested': (d, _l, t) => `Asked ${count(Array.isArray(d.users) ? d.users.length : d.users, 'person', 'people')} to review ${docName(t.label, t.id)}`,
   // TES-725: the project dashboard's definition.
   'dashboard.updated': (d) => `${d.via === 'code' ? 'Deployed' : 'Changed'} the ${d.scope === 'organization' ? 'organization' : 'project'} dashboard${d.via === 'code' ? ' from code' : ''}${num(d.widgets) !== null ? ` (${count(d.widgets, 'widget')} in ${count(d.sections, 'section')})` : ''}`,

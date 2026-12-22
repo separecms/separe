@@ -9,6 +9,7 @@ import type { Obj } from '../lib/json.ts'
 import type { Access } from '../auth/permissions.ts'
 import type { VisibilitySource } from './visibility.ts' // TES-477
 import type { Visibility } from '../forms/types.ts'
+import type { SepareError } from '../lib/errors.ts'
 
 export type Mutation =
   | { create: Obj }
@@ -96,7 +97,9 @@ export interface WriteOptions { dryRun?: boolean; strict?: boolean; transactionI
    * reports them as errors). Unset: refused in strict writes made by an agent (an MCP tool call or an AI run), kept with
    * an `unknown_field` warning otherwise. Set by server code only, never from a request.
    */
-  refuseUnknownFields?: boolean }
+  refuseUnknownFields?: boolean
+  /** TES-584: how this write stands to the review before publishing. Set by server code only, never from a request as it came. */
+  review?: ReviewOptions }
 
 /** 0.29: something the caller should know about a write that succeeded (e.g. a publish whose published date is in the future). */
 export interface WriteWarning { id: string; code: string; message: string; hint?: string; details?: Obj }
@@ -182,6 +185,33 @@ export interface SharingRule {
    * below one public), or when a restricted version would not be private.
    */
   checkWrite(ctx: Ctx, ids: Iterable<string>, before: (id: string) => Doc | undefined, after: (id: string) => Doc | undefined, isPrivate: (d: Doc) => boolean): void
+}
+
+/** TES-584: what a write says about the review of what it publishes (src/inbox/document-reviews.ts). */
+export interface ReviewOptions {
+  /** A project administrator publishes without the approval; the reason is checked by the gate. */
+  exception?: { reason: unknown }
+  /** The people whose decision in the Inbox this write is (user ids). */
+  approvedBy?: string[]
+  /** With `approvedBy`, dry runs only: more approvals may still be missing (the Inbox checks who may give one). */
+  pending?: boolean
+  /** Brings back content that was live before (a revert): an administrator's needs no review. */
+  restore?: boolean
+  /** Not a change of content: a data clean-up, a fresh snapshot of an embed. */
+  exempt?: boolean
+}
+/** A published version a write stores. `source`: what it was made from (the draft of a publish, a release version, else itself). */
+export interface PublishedVersion { id: string; type: string; before?: Doc; after: Doc; source: Doc; /** `source` is the document's draft */ draft: boolean }
+export interface ReviewHook {
+  /**
+   * `missing`: the versions that need an approval they do not have, with the `error` that says so. `sources`: the key of
+   * what each version was made from. `record` stores what the write approves, in its
+   * transaction; `afterCommit` writes it to Activity.
+   */
+  check(ctx: Ctx, versions: PublishedVersion[], o: { review?: ReviewOptions; restoring?: boolean; dryRun?: boolean; agent?: AgentTag }): { missing: { id: string; type: string }[]; error?: SepareError; sources?: Map<string, string>; record?: () => void; afterCommit?: () => void }
+  assertChecked(projectId: string, dataset: string, published: Doc[], before: (id: string) => Doc | null | undefined): void
+  /** The review state of a document's draft for the caller; null when no rule covers it. */
+  info(ctx: Ctx, documentId: string): unknown
 }
 
 /** TES-010: release versions for release perspectives (implemented by src/releases/service.ts). */

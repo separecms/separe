@@ -180,7 +180,7 @@ export function systemCommit(svc: ContentCommits, ctx: Ctx, w: SystemWrite): str
   const deletes = (w.deletes ?? []).filter((id) => raw.has(id))
   const kinds = new Map<string, string>([...upserts.map((d) => [d._id, w.kind === 'delete' ? 'edit' : w.kind ?? 'edit'] as const), ...deletes.map((id) => [id, 'delete'] as const)]) // TES-545: a delete's link repairs are edits
   const previous = new Map<string, Doc | null>([...upserts.map((d) => [d._id, raw.get(d._id) ?? null] as const), ...deletes.map((id) => [id, raw.get(id) ?? null] as const)]) // TES-008: types of deleted docs for live events
-  const write: PreparedWrite = { transactionId: txId, author: ctx.access.author, upserts, deletes, validation: new Map(), mutations: [{ system: w.kind ?? 'asset' }], kinds, schemaVersion: 0, agent: ctx.access.agent ?? null, previous }
+  const write: PreparedWrite = { transactionId: txId, author: ctx.access.author, upserts, deletes, validation: new Map(), mutations: [{ system: w.kind ?? 'asset' }], reviewed: 'exempt', kinds, schemaVersion: 0, agent: ctx.access.agent ?? null, previous }
   // 0.40 (TES-387): deleted media assets go to the Trash (their files are kept until it is emptied, see src/content/trash.ts).
   if (deletes.length && w.trash !== false) {
     const gone = new Set(deletes)

@@ -57,6 +57,7 @@ export interface InboxRow {
 const EMAIL: Record<string, { subject: string; heading: string; button: string; footer: string; off: string }> = {
   'review.waiting': { subject: 'Waits for your decision', heading: 'Something waits for your decision', button: 'Open the Inbox', footer: 'You receive this because you may decide it', off: 'Turn off these emails' },
   'review.requested': { subject: 'Review request', heading: 'You are asked to review a document', button: 'Open the document', footer: 'You receive this because someone asked you to review a document', off: 'Turn off review request emails' },
+  'review.decided': { subject: 'Review decided', heading: 'Your review request was decided', button: 'Open the document', footer: 'You receive this because you asked for the review', off: 'Turn off review decision emails' }, // TES-584
   'review.reminder': { subject: 'Still waits for you', heading: 'A decision still waits for you', button: 'Open the Inbox', footer: 'You receive this because you may decide it', off: 'Turn off reminder emails' },
   'agents.escalated': { subject: 'An agent asks for you', heading: 'An AI agent asks for a person', button: 'Open the run', footer: 'You receive this because the agent asked you or your role', off: 'Turn off agent question emails' },
   'agents.goals': { subject: 'An agent goal found issues', heading: 'A standing goal found issues', button: 'Open the report', footer: 'You receive this because you set up the goal or administer the project', off: 'Turn off goal report emails' },
