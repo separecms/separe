@@ -182,7 +182,7 @@ function Places({ places, onPick }: { places: MessagePlaceTotals[]; onPick: (p: 
   const [all, setAll] = useState(false)
   const failing = places.filter((p) => p.byStatus.failed > 0).length
   return (
-    <Panel title="Where messages fail" description={failing ? `${num(failing)} of ${num(places.length)}, most first` : 'Nothing failed'}
+    <Panel title="Where messages fail" description={failing ? `${num(failing)} of ${num(places.length)} had failures` : 'Nothing failed'}
       actions={places.length > TOP && <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setAll((x) => !x)} aria-expanded={all}>{all ? 'Show fewer' : `Show all ${places.length}`}</Button>}>
       <ul className={all ? 'max-h-96 divide-y overflow-y-auto' : 'divide-y'} data-testid="message-places">
         {(all ? places : places.slice(0, TOP)).map((p) => (
