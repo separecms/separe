@@ -384,6 +384,8 @@ The desk's navigation is deployed with the schema ([Structure](../guides/structu
 7. **Press releases** (one under embargo)
 8. **Web**: a link to `http://localhost:3000`
 
+**Blog posts** is also pinned to the top, above the Structure ([Pinned types](../guides/structure.md#pinned-types)).
+
 Form submissions are not in Content: they are read in **Submissions** in the sidebar.
 
 ## Modules and plugins

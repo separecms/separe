@@ -13,6 +13,7 @@ import { SepareError } from './lib/errors.ts'
 import { startClientRetentionJob } from './client-details/record.ts' // TES-700
 import { startPreviewLinkCleanUp } from './preview-links/service.ts' // TES-561
 import { startProjectTrash } from './projects/trash.ts' // TES-925
+import { startKeptSnapshots } from './backups/kept.ts' // TES-925
 import { startFileHygiene } from './files/orphans.ts' // TES-587
 import { startRevisionRetentionJob } from './content/retention.ts' // WS-R (TES-014)
 import { startActivityArchiveJob } from './activity/archive.ts' // 0.34 (TES-365)
@@ -70,6 +71,7 @@ export function startJobs(app: App) {
   startUpdaterResults(app) // TES-775: with the opt-in updater, record each finished update once (activity, email to instance admins)
   startInbox(app) // TES-771: new Needs you items, reminders and saved view subscriptions (every minute; reminders hourly)
   startNotices(app) // TES-530: hourly notices (tokens, disk, quotas, failing webhooks, approval reminders, security releases, certificate and site address) and the daily digests every 15 minutes
+  startKeptSnapshots(app) // TES-925: hourly, snapshots of projects deleted for good go when their retention ends
   startProjectTrash(app) // TES-925: hourly, deleted projects whose time in the trash is over go for good
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
   fileFollow(app).start() // TES-477, TES-509: finish file moves a previous process left, retry failed ones (files follow their documents)

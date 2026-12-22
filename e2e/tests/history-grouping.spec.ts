@@ -45,10 +45,9 @@ test('history: consecutive edits by one author are grouped and expand', async ({
     await expect(page).toHaveURL(new RegExp(`[?&]history=${rev}`))
     const compare = view.getByTestId('history-compare')
     await expect(compare).toHaveAttribute('data-state', 'ready')
-    await expect(compare.getByText(/field.* differs? from the current version/)).toBeVisible()
+    await expect(compare.getByTestId('history-summary')).toHaveText('1 field changed') // TES-950: against the version before
     await expect(compare.getByRole('button', { name: 'Restore this version' })).toBeVisible()
-    await expect(compare.locator('[data-testid="history-field"][data-field="name"]')).toHaveAttribute('data-changed', 'true')
-    await expect(compare.getByText('Grouped history 1', { exact: true })).toBeVisible()
+    await expect(compare.locator('[data-testid="proposal-change"][data-path="name"]').locator('ins')).toHaveText('1')
     await noOverflow(page)
     // A reload keeps the view and the selected revision; its group stays open.
     await page.reload()

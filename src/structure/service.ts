@@ -11,6 +11,7 @@ import { nowIso } from '../lib/ids.ts'
 import { stableStringify } from '../lib/json.ts'
 import { checkStructure, errorsOf, normalizeStructure } from './validate.ts'
 import { defaultStructure } from './defaults.ts'
+import { pinnedTypes } from './pins.ts'
 import { authorLabels } from '../identity/author-label.ts' // 0.121
 import { StructureResolver, type SiteInfo } from './resolve.ts'
 import { structureCoverage, type StructureCoverage } from './coverage.ts'
@@ -218,6 +219,7 @@ class StructureService {
       schema, structure, source: opts.structure ? 'custom' : st.source, version: st.version,
       view: withoutTemplates(this.app.content.view(ctx.ds, 'drafts'), this.app.content.templateTypes(ctx.ds)), datasetId: ctx.ds.id, generation: this.app.store.generation(ctx.ds),
       access: ctx.access, dataset: ctx.ds.name, sites, site: opts.site || undefined, defaultLocale: ctx.project.settings.i18n.defaultLanguage, inspect: !!opts.inspect,
+      pinned: pinnedTypes(ctx.project.settings), // TES-883
       ...(hidden.size ? { hidden: { ids: hidden, sig: hiddenSig(hidden) } } : {}),
     })
     const r = resolver.resolve(path)

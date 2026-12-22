@@ -1,9 +1,10 @@
-// TES-517 (B12): the one on/off switch of optional modules (src/modules.ts) and plugins (src/plugins/enablement.ts).
+// TES-517 (B12): the one on/off switch of optional modules (src/modules.ts), plugins (src/plugins/enablement.ts) and
+// (TES-944) the built-in AI instructions (src/ai/writing-style.ts).
 //
 // One stored shape at every level: `{ "<name>": true | false }`, holding only what that level decided.
-//   instance      `app.admin.settings` keys `instance.modules` and `instance.plugins`
-//   organization  `organization.settings.modules` and `organization.settings.plugins`
-//   project       `project.settings.modules`; for a plugin `project.settings.plugins.<name>.enabled`, next to its options
+//   instance      `app.admin.settings` keys `instance.modules`, `instance.plugins` and `instance.builtInInstructions`
+//   organization  `organization.settings.modules`, `.plugins` and `.builtInInstructions`
+//   project       `project.settings.modules` and `.builtInInstructions`; for a plugin `project.settings.plugins.<name>.enabled`, next to its options
 //
 // One rule, top down. A level can only turn off what the level above leaves on:
 //   1. The instance: its stored value, else the default (a module's DEFAULT_ON; an installed plugin is on).
@@ -19,7 +20,9 @@ import { isObj } from './json.ts'
 export type SwitchMap = Record<string, boolean>
 export type SwitchSource = 'default' | 'instance' | 'organization' | 'project'
 export interface SwitchState { enabled: boolean; source: SwitchSource }
-export type SwitchKind = 'modules' | 'plugins'
+export type SwitchKind = 'modules' | 'plugins' | 'builtInInstructions'
+/** What a kind's names are called in messages: one, several. */
+const WORDS: Record<SwitchKind, [string, string]> = { modules: ['module', 'Modules'], plugins: ['plugin', 'Installed plugins'], builtInInstructions: ['built-in instruction', 'Built-in instructions'] }
 
 export interface SwitchLevels {
   instance?: SwitchMap | null
@@ -55,9 +58,9 @@ export function readSwitchMap(v: unknown): SwitchMap | null {
  */
 export const PLUGIN_NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/i
 export function checkSwitchChanges(v: unknown, known: readonly string[] | RegExp, kind: SwitchKind): Record<string, boolean | null> {
-  const one = kind === 'modules' ? 'module' : 'plugin'
+  const [one, several] = WORDS[kind]
   const names = Array.isArray(known) ? known as readonly string[] : null
-  const hint = `Send { "${kind}": { "<${one}>": true | false } }; null removes the setting of this level.${names ? ` ${kind === 'modules' ? 'Modules' : 'Installed plugins'}: ${names.join(', ') || 'none'}` : ''}`
+  const hint = `Send { "${kind}": { "<${one.replaceAll(' ', '-')}>": true | false } }; null removes the setting of this level.${names ? ` ${several}: ${names.join(', ') || 'none'}` : ''}`
   const details = names ? { allowed: [...names] } : undefined
   if (!isObj(v)) throw new SepareError(400, 'bad_request', `${kind} must be an object like { "${names?.[0] ?? one}": false }`, { details, hint })
   const unknown = Object.keys(v).filter((k) => (names ? !names.includes(k) : !(known as RegExp).test(k)))
@@ -76,7 +79,7 @@ export function mergeSwitchMap(current: SwitchMap | null | undefined, changes: R
 
 // ---------------------------------------------------------------------------------------------------- storage
 
-const INSTANCE_KEY: Record<SwitchKind, string> = { modules: 'instance.modules', plugins: 'instance.plugins' }
+const INSTANCE_KEY: Record<SwitchKind, string> = { modules: 'instance.modules', plugins: 'instance.plugins', builtInInstructions: 'instance.builtInInstructions' }
 
 export const instanceSwitches = (app: App, kind: SwitchKind): SwitchMap | null => readSwitchMap(app.admin.settings.get(INSTANCE_KEY[kind]))
 

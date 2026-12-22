@@ -46,7 +46,7 @@ export interface AiCallRecord {
   agentId?: string | null
   runId?: string | null
   stepSeq?: number | null
-  /** The provider kind that answered (anthropic, openai, openrouter, openai-compatible, …). */
+  /** The provider kind that answered (anthropic, openai, openrouter, ollama, ollama-cloud, openai-compatible, …). */
   provider?: string | null
   /** The Server admin › AI connection id that answered. */
   connectionId?: string | null

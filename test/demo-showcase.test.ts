@@ -2,6 +2,7 @@
 // (Acme Agency included), then at least one item per feature that docs/getting-started/demo/what-the-demo-shows.md
 // lists, read back through the services an editor's Studio uses.
 import { test, after } from 'node:test'
+import { changedFields, withPrevious } from '../src/content/revision-diff.ts' // TES-950
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -295,6 +296,9 @@ test('people at work: posts by the team, an edit, German drafts by both translat
   const by = (email: string) => app.admin.userByEmail(email)!.id
   const authors = new Set(app.store.history(ctx.ds, TEAM_POSTS.review, 20).map((h) => h.author))
   for (const email of ['amara@example.com', 'kenji@example.com']) assert.ok(authors.has(by(email)), `the history names ${email}`)
+  // TES-950: Kenji's edit shows a text, a nested field and a rich text change in the History screen.
+  const edit = withPrevious(app.store.history(ctx.ds, TEAM_POSTS.review, 20)).find((h) => h.author === by('kenji@example.com'))!
+  assert.deepEqual(changedFields(app.content, ctx, TEAM_POSTS.review, [`${edit.previous}~${edit.rev}`])[0].fields?.sort(), ['body', 'excerpt', 'seo'])
   assert.equal(q(`count(*[_id == "drafts.${TEAM_POSTS.review}--de"])`, 'raw'), 1, 'Anna\'s German draft')
   assert.equal(q(`count(*[_id == "drafts.${TEAM_POSTS.audit}"])`, 'raw'), 1, 'Sofía\'s draft stays a draft')
   const closed = listTasks(app, ctx.access, { status: 'closed' }).tasks.find((t) => t.kind === 'automation_step' && t.document?.id === TEAM_POSTS.audit)
@@ -674,6 +678,14 @@ test('TES-589: Submission triage, alt text and a signed hook in the demo automat
   const image = [...app.store.load(ctx.ds).values()].find((d) => d._type === 'separe.imageAsset' && !d._id.startsWith('private-'))!
   const dry = await automations(app).dryRun(ctx, 'alt-text-for-new-images', { sample: { assetId: image._id, asset: { mimeType: 'image/jpeg' } } })
   assert.ok(dry.steps[0].output && 'estimate' in (dry.steps[0].output as object), JSON.stringify(dry.steps[0]))
+})
+
+test('TES-883: Blog posts is pinned to the top of Content, out of its folder; its table starts with the status', async () => {
+  const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
+  const { DEMO_VIEWS } = await import('../src/cli/seed/views.ts')
+  assert.deepEqual(app.project(pid).settings.content, { pinned: ['post'] })
+  assert.ok(!DEMO_STRUCTURE.items.some((i) => i.kind === 'type' && i.type === 'post'), 'the pin shows something: the type is in a folder')
+  assert.equal((DEMO_VIEWS['all-posts'].columns as string[])[0], 'status')
 })
 
 test('TES-826: forms live in Submissions, not in Content; consultation requests can be added by hand', async () => {
@@ -1271,6 +1283,7 @@ test('TES-551: layered instructions: an instance default, the project voice, a d
   const prod = sources('production', 'assistant', { type: 'post' })
   assert.deepEqual(prod.segs.inherited, ['instance:plain-language', 'project:brand-voice'])
   assert.deepEqual(prod.segs.agent, ['agent:persona'])
+  assert.ok(prod.segs.style, 'TES-944: Write like a person is on in the demo')
   assert.deepEqual(prod.segs.catalog, ['project:press-release'])
   assert.deepEqual(prod.context, ['project:blog-posts'], 'the auto instruction for blog posts')
   assert.deepEqual(sources('staging', 'action').segs.inherited, ['instance:plain-language', 'project:brand-voice', 'dataset:staging-content'], 'the staging dataset has its own rule')
@@ -1933,4 +1946,31 @@ test('TES-779: the demo admin finds Presentation, Translations and Submissions p
   assert.ok(mine.every((v) => v.available))
   for (const t of DEMO_SITE_PINS) assert.ok(demoPinToolOn(app, app.project(pid), t), `${t} is on in the Demo site`)
   assert.deepEqual(await pinsOf('mira@example.com'), [], 'pins are the admin\'s own')
+})
+
+test('TES-941: the message log of the server: emails and channel messages of several projects and both organizations, some failed', async () => {
+  const http = createHttpApp(app)
+  const res = await http.request('http://localhost:4400/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: DEMO_ADMIN.email, password: DEMO_ADMIN.password }) })
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]
+  const get = async (path: string) => (await http.request(`http://localhost:4400/v1/instance/messages${path}`, { headers: { cookie } })).json() as Promise<any>
+  const stats = await get('/stats?range=7d')
+  assert.ok(stats.byStatus.sent >= 10 && stats.byStatus.failed >= 5, JSON.stringify(stats.byStatus))
+  assert.equal(stats.places[0].project.name, 'Shop content', 'the project that fails most comes first')
+  const names = stats.places.map((p: any) => p.project?.name ?? p.organization?.name ?? 'Server')
+  for (const n of ['Shop content', 'Careers site', 'Acme website', 'Acme Agency', 'Server']) assert.ok(names.includes(n), n)
+  const acme = await get(`?range=7d&project=${seeded.organizations.acme!.projectId}&status=failed`)
+  assert.deepEqual(acme.messages.map((m: any) => m.kind).sort(), ['channel', 'email'])
+  const channel = await get(`/${acme.messages.find((m: any) => m.kind === 'channel').id}`)
+  assert.ok(!JSON.stringify(channel).includes('hooks.example.com'), 'a channel message never shows the URL')
+})
+
+test('TES-911: the relation map of the demo: linked documents, three relations to drafts, nothing missing', () => {
+  const ctx = { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: app.admin.userByEmail(DEMO_ADMIN.email)! }, pid, () => 'owner') } as Ctx
+  const g = app.content.relationGraph(ctx, { findings: true })
+  assert.deepEqual(g.findings!.mostLinked.slice(0, 2).map((d) => d.title), ['Ada Lovelace', 'Content strategy'])
+  assert.deepEqual([g.findings!.missing.checked, g.findings!.missing.total], [true, 0])
+  assert.deepEqual([...new Set(g.findings!.unpublished.relations.map((r) => r.to!.title))].sort(), ['Buddy system', 'Writing for translation'])
+  for (const k of ['field', 'mention', 'link', 'synced', 'parent'] as const) assert.ok(g.kinds[k], k)
+  const near = app.content.relationGraph(ctx, { id: 'topic-content-strategy' })
+  assert.ok(near.documents!.some((d) => d.type === 'post' && d.step === 1))
 })

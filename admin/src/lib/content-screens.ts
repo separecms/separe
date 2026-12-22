@@ -12,18 +12,16 @@
 export interface DeskPlanInput {
   /** A desktop desk (the panes sit side by side). */
   wide: boolean
-  /** The URL is the content root: the root structure list, nothing chosen in it. */
-  atRoot: boolean
   /** The deepest pane lists one document type as its views (not a page tree, a taxonomy or a pages home). */
   viewsList: boolean
-  /** The deepest pane is a document list of any kind the desk shows as a pane (not a pages home). */
+  /** The deepest pane is a document list of any kind the desk shows as a pane: rows, a page tree, a taxonomy (not a pages home). */
   docList: boolean
   /** A document is open (or opening). */
   docOpen: boolean
 }
 
 export interface DeskPlan {
-  /** The flexible column of the content root shows Recently edited instead of "Select an item". */
+  /** TES-883: with no document open, the flexible column shows the recent edits of the open folder or list. */
   recent: boolean
   /** The type list shows full width (the type's database view) in the flexible column. */
   wideList: boolean
@@ -33,9 +31,24 @@ export interface DeskPlan {
   wideCrumb: boolean
 }
 
-/** Phones keep one pane at a time: nothing folds, nothing opens wide. */
+/**
+ * One rule for every list (TES-883): its document opens to the right of it, and the structure folds into the breadcrumb.
+ * While no document is open the desk never stays empty: a list of one type takes the room itself, any other place shows
+ * its recent edits. Phones keep one pane at a time: nothing folds, nothing opens wide.
+ */
 export function deskPlan(i: DeskPlanInput): DeskPlan {
-  return { recent: i.atRoot && i.wide, wideList: i.viewsList && !i.docOpen && i.wide, fold: i.wide && (i.docList || i.viewsList), wideCrumb: i.wide && i.viewsList && i.docOpen }
+  return { recent: i.wide && !i.docOpen && !i.viewsList, wideList: i.viewsList && !i.docOpen && i.wide, fold: i.wide && (i.docList || i.viewsList), wideCrumb: i.wide && i.viewsList && i.docOpen }
+}
+
+/**
+ * TES-883: the row J (`d` 1) or K (-1) goes to. `at` is where the open document was in the list: when it left the list
+ * (a draft published under the Draft filter), J opens the one that took its place and K the one before.
+ */
+export function stepTo(ids: readonly string[], current: string | null, d: 1 | -1, at = -1): string | undefined {
+  if (!ids.length) return undefined
+  const i = current ? ids.indexOf(current) : -1
+  const next = i >= 0 ? i + d : at >= 0 ? (d > 0 ? at : at - 1) : d > 0 ? 0 : ids.length - 1
+  return ids[Math.max(0, Math.min(ids.length - 1, next))]
 }
 
 // ------------------------------------------------------------------------------------------------ the list's URL (TES-794)

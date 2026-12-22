@@ -144,7 +144,7 @@ test('propose_instruction: pending (in no prompt), the §7.2 checks, content:wri
   assert.equal(p.instruction.proposal.reason, 'The editor fixed it twice')
   assert.ok(p.instruction.expiresAt > new Date(Date.now() + 29 * 86_400_000).toISOString(), 'expires in 30 days')
   const project = app.project(pid)
-  assert.ok(!compile({ app, project, surface: 'assistant', dataset: 'production', platform: { text: 'P' } }).segments.some((s) => s.text.includes('bold')), 'a proposal is in no prompt')
+  assert.ok(!compile({ app, project, surface: 'assistant', dataset: 'production', platform: { text: 'P' } }).segments.some((s) => s.text.includes('Product names are')), 'a proposal is in no prompt')
   // Refused: personal data, unknown hosts, lock; and a reader may not propose a project note.
   const pd = await mcp(writer, 'propose_instruction', { title: 'Press', body: 'Send press questions to +421 905 123 456.' })
   assert.equal(pd.isError, true)

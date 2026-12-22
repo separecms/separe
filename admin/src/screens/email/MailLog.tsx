@@ -1,5 +1,5 @@
-// TES-530 (0.77): the log of mail that belongs to no project: Server admin › Email (account emails and server notices) and
-// Organization settings › Email (the organization's own mail: invitations, test emails, quota and token notices). The
+// TES-530 (0.77): the log of an organization's own mail (Organization settings › Email): invitations, test emails, quota and token
+// notices. The server's own mail is in Server admin › Message log (screens/instance/MessageLog.tsx). The
 // filters (status, kind, search), the sort and the page live in the address, so the email's own page links back to the
 // same list. A row opens the email on its page (`detailBase`/<message-id>, ./EmailMessagePage). The list is the Studio's
 // LogList with the one list header (TES-779), like a project's email log (./EmailLog).

@@ -70,6 +70,6 @@ test('a translated type\'s default table shows the language (the sites only with
   const r = await call('GET', `${V}?type=article`)
   assert.equal(r.status, 200, r.text)
   const table = r.json.views.find((v: { id: string }) => v.id === 'default.article.table')
-  assert.deepEqual(table.columns, ['cats', 'tags', '_lang'])
+  assert.deepEqual(table.columns, ['status', 'cats', 'tags', '_lang'])
   assert.ok(!(await call('GET', `${V}?type=note`)).json.views[0].columns.includes('_lang'))
 })

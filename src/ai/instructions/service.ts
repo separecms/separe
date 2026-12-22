@@ -18,6 +18,7 @@ import { SURFACES, MAX_ALWAYS_CHARS, MAX_PER_SCOPE, MAX_PER_USER, MAX_USER_CHARS
 import { InstructionStore, type InstructionContent } from './store.ts'
 import { effectiveRows, inScope, resolveInstructions, type ResolveScope } from './resolve.ts'
 import type { ActivityAction } from '../../activity/actions.ts'
+import { builtInInstructions } from '../writing-style.ts' // TES-944
 
 export type InstructionScope =
   | { level: 'instance' }
@@ -316,9 +317,9 @@ export function listScope(app: App, scope: InstructionScope) {
   if (scope.level === 'organization') {
     const inherited = instructionStore(app).ofScope('instance', 'instance')
     const all = [...inherited, ...rows]
-    return { level: scope.level, scopeId: scopeIdOf(scope), instructions: withState(rows, all), inherited: withState(inherited, all) }
+    return { level: scope.level, scopeId: scopeIdOf(scope), instructions: withState(rows, all), inherited: withState(inherited, all), builtIn: builtInInstructions(app, { organizationId: scope.organizationId }) }
   }
-  return { level: scope.level, scopeId: scopeIdOf(scope), instructions: withState(rows, rows) }
+  return { level: scope.level, scopeId: scopeIdOf(scope), instructions: withState(rows, rows), builtIn: builtInInstructions(app, {}) }
 }
 
 /**
@@ -347,5 +348,6 @@ export function listProject(app: App, projectId: string, f: { dataset?: string |
     instructions: withState(own, reach).map((i) => (i.agentId ? { ...i, agent: agents.get(i.agentId) ?? null } : i)),
     inherited: withState(rows.filter((i) => i.level === 'instance' || i.level === 'organization'), reach),
     budget: projectBudget(app, projectId),
+    builtIn: builtInInstructions(app, { projectId }), // TES-944
   }
 }

@@ -7,7 +7,7 @@ import { CountPill, type CountTone } from '@/components/app/CountPill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionItems } from '@/components/app/ActionItems'
 import { useProject } from '@/lib/project'
-import { usePinAction } from '@/lib/pins' // TES-779
+import { usePinAction, usePinTopAction } from '@/lib/pins' // TES-779, TES-883
 import { PrivateIcon } from '@/components/app/Private'
 import { TypeLockIcon } from '@/components/app/TypeLock' // TES-684
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -65,10 +65,11 @@ export function onPaneKeyDown(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
-/** TES-779: a Structure item's ⋯: Pin to the sidebar, or Unpin. Shown on hover and focus, over the row's end. */
-function ItemMenu({ target, label }: { target: string; label: string }) {
+/** TES-779: a Structure item's ⋯: Pin to the sidebar, or Unpin; for a project admin also the top of Content for everyone (TES-883). Shown on hover and focus, over the row's end. */
+function ItemMenu({ target, label, topType }: { target: string; label: string; /** The type this item can pin to the top of Content. */ topType?: string }) {
   const p = useProject()
   const pin = usePinAction(p, 'place.pin', target, label)
+  const top = usePinTopAction(p, topType)
   if (!pin) return null
   const action = { ...pin, label: pin.label ? pin.label.replace('this place', 'from the sidebar') : 'Pin to the sidebar' }
   return (
@@ -79,12 +80,12 @@ function ItemMenu({ target, label }: { target: string; label: string }) {
           <MoreHorizontal className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="right" className="w-52"><ActionItems actions={[action]} /></DropdownMenuContent>
+      <DropdownMenuContent align="start" side="right" className="w-64"><ActionItems actions={top ? [action, top] : [action]} /></DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-export function StructurePane({ title, icon, items, selectedId, focused, hrefFor, backHref, editHref, typeIcon, problems = 0, actions, pinFor }: {
+export function StructurePane({ title, icon, items, selectedId, focused, hrefFor, backHref, editHref, typeIcon, problems = 0, actions, pinFor, topTypeOf }: {
   title: string
   icon?: string
   items: ResolvedItem[]
@@ -102,6 +103,8 @@ export function StructurePane({ title, icon, items, selectedId, focused, hrefFor
   actions?: ReactNode
   /** TES-779: an item's pin target; each row gets a ⋯ with Pin to the sidebar. */
   pinFor?: (item: ResolvedItem) => string | null
+  /** TES-883: the type an item can pin to (or unpin from) the top of Content for everyone. */
+  topTypeOf?: (item: ResolvedItem) => string | undefined
 }) {
   const HeaderIcon = icon ? structureIcon(icon, FolderIcon) : null
   return (
@@ -155,7 +158,7 @@ export function StructurePane({ title, icon, items, selectedId, focused, hrefFor
           return (
             <Fragment key={item.id || i}>
               {section && <div className="px-2 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{section}</div>}
-              {target ? <div className="group/item relative">{shown}<ItemMenu target={target} label={item.title} /></div> : shown}
+              {target ? <div className="group/item relative">{shown}<ItemMenu target={target} label={item.title} topType={topTypeOf?.(item)} /></div> : shown}
             </Fragment>
           )
         })}

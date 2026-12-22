@@ -102,6 +102,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/auth\/2fa\/enable$/, "'auth.2fa.enabled'"], [/^POST \/v1\/auth\/2fa\/disable$/, "'auth.2fa.disabled'"], [/^POST \/v1\/auth\/2fa\/recovery-codes$/, "'auth.2fa.recovery_regenerated'"],
   [/^DELETE \/v1\/instance\/users\/:id\/2fa$/, "'auth.2fa.reset'"],
   // TES-835: the two-factor policies of the three levels and their reminders.
+  [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/instructions\/built-in$/, "'ai.built_in_instructions_updated'"], // TES-944
   [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/two-factor$/, "'auth.2fa.policy_updated'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/two-factor\/reminders$/, "'auth.2fa.reminders_sent'"],
   [/^(POST \/v1\/instance\/users|POST \/v1\/auth\/setup)$/, "'user.created'"], [/^(PATCH \/v1\/instance\/users\/:id|PATCH \/v1\/auth\/me)$/, "'user.updated'"], [/^DELETE \/v1\/instance\/users\/:id$/, "'user.deleted'"],
   [/^PATCH \/v1\/instance\/users$/, "'user.disabled'"], // TES-715: the bulk change records user.disabled, user.enabled, user.promoted or user.demoted per account
@@ -121,6 +122,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/auth\/step-up\/link$/, "'auth.step_up_link_sent'"], [/^POST \/v1\/auth\/step-up\/verify$/, "'auth.step_up'"], // TES-537: the step-up confirmation
   [/^POST \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remembered'"], [/^DELETE \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remember_ended'"], // TES-693
   [/^POST \/v1\/organizations\/:oid\/project-snapshots\/:source\/:id\/new-project$/, "'project.created'"],
+  [/^DELETE \/v1\/(organizations\/:oid|instance)\/backups\/kept\/:projectId$/, "'organization.backup.kept_deleted'"], // TES-925
   [/^POST \/v1\/organizations\/:oid\/deleted-projects\/:id\/restore$/, "'project.restored'"], [/^DELETE \/v1\/organizations\/:oid\/deleted-projects\/:id$/, "'project.deleted'"], [/^PATCH \/v1\/instance\/deleted-projects$/, "'instance.project_trash_updated'"], // TES-925
   [/^POST \/v1\/projects\/:pid\/(archive|unarchive)$/, "'project.archived'"], [/^PATCH \/v1\/projects\/:pid\/tokens\/:id$/, "'token.policy_changed'"],
   [/^PATCH \/v1\/projects\/:pid\/datasets\/:name$/, "'dataset.updated'"],
@@ -219,6 +221,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/recipes\/:id\/install$/, "'ai.recipe_installed'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset$/, "'ai.assistant_message'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/apply$/, "'ai.proposal_applied'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/discard$/, "'ai.proposal_discarded'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/request$/, "'ai.proposal_sent_to_tasks'"], // TES-456
+  [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/undo$/, "'ai.proposal_undone'"], // TES-945
   [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/personas$/, "'ai.personas_updated'"], // TES-777
   // TES-770: "Remember this?" saves through saveInstruction (ai.instruction_created, or ai.instruction_proposed for a
   // suggestion) and Undo through deleteInstruction (ai.instruction_deleted); a dismissed card is the person's own view state.

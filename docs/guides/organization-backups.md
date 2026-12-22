@@ -16,6 +16,7 @@ Without a policy, each project sets its own backups ([Backups and migration](../
 - [See how it goes](#see-how-it-goes)
 - [Alerts](#alerts)
 - [Restore a project](#restore-a-project)
+- [Snapshots of deleted projects](#snapshots-of-deleted-projects)
 - [When something changes](#when-something-changes)
 - [Several websites on one server](#several-websites-on-one-server)
 - [Agents and the API](#agents-and-the-api)
@@ -138,8 +139,8 @@ A copy must not act as the real website:
 The server decides from its own records whose a snapshot is, never from the files on a target. A target can be shared, so one organization never reaches another's snapshots.
 
 - **A project of the organization**, live or in the trash: its snapshots, on its targets and the server disk.
-- **A project deleted for good**: the activity entry `project.deleted` names its organization. Without it, the history of the backups names the organization's targets this server wrote it to.
-- **The server disk** of a project deleted for good needs the activity entry. After the activity log's retention, only an instance admin can use those snapshots. They see such projects marked **Unknown organization**.
+- **A project deleted for good**: those the server [keeps a record of](#snapshots-of-deleted-projects).
+- **Snapshots on the server disk that no record names**: only an instance admin can use them. They see such projects marked **Unknown organization**.
 - **A project's own targets** are gone with the project. Copy a snapshot to an organization target first if you need it later.
 
 ### What can stand in the way
@@ -164,24 +165,91 @@ npx separe-server backup restore <snapshot id> --project <project id> --new-proj
 
 `--organization <slug>` names the organization when nothing on the server does. `--target <name>` reads the snapshot from that target.
 
+## Snapshots of deleted projects
+
+When a project is [deleted for good](projects.md#delete-for-good), its snapshots stay unless the person has them deleted too. The server writes down each one. While there are any, **Organization settings › Backups** lists them under **Snapshots of deleted projects**: where they are stored, their size, and until when they are kept. An instance admin sees those of every organization in **Server admin › Backups › Projects**.
+
+### When they go
+
+- **Snapshots of a schedule** go when its retention would have removed them, had the backups gone on. With "the last 7" and a daily schedule, the newest one stays 7 more days. With "6 monthly", it stays about 6 months.
+- The time the project spent in the trash does not count.
+- **Snapshots without an end date** stay until a person deletes them. These are the ones no retention applies to: made with **Back up now**, taken before a restore, or from a schedule that was off.
+- The dates are set when the project is deleted for good. A later change of the policy does not move them.
+- After a [server restore](../self-hosting/server-backups.md#restore) none of them goes for 7 days.
+
+The server looks every hour and deletes what is due. It deletes only what its record names, in the project's own folder. While a project with the same id exists, for example after a server restore, it touches nothing.
+
+### Delete them earlier
+
+1. Choose the bin in the project's row.
+2. Type the project's name and click **Delete snapshots**.
+
+It cannot be undone. A person does this, an administrator of the organization or an instance admin; an agent cannot.
+
+### When a target has a problem
+
+The row says what is wrong, and the record stays:
+
+- **The target does not answer**: the row has the error. A delete that is due, or that you asked for, is tried again every hour until it is done.
+- **Not every snapshot was found here**: the target answers, but the files are not there. Check that it still points at the same bucket or folder, and that the disk is mounted.
+- **This target was removed from the server**: the files are where they were, and the server cannot reach them. Delete them there yourself.
+
+When the server cannot delete the files, you can take the snapshots off the list instead: open the same dialog and check **Only take what cannot be deleted off the list**. The files stay.
+
+### Projects without a record
+
+A project deleted on a server version that kept no record is looked for once. It uses what the server wrote down itself: the activity log, the history of backups, and the snapshots folder of the server disk.
+
+- What it finds has no end date. Delete it when you do not need it.
+- A folder on the server disk that no record names is shown to instance admins only, as **Unknown organization**.
+- A target that does not answer is tried again for 30 days.
+- **It cannot find** snapshots on a project's own target when the activity entry is gone, and those on an organization target that was deleted.
+
 ## When something changes
 
 - **A target fails**: the other targets still get their backup. The project shows as failing, and the next run tries again.
-- **You delete a target the policy uses**: refused with `409 backup_target_in_use`. Take it out of the policy first. The files on the target stay, but its snapshots are not listed any more.
+- **You delete a target the policy uses**: refused with `409 backup_target_in_use`. Take it out of the policy first. The files on the target stay, but its snapshots are not listed any more. Those of deleted projects stay on their list, marked as on a removed target.
 - **A project is archived**: it stays covered.
 - **A project moves to another organization**: the new organization's policy covers it from then on. Snapshots on the old organization's targets stay there, and the project cannot reach them. The transfer's preview says so. Take a snapshot on the server disk first if you need them.
-- **A project is deleted**: its backups stop, and it is in no list or alert. When it is [restored](projects.md#deleted-projects), the policy covers it again from the next run. When it is deleted for good, its backups stay in `projects/<project id>/` on the targets, unless the person has them deleted too. The policy's retention does not remove them, and [a new project can be made from them](#a-new-project-from-a-snapshot).
+- **A project is deleted**: its backups stop, and it is in no list or alert. When it is [restored](projects.md#deleted-projects), the policy covers it again from the next run. When it is deleted for good, its backups stay until their retention ends, unless the person has them deleted too ([Snapshots of deleted projects](#snapshots-of-deleted-projects)).
 - **The organization is suspended**: backups go on. The policy cannot be changed.
 
 ## Several websites on one server
 
-A setup that survives a lost server, for an agency or a company with several websites:
+The recommended setup for an agency or a company that runs several websites on one server. It survives a lost server, a deleted project and a mistake nobody noticed for weeks.
 
-1. **A target off the server for each organization.** A bucket or a storage box at another provider, or at least in another data center. Turn on **Encrypt snapshots** and keep the passphrase outside the server.
-2. **A daily policy** with the default retention: the last 7, and 7 daily, 4 weekly and 6 monthly.
-3. **The server disk as a second target**, if there is room. It makes a restore of yesterday's content quick.
-4. **[Server backups](../self-hosting/server-backups.md) as well**, by the instance admin. They hold what a project's snapshot does not: the accounts, the server's settings and the secret key.
-5. **A restore to try it out.** Make a [new project from a snapshot](#a-new-project-from-a-snapshot) before you need it, and look at it.
+Two kinds of backups work together:
+
+- **The organization's policy** keeps each website by itself. You restore one website, or one dataset, and the others go on.
+- **[Server backups](../self-hosting/server-backups.md)** keep the whole server: accounts, settings, the secret key and every project. You need them when the server is lost.
+
+### Set it up
+
+1. **A target off the server for each organization.** Use a bucket or a storage box at another provider, or at least in another data center. Give it credentials of its own that open nothing else.
+2. **Encryption on that target.** Turn on **Encrypt snapshots** and set a passphrase.
+3. **A daily policy** with the default retention: the last 7, and 7 daily, 4 weekly and 6 monthly.
+4. **The server disk as a second target**, if there is room. It makes a restore of yesterday's content quick.
+5. **A daily server backup**, by the instance admin, encrypted and to a target off the server. Use another bucket or folder than the organizations do.
+6. **Alerts that reach a person.** Leave **Organization backups** on in **Account › Notifications**, and check that the server [sends email](../self-hosting/email.md).
+
+### Keep these outside the server
+
+Store them in a password manager that at least two people can open:
+
+- the passphrase of the server backups;
+- the passphrase of each organization target;
+- the server's `SEPARE_SECRET_KEY`;
+- the sign-in to the storage provider.
+
+Without the passphrase nobody can read an encrypted backup. A copy on the lost server does not help.
+
+### Try a restore
+
+A backup counts once somebody has restored it. Do this when you set it up, and then every three months:
+
+1. **One website.** Make a [new project from a snapshot](#a-new-project-from-a-snapshot) on the target off the server. Open a few pages and images, then delete the project.
+2. **The whole server.** [Restore the newest server backup](../self-hosting/server-backups.md#restore-on-a-new-server-with-docker) on another machine, with the passphrase from the password manager and not from the server. Keep the domain pointed at the real server.
+3. **Write down** how long it took and what was missing.
 
 `separe-server doctor` counts the projects a policy covers as backed up. It warns while a policy's only target is the server disk.
 
@@ -193,7 +261,7 @@ An agent reads the policy and the state of every project:
 { "tool": "get_organization", "arguments": { "organizationId": "org_…", "backups": true } }
 ```
 
-It needs a connection of an administrator, or an administrator token of the organization. Credentials are never in the answer. Changing the policy and its targets is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+It needs a connection of an administrator, or an administrator token of the organization. Credentials are never in the answer. `keptSnapshots` in the answer lists the [snapshots of deleted projects](#snapshots-of-deleted-projects); deleting them is a person's. Changing the policy and its targets is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 On a covered project, `create_snapshot` still works. It uses the policy's first target.
 

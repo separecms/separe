@@ -32,6 +32,7 @@ import type { ActivityEvent } from '../activity/types.ts'
 import type { ActivityScope } from '../activity/store.ts'
 import { studio } from '../email/notices.ts'
 import { NotificationStore, LEASE_MS } from './store.ts'
+import { privateFieldsOf } from '../schema/private-fields.ts' // TES-954
 import { checkRule, quietUntil, visibleTo, type CheckedRule, type PrivateParts, type RuleInput } from './rules.ts'
 import { buildMessage, deliveryEvent, type RenderContext } from './render.ts'
 import { pausedError, pauseFor, placeOf, setPause, type Part, type Pause } from './pause.ts'
@@ -123,7 +124,8 @@ export class NotificationService {
     if (hit && this.now() - hit.at < 10_000) return hit.parts
     let parts: PrivateParts
     try {
-      parts = { types: privateTypes(this.app.schemas.get(projectId)), datasets: new Set(this.app.admin.datasets(projectId).filter((d) => d.visibility === 'private').map((d) => d.name)) }
+      parts = { types: privateTypes(this.app.schemas.get(projectId)), datasets: new Set(this.app.admin.datasets(projectId).filter((d) => d.visibility === 'private').map((d) => d.name)),
+        fields: Object.fromEntries([...privateFieldsOf(this.app.schemas.get(projectId))].map(([t, names]) => [t, [...names]])) }
     } catch { parts = { types: new Set(), datasets: new Set() } }
     if (this.#private.size > 500) this.#private.clear()
     this.#private.set(projectId, { at: this.now(), parts })

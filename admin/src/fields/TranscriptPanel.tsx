@@ -94,7 +94,7 @@ export function TranscriptPanel({ id, path, assetRef, value, onChange, readOnly,
   const canTranscribe = !!tr?.canUse && !readOnly && !privateDs
   const why = readOnly ? null
     : status.isLoading ? null
-    : privateDs ? { title: 'Not sent from a private dataset', description: 'This dataset is private, so its files are not sent to the AI provider. A project admin allows it in Settings › AI › Access.' }
+    : privateDs ? { title: 'Not sent from a private dataset', description: 'This dataset is private, so its files are not sent to the AI provider. A project admin allows it in Settings › AI › Advanced.' }
     : tr && !tr.canUse ? { title: tr.reason === 'transcription_unavailable' ? 'Transcription is not available' : 'AI is not available to you here', description: [tr.message, tr.hint].filter(Boolean).join('. ') }
     : !tr ? { title: 'Transcription is not available', description: 'This server does not report transcription.' } : null
 

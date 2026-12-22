@@ -41,6 +41,14 @@
    "help": "guides/calendar.md"
   },
   {
+   "id": "relations",
+   "label": "Relations",
+   "icon": "Waypoints",
+   "section": "content",
+   "hint": "A map of how documents point at each other, and what nothing points at",
+   "help": "guides/relation-map.md"
+  },
+  {
    "id": "presentation",
    "label": "Presentation",
    "icon": "MonitorPlay",
@@ -168,6 +176,7 @@
   "plugins/:plugin/:tool → @/screens/plugins/PluginToolPage#PluginToolPage",
   "presentation → @/screens/presentation/PresentationPage#PresentationPage",
   "query → @/screens/query/QueryPlayground#QueryPlayground",
+  "relations → @/screens/relations/RelationsPage#RelationsPage",
   "releases/:id? → @/screens/releases/ReleasesPage#ReleasesPage",
   "schema/:type? → @/screens/schema/SchemaPage#SchemaPage",
   "settings/:section/:sub/:item → @/screens/settings/SettingsPage#SettingsPage",
@@ -442,6 +451,14 @@
      "hint": "API traffic of every project on this server",
      "keywords": "traffic requests usage",
      "wide": true
+    },
+    {
+     "id": "messages",
+     "label": "Message log",
+     "icon": "MailSearch",
+     "hint": "Every email and channel message of the server, its organizations and projects: what failed, where and why",
+     "keywords": "email emails mail notifications sent failed bounced delivery deliveries slack webhook sms log account",
+     "wide": true
     }
    ]
   },
@@ -619,8 +636,8 @@
      "subs": [
       {
        "id": "providers",
-       "label": "Providers",
-       "hint": "Connections, keys, the main model and its fallbacks",
+       "label": "Connections",
+       "hint": "Providers, keys, the main model and its fallbacks",
        "keywords": "llm key anthropic openai openrouter fallback"
       },
       {
@@ -978,13 +995,13 @@
  "people": {
   "viewer, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: notes inbox discussions",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox discussions query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
@@ -1107,13 +1124,13 @@
   },
   "contributor, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: notes inbox discussions",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox discussions query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
@@ -1236,13 +1253,13 @@
   },
   "editor, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox discussions automations query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
@@ -1361,13 +1378,13 @@
   },
   "developer, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: analytics email seo/seo",
     "Developer: schema query other/tool"
    ],
    "defaults": "content media inbox schema query",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox discussions automations analytics email schema query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations analytics email schema query",
    "refused": {
     "activity/:tab?": "role"
    },
@@ -1476,13 +1493,13 @@
   },
   "admin, modules all": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: analytics activity email seo/seo",
     "Developer: schema query other/tool"
    ],
    "defaults": "content media releases inbox activity",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox discussions automations analytics activity email schema query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations analytics activity email schema query",
    "refused": {},
    "settings": [
     "Project: general websites languages[languages redirects] structure",
@@ -1566,13 +1583,13 @@
   },
   "editor, modules none": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash inbox query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash inbox query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "module analytics is off",
@@ -1702,13 +1719,13 @@
   },
   "editor, modules some": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions inbox query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions inbox query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "module analytics is off",
@@ -1834,13 +1851,13 @@
   },
   "admin, modules none": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: activity email seo/seo",
     "Developer: schema query other/tool"
    ],
    "defaults": "content media releases inbox activity",
-   "palette": "dashboard content media releases calendar presentation translations trash inbox activity email schema query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash inbox activity email schema query",
    "refused": {
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
@@ -1949,13 +1966,13 @@
   },
   "admin, modules some": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: inbox",
     "Insights: activity email seo/seo",
     "Developer: schema query other/tool"
    ],
    "defaults": "content media releases inbox activity",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions inbox activity email schema query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions inbox activity email schema query",
    "refused": {
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
@@ -2052,13 +2069,13 @@
   },
   "admin, suspended organization": {
    "sidebar": [
-    "Content: content media releases calendar presentation translations trash other/gallery",
+    "Content: content media releases calendar relations presentation translations trash other/gallery",
     "Work: notes inbox automations",
     "Insights: analytics activity email seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox automations analytics activity email query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox automations analytics activity email query",
    "refused": {
     "discussions": "role",
     "discussions/:id": "role",
@@ -2156,13 +2173,13 @@
   },
   "editor, an empty project": {
    "sidebar": [
-    "Content: content media releases calendar trash other/gallery",
+    "Content: content media releases calendar relations trash other/gallery",
     "Work: notes inbox discussions automations",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media inbox",
-   "palette": "dashboard content media releases calendar presentation translations trash submissions notes inbox discussions automations query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
@@ -2284,7 +2301,7 @@
   "organizations, modules all": {
    "groups": [
     "People: users organizations",
-    "Monitoring: activity health database[overview maintenance files] analytics",
+    "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2306,6 +2323,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "analytics (wide)",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2324,7 +2342,7 @@
    "groups": [
     "People: users organizations",
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
-    "Monitoring: activity health database[overview maintenance files] analytics",
+    "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2346,6 +2364,7 @@
     "Server admin › Database & storage › Maintenance → /instance/database/maintenance",
     "Server admin › Database & storage › Stored files → /instance/database/files",
     "Server admin › Analytics → /instance/analytics",
+    "Server admin › Message log → /instance/messages",
     "Server admin › Site address → /instance/site",
     "Server admin › Site address › Search engines → /instance/site#search-engines",
     "Server admin › Site address › Address search → /instance/site#address-search",
@@ -2368,7 +2387,7 @@
     "Server admin › Notifications › Delivery log → /instance/notifications/log",
     "Server admin › Email → /instance/email",
     "Server admin › AI → /instance/ai",
-    "Server admin › AI › Providers → /instance/ai/providers",
+    "Server admin › AI › Connections → /instance/ai/providers",
     "Server admin › AI › Projects → /instance/ai/projects",
     "Server admin › AI › Instructions → /instance/ai/instructions",
     "Server admin › AI › Personas → /instance/ai/personas",
@@ -2396,6 +2415,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "analytics (wide)",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2413,7 +2433,7 @@
   "organizations, modules none": {
    "groups": [
     "People: users organizations",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: email backups[server projects history space settings]"
@@ -2435,6 +2455,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2460,7 +2481,7 @@
    "groups": [
     "People: users organizations",
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: email backups[server projects history space settings]"
@@ -2481,6 +2502,7 @@
     "Server admin › Database & storage › Overview → /instance/database/overview",
     "Server admin › Database & storage › Maintenance → /instance/database/maintenance",
     "Server admin › Database & storage › Stored files → /instance/database/files",
+    "Server admin › Message log → /instance/messages",
     "Server admin › Site address → /instance/site",
     "Server admin › Site address › Search engines → /instance/site#search-engines",
     "Server admin › Site address › Address search → /instance/site#address-search",
@@ -2517,6 +2539,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2541,7 +2564,7 @@
   "organizations, modules some": {
    "groups": [
     "People: users organizations",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2560,6 +2583,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2579,7 +2603,7 @@
    "groups": [
     "People: users organizations",
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2598,6 +2622,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2616,7 +2641,7 @@
   "no organizations, modules all": {
    "groups": [
     "People: users",
-    "Monitoring: activity health database[overview maintenance files] analytics",
+    "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2638,6 +2663,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "analytics (wide)",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",

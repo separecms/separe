@@ -82,7 +82,7 @@ Content-Type: application/json
 - You become its **owner**. The agent never does more than you may do (`403 ai_agent_exceeds_owner`).
 - Creating, changing and deleting agents is Studio only. The HTTP routes take a Studio session; agents and API tokens get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
-To see what its runs send to the model, open **Preview prompt** on the agent's page (project admins). It shows the **Effective prompt** (Settings › AI › Instructions) for the agent: its instructions, the tools of its toolsets and the content model its role sees. Over MCP, call `preview_ai_prompt` with:
+To see what its runs send to the model, open **Preview prompt** on the agent's page (project admins). It shows the **Prompt preview** (Settings › AI › Instructions) for the agent: its instructions, the tools of its toolsets and the content model its role sees. Over MCP, call `preview_ai_prompt` with:
 
 ```json
 { "surface": "agent_run", "agent": "seo-reviewer" }
@@ -305,7 +305,7 @@ Publishing, unpublishing and restoring a revision are not on the floor: the ask-
 
 A read that reaches outside Separe (`resolve_embed`, `geocode_address`, `check_preview`) is held by the ask-first list like a write: name it, its group, or `writes`. A dry run never sends anything out: such calls are skipped in it, reads included.
 
-**Schema changes** are always proposals. An agent's role never has `schema:write`, so it changes the content model only with `propose_schema_change`: the proposal waits in **All tasks** (kind `ai_proposal`) at every autonomy level, also `auto`, until a person with `schema:write` applies it. Removals and kind changes are marked destructive on the task. See [AI assistant: Schema changes](ai-assistant.md#schema-changes).
+**Schema changes** are always proposals. An agent's role never has `schema:write`, so it changes the content model only with `propose_schema_change`: the proposal waits in **All tasks** (kind `ai_proposal`) at every autonomy level, also `auto`, until a person with `schema:write` applies it. Removals and kind changes are marked destructive on the task. The assistant's **Do it** switch does not reach custom agents. See [AI assistant: Schema changes](ai-assistant.md#schema-changes).
 
 The services check again on their own: inside a run, a delete no person approved is refused (`403 ai_floor`), whatever tool asked for it. This covers the content write pipeline (documents and files), releases, the Trash, comments and saved views. Datasets, schema types, automations, webhooks and tokens need permissions an agent's role never has.
 
@@ -361,7 +361,7 @@ When an agent cannot decide safely, it asks a person with its tool **`escalate_t
 
 ### Agent suggestions
 
-A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Agent suggestions**:
+A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Advanced › Agent suggestions**:
 
 - **Show as a proposal** (`show`, the default): it waits in **All tasks**.
 - **Hide** (`hide`): it is dropped. The run's timeline keeps it.

@@ -44,6 +44,17 @@ Each provider has an `id` (lowercase, for example `openrouter` or `local`), whic
   - Model: required, no default.
   - Accepts images: from OpenRouter's model list.
   - Cost: reported in every answer.
+- **Ollama** (`kind: "ollama"`), models on your own computer or server ([Ollama](ollama.md)):
+  - API key: optional.
+  - `baseUrl`: optional. Default `http://localhost:11434/v1`.
+  - Model: required, no default.
+  - Accepts images: from the model.
+  - Cost: none, unless you set a price.
+- **Ollama Cloud** (`kind: "ollama-cloud"`):
+  - API key: required.
+  - Model: required, no default.
+  - Accepts images: from the model.
+  - Cost: from your prices.
 - **Custom (OpenAI-compatible)** (`kind: "openai-compatible"`):
   - API key: optional. Local servers often need none.
   - `baseUrl`: required, the URL that ends in `/v1`.
@@ -65,15 +76,14 @@ Each provider has an `id` (lowercase, for example `openrouter` or `local`), whic
 
 Common custom endpoints:
 
-- **Ollama on the same host:** base URL `http://localhost:11434/v1`, model `llama3.3:70b`, no key.
 - **LM Studio:** base URL `http://localhost:1234/v1`, the model id LM Studio shows, no key.
 - **vLLM:** base URL `http://vllm.internal:8000/v1`, the served model, and the server's key if it has one.
 - **A gateway** (LiteLLM, Cloudflare AI Gateway, your proxy): the gateway's `/v1` URL, the id the gateway routes, its key, and extra headers if it needs them.
 
-The Studio has presets for Ollama, LM Studio and vLLM.
+The Studio has presets for LM Studio and vLLM. Ollama is [a provider of its own](ollama.md).
 
 - A local model needs JSON schema support for structured output. If the test call answers but the output is not JSON, the endpoint does not support it (`agent_output_invalid` in the result).
-- For Ollama in Docker, `localhost` is the container itself. Use the host's address.
+- For Separe in Docker, `localhost` is the container itself. Use the host's address.
 
 **A key belongs to its endpoint.** When a provider's kind or base URL changes, and the request does not send its key (and header values) again, the saved ones are removed. So a key is never sent to a host it was not saved for.
 
@@ -181,7 +191,7 @@ Alt text, AI focal points and other image features need a model that can see ima
 
 - **`null`** (Auto): as the provider says.
   - Every Claude model (Anthropic) accepts images.
-  - For OpenRouter, the model list says. It is checked when you save, and shown as `visionDetected`.
+  - For OpenRouter and Ollama, the provider says. It is checked when you save, and shown as `visionDetected`.
   - For OpenAI and custom endpoints, it is unknown.
 - **`true`:** the model accepts images.
 - **`false`:** text only.
@@ -202,7 +212,7 @@ The cost of a call comes from, in this order:
 1. **The provider's report.** OpenRouter returns what each call cost (`usage.cost`, in USD).
 2. **The price set on the model** in Server admin › AI: `priceInput` and `priceOutput`, in USD per million tokens.
 
-Without either, the cost is unknown (`costUsd: null`). `effective.chain[].cost` in `GET /v1/instance/ai` says which source applies to each model: `provider`, `price` or `null`.
+Without either, the cost is unknown (`costUsd: null`). `effective.chain[].cost` in `GET /v1/instance/ai` says which source applies to each model: `provider`, `price`, `free` (a model on your own Ollama) or `null`.
 
 ## Test connection
 
@@ -235,6 +245,8 @@ Each model is asked for a short greeting, so you see that it really answers. The
   ]
 }
 ```
+
+An Ollama model gets a second call and has `checks` in its result: tools, structured output and context in plain words ([What the test says](ollama.md#what-the-test-says)).
 
 The first fields describe the main model. A failing model has `ok: false` and `error: { code, message, hint, response }`.
 
@@ -289,14 +301,15 @@ What the list has:
 - **Anthropic:** `GET /v1/models`. Ids and names, with `vision: true` for every model.
 - **OpenAI:** `GET /models`. Ids only, so set images and prices yourself.
 - **OpenRouter:** `GET /key` checks the key, and `GET /models` gives ids, names, image input, prices per million tokens, context length and JSON schema support.
-- **Custom:** `GET /models` with the key and extra headers. Ids. Ollama, LM Studio and vLLM have one.
+- **Ollama, Ollama Cloud:** the models that can chat, with `tools`, images and context length. `note` says what is left out, and when a cloud account has no credit left.
+- **Custom:** `GET /models` with the key and extra headers. Ids. LM Studio and vLLM have one.
 
 What to know:
 
 - A provider that refuses the key, or an endpoint without a list, answers `422 llm_models_unavailable`, with the provider's status in `details.status`.
 - Many gateways have no list. Type the model id, and **Test connection** still checks it.
 - Secrets left out are taken from the saved provider with the same id, kind and base URL.
-- Lists are cached for ten minutes.
+- Lists are cached for ten minutes, a local Ollama's for 15 seconds.
 
 ## Examples over the API
 
@@ -348,19 +361,19 @@ curl -X PATCH "$SEPARE/v1/instance/ai" \
   }'
 ```
 
-**Ollama**, with no key. Mark whether the model can see images.
+**Ollama** and **Ollama Cloud**: [Set it over the API](ollama.md#set-it-over-the-api).
+
+**LM Studio**, with no key and the model id LM Studio shows. Mark whether the model can see images.
 
 ```bash
 curl -X PATCH "$SEPARE/v1/instance/ai" \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{
-    "providers": [{ "id": "ollama", "kind": "openai-compatible", "baseUrl": "http://localhost:11434/v1" }],
-    "models": [{ "provider": "ollama", "model": "llama3.3:70b", "vision": false }],
+    "providers": [{ "id": "local", "kind": "openai-compatible", "baseUrl": "http://localhost:1234/v1" }],
+    "models": [{ "provider": "local", "model": "qwen/qwen3-8b", "vision": false }],
     "verify": true
   }'
 ```
-
-**LM Studio** is the same, with `"baseUrl": "http://localhost:1234/v1"` and the model id LM Studio shows.
 
 **A gateway** with its own header, and Anthropic as fallback when the gateway is down:
 

@@ -114,7 +114,9 @@ export function viewFields(t: TypeDef, schema: SchemaDef, ctx: BuilderContext): 
   if (isSiteScoped(t)) out.push({ id: '_sites', label: 'Sites', icon: Globe, meta: 'sites', builder: { path: '_sites', label: 'Sites', kind: 'strings', top: true, system: true },
     ops: ['in', '!in', 'defined', '!defined'], column: true, sortable: false, groupable: false, editable: false })
   const sid = statusId(t)
-  out.push({ id: sid, label: 'Status', icon: CircleDot, builder: { path: sid, label: 'Status', kind: 'string', list: STATUS_LIST, top: true, system: true }, ops: ['==', '!='], status: true, column: true, sortable: false, groupable: false, editable: false })
+  // TES-883: a type with a field `status` of its own keeps the two apart by name.
+  const statusLabel = sid === '_status' ? 'Document status' : 'Status'
+  out.push({ id: sid, label: statusLabel, icon: CircleDot, builder: { path: sid, label: statusLabel, kind: 'string', list: STATUS_LIST, top: true, system: true }, ops: ['==', '!='], status: true, column: true, sortable: false, groupable: false, editable: false })
   out.push({ id: '_updatedAt', label: 'Last edited', icon: Clock, builder: { path: '_updatedAt', label: 'Last edited', kind: 'datetime', top: true, system: true }, ops: withWithin(opsFor({ kind: 'datetime' }), 'datetime'), column: true, sortable: true, groupable: false, editable: false })
   out.push({ id: '_createdAt', label: 'Created', icon: CalendarPlus, builder: { path: '_createdAt', label: 'Created', kind: 'datetime', top: true, system: true }, ops: withWithin(opsFor({ kind: 'datetime' }), 'datetime'), column: true, sortable: true, groupable: false, editable: false })
   // TES-858: private fields are marked; a reader without content:private-fields sees "Hidden" in their cells.

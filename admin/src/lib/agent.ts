@@ -9,7 +9,8 @@ import type { DiffRefs } from '@/components/app/FieldDiff'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
 export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo' | 'points' | 'describeImage'
-export interface AgentTag { kind: 'token' | 'llm'; tokenId?: string; label?: string; via?: string; client?: string; action?: string; provider?: string; model?: string; userId?: string }
+export interface AgentTag { kind: 'token' | 'llm'; tokenId?: string; label?: string; via?: string; client?: string; action?: string; provider?: string; model?: string; userId?: string
+  /** The automation that made the write (via 'automation'). */ automation?: string }
 /**
  * GET …/agent/status. 0.37 (TES-372/374): per caller. `enabled` (= `canUse`): this person may use AI here now (ai:use,
  * the project's AI switch, the budget); `available`: the project has a model at all; `reason`: why not

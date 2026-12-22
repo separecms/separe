@@ -7,7 +7,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Lock, PencilLine, X } from 'lucide-react'
 import {
-  CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, fieldGroups, groupValue, nameFromTitle, privateReason, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
+  CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, fieldGroups, groupValue, inverseFor, takesInverse, nameFromTitle, privateReason, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
   type BuilderContext, type Draft, type DraftField, type Found, type Json, type OptionControl,
 } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
@@ -181,6 +181,7 @@ function FieldFacts({ draft, found, ctx, canLocalize, onClose }: Pick<SettingsPr
               choices.length > 0 && options.layout != null && ['Shown as', options.layout === 'radio' ? 'Radio buttons' : String(options.layout)],
               refNode && ['Points at', refTo.length ? refTo.join(', ') : <span className="text-muted-foreground">Nothing yet</span>],
               refNode && f.type !== 'byline' && [kind.startsWith('taxonomy:') ? 'Several terms' : 'Several documents', say(f.type === 'array')],
+              isObj(f.inverse) && ['On the other side', String(f.inverse.title ?? titleFromName(String(f.inverse.name)))], // TES-911
               kind === 'user' && ['Several people', say(f.multiple === true)],
               kind === 'slug' && ['Made from', typeof options.source === 'string' ? sibling(options.source) : 'Typed by hand'],
               options.rows != null && ['Rows', say(options.rows)],
@@ -262,6 +263,7 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
     for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]
     if (f.type === 'reference' || f.type === 'byline') update(patch); else update({ of: [next] })
   }
+  const inverse = isObj(f.inverse) ? f.inverse : null // TES-911: the relation on the other side
   const isTax = kind.startsWith('taxonomy:')
   const refOptions = refNode && isObj(refNode.options) ? refNode.options : {}
   const setRefOption = (key: string, on: boolean) => { const next = { ...refOptions }; if (on) next[key] = true; else delete next[key]; patchRef({ options: Object.keys(next).length ? next : undefined }) }
@@ -344,7 +346,8 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
         )}
 
         {refNode && !isTax && !isForm && (
-          <Section title="Points at">
+          <Section title="Relation">
+            <p className="text-sm font-medium">Points at</p>
             <div role="group" aria-label="Document types this field may point at" className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border p-1">
               {refTargets.map((t) => (
                 <label key={t.name} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
@@ -355,6 +358,21 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
               {!refTargets.length && <p className="p-2 text-sm text-muted-foreground">No document types to point at yet.</p>}
             </div>
             {f.type !== 'byline' && <Toggle label="Several documents" hint="A list in an order editors choose." checked={f.type === 'array'} onChange={several} />}
+            {takesInverse(draft.def, f, top) && (
+              <>
+                <Toggle label="Show on the other side" hint="The documents it points at list this relation too. Computed: nothing is stored there." checked={!!inverse} onChange={(on) => update({ inverse: on ? inverseFor(draft.def) : undefined })} />
+                {inverse && (
+                  <div className="grid grid-cols-2 gap-2" data-testid="relation-inverse">
+                    <Row label="Title there" htmlFor={`${id}-inv-title`}>
+                      <Input id={`${id}-inv-title`} value={String(inverse.title ?? '')} placeholder={titleFromName(String(inverse.name ?? ''))} onChange={(e) => update({ inverse: { ...inverse, title: e.target.value || undefined } }, `inv-title-${f._k}`)} />
+                    </Row>
+                    <Row label="Name there" htmlFor={`${id}-inv-name`}>
+                      <Input id={`${id}-inv-name`} className="font-mono text-xs" value={String(inverse.name ?? '')} onChange={(e) => update({ inverse: { ...inverse, name: e.target.value.replace(/\s+/g, '') } }, `inv-name-${f._k}`)} />
+                    </Row>
+                  </div>
+                )}
+              </>
+            )}
           </Section>
         )}
 

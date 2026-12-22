@@ -33,17 +33,17 @@ export function periodQuery(f: Pick<PeriodState, 'range' | 'from' | 'to' | 'tz'>
   return { ...(b.from !== null ? { from: new Date(b.from).toISOString() } : {}), ...(b.to !== null ? { to: new Date(b.to).toISOString() } : {}) }
 }
 
-/** A list's period from the URL: a known preset, else a custom from / to, else Any time. */
-export function readListPeriod(params: URLSearchParams): PeriodState {
+/** A list's period from the URL: a known preset, else a custom from / to, else `initial` (a preset; null: Any time). */
+export function readListPeriod(params: URLSearchParams, initial: string | null = null): PeriodState {
   const r = params.get('range')
-  const range = r && LIST_RANGES.some((x) => x.id === r) ? r : null
+  const range = r && LIST_RANGES.some((x) => x.id === r) ? r : params.get('from') || params.get('to') ? null : initial
   return { range, from: range ? undefined : params.get('from') || undefined, to: range ? undefined : params.get('to') || undefined, tz: params.get('tz') || browserTz }
 }
 
 /** The list's period from and to the URL, its API query, and the PeriodPicker's onChange (a change goes to page 1). */
-export function useListPeriod() {
+export function useListPeriod(initial: string | null = null) {
   const [params, setParams] = useSearchParams()
-  const value = useMemo(() => readListPeriod(params), [params])
+  const value = useMemo(() => readListPeriod(params, initial), [params, initial])
   // The current minute keys the query: a relative preset moves on at most once a minute.
   const minute = Math.floor(Date.now() / 60_000)
   const query = useMemo(() => periodQuery(value), [value, minute]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,8 +54,9 @@ export function useListPeriod() {
       if (v === undefined) continue
       if (v) n.set(k, v); else n.delete(k)
     }
+    if (n.get('range') === initial) n.delete('range')
     n.delete('page')
     return n
-  }, { replace: true }), [setParams])
+  }, { replace: true }), [setParams, initial])
   return { value, query, set, active: !!(value.range || value.from || value.to), clear: () => set({ range: null, from: null, to: null }) }
 }

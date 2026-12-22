@@ -4,11 +4,12 @@
 //   POST   /p/:pid/:ver/ai/assistant/:dataset                  one turn, streamed as SSE (conversation, context, text, tool, proposal, call, done, error); { continueAfter } continues after a decided call;
 //                                                               { location } says where the person is in the Studio (TES-776)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/apply|discard   a proposal of the caller's conversation
+//   POST   /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/undo            undo an applied schema change (TES-945; the person)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/request         send a schema change to Tasks (TES-456)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/calls/:id/run|cancel          a held tool call of the caller's conversation (2026-11-24)
 //   GET    /p/:pid/:ver/ai/assistant/conversations             the caller's conversations; ?all=1 every user's (project admins)
 //   GET    /p/:pid/:ver/ai/assistant/conversations/:id         one conversation (owner; project admins read-only, recorded)
-//   PATCH  /p/:pid/:ver/ai/assistant/conversations/:id         rename (owner)
+//   PATCH  /p/:pid/:ver/ai/assistant/conversations/:id         rename (owner), or { mode }: ask | do (TES-945; the person)
 //   DELETE /p/:pid/:ver/ai/assistant/conversations/:id         delete (owner)
 //   GET    /v1/instance/ai/conversations[/:id]                 every conversation, both scopes (instance admins; reads recorded)
 //
@@ -38,6 +39,7 @@ import { SepareError, unauthorized } from '../../lib/errors.ts'
 import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent, type AssistantPause, type TurnRequest } from '../../ai/assistant/service.ts'
 import { instanceRole, instanceStatus, instanceToolbox, personOf } from '../../ai/assistant/instance.ts'
 import { CONVERSATION_SORTS, type Conversation } from '../../ai/assistant/store.ts'
+import { assertMode, mayDoIt, readMode } from '../../ai/assistant/mode.ts' // TES-945
 import { parseLocation } from '../../ai/assistant/location.ts'
 import { parseRunRef } from '../../ai/assistant/run-context.ts' // TES-770
 import { readPaging, pageInfo, refuseOffsetPaging } from '../../lib/paging.ts' // TES-539
@@ -165,7 +167,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c)
     const ctx = ctxOf(c, a, c.req.query('dataset'))
     const agent = builtinAgent(app, a.projectId, 'assistant') // TES-551: the assistant agent
-    const base = { name: agent.name, agentId: agent.id, ...personasOf(personasAt(app, { projectId: a.projectId }), userBehind(a), a.projectId), canPropose: can(a, 'content:write', ctx.ds.name), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
+    const base = { name: agent.name, agentId: agent.id, ...personasOf(personasAt(app, { projectId: a.projectId }), userBehind(a), a.projectId), canPropose: can(a, 'content:write', ctx.ds.name), canDoIt: can(a, 'content:write', ctx.ds.name) && mayDoIt(a), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
     c.header('Cache-Control', 'private, no-store')
     const st = assistantStatus(app, a)
     // TES-770: what "Remember this?" may do here (before a chat reads untrusted input) and what the model can read.
@@ -205,8 +207,16 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const { cv, own } = projectConversation(c, a)
     if (!own) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists yours (project admins: ?all=1; MCP list_ai_runs { kind: "conversation" })' })
     const b = await h.body(c).catch(() => ({}))
-    if (typeof b?.title !== 'string' || !b.title.trim()) throw new SepareError(400, 'bad_request', 'title is required', { hint: 'Send { "title": "…" }' })
-    svc.store.rename(cv.id, b.title.trim())
+    // TES-945: Ask or Do it: the person in the Studio only (not their agent, a token or "see as").
+    const mode = readMode(b?.mode)
+    if (mode) assertMode(a, mode)
+    if (b?.title === undefined ? !mode : typeof b.title !== 'string' || !b.title.trim()) throw new SepareError(400, 'bad_request', 'title or mode is required', { hint: 'Send { "title": "…" } or { "mode": "ask" | "do" }' })
+    if (mode && mode !== cv.mode) {
+      svc.store.setMode(cv.id, mode)
+      app.activity.record({ action: 'ai.assistant_mode_changed', category: 'agents', projectId: a.projectId, actor: a, target: { type: 'conversation', id: cv.id, label: 'Assistant conversation' },
+        summary: mode === 'do' ? 'Let the assistant make safe changes without a click' : 'Set the assistant to ask before every change', details: { conversationId: cv.id, mode } })
+    }
+    if (typeof b?.title === 'string') svc.store.rename(cv.id, b.title.trim())
     return c.json({ conversation: row(svc.store.get(cv.id)!, false) })
   })
   http.delete('/p/:pid/:ver/ai/assistant/conversations/:id', (c) => {
@@ -231,7 +241,8 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const location = parseLocation(b.location) // TES-776: 400 invalid_location for a wrong shape, unknown keys or over a cap
     const run = parseRunRef(b.run) // TES-770: Continue in chat (400 invalid_run)
     if (b.persona !== undefined && b.persona !== null && typeof b.persona !== 'string') throw new SepareError(400, 'bad_request', 'persona must be a persona id', { hint: 'GET …/ai/assistant/status lists the personas' })
-    return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null, attachments: b.attachments ?? null,
+    const mode = readMode(b.mode) // TES-945
+    return { conversationId: b.conversationId ?? null, ...(mode ? { mode } : {}), message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null, attachments: b.attachments ?? null,
       continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null, run, ...(documents && b.assets !== undefined ? { assets: b.assets } : {}) }
   }
   /** A turn as SSE: the checks (access, AI gate, rate limit, conversation) run before the first event, so their errors are plain JSON. */
@@ -355,6 +366,16 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const b = await h.body(c).catch(() => ({}))
     if (typeof b?.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId is required', { hint: 'Send { "conversationId": "conv_…" }' })
     return c.json(svc.sendToTasks(ctx, b.conversationId, c.req.param('id')!))
+  })
+
+  // TES-945: undo a schema change applied in the caller's conversation (409 schema_undo_loses_content without confirm).
+  http.post('/p/:pid/:ver/ai/assistant/:dataset/proposals/:id/undo', async (c) => {
+    const a = projectAccess(c)
+    const ctx = ctxOf(c, a, c.req.param('dataset'))
+    h.need(a, 'schema:write')
+    const b = await h.body(c).catch(() => ({}))
+    if (typeof b?.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId is required', { hint: 'Send { "conversationId": "conv_…" }' })
+    return c.json(await svc.undo(ctx, b.conversationId, c.req.param('id')!, { confirm: b.confirm === true }))
   })
 
   // ---------------------------------------------------------------------------------------------- instance audit

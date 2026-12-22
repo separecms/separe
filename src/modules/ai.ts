@@ -38,6 +38,9 @@ export const ai = defineModule({
       { key: 'personas',
         notInFile: 'the assistant\'s personas have their own route: PATCH /v1/projects/<project>/ai/personas (MCP update_settings section "ai.personas")',
         ownRoute: 'PATCH /v1/projects/<project>/ai/personas { "personas"?: [{ "id": "seo-writer", "name": "SEO writer", "description": "…" }], "enabled"?: { "short": false }, "default"?: "seo-writer", "dryRun": true } (MCP update_settings { section: "ai.personas" })' },
+      { key: 'builtInInstructions',
+        notInFile: 'the switches of the built-in AI instructions have their own route: PATCH /v1/projects/<project>/ai/instructions/built-in',
+        ownRoute: 'PATCH /v1/projects/<project>/ai/instructions/built-in { "write-like-a-person": false } (Settings › AI › Instructions)' },
     ],
   }),
   // A deleted account takes its AI preferences, feedback and open proposals.

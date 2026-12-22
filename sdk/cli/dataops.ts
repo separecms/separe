@@ -320,11 +320,11 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
 }
 
 /** TES-925: who asks on the server's own command line: its operator, for the organization the server's records name. */
-function operator(app: App, v: Vals, project: string): { organizationId: string; instanceAdmin: true } {
+async function operator(app: App, v: Vals, project: string): Promise<{ organizationId: string; instanceAdmin: true }> {
   const { orgs } = app.identity, named = s(v.organization)
   const org = named ? orgs.get(named) ?? orgs.bySlug(named) : undefined
   if (named && !org) throw new CliError(`Organization ${named} not found`, { code: 'not_found', hint: `Organizations: ${orgs.list().map((o) => `${o.slug} (${o.name})`).join(', ')}` })
-  const id = org?.id ?? srv('separe backup').organizationOfSource(app, project) ?? (orgs.count() === 1 ? orgs.list()[0].id : null)
+  const id = org?.id ?? await srv('separe backup').organizationOfSource(app, project) ?? (orgs.count() === 1 ? orgs.list()[0].id : null)
   if (!id) throw new CliError(`Nothing on this server says which organization project ${project} belonged to`, { code: 'bad_request', hint: `Pass --organization: ${orgs.list().map((o) => o.slug).join(', ')}` })
   return { organizationId: id, instanceAdmin: true }
 }
@@ -336,7 +336,7 @@ async function newProjectCmd(id: string, v: Vals, r: Remote | null): Promise<num
   if (wrong.length) throw new CliError(`--${wrong[0]} does not go with --new-project`, { code: 'bad_request', hint: 'A new project gets the whole snapshot. Options: --name, --project, --organization, --target, --dry-run, --json' })
   const what = 'separe backup restore --new-project', app = await openServer(what), dryRun = !!v['dry-run']
   const project = s(v.project) ?? localServer(what).localProjectId(app, undefined)
-  const res = await srv(what).newProjectFromSnapshot(app, operator(app, v, project), { projectId: project, snapshotId: id, target: s(v.target), name: s(v.name), dryRun, owner: null, author: 'cli', actor: { kind: 'system', id: null, label: 'CLI' } })
+  const res = await srv(what).newProjectFromSnapshot(app, await operator(app, v, project), { projectId: project, snapshotId: id, target: s(v.target), name: s(v.name), dryRun, owner: null, author: 'cli', actor: { kind: 'system', id: null, label: 'CLI' } })
   const b = res.brings, lines = (items: typeof res.off) => items.map((x) => `  ${x.title}${x.count ? ` (${x.count} in the original)` : ''}: ${x.note}`)
   print(v, res, [
     dryRun ? `[dry run] A new project "${res.name}" from ${id} of ${res.source.name}` : success(`Made the project "${res.name}" (${res.project!.id}) from ${id} of ${res.source.name}`),
@@ -353,8 +353,8 @@ async function newProjectCmd(id: string, v: Vals, r: Remote | null): Promise<num
 /** TES-925: the snapshots of a project that is deleted, which `backup restore --new-project` can use; null for a live one. */
 async function deletedSnapshotsCmd(v: Vals): Promise<number | null> {
   const what = 'separe backup list without --url', app = await openServer(what), project = s(v.project)!
-  if (app.admin.project(project) || (!s(v.organization) && !srv(what).organizationOfSource(app, project))) return null
-  const by = operator(app, v, project), { snapshots, unreadable } = await srv(what).sourceSnapshots(app, by, srv(what).sourceProject(app, by, project))
+  if (app.admin.project(project) || (!s(v.organization) && !await srv(what).organizationOfSource(app, project))) return null
+  const by = await operator(app, v, project), { snapshots, unreadable } = await srv(what).sourceSnapshots(app, by, await srv(what).sourceProject(app, by, project))
   if (v.json || !snapshots.length) print(v, snapshots, 'No snapshots')
   else printTable(snapshots.map((x) => [x.id, x.targetId, x.kind, x.createdAt.slice(0, 16).replace('T', ' '), x.datasets.map((d) => `${d.name}:${d.documents}`).join(' '), x.label]), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
   for (const u of unreadable) console.error(`Target ${u.name} did not answer: ${u.error}`)

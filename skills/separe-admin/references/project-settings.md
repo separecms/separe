@@ -16,7 +16,7 @@ Everything under **Settings** in the Studio, from an agent: the project's name a
 | Settings › Websites | sections `sites` and `project` (`settings.preview`); `get_project_context.sites`, the preview check |
 | Settings › Languages & URLs | sections `i18n`, `redirects` (the server skill `separe-i18n`) |
 | Settings › Media › Maps | section `map`: `style` (a MapLibre style URL; `{key}` is replaced with `apiKey`), `apiKey` (sent to browsers, so restrict it at the provider), `attribution`, `origins`; `null` clears a key, `{ "map": null }` under section `project` resets to OpenFreeMap ([Maps](../../../docs/guides/maps.md#change-the-map-style)) |
-| Settings › Structure | `get_structure`, `update_structure` (`reset: true` for the default) |
+| Settings › Structure | `get_structure`, `update_structure` (`reset: true` for the default); types pinned to the top of Content for everyone: section `project`, `settings.content.pinned` (type names, at most 10, the list replaces the old one) |
 | Settings › Members | [people-and-roles](people-and-roles.md) |
 | Settings › API (tokens, agents, CORS origins, webhooks) | [tokens-and-agents](tokens-and-agents.md) (tokens are Studio only); CORS and webhooks below (they wait for approval) |
 | Settings › Email | [email](email.md) |
@@ -101,7 +101,7 @@ The Structure is the editors' navigation in Content (like Sanity's Structure Bui
 
 House rules, brand voice and how to work here are **instructions**: every AI surface of Separe gets them (the Studio assistant, AI actions, automation steps, translation, plugins) and so do agents over MCP (`get_project_context`, the server instructions, `separe://<project>/instructions`). Writing them is Studio only (Settings › AI › Instructions); agents read them and propose new ones. Guide: [Instructions and AI actions](../../../docs/guides/ai-instructions.md). Tools in the toolset `ai`:
 
-1. **Read first**: `list_ai_instructions` (the project's own ones and what it inherits from the server and its organization, each with its `state`), `preview_ai_prompt { surface }` for what a model receives, part by part.
+1. **Read first**: `list_ai_instructions` (the project's own ones and what it inherits from the server and its organization, each with its `state`), `preview_ai_prompt { surface }` for what a model receives, part by part. `builtIn` in the list is Separe's own **Write like a person** (on by default; the switch is Studio only): do not repeat its rules (no empty openings, no inflated words, nothing made up) in the project's instructions. `list_ai_instructions { templates: true }` returns ready-made texts (tone of voice, SEO, product texts, translation, …) to start from.
 2. **Draft with the user**: write the text and its settings, then give the user the Studio link (`details.url` of a `403 studio_only` answer). `activation`: `always` (default), `auto` (with `appliesTo.types`, `fields` or `locales`), `on_request` (with a `description`: agents read the body with `list_ai_instructions { slug }`). `level`: `project` (default), `dataset`, `agent` (`agent: "assistant"` is the Studio assistant's persona), `organization` or `instance`. `replaces: "<slug>"` replaces an inherited one. Or propose it with `propose_instruction` (step 3): a person accepts it with a click.
 
 ```json

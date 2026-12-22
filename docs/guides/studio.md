@@ -265,7 +265,7 @@ Before you type, it lists places and actions, never the documents of the dataset
   - The list is kept only in your browser (`localStorage`, per user, project and dataset).
   - It is empty in a private window or after you clear site data.
   - It drops documents of types you can no longer read.
-- **Go to**: in the sidebar's order, the Dashboard, Content, Media, Releases, Calendar, Presentation and Translations (when the project uses them), Trash, Submissions (when the project has forms), and **Server admin** for instance admins.
+- **Go to**: in the sidebar's order, the Dashboard, Content, Media, Releases, Calendar, Relations, Presentation and Translations (when the project uses them), Trash, Submissions (when the project has forms), and **Server admin** for instance admins.
 - **Create**: a new document of every type you may create. Singletons are opened from Content.
 - **Actions**:
   - **Ask <name>**: the [AI assistant](ai-assistant.md), when you may use it.

@@ -269,7 +269,7 @@ It removes the content, history, media, tokens, webhooks, settings and membershi
 - **On a target of the organization**, in `projects/<project id>/` of the target.
 - **On the project's own targets**, where the target's settings put them.
 
-No retention removes the snapshots that stay. The activity entry `project.deleted` names the targets and paths (`details.keptSnapshots`). The job that deletes a project after its days are over always leaves the snapshots.
+The snapshots that stay are listed in **Organization settings › Backups**, with the date each goes. Snapshots on the server disk and on the organization's targets go when their retention ends; those without one stay until a person deletes them ([Snapshots of deleted projects](organization-backups.md#snapshots-of-deleted-projects)). The job that deletes a project after its days are over always leaves the snapshots.
 
 **A new project from them.** **Organization settings › Deleted projects › Deleted for good, with snapshots** lists the project while snapshots of it are on an organization target or the server disk. **New project…** makes a project from one ([A new project from a snapshot](organization-backups.md#a-new-project-from-a-snapshot)). Snapshots on the project's own targets cannot be used from the Studio.
 
@@ -279,7 +279,7 @@ No retention removes the snapshots that stay. The activity entry `project.delete
 
 **Server admin › Deleted projects › How long deleted projects are kept** (instance admins) sets the days, from 0 to 3650. It applies to the projects already in the list too: the Studio says how many would go, and asks.
 
-With **0**, there is no way back: a delete is for good at once, and the delete dialog says so.
+With **0**, there is no way back: a delete is for good at once, and the delete dialog says so. When you have the snapshots deleted too and their target does not answer, the project is still deleted. The snapshots are then in the list of the organization's backups, and the server tries again every hour.
 
 After a [server restore](../self-hosting/server-backups.md#restore) no project of the backup is deleted for good for 7 days. That leaves time to restore the one you came for.
 

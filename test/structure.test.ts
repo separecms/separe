@@ -11,7 +11,7 @@ import { SchemaIndex } from '../src/schema/builtins.ts'
 import { SUBMISSIONS_DESCRIPTION, submissionsGroupFor } from '../src/forms/structure.ts'
 import type { SchemaDefinition } from '../src/schema/types.ts'
 import { checkStructure, errorsOf } from '../src/structure/validate.ts'
-import { defaultStructure, registerDefaultStructureContributor, unregisterDefaultStructureContributor } from '../src/structure/defaults.ts'
+import { FLAT_ROOT_TYPES, defaultStructure, registerDefaultStructureContributor, unregisterDefaultStructureContributor } from '../src/structure/defaults.ts'
 import { structureService } from '../src/structure/service.ts'
 import { structureCacheStats, StructureResolver } from '../src/structure/resolve.ts'
 import { structureCoverage } from '../src/structure/coverage.ts'
@@ -145,7 +145,8 @@ test('default structure: singletons first, then document types; contributors cla
   registerDefaultStructureContributor('test-inbox', ({ schema: s }) => ({ claimTypes: ['lead'], items: [{ kind: 'group', id: 'inbox', title: 'Inbox', children: [{ kind: 'type', type: 'lead' }] }] }))
   try {
     const d2 = defaultStructure(schema, fakeProject)
-    assert.deepEqual(d2.items.map((i: any) => i.kind + ':' + (i.type ?? i.id ?? '')), ['document:siteSettings', 'divider:', 'type:post', 'divider:', 'group:inbox'])
+    assert.deepEqual(d2.items.map((i: any) => i.kind + ':' + (i.type ?? i.id ?? '')), ['document:siteSettings', 'divider:', 'type:post', 'divider:', 'type:lead'], 'few types: the group is a heading over its rows')
+    assert.equal((d2.items[3] as any).title, 'Inbox')
   } finally { unregisterDefaultStructureContributor('test-inbox') }
   // built-in contributors pick up taxonomies (WS-H) and form types (WS-I) when present
   const extended = new SchemaIndex({ types: [...SCHEMA.types,
@@ -153,9 +154,8 @@ test('default structure: singletons first, then document types; contributors cla
     { name: 'contactSubmission', type: 'document', title: 'Contact', fields: [], ...({ visibility: 'private', form: { enabled: true } } as any) },
   ] })
   const d3 = defaultStructure(extended, fakeProject)
-  const groups = d3.items.filter((i) => i.kind === 'group') as any[]
   // WS-G (0.15): no default Inbox group; form types are claimed (read in the Inbox screen), so the desk does not list them.
-  assert.deepEqual(groups.map((g) => g.id), ['taxonomies'])
+  assert.deepEqual(outlineOf(d3.items), ['siteSettings', '--', 'post', 'lead', '-- Taxonomies', 'topic'])
   assert.ok(!JSON.stringify(d3).includes('contactSubmission'), 'form types stay out of the generated desk')
 })
 
@@ -558,4 +558,95 @@ test('inspect: MCP get_structure adds coverage and author; with a path, rows car
   const panes = (await rpc('tools/call', { name: 'get_structure', arguments: { path: 'leads' } })).result.structuredContent
   assert.equal(panes.panes[1].items[0].source, 'items[2].children[0]')
   assert.ok(Array.isArray(panes.coverage.reached))
+})
+
+// ------------------------------------------------------------------ TES-883: types at the root, pinned types
+
+const D = (name: string, extra: object = {}) => ({ name, type: 'document', title: name[0].toUpperCase() + name.slice(1), fields: [{ name: 'title', type: 'string' }], ...extra })
+const many = (n: number) => Array.from({ length: n }, (_, i) => D(`kind${i + 1}`))
+const TERMS = [{ name: 'topic', type: 'document', taxonomy: {}, title: 'Topic', fields: [] }, { name: 'region', type: 'document', taxonomy: {}, title: 'Region', fields: [] }]
+const outlineOf = (items: any[]): string[] => items.map((i) => (i.kind === 'divider' ? `-- ${i.title ?? ''}`.trim() : i.type ?? i.id))
+
+test('TES-883: few types are all at the root, without folders; many keep them (the threshold counts the types)', () => {
+  const small = defaultStructure(new SchemaIndex({ types: [D('page'), D('post'), ...TERMS] } as SchemaDefinition), fakeProject)
+  assert.deepEqual(outlineOf(small.items), ['page', 'post', '-- Taxonomies', 'topic', 'region'])
+  const at = (n: number) => defaultStructure(new SchemaIndex({ types: [...many(n - 2), ...TERMS] } as SchemaDefinition), fakeProject).items
+  assert.ok(at(FLAT_ROOT_TYPES).every((i) => i.kind !== 'group'))
+  assert.deepEqual(at(FLAT_ROOT_TYPES + 1).filter((i) => i.kind === 'group').map((i: any) => i.id), ['taxonomies'])
+  // The form submissions of a project whose forms module is off: rows with the folder's description.
+  const forms = defaultStructure(new SchemaIndex({ types: [D('post'), D('contact', { visibility: 'private', form: { enabled: true } })] } as SchemaDefinition), fakeProject, { formsOff: true })
+  assert.deepEqual(outlineOf(forms.items), ['post', '-- Form submissions', 'contact'])
+  assert.match((forms.items[2] as any).description, /module is off/)
+})
+
+const readAll = (over: object = {}) => ({ ...resolveAccess({ kind: 'user', user: app.admin.listUsers()[0] }, pid, () => 'viewer'), ...over })
+const resolver = (types: any[], over: object = {}) => {
+  const s = new SchemaIndex({ types } as SchemaDefinition)
+  return new StructureResolver({ schema: s, structure: defaultStructure(s, fakeProject), source: 'default', version: 0, view: viewFromDocs([]), datasetId: 'x', generation: 1, access: readAll(), dataset: 'production', sites: [], defaultLocale: 'en', ...over } as any)
+}
+const rootOf = (r: StructureResolver) => (r.resolve([]).panes[0] as any).items.map((i: any) => (i.kind === 'divider' ? '--' : `${i.id}${i.section ? `@${i.section}` : ''}`))
+
+test('TES-883: an address through a folder of the generated structure opens the type when the root is flat', () => {
+  const few = [D('post'), ...TERMS]
+  const term = resolver(few).resolve(['taxonomies', 'topic', 'news'])
+  assert.equal(term.redirect, 'topic/news')
+  assert.deepEqual([term.panes.at(-1)!.path, term.rest], ['topic', ['news']])
+  assert.equal(resolver(few).resolve(['taxonomies']).redirect, '')
+  assert.equal(resolver(few).resolve(['taxonomies', 'nope']).notFound, 'taxonomies')
+  // The other way: the project grew, the folder is back, and the short address leads into it.
+  const grown = resolver([...many(FLAT_ROOT_TYPES), ...TERMS])
+  assert.equal(grown.resolve(['topic', 'news']).redirect, 'taxonomies/topic/news')
+  // A structure the project made answers for itself.
+  assert.equal(resolver(few, { source: 'custom' }).resolve(['taxonomies', 'topic']).notFound, 'taxonomies')
+})
+
+test('TES-883: pinned types come first; a custom structure keeps its order, folders and hidden items', () => {
+  const types = [...many(FLAT_ROOT_TYPES), D('post'), ...TERMS]
+  // Generated: a root type moves up, a type in a folder gets a shortcut and stays in the folder; unknown names are skipped.
+  const gen = resolver(types, { pinned: ['region', 'post', 'gone'] })
+  assert.deepEqual(rootOf(gen).slice(0, 4), ['region@Pinned', 'post@Pinned', '--', 'kind1'])
+  assert.equal(rootOf(gen).filter((x: string) => x.startsWith('post')).length, 1)
+  assert.equal(gen.resolve(['region', 'eu']).redirect, undefined, 'the pinned row is the type\'s address')
+  assert.equal(gen.resolve(['taxonomies', 'region', 'eu']).notFound, undefined, 'the address through the folder still opens')
+  const structure = { items: [
+    { kind: 'type', type: 'kind1' },
+    { kind: 'group', id: 'blog', title: 'Blog', children: [{ kind: 'type', type: 'post', title: 'Articles', icon: 'newspaper', ordering: [{ field: 'title' }] }] },
+    { kind: 'group', id: 'admins', title: 'Admins', roles: ['admin'], children: [{ kind: 'type', type: 'kind2' }] },
+    { kind: 'type', id: 'kind3', type: 'kind3', filter: 'title == "x"' },
+  ] }
+  const own = resolver(types, { source: 'custom', structure, pinned: ['kind1', 'post', 'kind2', 'kind3', 'kind4'] })
+  assert.deepEqual(rootOf(own), ['post@Pinned', 'pinned-kind3@Pinned', 'kind4@Pinned', '--', 'kind1', 'blog', 'kind3'])
+  const pane = own.resolve(['post']).panes[1] as any
+  assert.deepEqual([pane.title, pane.icon, pane.list.ordering], ['Articles', 'newspaper', [{ field: 'title', direction: 'asc' }]])
+  // A type the reader may not read is neither pinned nor among the types a list reaches.
+  const scoped = resolver(types, { source: 'custom', structure, pinned: ['post'], access: readAll({ types: { read: ['kind1', 'kind3'], write: [] } }) })
+  assert.deepEqual(rootOf(scoped), ['kind1', 'kind3'])
+  assert.deepEqual((scoped.resolve([]).panes[0] as any).types, ['kind1', 'kind3'])
+  assert.deepEqual((own.resolve(['blog']).panes[1] as any).types, ['post'])
+})
+
+test('TES-883: headings: one over hidden items does not end up over the next group', () => {
+  const structure = { items: [{ kind: 'divider', title: 'Secret' }, { kind: 'type', type: 'post', roles: ['admin'] }, { kind: 'divider', title: 'Terms' }, { kind: 'type', type: 'topic' }] }
+  const items = (resolver([D('post'), ...TERMS], { source: 'custom', structure }).resolve([]).panes[0] as any).items
+  assert.deepEqual(items.map((i: any) => i.title), ['Terms', 'Topic'])
+})
+
+test('TES-883: pins are a project setting: admins set them (also while the code owns the Structure), others are refused', async () => {
+  const P = `/v1/projects/${pid}`
+  const set = (content: unknown, opts = {}) => call('PATCH', P, { body: { settings: { content } }, ...opts })
+  for (const bad of [[], { nope: 1 }, { pinned: 'post' }, { pinned: ['a b'] }, { pinned: many(11).map((t) => t.name) }]) {
+    const r = await set(bad)
+    assert.deepEqual([r.status, r.json.error.code], [400, 'invalid_content_settings'], JSON.stringify(bad))
+    assert.match(r.json.error.hint, /pinned/)
+  }
+  const writer = await token(['content:read', 'content:write', 'content:publish'])
+  assert.equal((await set({ pinned: ['lead'] }, { token: writer })).status, 403)
+  await call('PUT', `${P}/structure`, { body: { structure: { items: [{ kind: 'type', type: 'post' }, { kind: 'group', id: 'g', title: 'G', children: [{ kind: 'type', type: 'lead' }] }] } } })
+  await call('PUT', `${P}/schema/owner`, { body: { owner: 'code' } })
+  assert.equal((await set({ pinned: ['lead', 'lead'] })).status, 200)
+  assert.deepEqual((await call('GET', P)).json.project.settings.content, { pinned: ['lead'] })
+  assert.deepEqual((await resolve('', writer)).json.panes[0].items.map((i: any) => i.id), ['lead', '', 'post', 'g'])
+  assert.equal((await set({ pinned: null })).status, 200)
+  assert.deepEqual((await resolve('')).json.panes[0].items.map((i: any) => i.id), ['post', 'g'])
+  await call('PUT', `${P}/schema/owner`, { body: { owner: 'live' } })
 })

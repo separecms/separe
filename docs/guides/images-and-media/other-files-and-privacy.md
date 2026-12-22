@@ -247,7 +247,7 @@ The answer:
 
 Every AI feature that sends a file sends a private dataset's file only when the project allows it: [alt text, tags and focal points](library.md#ai-for-images), [AI image edits](../../extending/ai-assets.md#edit-an-image) and [transcripts](video-and-audio.md#transcripts).
 
-- **The switch:** **Settings › AI › Access › AI may send files of private datasets**. Project admins set it. It is off by default.
+- **The switch:** **Settings › AI › Advanced › AI may send files of private datasets**. Project admins set it. It is off by default.
 - **Over the API:**
 
   ```bash

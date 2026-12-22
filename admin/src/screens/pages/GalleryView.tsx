@@ -12,7 +12,7 @@ import { useRefUrl, sized } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
-import { StatusBadge } from '@/components/app/common'
+import { RowStatus } from '@/components/app/common'
 import { isEmptyValue } from '@/fields/properties'
 import { CellValue } from './CellValue'
 import type { ViewField } from './fields'
@@ -69,7 +69,7 @@ export function GalleryView({ items, columns, cardSize, cover, loading, selected
                   <span className="mt-1 flex shrink-0 items-center gap-1 empty:hidden"><AccessMark mark={marks.get(r.id)} testid="card" /></span>
                   {!selecting && <ListPresence id={r.id} className="mt-0.5" />}{/* TES-592: who is in it */}
                   <CommentCount id={r.id} className="mt-1" />{/* TES-521 */}
-                  {r.status && <span className="mt-1.5"><StatusBadge compact status={r.status} /></span>}
+                  {r.status && !columns.some((c) => c.status) && <span className="mt-1.5"><RowStatus status={r.status} /></span>}
                 </div>
                 {shown.length > 0 && (
                   <div className="flex flex-col gap-1 text-[13px]">

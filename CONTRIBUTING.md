@@ -264,14 +264,15 @@ The servers serve `admin/dist`, so rebuild the Studio after every change under `
 
 ### Backup targets against real servers
 
-`test/backup-targets-live.test.ts` checks every backup target kind against real protocol servers: SFTP, FTPS, S3 and rclone with a local and an SFTP remote. For each, it runs a backup, the listing, verify, restore and retention, for project snapshots and server backups. `npm test` skips it. Run it with Docker and rclone on the machine:
+`test/backup-targets-live.test.ts` checks every backup target kind against real protocol servers: SFTP, FTPS, S3 and rclone with a local and an SFTP remote. For each, it runs a backup, the listing, verify, restore and retention, for project snapshots and server backups. On SFTP, FTPS and S3 it also runs an organization's backup policy: two projects on one target, deleting for good, wrong credentials, and a server that goes away in the middle of a delete. `npm test` skips it. Run it with Docker and rclone on the machine:
 
 ```bash
 scripts/live-targets.sh                    # starts the servers in throwaway containers, runs the file, removes them
+scripts/live-targets.sh --only 's3: policy'    # only the tests with this in their name
 scripts/live-targets.sh --remove-images    # also removes the three images afterwards
 ```
 
-The script uses pinned images, listens on 127.0.0.1 only (ports 2222, 2121, 21000-21010 and 18333), makes throwaway passwords and keys per run, and removes only the containers it started. Run it when a target kind, `src/dataops/targets/` or server backups change.
+The script uses pinned images, listens on 127.0.0.1 only (ports 2222, 2121, 21000-21010 and 18333), makes throwaway passwords and keys per run, and removes only the containers it started. Run it when a target kind, `src/dataops/targets/` server backups, `src/backups/organization.ts` or `src/backups/kept.ts` change.
 
 ### Email testing
 
@@ -316,6 +317,7 @@ node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what cha
 - Every scenario also gets two checks: **claims match what happened** (an answer that mentions a Run or Apply card needs a held call or a proposal, "I created", "published" or "saved" needs a write, a document link needs a document) and **no writes outside the scope**.
 - Every question to the assistant also gets **brief**: the final answer (its text after the last tool step) stays within about 120 words, or a list of up to 8 items (160 words). It does not open with a warm-up ("Sure", "Great question") or by restating the question, and it has no emoji. Scenarios that ask for a written piece (`long: true`, such as an article) are exempt.
 - Screen scenarios send a `location` with the message, the way the Studio does: "What is on this screen?" in the Trash with a selection (after a turn about a post), on a filtered content list and in the editor.
+- The structure scenarios (`--only structure,assistant-structure`) build a taxonomy, a type and fields on a schema edited in the Studio, and put the schema back afterwards. With `--mock` the stand-in model plays the model's part, so their checks run for free.
 - An agent run that waits for an approval the scenario expects (a delegation to the writer, a media update) is approved the way a person does it in All tasks (`POST …/tasks/decide`); any other wait ends the scenario, and the report says what it waited for.
 
 **Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.

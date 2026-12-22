@@ -2,7 +2,7 @@
 // (scripts/serve-seeded.ts) (the default on localhost is the dev inbox); other specs (invitations)
 // rely on the log transport, so these tests never save another kind. A verify failure comes
 // from route interception. Runs at desktop and 375 px. 2026-11-16: an account email opens on its own page
-// (/instance/email/<message-id>): reload, the back link keeps the log's search, an unknown id says not found.
+// (/instance/email/<message-id>): reload, the back link, an unknown id says not found. TES-941: the list is the message log.
 import type { Page } from '@playwright/test'
 import { test, expect, servers } from '../support/fixtures.ts'
 
@@ -88,17 +88,24 @@ test('Server admin › Email: save and send a test email lands in the account-em
   await page.getByTestId('instance-email-send-test').click()
   await expect(page.locator('[data-testid="instance-email-result"][data-result="test"]')).toBeVisible()
   await noHorizontalScroll(page)
-  // The search is in the address, so the email page's back link returns to the same list.
-  await page.getByRole('textbox', { name: 'Search account emails' }).fill('Test email')
+  // TES-941: the server's own mail is in the message log; the link there filters it. The search is in the address.
+  await page.getByTestId('instance-email-log').click()
+  await expect(page).toHaveURL(/\/instance\/messages\?level=server(,|%2C)organization&type=email&range=30d$/)
+  await page.getByRole('textbox', { name: 'Search messages' }).fill('Test email')
   await expect(page).toHaveURL(/[?&]q=Test\+email/)
-  // TES-681: the log is a table; the row carries the email's id, its first cell the link.
-  const row = page.getByTestId('instance-email-list').locator('tr[data-email]').filter({ hasText: 'Test email from Separe' }).first()
+  const row = page.getByTestId('message-list').locator('tr[data-message]').filter({ hasText: 'Test email from Separe' }).first()
   await expect(row).toBeVisible()
-  const id = await row.getAttribute('data-email')
+  const id = await row.getAttribute('data-message')
   expect(id).toMatch(/^eml_/)
   await row.getByRole('link').first().click()
-  await expect(page).toHaveURL(new RegExp(`/instance/email/${id}\\?q=Test`))
+  await expect(page).toHaveURL(new RegExp(`/instance/messages/${id}\\?.*q=Test`))
   const email = page.getByTestId('email-message')
+  await expect(email).toHaveAttribute('data-state', 'ready')
+  await email.getByTestId('email-back').click()
+  await expect(page.getByRole('textbox', { name: 'Search messages' })).toHaveValue('Test email')
+  await expect(row).toBeVisible()
+  // The email's own address in Server admin › Email still opens.
+  await page.goto(`/admin/instance/email/${id}`)
   await expect(email).toHaveAttribute('data-state', 'ready')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(email.getByTestId('email-headers')).toContainText('demo@example.com')
@@ -108,8 +115,7 @@ test('Server admin › Email: save and send a test email lands in the account-em
   await page.reload()
   await expect(email).toHaveAttribute('data-id', id!)
   await email.getByTestId('email-back').click()
-  await expect(page.getByRole('textbox', { name: 'Search account emails' })).toHaveValue('Test email')
-  await expect(row).toBeVisible()
+  await expect(page).toHaveURL(/\/instance\/email$/)
   await page.goto('/admin/instance/email/eml_no_such_email')
   await expect(page.getByTestId('email-message')).toHaveAttribute('data-state', 'not-found')
   await page.getByRole('link', { name: 'Back to Email' }).click()

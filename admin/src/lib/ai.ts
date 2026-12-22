@@ -2,7 +2,7 @@
 import { api } from './api'
 import type { AiBudget, BudgetState } from './ai-governance'
 
-export type LlmKind = 'anthropic' | 'openai' | 'openrouter' | 'openai-compatible'
+export type LlmKind = 'anthropic' | 'openai' | 'openrouter' | 'ollama' | 'ollama-cloud' | 'openai-compatible'
 export interface LlmConnection { id: string; kind: LlmKind; label: string | null; baseUrl: string | null; effort: string | null; referer: string | null; title: string | null; headers: string[] }
 export interface LlmModelEntry { provider: string; model: string | null; vision: boolean | null; visionDetected?: boolean | null; priceInput: number | null; priceOutput: number | null }
 export interface InstanceLlmSettings { providers: LlmConnection[]; models: LlmModelEntry[]; purposes: Record<string, LlmModelEntry[]>; /** TES-864: the spending cap (an organization's connection only). */ budget?: AiBudget | null }
@@ -10,6 +10,8 @@ export interface InstanceLlmSettings { providers: LlmConnection[]; models: LlmMo
 export interface AiPurposeInfo { id: string; label: string; description: string }
 export interface LlmEntryTest {
   index: number; role: 'main' | 'fallback'; providerId: string | null; provider: string; model: string; ok: boolean; ms: number
+  /** TES-943: Ollama: structured output, tools and context in plain words; `fix` is the setting to change. */
+  checks?: { id: 'structured' | 'tools' | 'context'; status: 'ok' | 'warn' | 'unknown'; message: string; fix?: string }[]
   answer?: string; usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number } | null
   error?: { code: string; message: string; hint: string | null; response: unknown }
 }
@@ -21,7 +23,7 @@ export interface ProviderKindInfo {
   id: LlmKind; label: string; needsKey: boolean; needsBaseUrl: boolean; needsModel: boolean; defaultModel: string | null; defaultBaseUrl: string | null
   description: string; vision: 'all' | 'listed' | 'manual' | null; reportsCost: boolean; fields: string[]
 }
-export interface ChainEntryView { index: number; role: 'main' | 'fallback'; providerId: string | null; provider: string | null; model: string | null; vision: boolean | null; visionSource: 'manual' | 'provider' | 'unknown'; cost: 'provider' | 'price' | null }
+export interface ChainEntryView { index: number; role: 'main' | 'fallback'; providerId: string | null; provider: string | null; model: string | null; vision: boolean | null; visionSource: 'manual' | 'provider' | 'unknown'; cost: 'provider' | 'price' | 'free' | null }
 export interface InstanceAiView {
   source: 'stored' | 'default'
   settings: InstanceLlmSettings
@@ -43,8 +45,8 @@ export interface InstanceAiView {
   /** TES-864: an organization's view: what its connection spent in the cap's period. */
   usage?: BudgetState
 }
-export interface ListedModel { id: string; name: string | null; vision: boolean | null; priceInput: number | null; priceOutput: number | null; contextLength: number | null; structuredOutputs: boolean | null }
-export interface ModelListResult { provider: LlmKind; providerId: string; baseUrl: string; keyChecked: boolean; ms: number; count: number; models: ListedModel[] }
+export interface ListedModel { id: string; name: string | null; vision: boolean | null; priceInput: number | null; priceOutput: number | null; contextLength: number | null; structuredOutputs: boolean | null; tools?: boolean | null }
+export interface ModelListResult { provider: LlmKind; providerId: string; baseUrl: string; keyChecked: boolean; ms: number; count: number; models: ListedModel[]; note?: string }
 
 /** The connections of the server, or (TES-864) of an organization: the same routes on two levels. */
 export const llmKey = (oid?: string) => (oid ? ['organization-ai', oid] as const : ['instance-ai'] as const)
@@ -65,4 +67,4 @@ export type ConnectionChoice = 'auto' | 'organization' | 'instance'
 export type ConnectionSource = 'project' | 'organization' | 'instance'
 export const CONNECTION_SOURCE_LABEL: Record<ConnectionSource, string> = { project: 'Its own models', organization: 'The organization’s connection', instance: 'The server’s connection' }
 
-export const KIND_LABEL: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', 'openai-compatible': 'Custom (OpenAI-compatible)', none: 'None' }
+export const KIND_LABEL: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', ollama: 'Ollama', 'ollama-cloud': 'Ollama Cloud', 'openai-compatible': 'Custom (OpenAI-compatible)', none: 'None' }

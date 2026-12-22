@@ -21,7 +21,7 @@ export const OFF_BY: Record<string, string> = { instance: 'Off for the server', 
 /** The levels from the most general: a level cannot turn on what one above keeps off. */
 const LEVEL_RANK: Record<string, number> = { default: 0, instance: 1, organization: 2, project: 3 }
 /** Off at a level above this one: the switch is locked here. */
-export const offAbove = (p: Persona, scope: InstructionScope) => !p.enabled && LEVEL_RANK[p.switchSource] > 0 && LEVEL_RANK[p.switchSource] < LEVEL_RANK[scope.kind]
+export const offAbove = (p: Pick<Persona, 'enabled' | 'switchSource'>, scope: InstructionScope) => !p.enabled && LEVEL_RANK[p.switchSource] > 0 && LEVEL_RANK[p.switchSource] < LEVEL_RANK[scope.kind]
 /** Separe is always on; a persona off above is switched on there. */
 export const switchLocked = (p: Persona, scope: InstructionScope) => p.id === 'separe' || offAbove(p, scope)
 export const lockedWhy = (p: Persona) => p.id === 'separe' ? 'Separe is always on: there is always a working default' : `${OFF_BY[p.switchSource]}: switch it on there`

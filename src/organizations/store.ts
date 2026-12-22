@@ -34,6 +34,8 @@ export interface OrganizationSettings {
   personalAgentAccess?: boolean
   /** TES-777: the assistant's personas of this organization: its own, what it turns off, its default (src/ai/personas.ts). */
   personas?: { list?: unknown[]; enabled?: Record<string, boolean>; default?: string }
+  /** TES-944: the built-in AI instructions this organization turns off for its projects (src/ai/writing-style.ts). */
+  builtInInstructions?: Record<string, boolean>
   /** TES-890: the approval rules of the organization; they add to the server's and hold in all its projects (src/inbox/rules.ts). */
   approvals?: import('../inbox/rules.ts').ApprovalSettings
   /** TES-830: the organization's brand (src/branding/brand.ts); its projects fall back to it. */

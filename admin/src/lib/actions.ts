@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, LockKeyhole, LockKeyholeOpen, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, ShieldAlert, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { ArrowUpRight, ArrowUpToLine, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, LockKeyhole, LockKeyholeOpen, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, ShieldAlert, Sparkles, Trash2, Undo2, Upload, Waypoints } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -43,6 +43,7 @@ export const ACTIONS = defs({
   'document.history': { label: 'History', icon: History, keywords: 'revisions versions changes', mcp: 'get_history' },
   'document.validation': { label: 'Validation', icon: Check, keywords: 'errors warnings issues', mcp: 'validate_documents' },
   'document.references': { label: 'Referenced by', icon: Link2, keywords: 'links backlinks incoming references', mcp: 'get_backlinks' },
+  'document.relations': { label: 'Relation map', icon: Waypoints, keywords: 'graph network relations around neighbours', mcp: 'get_backlinks' }, // TES-911
   'document.sites': { label: 'Website and sites', icon: Globe, keywords: 'sites site website multi-site where shown', mcp: 'edit_document' }, // TES-792
   'document.inspect': { label: 'Inspect', icon: ScanSearch, shortcut: 'editor.inspect', keywords: 'json raw groq how to get api', mcp: 'get_document' },
   'document.comments': { label: 'Comments', icon: MessageSquare, keywords: 'discuss review feedback' },
@@ -60,6 +61,7 @@ export const ACTIONS = defs({
   // ---------------------------------------------------------------- the open place of Content: a view, a Structure list (TES-779)
   'view.pin': { label: 'Pin this view', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark database view', mcp: 'upsert_view' },
   'place.pin': { label: 'Pin this place', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark structure folder list', mcp: 'upsert_view' },
+  'type.pinTop': { label: 'Pin to the top for everyone', icon: ArrowUpToLine, keywords: 'pin unpin content root type order everyone project', mcp: 'update_settings' }, // TES-883
   'place.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803: the list beside the open document, wide
   // ---------------------------------------------------------------- the rows selected in a list (the selection bar)
   'selection.publish': { label: 'Publish', icon: Send, keywords: 'bulk live', mcp: 'run_bulk_action' },

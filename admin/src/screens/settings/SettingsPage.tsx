@@ -75,7 +75,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'feeds/delivery': () => <FeedsSettings page="delivery" />,
   'ai/settings': () => <AiSettings tab="settings" />, // 0.37 (TES-374)
   'ai/personas': () => <AiPersonas />, // TES-777: the assistant's personas
-  'ai/instructions': (_sub, item) => <AiSettings tab="instructions" item={item} />, // TES-551 (W-G2); TES-626: …/instructions/prompt is the effective prompt
+  'ai/instructions': (_sub, item) => <AiSettings tab="instructions" item={item} />, // TES-551 (W-G2); TES-626: …/instructions/prompt is the prompt preview
   'ai/agents': (_sub, item) => <AiSettings tab="agents" item={item} />, // TES-551 (M2): settings/ai/agents/<slug> is one custom agent (new: create one), with its evals
   'ai/usage': () => <AiSettings tab="usage" />, // what AI cost and did: tiles, charts, breakdowns
   'ai/calls': (_sub, item) => <AiSettings tab="calls" item={item} />, // calls, conversations and runs; …/calls/<id> is one of them

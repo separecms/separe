@@ -368,11 +368,12 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await expect(page.getByTestId('view-tab')).toHaveText(['Table', 'Board'])
     await expect(page.getByTestId('view-row')).toHaveCount(5)
     const headers = () => page.getByTestId('view-column').evaluateAll((els) => els.map((e) => e.getAttribute('data-field')))
-    await expect.poll(headers).toEqual(['stage', 'points', 'urgent', 'due', 'labels', 'summary'])
+    await expect.poll(headers).toEqual(['status', 'stage', 'points', 'urgent', 'due', 'labels', 'summary']) // TES-883: the status first
 
-    // Columns: hide Summary, show Status, move Points left.
+    // Columns: hide Summary and Status, show Status again (now last), move Points left.
     const menu = await openDisplay(page)
     await menu.getByRole('button', { name: 'Hide Summary' }).click()
+    await menu.getByRole('button', { name: 'Hide Status' }).click()
     await menu.getByRole('button', { name: 'Show Status' }).click()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('list-display')).toBeFocused()
@@ -489,6 +490,20 @@ test('table: inline edits of several kinds, fields shown as columns, open a row,
     await page.goto(home('wiki'))
     await expect(page.getByTestId('view-row').first()).toBeVisible()
     const editor = page.getByTestId('cell-editor')
+
+    // A narrower title leaves no empty strip: another column takes the room. Double-click gives the width back.
+    if (!mobile) {
+      const frame = page.getByTestId('view-table-frame')
+      const free = () => frame.evaluate((el) => { const last = [...el.querySelectorAll('[data-testid=view-column]')].at(-1)!; return Math.round(el.getBoundingClientRect().right - last.getBoundingClientRect().right) })
+      const title = page.getByRole('separator', { name: 'Resize Title' })
+      const before = await title.getAttribute('aria-valuenow')
+      await title.focus()
+      await title.press('ArrowLeft')
+      await expect(title).not.toHaveAttribute('aria-valuenow', before!)
+      expect(await free()).toBeLessThanOrEqual(1)
+      await title.dblclick()
+      await expect(title).toHaveAttribute('aria-valuenow', before!)
+    }
 
     // Text: type, Enter commits and closes.
     await cell(page, 'Onboarding', 'summary').click()

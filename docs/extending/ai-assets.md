@@ -280,7 +280,7 @@ The action shows only when:
 - you may edit the image (`assets:write`);
 - the project's AI module is on;
 - you may use AI in the project (the **Use AI** permission). On a server without an LLM in Server admin › AI, nobody holds that permission, so everyone who may edit the image sees the action;
-- the image's dataset is public, or the project allows its media to be sent (`settings.ai.privateMedia`, Settings › AI › Access). Otherwise the tab says why.
+- the image's dataset is public, or the project allows its media to be sent (`settings.ai.privateMedia`, Settings › AI › Advanced). Otherwise the tab says why.
 
 ### Save an edit as a new version
 

@@ -41,6 +41,7 @@ const AREAS = {
   'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/notifications/digests', organization: 'settings/notifications/digests', instance: 'notifications/digests' },
   'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
+  'automation-secrets': { label: 'Automation secrets', project: 'automations?view=secrets' }, // TES-951
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
   members: { label: 'Members, invitations and roles', project: 'settings/members/members', organization: 'settings/members', instance: 'users' },
@@ -55,7 +56,7 @@ const AREAS = {
   datasets: { label: 'Deleting a dataset', project: 'settings/data/datasets' },
   'project-delete': { label: 'Deleting a project', project: 'settings/general' },
   'project-trash': { label: 'Restoring deleted projects and deleting them for good', organization: 'settings/deleted-projects', instance: 'deleted-projects' }, // TES-925
-  snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups', organization: 'settings/backups' },
+  snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   history: { label: 'Pruning revisions', project: 'settings/retention' },
   trash: { label: 'Deleting permanently from the Trash', project: 'trash' },
   'other-files': { label: 'Deleting other files and orphaned files', project: 'media' },
@@ -208,6 +209,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PUT', `${I}/notification-pauses`, ({ body, app }) => partPauseBoundary(app, { level: 'instance', projectId: null, organizationId: null }, body)],
   [W, `${I}/backups/targets/**`, studio('backup-targets')],
   ['DELETE', `${I}/backups/archives/:id`, studio('server-backups')], [W, `${I}/backups/archives/:id/restore/**`, studio('server-backups')], [W, `${I}/backups/restore/**`, studio('server-backups')],
+  [W, `${I}/backups/kept/**`, studio('snapshots')], // TES-925: the snapshots of projects deleted for good
   [W, `${I}/backups/**`, A],
   [W, `${I}/embed/settings`, studio('social-embeds')],
   // the other instance settings
@@ -229,6 +231,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${O}/two-factor/**`, studio('sign-in')],
   [W, `${O}/brand/**`, studio('brand')],
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
+  [W, `${O}/backups/kept/**`, studio('snapshots')], // TES-925: the snapshots of projects deleted for good
   [W, `${O}/backups/**`, studio('backup-targets')], // TES-925: the policy, its targets and its runs
   [W, `${O}/notification-channels/**`, studio('notification-channels')],
   ['PUT', `${O}/notification-pauses`, ({ body, params, app }) => partPauseBoundary(app, { level: 'organization', projectId: null, organizationId: params.oid }, body)],
@@ -261,6 +264,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${P}/chat-connections/**`, studio('chat-connections')],
   [W, `${P}/backup/targets/**`, studio('backup-targets')],
   [W, `${P}/embed/settings`, studio('social-embeds')],
+  [W, `${P}/automation-secrets/**`, studio('automation-secrets')], // names and hosts stay readable
   // AI governance: agents, their goals and eval cases, instructions, personas, AI settings, the kill switch
   ['PUT', `${P}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
   ['POST', `${P}/ai/agents/:id/goals/:goal/check`, A], ['POST', `${P}/ai/agents/:id/goals/try`, A], ['POST', `${P}/ai/agents/:id/goals/:goal/fix`, A],
@@ -291,7 +295,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PATCH', `${P}/client-details`, ({ body }) => clientDetailsBoundary(body)], // TES-888
   // ---- everything else of a project is agent work: content, schema, data, settings, automations, email, media, …
   // Content, schema, data, settings, automations, email, media, collaboration and AI work: agents (role and policy).
-  ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automation-secrets/**', 'automations/**', 'backup/schedules/**',
+  ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automations/**', 'backup/schedules/**',
     'backup/store/**', 'cache/**', 'calendar/**', 'client-details', 'comments/**', 'datasets', 'datasets/:name', 'datasets/:name/copy', 'datasets/:name/operation-freeze/**',
     'datasets/:name/views/**', 'datasets/:name/templates/**', 'datasets/:name/types/**', 'digests/**', 'discussions/**', 'email/**', 'embed/resolve', 'embeds/**', 'export',
     'feeds', 'files/zip', 'files/copy-to-library', 'files/orphans/scan', 'forms/**', 'i18n/**', 'inbox/**', 'media/**', 'migrate/**',

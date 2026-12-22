@@ -381,7 +381,7 @@ The same query with an editor's token returns the budget.
 - History, revisions and diffs; validation messages leave out the value.
 - Webhooks without **Include private documents**, and plugins' `onPublish` hooks without `includePrivate`.
 - Exports by non-admins, `llms.txt` and `schema.json` for anonymous readers.
-- Live events: the names of changed private fields are left out.
+- Live events, the activity log and notifications: the names of changed private fields are left out.
 
 **Writes.** A writer without the permission edits the public fields. Leave the private fields out: their stored values are kept. Sending another value, or unsetting one, is refused:
 

@@ -185,6 +185,8 @@ Who sees what:
 - Without a token, a public dataset answers with published, public documents only. A website can show "pages that link here".
 - A target the caller may not read answers `404 not_found`, like a document that does not exist.
 
+The [relation map](../relation-map.md) shows all of them at once: around one document, or for the whole project.
+
 Agents use `get_backlinks { id }` (the `pages` toolset) before they rename, unpublish or delete a page. `get_document { format: "text" }` reports `backlinks: { total, top }` with the first ten.
 
 ### Two-way relations
@@ -200,6 +202,8 @@ defineField({
   inverse: { name: 'posts', title: 'Posts' },
 })
 ```
+
+In the type builder, it is **Show on the other side** in the settings of a **Relation** field.
 
 Every author now has a computed, read-only field **Posts**: the posts whose `author` is this author.
 

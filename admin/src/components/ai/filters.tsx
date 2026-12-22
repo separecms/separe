@@ -45,7 +45,7 @@ const DEFS: Record<AiDim, FilterDimDef> = {
   project: { id: 'project', label: 'Project', hint: 'The project of the call; Server is the server’s own calls' },
   feature: { id: 'feature', label: 'Feature', hint: 'What made the call: AI actions, the assistant, translation, automations, plugins', values: FEATURES.map((x) => ({ value: x, label: x === 'plugin' ? 'Every plugin' : featureLabel(x) })) },
   model: { id: 'model', label: 'Model', hint: 'The model that answered (or was asked)', mono: true },
-  provider: { id: 'provider', label: 'Provider', hint: 'The kind of provider that answered', values: ['anthropic', 'openai', 'openrouter', 'openai-compatible'].map((x) => ({ value: x, label: KIND_LABEL[x] ?? x })) },
+  provider: { id: 'provider', label: 'Provider', hint: 'The kind of provider that answered', values: ['anthropic', 'openai', 'openrouter', 'ollama', 'ollama-cloud', 'openai-compatible'].map((x) => ({ value: x, label: KIND_LABEL[x] ?? x })) },
   user: { id: 'user', label: 'Person or agent', hint: 'Who made the call: a person, an API token, an automation or a plugin' },
   agent: { id: 'agent', label: 'Agent', hint: 'The AI agent: the assistant, AI actions or a custom agent' },
   status: { id: 'status', label: 'Status', hint: 'Answered, failed, refused (AI off, role not allowed) or over the budget', values: (Object.keys(STATUS_LABEL) as AiCallStatus[]).map((x) => ({ value: x, label: STATUS_LABEL[x] })) },

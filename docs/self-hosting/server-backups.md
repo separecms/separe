@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Server backups
@@ -30,6 +30,8 @@ Server backups are in the Server admin sidebar under **Services › Backups** on
 - [Errors](#errors)
 
 ## Server backups or project snapshots
+
+Servers with several websites use both: [the recommended setup](../guides/organization-backups.md#several-websites-on-one-server).
 
 Separe has two kinds of backup.
 

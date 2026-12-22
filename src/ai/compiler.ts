@@ -4,6 +4,7 @@
 //
 //   segments (the system prompt)        cache
 //     platform   Separe's rules for this surface (src/ai/platform.ts) or a plugin's own system prompt     stable
+//     style      Write like a person, Separe's default for text (TES-944, src/ai/writing-style.ts), where it is on   stable
 //     locked     locked instance and organization instructions: binding policy                           stable
 //     agent      the agent's own instructions (the assistant's persona, the actions agent's rules)       stable
 //     inherited  always-on instructions: instance → organization → project → dataset                     stable
@@ -33,9 +34,10 @@ import { wrapData } from './assistant/prompt.ts'
 import { locationText, type AssistantLocation } from './assistant/location.ts'
 import { runContextText, type RunContext } from './assistant/run-text.ts' // TES-770
 import { personaText, type Persona } from './personas.ts'
+import { WRITING_STYLE, WRITING_STYLE_SURFACES, WRITING_STYLE_TEXT, WRITING_STYLE_TITLE, WRITING_STYLE_VERSION, writingStyle } from './writing-style.ts' // TES-944
 import { noteUse, userPreferences } from './memory.ts' // TES-551 (M4): the user segment, lastUsedAt
 
-export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'user'
+export type SegmentId = 'platform' | 'style' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'user'
 export type ContextId = 'auto' | 'location' | 'document' | 'run' | 'now'
 export interface PromptSource {
   level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'run' | 'clock' | 'persona'
@@ -94,6 +96,8 @@ export interface CompileInput {
   catalog?: boolean
   /** "none": only the platform segment (a plugin that needs no tone rules: ctx.llm { instructions: "none" }). */
   instructions?: 'all' | 'none'
+  /** TES-944: false for a call whose text is not for people to read (a drafted prompt): no Write like a person. */
+  writes?: boolean
   tools?: { name: string; title?: string; group?: string }[]
   /**
    * TES-551 (M4): the person the request is for (memory.ts promptUser): their preferences become the `user` segment.
@@ -136,6 +140,10 @@ export function compile(i: CompileInput): CompiledPrompt {
   const dropped: Instruction[] = []
   let hidden: CompiledPrompt['hidden'] = []
   segments.push(measure({ id: 'platform', title: i.platform.source?.level === 'plugin' ? 'Plugin' : 'Separe', text: i.platform.text, cache: 'stable', sources: [i.platform.source ?? { level: 'platform', id: i.surface }] }))
+  // TES-944: before everything the admins wrote, so their instructions and the persona have the last word.
+  if (i.project && i.instructions !== 'none' && i.writes !== false && WRITING_STYLE_SURFACES.includes(i.surface) && writingStyle(i.app, { projectId: i.project.id }).enabled) {
+    segments.push(measure({ id: 'style', title: WRITING_STYLE_TITLE, text: WRITING_STYLE_TEXT, cache: 'stable', sources: [{ level: 'platform', id: WRITING_STYLE, title: WRITING_STYLE_TITLE, version: WRITING_STYLE_VERSION }] }))
+  }
   let alwaysChars = 0
   let alwaysCharsBefore = 0
   if (i.instructions !== 'none') {
@@ -260,12 +268,15 @@ export function instructionDataset(app: App, project: Project, access: Access): 
 
 export function mcpInstructions(app: App, project: Project, dataset: string | null, /** TES-551 (M4): the person a credential acts for: their preferences join */ user: string | null = null): McpInstructions {
   const c = compile({ app, project, surface: 'mcp', dataset, platform: { text: '' }, catalog: false, user })
-  const segs = c.segments.filter((s) => s.id !== 'platform')
+  // TES-944: the admins' instructions first; Write like a person last, and not in `short`: initialize is small, and
+  // agents read the whole in get_project_context.
+  const own = c.segments.filter((s) => s.id !== 'platform' && s.id !== 'style')
+  const segs = [...own, ...c.segments.filter((s) => s.id === 'style')]
   const text = segs.map((s) => s.text).join('\n\n')
   const rows = projectRows(app, project.id)
   const r = resolveInstructions(rows, { projectId: project.id, organizationId: project.organizationId ?? null, dataset, agentId: null }, 'mcp')
   const skills = r.catalog.map((x) => ({ slug: x.slug, title: x.title, description: x.description, level: x.level, uri: `separe://${project.id}/skill/${x.slug}` }))
-  let short = text
+  let short = own.map((s) => s.text).join('\n\n')
   if (short.length > MAX_MCP_CHARS) {
     const pointer = `\n\n(More instructions: read the resource separe://${project.id}/instructions or call get_project_context.)`
     const cut = short.lastIndexOf('\n## ', MAX_MCP_CHARS - pointer.length)

@@ -96,7 +96,7 @@ export function useAssetAiActions(kind: AssetKind, canWrite: boolean): { actions
     : status.isLoading ? null
     : !s ? { title: 'AI could not be checked.', hint: 'Reload the page to try again.' }
     : !s.enabled ? { title: s.reason === 'llm_not_configured' ? 'No AI model is set up.' : (AI_OFF_TEXT[s.reason ?? ''] ?? s.message ?? 'AI is not available to you here.'), hint: s.reason === 'llm_not_configured' ? 'An instance admin sets up a model in Server admin › AI.' : s.hint ?? undefined }
-    : mediaBlocked ? { title: 'AI does not send files of this private dataset.', hint: 'A project admin allows it in Settings › AI › Access ("AI may send files of private datasets").' }
+    : mediaBlocked ? { title: 'AI does not send files of this private dataset.', hint: 'A project admin allows it in Settings › AI › Advanced ("AI may send files of private datasets").' }
     : null
   const entries: AssetAiEntry[] = [
     ...core,

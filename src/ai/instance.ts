@@ -3,7 +3,7 @@
 // that use ctx.llm (such as SEO insights). Stored in the admin database (the setting `instance.llm`):
 // Server admin › AI is its only source (TES-517: no environment variables). Without a stored setting AI features are off.
 //
-// 0.22 settings: `providers` (connections: Anthropic, OpenAI, OpenRouter or a custom OpenAI-compatible endpoint, each
+// 0.22 settings: `providers` (connections: Anthropic, OpenAI, OpenRouter, Ollama, Ollama Cloud or a custom OpenAI-compatible endpoint, each
 // with its key and, for custom endpoints, extra headers; secrets sealed with SEPARE_SECRET_KEY) and `models`, an
 // ordered list of provider + model: the first is the main model, the rest are fallbacks tried in order when a provider
 // fails. Each model says whether it accepts images (detected for Anthropic and OpenRouter, a switch otherwise) and may
@@ -37,6 +37,7 @@ import { AnthropicProvider, ChainProvider, DEFAULT_ANTHROPIC_MODEL, OpenAiCompat
 import { callErrorLog, ORGANIZATION_AI, providerFacts, SERVER_AI } from './provider-errors.ts'
 import { storedBudget, validateBudget, type AiBudget } from './settings.ts'
 import { listModels, type ListTarget, type ModelList } from './models.ts'
+import { isOllamaKind, ollamaBaseUrl, ollamaChecks, ollamaHint, ollamaVision, runsInCloud, type ModelCheck } from './ollama.ts'
 
 export const META_KEY = 'instance.llm'
 /** TES-864: whose settings: an organization's id, or null for the server's. */
@@ -46,7 +47,7 @@ export const organizationLlmKey = (organizationId: string) => `organization.llm:
 const keyOf = (org: LlmOwner) => (org ? organizationLlmKey(org) : META_KEY)
 /** Where a person changes them, for messages. */
 const placeOf = (org: LlmOwner) => (org ? ORGANIZATION_AI : SERVER_AI)
-const LLM_KINDS = ['anthropic', 'openai', 'openrouter', 'openai-compatible'] as const
+const LLM_KINDS = ['anthropic', 'openai', 'openrouter', 'ollama', 'ollama-cloud', 'openai-compatible'] as const
 export type LlmKind = (typeof LLM_KINDS)[number]
 const LLM_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 const MAX_PROVIDERS = 8
@@ -84,7 +85,10 @@ export const PROVIDER_INFO: Record<LlmKind, ProviderInfo> = {
   anthropic: { label: 'Anthropic (Claude)', needsKey: true, needsBaseUrl: false, needsModel: false, defaultModel: DEFAULT_ANTHROPIC_MODEL, defaultBaseUrl: 'https://api.anthropic.com', description: 'Claude through the Messages API, with structured outputs. Every Claude model accepts images', vision: 'all', reportsCost: false, fields: ['apiKey', 'baseUrl', 'effort'] },
   openai: { label: 'OpenAI', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://api.openai.com/v1', description: 'GPT models through the Chat Completions API, with JSON schema output', vision: 'manual', reportsCost: false, fields: ['apiKey', 'baseUrl'] },
   openrouter: { label: 'OpenRouter', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://openrouter.ai/api/v1', description: 'Hundreds of models (Claude, GPT, Gemini, Llama…) with one key. Image input and prices come from the model list; every answer reports its cost', vision: 'listed', reportsCost: true, fields: ['apiKey', 'baseUrl', 'referer', 'title'] },
-  'openai-compatible': { label: 'Custom (OpenAI-compatible)', needsKey: false, needsBaseUrl: true, needsModel: true, defaultModel: null, defaultBaseUrl: null, description: 'Any /chat/completions endpoint with JSON schema output: Ollama, LM Studio, vLLM, a gateway. The key is optional; extra headers are sealed like keys', vision: 'manual', reportsCost: false, fields: ['apiKey', 'baseUrl', 'headers'] },
+  // TES-943: the OpenAI-compatible adapter with the address filled in; src/ai/ollama.ts knows the rest.
+  ollama: { label: 'Ollama', needsKey: false, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'http://localhost:11434/v1', description: 'Models on your own computer or server. No key and no cost per call', vision: 'listed', reportsCost: false, fields: ['apiKey', 'baseUrl'] },
+  'ollama-cloud': { label: 'Ollama Cloud', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://ollama.com/v1', description: 'Large open models that run at Ollama, with one key from ollama.com', vision: 'listed', reportsCost: false, fields: ['apiKey'] },
+  'openai-compatible': { label: 'Custom (OpenAI-compatible)', needsKey: false, needsBaseUrl: true, needsModel: true, defaultModel: null, defaultBaseUrl: null, description: 'Any /chat/completions endpoint with JSON schema output: LM Studio, vLLM, a gateway. The key is optional; extra headers are sealed like keys', vision: 'manual', reportsCost: false, fields: ['apiKey', 'baseUrl', 'headers'] },
 }
 
 /** A provider connection: where to send requests and how to authenticate. */
@@ -110,7 +114,7 @@ export interface LlmModelEntry {
   model: string | null
   /** Accepts images: true / false set by hand, null = as the provider says (Anthropic: yes; OpenRouter: the model list). */
   vision: boolean | null
-  /** What the OpenRouter model list said when this was saved (null: not known). */
+  /** What the provider's model list said (OpenRouter, Ollama) when this was saved (null: not known). */
   visionDetected: boolean | null
   /** USD per million tokens, for cost reporting (null: the provider's own report, or unknown). */
   priceInput: number | null
@@ -281,12 +285,20 @@ export function transcriptionModelOf(c: LlmConnection, model: string | null, for
 function buildOne(c: LlmConnection, model: string | null, plain: PlainSecrets[string] | undefined, b: BuildOptions): LlmProvider {
   const { transcription, org: _org, fetch = llmFetch, ...o } = b
   if (c.kind === 'anthropic') return new AnthropicProvider({ apiKey: plain?.apiKey ?? '', model: model ?? undefined, baseUrl: c.baseUrl ?? undefined, effort: c.effort ?? undefined, fetch, ...o })
-  return new OpenAiCompatibleProvider({
+  const ollama = isOllamaKind(c.kind)
+  // TES-943: the first call to a local Ollama loads the model, which can take longer than another provider's answer.
+  if (c.kind === 'ollama' && !runsInCloud(c.kind, model)) o.timeoutMs = Math.max(o.timeoutMs ?? 0, 120_000)
+  const p = new OpenAiCompatibleProvider({
+    ...(ollama ? { schema: runsInCloud(c.kind, model) ? 'prompt_only' as const : 'prompt' as const } : {}),
     name: c.kind, baseUrl: baseUrlOf(c), apiKey: plain?.apiKey, model: model!, headers: connectionHeaders(c, plain),
     maxTokensParam: c.kind === 'openai' || isOpenAiHost(baseUrlOf(c)) ? 'max_completion_tokens' : 'max_tokens', fetch,
     transcriptionModel: transcriptionModelOf(c, model, !!transcription), ...o,
   })
+  if (ollama) OLLAMA.set(p, { target: listTarget(c, plain), fetch })
+  return p
 }
+/** TES-943: where a provider built for Ollama lives, for what Test connection asks besides the OpenAI-compatible API. */
+const OLLAMA = new WeakMap<LlmProvider, { target: ListTarget; fetch: typeof llmFetch }>()
 
 /** OpenAI itself behind the custom kind: its current models refuse max_tokens. */
 const isOpenAiHost = (u: string) => { try { return new URL(u).hostname === 'api.openai.com' } catch { return false } }
@@ -295,10 +307,13 @@ const isOpenAiHost = (u: string) => { try { return new URL(u).hostname === 'api.
 function visionOf(c: LlmConnection | undefined, m: LlmModelEntry): { vision: boolean | null; source: 'manual' | 'provider' | 'unknown' } {
   if (m.vision !== null && m.vision !== undefined) return { vision: m.vision, source: 'manual' }
   if (c?.kind === 'anthropic') return { vision: true, source: 'provider' }
-  if (c?.kind === 'openrouter' && m.visionDetected !== null && m.visionDetected !== undefined) return { vision: m.visionDetected, source: 'provider' }
+  if (c && PROVIDER_INFO[c.kind].vision === 'listed' && m.visionDetected !== null && m.visionDetected !== undefined) return { vision: m.visionDetected, source: 'provider' }
   return { vision: null, source: 'unknown' }
 }
-const priceOf = (m: LlmModelEntry) => m.priceInput !== null || m.priceOutput !== null ? { input: m.priceInput ?? 0, output: m.priceOutput ?? 0 } : null
+const hasPrice = (m: LlmModelEntry) => m.priceInput !== null || m.priceOutput !== null
+/** TES-943: a model on the own Ollama server costs nothing per call, unless somebody gave it a price. */
+const isFree = (c: LlmConnection | undefined, m: LlmModelEntry) => c?.kind === 'ollama' && !runsInCloud(c.kind, m.model) && !hasPrice(m)
+const priceOf = (c: LlmConnection, m: LlmModelEntry) => hasPrice(m) || isFree(c, m) ? { input: m.priceInput ?? 0, output: m.priceOutput ?? 0 } : null
 
 /** What is missing for the settings to work (field paths; empty = complete). */
 export function missingFor(s: InstanceLlmSettings, plain: PlainSecrets): string[] {
@@ -341,7 +356,7 @@ function buildProvider(s: InstanceLlmSettings, plain: PlainSecrets, o: BuildOpti
   if (!s.models.length) return null
   const entries: ChainEntry[] = s.models.map((m) => {
     const c = s.providers.find((x) => x.id === m.provider)!
-    return { provider: buildOne(c, m.model, plain[c.id], o), vision: visionOf(c, m).vision, price: priceOf(m) }
+    return { provider: buildOne(c, m.model, plain[c.id], o), vision: visionOf(c, m).vision, price: priceOf(c, m) }
   })
   const chain = new ChainProvider(entries, o.org ?? null)
   CHAIN_KEYS.set(chain, s.models.map((m) => modelKeyOf(s, m)))
@@ -477,10 +492,10 @@ export function describeProjectModels(app: App, entries: ProjectModelEntry[]) {
   })
 }
 
-/** OpenRouter entries: whether each model accepts images, from the catalog (best effort; failures leave it unknown). */
+/** Entries of a provider whose list says so (OpenRouter, Ollama): whether each model accepts images, from the catalog (best effort; failures leave it unknown). */
 export async function detectProjectVision(app: App, entries: ProjectModelEntry[]): Promise<void> {
   const stored = readStoredLlm(app)
-  if (!stored || !entries.some((m) => stored.settings.providers.find((c) => c.id === m.provider)?.kind === 'openrouter')) return
+  if (!stored || !entries.some((m) => { const c = stored.settings.providers.find((x) => x.id === m.provider); return c && PROVIDER_INFO[c.kind].vision === 'listed' })) return
   let plain: PlainSecrets
   try { plain = plainSecrets(stored.settings, stored.secrets) } catch { return }
   const models = entries.map((m) => ({ ...emptyModel(m.provider, m.model), visionDetected: m.visionDetected ?? null }))
@@ -572,7 +587,9 @@ const BASE_EXAMPLE: Record<LlmKind, string> = {
   anthropic: 'Leave it empty for https://api.anthropic.com, or a gateway in front of the Claude API',
   openai: 'Leave it empty for https://api.openai.com/v1',
   openrouter: 'Leave it empty for https://openrouter.ai/api/v1',
-  'openai-compatible': 'e.g. http://localhost:11434/v1 (Ollama), http://localhost:1234/v1 (LM Studio) or https://gateway.example.com/v1',
+  ollama: 'Leave it empty for http://localhost:11434/v1; from Docker it is http://host.docker.internal:11434/v1',
+  'ollama-cloud': 'Leave it empty for https://ollama.com/v1',
+  'openai-compatible': 'e.g. http://localhost:1234/v1 (LM Studio), http://localhost:8000/v1 (vLLM) or https://gateway.example.com/v1',
 }
 
 /** One connection from a request body (validated; unknown fields refused). */
@@ -585,6 +602,7 @@ function validateConnection(raw: unknown, at: string, fallbackId: string): LlmCo
   const id = raw.id === undefined || raw.id === null || raw.id === '' ? fallbackId : String(raw.id)
   if (!ID_RE.test(id)) throw invalid(`${at}.id`, 'must be lowercase letters, digits and dashes, starting with a letter (at most 40)', 'e.g. "openrouter" or "local"')
   const c: LlmConnection = { ...emptyConnection(id, kind), label: str(`${at}.label`, raw.label, 80), baseUrl: url(`${at}.baseUrl`, raw.baseUrl, BASE_EXAMPLE[kind]) }
+  if (isOllamaKind(kind) && c.baseUrl) c.baseUrl = ollamaBaseUrl(c.baseUrl)
   if (raw.effort !== undefined && raw.effort !== null) {
     if (kind !== 'anthropic') throw invalid(`${at}.effort`, 'is for Anthropic only')
     c.effort = effortOf(`${at}.effort`, raw.effort)
@@ -762,12 +780,13 @@ function safePlain(s: InstanceLlmSettings, stored: StoredSecrets): PlainSecrets 
   try { return plainSecrets(s, stored) } catch { return {} } // undecryptable: as if not set
 }
 
-/** OpenRouter: whether each model accepts images, from the model list (best effort, cached; failures leave it unknown). */
+/** OpenRouter and Ollama: whether each model accepts images, from what the provider says (best effort, cached; failures leave it unknown). */
 async function detectVision(s: InstanceLlmSettings, plain: PlainSecrets, fetch: typeof llmFetch): Promise<void> {
   const lists = new Map<string, Promise<ModelList | null>>()
   for (const m of allModels(s)) {
     const c = s.providers.find((x) => x.id === m.provider)
-    if (c?.kind !== 'openrouter' || !m.model) continue
+    if (!c || PROVIDER_INFO[c.kind].vision !== 'listed' || !m.model) continue
+    if (isOllamaKind(c.kind)) { m.visionDetected = (await ollamaVision(fetch, listTarget(c, plain[c.id]), m.model, 5000)) ?? m.visionDetected; continue }
     if (!lists.has(c.id)) lists.set(c.id, listModels(listTarget(c, plain[c.id]), { fetch, timeoutMs: 5000 }).catch(() => null))
     const list = await lists.get(c.id)!
     const found = list?.models.find((x) => x.id === m.model)
@@ -787,6 +806,8 @@ export interface LlmEntryTest {
   /** The model's short answer. */
   answer?: string
   usage?: { inputTokens?: number; outputTokens?: number; costUsd?: number } | null
+  /** TES-943: Ollama only: structured output, tools and context in plain words, with the setting to change. */
+  checks?: ModelCheck[]
   error?: { code: string; message: string; hint: string | null; response: unknown }
 }
 /** The test of one chain. */
@@ -834,6 +855,13 @@ function testError(e: unknown): { code: string; message: string; hint: string | 
   return { code: errorCode, message: errorMessage, hint: TEST_HINTS[errorCode] ?? err.hint ?? null, response: providerFacts(e).answer ?? err.details ?? null }
 }
 
+/** testError with the words for Ollama, when that is what failed (TES-943). */
+function testErrorOf(p: LlmProvider, e: unknown) {
+  const t = OLLAMA.get(p)
+  const out = testError(e)
+  return { ...out, hint: (t && ollamaHint(t.target.kind, p.model, e)) ?? out.hint }
+}
+
 async function testOne(p: LlmProvider, index: number, providerId: string | null, purpose: AiPurpose | null = null): Promise<LlmEntryTest> {
   const started = Date.now()
   const base = { index, role: index === 0 ? 'main' as const : 'fallback' as const, providerId, provider: p.name }
@@ -844,24 +872,29 @@ async function testOne(p: LlmProvider, index: number, providerId: string | null,
       const r = await p.transcribe({ bytes: silentWav(), mimeType: 'audio/wav', filename: 'separe-test.wav' })
       return { ...base, provider: r.provider, model: r.model, ok: true, ms: Date.now() - started, answer: r.text ? `Transcribed: ${r.text.slice(0, 160)}` : 'Transcribed (silence)', usage: r.usage ?? null }
     } catch (e) {
-      return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: testError(e) }
+      return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: testErrorOf(p, e) }
     }
   }
+  const ollama = OLLAMA.get(p)
+  const checks = async (structured: ModelCheck) => (ollama ? { checks: [structured, ...await ollamaChecks(p, ollama.fetch, ollama.target)] } : {})
   try {
     const r = await p.complete({
       system: 'You are a connection check. Fill "answer" with a short greeting (at most eight words) that names the model you are.',
       input: 'Hello! Which model are you?',
       // Room for reasoning models, which think before they answer (a cut-off reply still proves the key and the model work).
-      jsonSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'], additionalProperties: false }, maxTokens: 1024,
+      jsonSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'], additionalProperties: false }, maxTokens: ollama ? 4096 : 1024,
     })
     const out = r.output as { answer?: unknown }
-    const answer = isObj(out) && typeof out.answer === 'string' ? out.answer : JSON.stringify(r.output)
-    return { ...base, provider: r.provider ?? p.name, model: r.model ?? p.model, ok: true, ms: Date.now() - started, answer: String(answer).slice(0, 200), usage: r.usage ?? null }
+    const shaped = isObj(out) && typeof out.answer === 'string'
+    const answer = shaped ? out.answer : JSON.stringify(r.output)
+    return { ...base, provider: r.provider ?? p.name, model: r.model ?? p.model, ok: true, ms: Date.now() - started, answer: String(answer).slice(0, 200), usage: r.usage ?? null, ...await checks(shaped
+      ? { id: 'structured', status: 'ok', message: 'Returns structured output: AI actions and translation can use it' }
+      : { id: 'structured', status: 'warn', message: 'Answers with JSON, but not in the shape Separe asked for: AI actions may fail', fix: 'Choose a newer or larger model' }) }
   } catch (e) {
     const err = e as SepareError
     // The provider accepted the key and the model answered, only past the test's token limit: the connection works.
-    if (err.code === 'agent_output_truncated') return { ...base, model: p.model, ok: true, ms: Date.now() - started, answer: 'Answered (the reply was longer than the test allows; a reasoning model thinks first)', usage: null }
-    return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: testError(e) }
+    if (err.code === 'agent_output_truncated') return { ...base, model: p.model, ok: true, ms: Date.now() - started, answer: 'Answered (the reply was longer than the test allows; a reasoning model thinks first)', usage: null, ...await checks({ id: 'structured', status: 'unknown', message: 'Structured output could not be checked: the model was still thinking when the test ended' }) }
+    return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: testErrorOf(p, e) }
   }
 }
 
@@ -914,7 +947,7 @@ export function instanceLlmView(app: App, org: LlmOwner = null) {
   const chainOf = (models: LlmModelEntry[]) => models.map((m, i) => {
       const c = settings.providers.find((x) => x.id === m.provider)
       const v = visionOf(c, m)
-      const cost = c?.kind === 'openrouter' ? 'provider' : m.priceInput !== null || m.priceOutput !== null ? 'price' : null
+      const cost = c?.kind === 'openrouter' ? 'provider' as const : hasPrice(m) ? 'price' as const : isFree(c, m) ? 'free' as const : null
       return { index: i, role: i === 0 ? 'main' as const : 'fallback' as const, providerId: m.provider, provider: c?.kind ?? null, model: m.model ?? (c ? PROVIDER_INFO[c.kind].defaultModel : null), vision: v.vision, visionSource: v.source, cost }
     })
   const chain = chainOf(settings.models)
@@ -952,7 +985,7 @@ export async function putInstanceLlm(app: App, body: Record<string, unknown>, o:
   const { settings, given, fields } = applyLlmPatch(prev, body, org)
   const { plain, changes } = resolveSecrets(stored ? prev : null, stored?.secrets ?? {}, settings, given)
   const provider = buildProvider(settings, plain, build)
-  for (const [i, c] of settings.providers.entries()) if (c.baseUrl) await assertAllowedHost(app, org, c.baseUrl, `providers[${i}].baseUrl`)
+  for (const [i, c] of settings.providers.entries()) if (c.baseUrl || c.kind === 'ollama') await assertAllowedHost(app, org, baseUrlOf(c), `providers[${i}].baseUrl`)
   // Seal before testing, so a missing SEPARE_SECRET_KEY fails fast (and nothing is stored on a dry run).
   const sealed = o.dryRun ? null : sealSecrets(stored?.secrets ?? {}, changes, nowIso())
   await detectVision(settings, plain, build.fetch)
@@ -1027,9 +1060,9 @@ export async function listInstanceModels(app: App, body: Record<string, unknown>
   const draft: InstanceLlmSettings = { providers: [conn], models: [], purposes: {}, budget: null }
   const { plain } = resolveSecrets(stored?.settings ?? null, stored?.secrets ?? {}, draft, { [conn.id]: given })
   if (PROVIDER_INFO[conn.kind].needsKey && !plain[conn.id]?.apiKey) throw invalid('apiKey', `${PROVIDER_INFO[conn.kind].label} needs an API key to list its models`, 'Enter the key first')
-  if (conn.baseUrl) await assertAllowedHost(app, org, conn.baseUrl, 'baseUrl')
+  if (conn.baseUrl || conn.kind === 'ollama') await assertAllowedHost(app, org, baseUrlOf(conn), 'baseUrl')
   const list = await listModels(listTarget(conn, plain[conn.id]), { fetch: fetchOf(app, org), fresh: body.fresh === true })
-  return { provider: conn.kind, providerId: conn.id, baseUrl: baseUrlOf(conn), keyChecked: list.keyChecked, ms: list.ms, count: list.models.length, models: list.models }
+  return { provider: conn.kind, providerId: conn.id, baseUrl: baseUrlOf(conn), keyChecked: list.keyChecked, ms: list.ms, count: list.models.length, models: list.models, ...(list.note ? { note: list.note } : {}) }
 }
 
 /** DELETE /v1/instance/ai: back to no LLM. */

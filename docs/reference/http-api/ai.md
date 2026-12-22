@@ -210,7 +210,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 - **PATCH `/v1/instance/ai`**: merges, and applies at once. Studio only for agents and tokens (`403 studio_only`). The body:
   - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, referer?, title?, headers? }`.
     - `id` is lowercase, with a default from the kind.
-    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"` or `"openai-compatible"`.
+    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"`, `"ollama"`, `"ollama-cloud"` or `"openai-compatible"`.
     - `baseUrl` is http(s), with no credentials and not link-local. It is required for `openai-compatible`.
     - `effort` is for Anthropic. `referer` and `title` are the OpenRouter attribution.
     - `headers: [name]` is for `openai-compatible`. Not `Host`, `Content-Length`, `Content-Type`, `Connection` and the like.
@@ -244,6 +244,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     ok, provider, model, ms, usage, summary,
     results: [{
       index, role, providerId, provider, model, ok, ms, answer?, usage?,
+      checks?: [{ id: "structured" | "tools" | "context", status: "ok" | "warn" | "unknown", message, fix? }],
       error?: { code, message, hint, response }
     }],
     purposes?: { <purpose>: { ok, provider, model, ms, usage, summary, results } }
@@ -251,6 +252,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
   ```
 
   - The first fields describe the main model. `ok` is false when a fallback failed.
+  - `checks` is on the results of [Ollama](../../guides/ai/ollama.md#what-the-test-says) models. A `warn` does not make `ok` false.
   - `purposes` has the test of each purpose that has a chain of its own. `ok` covers them too.
   - Errors: `409 llm_not_configured`, and `422 llm_test_failed` when the main model of the default chain or of a purpose's chain failed (`details.results`, `details.purpose`).
 - **POST `/v1/instance/ai/models`**: a provider's models. MCP: `list_ai_models`.
@@ -262,15 +264,15 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     ```
 
   - Secrets left out come from the saved provider with the same id, kind and base URL.
-  - `fresh: true` skips the ten-minute cache.
+  - `fresh: true` skips the cache (ten minutes).
   - The answer:
 
     ```text
-    { provider, providerId, baseUrl, keyChecked, ms, count,
-      models: [{ id, name, vision, priceInput, priceOutput, contextLength, structuredOutputs }] }
+    { provider, providerId, baseUrl, keyChecked, ms, count, note?,
+      models: [{ id, name, vision, tools, priceInput, priceOutput, contextLength, structuredOutputs }] }
     ```
 
-  - `vision` and prices come from Anthropic and OpenRouter. They are `null` when the provider does not say.
+  - `vision` and `tools` come from Anthropic, OpenRouter and Ollama, prices from OpenRouter. They are `null` when the provider does not say.
   - Errors: `422 llm_models_unavailable` (`details.status`), `422 invalid_llm_settings` (no key), and `404 not_found` (no saved provider with that id).
 
 A dry run that tests two OpenRouter models, from an instance admin's session:
@@ -503,10 +505,16 @@ For agents and tokens, writing instructions and personas, and creating, changing
 |---|---|---|---|---|
 | GET, POST | `/v1/instance/ai/instructions` | S | instance admin | The server's instructions. |
 | GET, PUT, DELETE | `/v1/instance/ai/instructions/:id` | S | instance admin | One of them. |
+| GET | `/v1/instance/ai/instructions/templates` | S | instance admin | Ready-made instructions. |
+| PATCH | `/v1/instance/ai/instructions/built-in` | S | instance admin | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET, POST | `/v1/organizations/:oid/ai/instructions` | S, O | read: members; write: administrators | The organization's instructions. |
 | GET, PUT, DELETE | `/v1/organizations/:oid/ai/instructions/:id` | S, O | read: members; write: administrators | One of them. |
+| GET | `/v1/organizations/:oid/ai/instructions/templates` | S, O | members | Ready-made instructions. |
+| PATCH | `/v1/organizations/:oid/ai/instructions/built-in` | S | administrators | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET, POST | `/v1/projects/:pid/ai/instructions` | S, T | read: `content:read`; write: `admin` | The project's own instructions and what it inherits. |
 | GET, PUT, DELETE | `/v1/projects/:pid/ai/instructions/:id` | S, T | read: `content:read`; write: `admin` | One of the project's own. |
+| GET | `/v1/projects/:pid/ai/instructions/templates` | S, T | `content:read` | Ready-made instructions. |
+| PATCH | `/v1/projects/:pid/ai/instructions/built-in` | S | `admin` | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET | `…/ai/instructions/:id/versions` | as the prefix | the level's admins | The versions, newest first (at most 100). |
 | POST | `…/ai/instructions/:id/restore` | as the prefix | the level's admins | `{ version, dryRun? }`: a new version with that version's content. |
 | POST | `/v1/projects/:pid/ai/instructions/propose` | S, T | `content:write` (level `user`: a person's credential) | Propose an instruction; it waits as `pending` until a person accepts it. |
@@ -577,10 +585,13 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
 **The routes:**
 
-- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions }`.
-- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
+- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions, builtIn }`.
+- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget, builtIn }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
   - `budget` measures the always-on instructions of every prompt of the project (each dataset, agent and surface): `{ limit, over: [{ projectId, dataset, agent, surface, chars }], worst, largest }`. `over` lists the prompts over the 24,000 characters (at most 20), `worst` is the largest of them, `largest` the largest prompt also when all are within the budget.
 - **GET `/v1/organizations/:oid/ai/instructions`** adds `inherited`: the server's instructions the organization inherits, with their state, read-only there.
+- **`builtIn`** in every list: the instructions Separe brings, `[{ slug, title, version, body, surfaces, enabled, switchSource, stored, chars, tokensEst }]`. The only one is `write-like-a-person`. `switchSource` is the level that decided: `default`, `instance`, `organization` or `project`. `stored` is this level's own decision, or null. Guide: [Write like a person](../../guides/ai-instructions.md#write-like-a-person).
+- **PATCH `…/built-in`**: `{ "write-like-a-person": true | false | null, dryRun? }`; `null` removes the level's decision. Answers `{ builtIn, changed, dryRun? }`. Turning on what a level above keeps off answers `409 switched_off_above`.
+- **GET `…/templates`**: `{ templates: [{ id, title, description, icon, body, activation, appliesTo }] }`. In a project that has a document type the text is for, `activation` is `auto` with that type. Send `title`, `body`, `activation` and `appliesTo` to `POST` to add one. MCP: `list_ai_instructions { templates: true }`.
 - **POST** (any prefix): the fields above. The project route also takes `level` (`project`, the default; `dataset` with `dataset`; `agent` with `agent`, an id or slug). Answers `201 { instruction, created: true, warnings }`, or `200` with `dryRun: true`.
 - **PUT `…/:id`**: the fields to change. The others keep their value, and fields of the `GET` shape are ignored. Answers `{ instruction, created: false, warnings }`. An unchanged save makes no new version.
 - **DELETE `…/:id`**: `{ deleted: true, id, slug }`. `?dryRun=true` answers `{ dryRun: true, deleted: false, instruction }`.
@@ -658,7 +669,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   surface,
   agent: { id, slug, name } | null,
   segments: [{
-    id: "platform" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
+    id: "platform" | "style" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
     tokensEst,
     sources: [{ level, id, slug, title, version, locked? }]
   }],
@@ -1121,21 +1132,22 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 
 - The chat routes need a signed-in person (session). Tokens get `403 forbidden`.
 - Each model call is in the [AI log](#project-ai-and-the-ai-log), with feature `assistant` and the conversation and message ids.
-- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The effective prompt is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
+- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The prompt preview is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
 - Its tools: `decide_task` and `call_tool` are never offered, and `call_api` is limited to the conversation's toolsets ([The HTTP API](../../guides/ai-assistant.md#the-http-api)).
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
 | GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S, T | `content:read` | Can **you** use the assistant here. |
-| POST | `/p/:pid/v1/ai/assistant/:dataset?format=` | S, T | `content:read` + `ai:use` | One assistant turn, streamed; `format=json`: one JSON answer when the turn ends. T: only a person's own connection (a personal agent token or OAuth), never a project token (`403 forbidden`). Body: `{ message, conversationId?, documentId?, location?, persona?, run?, attachments?, assets? }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset?format=` | S, T | `content:read` + `ai:use` | One assistant turn, streamed; `format=json`: one JSON answer when the turn ends. T: only a person's own connection (a personal agent token or OAuth), never a project token (`403 forbidden`). Body: `{ message, conversationId?, documentId?, location?, persona?, mode?, run?, attachments?, assets? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force?, paths? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId, apply? }` → `{ ok, status: "ran" \| "failed", call, applied?, error? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/undo` | S | `schema:write` | Undo a schema change you applied in your conversation: `{ conversationId, confirm? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to All tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
 | GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
-| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename: `{ title }` → `{ conversation }`. |
+| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename or switch: `{ title?, mode? }` → `{ conversation }`. `mode: "do"`: S only. |
 | DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/attachments?filename=` | S | `content:read` + `ai:use` | Upload a file for your next message (the raw bytes) → `201 { attachment }`. |
 | GET | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | The file (an image inline, other kinds as a download; `?dl` downloads an image too). |
@@ -1150,12 +1162,13 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - `run` (`{ kind: "agent" | "automation", id }`): the message is about this run ([Continue a run in the chat](../../guides/ai-assistant.md#continue-a-run-in-the-chat)). It is read with your access (an agent run: its starter or a project admin; an automation run: `automations:read`), else `404`. It goes into the message's context as data and is stored with the message's location as `run: { kind, id, label }`. A tainted run, or an automation run an outside event started, taints the turn. A wrong shape is `400 invalid_run`.
   - `attachments` are ids of your uploads ([Attachments](#attachments-of-the-assistant)), at most 4. Each is sent once (`409 ai_attachment_sent`). They taint the run.
   - `persona` answers as this persona from this message on and stores it on the conversation ([Personas](#personas)). Without it: the conversation's persona, for a new conversation the person's last choice, else the default.
+  - `mode` (`"ask"` or `"do"`) is stored on the conversation ([Ask or Do it](../../guides/ai-assistant.md#ask-or-do-it)). Without it the conversation keeps its own; a new one starts with `ask`. `do` from anyone but a person signed in to the Studio is `403 assistant_mode_person_only`.
   - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends what its context chips show, and nothing of a chip the person removed.
   - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
   - A finished `tool` event carries the step's card: `target` (what it worked on), `read` (it only read), `ms`, `input` and `output` (formatted JSON, at most 4,000 characters each, secrets masked), and `memory` when it offered a "Remember this?" card.
   - `done` carries `tainted`: the conversation read outside content (a file, a form submission, a web page).
   - `call` is a tool call held for the person's click (its card); the step's `tool` event ends with `status: "held"`.
-  - `{ conversationId, continueAfter: "<call id>" }` without a message continues after a call that ran, once (`409 call_continued`; a cancelled or pending call is `400`). A `message` that starts with `[Separe]` is `400 bad_request`.
+  - `{ conversationId, continueAfter: "<call id>" }` without a message continues after a call that ran, or an applied schema change (its proposal id), once (`409 call_continued`; a cancelled or pending call is `400`). A `message` that starts with `[Separe]` is `400 bad_request`.
   - `context` comes only when the history is over the budget: the oldest turns were summarized, or left out because the summary failed ([Long conversations](../../guides/ai-assistant.md#long-conversations)).
   - Checks before the stream answer plain JSON errors:
     - `403 ai_disabled`, `403 ai_forbidden`, `403 ai_assistant_disabled`;
@@ -1192,7 +1205,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 - **GET `/p/:pid/v1/ai/assistant/status?dataset=`**:
 
   ```text
-  { available, name, agentId, model?, canPropose, canAudit,
+  { available, name, agentId, model?, canPropose, canDoIt, canAudit,
     personas: [{ id, name, description, icon, effort, toolsets, starters, source, enabled, switchSource }],
     defaultPersona, persona,
     limits: { stepsPerTurn, messageChars, messagesPerMinute },
@@ -1201,6 +1214,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     paused?: { reason: "budget" | "model", until, period, canChange } }
   ```
 
+  - `canDoIt`: you may switch a conversation to **Do it** here.
   - `tools` are the names of the tools the assistant can use for you here. They follow your permissions and the modules that are on; the Studio's suggested questions follow them.
   - `paused` is there when the assistant is yours but cannot answer now. Your conversations stay readable; a turn is refused with `reason.code`.
     - `reason`: `budget` (the project's AI budget is spent) or `model` (no model on the server).
@@ -1224,7 +1238,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - Secrets in the result (tokens, hook keys, invite links) come back once in `secrets: [{ path, value }]` and are replaced in what is stored and what the model reads.
   - A tool that fails answers `200` with `status: "failed"` and the tool's `error`; the call is used.
   - The card and the conversation keep the outcome; the model reads it in the next turn.
-- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId, appliedPaths? }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
+- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId, appliedPaths? }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed, terms }`. A document change never publishes.
   - `paths` applies only some fields: paths from the proposal's `changes`. The others are not written. The stored proposal and the response carry `appliedPaths`, and the activity names the `skipped` fields. A path outside the proposal, an empty list, or `paths` on a schema change is `400 bad_request` with `details.fields`.
   - Errors: `404 proposal_not_found`, `409 proposal_decided`, `409 proposal_replaced` (a newer proposal for the document replaced it: `details.replacedBy`) and `410 proposal_expired` (after 30 minutes).
   - Proposals are stored, so Apply works after a server restart. Each one is applied or discarded once. One store holds the assistant's and the AI actions' proposals.
@@ -1238,6 +1252,11 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     - `…/request` (a schema change only): `409 proposal_decided`, `410 proposal_expired`, `409 schema_managed_in_code`, `422 schema_change_invalid` when the check found problems. The task (kind `ai_proposal`, `requestedBy.kind: "user"`) waits for a week, also without the agents module.
     - Applies of one project run one after the other; a save by someone else during the renames answers `409 schema_proposal_stale` (the renames stay applied).
     - Renames run as `POST …/migrate/rename-field` does (snapshot, values moved, activity `schema.rename_field` with `via: "ai_proposal"`); then the types are saved (a schema version, activity `schema.saved`). A failed apply leaves the proposal pending.
+    - `terms` lists what became of the first terms of new taxonomies: `[{ taxonomy, title, written, published, error? }]`. A failure here leaves the types saved.
+  - A proposal the assistant applied itself has `auto: true`; one that waits although the conversation says **Do it** has `asks: { reason, text }`. An applied schema change has `outcome: { version, terms }`, an undone one `undone: { at, version }`.
+- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/undo`**: → `{ ok, status: "undone", schemaVersion, removed, restored, removedTerms }`. Undo of an applied schema change ([guide](../../guides/ai-assistant.md#undo)). Activity: `ai.proposal_undone`.
+  - `409 schema_undo_loses_content` when content uses the change, with the sentences in `details.losses`. Send `confirm: true` to go on.
+  - `409 schema_undo_refused`: a type changed again since, or other types use the change. `409 proposal_decided`: it is not applied, or undone already. `409 schema_managed_in_code` while the schema is managed in code.
 - **GET `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=`**: one [page](../http-api.md#paged-lists) (`pageSize` default 50, at most 200; `sort` `updated`, `created`, `messages`, `tokens` or `cost`).
 
   ```text

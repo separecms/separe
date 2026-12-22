@@ -13,6 +13,7 @@ import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import type { Project } from '../store/types.ts'
 import type { ActivityEvent } from '../activity/types.ts'
+import { hiddenFieldNames } from '../content/private-fields.ts'
 import { narrowEvent, type ActivityScope } from '../activity/store.ts'
 import { callerProjectIds, memberCountFor, type OrgCaller } from './access.ts'
 import { connectionAccess } from '../mcp/credential.ts' // TES-718
@@ -96,7 +97,8 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
         // TES-556: restricted documents the reader is not invited to.
         const restricted = app.content.hiddenByDataset(ctx)
         const hiddenDocs = restricted.size ? Object.fromEntries([...restricted].map(([n, ids]) => [n, [...ids]])) : undefined
-        if (a.datasets || hidden.length || types || hiddenTypes.length || hiddenDocs) narrowed.push({ projectId: x.id, datasets: a.datasets, hiddenDatasets: hidden, types, hiddenTypes, ...(hiddenDocs ? { hiddenDocs } : {}) })
+        const privateFields = hiddenFieldNames(a, a.datasets ?? app.admin.datasets(x.id).map((d) => d.name), app.schemas.get(x.id)) // TES-954
+        if (a.datasets || hidden.length || types || hiddenTypes.length || hiddenDocs || privateFields) narrowed.push({ projectId: x.id, datasets: a.datasets, hiddenDatasets: hidden, types, hiddenTypes, ...(hiddenDocs ? { hiddenDocs } : {}), privateFields })
         else plain.push(x.id)
       }
       if (plain.length || narrowed.length) activityScope = 'projects'

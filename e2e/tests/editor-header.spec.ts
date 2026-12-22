@@ -60,7 +60,7 @@ for (const width of [1280, 1440]) {
 
 test('editor header: a wide trail shows every crumb, and Back goes to the list the document is in', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(studio('/content/post/type-for-long-articles'))
+  await page.goto(studio('/content/collections/post/type-for-long-articles'))
   const block = page.getByTestId('editor-title-block')
   await expect(block.getByTestId('structure-crumb').filter({ hasText: 'Content collections' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Show \d+ more levels?$/ })).toBeHidden()
@@ -73,7 +73,7 @@ test('editor header: a wide trail shows every crumb, and Back goes to the list t
 
 test('desk: narrowing the documents list keeps the folded structure folded; the search box keeps its room (TES-350)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(studio('/content/post/type-for-long-articles'))
+  await page.goto(studio('/content/collections/post/type-for-long-articles'))
   await expect(page.getByTestId('editor-footer')).toBeVisible()
   // TES-793: the structure left of the list is folded into the breadcrumb (no pane, no strip).
   const folded = page.locator('[data-desk-pane][data-folded]')

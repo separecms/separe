@@ -9,7 +9,7 @@ import type { Ctx } from '../../content/service.ts'
 import { ViewService, type ViewInput } from '../../views/service.ts'
 
 export const DEMO_VIEWS: Record<string, ViewInput> = {
-  'all-posts': { type: 'post', name: 'All posts', kind: 'table', columns: ['author', 'publishedAt', 'categories', 'tags', '_lang', '_sites'], sort: [{ field: '_updatedAt', dir: 'desc' }] },
+  'all-posts': { type: 'post', name: 'All posts', kind: 'table', columns: ['status', 'author', 'publishedAt', 'categories', 'tags', '_lang', '_sites'], sort: [{ field: '_updatedAt', dir: 'desc' }] },
   'post-covers': { type: 'post', name: 'Covers', kind: 'gallery', cover: 'mainImage', cardSize: 'medium', columns: ['author', 'publishedAt'], sort: [{ field: 'publishedAt', dir: 'desc' }],
     filter: [{ field: 'mainImage', op: 'defined' }] }, // only posts with a cover: the gallery shows the images, not placeholders
   'reading-list': { type: 'post', name: 'Reading list', kind: 'list', columns: ['author', 'publishedAt'], sort: [{ field: 'publishedAt', dir: 'desc' }],

@@ -45,6 +45,29 @@ export function defaultItemFor(t: TypeDef): StructureItem {
   return { kind: 'type', type: t.name, ...(t.title ? { title: t.title } : {}) }
 }
 
+/**
+ * TES-883: with up to this many document types the generated structure has no folders: every type is a row of the root.
+ * Twelve rows (and a heading) fit the pane of a small laptop without scrolling and are read at a glance; more types keep
+ * the folders, and a project admin pins the important ones to the top (`settings.content.pinned`). The project's types
+ * count, not the reader's, so an address is the same for everyone.
+ */
+export const FLAT_ROOT_TYPES = 12
+
+/** Folders the built-in contributors make: an address through one still opens its type when the root is flat (resolve.ts). */
+export const DEFAULT_FOLDERS: ReadonlySet<string> = new Set(['taxonomies', 'form-submissions'])
+
+type TypeRow = StructureItem & { kind: 'type' | 'document' }
+/** A folder that holds only plain types: its rows under a heading. Any other item stays as the contributor made it. */
+function flatten(items: StructureItem[]): StructureItem[] {
+  return items.flatMap((g): StructureItem[] => {
+    if (g.kind !== 'group' || !g.children.length || !g.children.every((c): c is TypeRow => c.kind === 'type' || c.kind === 'document')) return [g]
+    return [{ kind: 'divider', title: g.title }, ...g.children.map((c) => (g.description && !c.description ? { ...c, description: g.description } : c))]
+  })
+}
+/** How many document types the items show. */
+const typesIn = (items: StructureItem[]): number =>
+  items.reduce((n, i) => n + (i.kind === 'type' || i.kind === 'document' ? 1 : i.kind === 'group' ? typesIn(i.children) : 0), 0)
+
 export function defaultStructure(schema: SchemaIndex, project: Project, opts: { formsOff?: boolean } = {}): Structure {
   const ctx: DefaultStructureContext = { schema, project, formsOff: !!opts.formsOff }
   const start: StructureItem[] = []
@@ -60,11 +83,14 @@ export function defaultStructure(schema: SchemaIndex, project: Project, opts: { 
   const types = schema.documentTypes().filter((t) => !claimed.has(t.name))
   const singletons = types.filter((t) => t.singleton).map(defaultItemFor)
   const lists = types.filter((t) => !t.singleton).map(defaultItemFor)
-  const items: StructureItem[] = [...start, ...singletons]
+  const flat = typesIn([...start, ...singletons, ...lists, ...end]) <= FLAT_ROOT_TYPES
+  const first = flat ? flatten(start) : start
+  const last = flat ? flatten(end) : end
+  const items: StructureItem[] = [...first, ...singletons]
   if (singletons.length && lists.length) items.push({ kind: 'divider' })
   items.push(...lists)
-  if (end.length && items.length) items.push({ kind: 'divider' })
-  items.push(...end)
+  if (last.length && items.length && last[0].kind !== 'divider') items.push({ kind: 'divider' })
+  items.push(...last)
   return { title: 'Content', items }
 }
 

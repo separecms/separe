@@ -48,6 +48,7 @@ POST /p/:pid/:ver/ai/assistant/:dataset/memory/:id/undo  module=ai tier=agent an
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/apply  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/discard  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/request  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
+POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/undo  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /p/:pid/:ver/ai/assistant/conversations  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 DELETE /p/:pid/:ver/ai/assistant/conversations/:id  module=ai tier=agent anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/ai/assistant/conversations/:id  module=ai tier=open anonymous=401:unauthorized reader=404:not_found
@@ -104,7 +105,9 @@ GET /p/:pid/:ver/data/backlinks/:dataset/:id  tier=open anonymous=404:not_found 
 POST /p/:pid/:ver/data/bulk/:dataset  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/data/doc/:dataset  tier=agent whilePaused anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/data/doc/:dataset/:ids  tier=open anonymous=ok reader=ok
+GET /p/:pid/:ver/data/graph/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/data/history/:dataset/documents/:id  tier=open anonymous=401:unauthorized reader=404:not_found
+GET /p/:pid/:ver/data/history/:dataset/documents/:id/changes  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/history/:dataset/documents/:id/diff  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/info/:dataset/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/integrity/:dataset  tier=open anonymous=401:unauthorized reader=ok
@@ -345,6 +348,8 @@ GET /v1/instance/ai/instructions/:id  module=ai tier=open anonymous=401:unauthor
 PUT /v1/instance/ai/instructions/:id  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 POST /v1/instance/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 GET /v1/instance/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized
+PATCH /v1/instance/ai/instructions/built-in  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
+GET /v1/instance/ai/instructions/templates  module=ai tier=open anonymous=401:unauthorized
 POST /v1/instance/ai/models  module=ai tier=agent anonymous=401:unauthorized
 GET /v1/instance/ai/personas  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/instance/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized
@@ -379,6 +384,8 @@ POST /v1/instance/backups/archives/:id/restore  tier=studio:server-backups anony
 POST /v1/instance/backups/archives/:id/restore/review  tier=studio:server-backups anonymous=401:unauthorized
 POST /v1/instance/backups/archives/:id/verify  tier=agent anonymous=401:unauthorized
 GET /v1/instance/backups/history  tier=open anonymous=401:unauthorized
+GET /v1/instance/backups/kept  tier=open anonymous=401:unauthorized
+DELETE /v1/instance/backups/kept/:projectId  tier=studio:snapshots dry anonymous=401:unauthorized
 GET /v1/instance/backups/overview  tier=open anonymous=401:unauthorized
 PUT /v1/instance/backups/projects/:pid  tier=agent anonymous=401:unauthorized
 GET /v1/instance/backups/restore  tier=open anonymous=401:unauthorized
@@ -455,6 +462,9 @@ DELETE /v1/instance/invitations/:id  tier=studio:members anonymous=401:unauthori
 POST /v1/instance/invitations/:id/resend  tier=studio:members anonymous=401:unauthorized
 GET /v1/instance/logging  tier=open anonymous=401:unauthorized
 PUT /v1/instance/logging  tier=agent anonymous=401:unauthorized
+GET /v1/instance/messages  tier=open anonymous=401:unauthorized
+GET /v1/instance/messages/:id  tier=open anonymous=401:unauthorized
+GET /v1/instance/messages/stats  tier=open anonymous=401:unauthorized
 GET /v1/instance/metrics  tier=open anonymous=401:unauthorized
 GET /v1/instance/modules  tier=open anonymous=401:unauthorized
 PATCH /v1/instance/modules  tier=approval:modules anonymous=401:unauthorized
@@ -572,6 +582,8 @@ GET /v1/organizations/:oid/ai/instructions/:id  module=ai tier=open anonymous=40
 PUT /v1/organizations/:oid/ai/instructions/:id  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized
+PATCH /v1/organizations/:oid/ai/instructions/built-in  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
+GET /v1/organizations/:oid/ai/instructions/templates  module=ai tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/models  module=ai tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/personas  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized
@@ -581,6 +593,8 @@ PUT /v1/organizations/:oid/approval-rules  tier=studio:approval-rules dry anonym
 GET /v1/organizations/:oid/backups  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/backups  tier=studio:backup-targets dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/backups/history  tier=open anonymous=401:unauthorized
+GET /v1/organizations/:oid/backups/kept  tier=open anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/backups/kept/:projectId  tier=studio:snapshots dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/backups/kinds  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/backups/run  tier=studio:backup-targets anonymous=401:unauthorized
 GET /v1/organizations/:oid/backups/targets  tier=open anonymous=401:unauthorized
@@ -730,7 +744,9 @@ POST /v1/projects/:pid/ai/instructions/:id/accept  module=ai tier=studio:ai-inst
 POST /v1/projects/:pid/ai/instructions/:id/reject  module=ai tier=studio:ai-instructions anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
+PATCH /v1/projects/:pid/ai/instructions/built-in  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/instructions/propose  module=ai tier=agent dry anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/ai/instructions/templates  module=ai tier=open anonymous=401:unauthorized reader=ok
 GET /v1/projects/:pid/ai/personas  module=ai tier=open anonymous=401:unauthorized reader=ok
 PATCH /v1/projects/:pid/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/prompt/preview  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
@@ -780,8 +796,8 @@ GET /v1/projects/:pid/automation-runs/:runId  module=automations tier=open anony
 POST /v1/projects/:pid/automation-runs/:runId/cancel  module=automations tier=agent whileArchived anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/automation-runs/:runId/retry  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/automation-secrets  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden
-DELETE /v1/projects/:pid/automation-secrets/:name  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
-PUT /v1/projects/:pid/automation-secrets/:name  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
+DELETE /v1/projects/:pid/automation-secrets/:name  module=automations tier=studio:automation-secrets anonymous=401:unauthorized reader=403:studio_only
+PUT /v1/projects/:pid/automation-secrets/:name  module=automations tier=studio:automation-secrets anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/automations  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden
 DELETE /v1/projects/:pid/automations/:id  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/automations/:id  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden

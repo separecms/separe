@@ -57,6 +57,8 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await page.getByTestId('instance-ai-start-anthropic').click()
   const card = page.getByTestId('instance-ai-provider-card').first()
   await expect(card).toHaveAttribute('data-kind', 'anthropic')
+  await expect(card.getByTestId('instance-ai-effort')).toBeHidden() // TES-946: rare fields are under Advanced
+  await card.getByTestId('instance-ai-connection-advanced-toggle').click()
   await expect(card.getByTestId('instance-ai-effort')).toBeVisible()
   await card.getByTestId('instance-ai-provider-kind').click()
   await page.getByRole('option', { name: 'OpenRouter' }).click()
@@ -82,8 +84,9 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await page.getByTestId('instance-ai-add-openai-compatible').click()
   const custom = page.getByTestId('instance-ai-provider-card').nth(1)
   await expect(custom).toHaveAttribute('data-kind', 'openai-compatible')
-  await custom.getByRole('button', { name: 'Ollama' }).click()
-  await expect(custom.getByTestId('instance-ai-base-url')).toHaveValue('http://localhost:11434/v1')
+  await custom.getByRole('button', { name: 'LM Studio' }).click()
+  await expect(custom.getByTestId('instance-ai-base-url')).toHaveValue('http://localhost:1234/v1')
+  await custom.getByTestId('instance-ai-connection-advanced-toggle').click()
   await custom.getByTestId('instance-ai-add-header').click()
   await custom.getByTestId('instance-ai-header-name').fill('X-Gateway-Key')
   await custom.locator('input[data-secret="custom.header.X-Gateway-Key"]').fill('gw-e2e-secret')
@@ -95,6 +98,7 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await fb.getByTestId('instance-ai-model-provider').click()
   await page.getByRole('option', { name: /^Custom/ }).click()
   await fb.getByTestId('instance-ai-model').fill('llama3.3:70b')
+  await fb.getByTestId('instance-ai-model-advanced-toggle').click()
   await fb.getByTestId('instance-ai-model-vision').click()
   await page.getByRole('option', { name: 'No, text only' }).click()
   await fb.getByTestId('instance-ai-model-up').click()
@@ -104,6 +108,8 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
 
   // TES-520, Use for: the assistant gets a model of its own (the same rows as above); translation stays on the default.
   const assistant = page.getByTestId('instance-ai-purpose-assistant')
+  await expect(assistant).toBeHidden()
+  await page.getByTestId('instance-ai-use-for-toggle').click()
   await expect(assistant).toHaveAttribute('data-source', 'default')
   await expect(assistant).toContainText('Uses the main model')
   await assistant.getByTestId('instance-ai-purpose-select-assistant').click()
@@ -123,7 +129,7 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await expect(result.getByTestId('instance-ai-result-row').nth(1)).toHaveAttribute('data-ok', 'false')
   expect(putBody).toMatchObject({
     dryRun: true, verify: true,
-    providers: [{ id: 'openrouter', kind: 'openrouter', referer: 'https://www.example.com', title: 'Example CMS' }, { id: 'custom', kind: 'openai-compatible', baseUrl: 'http://localhost:11434/v1', headers: ['X-Gateway-Key'] }],
+    providers: [{ id: 'openrouter', kind: 'openrouter', referer: 'https://www.example.com', title: 'Example CMS' }, { id: 'custom', kind: 'openai-compatible', baseUrl: 'http://localhost:1234/v1', headers: ['X-Gateway-Key'] }],
     models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5', vision: null }, { provider: 'custom', model: 'llama3.3:70b', vision: false }],
     secrets: { openrouter: { apiKey: 'sk-or-e2e-0123456789' }, custom: { headers: { 'X-Gateway-Key': 'gw-e2e-secret' } } },
     purposes: { assistant: [{ provider: 'openrouter', model: 'anthropic/claude-haiku-4-5' }], translation: null },
@@ -152,6 +158,7 @@ test('Server admin › AI: test against a mock, save, in effect at once, turn of
   expect((await (await api.get('/v1/instance/ai')).json()).source, 'a test saves nothing').toBe('default')
   // TES-520: translation gets its own model; it is saved, shown and tested with the default chain.
   const translation = page.getByTestId('instance-ai-purpose-translation')
+  await page.getByTestId('instance-ai-use-for-toggle').click()
   await translation.getByTestId('instance-ai-purpose-select-translation').click()
   await page.getByRole('option', { name: 'Its own models' }).click()
   await translation.getByTestId('instance-ai-model').fill('e2e-translate-1')
@@ -181,6 +188,51 @@ test('Server admin › AI: test against a mock, save, in effect at once, turn of
   } finally {
     if ((await (await api.get('/v1/instance/ai')).json()).source === 'stored') await api.delete('/v1/instance/ai')
   }
+}) })
+
+// TES-943: Ollama against a stand-in for its own API: the list loads by itself, the test names the setting to change; the
+// cloud asks for a key only.
+test('Server admin › AI: Ollama and Ollama Cloud', async ({ page, api }) => { test.setTimeout(120_000); await withInstanceLlm(async () => {
+  test.skip((await (await api.get('/v1/instance/ai')).json()).source === 'stored', 'a saved setting is in place')
+  const ollama = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => { raw += c })
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : {}
+      const send = (v: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)) }
+      if (req.url === '/api/tags') return send({ models: [{ model: 'qwen3:8b' }, { model: 'nomic-embed-text' }] })
+      if (req.url === '/api/show') return send({ capabilities: body.model === 'qwen3:8b' ? ['completion', 'tools'] : ['embedding'], model_info: { 'qwen3.context_length': 262144 } })
+      if (req.url === '/api/ps') return send({ models: [{ model: 'qwen3:8b', context_length: 4096 }] })
+      if (!body.tools) return send({ model: body.model, choices: [{ message: { content: '{"answer":"Hello from qwen3"}' }, finish_reason: 'stop' }] })
+      res.setHeader('content-type', 'text/event-stream')
+      res.end(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'report_ready', arguments: '{"ready":true}' } }] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`)
+    })
+  })
+  await new Promise<void>((r) => ollama.listen(0, '127.0.0.1', () => r()))
+  try {
+    await page.goto('/admin/instance/ai')
+    await page.getByTestId('instance-ai-start-ollama').click()
+    const card = page.getByTestId('instance-ai-provider-card').first()
+    await expect(card.getByTestId('instance-ai-base-url')).toHaveAttribute('placeholder', 'http://localhost:11434/v1')
+    await card.getByTestId('instance-ai-base-url').fill(`http://127.0.0.1:${(ollama.address() as AddressInfo).port}`)
+    await card.getByTestId('instance-ai-check-provider').click()
+    await expect(card.getByTestId('instance-ai-check-result')).toContainText('1 model available')
+    await expect(card.getByTestId('instance-ai-check-result')).toContainText('cannot chat is left out')
+    await page.getByTestId('instance-ai-model-pick').click()
+    await page.getByTestId('instance-ai-model-option').filter({ hasText: 'qwen3:8b' }).click()
+    await page.getByTestId('instance-ai-verify').click()
+    const result = page.getByTestId('instance-ai-result')
+    await expect(result).toHaveAttribute('data-result', 'limits')
+    await expect(result.locator('[data-check="tools"]')).toHaveAttribute('data-status', 'ok')
+    await expect(result.locator('[data-check="context"]')).toHaveAttribute('data-status', 'warn')
+    await expect(result.locator('[data-check="context"]')).toContainText('OLLAMA_CONTEXT_LENGTH=64000 ollama serve')
+
+    await page.getByTestId('instance-ai-add-provider').click()
+    await page.getByTestId('instance-ai-add-ollama-cloud').click()
+    const cloud = page.getByTestId('instance-ai-provider-card').nth(1)
+    await expect(cloud.locator('input[data-secret="ollama-cloud.apiKey"]')).toBeVisible()
+    await expect(cloud.getByTestId('instance-ai-base-url')).toHaveCount(0)
+  } finally { await new Promise<void>((r) => ollama.close(() => r())) }
 }) })
 
 // 0.37 (TES-374): Server admin › AI has sub-pages. Providers is the default (/instance/ai); an unknown one goes back to it;

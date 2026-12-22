@@ -2,8 +2,11 @@
 // same data as a Notion-style page's Backlinks section: GET /data/backlinks) with how each one links here: the
 // reference field or page property, a mention or a link in the text.
 import { useMemo, useState } from 'react'
-import { Link2, Loader2 } from 'lucide-react'
+import { Link } from 'react-router'
+import { Link2, Loader2, Waypoints } from 'lucide-react'
 import { useBacklinks, useReferenceCount } from '@/lib/links'
+import { useProject } from '@/lib/project'
+import { mapPath } from '@/lib/relations' // TES-911
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -12,6 +15,7 @@ import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 export function ReferencedBy({ id, ids, title, open: openProp, onOpenChange }: { id: string; /** Ids from the document's info (shown as the count until the backlinks arrive). */ ids: string[]; title?: string
   /** TES-517: the editor opens the panel from its document menu on a phone. */ open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  const p = useProject()
   const [own, setOwn] = useState(false)
   const open = openProp ?? own
   const setOpen = onOpenChange ?? setOwn
@@ -37,6 +41,7 @@ export function ReferencedBy({ id, ids, title, open: openProp, onOpenChange }: {
               {q.hasNextPage && <Button type="button" variant="ghost" size="sm" className="mt-1 w-full text-muted-foreground" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>{q.isFetchingNextPage && <Loader2 className="animate-spin" />}Show more</Button>}
             </div>
           )}
+        <div className="border-t p-1.5"><Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground" asChild><Link to={mapPath(p.to, id)} data-testid="show-on-map"><Waypoints />Show on the relation map</Link></Button></div>
       </PopoverContent>
     </Popover>
   )

@@ -9,6 +9,7 @@ import { env } from '../../config.ts'
 import { SepareError, notFound } from '../../lib/errors.ts'
 import { dataops } from '../../dataops/service.ts'
 import { organizationBackups, type PolicyInput } from '../../backups/organization.ts'
+import { deleteKept, keptProjects, keptSummary, keptView } from '../../backups/kept.ts'
 import { projectBackupsDisabled, projectPolicy } from '../../backups/policy.ts'
 import { serverBackups } from '../../backups/service.ts'
 import { historyFilter } from './backups.ts'
@@ -30,7 +31,7 @@ export function registerOrganizationBackups(http: Http, app: App, h: Helpers) {
     const o = caller(c)
     const ids = o.projects ? callerProjectIds(app, o) : null // TES-714: a connection limited to some projects sees those
     const policy = svc().view(o.organization.id)
-    return c.json({ policy: ids ? { ...policy, leftOut: policy.leftOut.filter((x) => ids.includes(x.projectId)) } : policy, suspended: !!o.organization.suspendedAt, ...svc().overview(o.organization.id, { projectIds: ids }) })
+    return c.json({ policy: ids ? { ...policy, leftOut: policy.leftOut.filter((x) => ids.includes(x.projectId)) } : policy, suspended: !!o.organization.suspendedAt, ...svc().overview(o.organization.id, { projectIds: ids }), ...(ids ? {} : { kept: keptSummary(keptProjects(app, o.organization.id)) }) })
   })
   // PATCH: only the fields given change. dryRun: what it would cover, pause and release; nothing is saved.
   http.patch(B, { dryRun: true }, async (c) => {
@@ -43,6 +44,19 @@ export function registerOrganizationBackups(http: Http, app: App, h: Helpers) {
       record(c, o, 'organization.backup.policy', { type: 'organization', id: o.organization.id }, { fields: Object.keys(input), enabled: r.policy.enabled, turnedOn: r.policy.enabled && !before, projects: r.plan.covered.length, leftOut: r.plan.leftOut.length })
     }
     return c.json(r)
+  })
+
+  // ---------------------------------------------------------------- the snapshots of projects deleted for good (src/backups/kept.ts)
+  http.get(`${B}/kept`, (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    const o = h.levelCaller(c, 'organization', { limited: false }).org!
+    return c.json(keptView(app, o.organization.id))
+  })
+  // ?confirm=<the project's name>[&target=<id>][&forget=true][&dryRun=true]: before their date; a person's.
+  http.delete(`${B}/kept/:projectId`, { dryRun: true }, async (c) => {
+    const o = caller(c, true)
+    assertPerson(c)
+    return c.json(await deleteKept(app, keptRequest(c, h, o.organization.id)))
   })
 
   // ---------------------------------------------------------------- targets
@@ -99,3 +113,12 @@ export function registerOrganizationBackups(http: Http, app: App, h: Helpers) {
     return c.json(serverBackups(app).history({ ...historyFilter(q), kind: 'project', projectIds: ids }))
   })
 }
+
+/** Deleting backups needs a person signed in to the Studio (the snapshots a deleted project left, here and in ./backups.ts). */
+export function assertPerson(c: Context<Env>) {
+  const p = c.get('principal')
+  if (c.get('internal') || p.kind !== 'user' || p.agent) throw new SepareError(403, 'human_required', 'Deleting snapshots needs a person signed in to the Studio; agents and tokens cannot do this', { hint: 'Read them with GET /v1/organizations/<id>/backups/kept, and ask an administrator of the organization: Organization settings › Backups' })
+}
+export const keptRequest = (c: Context<Env>, h: Helpers, organizationId: string | null): Parameters<typeof deleteKept>[1] => ({
+  organizationId, projectId: c.req.param('projectId')!, target: c.req.query('target'), confirm: c.req.query('confirm'), forget: h.bool(c.req.query('forget')), dryRun: h.bool(c.req.query('dryRun')), actor: c.get('principal'),
+})

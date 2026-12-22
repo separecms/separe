@@ -11,7 +11,7 @@ import { typeIcon } from '@/lib/icons'
 import { Badge } from '@/components/ui/badge'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
-import { StatusBadge } from '@/components/app/common'
+import { RowStatus } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { ReleaseRowBadge } from '@/components/releases/EditorReleases' // TES-010
 import { toastError } from '@/lib/toast'
@@ -88,7 +88,7 @@ export function PerSiteRows({ typeDef, rows, selected, hrefFor }: { typeDef: Typ
               <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40"><Icon className="size-4 text-muted-foreground" /></span>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{s.name}</span><span className="block truncate text-xs text-muted-foreground">{row.title || s.url.replace(/^https?:\/\//, '')} · <TimeAgo date={row.updatedAt} /></span></span>
               <RowProblems row={row} />
-              <StatusBadge compact status={row.status} />
+              <RowStatus status={row.status} />
             </Link>
           </li>
         )

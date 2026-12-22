@@ -14,14 +14,13 @@
 // TES-794, TES-822: one toolbar in both widths (content-list.tsx: Search, Filter, Display, the count, Copy link and ⋯),
 // and the search, language, visibility, sort, the view's filters, the view and the date in the URL (lib/content-screens.ts;
 // row links keep them). TES-803: the count sits in the toolbar.
-import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
+import { NewDocument, useCreatableTypes } from '@/components/templates/NewDocument' // TES-482 (N1): New ▾ with templates
 import { BackButton } from '@/components/app/BackButton'
-import { templatesFor } from '@/lib/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Plus, FileArchive } from 'lucide-react'
+import { CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Lock, Plus, FileArchive } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useDocPages, type ListSort, type ListSpec } from '@/lib/doclist'
 import { useShortcut } from '@/lib/hooks'
@@ -29,9 +28,8 @@ import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { ApiError } from '@/lib/api'
@@ -43,7 +41,7 @@ import { PerSiteRows, newDocAttributes } from '@/components/sites/DeskExtras'
 import { SubmissionsShortcut, SubmissionsNote } from '@/components/forms/PrivacyBits' // WS-I
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { TemporaryUnlockLabel, TypeLockIcon } from '@/components/app/TypeLock' // TES-684
-import { canAddInStudio, hasDocumentVisibility, isFormType } from '@/lib/forms' // TES-455
+import { hasDocumentVisibility, isFormType } from '@/lib/forms' // TES-455
 import { downloadCsv, openCsvImport } from '@/components/csv/store' // TES-489
 import { ListAccessSheet } from '@/components/access/ContentAccessPanel' // TES-484
 import { dateFieldOptions, formatDateFilter, parseDateFilter, type DateFilter } from '@/lib/datefilter' // 0.29
@@ -58,7 +56,8 @@ import { FilterRows } from '@/screens/pages/ViewToolbarLazy' // TES-527: loaded 
 import { Warnings } from '@/screens/pages/ViewNotices'
 import { useListWhere } from '@/screens/pages/listWhere'
 import { presetOf } from '@/screens/pages/model'
-import { keepListParams } from '@/lib/content-screens'
+import { keepListParams, stepTo } from '@/lib/content-screens'
+import { useListPlace } from './listMemory' // TES-883
 import { ContentListToolbar, presetSort, useContentListUrl, useSortPresets, type Visibility } from './content-list'
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
@@ -92,7 +91,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const [creating, setCreating] = useState(false)
   const Icon = pane?.icon ? structureIcon(pane.icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const listTitle = pane?.title ?? typeDef.title ?? typeDef.name
-  const createTypes = listTypes.filter((t) => !t.singleton && !p.typeLocked(t.name) && canAddInStudio(t, p.can)) // TES-684: no new documents of a locked type; TES-826: a form's only when it allows it, for admins
+  const createTypes = useCreatableTypes(listTypes)
   // 0.29: the date filter lives in the URL (?date=field:preset); C14: so does the open view (?view=). Row links keep them.
   const [searchParams, setSearchParams] = useSearchParams()
   const dateOptions = useMemo(() => dateFieldOptions(listTypes), [listTypes])
@@ -186,11 +185,16 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     const el = document.activeElement instanceof Element ? document.activeElement.closest('[data-id]') : null
     return (el && rootRef.current?.contains(el) ? el.getAttribute('data-id') : null) ?? selected ?? null
   }
+  /** TES-883: where the open document is in the list, or was before it left it (published under the Draft filter). */
+  const place = useRef(-1)
+  const index = selected ? ids.indexOf(selected) : -1
+  if (index >= 0) place.current = index
+  const onScrollCapture = useListPlace(rootRef, { name: 'pane', ready: ids.length > 0, open: selected })
   const step = (d: 1 | -1) => {
     if (!ids.length || perSite) return
     const cur = currentId()
-    const i = ids.indexOf(cur ?? '')
-    const next = ids[i < 0 ? (d > 0 ? 0 : ids.length - 1) : Math.max(0, Math.min(ids.length - 1, i + d))]
+    const next = stepTo(ids, cur, d, cur === selected ? place.current : -1)
+    if (!next) return
     rootRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next)}"] [data-desk-item]`)?.focus()
     // Compared with the row we started from, not `selected` (it can lag a render behind the route after a quick J).
     if (!sel.selecting && next !== cur) navigate(hrefFor(next))
@@ -259,7 +263,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   }
 
   return (
-    <div ref={rootRef} className="flex h-full flex-col" data-testid="desk-list" data-mode={viewsMode ? 'views' : 'fixed'} data-shown={viewsMode ? shown : 'rows'}>
+    <div ref={rootRef} onScrollCapture={onScrollCapture} className="flex h-full flex-col" data-testid="desk-list" data-mode={viewsMode ? 'views' : 'fixed'} data-shown={viewsMode ? shown : 'rows'}>
       {/* TES-820: a container; in a narrow pane New keeps its label for screen readers only and the list's name may wrap
           to a second line, so "Contact requests" is not cut to "Contact r…". */}
       <div className="@container/list flex h-12 shrink-0 items-center gap-2 border-b px-3">
@@ -272,22 +276,10 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
           <TemporaryUnlockLabel type={typeDef.name} className="hidden truncate sm:inline" />
         </div>
         <SubmissionsShortcut typeDef={typeDef} />
-        {canWrite && createTypes.length > 1 ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button size="sm" disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}<span className={NEW_LABEL}>New</span></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel className="text-xs text-muted-foreground">Create</DropdownMenuLabel>
-              {createTypes.map((t) => { const TIcon = typeIcon(t); return <DropdownMenuItem key={t.name} onSelect={() => create(t)}><TIcon />{t.title ?? t.name}{isPrivate(t) && <PrivateIcon inline className="ml-auto" />}</DropdownMenuItem> })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : canWrite && createTypes.length === 1 && (templatesFor(p, createTypes[0])
-          ? <NewButton typeDef={createTypes[0]} onBlank={() => create()} busy={creating} hrefFor={hrefFor} testId="doc-list-new" labelClassName={NEW_LABEL}
-              onCreated={async (id) => { await qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, createTypes[0].name] }); invalidateDesk(qc, p.pid, p.ds); navigate(hrefFor(id)) }}
-              view={viewsMode && s.draft && createTypes[0].name === typeDef.name ? { name: s.draft.name, template: s.draft.template ?? null, set: (template) => s.change({ template }) } : undefined} />
-          : <Tooltip><TooltipTrigger asChild>
-            <Button size="sm" onClick={() => create()} disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}<span className={NEW_LABEL}>New</span></Button>
-          </TooltipTrigger><TooltipContent>Create a new {createTypes[0].title ?? createTypes[0].name}{(pane && Object.keys(pane.spec.initialValues).length) || viewFilters ? ' in this list' : ''}</TooltipContent></Tooltip>
-        )}
+        {canWrite && <NewDocument types={createTypes} create={(t) => void create(t)} busy={creating} hrefFor={hrefFor} labelClassName={NEW_LABEL}
+          hint={(pane && Object.keys(pane.spec.initialValues).length) || viewFilters ? ' in this list' : ''}
+          onCreated={async (id, t) => { await qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, t.name] }); invalidateDesk(qc, p.pid, p.ds); navigate(hrefFor(id)) }}
+          view={viewsMode && s.draft && createTypes[0]?.name === typeDef.name ? { name: s.draft.name, template: s.draft.template ?? null, set: (template) => s.change({ template }) } : undefined} />}
         <PaneCollapseButton />
       </div>
       <SubmissionsNote typeDef={typeDef} />
@@ -301,17 +293,17 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
       <ListAccessSheet open={accessOpen} onOpenChange={setAccessOpen} typeDef={typeDef} target={{ kind: 'list', title: pane && pane.title !== (typeDef.title ?? typeDef.name) ? pane.title : undefined, filter: pane?.spec.filter ?? null, params: pane?.spec.params }} />
       {viewsMode && <Warnings warnings={b.first?.warnings} />}
       {/* One scroll container: a view's layout scrolls itself (ViewBody), the rows of several types scroll here. */}
-      <div className={cn('flex min-h-0 flex-1 flex-col', viewsMode ? 'overflow-hidden' : 'overflow-y-auto')}>
+      <div className={cn('flex min-h-0 flex-1 flex-col', viewsMode ? 'overflow-hidden' : 'overflow-y-auto')} {...(viewsMode ? {} : { 'data-list-scroll': '' })}>
         {error ? <ErrorState className="m-3" error={error} onRetry={() => (viewsMode ? (s.viewsQ.error ? s.viewsQ.refetch() : b.rowsQ.refetch()) : fq.refetch())} />
           : loading ? <ListSkeleton />
           : perSite ? <PerSiteRows typeDef={typeDef} rows={fixedRows} selected={selected} hrefFor={pane ? hrefFor : undefined} />
           : viewsMode ? <ViewBody s={s} b={b} list={list} shown={shown} hrefFor={hrefFor} label={`${listTitle} documents`} Icon={Icon} empty={emptyState}
-              desk={{ selected, selecting: selectingProps, perDocument, typeOf, iconOf }} />
+              desk={{ selected, selecting: selectingProps, marked: sel.picked, perDocument, typeOf, iconOf }} />
           : fixedItems.length === 0 ? emptyState
-          : <ListView items={fixedItems} label={`${listTitle} documents`} selected={selected} hrefFor={hrefFor} typeOf={typeOf} iconOf={iconOf} perDocument={perDocument} selecting={selectingProps} busy={fq.isPlaceholderData && filtered}
+          : <ListView items={fixedItems} label={`${listTitle} documents`} selected={selected} hrefFor={hrefFor} typeOf={typeOf} iconOf={iconOf} perDocument={perDocument} selecting={selectingProps} marked={sel.picked} busy={fq.isPlaceholderData && filtered}
               footer={<LoadMore loaded={fixedRows.length} total={total} hasMore={!!fq.hasNextPage} loading={fq.isFetchingNextPage} error={fq.isFetchNextPageError ? fq.error : null} onLoad={() => fq.fetchNextPage()} />} />}
       </div>
-      {sel.selecting && <BulkBar picked={sel.ordered} loaded={ids.length} onSelectAll={sel.selectAll} onStop={sel.stop} types={listTypes} hrefFor={hrefFor} onExport={exportPicked} />}
+      {(sel.selecting || sel.picked.size > 0) && <BulkBar picked={sel.ordered} loaded={ids.length} onSelectAll={sel.selectAll} onStop={sel.stop} types={listTypes} hrefFor={hrefFor} onExport={exportPicked} />}
     </div>
   )
 }

@@ -169,7 +169,7 @@ test('the Intro: a full-width banner with the eyebrow, the title, Markdown, the 
   const img = intro.getByTestId('dashboard-intro-image')
   await expect(img).toBeVisible()
   await expect(img).toHaveAttribute('alt', /Studio and the website/)
-  expect(await img.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expect.poll(() => img.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0) // lazy: it loads after the card shows
   await expect(intro.getByTestId('dashboard-intro-body')).toHaveAttribute('data-layout', 'image-right')
   if (desktop(page)) {
     const [text, picture] = [await intro.getByTestId('dashboard-intro-title').boundingBox(), await img.boundingBox()]

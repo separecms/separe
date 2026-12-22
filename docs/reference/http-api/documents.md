@@ -26,6 +26,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | POST | `/p/:projectId/v1/data/doc/:dataset` | A, S, T | none on public datasets; `content:read` otherwise | The same read for a list too long for a URL: `{ ids }` (max 100). |
 | GET | `/p/:projectId/v1/data/info/:dataset/:id` | S, T | `content:read` | Both versions of a document: `{ id, status, published, draft, validation, referencedBy }`, with `status` `draft`, `published` or `changed`. |
 | GET | `/p/:projectId/v1/data/backlinks/:dataset/:id` | A, S, T | none on public datasets; `content:read` otherwise | The documents that point at a document, and how ([Backlinks](#backlinks)). |
+| GET | `/p/:projectId/v1/data/graph/:dataset` | S, T | `content:read` | How the documents of a dataset relate to each other ([Relation graph](#relation-graph)). |
 
 - **GET `/p/:projectId/v1/data/doc/:dataset/:ids`**: `{ documents }` with missing ids left out.
   - Without `content:read`, drafts are filtered out.
@@ -145,6 +146,92 @@ Access:
 - A write-only token answers `403 write_only_token`.
 
 Errors: `400 bad_request` for a bad `cursor`, `limit` or `perspective`, each with a `hint`. Never cached (`private, no-store`).
+
+### Relation graph
+
+```text
+GET /p/:projectId/v1/data/graph/:dataset
+    ?by=type|document&id=…&depth=1&focus=post&types=post,author&kinds=field,mention
+    &perspective=drafts|published&limit=500&findings=true
+```
+
+How the documents of a dataset relate to each other: the types and the relations between them, the documents, or what is near one document. The Studio shows it as the [relation map](../../guides/relation-map.md).
+
+Request:
+
+```bash
+curl "$SEPARE/p/$PROJECT/v1/data/graph/production?types=post,author" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Response, trimmed:
+
+```json
+{
+  "dataset": "production",
+  "perspective": "drafts",
+  "by": "type",
+  "types": [{ "type": "post", "title": "Blog post", "documents": 21 }],
+  "kinds": { "field": 201, "parent": 44, "mention": 6, "link": 52, "synced": 2 },
+  "total": { "documents": 31, "relations": 27 },
+  "truncated": false,
+  "relations": [
+    {
+      "from": "post",
+      "to": "author",
+      "relations": 26,
+      "fields": [
+        { "field": "author", "title": "Byline", "kind": "field", "relations": 25 },
+        { "field": "body", "title": "body", "kind": "mention", "relations": 1 }
+      ]
+    }
+  ]
+}
+```
+
+With `by=document`, `id` or `focus`, the answer has `documents`, and `relations` are between them:
+
+```json
+{
+  "documents": [
+    { "id": "topic-content-strategy", "type": "topic", "title": "Content strategy", "icon": null, "status": "published", "in": 12, "out": 0, "step": 0 }
+  ],
+  "relations": [
+    { "from": "first-content-audit", "to": "topic-content-strategy", "kind": "field", "field": "topics", "title": "topics" }
+  ]
+}
+```
+
+Query parameters:
+
+- **`by`**: `type` (the default) or `document`.
+- **`id`**: only what is near this document. **`depth`**: how many relations away, 1 (the default) or 2.
+- **`focus`**: a type. Its documents and what they relate to. Not together with `id`.
+- **`types`**: only documents of these types, comma-separated.
+- **`kinds`**: only relations of these kinds: `field`, `mention`, `link`, `parent`, `synced`. They mean the same as in [Backlinks](#backlinks); `field` is any reference in a field.
+- **`perspective`**: `drafts` (the default: the draft when one exists, else the published version) or `published`.
+- **`limit`**: the most documents in the answer, default 500, at most 2,000. The most linked ones stay.
+- **`findings`**: `true` adds `findings`.
+
+The answer:
+
+- **`types`** and **`kinds`**: what the dataset has, before the filters. **`total`**: what matched, before the limit.
+- **`truncated`**: `true` when `limit` left documents out, or when there are more than 10,000 relations.
+- **`documents[]`**: `in` and `out` count the documents that point at it and that it points at. `step` (with `id`) says how many relations away it is.
+- **`relations[]`**: `count` says how many times a field holds the same relation, when more than once.
+- **`findings`**, about the whole dataset or the chosen `types`. Lists hold at most 50 entries (`mostLinked` 20), `total` counts all:
+  - `unlinked`: documents nothing points at.
+  - `mostLinked`: with `links`, the number of documents that point at each.
+  - `missing`: relations to a document that does not exist. `checked` is `false` when the caller does not read every document; the list is then empty.
+  - `unpublished`: relations of published documents to a document that is not published.
+
+Access:
+
+- The answer is read like a query. A document the caller may not read is not listed and not counted, and neither is a relation to it.
+- It needs `content:read`, on public datasets too: without a token it answers `401`, for a write-only token `403`.
+- An `id` the caller may not read answers `404 not_found`, as if it did not exist.
+
+Errors: `400 bad_request` for a parameter that is not allowed, with a `hint`. Never cached (`private, no-store`).
 
 ## Writing
 
@@ -432,6 +519,7 @@ The [CSV guide](../../guides/csv.md) walks through both in the Studio.
 | POST | `/p/:projectId/v1/data/integrity/:dataset/clean` | `content:write` | Clean up, with `dryRun`. |
 | GET | `/p/:projectId/v1/data/history/:dataset/documents/:id` | `content:read` | Revisions of the draft and published document, newest first. |
 | GET | `/p/:projectId/v1/data/history/:dataset/documents/:id?revision=<rev>` | `content:read` | `{ document }`: the snapshot at that revision. `404` for a revision you may not read: one from the time the document was private, or of another type that used the id before. |
+| GET | `/p/:projectId/v1/data/history/:dataset/documents/:id/changes?pairs=<from>~<to>` | `content:read` | The names of the fields that changed between pairs of revisions. |
 | GET | `/p/:projectId/v1/data/history/:dataset/documents/:id/diff?from=<rev>&to=<rev>&changed=1` | `content:read` | Two versions compared field by field, rich text block by block with word changes; `to` defaults to the current version. |
 
 - **GET `/p/:projectId/v1/data/issues/:dataset`**:
@@ -445,6 +533,16 @@ The [CSV guide](../../guides/csv.md) walks through both in the Studio.
   - `integrity` lists the documents whose stored data the schema does not describe (unknown fields, unknown languages, duplicate keys), with the count. The Studio's lists mark them.
   - Only documents you may read are listed.
 - **GET `/p/:projectId/v1/data/history/:dataset/documents/:id/diff?from=<rev>&to=<rev>&changed=1`**: see [Compare two versions](../../guides/drafts-and-publishing.md#compare-two-versions).
+- **GET `/p/:projectId/v1/data/history/:dataset/documents/:id/changes?pairs=<from>~<to>`**: names only, no values, for a list of revisions.
+  - `pairs`: 1 to 50 pairs, separated by commas, else `400 bad_request`. An empty `<from>` compares with an empty document.
+  - The answer has the pairs in the same order:
+
+    ```text
+    { changes: [{ from, to, fields: string[] | null }] }
+    ```
+
+  - `fields` is `null` when one of the two revisions is not kept or you may not read it.
+  - A private field you may not read is not named.
 - **POST `/p/:projectId/v1/data/validate/:dataset`**: returns `{ results: [{ id, valid, errors, warnings }] }`. `forPublish` defaults to `true`. The body:
 
   ```text
@@ -454,6 +552,7 @@ The [CSV guide](../../guides/csv.md) walks through both in the Studio.
   `documents` and `ids` together take at most 1000 entries (`413 too_large`).
 - **GET `/p/:projectId/v1/data/history/:dataset/documents/:id`**: see [Grouped history](../../guides/drafts-and-publishing.md#grouped-history).
   - `?limit=`: default 50, max 200.
+  - Each row has `previous`: the revision that holds what the document was before it, or `null` when none is kept.
   - `?group=1` adds `groups` (consecutive edits by one author) and `groupWindowMinutes`.
   - `?groupWindow=<minutes>` overrides `settings.history.groupWindowMinutes`: 0 to 1440, else `400 bad_request`.
 

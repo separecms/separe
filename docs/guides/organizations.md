@@ -851,7 +851,7 @@ Organization events are recorded with the organization, in the [activity log](ac
 - **Roles**: `organization.role.created`, `organization.role.updated`, `organization.role.deleted`.
 - **Modules, plugins and email**: `organization.modules`, `organization.plugins`, `organization.email_updated`, `organization.email_reset`.
 - **AI connections**: `organization.ai_updated`, `organization.ai_reset`. Never a key's value.
-- **Backups**: `organization.backup.policy`, `organization.backup.failed`, `organization.backup.target.created`, `organization.backup.target.updated`, `organization.backup.target.deleted` ([Organization backups](organization-backups.md)).
+- **Backups**: `organization.backup.policy`, `organization.backup.failed`, `organization.backup.kept_deleted`, `organization.backup.target.created`, `organization.backup.target.updated`, `organization.backup.target.deleted` ([Organization backups](organization-backups.md)).
 - **Brand**: `organization.brand_updated` ([Branding](branding.md)).
 - **Projects**: `project.transferred`, `project.trashed`, `project.restored`, `project.deleted` ([Deleted projects](projects.md#deleted-projects)).
 

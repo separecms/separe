@@ -130,11 +130,11 @@ test('forms off: intake and Inbox answer 404 module_disabled, submissions stay r
   assert.ok(app.schemas.get(pid).documentTypes().some((t) => t.name === 'lead'), 'the type stays')
   // The default desk lists the form type while there is no Submissions screen.
   const desk = await call('GET', `/v1/projects/${pid}/structure`)
-  assert.match(JSON.stringify(desk.json), /form-submissions/)
+  assert.match(JSON.stringify(desk.json), /"title":"Form submissions"/)
   assert.ok(!(await triggers()).includes('form.submitted'), 'no form triggers while off')
   assert.equal((await setModules([...MODULES])).status, 200)
   assert.ok((await intake()).status < 300, 'intake works again')
-  assert.doesNotMatch(JSON.stringify((await call('GET', `/v1/projects/${pid}/structure`)).json), /form-submissions/)
+  assert.doesNotMatch(JSON.stringify((await call('GET', `/v1/projects/${pid}/structure`)).json), /"title":"Form submissions"/)
 })
 
 test('MCP: AI and form tools are listed only while their module is on', async () => {
