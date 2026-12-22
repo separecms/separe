@@ -322,7 +322,9 @@ The Studio's navigation as data. Guide: [Structure](../../guides/structure.md).
 | any | `/plugins/<name>/…` | plugin-defined | Routes added by plugins. |
 | GET | `/plugins/seo/:projectId/{meta,robots,robots.txt}` | public for published content of public datasets | Built-in SEO plugin: page metadata and robots rules for websites. See [SEO: HTTP routes](../../guides/seo/settings-and-agents.md#http-routes). |
 | GET | `/plugins/seo/:projectId/{analyze,context,keyphrases,audit,sitemap/check,settings/check}` | `content:read` | Built-in SEO plugin: analysis, site audit, sitemap check and settings check. |
-| GET, POST | `/plugins/geo/:projectId/…` | public for published content of public datasets; `content:read` otherwise | The built-in [GEO plugin](../../guides/geo.md#http-routes): `llms.txt`, `llms-full.txt`, `md`, `jsonld`, `robots`, `llms-preview`, `audit`, `hits`. |
+| GET, POST | `/plugins/seo/:projectId/{llms.txt,llms-full.txt,md,jsonld,hits,…}` | public for published content of public datasets; `content:read` otherwise | [AI visibility](../../guides/geo.md#http-routes), a part of the SEO plugin. |
+| GET | `/plugins/seo/:projectId/{card/…,cards/…}` | public for published content of public datasets; `content:read` for previews | [Share images](../share-images.md#http-routes), a part of the SEO plugin. |
+| GET, POST | `/plugins/geo/:projectId/{llms.txt,llms-full.txt,md,jsonld,robots,hits}`, `/plugins/og/:projectId/{card/…,info}` | as the route they stand for | The same answers at the addresses websites and shared links may hold. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset` | `content:read`; none for `published` on a public dataset | `{ taxonomies: [{ name, title, hierarchical, maxDepth, terms }] }`. `?perspective=drafts` (default) or `published`. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy` | `content:read` | The term tree with usage counts. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/usage/:id` | `content:read` | Documents that use a term. |

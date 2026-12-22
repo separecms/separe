@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # Error codes: plugins, structure and clients
@@ -40,7 +40,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `widget_call_read_only` | A dashboard widget's data provider called a route with another method than `GET`. Widgets only read; fix the widget (its plugin). |
 | 429 | `plugin_jobs_limit` | The plugin has 1,000 pending jobs in the project. Use a `key` so a job replaces the earlier one, or batch the work. |
 | 500 | `plugin_error` | A plugin hook or route threw. The server log has the stack; report it to the plugin's author. A failing validator is skipped instead (a warning with code `plugin_error`). |
-| 400 | `geo_no_dataset` | A route of the GEO plugin (`/plugins/geo/:pid/…`) that reads or changes content ran without a dataset: the call named none and resolved none from the project. Pass `?dataset=<name>`, or call it in a project with a default dataset. The GEO plugin's other codes (`geo_*`) are in [GEO: Errors](../../../guides/geo.md#errors). |
+| 400 | `seo_no_dataset` | A route of the SEO plugin (`/plugins/seo/:pid/…`) that reads or changes content ran without a dataset: the call named none and resolved none from the project. Pass `?dataset=<name>`, or call it in a project with a default dataset. The other codes of AI visibility are in [AI visibility: Errors](../../../guides/geo.md#errors), those of the share cards in [Share images: Errors](../../share-images.md#errors). |
 | 422 | `invalid_structure` | A Structure that does not validate (`details` lists the problems with paths). Fix them; `separe schema deploy --dry-run` checks the Structure before it is saved. |
 | 409 | `structure_conflict` | Saving a desk structure that changed since you loaded it (`details.version`). Reload, re-apply your change and save again. |
 

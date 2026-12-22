@@ -26,7 +26,7 @@ test('no bundled manifest or package.json links to the github.com/separe organiz
 })
 
 test('first-party manifests: author Jan Horecny with an https link, and they validate without warnings', () => {
-  for (const name of ['seo', 'geo', 'ai-assets']) {
+  for (const name of ['seo', 'ai-assets']) {
     const m = JSON.parse(readFileSync(join(PLUGINS, name, 'manifest.json'), 'utf8'))
     assert.deepEqual(m.author, { name: 'Jan Horecny', url: 'https://github.com/separecms/separe' }, name)
     assert.equal(JSON.parse(readFileSync(join(PLUGINS, name, 'package.json'), 'utf8')).author, 'Jan Horecny', name)

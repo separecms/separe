@@ -534,7 +534,14 @@ export const DEMO_FEEDS = { types: { post: { enabled: true, fullContent: true } 
     { name: 'id', path: '_id' }, { name: 'title', path: 'title' }, { name: 'url', path: '_url' }, { name: 'published', path: '_published' },
     { name: 'authors', path: '_authors' }, { name: 'categories', path: 'categories[]' }, { name: 'tags', path: 'tags[]' }, { name: 'image', path: 'mainImage' }, { name: 'excerpt', path: 'excerpt' },
   ] } } }
-export const DEMO_SITEMAP_OVERRIDE = { site: 'blog', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } }
+/**
+ * The SEO plugin's values per site: the header of each llms.txt, and the journal's sitemap, which lists its posts first and
+ * daily and leaves the topic pages to the main site (the main site keeps the project's sitemap settings).
+ */
+export const DEMO_SEO_SITES = [
+  { site: 'main', summary: 'The Separe Demo: a content platform and headless CMS, and the services of the team behind it.', notes: 'Prices and dates on this site are sample content.' },
+  { site: 'blog', summary: 'The Separe Journal: short guides on structured content, AI agents and building websites that stay fast.', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } },
+]
 
 // WS-K: languages & URLs. A language added later (Settings › Languages & URLs) gets a /<lang> prefix.
 const DEMO_I18N = {
@@ -1019,11 +1026,12 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     const m = (chime.document.metadata ?? {}) as { duration?: number; codec?: string }
     return { _type: 'audio', asset: { _type: 'reference', _ref: chime.document._id }, mimeType: chime.document.mimeType, ...(m.duration ? { duration: m.duration } : {}), ...(m.codec ? { codec: m.codec } : {}), title, ...extra }
   }
-  // 0.44 (TES-414): share cards on for the demo; the schema sets the template, the Studio settings the logo.
-  if (app.plugins.plugins.has('og')) { app.plugins.switchProject(project.id, { og: true }); app.plugins.configure(project.id, 'og', { options: { logo: { _type: 'image', asset: { _type: 'reference', _ref: logo.document._id } } } }) }
-  // Sitemap settings per site. The journal lists its posts first and daily, and leaves the
-  // topic pages to the main site; the main site keeps the project's settings (SEO › Audit › Sitemap).
-  if (app.plugins.plugins.has('seo')) app.plugins.configure(project.id, 'seo', { options: { sites: [DEMO_SITEMAP_OVERRIDE], ...DEMO_NEWS_OPTIONS } }) // TES-558: the Google News sitemap and the paywalled-section class
+  // The SEO plugin: TES-558 the Google News sitemap and the paywalled-section class; the sites' own values; TES-414 share
+  // cards are on for the demo (the schema sets the template, the Studio settings the logo).
+  if (app.plugins.plugins.has('seo')) {
+    app.plugins.switchProject(project.id, { 'seo.images': true })
+    app.plugins.configure(project.id, 'seo', { options: { sites: DEMO_SEO_SITES, ...DEMO_NEWS_OPTIONS, logo: { _type: 'image', asset: { _type: 'reference', _ref: logo.document._id } } } })
+  }
   app.admin.updateProject(project.id, { settings: { feeds: DEMO_FEEDS } }) // 0.99 (TES-557)
   const img = (r: { document: { _id: string } }, alt?: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: r.document._id }, ...(alt ? { alt } : {}) })
   /**

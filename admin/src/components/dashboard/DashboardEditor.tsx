@@ -13,7 +13,7 @@
 //   Move to section.
 //   Undo and Redo (⌘Z, ⇧⌘Z) step through every change of this session; Remove says so in a toast with Undo.
 //   The bar (./editor/Toolbar.tsx) says when there are unsaved changes; leaving asks first; ⌘S saves.
-// TES-817: Templates opens the gallery (./TemplateGallery.tsx); applying one saves it and closes the editor. K3: an
+// TES-817: Templates opens the gallery (./DashboardTemplates.tsx); applying one saves it and closes the editor. K3: an
 // organization administrator saves the dashboard as a template of the organization (More › Save as template).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -35,7 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { confirmDialog } from '@/components/app/confirm'
 import { ActionError, ErrorState } from '@/components/app/common'
 import { missingSettings, type JsonSchema } from './WidgetSettingsForm'
-import { TemplateGallery } from './TemplateGallery'
+import { DashboardTemplates } from './DashboardTemplates'
 import { WidgetIcon } from './WidgetCard'
 import { widgetIcon } from './registry'
 import { widgetNode } from './render'
@@ -331,7 +331,7 @@ function Editor({ on, initial, custom, saveable, catalog, onDone, startTab, tool
         <Plus />Add section
       </Button>
 
-      <TemplateGallery target={target} open={gallery} onOpenChange={setGallery} dirty={dirty} onApplied={onDone} tab={galleryTab} />
+      <DashboardTemplates target={target} open={gallery} onOpenChange={setGallery} dirty={dirty} onApplied={onDone} tab={galleryTab} />
       {tabDialog && (() => {
         const i = tabs.findIndex((t) => t.key === tabDialog.key)
         if (i < 0) return null

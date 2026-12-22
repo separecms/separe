@@ -7,7 +7,7 @@ test('plugin cards: per-project switch, a Settings link; a plugin page with its 
   await page.goto(studio('/settings/plugins?tab=plugins'))
   await expect(page.getByRole('heading', { name: 'Modules & plugins', level: 1 })).toBeVisible()
   const list = page.getByTestId('project-plugins-list')
-  for (const name of ['seo', 'seo-insights', 'color-palette', 'automation-step-example', 'geo']) await expect(list.locator(`[data-plugin="${name}"]`)).toBeVisible()
+  for (const name of ['seo', 'seo-insights', 'color-palette', 'automation-step-example', 'menus']) await expect(list.locator(`[data-plugin="${name}"]`)).toBeVisible()
 
   // Turn SEO insights off for this project, then on again.
   const enabled = async () => (await (await api.get(`/v1/projects/${PID}/plugins/seo-insights`)).json()).plugin?.enabled

@@ -539,7 +539,7 @@ export const realEstate: UseCase = {
   summary: 'Linden & Vale Estates, an agency with two offices: listings with prices, energy certificates and districts on a map, a new-build development counted from its units, viewing requests routed to the listing agent, the six listing automations, and the agents\' discussions and notes.',
   private: false,
   modules: ['forms', 'automations', 'comments', 'discussions', 'notes', 'ai'],
-  plugins: ['og'],
+  plugins: ['seo.images'],
   pins: ['submissions', 'calendar'],
   members: { priya: 'admin', mira: 'editor', henrik: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer' },
   settings: {

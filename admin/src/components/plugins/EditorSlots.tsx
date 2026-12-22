@@ -54,9 +54,12 @@ export type PanelKind = 'ai' | 'seo'
  * readiness) are recognised by their plugin, name and title. Everything else keeps its own button.
  */
 export function panelKind(x: { plugin: string; name: string; title: string }): PanelKind | null {
-  const text = `${x.plugin} ${x.name} ${x.title}`.toLowerCase()
+  const own = `${x.name} ${x.title}`.toLowerCase()
+  const text = `${x.plugin} ${own}`.toLowerCase()
+  // What the panel says of itself comes first: AI readiness is a panel of the SEO plugin (TES-892).
+  if (/\bai\b|\bassist\b|\breadiness\b/.test(own)) return 'ai'
   if (/\bseo\b/.test(text)) return 'seo'
-  if (/\bai\b|\bassist\b|\breadiness\b|\bgeo\b/.test(text)) return 'ai'
+  if (/\bai\b|\bassist\b/.test(text)) return 'ai'
   return null
 }
 export const panelKey = (x: { plugin: string; name: string }) => `${x.plugin}.${x.name}`

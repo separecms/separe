@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # AI visibility (GEO)
 
 Get your website found and quoted by AI answer engines such as ChatGPT search, Claude, Perplexity and Google AI Overviews. This is GEO (generative engine optimization). For search engines and page metadata, read [SEO](seo.md).
 
-Separe ships a built-in plugin for it, called **AI visibility** in the Studio (its name in code and over the API is `geo`). It does the parts a CMS can do for you:
+It is the part **AI visibility** of the built-in [SEO plugin](seo.md) (`seo.ai` in code and over the API). It does the parts a CMS can do for you:
 
 - the website's **`llms.txt`** and **`llms-full.txt`**, built from published pages;
 - a **Markdown version of every page** (`/blog/hello.md`) for agents;
@@ -15,14 +15,14 @@ Separe ships a built-in plugin for it, called **AI visibility** in the Studio (i
 - **citation-readiness checks** in the editor and for agents;
 - **AI crawler hits**: which bots read the site's `llms.txt` and Markdown pages.
 
-It is on by default in every project. It works with the [Next.js helpers](#nextjs-setup), or with any framework that can proxy a few URLs. The plugin is also the reference example for [writing plugins](../extending/plugins.md), because it uses only the public plugin API.
+It is on by default in every project. It works with the [Next.js helpers](#nextjs-setup), or with any framework that can proxy a few URLs.
 
 > **Which llms.txt is which?** There are two, on two hosts.
 >
-> - **Site llms.txt**: on your website (`https://example.com/llms.txt`), for AI answer engines and agents that read your **content**. This plugin makes it from published pages.
+> - **Site llms.txt**: on your website (`https://example.com/llms.txt`), for AI answer engines and agents that read your **content**. AI visibility makes it from published pages.
 > - **Agent guide (API)**: on the CMS (`https://cms.example.com/llms.txt` and `/p/<project>/v1/llms.txt`), for agents that **edit** content through the API or MCP. Separe core makes it ([For AI agents](ai-agents.md)).
 >
-> The plugin's files live under `/plugins/geo/<project>/…` on the CMS, and the website serves them on its own domain.
+> The files live under `/plugins/seo/<project>/…` on the CMS, and the website serves them on its own domain.
 
 **On this page**
 
@@ -49,26 +49,26 @@ It is on by default in every project. It works with the [Next.js helpers](#nextj
 
 ## Turn it on or off
 
-The plugin is [built in](../extending/plugins.md#built-in-plugins). It loads without a `separe.config` entry and is enabled for every project.
+The SEO plugin is [built in](../extending/plugins.md#built-in-plugins) and has three parts with a switch each: Search, AI visibility and Share images ([Parts](../reference/plugin-api/options-and-hooks.md#parts)). AI visibility loads without a `separe.config` entry and is on in every project.
 
-**Per project:** use the switch in **Settings › Modules & plugins**. Where each setting lives: [Settings](#settings). Over the API (needs `admin`):
+**Per project:** use the **AI visibility** switch under SEO in **Settings › Modules & plugins**. Where each setting lives: [Settings](#settings). Over the API (needs `admin`):
 
 ```http
 PATCH /v1/projects/:pid/plugins
 Content-Type: application/json
 
-{ "plugins": { "geo": false } }
+{ "plugins": { "seo.ai": false } }
 ```
 
 **Per instance:** the switch in **Server admin › Modules & plugins** turns it off for the whole server. Over the API it is `PATCH /v1/instance/plugins`, and over MCP `update_settings` with `scope: "instance"` and the section `plugins`.
 
-To change the defaults of every project instead, list the plugin in the server config. This entry keeps it off unless a project turns it on:
+To change the defaults of every project instead, list the plugin in the server config. This entry keeps the part off unless a project turns it on:
 
 ```js
 // separe.config.mjs (server)
 export default {
   plugins: [
-    { use: 'builtin:geo', options: { training: 'disallow' }, enabled: false },
+    { use: 'builtin:seo', options: { aiTraining: 'disallow' }, parts: { ai: false } },
   ],
 }
 ```
@@ -79,11 +79,11 @@ Defaults:
 - `llms-full.txt` is off;
 - Markdown pages are on;
 - AI search crawlers are allowed;
-- AI training crawlers are allowed (the `training` option);
+- AI training crawlers are allowed (the `aiTraining` option);
 - assistant fetches are always allowed;
 - hit counting is on.
 
-The plugin adds four object types to every project where it is enabled: `geoFaq`, `geoHowTo`, `geoEntity` and `geoSettings`. They do nothing until your schema uses them, and they are never stored with the project schema. With a code-owned schema (the default), reference them from `separe.config.ts` and deploy the schema:
+The part adds four object types to every project where it is on: `geoFaq`, `geoHowTo`, `geoEntity` and `geoSettings`. They do nothing until your schema uses them, and they are never stored with the project schema. With a code-owned schema (the default), reference them from `separe.config.ts` and deploy the schema:
 
 ```bash
 npx separe schema deploy
@@ -91,37 +91,38 @@ npx separe schema deploy
 
 ## Next.js setup
 
-Add five small files. `SEPARE_READ_TOKEN` is a server-side token with `content:read`. It is needed for private datasets; public datasets also work without one.
+The helper is the one for [SEO metadata](seo/nextjs.md#metadata-and-nextjs): `createSeo` from `separe/next/seo`. Add its route handlers and one line in the proxy. A server-side token with `content:read` in the client is needed for private datasets; public datasets also work without one.
 
 1. The helper:
 
    ```ts
-   // lib/geo.ts
+   // lib/seo.ts
    import { createClient } from 'separe'
-   import { createGeo } from 'separe/next/geo'
+   import { createSeo } from 'separe/next/seo'
 
    export const client = createClient({
      apiHost: process.env.SEPARE_URL!,
      projectId: process.env.SEPARE_PROJECT_ID!,
      dataset: 'production',
+     token: process.env.SEPARE_READ_TOKEN,
    })
-   export const geo = createGeo({ client, token: process.env.SEPARE_READ_TOKEN })
+   export const seo = createSeo(client)
    ```
 
 2. The llms.txt route:
 
    ```ts
    // app/llms.txt/route.ts
-   import { geo } from '@/lib/geo'
-   export const GET = geo.llmsTxt
+   import { seo } from '@/lib/seo'
+   export const GET = seo.llmsTxt
    ```
 
 3. The Markdown pages route:
 
    ```ts
-   // app/geo-md/route.ts (the proxy rewrites /page.md here)
-   import { geo } from '@/lib/geo'
-   export const GET = geo.markdown
+   // app/page-md/route.ts (the proxy rewrites /page.md here)
+   import { seo } from '@/lib/seo'
+   export const GET = seo.markdown
    ```
 
 4. The proxy:
@@ -129,43 +130,38 @@ Add five small files. `SEPARE_READ_TOKEN` is a server-side token with `content:r
    ```ts
    // proxy.ts (Next 16; middleware.ts in Next 15)
    import { NextResponse, type NextRequest } from 'next/server'
-   import { geoMarkdownRewrite } from 'separe/next/geo'
-   import { geo } from '@/lib/geo'
+   import { markdownRewrite } from 'separe/next/seo'
+   import { seo } from '@/lib/seo'
 
    export function proxy(request: NextRequest) {
      // /blog/hello.md, or Accept: text/markdown
-     const md = geoMarkdownRewrite(request)
+     const md = markdownRewrite(request)
      if (md) return NextResponse.rewrite(md)
      // Optional: counts AI crawler visits to HTML pages
-     geo.reportHit(request)
+     seo.reportHit(request)
      return NextResponse.next()
    }
    ```
 
-5. The robots rules:
+   Pass `{ route: '/my-route' }` to `markdownRewrite` when the route handler lives in another folder.
+
+5. robots.txt: the SEO rules, the sitemap lines and the rules for AI crawlers in one file.
 
    ```ts
    // app/robots.ts
-   import type { MetadataRoute } from 'next'
-   import { geo } from '@/lib/geo'
-
-   export default async function robots(): Promise<MetadataRoute.Robots> {
-     return {
-       rules: [...(await geo.robotsRules()), { userAgent: '*', allow: '/' }],
-       sitemap: 'https://example.com/sitemap.xml',
-     }
-   }
+   import { seo } from '@/lib/seo'
+   export default () => seo.robots()
    ```
 
 If you turn llms-full.txt on, add its route:
 
 ```ts
 // app/llms-full.txt/route.ts
-import { geo } from '@/lib/geo'
-export const GET = geo.llmsFullTxt
+import { seo } from '@/lib/seo'
+export const GET = seo.llmsFullTxt
 ```
 
-**With the routing proxy.** If you already use `createSepareProxy` for [routing](urls-and-routing.md), call `geoMarkdownRewrite(request)` first and fall through to it. Let `.md` URLs reach the proxy: a matcher that skips files with an extension needs an exception, such as:
+**With the routing proxy.** If you already use `createSepareProxy` for [routing](urls-and-routing.md), call `markdownRewrite(request)` first and fall through to it. Let `.md` URLs reach the proxy: a matcher that skips files with an extension needs an exception, such as:
 
 ```ts
 '/((?!_next/|api/|.*\\.(?!md$)[a-zA-Z0-9]+$).*)'
@@ -173,50 +169,29 @@ export const GET = geo.llmsFullTxt
 
 ### Several sites on one deployment
 
-`site` is a site id, or a function that picks it per request (the host, or `?site=` locally). Then `/llms.txt` on `blog.example.com` serves the blog's file. The function gets the incoming request. It gets `undefined` for `robotsRules()` and `jsonLd()`, which also take `{ site }`.
+`site` is a site id, or a function that picks it per request (the host, or `?site=` locally). Then `/llms.txt` on `blog.example.com` serves the blog's file. The function gets the incoming request. It gets `undefined` for the calls without a request, such as `robots()` and `meta()`, which also take `{ site }`.
 
 ```ts
-export const geo = createGeo({
-  client,
+export const seo = createSeo(client, {
   // siteOfRequest is yours: it maps the host to a site id
   site: (request) => (request ? siteOfRequest(request) : undefined),
 })
 ```
 
-[`examples/next-site`](../../examples/next-site/lib/geo.ts) does this: `lib/geo.ts`, the three routes and the `proxy.ts` rewrite.
+[`examples/next-site`](../../examples/next-site/lib/seo.ts) does this: `lib/seo.ts`, the three routes and the `proxy.ts` rewrite.
 
 ### Structured data on a page
 
-```tsx
-import { jsonLdScript } from 'separe/next/geo'
-import { geo } from '@/lib/geo'
+`seo.meta()` returns the page's JSON-LD with this data in it: the Article, FAQPage and HowTo, next to the SEO nodes. Render it as in [Metadata and Next.js](seo/nextjs.md#metadata-and-nextjs).
 
-export default async function Page() {
-  const jsonLd = await geo.jsonLd({ path: '/blog/hello' })
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
-    />
-  )
-}
-```
+### Options for these routes
 
-`jsonLdScript` escapes `<`, `>` and `&`, so content cannot close the script tag.
-
-With the [SEO plugin](seo/nextjs.md#metadata-and-nextjs) on, its `meta.jsonLd` already includes this data, and its robots route includes GEO's rules. A site that uses the SEO helper needs neither `geo.jsonLd()` nor `geo.robotsRules()`.
-
-### createGeo options
-
-- `client` (required): a client from `createClient`.
-- `token`: a read token. Default: the client's token.
 - `site`: a site id, or a function that picks it per request.
-- `dataset`: default: the client's dataset.
-- `revalidate`: seconds the website caches answers. Default 300.
+- `revalidate`: seconds the website caches llms.txt and the Markdown pages. Default 300.
 - `cache`: a fetch cache mode instead of `revalidate`, such as `'force-cache'` for a [static export](frameworks/nextjs.md#static-exports).
 - `countHits`: forward AI crawler visits. Default true.
 
-Normal visitors get cached copies. Requests from AI crawlers are forwarded uncached, with their user agent in `x-geo-user-agent`, so the plugin can count them.
+Normal visitors get cached copies. Requests from AI crawlers are forwarded uncached, with their user agent in `x-geo-user-agent`, so Separe can count them.
 
 ## Other frameworks
 
@@ -225,25 +200,25 @@ Any site can proxy the routes itself:
 - **`/llms.txt`**
 
   ```http
-  GET /plugins/geo/<project>/llms.txt?origin=https://example.com
+  GET /plugins/seo/<project>/llms.txt?origin=https://example.com
   ```
 
 - **`/llms-full.txt`**
 
   ```http
-  GET /plugins/geo/<project>/llms-full.txt?origin=…
+  GET /plugins/seo/<project>/llms-full.txt?origin=…
   ```
 
 - **`/<page>.md`**
 
   ```http
-  GET /plugins/geo/<project>/md?path=/<page>&origin=…
+  GET /plugins/seo/<project>/md?path=/<page>&origin=…
   ```
 
 - **`robots.txt` lines**
 
   ```http
-  GET /plugins/geo/<project>/robots?format=txt
+  GET /plugins/seo/<project>/robots?only=ai&format=txt
   ```
 
 Notes:
@@ -272,9 +247,9 @@ Prices in EUR.
 - [Ada Thorn](https://cactus.example/authors/ada.md)
 ```
 
-Preview it in the Studio under **AI visibility › llms.txt**, or with the MCP tool `geo_llms_txt`. The tool also lists the documents that were left out and why.
+Preview it in the Studio under **AI visibility › llms.txt**, or with the MCP tool `seo_llms_txt`. The tool also lists the documents that were left out and why.
 
-- **H1**: the option `siteName` (per site in a multisite project, per language in `variants`). Else the site name of the [SEO site defaults](seo.md#site-defaults-and-the-homepage) when the SEO plugin is on, else the [site](multisite.md) name, else the project name.
+- **H1**: the option `llmsSiteName` (per site in a multisite project, per language in `variants`). Else the site name of the [SEO site defaults](seo.md#site-defaults-and-the-homepage) when Search is on, else the [site](multisite.md) name, else the project name.
 - **Summary**: the option `summary`, with the same per-site and per-language values. Else, with the SEO plugin on, the site description of the SEO site defaults, else their tagline. Else there is none, and the **Checks** tab says so.
 - **Notes**: the option `notes`, per site and language too. Notes may contain paragraphs and lists. Headings are escaped, as the format requires.
 - **Homepage link**: a file whose sections list no page (a site of one homepage without a document, or of app routes only) gets a `## Pages` section with the link to the homepage, so it is never just a title.
@@ -296,7 +271,7 @@ Preview it in the Studio under **AI visibility › llms.txt**, or with the MCP t
 2. Click **Review and save**. The dialog shows the generated file before (−) and after (+), and the llms-full.txt change.
 3. Confirm. Nothing changes on the website until you do.
 
-Saving needs the `admin` permission. Everyone with `content:read` sees the editor read-only. Agents use the same options with `geo_llms_txt { view: "config" }` and `geo_llms_txt_update`, or `update_plugin_settings` (`section: "llms"`).
+Saving needs the `admin` permission. Everyone with `content:read` sees the editor read-only. Agents use the same options with `seo_llms_txt { view: "config" }` and `seo_llms_txt_update`, or `update_plugin_settings` (`section: "llms"`).
 
 ### Modes
 
@@ -464,7 +439,7 @@ It follows the same sections, mode, pins and overrides as llms.txt:
 How serving works:
 
 - The website fetches the files server-side and serves them on its own domain as `text/plain; charset=utf-8`.
-- The plugin's public answers have an `ETag` and cache tags, among them `separe:<project>` and `separe:<project>:geo`. A publish or a saved configuration gives a new `ETag`.
+- The plugin's public answers have an `ETag` and cache tags, among them `separe:<project>` and `separe:<project>:seo-ai`. A publish or a saved configuration gives a new `ETag`.
 - The Next.js helper caches for `revalidate` seconds (default 300). To refresh at once, revalidate the tags from your publish webhook.
 
 ### Check my site
@@ -532,12 +507,12 @@ AI bots do three different jobs, and blocking them has different effects. The pl
   - Firewall categories: `ai-training`, `ai-data-provider`, `ai-undocumented`.
   - Examples: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, meta-externalagent, MistralAI-Training, Amazonbot, Bytespider, CCBot, Diffbot.
   - Blocking it means your content is not used to train future models. It has no effect on being found or cited.
-  - Plugin option: `training`, `allow` (default) or `disallow`. Firewall preset: `ai-training`.
+  - Plugin option: `aiTraining`, `allow` (default) or `disallow`. Firewall preset: `ai-training`.
 - **Search and citation**
   - Firewall category: `ai-search`.
   - Examples: OAI-SearchBot, Claude-SearchBot, PerplexityBot, meta-webindexer, Amzn-SearchBot, MistralAI-Index, DuckAssistBot.
   - Blocking it means the site disappears from AI search answers and citations.
-  - Plugin option: `search`, `allow` (default) or `disallow`. Firewall preset: `ai-search`.
+  - Plugin option: `aiSearch`, `allow` (default) or `disallow`. Firewall preset: `ai-search`.
 - **Assistant fetches**
   - Firewall categories: `ai-assistant`, `ai-agent`, `ai-coding-agent`.
   - Examples: ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, meta-externalfetcher, Google-Agent.
@@ -549,15 +524,15 @@ AI bots do three different jobs, and blocking them has different effects. The pl
 ### The robots route
 
 ```http
-GET /plugins/geo/<project>/robots
+GET /plugins/seo/<project>/robots?only=ai
 ```
 
-- It returns `{ rules }` in the Next.js `MetadataRoute.Robots` shape, one group per category with an explicit `allow` or `disallow`. The SEO helpers and your own `app/robots.ts` can merge them.
+- It returns `{ rules }` in the Next.js `MetadataRoute.Robots` shape, one group per category with an explicit `allow` or `disallow`. Your own `app/robots.ts` can merge them.
 - `?format=txt` returns robots.txt lines.
-- `training` and `search` take per-site values in a multisite project (the `sites` option). Pass `?site=`.
+- `aiTraining` and `aiSearch` take per-site values in a multisite project (the `sites` option). Pass `?site=`.
 - The bot list is from the vendors' crawler pages.
-- `geo_robots` (MCP) also returns the bots of each group (`groups`) and the catalogue's version (`catalogueVersion`). The Studio shows the bots under **AI visibility › Crawlers**.
-- With the [SEO plugin](seo/sitemaps.md#robotstxt) on, SEO's robots.txt includes these rules.
+- `seo_robots` (MCP) also returns the bots of each group (`groups`) and the catalogue's version (`catalogueVersion`). The Studio shows the bots under **AI visibility › Crawlers**.
+- Without `only=ai`, the route returns the whole [robots.txt](seo/sitemaps.md#robotstxt): these rules and the ones of Search.
 
 ## The firewall and AI crawlers
 
@@ -570,8 +545,8 @@ robots.txt is a request. The [firewall](../self-hosting/firewall.md) enforces. I
 
 For a site that wants to be cited but not used for training:
 
-1. Open **Settings › Modules & plugins › AI visibility › Configure › AI crawlers**.
-2. Set **AI training crawlers** to **Block**, keep **AI search crawlers** on **Allow**, and save. These are the options `training: "disallow"` and `search: "allow"`.
+1. Open **Settings › Modules & plugins › SEO › Configure › AI crawlers**.
+2. Set **AI training crawlers** to **Block**, keep **AI search crawlers** on **Allow**, and save. These are the options `aiTraining: "disallow"` and `aiSearch: "allow"`.
 3. Turn on only the `ai-training` firewall preset in **Settings › Firewall**.
 
 robots.txt asks the polite crawlers to stay out of training. The firewall stops the ones that ignore it. Search crawlers keep indexing.
@@ -582,9 +557,9 @@ Agents set the options with `update_plugin_settings`, with a dry run first. The 
 {
   "name": "update_plugin_settings",
   "arguments": {
-    "plugin": "geo",
+    "plugin": "seo",
     "section": "crawlers",
-    "values": { "training": "disallow", "search": "allow" },
+    "values": { "aiTraining": "disallow", "aiSearch": "allow" },
     "dryRun": true
   }
 }
@@ -598,16 +573,16 @@ Agents set the options with `update_plugin_settings`, with a dry run first. The 
 2. the **robots.txt** rules to merge into the website's robots.txt;
 3. the **Firewall** presets that enforce the policy (`firewallPresets`).
 
-Optional rules that count the allowed groups in the firewall's analytics (`firewallRules`) are folded away under **Optional: firewall rules that count the allowed AI crawlers**. `geo_robots` (MCP) returns both. The rules use the curated lists, so a list update changes them with the presets. With the policy of the recommended combination, the rules are:
+Optional rules that count the allowed groups in the firewall's analytics (`firewallRules`) are folded away under **Optional: firewall rules that count the allowed AI crawlers**. `seo_robots` (MCP) returns both. The rules use the curated lists, so a list update changes them with the presets. With the policy of the recommended combination, the rules are:
 
 ```json
 [
   {
-    "id": "geo-ai-search", "action": "log", "layer": "site",
+    "id": "seo-ai-search", "action": "log", "layer": "site",
     "match": { "userAgentList": ["ai-search"] }
   },
   {
-    "id": "geo-ai-user", "action": "log", "layer": "site",
+    "id": "seo-ai-user", "action": "log", "layer": "site",
     "match": { "userAgentList": ["ai-assistants"] }
   }
 ]
@@ -620,7 +595,7 @@ When the firewall module is on, the Crawlers tab compares the firewall with the 
 - **`firewall_blocks_search`** (a warning): the `ai-search` preset is on, or a custom rule blocks the `ai-search` list or a search crawler, although the policy allows search.
 - **`firewall_blocks_training`** (a note): `ai-training` is on while robots.txt still allows training. It suggests setting the policy to `disallow`, so both say the same. `ai-training` alone never raises the warning.
 
-`geo_audit` and `geo_robots` report the same conflicts when you pass the firewall settings.
+`seo_ai_audit` and `seo_robots` report the same conflicts when you pass the firewall settings.
 
 ## FAQ, how-to and author data
 
@@ -636,7 +611,7 @@ defineType({
       name: 'summary',
       type: 'text',
       description: 'TL;DR, 60 words or fewer, answer first',
-      validation: [{ plugin: 'geo.citationReady', level: 'warning' }],
+      validation: [{ plugin: 'seo.citationReady', level: 'warning' }],
     }),
     defineField({ name: 'publishedAt', type: 'datetime' }),
     defineField({ name: 'author', type: 'reference', to: [{ type: 'author' }] }),
@@ -665,7 +640,7 @@ Render the FAQ and steps visibly on the page too. Google limited FAQ and HowTo r
 ### The JSON-LD route
 
 ```http
-GET /plugins/geo/<project>/jsonld?path=/blog/hello
+GET /plugins/seo/<project>/jsonld?path=/blog/hello
 ```
 
 `?id=` works instead of `?path=`. The answer is `{ id, url, jsonLd }`. The `jsonLd` array has:
@@ -673,11 +648,10 @@ GET /plugins/geo/<project>/jsonld?path=/blog/hello
 - an `Article`: headline, URL, dates, language, summary, the author `Person` with `sameAs`, and the `publisher`;
 - a `FAQPage` and a `HowTo` for every FAQ and how-to in the document.
 
-The `publisher` is the site identity of the SEO plugin: the `Organization` or `Person` of the site settings' `seoSite`, with its `@id`, name, URL and logo.
+The `publisher` is the site identity: the `Organization` or `Person` of the site settings' `seoSite`, with its `@id`, name, URL and logo.
 
-- GEO asks the SEO plugin for the identity on the server, with [`ctx.plugins.call`](../reference/plugin-api/context.md#ctxpluginscall) (`GET /plugins/seo/:pid/site`). GEO's manifest declares `"calls": ["seo"]`.
-- With SEO off, or no site name, the Article has no publisher.
-- SEO's `/meta` route asks with `&publisher=none` and adds the identity itself. It puts the full `Organization` on the homepage ([SEO: site defaults](seo.md#site-defaults-and-the-homepage)).
+- Without a site name, or with Search off, the Article has no publisher.
+- The `/meta` route carries the same nodes, with the full `Organization` on the homepage ([SEO: site defaults](seo.md#site-defaults-and-the-homepage)).
 
 ### Authors and bylines
 
@@ -721,10 +695,10 @@ Where to see the checks:
 - **As a validator**: add the rule below to a field, usually the summary. Its warnings appear with the other validation messages and never block publishing.
 
   ```ts
-  validation: [{ plugin: 'geo.citationReady', level: 'warning' }]
+  validation: [{ plugin: 'seo.citationReady', level: 'warning' }]
   ```
 - **For a whole site**: **AI visibility › Pages** lists every published page, worst first.
-- **For agents**: `geo_audit`. See [For agents](#for-agents).
+- **For agents**: `seo_ai_audit`. See [For agents](#for-agents).
 
 The checks:
 
@@ -740,14 +714,14 @@ The checks:
 
 The score is the share of passed checks, from 0 to 100. Warnings count half, and a check that does not apply (on a short page, for example) is skipped. A page is "ready" at 80 or more with no failed check.
 
-A missing author is reported once. With the SEO plugin on, a type with authors (a byline or an author reference) gets the warning in the SEO analysis, its `author` check ([Who wrote it](seo.md#who-wrote-it)). **Named author** then shows as skipped with a pointer to it, and does not count in the score. Without SEO, **Named author** warns as above. Both plugins read the people the same way: a byline with only a photographer names no author.
+A missing author is reported once. With Search on, a type with authors (a byline or an author reference) gets the warning in the SEO analysis, its `author` check ([Who wrote it](seo.md#who-wrote-it)). **Named author** then shows as skipped with a pointer to it, and does not count in the score. With Search off, **Named author** warns as above. Both read the people the same way: a byline with only a photographer names no author.
 
 ## AI crawler hits
 
-Crawlers visit your website, not the CMS. The [analytics module](../self-hosting/analytics.md) does not see them, because it records requests to the CMS API (with their user agents in the request log). The plugin counts AI crawlers itself:
+Crawlers visit your website, not the CMS. The [analytics module](../self-hosting/analytics.md) does not see them, because it records requests to the CMS API (with their user agents in the request log). AI visibility counts AI crawlers itself:
 
-- When the website serves `llms.txt` or a Markdown page through the GEO helper, it forwards the visitor's user agent.
-- `geo.reportHit(request)` in your proxy counts visits to HTML pages. Hits are batched and posted every few seconds to `POST /plugins/geo/<project>/hits`.
+- When the website serves `llms.txt` or a Markdown page through the Next.js helper, it forwards the visitor's user agent.
+- `seo.reportHit(request)` in your proxy counts visits to HTML pages. Hits are batched and posted every few seconds to `POST /plugins/seo/<project>/hits`.
 
 Counts are kept per day, bot and kind (`llms`, `md`, `html`, `other`) for 90 days.
 
@@ -756,45 +730,45 @@ Counts are kept per day, bot and kind (`llms`, `md`, `html`, `other`) for 90 day
 - **With a token** (the website's read token, `POST /hits`): every hit counts. Forging one needs a project credential.
 - **Anonymous:** at most 30 hits a minute count per client address and project. A script that loops over `llms.txt` with a crawler's user agent adds 30 a minute at most. The address follows [`SEPARE_TRUSTED_PROXIES`](../reference/configuration.md), like rate limits.
 
-Give the website's GEO helper a read token (the `token` option of `createGeo`), so a busy site counts every crawler visit.
+Give the website's client a read token, so a busy site counts every crawler visit.
 
 Where to read the hits:
 
 - **AI visibility › Hits** shows them per group (`byGroup`: training, search, user) and per bot, with its firewall category.
-- `geo_crawler_hits` returns them to agents.
-- With the firewall module on, the `geo-ai-*` rules above also count AI crawlers on the website layer (**Settings › Firewall**).
+- `seo_crawler_hits` returns them to agents.
+- With the firewall module on, the `seo-ai-*` rules above also count AI crawlers on the website layer (**Settings › Firewall**).
 - Turn counting off with the option `hitsTracking`.
 
-On the project dashboard, the **AI visibility** widget shows the crawler hits of a period and the citation readiness of the pages, the least ready first. It shows where the plugin is on ([Dashboards](dashboards.md)); agents read it with `get_widget_data { widget: "geo.ai-visibility" }`.
+On the project dashboard, the **AI visibility** widget shows the crawler hits of a period and the citation readiness of the pages, the least ready first. It shows where AI visibility is on ([Dashboards](dashboards.md)); agents read it with `get_widget_data { widget: "seo.ai-visibility" }`.
 
 ## For agents
 
-The plugin has seven MCP tools, in projects where it is enabled.
+AI visibility has seven MCP tools, in projects where it is on.
 
-- Read tools need `content:read`, and `geo_llms_txt_update` needs `admin`.
-- Like every plugin tool, they are not in the default (`core`) list. To list them, connect with `…/mcp?toolsets=core,geo`. Any connection can also call them by name. `get_project_context` lists them under the available toolsets.
+- Read tools need `content:read`, and `seo_llms_txt_update` needs `admin`.
+- Like every plugin tool, they are not in the default (`core`) list. To list them, connect with `…/mcp?toolsets=core,seo`. Any connection can also call them by name. `get_project_context` lists them under the available toolsets.
 - Agents apply fixes with the core edit tools, so validation, history and dry runs apply.
 
 A typical session ("make the site citable"):
 
-1. `geo_llms_txt`: check that the right pages are listed and read the `issues`.
-   - To change the file, call `geo_llms_txt { view: "config" }`, then `geo_llms_txt_update` with `dryRun: true`. Read the diff, and run it again without `dryRun` (needs `admin`).
-   - `geo_llms_txt_check_site` tells whether the website serves the current file.
-2. `geo_audit` without `id`: find the weakest pages.
-3. For each page, `geo_audit { id }`. Then, with the core edit tools (dry run first), write the summary (answer first, 60 words or fewer), add a FAQ and link sources.
-4. `geo_robots` with the project's firewall settings: fix any conflict. Usually that means turning off the `ai-search` preset and keeping `ai-training`.
+1. `seo_llms_txt`: check that the right pages are listed and read the `issues`.
+   - To change the file, call `seo_llms_txt { view: "config" }`, then `seo_llms_txt_update` with `dryRun: true`. Read the diff, and run it again without `dryRun` (needs `admin`).
+   - `seo_llms_txt_check` tells whether the website serves the current file.
+2. `seo_ai_audit` without `id`: find the weakest pages.
+3. For each page, `seo_ai_audit { id }`. Then, with the core edit tools (dry run first), write the summary (answer first, 60 words or fewer), add a FAQ and link sources.
+4. `seo_robots` with the project's firewall settings: fix any conflict. Usually that means turning off the `ai-search` preset and keeping `ai-training`.
 5. Wire the [Next.js helpers](#nextjs-setup) if the site does not serve `/llms.txt` yet.
 
-The same procedure is the plugin's agent skill `geo` (`GET /v1/skills/geo`, MCP resource `separe://skill/geo`), served where the plugin is on. Expected failures are tool errors (`isError: true`) with `{ error: { code, message, hint } }`.
+The same procedure is the topic `ai-visibility` of the plugin's agent skill `seo` (`GET /v1/skills/seo`, MCP resource `separe://skill/seo`). Expected failures are tool errors (`isError: true`) with `{ error: { code, message, hint } }`.
 
 ### The tools
 
-- **`geo_audit`**: citation readiness of one document (`id`, drafts by default), with fixes and a `suggestedPatch` for a missing summary. Without `id`, it audits the whole site (up to 500 pages), worst first. The answer is paged: `page`, `pageSize` (default 20, at most 100), `total` and `pages`. `routed` counts every page with a URL. `type` limits the site audit to one document type.
-- **`geo_llms_txt`**: read the site llms.txt. `view` picks what:
+- **`seo_ai_audit`**: citation readiness of one document (`id`, drafts by default), with fixes and a `suggestedPatch` for a missing summary. Without `id`, it audits the whole site (up to 500 pages), worst first. The answer is paged: `page`, `pageSize` (default 20, at most 100), `total` and `pages`. `routed` counts every page with a URL. `type` limits the site audit to one document type.
+- **`seo_llms_txt`**: read the site llms.txt. `view` picks what:
   - `file` (default): the site llms.txt with counts per section, the documents left out and why (`no_url`, `noindex`, `excluded`), and the checks. `detail: true` lists every entry. `full: true` adds llms-full.txt: size, cap, sections in or out and every page's status. `fullText: true` adds the text.
   - `config`: the configuration (`config`), and what is in effect for a site and language (mode, blocks, header; `header.defaultTitle` and `header.defaultSummary` are what an empty H1 and summary fall back to). Also the block types, placeholders, sites, languages, history ids and `canEdit`.
   - `section`: what a generated `section` (`types`, `filter`, `order`, `limit`) would list, before saving.
-- **`geo_llms_txt_update`**: change the configuration. Needs `admin`, and is annotated as a non-destructive, idempotent write. It takes one of:
+- **`seo_llms_txt_update`**: change the configuration. Needs `admin`, and is annotated as a non-destructive, idempotent write. It takes one of:
   - `options`: llms keys. `sites` merge per site.
   - `header`: `{ site?, lang?, title?, summary?, notes? }`.
   - `custom`: `{ site?, lang?, markdown }`.
@@ -803,25 +777,25 @@ The same procedure is the plugin's agent skill `geo` (`GET /v1/skills/geo`, MCP 
   `dryRun: true` returns the llms.txt before and after, a line diff, the llms-full.txt change and the problems, without saving.
 
   To leave one document out, set `geo.exclude: true` on it with `edit_document`, then publish it.
-- **`geo_llms_txt_check_site`**: fetch the website's `/llms.txt` (`file: "full"` for `/llms-full.txt`) and compare it with the generated file. See [Check my site](#check-my-site). Annotated with `openWorldHint`.
-- **`geo_page`**: one page (`id` or `path`) as answer engines get it: `format: "markdown"` (default) the Markdown version, `format: "jsonld"` its JSON-LD.
-- **`geo_robots`**: robots rules, robots.txt text, the firewall presets that match the policy (`firewallPresets`), log rules for the allowed groups (`firewallRules`), and conflicts with the `firewall` settings you pass.
-- **`geo_crawler_hits`**: AI crawler hits per category, bot and day.
+- **`seo_llms_txt_check`**: fetch the website's `/llms.txt` (`file: "full"` for `/llms-full.txt`) and compare it with the generated file. See [Check my site](#check-my-site). Annotated with `openWorldHint`.
+- **`seo_ai_page`**: one page (`id` or `path`) as answer engines get it: `format: "markdown"` (default) the Markdown version, `format: "jsonld"` its JSON-LD.
+- **`seo_robots`**: robots rules, robots.txt text, the firewall presets that match the policy (`firewallPresets`), log rules for the allowed groups (`firewallRules`), and conflicts with the `firewall` settings you pass.
+- **`seo_crawler_hits`**: AI crawler hits per category, bot and day.
 
 ## Settings
 
-Each GEO setting has one place, in each project:
+Each setting has one place, in each project:
 
-- **SEO › AI visibility**, the **llms.txt** and **llms-full.txt** tabs: the content of both files, with a live preview ([Manage the site llms.txt](#manage-the-site-llmstxt), [llms-full.txt](#llms-fulltxt)). **Settings › Modules & plugins › AI visibility › Configure** lists both and links there.
-- **Settings › Modules & plugins › AI visibility › Configure**: **Markdown pages**, **AI readiness** and **AI crawlers**, as forms. A field you leave alone uses the default, or the server's when its `separe.config.*` sets one.
+- **SEO › AI visibility**, the **llms.txt** and **llms-full.txt** tabs: the content of both files, with a live preview ([Manage the site llms.txt](#manage-the-site-llmstxt), [llms-full.txt](#llms-fulltxt)). **Settings › Modules & plugins › SEO › Configure** lists both and links there.
+- **Settings › Modules & plugins › SEO › Configure**: **Markdown pages**, **AI readiness** and **AI crawlers**, as forms. A field you leave alone uses the default, or the server's when its `separe.config.*` sets one.
 
-GEO has no server-wide settings in Server admin. To give every project the same crawler policy, set it in the plugin's entry of the server's `separe.config.*`:
+AI visibility has no server-wide settings in Server admin. To give every project the same crawler policy, set it in the plugin's entry of the server's `separe.config.*`:
 
 ```js
 // separe.config.mjs (server)
 export default {
   plugins: [
-    { use: 'builtin:geo', options: { training: 'disallow', search: 'allow' } },
+    { use: 'builtin:seo', options: { aiTraining: 'disallow', aiSearch: 'allow' } },
   ],
 }
 ```
@@ -872,10 +846,10 @@ Set the options in one of three ways:
 - **API:** one settings page at a time, as below, or MCP `update_plugin_settings`. The pages are `llms`, `full`, `markdown`, `readiness` and `crawlers`.
 
   ```http
-  PUT /v1/projects/:pid/plugins/geo/settings/crawlers
+  PUT /v1/projects/:pid/plugins/seo/settings/crawlers
   Content-Type: application/json
 
-  { "values": { "training": "disallow" } }
+  { "values": { "aiTraining": "disallow" } }
   ```
 
 Every path validates against the options schema and answers `422 invalid_options` with the failing paths.
@@ -901,9 +875,9 @@ Every path validates against the options schema and answers `422 invalid_options
 | `authorTypes` | `author`, `person`, the byline's `to` types | Document types an author reference may point to |
 | `publishedField` | `publishedAt` | The publication date field |
 | `freshnessMonths` | `12` | Older pages get a freshness warning (0: off) |
-| `training` | `allow` | AI training crawlers (per site) |
-| `search` | `allow` | AI search and citation crawlers (per site) |
-| `siteName` | site name | The llms.txt H1 (per site) |
+| `aiTraining` | `allow` | AI training crawlers (per site) |
+| `aiSearch` | `allow` | AI search and citation crawlers (per site) |
+| `llmsSiteName` | site name | The llms.txt H1 (per site) |
 | `summary`, `notes` | | The llms.txt summary and notes (per site) |
 | `sites` | | Per-site values: `[{ site, … }]` |
 | `hitsTracking` | `true` | Count AI crawler hits |
@@ -913,12 +887,12 @@ Shapes and notes:
 
 - **`blocks`**: empty means one generated section per routed type.
 - **`entries`**: `[{ id, lang?, pin?, title?, description? }]`.
-- **`variants`**: `[{ lang, site?, siteName?, summary?, notes?, customMarkdown? }]`.
-- **`sites`**: per-site values of `training`, `search`, `siteName`, `summary`, `notes` and `customMarkdown` ([per-site options](../reference/plugin-api/options-and-hooks.md#per-site-options)).
+- **`variants`**: `[{ lang, site?, llmsSiteName?, summary?, notes?, customMarkdown? }]`.
+- **`sites`**: per-site values of `aiTraining`, `aiSearch`, `llmsSiteName`, `summary`, `notes` and `customMarkdown` ([per-site options](../reference/plugin-api/options-and-hooks.md#per-site-options)).
 
 ## HTTP routes
 
-Routes are under `/plugins/geo/:projectId`.
+Routes are under `/plugins/seo/:projectId`. The other SEO routes: [SEO and Next.js](seo/nextjs.md#the-meta-route).
 
 - "Public" means anonymous callers may read published content of a **public** dataset. Private datasets need a token with `content:read`, like the core delivery API.
 - Pass `?dataset=` for another dataset.
@@ -931,9 +905,9 @@ The routes:
 
 - **`GET /md`** (public): one page as Markdown (`?path=` or `?id=`).
 
-- **`GET /jsonld`** (public): `{ id, url, jsonLd }`. `?publisher=none` leaves the Article publisher out.
+- **`GET /jsonld`** (public): `{ id, url, jsonLd }`.
 
-- **`GET /robots`** (public): `{ rules }` (Next.js `MetadataRoute.Robots`). `?site=` picks the site, and `?format=txt` returns text.
+- **`GET /robots`** (public): `{ rules }` (Next.js `MetadataRoute.Robots`). `?only=ai` leaves the rules of Search out, `?site=` picks the site, and `?format=txt` returns text.
 
 - **`GET /llms-preview`** (`content:read`): the preview report.
 
@@ -941,9 +915,9 @@ The routes:
   { text, sections, excluded, issues, full, robots }
   ```
 
-- **`GET /llms/config`** (`content:read`): the llms.txt configuration and what is in effect (`?site=`, `?lang=`), as `geo_llms_txt { view: "config" }`.
+- **`GET /llms/config`** (`content:read`): the llms.txt configuration and what is in effect (`?site=`, `?lang=`), as `seo_llms_txt { view: "config" }`.
 
-- **`PUT /llms/config`** (`admin`; a dry run needs `content:read`): change it with the body below. The answer has the diff, as `geo_llms_txt_update`.
+- **`PUT /llms/config`** (`admin`; a dry run needs `content:read`): change it with the body below. The answer has the diff, as `seo_llms_txt_update`.
 
   ```text
   { options?, header?, custom?, note?, dryRun?, site?, lang? }
@@ -977,7 +951,7 @@ The routes:
 
 - **`GET /llms/check`** (`content:read`): fetch the website's file and compare (`?site=`, `?lang=`, `?file=llms|full`).
 
-- **`GET /audit`** (`content:read`): one document (`?id=`, `?perspective=`) or the site (`?type=`, and `?limit=`, default 50, at most 500).
+- **`GET /ai/audit`** (`content:read`): one document (`?id=`, `?perspective=`) or the site (`?type=`, and `?limit=`, default 50, at most 500).
 
 - **`GET /hits`** (`content:read`): the hits report (`?days=`, 1–90, default 30).
 
@@ -996,19 +970,19 @@ Caching:
 
 Errors use the core error envelope `{ "error": { "code", "message", "hint" } }`.
 
-- **`geo_bad_request`** (400): `md` or `jsonld` without `path` or `id`, a body that is not a JSON object, or a bad hits body.
-- **`geo_no_dataset`** (400): the call needs a dataset. Pass `?dataset=`, or use the project's default dataset.
-- **`geo_not_found`** (404): no published page at that path or id.
-- **`geo_not_routable`** (404): the document has no public URL (no permalink, or a private type).
-- **`geo_unknown_site`** (404): `?site=` names no site of the project.
-- **`geo_llms_off`, `geo_llms_full_off`, `geo_markdown_off`** (404): the file is turned off by an option.
-- **`geo_history_not_found`** (404): no saved configuration with that id.
-- **`plugin_disabled`** (404): the plugin is off in this project.
-- **`geo_too_many_hits`** (413): more than 500 hits in one request.
-- **`geo_invalid_section`** (422): a section's GROQ `filter` or `order` is invalid.
-- **`geo_invalid_config`** (422): a configuration change has problems, or names an option that is not an llms.txt option. Problems are block types, keys, required titles, relative URLs, and unknown sites or languages.
-- **`geo_no_site_url`** (422): Check my site, but the site has no URL (**Settings › Websites**).
-- **`geo_check_unavailable`** (501): Check my site, but the server gives plugins no outbound requests.
+- **`bad_request`** (400): `md` or `jsonld` without `path` or `id`, a body that is not a JSON object, or a bad hits body.
+- **`seo_no_dataset`** (400): the call needs a dataset. Pass `?dataset=`, or use the project's default dataset.
+- **`not_found`** (404): no published page at that path or id.
+- **`seo_not_routable`** (404): the document has no public URL (no permalink, or a private type).
+- **`seo_unknown_site`** (404): `?site=` names no site of the project.
+- **`seo_llms_off`, `seo_llms_full_off`, `seo_markdown_off`** (404): the file is turned off by an option.
+- **`seo_history_not_found`** (404): no saved configuration with that id.
+- **`plugin_disabled`** (404): AI visibility, or the whole plugin, is off in this project.
+- **`seo_too_many_hits`** (413): more than 500 hits in one request.
+- **`seo_invalid_section`** (422): a section's GROQ `filter` or `order` is invalid.
+- **`seo_invalid_config`** (422): a configuration change has problems, or names an option that is not an llms.txt option. Problems are block types, keys, required titles, relative URLs, and unknown sites or languages.
+- **`seo_no_site_url`** (422): Check my site, but the site has no URL (**Settings › Websites**).
+- **`seo_check_unavailable`** (501): Check my site, but the server gives plugins no outbound requests.
 - **`forbidden`** (403): saving or restoring without `admin`, or excluding without `content:write`.
 
 ## Privacy
@@ -1023,5 +997,4 @@ Only documents with a public URL are ever exposed.
 
 - [Plugins](../extending/plugins.md): built-in plugins, writing your own.
 - [URLs and routing](urls-and-routing.md), [Multisite](multisite.md), [Firewall](../self-hosting/firewall.md), [Analytics](../self-hosting/analytics.md), [Next.js](frameworks/nextjs.md).
-- [`plugins/geo/README.md`](../../plugins/geo/README.md): the marketplace listing and agent skill.
-- [`plugins/geo/CORE-NEEDS.md`](../../plugins/geo/CORE-NEEDS.md): proposed core APIs.
+- [`plugins/seo/README.md`](../../plugins/seo/README.md): the marketplace listing and agent skill.

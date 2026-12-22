@@ -10,7 +10,7 @@
 //   edit?({ operation, image: { bytes, mimeType, width, height }, prompt?, aspectRatio? }, env) → same shape
 // }
 //
-// Describing images (alt text, focal points) is the server's LLM's job (core AI actions), not an image provider's.
+// Describing images (alt text, tags, focal points) is the server's LLM's job (core AI actions), not an image provider's.
 //
 // `env.request(url, init)` is the only way an adapter talks to the network: it pins the adapter's hosts, the size cap
 // and the key scrubbing (see ../http.js).

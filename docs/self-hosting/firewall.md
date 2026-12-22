@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Firewall and bot protection
@@ -135,11 +135,11 @@ There are two kinds of AI crawler, with a preset each. So a site can keep its pa
 | Stay out of model training, keep being cited in AI search (the usual choice) | `ai-training` |
 | Stay out of AI training and AI search | `ai-training` and `ai-search` |
 
-The [GEO plugin](../guides/geo.md#the-firewall-and-ai-crawlers) writes the same split into robots.txt. It warns when the firewall blocks search crawlers that robots.txt allows. `ai-training` alone is no conflict.
+[AI visibility](../guides/geo.md#the-firewall-and-ai-crawlers) writes the same split into robots.txt. It warns when the firewall blocks search crawlers that robots.txt allows. `ai-training` alone is no conflict.
 
 #### Which bots are in each list
 
-The AI lists come from one catalogue, `AI_BOTS` in `separe/ai-bots`. The GEO plugin uses it for robots.txt too.
+The AI lists come from one catalogue, `AI_BOTS` in `separe/ai-bots`. AI visibility uses it for robots.txt too.
 
 Every entry has a category from the vendor's own crawler page: [OpenAI](https://developers.openai.com/api/docs/bots), [Anthropic](https://support.claude.com/en/articles/8896518), Google ([common](https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers), [special-case](https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers), [user-triggered](https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers)), [Perplexity](https://docs.perplexity.ai/docs/resources/perplexity-crawlers), [Apple](https://support.apple.com/en-us/119829), [Meta](https://developers.facebook.com/documentation/sharing/webmasters/web-crawlers), [Amazon](https://developer.amazon.com/docs/amazonbot/amazonbot.html), [Mistral](https://docs.mistral.ai/robots), [Common Crawl](https://commoncrawl.org/ccbot), [DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot), [You.com](https://you.com/docs/youbot) and [Ai2](https://allenai.org/crawler). Operators without a crawler page (ByteDance, Cohere, DeepSeek and smaller ones) are classified from [ai.robots.txt](https://github.com/ai-robots-txt/ai.robots.txt).
 
@@ -155,7 +155,7 @@ Every entry has a category from the vendor's own crawler page: [OpenAI](https://
 
 What to know:
 
-- `Google-Extended` and `Applebot-Extended` are robots.txt tokens, not user agents. Googlebot and Applebot read them, so no firewall can match them. The GEO plugin puts them into robots.txt.
+- `Google-Extended` and `Applebot-Extended` are robots.txt tokens, not user agents. Googlebot and Applebot read them, so no firewall can match them. AI visibility puts them into robots.txt.
 - Search engines (Googlebot, bingbot, Applebot, DuckDuckBot) are never in a list.
 - The `scrapers` list (in the `ai-training` preset) has categories too: `scraper` (Scrapy, colly, …), `browser-automation` (HeadlessChrome, PhantomJS), `seo` (MJ12bot, DotBot, …) and `scanner`.
 - `tools` entries are `http-library`.

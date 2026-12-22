@@ -81,14 +81,14 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       site: [['Content Summit 2026', '/events/content-summit-2026']], studio: [['Field showcase', 'content/fieldShowcase/field-showcase']] },
   ] },
   { title: 'SEO and AI visibility', items: [
-    { title: 'Meta, canonical URLs and share images', text: 'Titles, descriptions, canonical URLs, hreflang and Open Graph come from the SEO plugin, per language; share images are generated cards (Share images).', studio: [['SEO', 'plugins/seo/seo'], ['Share images', 'plugins/og/share-images']] },
+    { title: 'Meta, canonical URLs and share images', text: 'Titles, descriptions, canonical URLs, hreflang and Open Graph come from the SEO plugin, per language; share images are generated cards (Share images).', studio: [['SEO', 'plugins/seo/seo'], ['Share images', 'plugins/seo/share-images']] },
     { title: 'Structured data', text: 'WebSite and Organization on the home page, BlogPosting on posts, a JobPosting on Open positions, a ProductGroup on Field notebook and FAQPage where a page has questions, in a JSON-LD script.', site: [['Home', '/'], ['Open positions', '/about/careers/open-positions'], ['Field notebook', '/field-notebook']] },
-    { title: 'Sitemaps and robots', text: 'One sitemap per site with alternates per language; robots.txt with the AI crawler rules of the GEO plugin.', site: [['sitemap.xml', '/sitemap.xml'], ['robots.txt', '/robots.txt']] },
+    { title: 'Sitemaps and robots', text: 'One sitemap per site with alternates per language; robots.txt with rules for AI crawlers.', site: [['sitemap.xml', '/sitemap.xml'], ['robots.txt', '/robots.txt']] },
     { title: 'Feeds', text: 'RSS, Atom and JSON Feed of the posts (the blog feed carries the full text), the whole site, each topic and each author, with autodiscovery links in every page\'s head.',
       site: [['feed.xml', '/feed.xml'], ['The blog feed', '/blog/feed.xml'], ['JSON Feed', '/feed.json']], studio: [['Feeds', 'settings/feeds']] },
     { title: 'Custom feeds', text: 'Blog posts export: every post as JSON and CSV with its URL, date, authors, categories, tags, image and excerpt.', site: [['posts-export.json', '/feeds/posts-export.json'], ['posts-export.csv', '/feeds/posts-export.csv']], studio: [['Custom feeds', 'settings/feeds']] },
     { title: 'Search', text: 'The search page asks Separe\'s search (ranked by the text, typos forgiven) and filters the results by type.', site: [['Search', '/search?q=plain%20expret']] },
-    { title: 'llms.txt and Markdown pages', text: 'The site\'s llms.txt from the GEO plugin, and every page as Markdown: add .md to its URL.', site: [['llms.txt', '/llms.txt'], ['A post as Markdown', '/blog/hello-world.md']], studio: [['AI visibility', 'plugins/geo/geo']] },
+    { title: 'llms.txt and Markdown pages', text: 'The site\'s llms.txt from the SEO plugin, and every page as Markdown: add .md to its URL.', site: [['llms.txt', '/llms.txt'], ['A post as Markdown', '/blog/hello-world.md']], studio: [['AI visibility', 'plugins/seo/ai']] },
     { title: 'Redirects', text: 'Managed redirects apply before the page: /news goes to /blog, and the deleted 2025 checklist to "Readable type for long articles".', site: [['/news', '/news'], ['/blog/launch-checklist-2025', '/blog/launch-checklist-2025']], studio: [['Redirects', 'settings/languages/redirects']] },
   ] },
   { title: 'Editing', items: [

@@ -30,6 +30,7 @@ import { live } from './live/index.ts' // TES-008
 import { closeSubscriptions } from './mcp/subscriptions.ts' // TES-728
 import { emailService } from './email/service.ts' // WS-N
 import { fileFollow } from './media/follow.ts' // TES-477
+import { aiTags } from './media/ai-tags.ts' // TES-549
 import { imageWarm } from './media/warm.ts' // TES-707
 import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
 import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
@@ -72,6 +73,7 @@ export function startJobs(app: App) {
   startProjectTrash(app) // TES-925: hourly, deleted projects whose time in the trash is over go for good
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
   fileFollow(app).start() // TES-477, TES-509: finish file moves a previous process left, retry failed ones (files follow their documents)
+  aiTags(app).start() // TES-549: tag new images with AI where a project asks for it
   imageWarm(app).start() // TES-707: make image sizes on upload and publish, in the background, before the first visitor asks
   app.content.resumeValidation() // TES-541: validation passes a previous process left unfinished
   app.jobs.every('image-hashes', { intervalMs: 10 * 60_000, firstMs: 30_000, run: () => backfillImageHashes(app) }) // TES-548: perceptual hashes of images stored before 0.82 or by imports

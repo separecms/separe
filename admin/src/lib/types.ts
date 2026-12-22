@@ -121,6 +121,8 @@ export interface MediaSettings {
   presets?: Record<string, string>; transforms?: { mode?: 'any' | 'presets'; widths?: number[] }
   /** TES-707: sizes made before the first visitor (defaults on, 3840). */
   warm?: { enabled?: boolean; maxWidth?: number; qualities?: number[]; aspectRatios?: string[] }
+  /** TES-549: AI tags for new images (defaults off, 8 tags, 200 images a day; perDay 0: no limit). */
+  aiTags?: { onUpload?: 'off' | 'suggest' | 'apply'; max?: number; perDay?: number }
 }
 export interface ProjectSettings {
   /** TES-865: every member signed in to the Studio sees the members' emails (default: admins and who may publish). */

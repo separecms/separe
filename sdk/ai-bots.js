@@ -1,5 +1,5 @@
 // TES-331 (0.20): the AI bot catalogue, shared by the firewall (sdk/firewall-presets.js derives its ai-training,
-// ai-search and ai-assistants lists from it) and the GEO plugin (robots.txt groups, hit counting; plugins/geo/lib/bots.js
+// ai-search and ai-assistants lists from it) and the SEO plugin (robots.txt groups, hit counting; plugins/seo/ai/bots.js
 // imports it, and its Studio module gets the bot lists from the plugin's routes). Zero dependencies, no imports.
 // Exported as separe/ai-bots (TES-327; also re-exported from separe/firewall).
 //

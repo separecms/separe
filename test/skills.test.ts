@@ -338,7 +338,7 @@ test('distribution: GET /v1/skills is public and serves Markdown', async () => {
   const body = await res.json() as { version: string; skills: { name: string; url: string; uri: string }[] }
   // The seed loads the built-in plugins (TES-354: the demo's site settings use the SEO plugin's seoSite type), so their
   // skills follow the core ones. TES-555: and Blocks kit, the example plugin of the demo config, which the seed uses.
-  assert.deepEqual(body.skills.map((s) => s.name), [...EXPECTED, 'seo', 'geo', 'og', 'menus', 'blocks-kit'])
+  assert.deepEqual(body.skills.map((s) => s.name), [...EXPECTED, 'seo', 'menus', 'blocks-kit'])
   assert.equal(body.skills[0].url, `http://cms.test/v1/skills/${EXPECTED[0]}`)
   const one = await http.request('http://cms.test/v1/skills/separe-best-practices')
   assert.equal(one.status, 200)
@@ -475,16 +475,18 @@ const pluginCodes = (plugin: string) => {
 }
 
 test('plugin skills: valid frontmatter, named after the plugin, only tools of core or the plugin, links into docs/', () => {
-  assert.deepEqual(PLUGIN_SKILLS.map((s) => s.name).sort(), ['ai-assets', 'geo', 'menus', 'og', 'seo', 'seo-insights'])
+  assert.deepEqual(PLUGIN_SKILLS.map((s) => s.name).sort(), ['ai-assets', 'menus', 'seo', 'seo-insights'])
   const problems: string[] = []
   for (const s of PLUGIN_SKILLS) {
-    const md = readFileSync(join(s.dir, s.name, 'SKILL.md'), 'utf8')
-    const { frontmatter, body } = parseSkill(md)
+    const { frontmatter, body: main } = parseSkill(readFileSync(join(s.dir, s.name, 'SKILL.md'), 'utf8'))
+    const refs = join(s.dir, s.name, 'references')
+    const files = [{ at: join(s.dir, s.name), text: main }, ...(existsSync(refs) ? readdirSync(refs).map((f) => ({ at: refs, text: readFileSync(join(refs, f), 'utf8') })) : [])]
+    const body = files.map((f) => f.text).join('\n')
     assert.equal(frontmatter.name, s.name)
     assert.ok(s.name === s.plugin || s.name.startsWith(`${s.plugin}-`), `${s.name}: a plugin skill is named after its plugin`)
     assert.ok(frontmatter.description.length >= 120 && /\bUse when\b/.test(frontmatter.description), `${s.name}: description`)
     assert.equal(frontmatter.metadata?.audience, 'server', `${s.name}: plugin skills are server skills (metadata.audience: server)`)
-    assert.ok(ECOSYSTEM_LINE.test(body), `${s.name}: needs the audience line with the ecosystem link`)
+    assert.ok(ECOSYSTEM_LINE.test(main), `${s.name}: needs the audience line with the ecosystem link`)
     // Plugin tools are allowed in plugin skills: their manifests list them (a skill may mention another plugin's tool
     // for when that plugin is on too, e.g. SEO pointing at AI Assets for alt text).
     const own = new Set<string>(PLUGIN_SKILLS.flatMap((x) => JSON.parse(readFileSync(join(ROOT, 'plugins', x.plugin, 'manifest.json'), 'utf8')).provides?.mcpTools ?? []))
@@ -497,10 +499,11 @@ test('plugin skills: valid frontmatter, named after the plugin, only tools of co
       if (!CODES.has(id) && !codes.has(id)) problems.push(`${s.name}: \`${id}\` is neither an MCP tool of core or a plugin nor a code they use`)
     }
     if (!tools) problems.push(`${s.name}: names no MCP tool`)
-    for (const m of body.matchAll(/\]\(([^)\s]+)\)/g)) {
+    for (const { at, text } of files) for (const m of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       const [path, anchor] = m[1].split('#')
       if (/^[a-z][a-z0-9+.-]*:/i.test(m[1]) || !path) continue
-      const abs = resolve(s.dir, s.name, path)
+      const abs = resolve(at, path)
+      if (existsSync(abs) && abs.startsWith(join(s.dir, s.name) + '/')) continue
       if (!existsSync(abs) || !abs.startsWith(join(ROOT, 'docs') + '/')) { problems.push(`${s.name}: ${m[1]} is not a docs page`); continue }
       if (anchor && !headingsOf(readFileSync(abs, 'utf8')).some((h) => h.anchor === anchor)) problems.push(`${s.name}: no heading #${anchor} in ${path}`)
     }
@@ -509,22 +512,22 @@ test('plugin skills: valid frontmatter, named after the plugin, only tools of co
 })
 
 test('plugin skills: served at /v1/skills and as MCP resources only where the plugin is on', async () => {
-  await app.plugins.register(['builtin:seo', 'builtin:geo', join(ROOT, 'plugins/ai-assets/index.js')])
+  await app.plugins.register(['builtin:seo', join(ROOT, 'plugins/ai-assets/index.js')])
   const res = await http.request('http://cms.test/v1/skills')
   const body = await res.json() as { skills: { name: string; plugin?: string }[] }
-  assert.deepEqual(body.skills.filter((s) => s.plugin).map((s) => [s.name, s.plugin]), [['seo', 'seo'], ['geo', 'geo'], ['og', 'og'], ['menus', 'menus'], ['blocks-kit', 'blocks-kit'], ['ai-assets', 'ai-assets']])
+  assert.deepEqual(body.skills.filter((s) => s.plugin).map((s) => [s.name, s.plugin]), [['seo', 'seo'], ['menus', 'menus'], ['blocks-kit', 'blocks-kit'], ['ai-assets', 'ai-assets']])
   assert.deepEqual(body.skills.filter((s) => !s.plugin).map((s) => s.name), EXPECTED) // core skills first, unchanged
   const seo = await (await http.request('http://cms.test/v1/skills/seo')).text()
   assert.match(seo, /^---\nname: seo\n/)
   assert.match(seo, /\]\(http:\/\/cms\.test\/llms\/guides\/seo\.md\)/, 'docs links of in-repo plugin skills are rewritten (TES-903: to the public pages)')
   // MCP: listed and readable in a project where the plugin is on; gone once the project turns it off.
   const uris = async () => ((await rpc('resources/list')).result.resources as { uri: string }[]).map((r) => r.uri)
-  assert.ok((await uris()).includes('separe://skill/geo'))
-  assert.match((await rpc('resources/read', { uri: 'separe://skill/geo' })).result.contents[0].text, /^---\nname: geo/)
-  app.plugins.switchProject(pid, { geo: false })
-  assert.ok(!(await uris()).includes('separe://skill/geo'))
-  assert.equal((await rpc('resources/read', { uri: 'separe://skill/geo' })).error.code, -32002)
-  app.plugins.switchProject(pid, { geo: true })
+  assert.ok((await uris()).includes('separe://skill/menus'))
+  assert.match((await rpc('resources/read', { uri: 'separe://skill/menus' })).result.contents[0].text, /^---\nname: menus/)
+  app.plugins.switchProject(pid, { menus: false })
+  assert.ok(!(await uris()).includes('separe://skill/menus'))
+  assert.equal((await rpc('resources/read', { uri: 'separe://skill/menus' })).error.code, -32002)
+  app.plugins.switchProject(pid, { menus: true })
   // The instance switch hides a plugin's skills from /v1/skills too.
   const { setInstancePlugins } = await import('../src/plugins/enablement.ts')
   setInstancePlugins(app, { 'ai-assets': false })
@@ -542,23 +545,25 @@ test('TES-327: separe agents skills adds the skills of the plugins that are on i
   // Plugin skills come in whatever their audience; without names the package's client skills come too.
   assert.equal(await agents(['skills', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }), 0)
   const results = JSON.parse(out).skills as { name: string; status: string; plugin?: string }[]
-  assert.deepEqual(results.filter((r) => r.plugin).map((r) => [r.name, r.plugin, r.status]), [['seo', 'seo', 'installed'], ['geo', 'geo', 'installed'], ['og', 'og', 'installed'], ['menus', 'menus', 'installed'], ['blocks-kit', 'blocks-kit', 'installed'], ['ai-assets', 'ai-assets', 'installed']])
+  assert.deepEqual(results.filter((r) => r.plugin).map((r) => [r.name, r.plugin, r.status]), [['seo', 'seo', 'installed'], ['menus', 'menus', 'installed'], ['blocks-kit', 'blocks-kit', 'installed'], ['ai-assets', 'ai-assets', 'installed']])
   assert.deepEqual(results.filter((r) => !r.plugin).map((r) => r.name), CLIENT)
-  assert.equal(readFileSync(join(target, 'geo', 'SKILL.md'), 'utf8'), await (await http.request('http://cms.test/v1/skills/geo')).text())
+  // An installed copy sits next to its references, so its links to them are relative.
+  assert.equal(readFileSync(join(target, 'seo', 'SKILL.md'), 'utf8'), (await (await http.request('http://cms.test/v1/skills/seo')).text()).replaceAll('](separe://skill/seo/', ']('))
+  assert.ok(existsSync(join(target, 'seo', 'references', 'ai-visibility.md')))
   // Names pick plugin skills too; a second run is unchanged; a local edit is kept unless --force.
   out = ''
-  assert.equal(await agents(['skills', 'geo', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }), 0)
-  assert.deepEqual(JSON.parse(out).skills.map((r: { name: string; status: string }) => [r.name, r.status]), [['geo', 'unchanged']])
-  writeFileSync(join(target, 'geo', 'SKILL.md'), 'local edit')
-  assert.equal(await agents(['skills', 'geo', '--url', 'http://cms.test', '--dir', target]), 1)
-  assert.equal(readFileSync(join(target, 'geo', 'SKILL.md'), 'utf8'), 'local edit')
-  assert.equal(await agents(['skills', 'geo', '--url', 'http://cms.test', '--dir', target, '--force']), 0)
+  assert.equal(await agents(['skills', 'seo', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }), 0)
+  assert.deepEqual(JSON.parse(out).skills.map((r: { name: string; status: string }) => [r.name, r.status]), [['seo', 'unchanged']])
+  writeFileSync(join(target, 'seo', 'SKILL.md'), 'local edit')
+  assert.equal(await agents(['skills', 'seo', '--url', 'http://cms.test', '--dir', target]), 1)
+  assert.equal(readFileSync(join(target, 'seo', 'SKILL.md'), 'utf8'), 'local edit')
+  assert.equal(await agents(['skills', 'seo', '--url', 'http://cms.test', '--dir', target, '--force']), 0)
   // --list names the plugin; a plugin that is off for the instance is not offered.
   const { setInstancePlugins } = await import('../src/plugins/enablement.ts')
   setInstancePlugins(app, { 'ai-assets': false })
   out = ''
   assert.equal(await agents(['skills', '--list', '--url', 'http://cms.test'], (s) => { out += s + '\n' }), 0)
-  assert.match(out, /^geo +plugin geo /m)
+  assert.match(out, /^seo +plugin seo /m)
   assert.doesNotMatch(out, /ai-assets/)
   setInstancePlugins(app, { 'ai-assets': true })
   // MCP needs a server: without one, a clear error and exit 1.

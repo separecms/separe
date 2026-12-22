@@ -530,7 +530,7 @@ DELETE /v1/dashboards/organization/:organizationId/definition?dryRun=1
 
 ### Templates
 
-A project's purposes and a starting dashboard built for each (project admins). Guide: [Dashboards › Start from a template](../../guides/dashboards.md#start-from-a-template).
+A project's use cases and a starting dashboard built for each (project admins). Guide: [Dashboards › Start from a template](../../guides/dashboards.md#start-from-a-template).
 
 ```http
 GET  /v1/dashboards/project/:projectId/templates
@@ -538,17 +538,18 @@ POST /v1/dashboards/project/:projectId/templates/:template/apply
 GET  /v1/dashboards/project/:projectId/templates/:template/code
 ```
 
-`GET …/templates` answers the purposes and every template:
+`GET …/templates` answers the use cases and every template:
 
 ```json
 {
   "dashboard": { "scope": "project", "id": "p1", "custom": false, "owner": "live", "editable": true },
-  "purposes": {
+  "useCases": {
     "primary": "website",
-    "purposes": [{ "id": "website", "score": 5, "signals": ["sites", "public pages with a slug", "SEO plugin", "analytics", "webhooks"] }]
+    "looksLike": "a website",
+    "matches": [{ "id": "website", "score": 5, "signals": ["sites", "public pages with a slug", "SEO plugin", "analytics", "webhooks"] }]
   },
   "templates": [{
-    "id": "website", "title": "Website", "description": "…", "purposes": ["website"],
+    "id": "website", "title": "Website", "description": "…", "useCase": "website",
     "recommended": true, "includes": ["leads"], "applicable": true, "widgets": 14,
     "definition": { "sections": [ … ] },
     "skipped": [{ "widget": "seo.score", "title": "SEO score", "reason": "the seo plugin is off or not installed" }]
@@ -556,14 +557,14 @@ GET  /v1/dashboards/project/:projectId/templates/:template/code
 }
 ```
 
-- **`purposes`**: computed from the project's facts each time, never stored. A purpose applies from 2 points; `primary` is the highest (ties: knowledge, workspace, website, leads), or `general` when none applies.
+- **`useCases`**: what the project is for, computed from its facts each time, never stored. A use case applies from 2 points; `primary` is the highest (ties: workspace, website, leads), or `general` when none applies.
 - **`templates`**: `website`, `workspace`, `leads` and `default`. Each `definition` is built for this project: its views, types, modules and plugins. A widget whose module, plugin, permission or saved view is missing is in `skipped` with the reason, never placed.
-- **`recommended`**: the primary purpose's template. `includes` names the other purposes whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
+- **`recommended`**: the primary use case's template. `includes` names the other use cases whose sections it stacks below, without placing a widget twice. A project nobody arranged shows this template as its dashboard.
 - **`applicable`**: it places at least one widget here.
 - **`saved`**: a template the organization saved (below), built for this project like the others; `savedAt` and `savedBy` say when and by whom.
 - **`saveable`** (top level): you may save and delete the organization's templates; `limit` is how many it keeps (20).
 
-The organization dashboard has the same `GET …/templates` and `POST …/apply` under `/v1/dashboards/organization/:organizationId` (its administrators): the template `default` (the built-in home) and the templates saved from the organization dashboard. `purposes` is `general` there.
+The organization dashboard has the same `GET …/templates` and `POST …/apply` under `/v1/dashboards/organization/:organizationId` (its administrators): the template `default` (the built-in home) and the templates saved from the organization dashboard. `useCases.primary` is `general` there.
 
 `POST …/apply` takes `{ "mode": "replace" | "append", "tab"?: "<key>", "dryRun"?: true }` (`dryRun` also in the query). On a dashboard with tabs it changes the tab named by `tab` (the first by default); a new key adds a tab titled after the template. `replace` makes the template the dashboard; `append` adds its sections below the current ones, without the widgets already placed; a section whose title the dashboard already has takes the new widgets. The answer is the saved definition with `{ template, mode, changes, skipped }`; `changes` lists each `tab_added`, `tab_removed`, `tab_changed`, `tab_moved`, `section_added`, `widget_added`, `widget_removed`, `widget_changed` and `widget_moved`. A dry run saves nothing. The activity log records `dashboard.updated`.
 

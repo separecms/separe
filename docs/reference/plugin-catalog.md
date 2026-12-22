@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-22
 ---
 
 # Plugin catalog format
@@ -137,7 +137,7 @@ What the plugin uses and provides (optional):
   - Studio: `studio` for any slot, or the slots by name: `studio.fieldComponents`, `studio.fieldTypes`, `studio.documentActions`, `studio.documentPanels`, `studio.tools`, `studio.dashboardWidgets`, `studio.stylesheets`, `studio.assistActions`, `studio.portableTextBlocks`, `studio.mediaActions`, `studio.assetPanels`, `studio.assetAiActions`, `studio.assetSources`, `studio.documentBadges`, `studio.documentViews`, `studio.arrayItemPreviews`.
 - **`provides`**: an object listing what users will see: `routes`, `mcpTools`, `schemaTypes`, `validators`, `skills`, `studio`, … It is free form. The catalog merges it with what the code really provides. The code wins, and the manifest adds names where the code only says that it has MCP tools or routes.
 - **`permissions`**: the permissions the plugin's routes and tools ask for. A list, or `{ "<purpose>": "<permission>" }`. Values: `content:read`, `content:write`, `content:publish`, `assets:write`, `schema:write`, `admin`, …
-- **`calls`**: the plugins whose routes this plugin calls with [`ctx.plugins.call`](plugin-api/context.md#ctxpluginscall), for example `["geo"]`. Other calls are refused (`403 plugin_call_not_declared`). Names only, not its own name. The definition's `calls` wins when both are set and they differ (warning).
+- **`calls`**: the plugins whose routes this plugin calls with [`ctx.plugins.call`](plugin-api/context.md#ctxpluginscall), for example `["seo"]`. Other calls are refused (`403 plugin_call_not_declared`). Names only, not its own name. The definition's `calls` wins when both are set and they differ (warning).
 - **`options`**: the options schema (Separe fields, as in the definition). The definition wins when both are set and they differ (warning).
 - **`settings`**: the plugin's settings screens ([Plugin API: settings screens](plugin-api/options-and-hooks.md#settings-screens)).
 
@@ -158,7 +158,7 @@ Network keys (optional):
 - **`network.outbound`**: whether the plugin calls other servers.
 - **`network.hosts`**: hosts `ctx.fetch` may call: `api.example.com`, `*.example.com` (any subdomain), or `*` (any public host, with a warning).
 - **`network.optionHosts`**: option names whose URL value adds its host (an admin-set base URL). Each must be an option in `options`.
-- **`network.siteHosts`**: `true` lets `ctx.fetch` also call the hosts of the project's own site URLs (Settings › Websites), and only those of the project it runs in. It is for checks of the project's website, such as the GEO plugin's llms.txt site check.
+- **`network.siteHosts`**: `true` lets `ctx.fetch` also call the hosts of the project's own site URLs (Settings › Websites), and only those of the project it runs in. It is for checks of the project's website, such as the llms.txt site check of the SEO plugin.
 - **`network.note`**: free text for the admin.
 - **`network.purposes`**: see [Listing fields](#listing-fields).
 
@@ -185,7 +185,7 @@ From AI Assets (shortened):
     "hosts": ["api.openai.com", "api.stability.ai", "…"],
     "optionHosts": ["openaiBaseUrl"],
     "purposes": {
-      "api.openai.com": "OpenAI: image generation, and vision for alt text and focal points",
+      "api.openai.com": "OpenAI: image generation",
       "api.stability.ai": "Stability AI: image generation and edits",
       "openaiBaseUrl": "An OpenAI-compatible gateway, when an admin sets one"
     }
@@ -195,17 +195,16 @@ From AI Assets (shortened):
       "title": "Generate images",
       "description": "Create images from a prompt and save them to the media library."
     },
-    "ai_assets_describe_image": {
-      "title": "Write alt text",
-      "description": "Describe an image in every project language and store the alt text."
+    "ai_assets_edit_image": {
+      "title": "Edit an image",
+      "description": "Make a variation, remove the background or extend the canvas of an existing image."
     }
   },
   "instanceOnlyOptions": ["maxDownloadMb"],
-  "llm": "optional",
   "test": {
     "route": "GET /plugins/ai-assets/:pid/status",
     "title": "Check the provider",
-    "description": "Shows whether the image provider has an API key and which model and vision source a project uses."
+    "description": "Shows whether the image provider has an API key and which model a project uses."
   }
 }
 ```
@@ -400,14 +399,14 @@ In code, `pluginEnabled(app, name, { organizationId, projectId })` (`src/plugins
 
 The plugins in the repository's `plugins/` folder carry complete manifests and serve as examples. Each has its own version (`manifest.json`) and `CHANGELOG.md`, released with Separe ([Version and changelog](#version-and-changelog)).
 
-- **Built in**: `seo`, `geo` and `og` (Share images, off in every project until turned on) ([Plugins](../extending/plugins.md#built-in-plugins)).
+- **Built in**: `seo` and `menus` (off in every project until turned on) ([Plugins](../extending/plugins.md#built-in-plugins)).
 - **Optional**: [installed in Server admin › Modules & plugins](../extending/plugins.md#install-a-bundled-plugin-from-server-admin) or listed in the server config.
 
 The optional ones:
 
 - **[`ai-assets`](../extending/ai-assets.md)**. Category `ai`.
   - Network: the image providers' hosts, plus an admin-set base URL (`optionHosts`).
-  - Adds image generation, alt text and focal points: routes, MCP tools, an asset source, media actions, an asset panel and a tool page in the Studio, a skill, secret options.
+  - Adds image generation and edits: routes, MCP tools, an asset source, a media action and an asset panel in the Studio, a skill, secret options.
 - **[`seo-insights`](../guides/seo-insights.md)**. Category `seo`.
   - Network: `oauth2.googleapis.com` and `www.googleapis.com` (Google Search Console), with `purposes`. `llm: "optional"` (title suggestions).
   - Adds Search Console data, opportunities and link suggestions: routes, MCP tools (`mcpToolset: "seo-insights"`), the step `plugin:seo-insights/sync`, a document panel, a tool page, a skill, a secret option and a `test` route.

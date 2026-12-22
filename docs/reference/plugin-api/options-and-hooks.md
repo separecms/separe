@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 # Plugin API: options, hooks and schema
@@ -11,6 +11,7 @@ The API version and the index of every extension point are on the [Plugin API](.
 **On this page**
 
 - [Options](#options)
+- [Parts](#parts)
 - [Hooks](#hooks)
 - [Validators](#validators)
 - [Schema types](#schema-types)
@@ -284,6 +285,52 @@ Rules:
 - A plugin with `perSite` fields cannot declare its own option named `sites` (a load error).
 - `ctx.options.sites` holds the raw entries.
 
+## Parts
+
+A plugin that does several jobs can split what it adds into parts, each with its own switch. The built-in `seo` does: `search`, `ai` and `images`. A project then turns on one job without the others.
+
+1. List the parts in `manifest.json`. `defaultEnabled: false` leaves a part off until somebody turns it on; `guide` is the part's page in Help.
+
+   ```json
+   {
+     "parts": [
+       { "name": "feed", "title": "Feed", "description": "A product feed." },
+       { "name": "badges", "title": "Badges", "defaultEnabled": false }
+     ],
+     "settings": [{ "id": "feed", "title": "Feed", "part": "feed", "fields": ["currency"] }]
+   }
+   ```
+
+2. Give each part what it adds:
+
+   ```js
+   export default definePlugin({
+     name: 'shop', version: '1.0.0',
+     options,
+     parts: {
+       feed: { routes: feedRoutes, mcpTools: feedTools },
+       badges: { schemaTypes: [badge], dashboardWidgets: [badgeWidget] },
+     },
+   })
+   ```
+
+   A part takes `routes`, `mcpTools`, `schemaTypes`, `validators` and `dashboardWidgets`. Hooks, the sitemap, type options and everything outside `parts` belong to the plugin.
+
+3. Mark Studio extensions (tools, panels, widgets) with `part: 'badges'`.
+
+The switches:
+
+- The name is `<plugin>.<part>`, in the same maps as the plugin's own switch: **Modules & plugins** of the server, the organization and the project, `PATCH /v1/projects/:pid/plugins`, `update_settings` and the settings file.
+
+  ```json
+  { "plugins": { "shop.badges": true } }
+  ```
+
+- A part is on only where its plugin is on. Turning the plugin off keeps the switches of its parts.
+- While a part is off, its routes answer `404 plugin_disabled`, and its tools, types, validators, widgets and settings pages are not there.
+- `ctx.parts` tells the plugin which parts are on (`{ feed: true, badges: false }`).
+- A server's default for every project is `parts` in the config entry: `{ use: 'separe-plugin-shop', parts: { badges: true } }`.
+
 ## Hooks
 
 | Hook | Sync? | Can it block the write? |
@@ -431,7 +478,7 @@ typeOptions: {
 },
 ```
 
-- The key is the name inside `options` (`og` checks `options.og`). The first loaded plugin with a key checks it.
+- The key is the name inside `options` (`seo` checks `options.seo` and `options.og`). The first loaded plugin with a key checks it.
 - The check gets the value, the type as written, every type, and `checkExpression(expr)`, which returns a GROQ-lite parse error or `null`.
 - Return `[{ path, message }]`, with `path` relative to the key. Any issue refuses the save: `422 invalid_schema`, at `types[i].options.<key>.<path>`, with `(plugin <name>)` after the message.
 - The check runs whenever the plugin is loaded, also in projects where it is off.

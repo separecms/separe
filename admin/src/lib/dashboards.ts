@@ -95,14 +95,14 @@ export function ownTabKey(tab: DefinitionTab, others: Iterable<string> = []): st
   return key
 }
 
-/** TES-817: a project's purposes (computed from its facts, never stored). */
-export type DashboardPurpose = 'website' | 'workspace' | 'leads'
-export interface ProjectPurposes { primary: DashboardPurpose | 'general'; purposes: { id: DashboardPurpose; score: number; signals: string[] }[] }
+/** TES-817: what a project is for (src/use-cases.ts; computed from its facts, never stored). */
+export type UseCase = 'website' | 'workspace' | 'leads' | 'general'
+export interface ProjectUseCases { primary: UseCase; looksLike: string; matches: { id: UseCase; score: number; signals: string[] }[] }
 /** A widget a template leaves out, and why. */
 export interface SkippedWidget { widget: string; title: string; reason: string }
 export interface DashboardTemplate {
-  id: string; title: string; description: string; purposes: string[]
-  /** The primary purpose's template; `includes` names the purposes stacked below it. */
+  id: string; title: string; description: string; useCase: UseCase | null
+  /** The primary use case's template; `includes` names the ones stacked below it. */
   recommended: boolean; includes?: string[]
   /** It places at least one widget here. */
   applicable: boolean; widgets: number
@@ -111,7 +111,7 @@ export interface DashboardTemplate {
   saved?: boolean; savedAt?: string; savedBy?: string | null
 }
 export interface TemplateGallery {
-  dashboard: DashboardInfo; purposes: ProjectPurposes; templates: DashboardTemplate[]
+  dashboard: DashboardInfo; useCases: ProjectUseCases; templates: DashboardTemplate[]
   /** TES-817 (K3): this person may save and delete the organization's templates; how many it keeps. */
   saveable: boolean; limit: number
 }
@@ -148,7 +148,7 @@ export const dashboardApi = {
   save: (t: DashboardTarget, def: DashboardLayout) =>
     api<{ dashboard: DashboardInfo; definition: DashboardLayout }>(`${dashboardPath(t.scope, t.id)}/definition`, { method: 'PUT', body: def, query: dsQuery(t) }),
   reset: (t: DashboardTarget) => api<{ reset: boolean }>(`${dashboardPath(t.scope, t.id)}/definition`, { method: 'DELETE' }),
-  /** TES-817: the project's purposes and each starting template built for it, the organization's saved ones too (admins). */
+  /** TES-817: the project's use cases and each starting template built for it, the organization's saved ones too (admins). */
   templates: (t: DashboardTarget) => api<TemplateGallery>(`${dashboardPath(t.scope, t.id)}/templates`, { query: dsQuery(t) }),
   /** TES-817: apply a template (replace or append; a dry run returns the changes and saves nothing). */
   applyTemplate: (t: DashboardTarget, template: string, o: { mode: 'replace' | 'append'; dryRun?: boolean; tab?: string }) =>

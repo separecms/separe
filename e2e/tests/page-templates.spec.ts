@@ -106,7 +106,7 @@ test('a template opens marked Template, placeholders as chips; Make default; Sav
   await expect(dialog).toBeHidden()
   await expect.poll(async () => (await templates()).templates.map((t) => t.title).sort()).toEqual(['Landing page', 'Meeting notes', 'Project brief'])
 
-  // The Templates dialog: the default first, ↓ moves, the preview follows; delete with the in-app confirmation.
+  // The Templates dialog: the default first; a template's page has its preview; delete with the in-app confirmation.
   await page.goto(studio('/content/wiki'))
   await expect(page.getByTestId('pages-database')).toBeVisible()
   if (isPhone(page)) {
@@ -117,24 +117,18 @@ test('a template opens marked Template, placeholders as chips; Make default; Sav
   await page.getByTestId('manage-templates').click()
   const all = page.getByTestId('templates-dialog')
   await expect(all).toBeVisible()
-  const list = all.getByTestId('templates-list')
-  await expect(list.getByRole('option').first()).toContainText('Meeting notes')
-  await list.focus()
-  await page.keyboard.press('ArrowDown')
-  await expect(all.getByTestId('template-preview')).toContainText(/Landing page|Project brief/)
-  if (isPhone(page)) {
-    await noSideScroll(page)
-    // Nothing inside the dialog scrolls sideways either.
-    expect(await all.getByTestId('templates-body').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
-  }
-  await list.getByRole('option', { name: /Landing page/ }).click()
+  const cards = all.getByTestId('template')
+  await expect(cards.first()).toContainText('Meeting notes')
+  if (isPhone(page)) await noSideScroll(page)
+  await cards.filter({ hasText: 'Landing page' }).getByTestId('template-open').click()
+  await expect(all.getByTestId('template-preview')).toContainText('Landing page')
   await all.getByTestId('template-delete').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete template' }).click()
-  await expect(list.getByRole('option', { name: /Landing page/ })).toHaveCount(0)
+  await expect(cards.filter({ hasText: 'Landing page' })).toHaveCount(0)
+  await expect(cards).toHaveCount(2)
   await expect.poll(async () => (await templates()).templates.length).toBe(2)
   // Use from the dialog: the default template, a new page opens.
-  await list.getByRole('option', { name: /Meeting notes/ }).click()
-  await all.getByTestId('template-use').click()
+  await cards.filter({ hasText: 'Meeting notes' }).getByTestId('template-use').click()
   await expect(page.getByTestId('editor-title')).toHaveText('Meeting notes')
   await expect(page.getByTestId('template-badge')).toHaveCount(0)
 })

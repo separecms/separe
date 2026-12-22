@@ -316,7 +316,7 @@ A type without the option answers `422 corrections_not_enabled`; the hint names 
 ### On the website
 
 - **Structured data:** the [SEO plugin](seo/structured-data.md#corrections-in-the-article)'s Article lists each `correction` note as a schema.org `CorrectionComment`. A type without an updated date of its own (`options.dates.updated`) gets `dateModified` from the latest correction or update.
-- **Markdown and `llms-full.txt`:** the [GEO plugin](geo.md#markdown-pages) ends the page with a *Corrections and updates* section.
+- **Markdown and `llms-full.txt`:** [AI visibility](geo.md#markdown-pages) ends the page with a *Corrections and updates* section.
 - **The Next.js example** lists the notes under each post, in the post's language ("Correction, 2 November 2026: …").
 
 ## Embargoes

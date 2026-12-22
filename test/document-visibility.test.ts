@@ -9,7 +9,7 @@ import { securityHarness } from './security-helpers.ts'
 import { changesPublished } from '../src/mcp/policy.ts'
 import { publicEvent } from '../src/webhooks/worker.ts'
 
-const h = await securityHarness({}, { plugins: ['builtin:geo', 'builtin:seo'] })
+const h = await securityHarness({}, { plugins: ['builtin:seo'] })
 test.after(async () => { await h.app.plugins.dispose(); h.cleanup() })
 const P = `/p/${h.pid}/v1`
 const slug = (current: string) => ({ _type: 'slug', current })
@@ -285,7 +285,7 @@ test('URLs: a private document has none (resolve 404, sitemap, separe::url, llms
   assert.doesNotMatch(urls, /secret|internal/)
   // Even members get no URL for a private document (the website could not render it).
   assert.deepEqual(await query('{"open": separe::url("open", "en"), "secret": separe::url("secret", "en")}', {}, 'drafts'), { open: '/blog/open', secret: null })
-  const llms = await h.call('GET', `/plugins/geo/${h.pid}/llms.txt`, anon)
+  const llms = await h.call('GET', `/plugins/seo/${h.pid}/llms.txt`, anon)
   assert.equal(llms.status, 200, llms.text)
   assert.match(llms.text, /Open post/)
   assert.match(llms.text, /Shared answer/)
@@ -382,7 +382,7 @@ test('activity keeps no title of a private document; SEO metadata and the Studio
   assert.equal(meta.status, 404, meta.text)
   assert.doesNotMatch(meta.text, /SECRET/)
   assert.equal((await h.call('GET', `/plugins/seo/${h.pid}/meta?id=open`, anon)).status, 200)
-  const card = await h.call('GET', `/plugins/og/${h.pid}/card/production/secret.jpg`, anon)
+  const card = await h.call('GET', `/plugins/seo/${h.pid}/card/production/secret.jpg`, anon)
   assert.equal(card.status, 404)
 })
 

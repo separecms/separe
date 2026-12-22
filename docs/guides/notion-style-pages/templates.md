@@ -52,16 +52,16 @@ The page itself does not change. The copy is a draft marked as a template. Then 
 
 ### The templates dialog
 
-**New ▾** › **Templates…** lists the templates of the type with a full preview. For the selected template:
+**New ▾** › **Templates…** shows the templates of the type as cards. **Use template** starts from one. **Preview** opens it in full, with these actions:
 
-- **Use template** (or `Enter`, or a double click): a new page from it.
+- **Use template**: a new page from it.
 - **Edit**: open it in the editor, like any page.
 - **Make default** / **Remove default**: the [type's default](#default-templates).
 - **Use in this view**: the open view's own template (opened from a database or a desk list). Save the view to keep it.
 - **Duplicate**: a copy of a template that has no child pages. The copy is a template too.
 - **Delete…**: asks first. The template goes to the Trash with its child pages. Pages made from it stay as they are.
 
-**New template** at the bottom starts a blank one. The list is a listbox: `↑` `↓`, `Home` and `End` move, `Enter` uses the selected template. With more than six templates a search box filters them. At phone width the preview sits under the list.
+**New template** at the bottom starts a blank one. From ten templates a search box filters them.
 
 ### Edit a template
 

@@ -448,16 +448,16 @@ test('TES-413 featured image: pages get the built-in field, posts mark mainImage
   assert.ok(withImage.includes('home') && withImage.includes('about'), JSON.stringify(withImage))
   assert.ok(!withImage.includes('team'))
   // The SEO plugin: the demo has Share images on (0.44, TES-414), so /about shares its generated card (the featured
-  // image inside it); with the plugin off, the featured image itself, and explain names it.
+  // image inside it); with the part off, the featured image itself, and explain names it.
   const m = await get(`/plugins/seo/${pid}/meta?path=/about&site=main&explain=1`)
   assert.equal(m.status, 200, JSON.stringify(m.json))
-  assert.match(m.json.openGraph.images[0].url, new RegExp(`/plugins/og/${pid}/card/production/about\\.jpg\\?v=`))
+  assert.match(m.json.openGraph.images[0].url, new RegExp(`/plugins/seo/${pid}/card/production/about\\.jpg\\?v=`))
   assert.deepEqual([m.json.openGraph.images[0].width, m.json.openGraph.images[0].type], [1200, 'image/jpeg'])
   assert.equal(m.json.sources.ogImage.label, 'Share images › demo-brand template')
-  app.plugins.switchProject(pid, { og: false })
+  app.plugins.switchProject(pid, { 'seo.images': false })
   const plain = await get(`/plugins/seo/${pid}/meta?path=/about&site=main&explain=1`)
   assert.match(plain.json.openGraph.images[0].url, /\/images\//)
   assert.equal(plain.json.sources.ogImage.field, 'featuredImage')
   assert.equal(plain.json.sources.ogImage.label, 'This page › Featured image')
-  app.plugins.switchProject(pid, { og: true })
+  app.plugins.switchProject(pid, { 'seo.images': true })
 })

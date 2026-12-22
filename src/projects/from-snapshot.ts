@@ -33,6 +33,7 @@ import { rowFromManifest, type SnapshotManifest } from '../dataops/snapshots.ts'
 import { snapshotIdTime } from '../dataops/snapshot-view.ts'
 import type { SnapshotRow } from '../dataops/store.ts'
 import { checkTimeZone, normalizeNewProject } from '../setup/project.ts'
+import { foldFormerSettings } from '../plugins/former.ts'
 import { checkRedirectSettings } from '../i18n/redirects.ts'
 import { DEFAULT_SETTINGS } from '../store/sqlite/admin-store.ts'
 import { dropProject, holdingProject, snapshotPlaces } from './trash.ts'
@@ -256,6 +257,7 @@ function withoutAddresses(settings: Obj): { settings: Obj; websites: number; for
     if (Object.keys(f as Obj).some((k) => !FORM_BROUGHT.includes(k))) forms++
     return [type, Object.fromEntries(Object.entries(f as Obj).filter(([k]) => FORM_BROUGHT.includes(k)))]
   }))
+  if (isObj(s.plugins)) s.plugins = foldFormerSettings(s.plugins) // TES-892: a snapshot of an older server
   s.modules = { ...(isObj(s.modules) ? s.modules : {}), automations: false } // the owner's rule: a restored project starts with them off
   return { settings: s, websites, forms }
 }

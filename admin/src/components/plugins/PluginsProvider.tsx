@@ -55,6 +55,13 @@ async function importPlugin(p: ServerPlugin): Promise<StudioPluginDefinition> {
   return promise
 }
 
+/** TES-892: the module without what belongs to a part (`part: '<name>'` on an entry) that is off in the project. */
+function onlyPartsOn(def: StudioPluginDefinition, parts: ServerPlugin['parts']): StudioPluginDefinition {
+  const off = new Set((parts ?? []).filter((x) => !x.enabled).map((x) => x.name))
+  if (!off.size) return def
+  return Object.fromEntries(Object.entries(def).map(([k, v]) => [k, Array.isArray(v) ? v.filter((x: { part?: string } | string) => typeof x === 'string' || !x?.part || !off.has(x.part)) : v])) as unknown as StudioPluginDefinition
+}
+
 export function PluginsProvider({ children }: { children: ReactNode }) {
   const p = useOptionalProject()
   const pid = p?.pid ?? ''
@@ -62,7 +69,7 @@ export function PluginsProvider({ children }: { children: ReactNode }) {
   const server = useMemo(() => q.data?.plugins ?? [], [q.data])
   const loadErrors = useMemo(() => q.data?.loadErrors ?? [], [q.data])
   const wanted = server.filter((s) => s.enabled && s.studio)
-  const key = wanted.map((s) => `${s.name}@${s.version}`).join(',')
+  const key = wanted.map((s) => [`${s.name}@${s.version}`, ...(s.parts ?? []).filter((x) => x.enabled).map((x) => x.name)].join('.')).join(',')
   const [state, setState] = useState<{ key: string; loaded: LoadedStudioPlugin[]; errors: Record<string, string> }>({ key: '', loaded: [], errors: {} })
 
   useEffect(() => {
@@ -75,7 +82,7 @@ export function PluginsProvider({ children }: { children: ReactNode }) {
       const errors: Record<string, string> = {}
       results.forEach((r, i) => {
         const s = wanted[i]
-        if (r.status === 'fulfilled') loaded.push({ name: s.name, title: s.title, def: r.value })
+        if (r.status === 'fulfilled') loaded.push({ name: s.name, title: s.title, def: onlyPartsOn(r.value, s.parts) })
         else { errors[s.name] = (r.reason as Error)?.message ?? String(r.reason); console.error(`[plugin:${s.name}] Studio module failed to load:`, r.reason) }
       })
       setState({ key, loaded, errors })
@@ -210,7 +217,7 @@ export function usePluginDocumentViews(type: string): Tagged<DocumentView>[] {
 }
 
 /** Every tool of the plugins on in the project, tabs of other tools included (lib/nav-sections.ts: topTools, toolTabs). */
-export function usePluginTools(): (Tool & { plugin: string })[] {
+export function usePluginTools(): (Tool & { plugin: string; part?: string })[] {
   const { loaded } = usePluginsContext()
   // Stable while the loaded plugins are (the ⌘K palette memoizes its rows on it).
   return useMemo(() => loaded.flatMap((l) => (l.def.tools ?? []).map((t) => ({ ...t, plugin: l.name }))), [loaded])

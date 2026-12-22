@@ -7,7 +7,7 @@
 // starts with none, translation sync and translation jobs leave it alone); in a type with field-level translation the
 // log is shared by every language, like the type's other built-in fields (the featured image, the publishing dates).
 // The expanded schema (src/taxonomy/expand.ts calls expandCorrections) carries the built-in field and the option in its
-// normalized form `{ field }`, so the Studio, the SEO and GEO plugins, typegen and the digest read one shape.
+// normalized form `{ field }`, so the Studio, the SEO plugin, typegen and the digest read one shape.
 // Writes: the action `addCorrection` (src/content/actions.ts; HTTP separe.action.document.correction, MCP add_correction).
 // The Studio asks "What changed?" when a published document of the type is published again. Docs:
 // docs/guides/drafts-and-publishing.md#corrections-and-updates, docs/reference/schema/types.md#corrections.

@@ -3,7 +3,7 @@
 //     add a custom provider with an extra header, add a fallback and reorder it, then Test connection. The model list
 //     and the dry run are intercepted (page.route): the request bodies are checked and nothing reaches a provider.
 //  2. Desktop: a real round trip against a tiny OpenAI-compatible mock in the test process: a wrong key fails, the
-//     right one answers, save, in effect at once (AI Assets no longer asks for an LLM), turn off again (restored in a
+//     right one answers, save, in effect at once (SEO insights no longer asks for an LLM), turn off again (restored in a
 //     finally block). When the server's environment sets an LLM, the page is locked and says so.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -166,8 +166,8 @@ test('Server admin › AI: test against a mock, save, in effect at once, turn of
     expect(saved).not.toContain('sk-e2e-llm-key')
     expect(JSON.parse(saved).settings.purposes).toMatchObject({ translation: [{ provider: 'custom', model: 'e2e-translate-1' }] })
     expect(JSON.parse(saved).effective.purposes.assistant.source).toBe('default')
-    // In effect without a restart: the plugin page of AI Assets no longer asks for an LLM.
-    await page.goto('/admin/instance/plugins/ai-assets')
+    // In effect without a restart: the plugin page of SEO insights no longer asks for an LLM.
+    await page.goto('/admin/instance/plugins/seo-insights')
     await expect(page.getByTestId('plugin-details-page')).toBeVisible()
     await expect(page.getByTestId('plugin-llm-missing')).toHaveCount(0)
     await page.goto('/admin/instance/ai')

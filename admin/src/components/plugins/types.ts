@@ -18,6 +18,8 @@ export interface ServerPlugin {
   instanceEnabled?: boolean
   /** 0.54: off because a module it needs is off ("llm": "required" plugins need the AI module). */
   offByModule?: 'ai' | null
+  /** TES-892: its parts with their own switch (`<plugin>.<part>`). */
+  parts?: { name: string; title: string; description: string; enabled: boolean; instanceEnabled: boolean }[]
   icon?: string | null
   /** 0.31: a custom SVG icon as a data URL (PluginIconBox paints it as a mask). */
   iconUrl?: string | null
@@ -39,7 +41,7 @@ export interface ServerPlugin {
   studio: { entry: string } | null
   routesBase: string | null
   /** 2026-11-17: its settings screens (project pages appear in Settings › Modules & plugins while it is on). */
-  settings?: { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean }[]
+  settings?: { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; part?: string | null }[]
   health?: { calls: number; failures: number; errors: { at: string; where: string; projectId?: string; message: string; count?: number }[] }
 }
 

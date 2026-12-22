@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 # Media library: the library and uploads
@@ -22,6 +22,7 @@ export TOKEN=<token>
 - [Folders](#folders)
 - [Storage overview](#storage-overview)
 - [The file page](#the-file-page)
+- [AI for images](#ai-for-images)
 - [Uploading](#uploading)
 - [File kinds](#file-kinds)
 - [SVG safety](#svg-safety)
@@ -43,6 +44,7 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
   - **Tag**, **Uploaded by** and **File type** (the exact MIME type);
   - **Usage**: used in documents, or not used anywhere;
   - **Alt text**: images without alt text;
+  - **Suggested tags**: images with [AI tags](#tags-for-new-images) that wait for a review;
   - **Look-alikes**: [near-duplicates](#near-duplicates).
 - **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)). In the **List** layout, **Group by** puts the loaded files under a heading per kind, usage or month uploaded, and **Properties** picks the columns: kind, size, dimensions, upload date and usage.
 - **The count** of matching files, and **Copy link to this view**.
@@ -50,7 +52,7 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
 - **Shareable views.** Filters, sort and view live in the URL, such as `/media?kind=pdf&date=30d&sort=size`.
 - **Paging.** Filtering and paging run on the server. More files load as you scroll.
 - **Select** with the checkbox on a tile, Ctrl/⌘-click or Space. Shift-click or Shift+arrow selects a range. Ctrl/⌘+A selects everything loaded. Esc clears.
-- **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
+- **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), fills empty metadata with [AI](#for-a-selection), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
 - **Keyboard and drop.** Arrow keys move between tiles, and Enter opens the detail. Drag files anywhere on the page to upload them.
 - **Live.** Files that another tab, another person or an agent uploads, edits or deletes appear without a reload: in the library, the file page, the pickers and image fields.
   - Unsaved edits in the open detail are kept, and a note says the asset changed elsewhere.
@@ -224,31 +226,6 @@ The sections of the right column:
 
 If someone else changes the file while you edit, a note says so. Your unsaved edits stay; saving writes only the fields you changed.
 
-### AI in the details
-
-With the [AI module](../ai-agents.md) on and a model set up, the **AI** menu next to **Details** and the ✨ buttons next to the fields write metadata for you. They work like the ✨ menus of the document editor ([AI actions](../ai-agents.md#ai-actions)).
-
-- **Fill missing metadata** runs, in one go, an action for each empty field it can fill: alt text, title, description, tags and a focal point. The fields no action fills are named in the review.
-- The menu also lists each action on its own:
-  - **Generate alt text:** alt text in each language, from the project's AI.
-  - **Generate title and description:** a short title and a one to three sentence description, from what the image shows, in the project's default language. The ✨ next to **Title** or **Description** offers **Generate title** or **Generate description**, which fills only that field.
-  - With [AI Assets](../../extending/ai-assets.md) on: **Write alt text in every language**, **Suggest tags** and **Suggest focal point**.
-- The core actions read raster images. PDFs, video, audio and SVGs get no ✨ for them.
-- A field's ✨ runs the actions for that field only.
-- **Results come back for review.** The review shows a diff per field: tick the ones to keep, then **Accept all** (or **Accept 1 of 3**), or **Reject**. Accepted values go into the form; **Save changes** writes them.
-- When AI cannot run, the menu says why and where to turn it on: the AI module (**Settings › Modules & plugins**), the model (**Server admin › AI**), or the files of a private dataset (**Settings › AI › Access**).
-
-Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin-api/studio.md#asset-ai-actions)).
-
-Agents use the MCP tools instead. Both core actions return a suggestion and write nothing; the agent writes what it keeps with `update_assets`:
-
-```json
-{ "action": "altText", "assetId": "image-…", "dryRun": true }
-{ "action": "describeImage", "assetId": "image-…", "paths": ["title", "description"], "dryRun": true }
-```
-
-Both are `run_agent_action` calls. The AI Assets tools cover tags and focal points.
-
 ### Tabs
 
 - **File:** the facts: kind, MIME type, size, dimensions, duration, codec, pages, dominant colour, PDF title and author, EXIF camera, lens, exposure and date taken, uploader, upload and update dates, id and SHA-1. The location from EXIF is shown only to people who can edit assets.
@@ -257,7 +234,7 @@ Both are `run_agent_action` calls. The AI Assets tools cover tags and focal poin
 - **Versions:** shown once the file was replaced. The earlier files, newest first, with **Restore** (see [Versions](#versions)).
 - **History:** upload and metadata edits, with author and time.
 - **Similar** (raster images): files of the library that look like this one (see [Near-duplicates](#near-duplicates)).
-- **Plugin sections:** enabled plugins add tabs or sections of the right column. AI Assets adds the **AI** tab (origin, **Edit with AI**, tag suggestions).
+- **Plugin sections:** enabled plugins add tabs or sections of the right column. AI Assets adds the **AI** tab (origin, **Edit with AI**).
   - Plugins can also add buttons next to **Upload** and in the selection bar.
   - They can add tabs in the image and file picker next to **Media library**. AI Assets adds **Generate**.
   - See [Media library and document points](../../reference/plugin-api/studio.md#media-library-and-document-points).
@@ -272,6 +249,74 @@ Both are `run_agent_action` calls. The AI Assets tools cover tags and focal poin
 - other files with an icon and a download button.
 
 The **⋯** menu copies the URL or id, opens the original, exports the file, **edits the image**, **replaces the file** and deletes it. **Edit** (still raster images, the file in use): rotate, flip, crop and scale down, saved as a new version ([Editing an image](#editing-an-image)).
+
+## AI for images
+
+With the [AI module](../ai-agents.md) on and a model set up that accepts images, AI describes your images: alt text, a title and a description, tags and the focal point. It reads raster images. PDFs, video, audio and SVGs are left out.
+
+### On the file page
+
+The **AI** menu next to **Details** and the ✨ buttons next to the fields work like the ✨ menus of the document editor ([AI actions](../ai-agents.md#ai-actions)).
+
+- **Fill missing metadata** fills every empty field in one go: alt text, title, description, tags and the focal point.
+- The menu also lists each action on its own:
+  - **Generate alt text:** alt text in each language.
+  - **Generate title and description:** a short title and a one to three sentence description, in the project's default language. The ✨ next to **Title** or **Description** fills only that field.
+  - **Suggest tags:** what the image shows, in the project's default language. Tags the file has stay.
+  - **Find the focal point:** the main subject, as the image's default focal point.
+- **Results come back for review.** The review shows a diff per field: tick the ones to keep, then **Accept all** (or **Accept 1 of 3**), or **Reject**. Accepted values go into the form; **Save changes** writes them.
+- When AI cannot run, the menu says why and where to turn it on: the AI module (**Settings › Modules & plugins**), the model (**Server admin › AI**), or the files of a private dataset (**Settings › AI › Access**).
+
+Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin-api/studio.md#asset-ai-actions)).
+
+### For a selection
+
+1. Select images in **Media**. To find images without alt text, set the filter **Alt text** to **Missing alt text** and press Ctrl/⌘+A.
+2. Choose **AI** in the selection bar.
+3. Tick what to fill: alt text (in every language), title, description, tags, focal point.
+4. Choose **Fill in**.
+
+It works through the images one by one, with progress and a **Stop** button. It fills only what is empty and saves it at once. One failing image does not stop the run; AI that is off or over its budget does.
+
+### Tags for new images
+
+**Settings › Media › AI tags for new images** tags each new upload in the background:
+
+- **Off** (the default): new images are not sent to AI.
+- **Suggest:** the tags wait on the image. On the file page they are under **Tags**: add one, **Add all**, or **Dismiss**. **Save changes** writes the ones you added. The filter **Suggested tags** lists the images that wait.
+- **Add at once:** the tags are added to the image.
+
+How it runs:
+
+- It runs as the person or token that uploaded, within seconds. They need `ai:use`, and the project's AI budget applies. Without them the image stays untagged.
+- A bulk upload never waits for it. Background AI calls have their own rate, 10 a minute per project; the rest follow in the next minutes.
+- **New images per day** (default 200) is a cap per UTC day. More uploads wait for the next day. `0` means no limit.
+- A failing model is tried again twice.
+- Private files, SVGs, images AI generated, and images of a private dataset while the project [does not allow it](other-files-and-privacy.md#private-datasets-and-ai) are skipped.
+
+### What the tags hold
+
+- Subjects, the setting, colours, the season or time of day, and broad concepts. Lower case, one to three words, at most 40 characters each.
+- **People are never identified.** The model is told not to name anyone, nor to guess age, origin, gender, health, religion or mood. "person" and "crowd" are fine. That keeps tags out of biometric data (GDPR Art. 9).
+- At most **Tags per image** (default 8), also when an editor or an agent asks.
+
+### For agents
+
+Both core actions are `run_agent_action` calls. They return a suggestion and write nothing; the agent writes what it keeps with `update_assets`:
+
+```json
+{ "action": "altText", "assetId": "image-…", "locale": "de" }
+{ "action": "describeImage", "assetId": "image-…", "paths": ["title", "description", "tags", "hotspot"] }
+```
+
+- For a library without alt text, page through `list_assets` with `alt: "missing"`.
+- `list_assets` with `suggested: true` lists the images with tags waiting, each with `suggestedTags`. Adding a tag to the image takes it out of the suggestion. `call_api` dismisses the rest:
+
+  ```http
+  DELETE /p/:projectId/v1/assets/:dataset/:assetId/suggested-tags?tags=sea,boat
+  ```
+
+- `update_settings` sets the project's `settings.media.aiTags`: `{ "onUpload": "suggest", "max": 8, "perDay": 200 }`.
 
 ## Uploading
 

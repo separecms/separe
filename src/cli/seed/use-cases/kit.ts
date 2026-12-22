@@ -45,7 +45,7 @@ export interface UseCase {
   private: boolean
   /** The optional modules this project uses; every other module is off in it (src/modules.ts). */
   modules: ModuleName[]
-  /** Plugins this project turns on (the ones off in new projects, such as `og` or `menus`). */
+  /** Plugins, and parts of plugins, this project turns on (the ones off in new projects, such as `menus` or `seo.images`). */
   plugins?: string[]
   /**
    * The tools pinned to the sidebar of the person who opens the Studio (the project's owner), one to three that fit

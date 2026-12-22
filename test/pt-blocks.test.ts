@@ -124,7 +124,7 @@ test('schema: options.insertMenu is meta-validated on arrays; function-valued Sa
 test('plugin API: studio.portableTextBlocks is an extension point with typings', () => {
   assert.ok((EXTENSION_POINTS as readonly string[]).includes('studio.portableTextBlocks'))
   const dts = readFileSync(new URL('../sdk/studio.d.ts', import.meta.url), 'utf8')
-  for (const s of ['portableTextBlocks?: PortableTextBlock[]', 'export interface PortableTextBlockPreviewProps', 'renderDefault(): ReactNode', "'Youtube'"]) assert.ok(dts.includes(s), s)
+  for (const s of ['portableTextBlocks?: OfPart<PortableTextBlock>[]', 'export interface PortableTextBlockPreviewProps', 'renderDefault(): ReactNode', "'Youtube'"]) assert.ok(dts.includes(s), s)
 })
 
 test('TES-351: article blocks in the menus: descriptions, headings, keywords, icons by name; drops find their block type', () => {

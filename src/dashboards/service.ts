@@ -31,7 +31,7 @@ import {
 import { BUILTIN_ROLES } from '../identity/service.ts'
 import { dashboardToCode } from './code.ts'
 import { hasLegacyQuickLinks } from './settings.ts'
-import { projectPurposes } from './purposes.ts'
+import { USE_CASES, projectUseCases } from '../use-cases.ts'
 import { PROJECT_TEMPLATES, appendSections, buildRecommended, buildTemplate, templateById, type TemplateFacts } from './templates.ts'
 import { SavedViewStore, datasetScope } from '../views/store.ts'
 import { assertRoom, checkTemplateText, notSavedHere, savedTemplateId, savedTemplatesOf, unknownSaved, SAVED_TEMPLATE_LIMIT, type SavedDashboardTemplate } from './saved-templates.ts'
@@ -249,20 +249,20 @@ export class Dashboards {
   }
 
   /**
-   * TES-817: the dashboard of a place nobody arranged. A project shows the template of its primary purpose (the others
-   * stacked below), built now from its facts, so it follows the project as it grows; a project of no purpose, and the
+   * TES-817: the dashboard of a place nobody arranged. A project shows the template of its primary use case (the others
+   * stacked below), built now from its facts, so it follows the project as it grows; a project of no use case, and the
    * organization and instance dashboards, show the default list.
    */
   #unarranged(place: DashboardPlace, ctx?: WidgetContext): DashboardDefinition['sections'] {
     if (place.scope !== 'project' || !place.project || !place.projectAccess) return this.#defaultSections(place.scope, place.project)
     const facts = this.facts(place, ctx ?? this.context(place))
-    if (facts.purposes.primary === 'general') return this.#defaultSections(place.scope, place.project)
+    if (facts.useCases.primary === 'general') return this.#defaultSections(place.scope, place.project)
     const built = buildRecommended(facts)
     return built.definition.sections.length ? built.definition.sections : this.#defaultSections(place.scope, place.project)
   }
 
   /**
-   * TES-817: what templates read about a project, as the viewer sees it: its purposes, which widgets can be placed here
+   * TES-817: what templates read about a project, as the viewer sees it: its use cases, which widgets can be placed here
    * with which settings (known, visible to this viewer, the settings fit), the shared saved views, the slug and
    * form types, and the default list.
    */
@@ -280,7 +280,7 @@ export class Dashboards {
     } catch { views = [] }
     const types = schema.documentTypes()
     return {
-      purposes: projectPurposes(this.app, project, ds),
+      useCases: projectUseCases(this.app, project, ds),
       problem: (widget, settings) => {
         const d = known.get(widget)
         if (!d) return `there is no widget "${widget}" here`
@@ -301,8 +301,8 @@ export class Dashboards {
 
   /**
    * TES-817: the templates of a project dashboard, each built for this project (GET …/templates; project admins): the
-   * project's purposes, then every template with its definition, what it leaves out and whether it is the suggested
-   * one (the primary purpose's; it also holds the sections of the other applying purposes).
+   * project's use cases, then every template with its definition, what it leaves out and whether it is the suggested
+   * one (the primary use case's; it also holds the sections of the others that apply).
    */
   templates(place: DashboardPlace) {
     configurable(place)
@@ -313,7 +313,7 @@ export class Dashboards {
     const saved = savedTemplatesOf(orgId ? this.app.identity.orgs.get(orgId)?.settings : null).filter((t) => t.scope === place.scope).map((t) => {
       const built = this.#fit(place, ctx, t.sections)
       return {
-        id: t.id, title: t.title, description: t.description ?? '', purposes: [], recommended: false, saved: true, savedAt: t.savedAt, savedBy: t.savedBy,
+        id: t.id, title: t.title, description: t.description ?? '', useCase: null, recommended: false, saved: true, savedAt: t.savedAt, savedBy: t.savedBy,
         applicable: count(built.definition) > 0, widgets: count(built.definition), definition: built.definition, skipped: built.skipped,
       }
     })
@@ -321,20 +321,20 @@ export class Dashboards {
     if (place.scope === 'organization') {
       const definition = { sections: this.#defaultSections('organization') }
       return {
-        dashboard: this.#about(place, this.definition(place, ctx), ctx), purposes: { primary: 'general', purposes: [] }, ...own,
-        templates: [{ id: 'default', title: 'Default', description: 'The built-in organization dashboard: every widget your role allows, in the built-in order.', purposes: [], recommended: false, applicable: true, widgets: count(definition), definition, skipped: [] }, ...saved],
+        dashboard: this.#about(place, this.definition(place, ctx), ctx), useCases: { primary: 'general', looksLike: USE_CASES.general.looksLike, matches: [] }, ...own,
+        templates: [{ id: 'default', title: 'Default', description: 'The built-in organization dashboard: every widget your role allows, in the built-in order.', useCase: 'general', recommended: false, applicable: true, widgets: count(definition), definition, skipped: [] }, ...saved],
       }
     }
     const facts = this.facts(place, ctx)
     const recommended = buildRecommended(facts)
     return {
       dashboard: this.#about(place, this.definition(place, ctx), ctx),
-      purposes: facts.purposes, ...own,
+      useCases: facts.useCases, ...own,
       templates: [...PROJECT_TEMPLATES.map((t) => {
         const built = t.id === recommended.template ? recommended : buildTemplate(t, facts)
         const widgets = count(built.definition)
         return {
-          id: t.id, title: t.title, description: t.description, purposes: t.purposes, recommended: t.id === recommended.template,
+          id: t.id, title: t.title, description: t.description, useCase: t.useCase, recommended: t.id === recommended.template,
           ...(t.id === recommended.template && recommended.includes.length ? { includes: recommended.includes } : {}),
           applicable: widgets > 0, widgets, definition: built.definition, skipped: built.skipped,
         }

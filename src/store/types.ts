@@ -91,7 +91,7 @@ export interface ProjectSettings {
   preview?: { url?: string; secret?: string; origins?: string[] }
   exposeSchema: boolean
   /** WS-A: per-project plugin enablement and options (secret options live in plugin_secrets). */
-  plugins?: Record<string, { enabled?: boolean; options?: Record<string, unknown> }>
+  plugins?: Record<string, { enabled?: boolean; /** TES-892: the switches of the plugin's parts. */ parts?: Record<string, boolean>; options?: Record<string, unknown> }>
   /** WS-C: websites sharing this project's content. */
   sites?: Site[]
   /**

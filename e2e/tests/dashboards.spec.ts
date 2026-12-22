@@ -114,7 +114,7 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await page.keyboard.press('ArrowRight')
   await expect(page.getByTestId('dashboard-tab-site-health')).toHaveAttribute('aria-selected', 'true')
   await expect(page).toHaveURL(/[?&]tab=site-health/)
-  await expect.poll(async () => (await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+  await expect.poll(async () => (await widgets(page)).filter((id) => !SOMETIMES.has(id))).toEqual(['api', 'activity', 'health', 'backups', 'webhook-deliveries', 'site-status', 'agent-activity', 'seo.score', 'seo-insights.search', 'seo.ai-visibility'])
   await expect(page.getByTestId('dashboard-analytics').getByText('p95 latency')).toBeVisible()
   await expect(page.getByTestId('dashboard-activity').getByRole('link', { name: 'Open activity' })).toHaveAttribute('href', /\/production\/activity$/)
   const health = page.getByTestId('dashboard-health')

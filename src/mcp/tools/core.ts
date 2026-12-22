@@ -39,7 +39,7 @@ import { schemaJsonSchema } from '../../schema/jsonschema.ts' // WS-R (TES-148)
 import { runActions, ACTION_TYPES } from '../../releases/actions.ts' // 0.17: Sanity actions
 import { decide, describePolicy, changesPublished } from '../policy.ts'
 import { registerToolProvider, toolHelpers, ANN, globalProviders, type Tool } from '../registry.ts'
-import { projectPurposes } from '../../dashboards/purposes.ts' // TES-817
+import { projectUseCases } from '../../use-cases.ts' // TES-817
 import { availableToolsets, coreToolsFor, globalListed, inToolsets, listingFacts, projectDigest, projectTools, unknownToolsets, validToolsets } from '../toolsets.ts'
 
 const ds = toolHelpers.dataset
@@ -402,7 +402,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
           policySummary: describePolicy(cred?.policy),
           tools: { loaded, requireApproval: approval, unavailable: denied },
           modules: { on: modules.filter((m) => m.enabled).map((m) => m.name), off: modules.filter((m) => !m.enabled).map((m) => m.name) },
-          purposes: projectPurposes(app, project, ctx.ds), // TES-817: what the project is for (computed; the dashboard templates follow it)
+          useCases: projectUseCases(app, project, ctx.ds), // TES-817: what the project is for (computed; the dashboard templates follow it)
           // TES-777: the assistant's personas here (with the ai module): change them with update_settings section ai.personas.
           ...(moduleEnabled(app, 'ai', project.id) ? { personas: ((v) => ({ default: v.default, list: v.personas.map((p) => ({ id: p.id, name: p.name, description: p.description, source: p.source, enabled: p.enabled })) }))(personasAt(app, { projectId: project.id })) } : {}),
           toolsets: { loaded: [...toolsets].filter((n) => !unknown.some((u) => u.name === n)), available,

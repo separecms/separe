@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # Next.js
@@ -639,14 +639,11 @@ const posts = await client.fetch(POSTS_QUERY, { lang }, { cache: 'force-cache' }
 
 `{ next: { tags: ['post'] } }` works too. The build then reads each query once, and the exported pages hold the content of that build.
 
-The SEO and GEO helpers revalidate their reads every 300 seconds, so `next build` lists the routes that use them with a `5m` interval that a static export never runs. Give them the cache mode once:
+The SEO helpers revalidate their reads every 300 seconds, so `next build` lists the routes that use them with a `5m` interval that a static export never runs. Give them the cache mode once:
 
 ```ts
 // lib/seo.ts
 export const seo = createSeo(client, { site: 'main', cache: 'force-cache' })
-
-// lib/geo.ts
-export const geo = createGeo({ client, cache: 'force-cache' })
 ```
 
 A single call can still pass its own `cache` or `next`, for example `seo.meta({ path, cache: 'no-store' })`.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -26,7 +26,7 @@ Identity and settings:
 - **`dataset`**: `{ name, visibility }`, or `null` where the plugin runs for the project and not for one dataset.
 - **`options`**: effective options, secrets included. `image` options carry their asset's `url`, `width`, `height` and `alt`.
 - **`siteOptions(site?)`**: the options of one site, its [per-site values](options-and-hooks.md#per-site-options) over the project-wide ones. Without a site, the project-wide options.
-- **`publicUrl`**: the server's public address (`SEPARE_PUBLIC_URL` or the stored site address), without a trailing slash. Build absolute URLs of the plugin's routes with it: `` `${ctx.publicUrl}/plugins/og/${ctx.project.id}/…` ``.
+- **`publicUrl`**: the server's public address (`SEPARE_PUBLIC_URL` or the stored site address), without a trailing slash. Build absolute URLs of the plugin's routes with it: `` `${ctx.publicUrl}/plugins/seo/${ctx.project.id}/…` ``.
 - **`actor`**: `{ kind: 'user' | 'token' | 'anonymous' | 'system', id, label }`.
   - A personal agent token acts as its user (`via: 'agent'`).
   - `label` names the actor for records a plugin keeps: the user's name (or email), the token's label, `System` or `Anonymous`.
@@ -238,10 +238,10 @@ await ctx.plugins.callTool(name, args)
 - A tool that is not offered answers `404 not_found`. That happens when the plugin is off, or offers no tools until it is configured.
 - A plugin's own tools answer `400`. Call your code directly.
 
-For example, a plugin that writes alt text after a generator plugin saves an image:
+For example, a plugin that checks a document's SEO before it reports:
 
 ```js
-ctx.plugins.callTool('ai_assets_describe_image', { assetId, dryRun: true })
+ctx.plugins.callTool('seo_audit', { id })
 ```
 
 ### `ctx.plugins.call`
@@ -256,15 +256,15 @@ The plugin must declare the plugins it calls. Admins see them in Settings › Mo
 
 ```js
 export default definePlugin({
-  name: 'seo', version: '1.0.0',
-  calls: ['geo'],          // or "calls": ["geo"] in manifest.json
+  name: 'newsletter', version: '1.0.0',
+  calls: ['seo'],          // or "calls": ["seo"] in manifest.json
   routes(router, api) {
-    router.get('/:pid/robots', async (c) => {
-      const ctx = api.context(c, { permission: 'public' })
-      const geo = ctx.plugins.enabled('geo')
-        ? (await ctx.plugins.call('geo', 'GET', `/${ctx.project.id}/robots`, { query: { site: c.req.query('site') } })).data
+    router.get('/:pid/teaser', async (c) => {
+      const ctx = api.context(c, { permission: 'content:read' })
+      const meta = ctx.plugins.enabled('seo')
+        ? (await ctx.plugins.call('seo', 'GET', `/${ctx.project.id}/meta`, { query: { id: c.req.query('id') } })).data
         : null
-      return c.json(merge(ownRules(ctx), geo))
+      return c.json(teaser(ctx, meta))
     })
   },
 })

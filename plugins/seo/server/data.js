@@ -1,5 +1,7 @@
 // Data access for the SEO plugin. Content reads go through ctx.content and the route index through ctx.routes (plugin
 // API 2), both with the caller's permissions (private types excluded, custom-role read scopes applied).
+import { pageJsonLdFor } from '../ai/engine.js'
+import { cardInfo, cardPlan } from '../cards/service.js'
 import { isLocaleMap } from '../studio/lib/text.js'
 
 /**
@@ -15,26 +17,6 @@ export function coreRows(ctx, { site, origin } = {}) {
   const readable = new Set(ids.length ? (ctx.content.query('*[_id in $ids]{_id}', { ids }, 'published') ?? []).map((d) => d._id) : [])
   const types = new Set(rows.filter((r) => r.id && readable.has(r.id)).map((r) => r.type))
   return rows.filter((r) => (r.id ? readable.has(r.id) : !r.type || types.has(r.type)))
-}
-
-/** Is another plugin enabled in this project? (ctx.plugins, plugin API 2.) */
-export function pluginEnabled(ctx, name) {
-  try { return !!ctx.plugins?.enabled(name) } catch { return false }
-}
-
-/**
- * The GEO plugin's AI crawler rules for a site (`GET /plugins/geo/:pid/robots` run in-process with ctx.plugins.call,
- * TES-327), or null when GEO is off or fails: SEO's own robots.txt is still served then.
- */
-export async function geoRobots(ctx, site) {
-  if (!pluginEnabled(ctx, 'geo')) return null
-  try {
-    const { data } = await ctx.plugins.call('geo', 'GET', `/${encodeURIComponent(ctx.project.id)}/robots`, { query: { site } })
-    return Array.isArray(data?.rules) ? data : null
-  } catch (e) {
-    ctx.log.warn(`GEO robots rules are left out: ${e?.message ?? e}`)
-    return null
-  }
 }
 
 /** Sites of the project (`settings.sites`) with their URL, plus the routing default when there are none. */
@@ -147,19 +129,14 @@ export function keyphrases(ctx, seoField, applies) {
 }
 
 /**
- * The GEO plugin's JSON-LD of a published page (Article, FAQPage, HowTo), or [] when GEO is off or has none.
- * `publisher: 'none'` asks GEO to leave the Article's publisher out: SEO adds its own site identity (TES-354), and GEO
- * would otherwise call SEO back for it (a plugin call loop).
+ * 0.44 (TES-414): the generated share card of a published document (`{ covered, url, width, height, mimeType, alt,
+ * template, prefer }`), or null when the images part is off, the type gets no card or the document is not published.
  */
-/**
- * 0.44 (TES-414): the Share images plugin's card for a document (`{ covered, url, width, height, mimeType, alt,
- * template, prefer }`), or null when the plugin is off, the type gets no card or the document is not published.
- */
-export async function ogCard(ctx, { id, lang, site }) {
-  if (!pluginEnabled(ctx, 'og')) return null
+export function shareCard(ctx, { id, lang, site }) {
+  if (!ctx.parts.images) return null
   try {
-    const { data } = await ctx.plugins.call('og', 'GET', `/${encodeURIComponent(ctx.project.id)}/info`, { query: { id, lang, site } })
-    return data?.covered && typeof data.url === 'string' ? data : null
+    const data = cardInfo(ctx, cardPlan(ctx, { id, perspective: 'published', lang: lang || undefined, site: site || undefined }))
+    return data.covered && typeof data.url === 'string' ? data : null
   } catch (e) {
     if (e?.status !== 404) ctx.log.warn(`The share card of ${id} is left out: ${e?.message ?? e}`)
     return null
@@ -167,31 +144,34 @@ export async function ogCard(ctx, { id, lang, site }) {
 }
 
 /**
- * TES-742: the Share images plugin's card per document type, as the analysis needs it: type → `{ prefer, template }`,
- * or null for a type without cards. One plugin call per type: `/preview?json=1` plans the card of the document (its
- * draft too, so a draft counts the card it gets once published) without drawing it. Empty when the plugin is off.
+ * TES-742: the share card per document type, as the analysis needs it: type → `{ prefer, template }`, or null for a
+ * type without cards. The card of one document per type is planned (its draft too, so a draft counts the card it gets
+ * once published), not drawn. Empty while the images part is off.
  */
-export async function ogTypeCards(ctx, docs) {
+export function typeCards(ctx, docs) {
   const out = new Map()
-  if (!pluginEnabled(ctx, 'og')) return out
+  if (!ctx.parts.images) return out
   for (const d of docs) {
     const type = typeof d?._type === 'string' ? d._type : null
     if (!type || out.has(type)) continue
     out.set(type, null)
     try {
-      const { data } = await ctx.plugins.call('og', 'GET', `/${encodeURIComponent(ctx.project.id)}/preview`, { query: { id: String(d._id).replace(/^drafts\./, ''), json: '1' } })
-      if (data?.covered) out.set(type, { prefer: data.prefer === 'image' ? 'image' : 'card', template: typeof data.template === 'string' ? data.template : null })
+      const plan = cardPlan(ctx, { id: String(d._id).replace(/^drafts\./, ''), perspective: 'drafts' })
+      if (plan.reason === 'private_type') continue
+      const data = cardInfo(ctx, plan)
+      if (data.covered) out.set(type, { prefer: data.prefer === 'image' ? 'image' : 'card', template: typeof data.template === 'string' ? data.template : null })
     } catch (e) {
-      if (e?.status !== 404 && e?.status !== 422) ctx.log.warn(`The share card of ${type} is left out of the analysis: ${e?.message ?? e}`)
+      if (e?.status !== 404) ctx.log.warn(`The share card of ${type} is left out of the analysis: ${e?.message ?? e}`)
     }
   }
   return out
 }
 
-export async function geoJsonLd(ctx, { id, lang, site, publisher }) {
-  if (!pluginEnabled(ctx, 'geo')) return []
-  try {
-    const { data } = await ctx.plugins.call('geo', 'GET', `/${encodeURIComponent(ctx.project.id)}/jsonld`, { query: { id, lang, site, publisher } })
-    return Array.isArray(data?.jsonLd) ? data.jsonLd : []
-  } catch { return [] } // a page without a URL has no GEO markup
+/**
+ * The Article, FAQPage and HowTo markup of a published page, or [] while the ai part is off or the page has no URL. The
+ * publisher is left out: the page's metadata adds the site identity itself (TES-354).
+ */
+export function answerJsonLd(ctx, { id, lang, site }) {
+  if (!ctx.parts.ai) return []
+  try { return pageJsonLdFor(ctx, { id, lang: lang || undefined, site: site || undefined }).jsonLd } catch { return [] }
 }

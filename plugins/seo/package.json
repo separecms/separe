@@ -1,7 +1,7 @@
 {
   "name": "separe-plugin-seo",
   "version": "3.30.0",
-  "description": "SEO for Separe: meta fields, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD presets and SEO audits for agents.",
+  "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
   "type": "module",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -15,7 +15,17 @@
     "json-ld",
     "yoast",
     "readability",
-    "nextjs"
+    "nextjs",
+    "geo",
+    "aeo",
+    "ai-seo",
+    "llms.txt",
+    "markdown",
+    "ai-crawlers",
+    "faq",
+    "citations",
+    "share-image",
+    "satori"
   ],
   "homepage": "https://github.com/separecms/separe/tree/main/plugins/seo#readme",
   "exports": {
@@ -29,22 +39,25 @@
   "files": [
     "index.js",
     "manifest.json",
+    "icon.svg",
     "next.js",
     "next.d.ts",
     "server/",
+    "ai/",
+    "cards/",
     "studio/",
     "skills/",
     "README.md",
-    "CORE-NEEDS.md"
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"
   },
-  "peerDependencies": {
-    "separe": ">=0.31.0"
-  },
   "separe": {
     "manifest": "./manifest.json",
     "builtin": true
+  },
+  "dependencies": {
+    "satori": "0.33.5"
   }
 }

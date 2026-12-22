@@ -7,14 +7,21 @@
 //   app/[lang]/layout.tsx:  export const generateMetadata = ({ params }) => seo.siteMetadata({ lang: params.lang })
 //   app/[lang]/[[...path]]/page.tsx: export const generateMetadata = ({ params }) => seo.metadata({ path: `/blog/${params.slug}` })
 //   <JsonLd>: <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: seo.jsonLd(meta) }} />
-//   app/robots.ts:  export default () => seo.robots()                 (includes the GEO plugin's AI crawler rules)
+//   app/robots.ts:  export default () => seo.robots()                 (your rules and the AI crawler rules)
 //   app/sitemap.ts: export default () => seo.sitemap()            (generateSitemaps: seo.sitemapPages())
 //   app/news-sitemap.xml/route.ts: GET = async () => new Response(await seo.newsSitemap(), …)   (TES-558: Google News)
-// It imports only the SDK's retry helper (sdk/retry.js), so the `separe` package ships it as `separe/next/seo`.
+//   app/llms.txt/route.ts:       export const GET = seo.llmsTxt        (AI visibility; app/llms-full.txt: seo.llmsFullTxt)
+//   app/page-md/route.ts:        export const GET = seo.markdown       (proxy.ts rewrites /page.md here: markdownRewrite)
+// This file ships in the MIT separe package (LICENSING.md#file-headers) as `separe/next/seo`, so it imports nothing from
+// the plugin (AGPL): only the SDK's retry helper and bot catalogue. scripts/pack.mjs fails when it reaches another file.
+import { classifyAiBot } from '../../sdk/ai-bots.js'
 import { withRetries } from '../../sdk/retry.js'
 
+/** The AI bot a user agent belongs to, or null: `{ token, vendor, category, group }`. */
+export const classifyUserAgent = classifyAiBot
+
 /** JSON for a `<script type="application/ld+json">`: `<`, `>` and `&` are escaped so the JSON cannot close the tag. */
-function jsonLdString(data) {
+export function jsonLdScript(data) {
   return JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 }
 
@@ -91,11 +98,11 @@ export function toNextSiteMetadata(site) {
 
 /**
  * The JSON-LD of a page as a string for `<script type="application/ld+json">` (escaped so it cannot close the tag).
- * `meta.jsonLd` already holds the GEO plugin's Article, FAQPage and HowTo when that plugin is on.
+ * `meta.jsonLd` holds the page's Article, FAQPage and HowTo too while the AI visibility part of the plugin is on.
  */
 export function jsonLd(meta) {
   const list = meta?.jsonLd ?? []
-  return list.length ? jsonLdString(list.length === 1 ? list[0] : list) : ''
+  return list.length ? jsonLdScript(list.length === 1 ? list[0] : list) : ''
 }
 
 export function createSeo(source, defaults = {}) {
@@ -106,19 +113,47 @@ export function createSeo(source, defaults = {}) {
   const routes = `${cfg.apiHost}/p/${encodeURIComponent(cfg.projectId)}/v${cfg.apiVersion}/routes/${encodeURIComponent(cfg.dataset)}`
   const tags = [`separe:${cfg.projectId}`, `separe:${cfg.projectId}:seo`]
   // The caching of a read: `next` as given; `cache` (per call or createSeo's default; 'force-cache' for a static export)
-  // with the cache tags and no time-based revalidation; else revalidated every 300 s.
-  const caching = (next, cache) => (next ? { next, ...(cache ? { cache } : {}) } : cache ? { cache, next: { tags } } : { next: { revalidate: 300, tags } })
+  // with the cache tags and no time-based revalidation; else revalidated every `revalidate` seconds (300).
+  const caching = (next, cache) => (next ? { next, ...(cache ? { cache } : {}) } : cache ? { cache, next: { tags } } : { next: { revalidate, tags } })
   async function get(url, { json = true, next, cache = defaults.cache, token = cfg.token, missing = json } = {}) {
     const res = await doFetch(url, { headers: { Accept: json ? 'application/json' : 'text/plain', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...caching(next, cache) })
     if (res.status === 404 && missing) return null
     if (!res.ok) throw new Error(`Separe SEO: ${url.replace(cfg.apiHost, '')} answered HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
     return json ? res.json() : res.text()
   }
-  const site = (o) => o.site ?? defaults.site
+  const revalidate = defaults.revalidate ?? 300
+  const countHits = defaults.countHits !== false
+  /** The site of a call: its own, a fixed default, or `site(request)` for one deployment that serves several sites. */
+  const site = (o, request) => o.site ?? (typeof defaults.site === 'function' ? defaults.site(request) ?? undefined : defaults.site)
   /** The plugin's resolved metadata for a page (`{ id }` or `{ path }`, plus `lang`, `site`); null when not found. */
   const meta = (o = {}) => get(`${plugin}/meta${qs({ id: o.id, path: o.path, lang: o.lang, site: site(o), url: o.url, dataset: cfg.dataset, perspective: o.draft ? 'drafts' : undefined, explain: o.explain ? 1 : undefined })}`, o)
   /** The site defaults for a root layout (`GET /plugins/seo/:pid/site`); null for an unknown site. */
   const siteInfo = (o = {}) => get(`${plugin}/site${qs({ site: site(o), lang: o.lang, dataset: cfg.dataset })}`, o)
+
+  // ---- AI visibility: the routes a website serves on its own host (llms.txt, llms-full.txt, Markdown pages)
+  const authorization = cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}
+  /** A plugin answer passed on: the request's origin and query (lang) go along, with CDN caching for successful ones. */
+  async function relay(path, request, params = {}) {
+    const from = new URL(request.url)
+    const ua = request.headers?.get?.('user-agent')
+    // Bot visits are forwarded uncached so the plugin can count them; everyone else gets the cached copy.
+    const bot = countHits && classifyUserAgent(ua)
+    const url = `${plugin}${path}${qs({ site: site({}, request), dataset: cfg.dataset, origin: from.origin, lang: from.searchParams.get('lang'), ...params })}`
+    const res = await doFetch(url, { headers: { accept: '*/*', ...authorization, ...(bot ? { 'x-geo-user-agent': ua } : {}) }, ...(bot ? { cache: 'no-store' } : caching(undefined, defaults.cache)) })
+    const headers = new Headers()
+    for (const h of FORWARD) { const v = res.headers.get(h); if (v) headers.set(h, v) }
+    headers.set('cache-control', res.ok ? `public, max-age=0, s-maxage=${revalidate}, stale-while-revalidate=86400` : 'no-store')
+    if (!res.ok && !headers.get('content-type')?.startsWith('text/')) headers.set('content-type', 'text/plain; charset=utf-8')
+    return new Response(res.ok ? await res.text() : res.status === 404 ? 'Not found\n' : 'Unavailable\n', { status: res.ok ? 200 : res.status === 404 ? 404 : 502, headers })
+  }
+  const hits = []
+  let timer = null
+  async function flushHits() {
+    timer = null
+    const batch = hits.splice(0, 500)
+    if (!batch.length) return
+    try { await doFetch(`${plugin}/hits`, { method: 'POST', headers: { 'content-type': 'application/json', ...authorization }, body: JSON.stringify({ hits: batch }), cache: 'no-store' }) } catch { /* best effort */ }
+  }
   return {
     meta,
     /**
@@ -131,8 +166,7 @@ export function createSeo(source, defaults = {}) {
     siteMetadata: async (o = {}) => toNextSiteMetadata(await siteInfo(o)),
     jsonLd,
     /**
-     * `app/robots.ts`: Next `MetadataRoute.Robots`. When the GEO plugin is on, its AI crawler rules are already in
-     * (the plugin composes them on the server).
+     * `app/robots.ts`: Next `MetadataRoute.Robots`: the site's own rules and the AI crawler rules, composed on the server.
      */
     robots: (o = {}) => get(`${plugin}/robots${qs({ site: site(o), host: o.host, dataset: cfg.dataset })}`, o),
     /**
@@ -150,5 +184,43 @@ export function createSeo(source, defaults = {}) {
      * days). Next's sitemap types have no news tags, so a route handler serves it. Null when the site has no news types.
      */
     newsSitemap: (o = {}) => get(`${plugin}/news-sitemap.xml${qs({ site: site(o), lang: o.lang, dataset: cfg.dataset })}`, { ...o, json: false, missing: true }),
+    /** `app/llms.txt/route.ts`: `export const GET = seo.llmsTxt` */
+    llmsTxt: (request) => relay('/llms.txt', request),
+    /** `app/llms-full.txt/route.ts`: `export const GET = seo.llmsFullTxt` */
+    llmsFullTxt: (request) => relay('/llms-full.txt', request),
+    /** `app/page-md/route.ts`: the Markdown version of a page (`?path=`, set by markdownRewrite(), or the request path). */
+    markdown: (request) => { const u = new URL(request.url); return relay('/md', request, { path: u.searchParams.get('path') || u.pathname }) },
+    /**
+     * Count an AI crawler visit to an HTML page (call it from proxy.ts / middleware.ts). Hits are batched and posted
+     * every few seconds; other visitors are ignored. Returns the bot, or null.
+     */
+    reportHit(request, kind = 'html') {
+      const bot = classifyUserAgent(request?.headers?.get?.('user-agent'))
+      if (!bot || !countHits) return bot
+      hits.push({ token: bot.token, kind, count: 1 })
+      if (hits.length >= 500) void flushHits()
+      else if (!timer) { timer = setTimeout(() => void flushHits(), 5000); timer.unref?.() }
+      return bot
+    },
+    flushHits,
   }
+}
+
+const FORWARD = ['content-type', 'link', 'x-robots-tag', 'etag']
+
+/**
+ * For proxy.ts / middleware.ts: the URL to rewrite a Markdown request to, or null. Matches `/page.md`, `/index.md`
+ * and `Accept: text/markdown` (without text/html), and never `/llms.txt` or `/llms-full.txt`.
+ *   const md = markdownRewrite(request); if (md) return NextResponse.rewrite(md)
+ */
+export function markdownRewrite(request, { route = '/page-md' } = {}) {
+  const url = new URL(request.url)
+  if (url.pathname === route) return null
+  const accept = request.headers?.get?.('accept') ?? ''
+  const wantsMd = /\.md$/i.test(url.pathname) || (/text\/markdown/i.test(accept) && !/text\/html/i.test(accept))
+  if (!wantsMd) return null
+  const target = new URL(route, url)
+  target.searchParams.set('path', url.pathname)
+  for (const k of ['lang', 'site']) { const v = url.searchParams.get(k); if (v) target.searchParams.set(k, v) }
+  return target
 }

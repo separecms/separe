@@ -82,7 +82,7 @@ describe('licenses (LICENSING.md)', () => {
     assert.ok(!existsSync(join(root, 'packages', 'server', 'LICENSE')), '@separecms/server takes the root LICENSE (AGPL) at pack time')
     for (const f of ['LICENSING.md', 'TRADEMARKS.md', 'CLA.md']) assert.ok(manifest('server').files.includes(f), `@separecms/server ships ${f}`)
     assert.ok(!manifest('server').files.includes('TODO.md'), '@separecms/server does not ship TODO.md')
-    for (const [file, license] of [['admin/package.json', 'AGPL-3.0-only'], ['e2e/package.json', 'AGPL-3.0-only'], ['plugins/og/package.json', 'AGPL-3.0-only'], ['examples/next-site/package.json', 'MIT']]) assert.equal(JSON.parse(text(file)).license, license, file)
+    for (const [file, license] of [['admin/package.json', 'AGPL-3.0-only'], ['e2e/package.json', 'AGPL-3.0-only'], ['plugins/seo/package.json', 'AGPL-3.0-only'], ['examples/next-site/package.json', 'MIT']]) assert.equal(JSON.parse(text(file)).license, license, file)
   })
 
   test('first-party plugins are AGPL-3.0-only; of the example plugins three are MIT; package.json agrees with the manifest', () => {
@@ -259,12 +259,12 @@ describe('packed tarballs', () => {
     assert.throws(() => checkSeparePackage(copy), /lib\/query\/index\.js does not belong in the separe package/)
     rmSync(join(copy, 'lib'), { recursive: true })
     checkSeparePackage(copy)
-    mkdirSync(join(copy, 'plugins', 'geo', 'lib'), { recursive: true })
-    writeFileSync(join(copy, 'plugins', 'geo', 'lib', 'bots.js'), '// SPDX-License-Identifier: MIT\nexport const x = 1\n')
-    assert.throws(() => checkSeparePackage(copy), /plugins\/geo\/lib\/bots\.js does not belong in the separe package/)
-    rmSync(join(copy, 'plugins', 'geo', 'lib'), { recursive: true })
-    writeFileSync(join(copy, 'plugins', 'geo', 'next.js'), readFileSync(join(copy, 'plugins', 'geo', 'next.js'), 'utf8').replace(/^\/\/ SPDX-License-Identifier: MIT\n/, ''))
-    assert.throws(() => checkSeparePackage(copy), /plugins\/geo\/next\.js has no "\/\/ SPDX-License-Identifier: MIT" line/)
+    mkdirSync(join(copy, 'plugins', 'seo', 'lib'), { recursive: true })
+    writeFileSync(join(copy, 'plugins', 'seo', 'lib', 'bots.js'), '// SPDX-License-Identifier: MIT\nexport const x = 1\n')
+    assert.throws(() => checkSeparePackage(copy), /plugins\/seo\/lib\/bots\.js does not belong in the separe package/)
+    rmSync(join(copy, 'plugins', 'seo', 'lib'), { recursive: true })
+    writeFileSync(join(copy, 'plugins', 'seo', 'next.js'), readFileSync(join(copy, 'plugins', 'seo', 'next.js'), 'utf8').replace(/^\/\/ SPDX-License-Identifier: MIT\n/, ''))
+    assert.throws(() => checkSeparePackage(copy), /plugins\/seo\/next\.js has no "\/\/ SPDX-License-Identifier: MIT" line/)
   })
 
   test('the separe package works from node_modules: the SDK, the schema helpers and the CLI load as plain JS', () => {

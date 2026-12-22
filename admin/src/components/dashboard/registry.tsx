@@ -45,7 +45,7 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     health: HealthWidget,
     backups: BackupsWidget,
     'webhook-deliveries': WebhookDeliveriesWidget,
-    // TES-817: the widgets of the purpose templates (screens/dashboard/purpose-widgets.tsx).
+    // TES-817: the widgets of the use case templates (screens/dashboard/purpose-widgets.tsx).
     'content-stats': ContentStatsWidget,
     upcoming: UpcomingWidget,
     'comments-for-you': CommentsForYouWidget,

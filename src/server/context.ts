@@ -36,6 +36,7 @@ import { DictionaryService } from '../i18n/dictionary.ts' // WS-K 0.5 (TES-247)
 import { installLiveHooks } from '../live/index.ts' // TES-008
 import { installCacheHooks } from '../cache/index.ts' // WS-M
 import { recordAssetUpload, assetUploader } from '../media/uploads.ts' // WS-P
+import { aiTags } from '../media/ai-tags.ts' // TES-549
 import { uploadSimilar, installHashCleanup } from '../media/similar.ts' // TES-548
 import { uploadLimit, ingestSettings } from '../media/settings.ts' // QQ
 import { applySiteAddress } from '../setup/site-address.ts' // TES-396
@@ -172,6 +173,7 @@ export class App {
     installSecurityLog(this) // TES-767: sign-in events and firewall bans into the security log (src/security/log.ts)
     installCacheHooks(this) // WS-M: CDN purge on publish
     installHashCleanup(this) // TES-548: deleted images drop their perceptual hash
+    aiTags(this) // TES-549: AI tags for new images (settings.media.aiTags)
     installLiveHooks(this) // TES-008: live content events
     fileFollow(this) // TES-477: files follow the visibility of their documents
     installBranding(this) // TES-830: brand files go with the project or organization deleted

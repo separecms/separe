@@ -6,7 +6,13 @@ updated: 2026-12-22
 
 Set up page metadata, the sitemap and robots.txt for search engines, and check pages with the content analysis. For AI answer engines (`llms.txt`, Markdown pages, AI crawlers), read [AI visibility (GEO)](geo.md).
 
-Separe has a built-in **SEO plugin**. It gives you:
+Separe has a built-in **SEO plugin** with three parts, each with its own switch:
+
+- **Search** (`seo.search`, on): this guide.
+- **AI visibility** (`seo.ai`, on): `llms.txt`, Markdown pages and the rules for AI crawlers ([AI visibility](geo.md)).
+- **Share images** (`seo.images`, off until you turn it on): share cards drawn from a template ([Share images](share-images.md)).
+
+Search gives you:
 
 - an `seo` field type;
 - **site defaults** in your own site settings: site name, title template, homepage description, share image and organization;
@@ -14,7 +20,7 @@ Separe has a built-in **SEO plugin**. It gives you:
 - one metadata cascade for every page: documents, the homepage, archives and app routes;
 - a Yoast-style content analysis next to the editor, with search and social previews;
 - sitemap and robots.txt rules;
-- one **SEO** page in the sidebar: the site audit, with the tabs of the other SEO plugins (Search insights, AI visibility, Share images);
+- one **SEO** page in the sidebar: the site audit, AI visibility and Share images, with the Search insights tab of the optional plugin next to them;
 - WebSite, Organization and JSON-LD presets;
 - Next.js helpers for the root layout and `generateMetadata`;
 - MCP tools that audit a page or the whole site, explain where every value comes from and suggest fixes.
@@ -22,8 +28,6 @@ Separe has a built-in **SEO plugin**. It gives you:
 It ships with the server and is **on for every project by default**, like Sanity's Structure and Vision plugins inside the `sanity` package. It is written with the public [plugin API](../extending/plugins.md) only, so it is also a reference example for plugin authors ([`plugins/seo`](../../plugins/seo/README.md)).
 
 > **After publishing.** To see how pages do in Google (clicks, impressions, positions and queries from Search Console) and which pages should link to each other, add the optional [SEO insights](seo-insights.md) plugin. It never repeats the on-page analysis.
-
-> **SEO and GEO.** The built-in AI visibility plugin (GEO), where installed, owns what is about AI answer engines: the website's `llms.txt` and Markdown pages, robots rules for AI crawlers (training vs search), and Article, FAQPage, HowTo and author Person JSON-LD. SEO owns the site identity: the `WebSite` and `Organization` or `Person` markup. GEO's Article names it as its publisher. The robots rules and JSON-LD of both are [composed](seo/sitemaps.md#robotstxt) in one answer.
 
 **On this page**
 
@@ -283,7 +287,7 @@ How each output is resolved. Arrows read "else".
   - Languages spoken in several countries without a clear first one, such as `pt`, `zh` or `ar`, get no `og:locale`. Give the language a `tag` with a region in **Settings › Languages & URLs** (for example `pt-BR`) to set it ([Languages & URLs](localization.md#languages--urls)).
 - **JSON-LD**
   - Homepage: `WebSite` and `Organization`/`Person` with `@id`s, plus the page's presets.
-  - Other pages: the presets, and GEO's Article (publisher: the site identity).
+  - Other pages: the presets, and the Article of [AI visibility](geo.md#faq-how-to-and-author-data) (publisher: the site identity).
   - Archive, app route, or a root without a front page: none.
 
 Rules:
@@ -503,7 +507,7 @@ Search engines and answer engines weigh who wrote a page (E-E-A-T). The `author`
 - **Which types**: those with authors, read like the rest of Separe reads them ([Authors and bylines](content-modeling/fields.md#authors-and-bylines)): the field `options.byline` names, else the first byline field, else a reference named `author` or `authors`. Types without such a field get no check.
 - **What counts**: at least one person with the role `author`. A byline with only a photographer names no author.
 - **Where it shows**: a warning (amber) in the SEO analysis tab, the `author` check of `seo_audit` with the field in `path`, and the `missing_author` group of the site audit (`seo_audit` without `id`).
-- **With the GEO plugin**: the AI readiness panel reads the people the same way and leaves a missing author to this check, so it is reported once ([AI visibility](geo.md#authors-and-bylines)).
+- **With AI visibility on**: the AI readiness panel reads the people the same way and leaves a missing author to this check, so it is reported once ([AI visibility](geo.md#authors-and-bylines)).
 
 To fix a page, open it and add a person in the byline (or the author field) with the role **Author**.
 
@@ -597,25 +601,26 @@ No. Rules for GPTBot, ClaudeBot and other AI crawlers belong to [GEO](geo.md#ai-
 
 ## Turn it off
 
-**Project:** switch it off in **Settings › Modules & plugins**, or with a request:
+**Project:** switch the plugin, or one part of it, off in **Settings › Modules & plugins**, or with a request. This turns off Search and keeps the other two parts:
 
 ```http
 PATCH /v1/projects/:pid/plugins
 Content-Type: application/json
 
-{ "plugins": { "seo": false } }
+{ "plugins": { "seo.search": false } }
 ```
 
+- `"seo": false` turns off the plugin with every part: the website's `llms.txt` and share cards answer `404` too.
 - While the schema uses the `seo` type, this answers `409 plugin_types_in_use`. Remove the fields, or resend with `"force": true`.
 - The sitemap then serves the plain route index.
 
 **Instance:**
 
-- The switch in **Server admin › Modules & plugins** (`PATCH /v1/instance/plugins`, MCP `update_settings` with `scope: "instance"`, section `plugins`) turns it off for the whole server.
-- This entry in `separe.config.*` loads it but leaves it off until a project turns it on:
+- The switches in **Server admin › Modules & plugins** (`PATCH /v1/instance/plugins`, MCP `update_settings` with `scope: "instance"`, section `plugins`) turn it, or a part, off for the whole server.
+- This entry in `separe.config.*` leaves Search off until a project turns it on. `enabled: false` does the same for the whole plugin:
 
   ```ts
-  { use: 'builtin:seo', enabled: false }
+  { use: 'builtin:seo', parts: { search: false } }
   ```
 
-See also: [Plugins](../extending/plugins.md), [URLs and routing](urls-and-routing.md#8-sitemaps-and-hreflang), [Next.js](frameworks/nextjs.md), [`plugins/seo/CORE-NEEDS.md`](../../plugins/seo/CORE-NEEDS.md). The vertical presets with their content models: [Careers](careers.md#structured-data-jobposting) (`JobPosting`), [Real estate](real-estate.md#listing-and-office-json-ld) (`RealEstateListing`, `RealEstateAgent`). JSON-LD the presets do not cover, built on the website: [Commerce content](commerce-content.md#live-price-and-stock-in-the-storefront) (`Product` with the live offer).
+See also: [Plugins](../extending/plugins.md), [URLs and routing](urls-and-routing.md#8-sitemaps-and-hreflang), [Next.js](frameworks/nextjs.md). The vertical presets with their content models: [Careers](careers.md#structured-data-jobposting) (`JobPosting`), [Real estate](real-estate.md#listing-and-office-json-ld) (`RealEstateListing`, `RealEstateAgent`). JSON-LD the presets do not cover, built on the website: [Commerce content](commerce-content.md#live-price-and-stock-in-the-storefront) (`Product` with the live offer).

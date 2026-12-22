@@ -176,9 +176,8 @@ export function robotsFor(settings, { sitemapUrls = [], host } = {}) {
 }
 
 /**
- * Merge robots rules of other plugins into SEO's: GEO's AI crawler groups (`GET /plugins/geo/:pid/robots`, training vs
- * search bots) come after SEO's `*` group; a group for the same user agents is kept once (SEO's wins); the sitemap and
- * host stay SEO's. Crawlers pick the most specific group, so the order does not change what each bot may fetch.
+ * Merge more robots rules into the site's own: the AI crawler groups (training vs search bots) come after the `*` group;
+ * a group for the same user agents is kept once (the site's own wins); the sitemap and host stay the site's. Crawlers pick the most specific group, so the order does not change what each bot may fetch.
  */
 export function composeRobots(base, ...others) {
   const key = (r) => [].concat(r.userAgent ?? '*').map((u) => String(u).toLowerCase()).sort().join(',')
