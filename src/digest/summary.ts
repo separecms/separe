@@ -26,7 +26,7 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { aiProvider, aiStatus, projectAiSettings, recordAiUsage, serverAiProvider, serverAiRefusal } from '../ai/access.ts'
 import { assertAgentEnabled, builtinAgent } from '../ai/agents.ts'
-import { budgetState, budgetExceeded } from '../ai/budget.ts'
+import { tightestBudget } from '../ai/budget.ts'
 import { estimateCost } from '../ai/estimate.ts'
 import { compile, singleShot } from '../ai/compiler.ts'
 import { digestSummaryPlatform } from '../ai/platform.ts'
@@ -54,7 +54,7 @@ const MAX_TEXT = 700
 
 /** The plain lines a copy carries instead of a summary. */
 export const NO_SUMMARY = {
-  budget: (period: string) => `No summary this time: the project's AI budget for this ${period} is used up.`,
+  budget: (period: string) => `No summary this time: the AI budget for this ${period} is used up.`,
   agent: 'No summary this time: the Digest summaries agent is turned off in this project.',
   unavailable: 'No summary this time: AI is not available here right now.',
   error: 'No summary this time: the AI model did not answer.',
@@ -147,12 +147,12 @@ export class SummaryRun {
       // A project's budget against this call's estimate: a call that would go over it is not made.
       if (project) {
         const pid = project.id
-        const st = budgetState(app, pid, projectAiSettings(app, pid).budget)
+        const b = tightestBudget(app, pid, projectAiSettings(app, pid).budget)
         const est = estimateCost(app, pid, { inputChars: system.length + input.length, outputTokens: EXPECTED_TOKENS, maxOutputTokens: MAX_TOKENS, basis: 'digest summary: the copy\'s sections, about 80 words back' })
         const need = est.maxUsd ?? est.usd
-        if (st.limitUsd !== null && st.remainingUsd !== null && need !== null && need > st.remainingUsd) {
-          const err = budgetExceeded(pid, st)
-          recordAiUsage(app, { projectId: pid, access, feature: 'digest', dataset, status: 'budget', errorCode: err.code, errorMessage: `The digest summary is estimated at ${need.toFixed(4)} USD; ${st.remainingUsd.toFixed(4)} USD is left`, modelRequested: est.model, details: { digestId: d.id, estimatedCostUsd: need } })
+        if (b && need !== null && need > b.remainingUsd) {
+          const { error: err, state: st } = b
+          recordAiUsage(app, { projectId: pid, access, feature: 'digest', dataset, status: 'budget', errorCode: err.code, errorMessage: `The digest summary is estimated at ${need.toFixed(4)} USD; ${b.organizationId ? 'less is left of the cap of the organization\'s AI connection' : `${b.remainingUsd.toFixed(4)} USD is left`}`, modelRequested: est.model, details: { digestId: d.id, estimatedCostUsd: need } })
           return off(NO_SUMMARY.budget(st.period))
         }
       }

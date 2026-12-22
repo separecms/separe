@@ -189,7 +189,7 @@ export function startChild(app: App, host: DelegationHost, o: {
   }
   const slice = Math.round(Math.min(args.budgetUsd ?? Infinity, agent.limits.maxRunUsd, remaining) * 1e6) / 1e6
   const pErr = overBudget(app, pid, projectAiSettings(app, pid).budget)
-  if (pErr) throw new SepareError(pErr.status, pErr.code, pErr.message, { details: { ...(isObj(pErr.details) ? pErr.details : {}), scope: 'project' }, hint: pErr.hint })
+  if (pErr) throw new SepareError(pErr.status, pErr.code, pErr.message, { details: { scope: 'project', ...(isObj(pErr.details) ? pErr.details : {}) }, hint: pErr.hint })
   const autonomy = lowerAutonomy(agent.autonomy, o.autonomy)
   const child = host.reserveAndCreate(agent, slice, () => runs.createQueued({
     projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: parent.trigger, parentRunId: parent.id,

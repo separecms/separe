@@ -171,9 +171,30 @@ The card shows whose connection is in use now and its main model. `GET /v1/proje
 ### What changes on the organization's connection
 
 - **The permission** to use the server's models (`enabled`) is not needed. The project's roles still decide who may use AI.
-- **The budget** of the project does not apply. The provider's own limits and the budgets of custom agents do. Services a plugin calls with its own key, such as an image provider, still count, and plugins stop when the budget is spent.
+- **The budget** of the project still holds, over what the project spent on the organization's connection. Next to it holds the organization's [spending cap](#spending-cap); the stricter one stops the call. The budgets of custom agents apply as well.
+- **Plugins** that call a service with their own key, such as an image provider, spend the server's money there. It counts toward the project's budget, not toward the organization's cap.
 - **Custom agents** with models of their own use the organization's models, because their own ones run on the server's connections.
 - **Organization digests** write their summaries with it. The assistant outside projects and the server's digests stay on the server's connection.
+
+### Spending cap
+
+An administrator of the organization can limit what the connection spends:
+
+1. Open **Organization settings › AI › Connections**.
+2. Under **Spending cap**, enter a limit in US dollars and choose *day*, *week* or *month*. Periods reset at the same moments as [budgets](#budgets); `0`, or an empty field, is no cap.
+3. Click **Save**. A changed cap alone is saved without calling the models.
+
+A bar next to the fields shows the spend of the current period. It is amber from 80 %, and red when the cap is reached.
+
+- **What counts:** every call the organization's key paid for, in all of its projects and in its digests. The server's calls never count.
+- **At the cap**, new calls on the connection answer `402 ai_budget_exceeded` with `details.scope: "organization"` until the period resets or the cap is raised. The server's connection does not take over. **Test** is refused as well.
+- **What the error tells:** the period and when it resets, never the amounts. Only the organization's administrators and instance admins see the spend.
+- **Prices:** only calls with a known cost count, as for budgets. The page names the models without a price.
+- **The AI log is the source.** Calls it no longer keeps do not count, so keep the logs of the projects at least as long as the period (`logRetentionDays`, [AI log](#the-ai-log)).
+- A call that has started always finishes, so the spend can go a little over. **Test** and the check of a changed connection on **Save** make one tiny call per model, which is not logged and does not count.
+- Removing the connections removes the cap.
+
+Over HTTP it is `budget` in `PATCH /v1/organizations/<id>/ai`. Agents read it with `get_settings { scope: "organization", section: "ai" }` (`settings.budget`, `usage`) and never change it.
 
 ### When the connection goes away
 
@@ -246,7 +267,7 @@ Every model call first checks the current period's spend. Once it has reached th
 What to know:
 
 - Instance admins are within the budget too.
-- The budget caps the server's money. Calls on the [organization's connection](#connections-of-an-organization) do not count, and while the project uses that connection no limit applies.
+- On the [organization's connection](#connections-of-an-organization) the limit holds too. The server's money and the organization's are counted separately: what the project spent on one never uses up its limit on the other. `usage.paidBy` says which one is shown.
 - The assistant checks it before every model call of a turn.
 - The spend is the sum of the cost of the project's calls in the AI log since the period started. So it counts only calls whose cost is known. Set prices on the models, or use OpenRouter, which reports the cost ([Costs](models.md#costs)).
 - A call that has started always finishes, so the spend can go a little over.

@@ -35,6 +35,7 @@ import { decryptSecret, isEncrypted } from '../lib/secrets.ts'
 import { sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
 import { AnthropicProvider, ChainProvider, DEFAULT_ANTHROPIC_MODEL, OpenAiCompatibleProvider, transcriptionUnavailable, type ChainEntry, type LlmProvider } from './provider.ts'
 import { callErrorLog, ORGANIZATION_AI, providerFacts, SERVER_AI } from './provider-errors.ts'
+import { storedBudget, validateBudget, type AiBudget } from './settings.ts'
 import { listModels, type ListTarget, type ModelList } from './models.ts'
 
 export const META_KEY = 'instance.llm'
@@ -120,13 +121,15 @@ export interface InstanceLlmSettings {
   models: LlmModelEntry[]
   /** TES-520: a chain per purpose (same entries as `models`); a purpose left out uses `models`. */
   purposes: LlmPurposes
+  /** TES-864: an organization's spending cap on its own connection (null: none; the server's settings have none). Enforced in src/ai/budget.ts. */
+  budget: AiBudget | null
 }
 export type LlmPurposes = Partial<Record<AiPurpose, LlmModelEntry[]>>
 export interface StoredInstanceLlm { settings: InstanceLlmSettings; secrets: StoredSecrets; updatedAt: string; updatedBy: string | null }
 /** Secrets in clear, per connection (only in memory). */
 type PlainSecrets = Record<string, { apiKey?: string; headers: Record<string, string> }>
 
-const defaultLlmSettings = (): InstanceLlmSettings => ({ providers: [], models: [], purposes: {} })
+const defaultLlmSettings = (): InstanceLlmSettings => ({ providers: [], models: [], purposes: {}, budget: null })
 
 const secretKey = (conn: string, what: 'apiKey' | `header.${string}`) => `${conn}.${what}`
 
@@ -157,7 +160,7 @@ function normalizeStored(v: unknown): { settings: InstanceLlmSettings; secrets: 
     const list = raw.purposes[p]
     if (Array.isArray(list) && list.length) purposes[p] = (list as unknown[]).filter(isObj).map((m) => ({ ...emptyModel(String(m.provider)), ...m }) as LlmModelEntry)
   }
-  return { settings: { providers, models, purposes: connectedPurposes(purposes, providers) }, secrets }
+  return { settings: { providers, models, purposes: connectedPurposes(purposes, providers), budget: storedBudget(raw) }, secrets }
 }
 
 // ------------------------------------------------------------------------------------------------ storage
@@ -175,7 +178,7 @@ export function storedLlmFrom(value: unknown): StoredInstanceLlm | null {
 }
 function writeStoredLlm(app: App, v: StoredInstanceLlm | null, org: LlmOwner) {
   const s = v?.settings
-  app.admin.settings.set(keyOf(org), v && s ? { version: 2, settings: { providers: s.providers, models: s.models, purposes: s.purposes }, secrets: v.secrets, updatedAt: v.updatedAt, updatedBy: v.updatedBy } : null)
+  app.admin.settings.set(keyOf(org), v && s ? { version: 2, settings: { providers: s.providers, models: s.models, purposes: s.purposes, ...(s.budget ? { budget: s.budget } : {}) }, secrets: v.secrets, updatedAt: v.updatedAt, updatedBy: v.updatedBy } : null)
 }
 
 interface Runtime {
@@ -624,13 +627,15 @@ export type GivenSecrets = Record<string, { apiKey?: string | null; headers?: Re
 
 /** The shape of a change, for hints. */
 const SETTINGS_EXAMPLE = '{ "providers": [{ "id": "anthropic", "kind": "anthropic" }], "models": [{ "provider": "anthropic", "model": "claude-sonnet-5-5" }], "secrets": { "anthropic": { "apiKey": "<key>" } } }'
-const SETTINGS_KEYS = ['providers', 'models', 'purposes', 'secrets']
+const SETTINGS_KEYS = ['providers', 'models', 'purposes', 'secrets', 'budget']
 
 /**
  * Apply a PATCH body to the current settings: `providers` and/or `models` replace those lists, `purposes` merges per
  * purpose, `secrets` is `{ <provider id>: { apiKey, headers: { name: value } } }`.
  */
-function applyLlmPatch(current: InstanceLlmSettings, body: Record<string, unknown>): { settings: InstanceLlmSettings; given: GivenSecrets; fields: string[] } {
+function applyLlmPatch(current: InstanceLlmSettings, body: Record<string, unknown>, org: LlmOwner): { settings: InstanceLlmSettings; given: GivenSecrets; fields: string[] } {
+  if ('budget' in body && !org) throw invalid('budget', 'is set per project on the server\'s connection', 'PATCH /v1/projects/<project>/ai { "budget": { "limitUsd": <USD>, "period": "month" } } caps a project; an organization caps its own connection')
+  const budget = 'budget' in body ? validateBudget(body.budget, invalid) : current.budget
   for (const k of Object.keys(body)) if (!SETTINGS_KEYS.includes(k)) throw invalid(k, 'is not an AI setting', `Settings: ${SETTINGS_KEYS.join(', ')} (and dryRun, verify). A connection goes in providers, its model in models and its key in secrets, e.g. ${SETTINGS_EXAMPLE}`)
   let providers = current.providers.map((c) => ({ ...c, headers: [...c.headers] }))
   let models = current.models.map((m) => ({ ...m }))
@@ -718,7 +723,7 @@ function applyLlmPatch(current: InstanceLlmSettings, body: Record<string, unknow
       given[id] = g
     }
   }
-  return { settings: { providers, models, purposes }, given, fields: Object.keys(body).filter((k) => k !== 'secrets') }
+  return { settings: { providers, models, purposes, budget }, given, fields: Object.keys(body).filter((k) => k !== 'secrets') }
 }
 
 /**
@@ -920,7 +925,7 @@ export function instanceLlmView(app: App, org: LlmOwner = null) {
   }))
   return {
     source: status.source,
-    settings,
+    settings: org ? settings : { ...settings, budget: undefined }, // the server's connection has no cap of its own (budgets are per project)
     secrets: {
       providers: Object.fromEntries(settings.providers.map((c) => [c.id, {
         apiKey: stateOf(secrets, secretKey(c.id, 'apiKey')),
@@ -944,7 +949,7 @@ export async function putInstanceLlm(app: App, body: Record<string, unknown>, o:
   const stored = readStoredLlm(app, org)
   const build = { timeoutMs: 30_000, maxRetries: 0, org, fetch: fetchOf(app, org) }
   const prev = stored?.settings ?? defaultLlmSettings()
-  const { settings, given, fields } = applyLlmPatch(prev, body)
+  const { settings, given, fields } = applyLlmPatch(prev, body, org)
   const { plain, changes } = resolveSecrets(stored ? prev : null, stored?.secrets ?? {}, settings, given)
   const provider = buildProvider(settings, plain, build)
   for (const [i, c] of settings.providers.entries()) if (c.baseUrl) await assertAllowedHost(app, org, c.baseUrl, `providers[${i}].baseUrl`)
@@ -1019,7 +1024,7 @@ export async function listInstanceModels(app: App, body: Record<string, unknown>
     }
     if (conn.kind === 'openai-compatible' && !conn.baseUrl) throw invalid('provider.baseUrl', 'is required for a custom endpoint', BASE_EXAMPLE['openai-compatible'])
   }
-  const draft: InstanceLlmSettings = { providers: [conn], models: [], purposes: {} }
+  const draft: InstanceLlmSettings = { providers: [conn], models: [], purposes: {}, budget: null }
   const { plain } = resolveSecrets(stored?.settings ?? null, stored?.secrets ?? {}, draft, { [conn.id]: given })
   if (PROVIDER_INFO[conn.kind].needsKey && !plain[conn.id]?.apiKey) throw invalid('apiKey', `${PROVIDER_INFO[conn.kind].label} needs an API key to list its models`, 'Enter the key first')
   if (conn.baseUrl) await assertAllowedHost(app, org, conn.baseUrl, 'baseUrl')

@@ -34,11 +34,17 @@ const PROVIDERS = '/instance/ai/providers'
 /** Server admin › AI › Projects › this project: where the budget is. */
 const budgetPage = (pid: string) => `/instance/ai/projects/${encodeURIComponent(pid)}`
 
+const ORGANIZATION_CAP = /^The organization reached the spending cap/
+/** Organization settings › AI › Connections: where the cap is. */
+const capPage = (oid: string) => `/organizations/${encodeURIComponent(oid)}/settings/ai/connections`
+
 export function turnErrorNext(e: TurnError, who: TurnErrorWho): TurnErrorNext {
   const aiSettings = who.pid && who.ds ? `/p/${who.pid}/${who.ds}/settings/ai` : null
   const fix = (label: string, to: string | null, can: boolean) => (to && can ? { link: { label, to } } : {})
   switch (e.code) {
     case 'ai_budget_exceeded':
+      // TES-864: the cap of the organization's connection; the server's sentence names no amounts.
+      if (ORGANIZATION_CAP.test(e.message)) return { status: 402, retry: false, title: 'The organization’s AI spending cap is reached', description: 'Asking works again when the next period starts. An administrator of the organization can raise the cap sooner.' }
       return { status: 402, retry: false, title: 'The AI budget of this project is spent',
         description: who.instanceAdmin ? 'Raise it in Server admin, or wait for the next period.' : 'Asking works again when the next period starts. An administrator of this server can raise the budget sooner.',
         ...fix('Open the budget', who.pid ? budgetPage(who.pid) : null, who.instanceAdmin) }
@@ -60,14 +66,22 @@ export function turnErrorNext(e: TurnError, who: TurnErrorWho): TurnErrorNext {
 }
 
 /** TES-934: why the assistant cannot answer now (the server's status route: src/ai/assistant/service.ts AssistantPause). */
-export interface AssistantPause { reason: 'budget' | 'model'; until: string | null; period: 'day' | 'week' | 'month' | null; canChange: boolean }
+export interface AssistantPause { reason: 'budget' | 'model'; until: string | null; period: 'day' | 'week' | 'month' | null; canChange: boolean; /** TES-864: the organization whose spending cap is reached (else the project's budget is spent). */ organizationId?: string }
 
 /** What happened, until when and who can change it, with a link for those who may. `date` writes the moment in the person's own time. */
 export function pauseWords(p: AssistantPause, o: { name: string; pid: string | null; date: (iso: string) => string }): { title: string; text: string; link?: { label: string; to: string } } {
   if (p.reason === 'budget') {
     const until = p.until ? o.date(p.until) : null
+    const title = `${o.name} is paused${until ? ` until ${until}` : ''}`
+    if (p.organizationId) {
+      return {
+        title,
+        text: `The organization’s AI connection reached its spending cap for this ${p.period ?? 'period'}. ${p.canChange ? 'You can raise it now.' : 'An administrator of the organization can raise it sooner.'} Your conversations stay here to read.`,
+        ...(p.canChange ? { link: { label: 'Raise the cap', to: capPage(p.organizationId) } } : {}),
+      }
+    }
     return {
-      title: `${o.name} is paused${until ? ` until ${until}` : ''}`,
+      title,
       text: `The AI budget of this project for this ${p.period ?? 'period'} is spent. ${p.canChange ? 'You can raise it now.' : 'An administrator of this server can raise it sooner.'} Your conversations stay here to read.`,
       ...(p.canChange && o.pid ? { link: { label: 'Raise the budget', to: budgetPage(o.pid) } } : {}),
     }

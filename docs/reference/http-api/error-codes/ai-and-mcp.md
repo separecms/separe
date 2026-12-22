@@ -16,7 +16,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 |---|---|---|
 | 403 | `ai_disabled` | The project is not allowed to use the server's models (only instance admins use AI there; automation steps never run). |
 | 403 | `ai_forbidden` | The caller has no `ai:use` in the project: the member's role is not in the project's AI `roles`, or the token was not given `ai:use`. |
-| 402 | `ai_budget_exceeded` | The project's spend in the budget's current period reached its limit. |
+| 402 | `ai_budget_exceeded` | The project's spend in the budget's current period reached its limit, or its organization's connection reached the spending cap. |
 | 403 | `ai_private_media` | An AI feature that sends a file (alt text, AI focal points, image edits, AI tags, transcripts). |
 | 400 | `invalid_ai_settings` | `PATCH /v1/projects/:pid/ai`: an unknown field or an invalid value (`details.field`). |
 | 502 | `agent_provider_auth` | Instance admins only: the AI provider rejected the API key. Check or replace the key in Server admin › AI. |
@@ -177,7 +177,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`stream_not_supported`**: `call_api` returns one response, so it refuses the live streams at once. `describe_api` marks them `stream: true, callable: false`. Read the same data with the tool or route the hint names (`wait_for_changes`, `list_activity`, `get_analytics_overview`, `list_ai_runs`).
 - **`ai_disabled`**: The project may not use the server's models, and its organization has no [connection of its own](../../../guides/ai/projects.md#connections-of-an-organization). An instance admin allows the project to use the server's models (**Allowed to use the server's models** in Server admin › AI › Projects): `PATCH /v1/projects/:pid/ai { "enabled": true }` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../../../guides/ai/projects.md#projects).
 - **`ai_forbidden`**: `details.roles` lists the allowed roles. A project admin adds the role, or gives the token `ai:use`.
-- **`ai_budget_exceeded`**: `details` has `period` (`day`, `week` or `month`), `spentUsd`, `limitUsd`, `periodStart` and `resetsAt` (UTC). Logged with status `budget`.
+- **`ai_budget_exceeded`**: `details` has `period` (`day`, `week` or `month`), `spentUsd`, `limitUsd`, `periodStart` and `resetsAt` (UTC). For the [cap of an organization's connection](../../../guides/ai/projects.md#spending-cap) it has `scope: "organization"`, `organizationId`, `period`, `periodStart` and `resetsAt`, without amounts. Logged with status `budget`.
   - The hint says when AI resumes, and how an instance admin raises the limit. `0` is unlimited:
 
     ```http
@@ -200,7 +200,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`conversation_empty`**: Ask the assistant first, then save the conversation as an action.
 - **`invalid_run`**: Send `run` as `{ "kind": "agent", "id": "<run>" }` (an AI run) or `{ "kind": "automation", "id": "<run>" }`, in a project's assistant.
 - **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
-- **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
+- **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `organization` (the cap of its connection), `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
 - **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` in the Studio (Settings › AI › Agents). Instance admins are exempt.
 - **`llm_chat_unavailable`**: Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI.
 - **`assistant_irreversible`**: Tell the person where to do it in the Studio: Server admin (users, organizations, backups) or the organization's settings.

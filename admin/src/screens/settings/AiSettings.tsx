@@ -228,11 +228,13 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   const over = u.over
   // TES-825: while AI is on and usable, the switch, models and budget below say it all: no callout repeats them.
   if (!over && e.canUse) return null
+  const capped = !over && e.reason === 'ai_budget_exceeded' // TES-864: the organization's cap; its hint says when AI resumes and who raises it
   const models = e.models.map((m) => m.model ?? m.key).filter(Boolean) as string[]
   return (
-    <Notice tone={over ? 'warn' : 'ok'} title={over ? `AI is on, but the budget for ${PERIOD_NOUN[u.period]} is spent` : 'AI is on for this project'} data-testid="ai-state" data-state={over ? 'budget' : 'on'}>
+    <Notice tone={over || capped ? 'warn' : 'ok'} title={over ? `AI is on, but the budget for ${PERIOD_NOUN[u.period]} is spent` : capped ? 'AI is on, but the organization’s spending cap is reached' : 'AI is on for this project'} data-testid="ai-state" data-state={over ? 'budget' : capped ? 'organization-cap' : 'on'}>
         <p>Models: {e.source === 'project' ? 'a custom set, ' : byOrganization ? 'the organization’s connection, ' : 'the instance default, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
         <p data-testid="ai-state-you">{e.canUse ? 'You can use AI here.' : `You cannot use AI here: ${e.reason ? REASON_LABEL[e.reason]?.toLowerCase() ?? e.message : e.message}.`}{over && ` AI resumes ${untilText(u.resetsAt)} (${resetAtText(u.resetsAt)}), or when an instance admin raises the limit.`}</p>
+        {capped && e.hint && <p className="text-muted-foreground">{e.hint}.</p>}
         {instanceLink}
     </Notice>
   )
