@@ -467,7 +467,7 @@ Select a revision to see what it changed. The newest one is open at first.
 - **Against current** compares it with the current version.
 - **Only changed fields** hides the rest.
 
-A text marks the words that were removed and added. An object or a list shows only the parts that changed, each with its name, such as **SEO › Tagline › English**. Rich text compares block by block. Data without a readable form (a JSON field) shows on request.
+A text marks the words that were removed and added. An object or a list shows only the parts that changed, each with its name, such as **Tagline › English** under **SEO**. A reference shows the title of its document, or its id when you may not read the document or it is gone. Rich text compares block by block. Data without a readable form (a JSON field) shows on request.
 
 The version before can be gone after a [revision cleanup](#revision-cleanup). The view then says so and offers the comparison with the current version.
 

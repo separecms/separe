@@ -60,3 +60,11 @@ test('a value in the words of the editor: titles, options, Yes and No', () => {
   assert.equal(valueText({ _type: 'seo', kind: 'person', tagline: { de: 'Hallo' } }, '', readerOf(seo, schema)), 'Kind: A person\nTagline: German: Hallo')
   assert.equal(valueText({ _type: 'card', on: false }, '', readerOf({ type: 'card' }, schema)), 'Shown: No')
 })
+
+test('a byline: the credits by position, the titles of the people the reader may see, the id of the others', () => {
+  const byline: DiffField = { name: 'author', type: 'byline' }
+  const credit = (k: string, id: string, role = 'author') => ({ _key: k, _type: 'bylineCredit', person: { _type: 'reference', _ref: id }, role })
+  assert.deepEqual(said([credit('a', 'amara')], [credit('a', 'kenji')], byline), [['Credit 1 › Person', { _type: 'reference', _ref: 'amara' }, { _type: 'reference', _ref: 'kenji' }]])
+  const reader = readerOf(byline, schema, (id) => ({ amara: 'Amara Mensah' })[id])
+  assert.equal(valueText([credit('a', 'drafts.amara'), credit('b', 'hidden', 'photos')], '', reader), '- Person: Amara Mensah\n  Role: Author\n- Person: hidden\n  Role: Photos')
+})

@@ -4,19 +4,22 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { DiffRefs } from '@/components/app/FieldDiff'
 import { display, titleSelectExpr } from './preview'
-import { useProject } from './project'
+import { useOptionalProject } from './project'
 import { documentTypes, namedType } from './schema'
 import { idsIn } from './value-diff'
 
 const NONE: DiffRefs = {}
-export function useDiffRefs(values: unknown): DiffRefs {
-  const p = useProject()
+/** `dataset`: where the values are from, when it is not the open one. Outside a project: no titles. */
+export function useDiffRefs(values: unknown, dataset?: string): DiffRefs {
+  const p = useOptionalProject()
+  const ds = dataset ?? p?.ds
   const ids = useMemo(() => [...idsIn(values)].sort().slice(0, 500), [values])
   const q = useQuery({
-    queryKey: ['diff-refs', p.pid, p.ds, ids.join(',')], enabled: ids.length > 0, staleTime: 60_000, retry: false,
+    queryKey: ['diff-refs', p?.pid, ds, ids.join(',')], enabled: !!p && ids.length > 0, staleTime: 60_000, retry: false,
     placeholderData: (prev: DiffRefs | undefined) => prev,
     queryFn: async () => {
-      const rows = await p.papi.query<{ _id: string; _type: string; title: unknown; file: string | null }[]>(p.ds, `*[_id in $ids]{_id, _type, "title": ${titleSelectExpr(documentTypes(p.schema))}, "file": coalesce(title, originalFilename)}`,
+      if (!p) return NONE
+      const rows = await p.papi.query<{ _id: string; _type: string; title: unknown; file: string | null }[]>(ds!, `*[_id in $ids]{_id, _type, "title": ${titleSelectExpr(documentTypes(p.schema))}, "file": coalesce(title, originalFilename)}`,
         { ids: ids.flatMap((i) => [i, `drafts.${i}`]), lang: p.defaultLocale }, 'raw', 'studio.editor.history')
       const out: DiffRefs = {}
       for (const r of rows) {

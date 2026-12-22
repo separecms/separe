@@ -3,6 +3,7 @@
 // are the same are left out. The schema gives titles, languages and options; without a field (a value the type does not
 // describe, a review that only has the values) the keys are read as labels. Rich text, references and pictures stay
 // whole: they have views of their own. No React and only plain imports: test/value-diff.test.ts runs it under Node.
+import { CREDIT_TYPE, bylineRoles } from './byline.ts'
 import { sentenceCase } from './labels.ts'
 import { dateOnly, fullDate } from './time.ts'
 import type { ValueReader } from './value-text.ts'
@@ -68,6 +69,8 @@ const fieldsOf = (f: DiffField | undefined, s: DiffSchema): DiffField[] => {
   return t?.type === 'object' ? t.fields ?? [] : []
 }
 const memberOf = (f: DiffField | undefined, item: unknown): DiffField | undefined => {
+  // A byline's credits are not in the schema (the field type defines them): a person and a role with its title.
+  if (f?.type === 'byline') return { name: CREDIT_TYPE, title: 'Credit', type: 'object', fields: [{ name: 'person', title: 'Person', type: 'reference' }, { name: 'role', title: 'Role', type: 'string', options: { list: bylineRoles(f as Parameters<typeof bylineRoles>[0]) } }] }
   const of = f?.of ?? []
   const type = isObj(item) ? item._type : undefined
   return of.find((m) => (m.name || m.type) === type) ?? (of.length === 1 ? of[0] : undefined)
@@ -103,16 +106,17 @@ export function shownText(v: unknown, f?: DiffField): string | null {
 /** A changed text is marked word by word only when it is prose; a date, a choice or a number is replaced as a whole. */
 export const isProse = (v: unknown, f?: DiffField): boolean => none(v) || v === '' || Array.isArray(v) || (typeof v === 'string' && shownText(v, f) === null)
 
-/** How `valueText` reads a value of `f`: field titles, languages, options and dates. */
-export function readerOf(f: DiffField | undefined, s: DiffSchema): ValueReader {
+/** How `valueText` reads a value of `f`: field titles, languages, options, dates and the titles of references (`ref`). */
+export function readerOf(f: DiffField | undefined, s: DiffSchema, ref?: ValueReader['ref']): ValueReader {
   return {
+    ref,
     text: (v) => shownText(v, f),
     key: (k) => {
-      if (f?.localized || !f) { const l = s.locales?.find((x) => x.id === k); if (l) return { title: l.title, reader: readerOf(f && { ...f, localized: false }, s) } }
+      if (f?.localized || !f) { const l = s.locales?.find((x) => x.id === k); if (l) return { title: l.title, reader: readerOf(f && { ...f, localized: false }, s, ref) } }
       const x = fieldsOf(f, s).find((y) => y.name === k)
-      return x ? { title: titleOf(x, k), reader: readerOf(x, s) } : undefined
+      return { title: titleOf(x, k), reader: readerOf(x, s, ref) }
     },
-    item: (v) => readerOf(memberOf(f, v), s),
+    item: (v) => readerOf(memberOf(f, v), s, ref),
   }
 }
 

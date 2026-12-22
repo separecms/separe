@@ -94,7 +94,7 @@ test('history: what an edit changed, its author once, nested parts by name, a lo
     // Only the changed part of the SEO object, by name, with the words marked.
     const part = compare.getByTestId('field-diff-part')
     await expect(part).toHaveCount(1)
-    await expect(part.locator('p').first()).toContainText(/SEO.*Meta title/)
+    await expect(part.locator('p').first()).toHaveText('Meta title') // the card is titled SEO
     await expect(part.locator('del')).toHaveText('Old')
     await expect(part.locator('ins')).toHaveText('New')
     await expect(compare.getByText('{')).toHaveCount(0)
@@ -117,5 +117,30 @@ test('history: what an edit changed, its author once, nested parts by name, a lo
   } finally {
     for (const a of agents) { await a.ctx.dispose(); await api.delete(`/v1/projects/${PID}/tokens/${a.token}`) }
     await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.delete', publishedId: id }] } })
+  }
+})
+
+test('history: a reference shows the title of its document, a deleted one its id', async ({ page, api }) => {
+  const credit = (id: string) => [{ _key: 'c1', _type: 'bylineCredit', person: { _type: 'reference', _ref: id }, role: 'author' }]
+  const act = async (actions: unknown[]) => { const r = await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions } }); expect(r.ok(), await r.text()).toBe(true) }
+  const person = await createDoc(api, 'author', { name: 'Somebody who leaves' })
+  await act([{ actionType: 'sanity.action.document.publish', publishedId: person }])
+  const id = await createDoc(api, 'post', { title: 'Two bylines', author: credit(person) })
+  try {
+    await act([{ actionType: 'sanity.action.document.publish', publishedId: id }]) // so the next edit is an entry of its own
+    await act([{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { author: credit('ada-lovelace') } } }])
+    await openDoc(page, 'post', id)
+    await page.goto(`${page.url().split('?')[0]}?history=revisions`)
+    const row = page.getByTestId('history-revision').filter({ hasText: 'Byline' }).first()
+    await row.click()
+    const refs = page.getByTestId('history-compare').locator('[data-testid="proposal-change"][data-path="author"]').getByTestId('field-diff-ref')
+    await expect(refs).toHaveText(['Somebody who leaves', 'Ada Lovelace'])
+    // Published still refers to the person: publish the new byline, then the person can go.
+    await act([{ actionType: 'sanity.action.document.publish', publishedId: id }])
+    await act([{ actionType: 'sanity.action.document.delete', publishedId: person }])
+    await page.reload()
+    await expect(refs).toHaveText([person, 'Ada Lovelace'])
+  } finally {
+    await act([{ actionType: 'sanity.action.document.delete', publishedId: id }])
   }
 })

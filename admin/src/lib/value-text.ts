@@ -13,6 +13,8 @@ export interface ValueReader {
   /** The title and the reader of a key of an object value; the reader of an item of a list. */
   key: (k: string) => { title: string; reader?: ValueReader } | undefined
   item: (v: unknown) => ValueReader | undefined
+  /** The title of a document or a file, when the reader of the diff may see it; else its id shows. */
+  ref?: (id: string) => string | undefined
 }
 
 /** The value as text; '' when it is empty. */
@@ -32,6 +34,6 @@ export function valueText(v: unknown, indent = '', reader?: ValueReader): string
   const lines = Object.entries(v).filter(([k, x]) => !k.startsWith('_') && k !== 'asset' && x !== null && x !== undefined && x !== '')
     .map(([k, x]) => { const f = reader?.key(k); const t = valueText(x, `${indent}  `, f?.reader); return `${indent}${f?.title ?? sentenceCase(k)}: ${t.includes('\n') ? `\n${t}` : t.trim()}` })
   const ref = typeof v._ref === 'string' ? v._ref : typeof asset === 'string' ? asset : null
-  if (ref) lines.unshift(`${indent}${ref.replace(/^drafts\./, '')}`)
+  if (ref) { const id = ref.replace(/^drafts\./, ''); lines.unshift(`${indent}${reader?.ref?.(id) ?? id}`) }
   return lines.join('\n') || (typeof v._type === 'string' ? v._type : '')
 }

@@ -13,6 +13,7 @@
 // list too (`layout="cards"`, an action and a view of its own per field).
 import { valueText } from '@/lib/value-text'
 import { changedParts, isProse, isRichText, readerOf, shownText, type ChangedPart, type DiffField, type DiffSchema } from '@/lib/value-diff'
+import { useDiffRefs } from '@/lib/diff-refs'
 import { useOptionalProject } from '@/lib/project'
 import { useMemo, useState, type ReactNode } from 'react'
 import { diffWords, type WordOp } from '@separecms/pt-diff'
@@ -112,7 +113,7 @@ export interface FieldDiffProps {
   /** TES-771: titles and image URLs of what the values refer to */ refs?: DiffRefs
   /** TES-950: the field, for the titles, languages and options of its parts; without it the keys are read as labels. */
   field?: DiffField
-  /** TES-950: the field's title in front of the name of each part ("SEO › Tagline"). */
+  /** TES-950: the field's title in front of the name of each part ("SEO › Tagline"); not in a card that has it as its title. */
   label?: string
   sides?: DiffSides
   /** TES-950: without a frame and a height of its own, inside a card. */ bare?: boolean
@@ -137,9 +138,9 @@ export function FieldDiff(props: FieldDiffProps) {
         const crumbs = [...(label ? [label] : []), ...p.titles]
         return (
           <li key={p.path.join('/')} className="min-w-0 space-y-1" data-testid="field-diff-part" data-path={p.path.join('.')}>
-            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {crumbs.length > 0 && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {crumbs.map((t, i) => <span key={i}>{i > 0 && <span aria-hidden> › </span>}{i > 0 && <span className="sr-only">, </span>}<span className={cn(i === crumbs.length - 1 && 'font-medium text-foreground')}>{t}</span></span>)}
-            </p>
+            </p>}
             {one(p)}
           </li>
         )
@@ -212,7 +213,7 @@ function PartDiff({ before, after, refs, field, schema, sides = PROPOSAL, bare }
       </div>
     )
   }
-  const reader = readerOf(field, schema)
+  const reader = readerOf(field, schema, (id) => refs?.[id]?.title)
   const jb = valueText(before, '', reader), ja = valueText(after, '', reader)
   // Only a system field or the formatting differs: the words would look the same, so the stored values are on request.
   if (jb === ja) return <StoredValues before={before} after={after} sides={sides} note="Only the formatting or data the editor does not show changed." />
@@ -232,7 +233,7 @@ export function FieldValue({ value, field, refs }: { value: unknown; field?: Dif
   const r = asRefs(value)
   if (r?.length) return <div className="flex flex-wrap gap-1.5">{r.map((x, i) => <RefChip key={i} r={x} refs={refs} tone="same" />)}</div>
   if (field?.type === 'json') return <StoredValues before={undefined} after={value} note="Data without a readable form." sides={{ before: 'Before', after: 'Stored value' }} />
-  const text = valueText(value, '', readerOf(field, schema))
+  const text = valueText(value, '', readerOf(field, schema, (id) => refs?.[id]?.title))
   return text ? <p className="line-clamp-6 text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{text}</p> : <p className="text-sm text-muted-foreground italic">Empty</p>
 }
 
@@ -336,7 +337,7 @@ export function useFieldSelection(keys: readonly string[], scope?: unknown) {
  * dimmed (Apply writes the ticked ones); `notApplied`: fields an applied proposal left out. `size` "md" is the dialog's
  * (labels with the field path), "sm" the chat card's.
  */
-export function FieldChangeList({ changes, selection, notApplied, edited, editing, refs, max = 12, size = 'sm', idPrefix, className, layout = 'list', sides }: {
+export function FieldChangeList({ changes, selection, notApplied, edited, editing, refs: given, max = 12, size = 'sm', idPrefix, className, layout = 'list', sides, dataset }: {
   changes: FieldChangeItem[]
   selection?: { skipped: ReadonlySet<string>; toggle: (key: string, on: boolean) => void; disabled?: boolean }
   notApplied?: ReadonlySet<string> | null
@@ -351,8 +352,13 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
   layout?: 'list' | 'cards'
   /** TES-950: what the two sides are called; a proposal's by default. */
   sides?: DiffSides
+  /** TES-950: the dataset the changes are from, when it is not the open one (for the titles of references). */
+  dataset?: string
 }) {
   const cards = layout === 'cards'
+  // The titles of what the values refer to: the server's, or one query for all of them with this person's access.
+  const found = useDiffRefs(given ? null : changes.map((c) => [c.before, c.after]), dataset)
+  const refs = given ?? found
   return (
     <ul className={cn(cards ? 'space-y-3' : size === 'md' ? 'space-y-4' : 'space-y-2.5', className)}>
       {changes.slice(0, max).map((c) => {
@@ -369,7 +375,7 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
                 <h4 className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium"><span className="truncate" title={c.label}>{c.label}</span>{c.badge}</h4>
                 {c.action}
               </div>
-              <div className="px-4 py-3">{c.content ?? <FieldDiff before={c.before} after={c.after} refs={allRefs} field={c.field} label={c.label} sides={sides} richText={c.richText} bare />}</div>
+              <div className="px-4 py-3">{c.content ?? <FieldDiff before={c.before} after={c.after} refs={allRefs} field={c.field} sides={sides} richText={c.richText} bare />}</div>
             </li>
           )
         }

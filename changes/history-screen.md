@@ -14,5 +14,6 @@ Summary:
 - **History opens on the newest revision** instead of an empty pane, and lists up to 200 revisions.
 
 ### Fixed
+- **References in a change** show the titles of their documents in History, the review inbox and AI proposals, also inside a list such as a byline. A document you may not read, or that is gone, shows its id.
 - **Long names** of people and tokens no longer run over the edge of the timeline: they end in an ellipsis and show in full on hover and focus.
 - **A field with the same content in another key order** is not a difference.

@@ -32,7 +32,7 @@ export function ProposalCard({ proposal: p, href, busy, readOnly, onApply, onDis
           {p.summary && <p className="mt-0.5 text-xs text-muted-foreground">{p.summary}</p>}
         </div>
       </header>
-      <FieldChangeList idPrefix={`proposal-${p.id}`} changes={p.changes.map((c) => ({ key: c.path, path: c.path, label: c.label, before: c.before, after: c.after }))}
+      <FieldChangeList dataset={p.dataset} idPrefix={`proposal-${p.id}`} changes={p.changes.map((c) => ({ key: c.path, path: c.path, label: c.label, before: c.before, after: c.after }))}
         selection={choose ? { skipped: sel.skipped, toggle: sel.toggle, disabled: !!busy } : undefined} notApplied={applied && new Set(p.changes.map((c) => c.path).filter((x) => !applied.has(x)))} />
       {!p.valid && p.status === 'pending' && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" />{p.errors} validation issue{p.errors === 1 ? '' : 's'}: the draft is saved but cannot be published until fixed</p>
