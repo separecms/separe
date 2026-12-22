@@ -48,7 +48,7 @@ export function assertSecretHosts(secrets: readonly { name: string; value: strin
     if (secretHostAllowed(s.hosts ?? [], s.value, host)) continue
     throw new SepareError(422, 'secret_host_not_allowed', `${stepType}: the secret ${s.name} may not be sent to ${host.toLowerCase()}`, {
       details: { secret: s.name, host: host.toLowerCase(), allowed: s.hosts ?? [] },
-      hint: `Add ${host.toLowerCase()} to the hosts of ${s.name} (Automations › Secrets, or PUT …/automation-secrets/${s.name} { "hosts": [...] }; needs the value or project admin), or call a host the secret allows`,
+      hint: `Add ${host.toLowerCase()} to the hosts of ${s.name} (a person does it in the Studio: Automations › Secrets), or call a host the secret allows`,
     })
   }
 }
@@ -91,10 +91,10 @@ export class AutomationSecrets {
   /** The plain value (runner only). */
   reveal(projectId: string, name: string): string {
     const stored = this.store.secretValue(projectId, name)
-    if (stored === undefined) throw new SepareError(422, 'secret_missing', `Secret ${name} is not set in this project`, { hint: `Set it: PUT /v1/projects/${projectId}/automation-secrets/${name} { "value": "…" } (Automations → Secrets in the Studio)` })
+    if (stored === undefined) throw new SepareError(422, 'secret_missing', `Secret ${name} is not set in this project`, { hint: 'A person sets it in the Studio: Automations › Secrets' })
     if (!isEncrypted(stored)) return stored
     try { return decryptSecret(stored) } catch {
-      throw new SepareError(500, 'secret_unreadable', `Secret ${name} cannot be decrypted (was SEPARE_SECRET_KEY changed or removed?)`, { hint: `Set it again: PUT /v1/projects/${projectId}/automation-secrets/${name}` })
+      throw new SepareError(500, 'secret_unreadable', `Secret ${name} cannot be decrypted (was SEPARE_SECRET_KEY changed or removed?)`, { hint: 'A person sets it again in the Studio: Automations › Secrets' })
     }
   }
 }

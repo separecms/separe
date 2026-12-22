@@ -780,8 +780,8 @@ GET /v1/projects/:pid/automation-runs/:runId  module=automations tier=open anony
 POST /v1/projects/:pid/automation-runs/:runId/cancel  module=automations tier=agent whileArchived anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/automation-runs/:runId/retry  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/automation-secrets  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden
-DELETE /v1/projects/:pid/automation-secrets/:name  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
-PUT /v1/projects/:pid/automation-secrets/:name  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
+DELETE /v1/projects/:pid/automation-secrets/:name  module=automations tier=studio:automation-secrets anonymous=401:unauthorized reader=403:studio_only
+PUT /v1/projects/:pid/automation-secrets/:name  module=automations tier=studio:automation-secrets anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/automations  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden
 DELETE /v1/projects/:pid/automations/:id  module=automations tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/automations/:id  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden

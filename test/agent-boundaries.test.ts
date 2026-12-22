@@ -3,6 +3,7 @@
 // agent's run, call_api) with 403 studio_only and the Studio address; "no reads" areas refuse agents' reads too; an
 // approval-tier call waits for a person whatever the agent policy, and runs once a person approves it. People signed
 // in to the Studio keep every route. Scripted stand-in model only.
+process.env.SEPARE_SECRET_KEY ??= 'test-secret-key-for-automation-secrets-0123'
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -160,6 +161,16 @@ test('Studio-only writes are refused to a project token, an organization token, 
   assert.ok(app.admin.dataset(pid, 'production'), 'the dataset is still there')
   const tokenApi = await mcp(projectToken, 'call_api', { method: 'POST', path: `${P}/tokens`, body: { label: 'via call_api', permissions: ['admin'] } })
   assert.equal(codeOf(tokenApi.data), 'studio_only', JSON.stringify(tokenApi.raw))
+  // TES-951: an automation secret is a credential too; its name and hosts stay readable.
+  assert.equal((await call('PUT', `${P}/automation-secrets/PERSON_KEY`, { body: { value: 'not-a-real-secret-123', hosts: ['api.example.com'] } })).status, 201)
+  for (const [method, body] of [['PUT', { value: 'from-an-agent-1234' }], ['PUT', { hosts: ['evil.example'] }], ['DELETE', undefined]] as const) {
+    const r = await call(method, `${P}/automation-secrets/PERSON_KEY`, { token: projectToken, body })
+    assert.equal(r.json.error?.code, 'studio_only', r.text)
+    assert.match(r.json.error.details.url, /\/automations\?view=secrets$/)
+    assert.equal(codeOf((await mcp(connection, 'call_api', { project: pid, method, path: `${P}/automation-secrets/PERSON_KEY`, body, confirm: true })).data), 'studio_only')
+  }
+  const kept = await call('GET', `${P}/automation-secrets`, { token: projectToken })
+  assert.deepEqual(kept.json.secrets.map((x: any) => [x.name, x.hosts]), [['PERSON_KEY', ['api.example.com']]], kept.text)
 })
 
 test('no reads: the firewall and security traffic refuse agents\' reads; people in the Studio read them', async () => {
