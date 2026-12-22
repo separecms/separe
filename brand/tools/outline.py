@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Outline the wordmark and the og-image tagline to SVG path data (brand/wordmarks.json), so no brand asset depends on
+"""Outline the wordmark and the og-image's two lines to SVG path data (brand/wordmarks.json), so no brand asset depends on
 an installed font. Run only when the wordmark spec changes:
 
     python3 brand/tools/outline.py <fonts-dir> [spec ...]
@@ -25,9 +25,11 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'wordmarks.
 SPECS = {
     # The wordmark (Cobalt Room): Funnel Display ExtraBold, lowercase, no accents, tracked -0.045 em like the website.
     'wordmark': dict(text='separe', font='funnel-display.ttf', axes={'wght': 800}, tracking=-45, shape=True, kern={}),
-    # The og/social image tagline: Funnel Sans Medium.
-    'tagline': dict(text='The headless CMS for every editor, AI agent and developer.', font='funnel-sans.ttf',
-                    axes={'wght': 500}, tracking=-10, shape=True, kern={}),
+    # The og/social image: the claim (Funnel Display Bold) and the category line under it (Funnel Sans Medium).
+    'tagline': dict(text='For what you publish. And what you don’t.', font='funnel-display.ttf',
+                    axes={'wght': 700}, tracking=-20, shape=True, kern={}),
+    'category': dict(text='The open-source content platform and headless CMS for teams and AI agents', font='funnel-sans.ttf',
+                     axes={'wght': 500}, tracking=-5, shape=True, kern={}),
 }
 
 

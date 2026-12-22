@@ -265,6 +265,8 @@ test.describe('sidebar', () => {
     const labels = (await tabs.getByRole('link').allTextContents()).filter((x) => x !== 'Search insights') // on when the project turned it on
     expect(labels).toEqual(['Audit', 'AI visibility', 'Share images'])
     await expect(tabs.getByRole('link', { name: 'AI visibility' })).toHaveAttribute('aria-current', 'page')
+    // TES-917: under the tab's own heading, like every page's tabs.
+    await expect(page.locator('[data-page-tabs]').getByTestId('tool-tabs')).toBeVisible()
     await tabs.getByRole('link', { name: 'Share images' }).click()
     await expect(page).toHaveURL(/\/plugins\/og\/share-images$/)
     await expect(page.getByTestId('og-tool')).toBeVisible()

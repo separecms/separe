@@ -27,7 +27,8 @@ import { ConnectWebsiteDialog } from './ConnectWebsiteDialog'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { setupApi, setupKey, useSetupStatus } from '@/lib/siteAddress'
-import { SETTINGS_SECTIONS } from '@/lib/nav'
+import { SETTINGS } from '@/lib/nav'
+import { locate } from '@/lib/nav-tree'
 
 /** TES-875: a person's part of a step: `studio` no agent can do, `approval` an agent's call waits for a person. */
 export interface PersonPart { steps: { what: string; tier: 'studio' | 'approval' }[]; url: string }
@@ -84,11 +85,9 @@ function StepAction({ item, primary, onWebsite }: { item: ChecklistItem; primary
 
 /** "Settings › API › Connections" for a step's screen (settings/api/connections), from the settings navigation. */
 function screenName(href: string): string | null {
-  const [root, section, tab] = href.split('/')
-  const s = root === 'settings' ? SETTINGS_SECTIONS.find((x) => x.id === section) : undefined
-  if (!s) return null
-  const t = s.tabs?.find((x) => x.id === tab)
-  return ['Settings', s.label, ...(t && t.label !== s.label ? [t.label] : [])].join(' › ')
+  const [root, ...rest] = href.split('/')
+  const at = root === 'settings' ? locate(SETTINGS, rest) : null
+  return at && ['Settings', at.node.label, ...(at.page && at.page.label !== at.node.label ? [at.page.label] : [])].join(' › ')
 }
 
 const TIER: Record<PersonPart['steps'][number]['tier'], string> = { studio: 'Only a person', approval: 'Agent asks, you approve' }

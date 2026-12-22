@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Plugin API: Studio plugins
@@ -146,9 +146,9 @@ Saving the plugin's options refreshes the Studio's plugin list, so the entries f
 documentPanels: [{ name, title, icon?, types?, component, useBadge? }]
 ```
 
-Each panel adds an item to the editor header's **Document panels** menu. AI panels go to the **AI assist** menu instead. The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
+Each panel adds an item to the editor header's document menu. AI panels go to the **AI assist** menu instead. The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
 
-`useBadge` is optional. It gives the panel a count, shown beside the panel's item in the **Document panels** menu:
+`useBadge` is optional. It gives the panel a count, shown beside the panel's item in the document menu:
 
 - It is a React hook, like a [document badge](#document-badges)'s, so it may call `useQuery`. It gets `{ id, type, typeDef, document, locale }`, with unsaved edits.
 - It returns `{ label, title? }` or `null`. Keep `label` short, such as `3`. `title` is the tooltip.
@@ -205,7 +205,7 @@ A tool can be a tab of another plugin's tool instead of a sidebar entry. Name th
 tools: [{ name: 'geo', title: 'AI visibility', icon: 'Sparkles', section: 'insights', parent: 'seo/seo', component: GeoTool }]
 ```
 
-- The parent's page gets a tab bar: the parent first, then its children. The parent's own tab reads its `tabTitle` (default: its `title`). The bar has no page title of its own, so each tool's own heading should name its tab.
+- The parent's page gets a tab bar under the heading of the open tool's `PageHeader`: the parent first, then its children. A tool without a `PageHeader` has the bar at the top. The parent's own tab reads its `tabTitle` (default: its `title`). The bar has no page title of its own, so each tool's own heading should name its tab.
 - Each tab keeps its own URL, so links into a tab, reloads and the back button work. The parent's sidebar entry stays active on every tab.
 - The command palette lists a tab as "*Parent* › *Tab*".
 - While the parent's plugin is off in the project, the tool keeps its own entry, in its own `section`. So set `section` too.

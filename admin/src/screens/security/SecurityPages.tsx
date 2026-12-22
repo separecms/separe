@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, LogIn, Radio, ShieldAlert, Trash2 } from 'lucide-react'
-import { Navigate, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useInstanceModuleOn } from '@/lib/modules'
 import { useUrlFilters } from '@/lib/url-filters'
 import { SECURITY_FILTER_SPEC, securityApi, securityKeys, type SecurityScreen } from '@/lib/security'
@@ -122,14 +122,13 @@ function LiveSwitch({ on, onChange, live }: { on: boolean; onChange: (v: boolean
 // ------------------------------------------------------------------------------------------------ the page
 /**
  * TES-825: Server admin › Live traffic, with two tabs: Traffic (/instance/traffic, the firewall module) and Sign-ins
- * (/instance/traffic/sign-ins, core; /instance/sign-ins before). While the firewall is off, the page is Sign-ins only.
+ * (/instance/traffic/sign-ins, core). While the firewall is off, the page is Sign-ins only.
  */
 export function LiveTrafficPanel() {
   const sub = useAdminSub()
   const firewallOn = useInstanceModuleOn('firewall')
   if (firewallOn === undefined) return null
   const tab: SecurityScreen = sub === 'sign-ins' || !firewallOn ? 'sign-ins' : 'traffic'
-  if (sub && sub !== 'sign-ins' && sub !== 'requests') return <Navigate to={adminHref('traffic')} replace />
   return (
     <SecurityFrame screen={tab} key={tab}>
       {tab === 'sign-ins' ? <SignIns tabs={firewallOn} /> : <Traffic />}

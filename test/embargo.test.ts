@@ -361,7 +361,7 @@ test('translation review: accepting (publishing) an embargoed translation fails 
     assert.ok(id, 'the translation draft')
     // The translation is held back until its own embargo time.
     assert.equal((await t.call('POST', `${TP}/data/mutate/production`, { body: { mutations: [{ patch: { id, set: { embargoUntil: LATER } } }] } })).status, 200)
-    const acc = await t.call('POST', `${TA}/translation/review`, { body: { decision: 'accept', items: [{ jobId: job.json.id }] } })
+    const acc = await t.call('POST', `${TA}/translation/review`, { body: { decision: 'publish', items: [{ jobId: job.json.id }] } })
     assert.equal(acc.status, 200, acc.text)
     assert.deepEqual(acc.json.results.map((r: any) => [r.outcome, r.error?.code]), [['failed', 'embargoed']], acc.text)
   } finally {

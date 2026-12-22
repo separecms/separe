@@ -65,7 +65,7 @@ test('translations page: tabs, new job estimate, glossary term', async ({ page, 
   await expect(page.getByRole('button', { name: 'Import' })).toHaveCount(0)
 })
 
-test('review queue: accept publishes the agent translation', async ({ page, api }) => {
+test('review queue: accept keeps the agent translation as a draft; publish is its own confirmed step', async ({ page, api }) => {
   const title = uid('Review me ')
   const { id } = await translatedDraft(api, title)
   await page.goto(studio('/translations/review'))
@@ -73,6 +73,17 @@ test('review queue: accept publishes the agent translation', async ({ page, api 
   await expect(queue.getByRole('link', { name: title, exact: true })).toBeVisible()
   await noHorizontalScroll(page)
   await queue.getByRole('button', { name: new RegExp(`^Accept .*${title}.*\\(de\\)`) }).click()
-  await expect.poll(() => groq(api, '*[_translationOf == $id && _lang == "de"][0].title', 'published', { id })).toBe(`DE ${title}`)
+  await expect(page.getByText('Accepted 1 translation')).toBeVisible()
   await expect(queue.getByRole('button', { name: new RegExp(`^Accept .*${title}`) })).toHaveCount(0)
+  expect(await groq(api, '*[_translationOf == $id && _lang == "de"][0].title', 'published', { id })).toBeNull()
+
+  // TES-936: the job's page still publishes the accepted draft, after a dialog that checked it.
+  await page.goto(studio('/translations/jobs'))
+  await page.getByTestId('jobs-list').getByRole('link').first().click()
+  const item = page.getByTestId('job-item').filter({ hasText: title })
+  await expect(item.getByTestId('job-item-status')).toHaveText('Accepted, not published')
+  await item.getByRole('button', { name: /^Publish / }).click()
+  await page.getByTestId('translations-publish-confirm').click()
+  await expect.poll(() => groq(api, '*[_translationOf == $id && _lang == "de"][0].title', 'published', { id })).toBe(`DE ${title}`)
+  await expect(item.getByTestId('job-item-status')).toHaveText('Accepted')
 })

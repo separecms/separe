@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 # SEO
@@ -158,9 +158,8 @@ A term page, such as a category or a topic page, ranks like any other page, so g
 
 1. Give the type a URL: in **Settings › Languages & URLs**, add a permalink pattern such as `/categories/{slug}`. SEO now applies to the type by default.
 2. Open the type in **Schema** and click **Open in builder**.
-3. Add a field and pick **SEO** under **Reusable groups**. That is the plugin's `seo` type.
-4. Optional: put it on its own tab. In the **Settings** tab, add the tabs **Content** and **SEO** under **Tabs**, then move the `seo` field to **SEO**.
-5. Save. The type's editor gets the SEO fields and the **SEO analysis** tab.
+3. Click **Add field** and pick **SEO**. The field goes to its own **SEO** tab. A type without tabs also gets a **Content** tab with its other fields.
+4. Save. The type's editor gets the SEO fields and the **SEO analysis** tab.
 
 A schema managed in code adds the field in its code: `defineField({ name: 'seo', type: 'seo', group: 'seo' })` (see [Quick start](#quick-start)). A type without a URL can still get SEO: switch it on in the **Content types** list below.
 

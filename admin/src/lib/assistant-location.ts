@@ -1,5 +1,5 @@
 // TES-776: where the person is, sent to the assistant with every message (POST …/ai/assistant/:dataset { location }).
-// Every screen gets a location from its route: the path, a screen id and label from the navigation lists (lib/nav.ts)
+// Every screen gets a location from its route: the path, a screen id and label from the navigation lists (lib/tools.ts and the trees of lib/nav-tree.ts)
 // and the URL's query, which holds the filters, search and sort the screens keep there. A screen adds what the route
 // does not say through one hook, useAssistantLocation: a better label, the type, filters kept outside the URL and the
 // selected rows. Several parts of a screen can declare at once (the desk's list and the editor beside it): the params
@@ -7,9 +7,12 @@
 import { useEffect, useState } from 'react'
 import { create } from '@/components/app/store'
 import { sentenceCase } from './labels'
-import { DASHBOARD_NAV, PROJECT_NAV, SETTINGS_SECTIONS } from './nav'
-import { ORG_SECTIONS } from './organizations'
-import { findAdminItem } from '@/screens/instance/nav'
+import { toolOf } from './tools'
+import { SETTINGS } from './nav'
+import { locate } from './nav-tree'
+import { ACCOUNT } from './account-nav'
+import { ORGANIZATION } from './organizations'
+import { SERVER_ADMIN } from '@/screens/instance/nav'
 
 export type LocationValue = string | number | boolean | null | string[]
 /** The location as the server takes it (src/ai/assistant/location.ts has the caps). */
@@ -51,7 +54,7 @@ export function useAssistantLocation(loc: ScreenLocation) {
 const screenId = (s: string) => { const id = s.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 64); return /^[a-z]/.test(id) ? id : `screen-${id}`.slice(0, 64) }
 const cap = (v: string) => (v.length > MAX.value ? `${v.slice(0, MAX.value - 1)}…` : v)
 
-const joined = (ids: string[], labels: string[]) => ({ id: screenId(ids.join('.')), label: labels.join(' › ') })
+const joined = (ids: (string | undefined)[], labels: (string | undefined)[]) => ({ id: screenId(ids.filter(Boolean).join('.')), label: labels.filter(Boolean).join(' › ') })
 
 /** TES-781: the screens outside projects (Server admin, organizations, Account, the project list). */
 function outsideScreen(parts: string[]): { id: string; label: string } | null {
@@ -59,22 +62,17 @@ function outsideScreen(parts: string[]): { id: string; label: string } | null {
   if (!top || top === 'projects') return { id: 'projects', label: 'Projects' }
   if (top === 'new') return { id: 'new-project', label: 'New project' }
   if (top === 'help') return { id: 'help', label: 'Help' }
-  if (top === 'account') return a ? joined(['account', a], ['Account', sentenceCase(a)]) : { id: 'account', label: 'Account' }
+  if (top === 'account') { const at = locate(ACCOUNT, a ? [a] : []); return joined(['account', at?.node.id], ['Account', at?.node.label]) }
   if (top === 'instance') {
-    if (a === 'organization') {
-      const sec = ORG_SECTIONS.find((s) => s.id === (b ?? 'general'))
-      return joined(['server-admin', 'organization', ...(sec ? [sec.id] : [])], ['Server admin', 'Organization', ...(sec ? [sec.label] : [])])
-    }
-    const item = findAdminItem(a)
-    if (!item) return { id: 'server-admin', label: 'Server admin' }
-    const sub = item.subs?.find((s) => s.id === b)
-    return joined(['server-admin', item.id, ...(sub ? [sub.id] : [])], ['Server admin', item.label, ...(sub ? [sub.label] : [])])
+    if (a === 'organization') { const at = locate(ORGANIZATION, [b ?? 'general']); return joined(['server-admin', 'organization', at?.node.id], ['Server admin', 'Organization', at?.node.label]) }
+    const at = locate(SERVER_ADMIN, parts.slice(1))
+    return joined(['server-admin', at?.node.id, at?.page?.id], ['Server admin', at?.node.label, at?.page?.label])
   }
   if (top === 'organizations') {
     if (!a) return { id: 'organizations', label: 'All organizations' }
     if (b !== 'settings') return { id: 'organization', label: 'Organization' }
-    const sec = ORG_SECTIONS.find((s) => s.id === (c ?? 'general'))
-    return joined(['organization', 'settings', ...(sec ? [sec.id] : [])], ['Organization settings', ...(sec ? [sec.label] : [])])
+    const at = locate(ORGANIZATION, [c ?? 'general'])
+    return joined(['organization', 'settings', at?.node.id], ['Organization settings', at?.node.label])
   }
   return null
 }
@@ -86,12 +84,10 @@ export function routeScreen(pathname: string): { id: string; label: string } {
   const [section, ...rest] = parts[0] === 'p' ? parts.slice(3) : parts
   if (!section) return { id: 'home', label: 'Project home' }
   if (section === 'settings') {
-    const sec = SETTINGS_SECTIONS.find((x) => x.id === (rest[0] ?? 'general'))
-    const tab = sec?.tabs?.find((x) => x.id === rest[1])
-    if (!sec) return { id: 'settings', label: 'Settings' }
-    return { id: screenId(['settings', sec.id, ...(tab ? [tab.id] : [])].join('.')), label: ['Settings', sec.label, ...(tab ? [tab.label] : [])].join(' › ') }
+    const at = locate(SETTINGS, rest.length ? rest : ['general'])
+    return joined(['settings', at?.node.id, at?.page?.id], ['Settings', at?.node.label, at?.page?.label])
   }
-  const item = [DASHBOARD_NAV, ...PROJECT_NAV].find((x) => x.id === section)
+  const item = toolOf(section)
   if (item) return { id: item.id, label: item.label }
   return { id: screenId(section), label: section === 'help' ? 'Help' : section === 'plugins' ? 'Plugin tool' : sentenceCase(section) }
 }

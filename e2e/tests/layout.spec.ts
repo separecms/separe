@@ -138,11 +138,6 @@ test('editor: History is an item of the Document panels menu (TES-792, TES-822)'
   const menu = page.getByTestId('editor-panels-menu')
   const box = await menu.boundingBox()
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-  // The publish menu keeps the publishing actions: no History, no Inspect.
-  await page.getByTestId('publish-menu').click()
-  await expect(page.getByRole('menuitem', { name: 'History' })).toHaveCount(0)
-  await expect(page.getByTestId('inspect-item')).toHaveCount(0)
-  await page.keyboard.press('Escape')
   await menu.click()
   for (const item of ['menu-validation', 'menu-history', 'menu-links', 'inspect-item']) await expect(page.getByTestId(item)).toBeVisible()
   await page.getByTestId('menu-history').click()

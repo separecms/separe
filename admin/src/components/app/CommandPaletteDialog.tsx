@@ -35,13 +35,14 @@ import { Snippet } from './Snippet'
 import { typeIcon } from '@/lib/icons'
 import { typeLink } from '@/lib/sites'
 import { describeError } from '@/lib/api'
-import { formTypes, isFormType, isPrivateType, isPrivateDocument } from '@/lib/forms'
+import { isFormType, isPrivateType, isPrivateDocument } from '@/lib/forms'
 import { forgetRecent, recentDocs } from '@/lib/recent'
 import { useDocSearch, docSlug } from '@/lib/docs'
-import { allTools, visibleSettings, DASHBOARD_NAV } from '@/lib/nav' // every tool and settings section the person may open
-import { groupNav, parentTool, toolTabs, topTools } from '@/lib/nav-sections' // 2026-11-16: tools in the sidebar's sections and order
-import { pluginIcon, usePluginTools } from '@/components/plugins/PluginsProvider'
-import { toolPath } from '@/components/plugins/Slots'
+import { DASHBOARD, toolInUse, type ProjectTool } from '@/lib/tools'
+import { useProjectTools } from '@/components/plugins/useProjectTools' // every tool the person may open, in the sidebar's sections and order
+import { SETTINGS, visibleSettings } from '@/lib/nav'
+import { destinations } from '@/lib/nav-tree'
+import { pluginIcon } from '@/components/plugins/PluginsProvider'
 import { needsDocumentLoad } from '@/lib/csp'
 import { useStructureDestinations } from '@/components/structure/PaletteItems' // WS-J
 import { createDocument } from '@/screens/desk/actions'
@@ -56,7 +57,7 @@ import { openItemsImport } from '@/components/items/store' // TT
 import { INSTANCE_SCOPE, assistantShown, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
 import { adminDestinations, useAdminNav } from '@/screens/instance/nav' // 0.37 (TES-376)
 import { instanceSettingsPath, useInstancePluginSettings, useProjectPluginSettings } from '@/lib/plugin-settings' // 2026-11-17
-import { adminOrgPath, orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations' // TES-416
+import { orgSettingsPath, showOrgSwitcher, useCurrentOrg } from '@/lib/organizations' // TES-416
 
 type Icon = ComponentType<{ className?: string }>
 /** One row: a place, an action or a search result. `kind` fills the right-hand column. */
@@ -211,7 +212,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
   const assistName = assistantShown(assist.data) ? assist.data.name : null
   const canAsk = !!assist.data?.available // TES-934: a paused assistant opens (its conversations), but takes no question
   const pluginSettings = useProjectPluginSettings(open ? p.pid : undefined).data?.plugins // the settings of the plugins that are on (Configure in Settings › Modules & plugins)
-  const pluginTools = usePluginTools()
+  const toolGroups = useProjectTools()
   // TES-491: manual automations this person may run, started from here with their inputs.
   const canRun = p.moduleOn('automations') && p.can('automations:run') && p.can('automations:read')
   const autosQ = useAutomations(p.pid, open && canRun)
@@ -221,34 +222,19 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
   const templatesQ = useAllTemplates(p, open && p.can('content:write'))
   const tpl = templatesQ.data
   const rows = useMemo(() => {
-    const EXTRA: Record<string, string> = { media: 'media library', content: 'structure desk', query: 'vision groq' }
-    const tool = (t: { id: string; label: string; icon: Icon; hint: string }, kind = 'Page'): Row => ({ value: `go:${t.id}`, label: t.label, icon: t.icon, hint: t.hint, kind,
-      keywords: `${t.id} ${kind} ${EXTRA[t.id] ?? ''}`, run: () => go(p.to(t.id)) })
-    // 2026-11-16: the tools in the sidebar's order, each with its section (Content, Work, Insights, Developer), plugin
-    // tools included. TES-517 (C1): the tabs of a tool follow it ("SEO › Share images").
-    const plugins = topTools(pluginTools).flatMap((top) => toolTabs(top, pluginTools).map((t) => {
-      const parent = parentTool(t, pluginTools)
-      return { plugin: t.plugin, name: t.name, section: top.section, label: parent ? `${parent.title} › ${t.title}` : t.title, icon: pluginIcon(t.icon), path: p.to(...toolPath(t.plugin, t.name)) }
-    }))
-    const groups = groupNav(allTools(p).filter((t) => t !== DASHBOARD_NAV), plugins)
-    const dashboard = allTools(p).includes(DASHBOARD_NAV) ? [tool(DASHBOARD_NAV)] : []
-    const tools: Row[] = [...dashboard, ...groups.flatMap((g) => g.items.map((t): Row => ('plugin' in t
-      ? { value: `go:plugins/${t.plugin}/${t.name}`, label: t.label, icon: t.icon, kind: g.section.label, keywords: `${t.plugin} ${t.name} plugin ${g.section.label}`, run: () => go(t.path) }
-      : tool(t, g.section.label))))]
+    // TES-517 (C1): the tabs of a plugin's tool follow it ("SEO › Share images").
+    const tool = (t: ProjectTool, kind: string, parent?: ProjectTool): Row => ({ value: `go:${t.path.join('/')}`, label: parent ? `${parent.label} › ${t.label}` : t.label, icon: t.icon, hint: t.hint, kind,
+      keywords: `${t.id} ${kind} ${t.keywords ?? ''}`, run: () => go(p.to(...t.path)) })
+    const dashboard = tool(DASHBOARD, 'Page')
+    const tools: Row[] = [dashboard, ...toolGroups.flatMap((g) => g.items.flatMap((t) => [tool(t, g.section.label), ...t.tabs.map((x) => tool(x, g.section.label, t))]))]
     // The empty state lists the editor's places (Dashboard, Content and Submissions); the other tools and All tasks are a search away.
-    const editorPlace = (id: string) => groups.some((g) => (g.section.id === 'content' || g.section.id === 'work') && g.items.some((t) => {
-      if ('plugin' in t || t.id !== id || t.id === 'automations') return false
-      return (!t.when || t.when(p, { waiting: 0 })) && (t.id !== 'submissions' || formTypes(p.schema).length > 0)
-    }))
-    const goEmpty = tools.filter((r) => r.value === `go:${DASHBOARD_NAV.id}` || editorPlace(r.value.slice(3)))
+    const goEmpty = [dashboard, ...toolGroups.filter((g) => g.section.id === 'content' || g.section.id === 'work')
+      .flatMap((g) => g.items.filter((t) => !t.plugin && !t.searchOnly && toolInUse(p, t)).map((t) => tool(t, g.section.label)))]
     const help: Row = { value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go(p.to('help')) }
     // TES-879: Tasks is the Inbox's All tasks tab.
     const allTasks: Row = { value: 'go:inbox/tasks', label: 'All tasks', trail: 'Inbox', icon: ListChecks, hint: 'Every task of the project: AI proposals, agent drafts, requests, automation approvals and failed schedules', kind: 'Page', keywords: 'tasks approvals proposals requests queue', run: () => go(tasksTo(p.to)) }
-    const settings: Row[] = visibleSettings(p).flatMap((t) => [
-      { value: `settings:${t.id}`, label: t.label, trail: 'Settings', icon: t.icon, hint: t.hint, kind: 'Settings', keywords: t.id, run: () => go(p.to('settings', t.id)) },
-      // Each tab of a section is a destination of its own (Settings › API › Webhooks).
-      ...(t.tabs ?? []).map((x): Row => ({ value: `settings:${t.id}/${x.id}`, label: x.label, trail: `Settings › ${t.label}`, icon: t.icon, kind: 'Settings', keywords: x.id, run: () => go(p.to('settings', t.id, x.id)) })),
-    ])
+    // Each tab of a section is a destination of its own (Settings › API › Webhooks).
+    const settings: Row[] = destinations(SETTINGS, visibleSettings(p)).map((d) => ({ value: `settings:${d.key}`, label: d.label, trail: d.trail, icon: d.node.icon, hint: d.hint, kind: 'Settings', keywords: (d.page ?? d.node).id, run: () => go(p.to('settings', ...d.path)) }))
     // 2026-11-17: each plugin that is on with project settings, and each of its pages (Settings › Modules & plugins › SEO › Analysis).
     for (const x of pluginSettings ?? []) {
       settings.push({ value: `settings:plugin-settings/${x.name}`, label: x.title, trail: 'Settings › Modules & plugins', icon: pluginIcon(x.icon) as Icon, hint: `${x.title} settings for this project`, kind: 'Settings', keywords: `${x.name} plugin settings options`, run: () => go(p.to('settings', 'plugin-settings', x.name)) })
@@ -308,7 +294,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
       { value: 'help:changes', label: 'What\'s new', icon: History, kind: 'Help', run: () => go(`${p.to('help')}/${docSlug('../CHANGELOG.md')}`) },
     ]
     return { tools, goEmpty, help, allTasks, settings, sections, desk, forms, types, create, common, more, helpLinks, automations }
-  }, [p, me, structure, assistName, pagesSidebar, pluginTools, pluginSettings, runnable, tpl])
+  }, [p, me, structure, assistName, pagesSidebar, toolGroups, pluginSettings, runnable, tpl])
 
   const docRow = ([id, d]: [string, PaletteDoc], inSubmissions: boolean): Row => {
     const t = namedType(p.schema, d._type)
@@ -353,17 +339,15 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
   const nav = useAdminNav(open) // 0.37 (TES-376)
   const pluginSettings = useInstancePluginSettings(open && nav.admin).data?.plugins // Configure in Server admin › Modules & plugins
   const orgs = useCurrentOrg(currentOrg) // TES-416; 2026-11-22: the current organization's settings
-  const single = useSingleOrganization() // TES-624
   return useMemo(() => {
     const adminHome: Row[] = nav.admin ? [{ value: 'go:admin', label: 'Server admin', icon: ShieldCheck, hint: 'Administration of this server: users, modules, plugins and services', kind: 'Page', keywords: 'admin instance server superadmin', run: () => go('/instance') }] : []
     // 2026-11-22: the organization's places (Projects, Settings, All organizations) are one group; the person's own (account) another.
     const org = orgs.supported ? orgs.current : undefined
-    const inAdmin = orgs.superadmin && single.single
     const organization: Row[] = [
       { value: 'go:projects', label: 'Projects', icon: FolderKanban, kind: 'Page', hint: 'The current organization\'s home and projects', keywords: 'home organization overview all projects', run: () => go('/projects') },
       // TES-416: every organization with its projects (people in several organizations, and the superadmin)
       ...(orgs.supported && showOrgSwitcher(orgs.orgs) ? [{ value: 'go:organizations', label: 'All organizations', icon: Building2, kind: 'Page', hint: 'Every organization you can open, with its projects', keywords: 'organizations switch', run: () => go('/organizations') }] : []),
-      ...(org ? [{ value: 'go:org-settings', label: 'Organization settings', icon: Settings2, kind: 'Page', hint: `Settings of ${org.name}`, keywords: 'organization settings members usage tokens', run: () => go(inAdmin ? adminOrgPath() : orgSettingsPath(org.id)) }] : []), // TES-624: Server admin › Organization
+      ...(org ? [{ value: 'go:org-settings', label: 'Organization settings', icon: Settings2, kind: 'Page', hint: `Settings of ${org.name}`, keywords: 'organization settings members usage tokens', run: () => go(orgSettingsPath(org.id)) }] : []),
     ]
     const personal: Row[] = [
       { value: 'go:account', label: 'Account settings', icon: UserRound, kind: 'Page', keywords: 'profile password sessions', run: () => go('/account') },
@@ -371,7 +355,7 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
     ]
     const places: Row[] = [...organization, ...adminHome, ...personal]
     // 0.37 (TES-376): every Server admin section and sub-page is a destination of its own (Server admin › Firewall), from the registry.
-    const admin: Row[] = [...adminDestinations(nav.items).map((d): Row => ({ value: `admin:${d.key}`, label: d.label, trail: d.trail, icon: d.icon, hint: d.hint, kind: 'Server admin', keywords: d.keywords, run: () => go(d.to) })),
+    const admin: Row[] = [...adminDestinations(nav.nodes).map((d): Row => ({ value: `admin:${d.key}`, label: d.label, trail: d.trail, icon: d.icon, hint: d.hint, kind: 'Server admin', keywords: `admin instance ${d.page ? '' : 'server '}${d.keywords}`, run: () => go(d.to) })),
       ...(pluginSettings ?? []).flatMap((x): Row[] => [
         { value: `admin:plugin-settings/${x.name}`, label: x.title, trail: 'Server admin › Modules & plugins', icon: pluginIcon(x.icon) as Icon, hint: `${x.title} settings for every project`, kind: 'Server admin', keywords: `${x.name} plugin settings options`, run: () => go(instanceSettingsPath(x.name)) },
         ...(x.pages.length > 1 ? x.pages.map((pg): Row => ({ value: `admin:plugin-settings/${x.name}/${pg.id}`, label: pg.title, trail: `Server admin › Modules & plugins › ${x.title}`, icon: pluginIcon(x.icon) as Icon, kind: 'Server admin', keywords: `${x.name} ${pg.id} plugin settings`, run: () => go(instanceSettingsPath(x.name, pg.id)) })) : []),
@@ -387,7 +371,7 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
       ...(currentProject ? [{ value: 'action:sidebar', label: `${sidebarCollapsed ? 'Expand' : 'Collapse'} the sidebar`, icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose, kind: 'Navigation', keywords: 'sidebar toggle navigation hide show icons', run: () => run(toggleSidebar) }] : []),
     ]
     return { adminHome, organization, personal, places, admin, projects, theme, appearance }
-  }, [me, nav.admin, nav.items, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, single.single, resolved, currentProject, look, contrast, sidebarCollapsed])
+  }, [me, nav.admin, nav.nodes, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, resolved, currentProject, look, contrast, sidebarCollapsed])
 }
 
 /** The one palette: the global source, plus the project source inside a project. */

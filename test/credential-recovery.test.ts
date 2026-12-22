@@ -191,7 +191,7 @@ test('TES-597: an instance admin\'s new password and "sign out everywhere" for a
   const { callApi } = await import('../src/mcp/dispatch.ts')
   const ownerUser = app.admin.userByEmail('owner@sec.test')!
   const asAgent = { kind: 'user' as const, user: ownerUser, csrf: '', agent: { via: 'mcp' } } as any
-  const studioOnly = (e: any) => e.code === 'studio_only' && /\/admin\/instance\/sign-ins$/.test(e.details?.url ?? '')
+  const studioOnly = (e: any) => e.code === 'studio_only' && /\/admin\/instance\/traffic\/sign-ins$/.test(e.details?.url ?? '')
   await assert.rejects(callApi(app, asAgent, { method: 'POST', path: `/v1/instance/users/${p.user.id}/sessions/revoke`, body: { revokeAgentAccess: true } }), studioOnly)
   await assert.rejects(callApi(app, asAgent, { method: 'POST', path: `/v1/instance/users/${p.user.id}/sessions/revoke`, body: {} }), studioOnly)
   assert.equal(await mcp(kit.pat), 200, 'an agent never ends another person\'s agent credentials')

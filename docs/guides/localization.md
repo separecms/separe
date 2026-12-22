@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Localization
@@ -658,9 +658,9 @@ For more than a few documents, translate in bulk and review the results.
 
 1. Open **Translations › Jobs** in the Studio. Translations is in the sidebar when the project has more than one language. Its tabs are Status, Jobs, Review, Glossary and Dictionary.
 2. Start a [job](#jobs).
-3. [Review](#review) the results and accept them.
+3. [Review](#review) the results: accept them, then publish.
 
-The workflow works for both models: localized fields (the value in the target locale) and document-level types (the translation document). Results are always **drafts**. Nothing is published until an editor accepts it.
+The workflow works for both models: localized fields (the value in the target locale) and document-level types (the translation document). Results are always **drafts**. Nothing goes live until somebody publishes it.
 
 ### What gets translated
 
@@ -713,7 +713,9 @@ In the Studio, **Translations › Jobs** (`translations/jobs`) lists the jobs. E
 
 - the job's progress, provider, languages, scope, and who started it when;
 - every document and language with its status, segments, characters and [glossary issues](#review);
-- **Accept** and **Reject** for each translation in review, and **Cancel job**, **Resume** and **Review all** in the header.
+- **Accept**, **Publish…** and **Reject** for each translation in review;
+- **Publish…** for an accepted translation that is still a draft (*Accepted, not published*), and **Publish N accepted…** in the header for all of them;
+- **Cancel job**, **Resume** and **Review all** in the header.
 
 ### Review
 
@@ -723,11 +725,15 @@ Each translated document is one review item:
 GET /v1/projects/:pid/translation/review
 ```
 
-- **Accept** publishes the draft. It needs `content:publish`.
+- **Accept** keeps the translation in the draft and closes its review. Nothing is published. People need `content:write`; a token needs `content:publish`, so an agent cannot accept its own work.
+- **Publish…** is a separate step. It needs `content:publish`.
+  - A dialog checks the drafts first. It names each one that cannot be published yet, and why; the others can go.
+  - The whole draft goes live, with every other unpublished change in it. For localized fields that includes the other languages of the document.
+  - A translation accepted earlier can be published here, on the job's page or in the editor.
 - **Reject** discards a new translation document, or restores the localized values the job wrote. Other locales and other edits of the draft stay.
-- Publishing or discarding the draft in the editor counts as a decision too.
+- Publishing or discarding the draft in the editor counts as a decision too, and so does **Approve** in the Inbox.
 
-In the Studio they are on **Translations › Review** (`translations/review`), which shows how many wait. They also appear in All tasks (Agent drafts), where **Approve** keeps the translation in the draft and **Publish…** is a separate step.
+In the Studio they are on **Translations › Review** (`translations/review`), which shows how many wait. Select several to accept, publish or reject them together. They also appear in All tasks (Agent drafts), where **Approve** keeps the translation in the draft and **Publish…** is a separate step.
 
 Each result is checked against the glossary. Issues (`glossary_term_missing`, `glossary_untranslatable_changed`, `incomplete_field`) are listed on the item.
 
@@ -810,7 +816,8 @@ Permissions:
 
 - **Reading** (overview, jobs, review list, glossary) needs `content:read`.
 - **Starting jobs, submitting, rejecting and editing the glossary** need `content:write` on the types involved.
-- **Accepting** needs `content:publish`.
+- **Accepting** needs `content:write` for people and `content:publish` for tokens.
+- **Publishing** needs `content:publish`.
 - **Provider settings** need `admin`.
 
 Jobs only see the documents the caller can read, so private types stay out unless the token is granted them.

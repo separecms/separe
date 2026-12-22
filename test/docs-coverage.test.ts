@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   stripComments, callArgs, codeLiterals, errorHelpers, errorCodesIn, backtickedTokens, envVarsIn, mcpToolsIn, routesIn,
-  expandBraces, documentedPaths, pathCovers, cliDocumented, navIds, toolHelp, runtimeSurface,
+  expandBraces, documentedPaths, pathCovers, cliDocumented, studioTools, runtimeSurface,
 } from '../scripts/check-docs-coverage.mjs'
 
 test('stripComments drops comments and blanks regex literals but keeps strings', () => {
@@ -127,17 +127,9 @@ test('cliDocumented accepts "separe cmd sub" and "separe cmd a|sub|b"', () => {
   assert.ok(!cliDocumented('npx separe-servers email test', 'email'), 'separe-server only')
 })
 
-test('Studio: NAV ids and TOOL_HELP entries', () => {
-  const layout = "const NAV: X[] = [\n  { label: null, items: [{ id: '', label: 'Dashboard' }] },\n  { label: 'Content', items: [{ id: 'content' }, { id: 'releases', perm: 'content:read' }] },\n]\nconst other = { id: 'ignored' }"
-  assert.deepEqual(navIds(layout), ['', 'content', 'releases'])
-  const nav = "export const PROJECT_NAV: NavGroup[] = [\n  { label: null, items: [{ id: '', label: 'Dashboard', icon: X, hint: 'h' }] },\n  { label: 'Content', items: [\n    { id: 'inbox', perm: 'content:read' },\n  ] },\n]\nexport const SETTINGS_SECTIONS = [{ id: 'general' }]"
-  assert.deepEqual(navIds(nav), ['', 'inbox'], 'lib/nav.ts (WS-D 0.12)')
-  const v017 = "export const PRIMARY_NAV: NavItem[] = [\n  { id: 'content', label: 'Content' },\n  { id: 'inbox', perm: 'content:read', when: (p) => x },\n]\nexport const DEVELOPER_NAV: NavItem[] = [\n  { id: 'query' },\n]\nexport const DASHBOARD_NAV: NavItem = { id: 'dashboard', label: 'Dashboard' }\nexport const SETTINGS_SECTIONS = [{ id: 'general' }]"
-  assert.deepEqual(navIds(v017), ['content', 'inbox', 'query', 'dashboard'], 'lib/nav.ts (0.17)')
-  const sections = "export const PROJECT_NAV: NavItem[] = [\n  { id: 'content', label: 'Content', section: 'content' },\n  { id: 'schema', section: 'developer', when: (p) => x },\n]\nexport const DASHBOARD_NAV: NavItem = { id: 'dashboard', label: 'Dashboard', section: 'content' }\nexport const SETTINGS_SECTIONS = [{ id: 'general' }]"
-  assert.deepEqual(navIds(sections), ['content', 'schema', 'dashboard'], 'lib/nav.ts (sidebar sections, 2026-11-16)')
-  const help = "export const TOOL_HELP: Record<string, string> = {\n  '': 'guides/studio.md',\n  releases: 'guides/releases.md', // TES-010\n}\n"
-  assert.deepEqual([...toolHelp(help)], [['', 'guides/studio.md'], ['releases', 'guides/releases.md']])
+test('Studio: the tools and their help pages', () => {
+  const src = "export const D = defineTool({\n  id: 'dashboard', help: 'guides/dashboards.md',\n})\nconst T = [\n  D,\n  defineTool({\n    id: 'content', label: 'Content',\n    routes: [{ path: 'content/*' }],\n  }),\n  defineTool({ id: 'query', help: 'guides/querying.md' }),\n]"
+  assert.deepEqual([...studioTools(src)], [['dashboard', 'guides/dashboards.md'], ['content', undefined], ['query', 'guides/querying.md']])
 })
 
 test('runtimeSurface reads the real route table and MCP catalog', async () => {

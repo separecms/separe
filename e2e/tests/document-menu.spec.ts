@@ -1,7 +1,5 @@
-// TES-748: the document menu next to Publish. It is the Studio's overflow button (⋯, "More document actions"), its
-// items come in labelled groups (on a phone the header's views first, then Publishing, then Document) with Delete last
-// on its own, it stays on screen at 375 px, and a toast after restoring a revision does not cover the footer.
-// Runs on desktop and at 375 px.
+// TES-748, TES-916: the document's one actions menu (⋯ in the editor header): labelled groups, Delete last on its own, on
+// screen at every width; a toast after restoring a revision does not cover the footer.
 import { test, expect, createDoc, openDoc, isPhoneWidth, uid, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -13,24 +11,19 @@ const noOverflow = async (page: Page) => {
 test('document menu: a ⋯ button with grouped items, Delete last, on screen', async ({ page, api }) => {
   const id = await createDoc(api, 'post', { title: 'Menu groups' })
   await openDoc(page, 'post', id)
-  // TES-792, TES-822: the footer's ⋯ holds the publishing actions; the header's Document panels menu the panels, then the
-  // document's own actions, Delete last.
-  const publishing = page.getByTestId('publish-menu')
-  await expect(publishing).toHaveAccessibleName('More document actions')
-  await expect(publishing.locator('svg.lucide-ellipsis')).toHaveCount(1)
-  await publishing.click()
-  await expect(page.getByRole('menu').locator('[data-slot="dropdown-menu-label"]')).toHaveText(['Publishing'])
-  await page.keyboard.press('Escape')
+  // TES-916: one menu in the header: Publishing, Panels, then the document's own actions, Delete last. Share is a button.
   const trigger = page.getByTestId('editor-panels-menu')
-  await expect(trigger).toHaveAccessibleName('Document panels and actions')
+  await expect(trigger).toHaveAccessibleName('Document actions and panels')
   await trigger.click()
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
   const labels = await menu.locator('[data-slot="dropdown-menu-label"]').allInnerTexts()
-  expect(labels.slice(0, 2)).toEqual(['Panels', 'Document'])
+  expect(labels.slice(0, 3)).toEqual(['Publishing', 'Panels', 'Document'])
+  await expect(trigger.locator('svg.lucide-ellipsis')).toHaveCount(1)
+  await expect(menu.getByRole('menuitem', { name: /Share/ })).toHaveCount(0)
   const items = await menu.getByRole('menuitem').allInnerTexts()
   // TES-884: the post has no byline, an error from the start, so Validation is the header's button, not a menu item.
-  expect(items.slice(0, 3).map((t) => t.split('\n')[0])).toEqual(['History', 'Referenced by', 'Release'])
+  expect(items.slice(0, 6).map((t) => t.split('\n')[0])).toEqual(['Unpublish', 'Schedule…', 'Discard changes', 'History', 'Referenced by', 'Release'])
   await expect(menu.getByRole('menuitem').last()).toHaveText('Delete')
   const box = (await menu.boundingBox())!
   const width = page.viewportSize()!.width

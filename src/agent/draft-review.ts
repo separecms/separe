@@ -24,7 +24,7 @@ import { pathTitle } from '../schema/builtins.ts'
 import { privateFieldsOf, readsPrivateFields } from '../content/private-fields.ts'
 import { isPrivateType } from '../content/visibility.ts'
 import { docName } from '../activity/summary.ts'
-import { isPerson, stampOf } from '../ai/provenance.ts'
+import { isPerson } from '../ai/provenance.ts'
 import { agents } from './index.ts'
 import type { Proposal } from './store.ts'
 import { changedFields, stateOf, undoChange, valueAt } from './draft-change.ts'
@@ -189,16 +189,12 @@ function decideReview(app: App, access: Access, dataset: string, id: string, d: 
     return done('approved', publishText(item, true))
   }
   const p = store.proposalsOf(ctx.ds.id, [id]).get(id)!
-  const record = (verdict: 'approved' | 'rejected', kind: string, summary: string, more: Obj = {}) => app.activity.record({
-    action: `agent.review_${verdict}`, category: 'agents', projectId: ctx.project.id, dataset, actor: access, target: { type: 'document', id, label: item.title || null }, docType: item.type, summary,
+  const record = (kind: string, summary: string, more: Obj = {}) => app.activity.record({
+    action: 'agent.review_rejected', category: 'agents', projectId: ctx.project.id, dataset, actor: access, target: { type: 'document', id, label: item.title || null }, docType: item.type, summary,
     details: { kind, proposedBy: p.actorLabel, agent: p.agent, edits: p.edits, humanEdited: p.humanEdited, ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}), ...more } })
   const by = p.actorLabel || 'an agent'
   if (d.decision === 'approve') {
-    // TES-560: the person looked at the AI's change: the draft's AI-written content counts as reviewed.
-    const draft = app.store.load(ctx.ds).get(draftOf(id))
-    if (isPerson(access) && draft && stampOf(draft._ai) && !stampOf(draft._ai)!.reviewedAt) app.content.actions(ctx, [{ actionType: 'review', id, draftOnly: true }])
-    store.resolveProposal(ctx.ds.id, id)
-    record('approved', 'approve', `Approved the change of ${by} to ${docName(item.title, id)} (kept in the draft)`, { fields: item.changedFields })
+    agents(app).keepDraft(ctx, id, { ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}), fields: item.changedFields })
     return done('approved', outcome)
   }
   const schema = app.schemas.get(ctx.project.id)
@@ -208,7 +204,7 @@ function decideReview(app: App, access: Access, dataset: string, id: string, d: 
   // A discard closed the review as it committed (and recorded it); an undo leaves the draft, so it is closed here.
   if (plan.does === 'undo') {
     store.resolveProposal(ctx.ds.id, id)
-    record('rejected', 'undo', `Undid the change of ${by} to ${docName(item.title, id)}`, { fields: undone, ...(kept.length ? { kept } : {}) })
+    record('undo', `Undid the change of ${by} to ${docName(item.title, id)}`, { fields: undone, ...(kept.length ? { kept } : {}) })
   }
   return done('rejected', outcome)
 }

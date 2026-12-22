@@ -13,7 +13,7 @@
 // is what AI cost and did on the whole server (components/ai/AiUsage); Calls lists every call to a language model and
 // every assistant conversation (?show=calls|conversations; components/ai/AiCalls), each on its own page
 // (/instance/ai/calls/<id>). Both read the same filters from the URL (components/ai/filters), so a link from Usage to
-// Calls keeps them. Addresses of the former Activity page redirect (AdminPage, lib/detail-pages aiActivityRedirect).
+// Calls keeps them.
 // TES-551 (M5): the Providers page ends with the trace export (components/ai/TraceExportCard).
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'

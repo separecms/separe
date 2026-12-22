@@ -7,7 +7,7 @@
 // selects, Enter opens). TES-807: + New opens the editor with the new document; the table's new row names the type.
 // TES-822: the Classic look has the same screens (only the style differs). TES-863: a first-level Filter entry per field
 // (chips in the URL), Language and Sites as columns, +N chips, and a chart group that opens the filtered list. Desktop only.
-import { test, expect, studio, PID } from '../support/fixtures.ts'
+import { test, expect, studio, uid, createDoc, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const LIST = '/content/collections/post'
@@ -90,6 +90,24 @@ test.describe('Content', () => {
     await expect(page).toHaveURL(/[?&]sort=title%3Aasc\b/)
   })
 
+  test('TES-937: a post added by someone else moves the rows; the focus stays on its document, and Tab comes back to it', async ({ page, api }) => {
+    await page.goto(studio(LIST))
+    const table = flex(page).getByTestId('view-table')
+    await expect(table.getByTestId('view-row').nth(1)).toBeVisible()
+    await page.keyboard.press('j')
+    await page.keyboard.press('j')
+    const id = await page.evaluate(() => document.activeElement!.closest('[data-id]')!.getAttribute('data-id'))
+    const added = uid('live-')
+    await createDoc(api, 'post', { title: `Added ${added}`, slug: { current: added } }, { id: added })
+    try {
+      await expect(table.locator(`[data-id="${added}"]`)).toBeVisible()
+      const cell = table.locator(`[data-id="${id}"]`).getByTestId('view-title-cell')
+      await expect(cell).toBeFocused()
+      await expect(cell).toHaveAttribute('tabindex', '0')
+      await expect(table.locator('[data-cell][tabindex="0"]')).toHaveCount(1)
+    } finally { await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ delete: { id: added } }, { delete: { id: `drafts.${added}` } }] } }) }
+  })
+
   test('TES-803: the wide table: J and K move the focus, X selects, Enter opens; Space opens no Peek', async ({ page }) => {
     await page.goto(studio(LIST))
     const table = flex(page).getByTestId('view-table')
@@ -106,11 +124,12 @@ test.describe('Content', () => {
     await expect(page.getByTestId('editor-footer')).toHaveCount(0)
 
     // Space opens no Peek in Content (the editor opens beside the list) and does not select the row.
-    const row = rows.first()
+    // By document: another spec may add a post meanwhile, and the rows move (TES-937).
+    const row = table.locator(`[data-testid=view-row][data-id="${await page.evaluate(() => document.activeElement?.closest('[data-id]')?.getAttribute('data-id'))}"]`)
     await page.keyboard.press('Space')
     await expect(page.getByTestId('peek-panel')).toHaveCount(0)
     await expect(row).toHaveAttribute('aria-selected', 'false')
-    await expect(cells.nth(0)).toBeFocused()
+    await expect(row.getByTestId('view-title-cell')).toBeFocused()
 
     // X selects the focused row (the selection bar opens) and deselects it; the checkbox still works by click.
     await page.keyboard.press('x')
@@ -342,10 +361,11 @@ test.describe('Content', () => {
     await expect(page.getByTestId('inspect-bar')).toBeVisible()
     await page.getByTestId('inspect-close').click()
 
-    // The footer's ⋯ keeps the publishing actions only.
-    await page.getByTestId('publish-menu').click()
+    // TES-916: the publishing actions are in the same menu; the footer has Publish alone.
+    await expect(page.getByTestId('publish-menu')).toHaveCount(0)
+    await menu.click()
     await expect(page.getByRole('menu').getByText('Publishing', { exact: true })).toBeVisible()
-    await expect(page.getByRole('menu').locator('[data-action="document.duplicate"]')).toHaveCount(0)
+    await expect(page.getByRole('menu').locator('[data-action="document.duplicate"]')).toBeVisible()
     await page.keyboard.press('Escape')
 
     await menu.click()

@@ -15,11 +15,14 @@ export interface Job {
 export interface JobItem {
   jobId: string; documentId: string; type: string; title: string; targetLocale: string; targetId: string | null; status: ItemStatus
   segments: number; characters: number; issues: Issue[]; error: string | null; updatedAt: string; hasWork?: boolean
+  /** TES-936: the translation has a draft that is not published (a job's items). */
+  draft?: boolean
 }
 export interface ReviewItem extends JobItem { job: { id: string; provider: string; sourceLocale: string; createdByLabel: string } }
 export interface GlossaryEntry { id: string; sourceLocale: string; term: string; translations: Record<string, string>; doNotTranslate: boolean; caseSensitive: boolean; note: string | null; createdAt: string; updatedAt: string }
 export interface Overview { settings: TranslationSettings; types: { name: string; title: string; mode: 'field' | 'document' }[]; glossary: { entries: number }; jobs: Job[]; review: number }
 export interface JobPlan { dryRun: true; provider: string; sourceLocale: string; targetLocales: string[]; scope: Scope; items: number; estimate: { sampled: number; segments: number; characters: number }; skipped: { id: string; reason: string }[] }
+export type ReviewDecision = 'accept' | 'publish' | 'reject'
 export interface DecideResult { results: { jobId: string; documentId: string; locale: string; outcome: string; error?: { code: string; message: string } }[]; summary: { total: number; ok: number; failed: number } }
 
 export const trKeys = {
@@ -45,7 +48,7 @@ export function translationApi(papi: ProjectApi, ds: string) {
     cancel: (id: string) => api<Job>(`${base}/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', query: q }),
     resume: (id: string) => api<Job>(`${base}/jobs/${encodeURIComponent(id)}/resume`, { method: 'POST', query: q }),
     review: () => api<{ items: ReviewItem[] }>(`${base}/review`, { query: q }).then((r) => r.items),
-    decide: (decision: 'accept' | 'reject', items: { jobId: string; documentId?: string; locale?: string }[]) => api<DecideResult>(`${base}/review`, { body: { decision, items, dataset: ds } }),
+    decide: (decision: ReviewDecision, items: { jobId: string; documentId?: string; locale?: string }[], opts: { dryRun?: boolean } = {}) => api<DecideResult>(`${base}/review`, { body: { decision, items, dataset: ds, ...(opts.dryRun ? { dryRun: true } : {}) } }),
     glossary: () => api<{ entries: GlossaryEntry[] }>(`${base}/glossary`).then((r) => r.entries),
     saveTerm: (body: Partial<GlossaryEntry>, id?: string) => api<{ entry: GlossaryEntry }>(id ? `${base}/glossary/${encodeURIComponent(id)}` : `${base}/glossary`, { method: id ? 'PUT' : 'POST', body }),
     deleteTerm: (id: string) => api(`${base}/glossary/${encodeURIComponent(id)}`, { method: 'DELETE' }),
