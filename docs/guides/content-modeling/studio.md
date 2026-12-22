@@ -229,6 +229,8 @@ A reusable group is an [object type](fields.md#reusing-fields): a named list of 
 2. Give it a title, add its fields and save.
 3. In any type, add a field and pick the group under **Reusable groups**.
 
+The list also has the groups that plugins add, such as **SEO**, which brings its own tab ([Add SEO to a type](../seo.md#add-seo-to-a-taxonomy-or-any-other-type)). A group that is only a part of another one can be left out of the list in code ([`palette`](../../reference/schema/types.md#type-definition)).
+
 The group's values are stored under the field's name (`address.city`). Change the group once and every type that uses it follows.
 
 To put the group's fields **directly on a type** instead (`city`, not `address.city`), include the group:

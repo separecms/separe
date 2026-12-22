@@ -45,6 +45,7 @@ The top level of a schema and the index of every key and field type are on the [
 | `options` | object | document |
 | `form` | object | document (private) |
 | `profile` | `true` | object (one per schema) |
+| `palette` | `false` \| object | object |
 
 Keys of every type:
 
@@ -119,6 +120,9 @@ Keys of object types:
 
 - **`presets`**: the section picker's presets of a page builder section ([Page builder reference](../../guides/page-builder.md#reference)).
 - **`profile`**: `true` marks the one object type that holds the custom profile fields. See [Profile type](field-types.md#profile-type).
+- **`palette`**: how the type builder offers the type under **Add a field**. It changes nothing in stored content or in the editor.
+  - `false`: the type is not offered. Use it for a part of another type.
+  - `{ description?, keywords?, tab?, singleton? }`: its line in the list, more search words, the title of the tab its field goes to (made when the type has none), and `singleton: true` for a type that belongs on a singleton such as the site settings.
 
 ### Type options
 
