@@ -443,7 +443,7 @@ test('a team chat always asks, also in a conversation that says Do it', async ()
   await reset()
   const { conv } = await turn(admin, [])
   assert.equal((await mode(admin, conv, 'do')).status, 200)
-  const project = app.project(pid), access = resolveAccess({ kind: 'user', user: app.admin.listUsers().find((u) => u.id === admin.user.id)! }, pid, () => 'admin')
+  const project = app.project(pid), access = resolveAccess({ kind: 'user', user: app.admin.listUsers().find((u) => u.id === admin.user.id)! }, pid, () => 'admin', app.identity.aiContext!(pid))
   const ctx = { project, ds: app.dataset(project, 'production'), access }
   const run = async (input: object) => { const out: any[] = []; for await (const e of assistant(app).turn({ ctx, message: 'Add it', ...input } as never)) out.push(e); return out }
   fake.script = [{ calls: [change([{ op: 'add_field', type: 'post', field: field('Extra', 'extra') }])] }, { text: 'Proposed.' }]
