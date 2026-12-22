@@ -129,9 +129,9 @@ test('document history: a full-width view; unknown revision; Activity in the URL
     const view = page.getByTestId('history-view')
     await expect(view).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    // Desktop: the timeline, and a prompt to pick a revision; the desk collapsed its list panes to strips.
+    // Desktop: the timeline with the newest revision open (TES-950); the desk collapsed its list panes to strips.
     if (!isPhone(page)) {
-      await expect(view.getByText('Select a revision')).toBeVisible()
+      await expect(view.getByTestId('history-compare')).toHaveAttribute('data-state', 'ready')
       await expect(page.locator('[data-desk-pane][data-collapsed]').first()).toBeVisible()
     }
     const rev = view.getByTestId('history-revision').first()
@@ -140,6 +140,7 @@ test('document history: a full-width view; unknown revision; Activity in the URL
     // Phones show the comparison alone; wider views keep the timeline beside it.
     if (isPhone(page)) await expect(view.getByTestId('history-timeline')).toBeHidden()
     else await expect(view.getByTestId('history-timeline')).toBeVisible()
+    await view.getByTestId('history-against-current').click()
     await expect(view.getByTestId('history-summary')).toHaveText('Identical to the current version')
     await noOverflow(page)
     await page.reload()

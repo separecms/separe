@@ -444,17 +444,42 @@ When the preview does not load, the frame shows the website's own answer, such a
 
 ## History
 
-**History** in the header's document menu opens a full-width view of the editor. The desk folds its lists to strips while it is open. It lists the revisions of the draft and published versions. Each shows the author, the time and the kind: edit, publish, unpublish, restore or cleanup (a [data clean-up](../data-integrity.md)). Agent writes are labelled.
+**History** in the header's document menu opens a full-width view of the editor. The desk folds its lists to strips while it is open.
 
-A publish is one entry: the draft it replaces is part of it, so the timeline does not list it on its own.
+The timeline on the left lists the revisions of the draft and published versions by day, newest first. Each row shows:
 
-1. Select a revision in the timeline on the left. It opens next to the timeline, beside the current version, field by field. **Only changed fields** hides the rest. Dates read as dates (the stored value shows on hover). The **⋯** menu has **Copy JSON** and **Copy revision id** for developers.
-2. Click **Restore this version** to write it into the draft.
-3. Click **Back to the document**, or press <kbd>Esc</kbd>, to return to the form.
+- what happened: edited, published, unpublished, restored, deleted or cleaned up (a [data clean-up](../data-integrity.md));
+- the time;
+- who did it: a person, an AI agent, an API token or an automation;
+- the fields that changed.
 
-On a phone the timeline and the revision take turns. **All revisions** returns to the timeline.
+A publish is one entry: the draft it replaces is part of it.
 
-Consecutive edits (autosaves) by the same person or agent are grouped into one entry, such as "14 edits". **Show N earlier edits** expands the group. The grouping window is set under **Settings › Data retention › Revision history**.
+Consecutive edits (autosaves) by the same person or agent are one entry, such as "14 edits". **Show N earlier edits** expands the group. The grouping window is set under **Settings › Data retention › Revision history**.
+
+<kbd>↑</kbd> and <kbd>↓</kbd> move through the revisions. <kbd>Home</kbd> and <kbd>End</kbd> go to the newest and the oldest. The list holds the newest 200 revisions.
+
+### What a revision changed
+
+Select a revision to see what it changed. The newest one is open at first.
+
+- **What this changed** compares it with the version before it. For a group of edits it shows what they changed together.
+- **Against current** compares it with the current version.
+- **Only changed fields** hides the rest.
+
+A text marks the words that were removed and added. An object or a list shows only the parts that changed, each with its name, such as **SEO › Tagline › English**. Rich text compares block by block. Data without a readable form (a JSON field) shows on request.
+
+The version before can be gone after a [revision cleanup](#revision-cleanup). The view then says so and offers the comparison with the current version.
+
+### Restore a revision
+
+- **Restore this version** writes the whole version into the draft.
+- **Restore field** writes one field of this version into the draft. It shows on a changed field whose current value is another one.
+- **Restore block**, in rich text under **Against current**, brings back one block.
+
+**Restore this version** and **Restore field** say what will change and ask first. A restore never publishes.
+
+The **⋯** menu has **Copy JSON** and **Copy revision id** for developers. Click **Back to the document**, or press <kbd>Esc</kbd>, to return to the form.
 
 ### The Activity tab
 
@@ -467,14 +492,15 @@ The **Activity** tab lists the document's events from the [activity log](../acti
 - publishing;
 - denied or failed attempts.
 
-**Diff** on an event opens that revision next to the current version.
+**Diff** on an event opens that revision.
 
 The view is in the editor's address, so a reload or a shared link opens the same view. Links from the Activity page use it too:
 
 ```text
-?history=revisions     the timeline
-?history=<revision>    that revision next to the current version
-?history=activity      the Activity tab
+?history=revisions                    the timeline, with the newest revision open
+?history=<revision>                   that revision and what it changed
+?history=<revision>&against=current   that revision against the current version
+?history=activity                     the Activity tab
 ```
 
 ### Revision cleanup

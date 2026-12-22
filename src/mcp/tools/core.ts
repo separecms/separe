@@ -31,10 +31,9 @@ import { agents } from '../../agent/index.ts'
 import { callApi } from '../dispatch.ts'
 import { untracked } from '../../lib/read-tracker.ts' // TES-935
 import { pageOf, pageProps } from './_api.ts' // TES-715: page and pageSize
-/** TES-715: get_history pages over a document's newest revisions. */
-const HISTORY_ROWS = 1000
 import { parsePerspective } from '../../releases/perspective.ts' // TES-010
 import { groupRevisions, historySettings } from '../../content/retention.ts' // WS-R (TES-014)
+import { HISTORY_ROWS, withPrevious } from '../../content/revision-diff.ts' // TES-950
 import { schemaJsonSchema } from '../../schema/jsonschema.ts' // WS-R (TES-148)
 import { runActions, ACTION_TYPES } from '../../releases/actions.ts' // 0.17: Sanity actions
 import { decide, describePolicy, changesPublished } from '../policy.ts'
@@ -329,12 +328,12 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
       },
     },
     {
-      name: 'get_history', toolset: 'content', group: 'content.read', annotations: { title: 'Document history', ...ANN.read }, description: `Revision history of a document (draft + published), newest first, paged: { revisions, page, pageSize, total, pages } (newest ${HISTORY_ROWS}). Rows have version (draft|published). group: true also groups consecutive edits by one author within groupWindow minutes (default settings.history.groupWindowMinutes, 10).`,
-      inputSchema: obj({ id: { type: 'string' }, ...pageProps('Revisions', 50, 200), group: { type: 'boolean' }, groupWindow: { type: 'integer', minimum: 0, description: 'Minutes; 0 = no grouping' }, dataset: ds }, ['id']),
+      name: 'get_history', toolset: 'content', group: 'content.read', annotations: { title: 'Document history', ...ANN.read }, description: `Revisions of a document (draft + published), newest first, paged: { revisions, page, pageSize, total, pages } (newest ${HISTORY_ROWS}). previous: the rev before (get_revision_diff from it: what it changed). group: true groups one author's edits within groupWindow minutes (default settings.history.groupWindowMinutes, 10).`,
+      inputSchema: obj({ id: { type: 'string' }, ...pageProps('Revisions', 50, 200), group: { type: 'boolean' }, groupWindow: { type: 'integer', minimum: 0, description: '0 = no grouping' }, dataset: ds }, ['id']),
       run: (a, ctx) => {
         app.content.assertReadable(ctx, a.id)
         // TES-715: page and pageSize over the newest revisions (one index range per version).
-        const { items: revisions, ...pg } = pageOf(app.store.history(ctx.ds, a.id, HISTORY_ROWS), a, 50, 200)
+        const { items: revisions, ...pg } = pageOf(withPrevious(app.store.history(ctx.ds, a.id, HISTORY_ROWS)), a, 50, 200)
         if (!a.group) return { revisions, ...pg }
         const minutes = a.groupWindow !== undefined ? Math.max(0, Number(a.groupWindow) || 0) : historySettings(ctx.project.settings).groupWindowMinutes // WS-R (TES-014)
         return { revisions, ...pg, groupWindowMinutes: minutes, groups: groupRevisions(revisions, minutes * 60_000) }

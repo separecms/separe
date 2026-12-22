@@ -8,15 +8,21 @@
 // text area the person changes before approving (`editing`). Used by the review inbox (Tasks › AI proposals) too.
 // TES-843: references and images are edited too: the chips get a remove button, and the person picks another document
 // (the document picker, of the field's types) or another image (the media library) before approving.
+// TES-950: an object or a list shows only the parts that changed, each named by its field titles (lib/value-diff.ts);
+// stored JSON shows on request, for a value without a readable form. The document history draws its fields with this
+// list too (`layout="cards"`, an action and a view of its own per field).
 import { valueText } from '@/lib/value-text'
-import { useState, type ReactNode } from 'react'
+import { changedParts, isProse, isRichText, readerOf, shownText, type ChangedPart, type DiffField, type DiffSchema } from '@/lib/value-diff'
+import { useOptionalProject } from '@/lib/project'
+import { useMemo, useState, type ReactNode } from 'react'
 import { diffWords, type WordOp } from '@separecms/pt-diff'
-import { FileText, ImageIcon, Plus, Replace, RotateCcw, X } from 'lucide-react'
+import { ChevronRight, FileText, ImageIcon, Plus, Replace, RotateCcw, X } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
 import { AssetPickerDialog } from '@/components/media/AssetPickerDialog'
+import { RefImage } from '@/components/media/RefImage'
 import { thumb } from '@/lib/asset-urls'
 import { newKey } from '@/lib/pt'
 import { cn } from '@/lib/utils'
@@ -74,65 +80,170 @@ function asRefs(v: unknown): Ref[] | null {
 }
 
 /** A reference or an image: its title (and thumbnail) when the viewer may see it, else its id. */
-function RefChip({ r, refs, tone }: { r: Ref; refs?: DiffRefs; tone: 'removed' | 'added' }) {
+function RefChip({ r, refs, tone }: { r: Ref; refs?: DiffRefs; tone: 'removed' | 'added' | 'same' }) {
   const x = refs?.[r.id]
+  const p = useOptionalProject()
   const Icon = r.kind === 'image' ? ImageIcon : FileText
+  const icon = <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"><Icon className="size-3.5" aria-hidden /></span>
+  const picture = 'size-12 shrink-0 rounded border bg-muted object-cover'
   return (
     <span className={cn('inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-background py-0.5 pr-2 pl-0.5 text-xs', tone === 'removed' && 'line-through decoration-destructive/60 opacity-70')}
       data-testid="field-diff-ref" data-ref={r.id} title={x ? `${x.title} (${x.type})` : r.id}>
-      {r.kind === 'image' && x?.url ? <img src={thumb(x.url, 128)} alt="" className="size-12 shrink-0 rounded border bg-muted object-cover" loading="lazy" />
-        : <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"><Icon className="size-3.5" aria-hidden /></span>}
+      {r.kind === 'image' && x?.url ? <img src={thumb(x.url, 128)} alt="" className={picture} loading="lazy" />
+        : r.kind === 'image' && p && r.id.includes('image-') ? <RefImage pid={p.pid} ds={p.ds} assetRef={r.id} params="w=128&h=128&fit=crop&auto=format" alt="" loading="lazy" className={picture} fallback={icon} />
+        : icon}
       <span className="truncate">{x?.title ?? <span className="font-mono">{r.id}</span>}</span>
     </span>
   )
 }
 
-/** The change of one field: before and after in place for text, side by side otherwise. */
-export function FieldDiff({ before, after, refs, className }: { before: unknown; after: unknown; /** TES-771: titles and image URLs of what the values refer to */ refs?: DiffRefs; className?: string }) {
+/** What the two sides are called for a screen reader: a proposal's by default. */
+export interface DiffSides { before: string; after: string }
+const PROPOSAL: DiffSides = { before: 'Current', after: 'Proposed' }
+
+/** The project's schema and languages, for the titles of a value's parts. */
+function useDiffSchema(): DiffSchema {
+  const p = useOptionalProject()
+  return useMemo(() => ({ types: p?.schema.types as DiffSchema['types'], locales: p?.locales, defaultLocale: p?.defaultLocale }), [p?.schema, p?.locales, p?.defaultLocale])
+}
+
+export interface FieldDiffProps {
+  before: unknown; after: unknown
+  /** TES-771: titles and image URLs of what the values refer to */ refs?: DiffRefs
+  /** TES-950: the field, for the titles, languages and options of its parts; without it the keys are read as labels. */
+  field?: DiffField
+  /** TES-950: the field's title in front of the name of each part ("SEO › Tagline"). */
+  label?: string
+  sides?: DiffSides
+  /** TES-950: without a frame and a height of its own, inside a card. */ bare?: boolean
+  /** TES-950: another view for rich text (the history's, block by block). */ richText?: (part: ChangedPart) => ReactNode
+  className?: string
+}
+
+/**
+ * The change of one field: before and after in place for text, side by side otherwise; an object or a list as the
+ * parts of it that changed (TES-950).
+ */
+export function FieldDiff(props: FieldDiffProps) {
+  const { before, after, field, label, className, richText } = props
+  const schema = useDiffSchema()
+  const parts = useMemo(() => changedParts(before, after, field, schema), [before, after, field, schema])
+  if (!parts.length) return <StoredValues before={before} after={after} className={className} note={(before ?? '') === '' && (after ?? '') === '' ? 'Empty' : 'Nothing you can see in the editor changed.'} />
+  const one = (p: ChangedPart) => (richText && (isRichText(p.before) || isRichText(p.after)) ? richText(p) : <PartDiff {...props} before={p.before} after={p.after} field={p.field} schema={schema} />)
+  if (parts.length === 1 && !parts[0].titles.length) return <div className={className}>{one(parts[0])}</div>
+  return (
+    <ul className={cn('space-y-3', className)} data-testid="field-diff" data-kind="parts">
+      {parts.map((p) => {
+        const crumbs = [...(label ? [label] : []), ...p.titles]
+        return (
+          <li key={p.path.join('/')} className="min-w-0 space-y-1" data-testid="field-diff-part" data-path={p.path.join('.')}>
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {crumbs.map((t, i) => <span key={i}>{i > 0 && <span aria-hidden> › </span>}{i > 0 && <span className="sr-only">, </span>}<span className={cn(i === crumbs.length - 1 && 'font-medium text-foreground')}>{t}</span></span>)}
+            </p>
+            {one(p)}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** The stored JSON of both sides, on request: for a value without a readable form. */
+function StoredValues({ before, after, note, sides = PROPOSAL, className }: { before: unknown; after: unknown; note: string; sides?: DiffSides; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const json = (v: unknown) => (v === undefined || v === null ? '' : JSON.stringify(v, null, 2))
+  return (
+    <div className={cn('space-y-2', className)} data-testid="field-diff" data-kind="stored">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        {note}
+        {!!(json(before) || json(after)) && <Button type="button" variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="field-diff-stored">
+          <ChevronRight className={cn('transition-transform', open && 'rotate-90')} />{open ? 'Hide the stored JSON' : 'Show the stored JSON'}
+        </Button>}
+      </p>
+      {open && ([[sides.before, before], [sides.after, after]] as const).map(([name, v]) => (
+        <div key={name} className="space-y-1">
+          <p className="text-xs font-medium text-muted-foreground">{name}</p>
+          <pre tabIndex={0} className="max-h-72 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">{json(v) || 'Empty'}</pre>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** One changed part: a text, a date, references, a new or removed item. */
+function PartDiff({ before, after, refs, field, schema, sides = PROPOSAL, bare }: FieldDiffProps & { schema: DiffSchema }) {
+  if (field?.type === 'json') return <StoredValues before={before} after={after} sides={sides} note={(before ?? null) === null ? 'Data was added.' : (after ?? null) === null ? 'The data was removed.' : 'The data changed.'} />
   const rb = asRefs(before), ra = asRefs(after)
   if (rb && ra && (rb.length || ra.length)) {
+    // A list says what was taken out and what was added; what stays is a count.
+    const gone = rb.filter((r) => !ra.some((x) => x.id === r.id)), fresh = ra.filter((r) => !rb.some((x) => x.id === r.id))
+    const kept = ra.length - fresh.length
+    const moved = !gone.length && !fresh.length
     return (
-      <div className={cn('grid gap-1.5', className)} data-testid="field-diff" data-kind="refs">
-        {rb.length > 0 && <div className="flex flex-wrap gap-1.5 rounded-md border border-red-500/20 bg-red-500/5 p-1.5"><span className="sr-only">Current: </span>{rb.map((r, i) => <RefChip key={i} r={r} refs={refs} tone="removed" />)}</div>}
-        <div className={cn('flex flex-wrap gap-1.5 rounded-md border p-1.5', ra.length ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-dashed')}>
-          <span className="sr-only">Proposed: </span>{ra.length ? ra.map((r, i) => <RefChip key={i} r={r} refs={refs} tone="added" />) : <span className="px-1 text-xs text-muted-foreground italic">Cleared</span>}
-        </div>
+      <div className="grid gap-1.5" data-testid="field-diff" data-kind="refs">
+        {gone.length > 0 && <div className="flex flex-wrap gap-1.5 rounded-md border border-red-500/20 bg-red-500/5 p-1.5"><span className="sr-only">{sides.before}: </span>{gone.map((r, i) => <RefChip key={i} r={r} refs={refs} tone="removed" />)}</div>}
+        {(fresh.length > 0 || !ra.length) && <div className={cn('flex flex-wrap gap-1.5 rounded-md border p-1.5', ra.length ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-dashed')}>
+          <span className="sr-only">{sides.after}: </span>{ra.length ? fresh.map((r, i) => <RefChip key={i} r={r} refs={refs} tone="added" />) : <span className="px-1 text-xs text-muted-foreground italic">Cleared</span>}
+        </div>}
+        {moved && <div className="flex flex-wrap gap-1.5 rounded-md border p-1.5"><span className="w-full px-1 text-xs text-muted-foreground">New order</span>{ra.map((r, i) => <RefChip key={i} r={r} refs={refs} tone="same" />)}</div>}
+        {!moved && kept > 0 && <p className="text-xs text-muted-foreground">{kept} more {kept === 1 ? 'stays' : 'stay'} as {kept === 1 ? 'it is' : 'they are'}</p>}
       </div>
     )
   }
-  const b = asText(before), a = asText(after)
+  const size = bare ? 'text-sm' : 'text-xs'
+  const b = shownText(before, field) ?? asText(before), a = shownText(after, field) ?? asText(after)
   if (b !== null && a !== null) {
     if (!a) {
       return (
-        <div className={cn('max-h-40 overflow-y-auto rounded-md border border-dashed p-2 text-xs', className)} data-testid="field-diff" data-kind="cleared">
-          {b && <del className="block text-muted-foreground decoration-red-500/40 whitespace-pre-wrap [overflow-wrap:anywhere]"><span className="sr-only">Removed: </span>{b}</del>}
+        <div className={cn(size, !bare && 'max-h-40 overflow-y-auto rounded-md border border-dashed p-2')} data-testid="field-diff" data-kind="cleared">
+          {b && <del className="block rounded-sm bg-destructive/10 text-destructive decoration-destructive/40 whitespace-pre-wrap [overflow-wrap:anywhere]"><span className="sr-only">Removed: </span>{b}</del>}
           <span className="text-muted-foreground italic">Cleared</span>
         </div>
       )
     }
+    // The same words on both sides: only how the value is stored differs.
+    if (a === b) return <StoredValues before={before} after={after} sides={sides} note="Only the formatting or data the editor does not show changed." />
+    const marked: WordOp[] | null = !b ? [{ op: '+', text: a }] : isProse(before, field) && isProse(after, field) ? diffWords(b, a) : null
+    // Nothing in common: the old text, a gap and the new one.
+    const words: WordOp[] = marked && (!b || marked.some((w) => w.op === '=' && w.text.trim())) ? marked : [{ op: '-', text: b }, { op: '=', text: '  ' }, { op: '+', text: a }]
     return (
-      <div className={cn('max-h-48 overflow-y-auto rounded-md border bg-muted/20 p-2', className)} data-testid="field-diff" data-kind={b ? 'text' : 'added'}>
-        <WordDiff words={b ? diffWords(b, a) : [{ op: '+', text: a }]} className="text-xs" />
+      <div className={cn(!bare && 'max-h-48 overflow-y-auto rounded-md border bg-muted/20 p-2')} data-testid="field-diff" data-kind={b ? 'text' : 'added'}>
+        <WordDiff words={words} className={size} />
       </div>
     )
   }
-  let jb = valueText(before), ja = valueText(after)
-  // Only a system field or the formatting differs: the words would look the same, so the stored values are shown.
-  if (jb === ja) { jb = JSON.stringify(before, null, 2) ?? ''; ja = JSON.stringify(after, null, 2) ?? '' }
+  const reader = readerOf(field, schema)
+  const jb = valueText(before, '', reader), ja = valueText(after, '', reader)
+  // Only a system field or the formatting differs: the words would look the same, so the stored values are on request.
+  if (jb === ja) return <StoredValues before={before} after={after} sides={sides} note="Only the formatting or data the editor does not show changed." />
   return (
-    <div className={cn('grid gap-1.5', className)} data-testid="field-diff" data-kind="value">
-      {jb && <div className="max-h-32 overflow-y-auto rounded-md border border-red-500/20 bg-red-500/5 p-2 text-xs whitespace-pre-wrap"><span className="sr-only">Current: </span><del className="text-muted-foreground decoration-red-500/40">{jb}</del></div>}
-      <div className={cn('max-h-40 overflow-y-auto rounded-md border p-2 text-xs whitespace-pre-wrap', ja ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-dashed')}>
-        <span className="sr-only">Proposed: </span>{ja ? <ins className="no-underline">{ja}</ins> : <span className="text-muted-foreground italic">Cleared</span>}
-      </div>
+    <div className="grid gap-1.5" data-testid="field-diff" data-kind="value">
+      {jb && <div className={cn('rounded-md border border-red-500/20 bg-red-500/5 p-2 whitespace-pre-wrap [overflow-wrap:anywhere]', size, !bare && 'max-h-32 overflow-y-auto')}><span className="sr-only">{sides.before}: </span><del className="text-muted-foreground decoration-red-500/40">{jb}</del></div>}
+      {(ja || !jb) ? <div className={cn('rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2 whitespace-pre-wrap [overflow-wrap:anywhere]', size, !bare && 'max-h-40 overflow-y-auto')}>
+        <span className="sr-only">{sides.after}: </span><ins className="no-underline">{ja}</ins>
+      </div> : <span className={cn('text-muted-foreground italic', size)}>Removed</span>}
     </div>
   )
+}
+
+/** TES-950: a value that did not change, read-only and muted. */
+export function FieldValue({ value, field, refs }: { value: unknown; field?: DiffField; refs?: DiffRefs }) {
+  const schema = useDiffSchema()
+  const r = asRefs(value)
+  if (r?.length) return <div className="flex flex-wrap gap-1.5">{r.map((x, i) => <RefChip key={i} r={x} refs={refs} tone="same" />)}</div>
+  if (field?.type === 'json') return <StoredValues before={undefined} after={value} note="Data without a readable form." sides={{ before: 'Before', after: 'Stored value' }} />
+  const text = valueText(value, '', readerOf(field, schema))
+  return text ? <p className="line-clamp-6 text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{text}</p> : <p className="text-sm text-muted-foreground italic">Empty</p>
 }
 
 /** TES-815: one field of a proposal: `key` is unique in the list (a path, or a document and a path). */
 export interface FieldChangeItem { key: string; label: string; path?: string; before: unknown; after: unknown; badge?: ReactNode
   /** TES-843: the document types a reference field may point to (the document picker's); default: the types it refers to now. */
-  refTypes?: string[] }
+  refTypes?: string[]
+  /** TES-950: the field, for the titles of the parts of an object or a list (FieldDiff). */
+  field?: DiffField
+  /** TES-950: beside the label (Restore field), and a view of its own in place of the diff. */
+  action?: ReactNode; content?: ReactNode; richText?: FieldDiffProps['richText'] }
 
 /** TES-843: a value of references or images the person may edit (one, or a list); null for anything else. */
 export const refsOf = (v: unknown): { kind: 'ref' | 'image'; many: boolean } | null => {
@@ -225,7 +336,7 @@ export function useFieldSelection(keys: readonly string[], scope?: unknown) {
  * dimmed (Apply writes the ticked ones); `notApplied`: fields an applied proposal left out. `size` "md" is the dialog's
  * (labels with the field path), "sm" the chat card's.
  */
-export function FieldChangeList({ changes, selection, notApplied, edited, editing, refs, max = 12, size = 'sm', idPrefix, className }: {
+export function FieldChangeList({ changes, selection, notApplied, edited, editing, refs, max = 12, size = 'sm', idPrefix, className, layout = 'list', sides }: {
   changes: FieldChangeItem[]
   selection?: { skipped: ReadonlySet<string>; toggle: (key: string, on: boolean) => void; disabled?: boolean }
   notApplied?: ReadonlySet<string> | null
@@ -236,9 +347,14 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
   /** TES-771: titles and image URLs of the references and images in the values. */
   refs?: DiffRefs
   max?: number; size?: 'sm' | 'md'; idPrefix: string; className?: string
+  /** TES-950: "cards" gives each field a card with its label as the header (the document history). */
+  layout?: 'list' | 'cards'
+  /** TES-950: what the two sides are called; a proposal's by default. */
+  sides?: DiffSides
 }) {
+  const cards = layout === 'cards'
   return (
-    <ul className={cn(size === 'md' ? 'space-y-4' : 'space-y-2.5', className)}>
+    <ul className={cn(cards ? 'space-y-3' : size === 'md' ? 'space-y-4' : 'space-y-2.5', className)}>
       {changes.slice(0, max).map((c) => {
         const off = selection ? selection.skipped.has(c.key) : !!notApplied?.has(c.key)
         const id = `${idPrefix}-${c.key}`
@@ -246,6 +362,17 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
         const editOpen = !!editing?.open && !off && editableChange(c)
         const refKind = refsOf(c.after)
         const allRefs = editing?.picked ? { ...refs, ...editing.picked } : refs
+        if (cards) {
+          return (
+            <li key={c.key} className="overflow-hidden rounded-lg border bg-card" data-testid="proposal-change" data-path={c.path ?? c.key}>
+              <div className="flex min-h-10 items-center gap-2 border-b bg-muted/40 py-1 pr-1.5 pl-4">
+                <h4 className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium"><span className="truncate" title={c.label}>{c.label}</span>{c.badge}</h4>
+                {c.action}
+              </div>
+              <div className="px-4 py-3">{c.content ?? <FieldDiff before={c.before} after={c.after} refs={allRefs} field={c.field} label={c.label} sides={sides} richText={c.richText} bare />}</div>
+            </li>
+          )
+        }
         return (
           <li key={c.key} className="space-y-1" data-testid="proposal-change" data-path={c.path ?? c.key} data-skipped={off || undefined}>
             <div className="flex min-w-0 items-center gap-2">
@@ -267,7 +394,7 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
               : editOpen
               ? <Textarea value={String(editing!.values[c.key] ?? asText(c.after) ?? '')} onChange={(e) => editing!.set(c.key, e.target.value)} disabled={editing!.disabled} rows={Math.min(8, Math.max(2, Math.ceil(String(editing!.values[c.key] ?? c.after ?? '').length / 70)))}
                   className="text-xs" aria-label={`Edit ${c.label}`} data-testid="proposal-edit-value" />
-              : <FieldDiff before={c.before} after={changedByPerson ? editing!.values[c.key] : c.after} refs={allRefs} className={cn(off && 'opacity-50')} />}
+              : <FieldDiff before={c.before} after={changedByPerson ? editing!.values[c.key] : c.after} refs={allRefs} field={c.field} label={c.label} sides={sides} richText={c.richText} className={cn(off && 'opacity-50')} />}
           </li>
         )
       })}
