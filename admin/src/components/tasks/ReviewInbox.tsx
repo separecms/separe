@@ -15,7 +15,7 @@ import { Bot, BookOpenCheck, Check, Clock, FileDiff, FilePlus2, Hand, ListTree, 
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type DecideExtra, type Task } from '@/lib/tasks'
-import type { ApprovalRequest } from '@/lib/agent'
+import type { ApprovalRequest, CallPreview as CallPreviewData } from '@/lib/agent'
 import { docPath } from '@/lib/links'
 import { HOLD_REASON } from '@/lib/ai-agents'
 import type { Change, SchemaCard } from '@/lib/assistant'
@@ -39,6 +39,7 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
 import { ApprovalBadge, ApprovalCard, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
 import { HeldCallCard } from '@/components/agent/ApprovalRequests'
+import { CallPreview, EffectBadges, callHeadline } from '@/components/agent/CallPreview'
 import { BulkDecideButtons } from './BulkDecide'
 import { matchesSearch, useTaskTabView } from './TaskTabHeader'
 
@@ -49,7 +50,7 @@ type RunRef = { id: string; status: string; task?: string } | null
 type AgentRef = { id: string; slug: string; name: string } | null
 interface CallDetails {
   approvalId: string; runId: string; agent: AgentRef; tool: string; reason: string; dataset: string
-  args: Record<string, unknown> | null; expiresAt: string; decidedBy: string | null; comment: string | null; runStatus: string | null; hidden?: boolean; run?: RunRef
+  args: Record<string, unknown> | null; expiresAt: string; decidedBy: string | null; comment: string | null; runStatus: string | null; hidden?: boolean; run?: RunRef; /** TES-933 */ preview?: CallPreviewData
 }
 interface Decision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string; /** TES-931: closed without a person */ replacedBy?: string; reverted?: true }
 interface ProposalDetails {
@@ -400,22 +401,25 @@ function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; 
 }
 
 function CallItem(props: ItemProps) {
+  const p = useProject()
   const { t } = props
   const d = det<CallDetails>(t)
+  const question = d.reason === 'escalation' // TES-773: the agent asks the person something
   return (
     <Item {...props}>
       <ApprovalCard icon={Hand} data-testid="ai-call-task" data-id={t.id} data-status={t.status} data-tool={d.tool} aria-label={t.title}
-        header={<><span className="text-sm font-medium">{d.agent?.name ?? 'An agent'}</span><code className="font-mono text-sm">{d.tool}</code>{t.status !== 'open' && <ApprovalBadge status={t.status} />}</>}
+        header={<><span className="min-w-0 text-sm font-medium break-words" data-testid="approval-headline">{question ? `${d.agent?.name ?? 'An agent'} asks you a question` : callHeadline(d.preview, d.tool)}</span>{d.preview && <EffectBadges preview={d.preview} />}{t.status !== 'open' && <ApprovalBadge status={t.status} />}</>}
         actions={<Buttons {...props} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
         <p className="text-xs text-foreground/80" data-testid="ai-call-reason">{HOLD_REASON[d.reason] ?? d.reason}.</p>
-        {t.summary && <p className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{t.summary}</p>}
+        {d.preview ? <CallPreview preview={d.preview} to={p.to} dataset={p.ds} /> : t.summary && <p className={cn('whitespace-pre-wrap [overflow-wrap:anywhere]', question ? 'text-sm' : 'text-xs text-muted-foreground')}>{t.summary}</p>}
         <Meta>
+          {!question && <span>{d.agent?.name ?? 'An agent'}</span>}
           <span className="font-mono">{d.dataset}</span>
           <TimeAgo date={t.createdAt} />
           {t.status === 'open' && <Expires at={d.expiresAt} />}
         </Meta>
         {t.status !== 'open' && d.comment && <p className="text-xs text-muted-foreground">{t.status === 'rejected' ? 'Reason' : 'Comment'}: “{d.comment}”</p>}
-        {d.hidden || !d.args ? <p className="text-xs text-muted-foreground">{HIDDEN_ARGS}</p> : <CallArgs label="Arguments" values={[d.args]} testId="ai-call-args" toggleTestId="ai-call-args-toggle" />}
+        {d.hidden || !d.args ? <p className="text-xs text-muted-foreground">{HIDDEN_ARGS}</p> : <CallArgs label="The whole call" values={[d.args]} testId="ai-call-args" toggleTestId="ai-call-args-toggle" />}
       </ApprovalCard>
     </Item>
   )
@@ -428,7 +432,7 @@ function RequestItem(props: ItemProps) {
   return (
     <Item {...props}>
       <HeldCallCard a={t.details as unknown as ApprovalRequest} busy={busy === t.id + 'approve' ? `${(t.details as { id: string }).id}approve` : busy === t.id + 'reject' ? `${(t.details as { id: string }).id}reject` : busy}
-        to={p.to} onDecide={t.canDecide ? (v) => (v === 'approve' ? props.onApprove() : props.onReject()) : undefined} />
+        to={p.to} dataset={p.ds} onDecide={t.canDecide ? (v) => (v === 'approve' ? props.onApprove() : props.onReject()) : undefined} />
     </Item>
   )
 }
@@ -486,7 +490,8 @@ function DecideDialog({ ask, busy, onClose, onDecide }: { ask: Ask | null; busy:
   const close = () => { onClose(); setComment(''); setLearn(false) }
   // TES-773: an agent's question to a person (escalate_to_person) is answered with the comment.
   const question = t?.kind === 'ai_call' && det<CallDetails>(t).reason === 'escalation'
-  const what = t?.kind === 'ai_call' ? det<CallDetails>(t).tool : t?.kind === 'tool_call' ? (t.details as { tool?: string }).tool ?? t.title : t?.title
+  // TES-933: a held call is named by what it does, in the card's words.
+  const call = t?.kind === 'ai_call' || t?.kind === 'tool_call' ? callHeadline(det<CallDetails>(t).preview, det<CallDetails>(t).tool) : null
   const describe = !t ? '' : question
     ? (approve ? `${agent?.name ?? 'The agent'} gets your answer and goes on.` : `${agent?.name ?? 'The agent'} is told nobody answers and goes on without it.`)
     : approve
@@ -500,7 +505,7 @@ function DecideDialog({ ask, busy, onClose, onDecide }: { ask: Ask | null; busy:
     <Dialog open={!!ask} onOpenChange={(o) => { if (!o && !busy) close() }}>
       <DialogContent className="sm:max-w-md" data-testid="ai-call-decide-dialog">
         <DialogHeader>
-          <DialogTitle className="[overflow-wrap:anywhere]">{question ? (approve ? `Answer ${agent?.name ?? 'the agent'}` : `Decline to answer ${agent?.name ?? 'the agent'}?`) : approve ? `Approve ${what}?` : `Reject ${what}?`}</DialogTitle>
+          <DialogTitle className="[overflow-wrap:anywhere]">{question ? (approve ? `Answer ${agent?.name ?? 'the agent'}` : `Decline to answer ${agent?.name ?? 'the agent'}?`) : call ? `${approve ? 'Approve' : 'Reject'}: ${call}?` : approve ? `Approve ${t?.title}?` : `Reject ${t?.title}?`}</DialogTitle>
           <DialogDescription>{describe}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">

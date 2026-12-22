@@ -31,7 +31,7 @@ import type { AgentTag } from '../../store/types.ts'
 import type { ChatMessage, ChatResult, ChatToolCall, LlmProvider } from '../provider.ts'
 import type { Tool } from '../../mcp/registry.ts'
 import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
-import { SepareError, clientError } from '../../lib/errors.ts'
+import { SepareError, badRequest, clientError } from '../../lib/errors.ts'
 import { nowIso } from '../../lib/ids.ts'
 import { isObj } from '../../lib/json.ts'
 import { stmt, tx } from '../../store/sqlite/db.ts'
@@ -39,7 +39,10 @@ import { requireModule } from '../../modules.ts'
 import { assertWritable } from '../../content/archive.ts'
 import { agents as agentServices } from '../../agent/index.ts'
 import { checkRequiredArgs, checkUnknownArgs } from '../../mcp/registry.ts'
-import { agentRunTools, callAnnotations, callFacts, callRefusal } from '../../mcp/server.ts'
+import { agentRunTools, callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
+import { isEffectFreeDryRun } from '../../mcp/dry-runs.ts' // TES-933
+import { checkCall } from '../../agent/call-check.ts'
+import { blockingProposals, publishTargets } from '../publish-order.ts' // TES-931
 import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
@@ -58,7 +61,8 @@ import { schemaSummary, wrapData } from '../assistant/prompt.ts'
 import { logBodies, summaryInput, MAX_SUMMARY_CHARS, SUMMARY_OUTPUT_TOKENS } from '../assistant/service.ts'
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from './context.ts'
 import { systemString } from '../provider.ts'
-import { chatTools, refusedOut } from './loop.ts'
+import { chatTools, errorCodeOf, refusedOut } from './loop.ts'
+import { ProviderError, callErrorBody, callErrorFor, callErrorLog, modelCallError, publicErrorCode } from '../provider-errors.ts'
 import { aiCall, runInAiCall } from './scope.ts'
 import { shapeToolResult } from './results.ts'
 import { publishes, recordTaint, sendsOut, taintMark, taintOf, type TaintSource } from './taint.ts'
@@ -665,19 +669,19 @@ export class AgentRunner {
       provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
       usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? (o.error.code === 'ai_budget_exceeded' ? 'budget' : 'error') : o.result?.stopReason === 'refusal' ? 'refused' : 'ok',
-      errorCode: o.error?.code ?? null, errorMessage: o.error?.message ?? null,
+      ...(o.error ? callErrorLog(o.error) : {}),
       details: { agent: agent.slug, round: state.round, ...compileLog(compiled), prefixVersion, tools: (o.result?.message.toolCalls ?? []).map((c) => c.name) },
       bodies: logBodies(system.map((x) => x.text).join('\n\n'), messages, defs, agent.limits.maxOutputTokens, o.result
         ? { stopReason: o.result.stopReason, text: o.result.message.content, toolCalls: o.result.message.toolCalls ?? [], model: o.result.model, provider: o.result.provider, raw: o.result.raw }
-        : { error: { code: o.error?.code ?? 'error', message: o.error?.message ?? 'failed' }, stopReason: 'error' }),
+        : { error: callErrorBody(o.error), stopReason: 'error' }),
     })
     try {
       for await (const ev of provider.chat!({ system, messages, tools: defs, maxTokens: agent.limits.maxOutputTokens, cacheKey: run.projectId, ...(state.tries?.cut ? { effort: 'low' as const } : {}) })) if (ev.type === 'done') result = ev.result
-      if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without an answer')
+      if (!result) throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without an answer' })
     } catch (e) {
-      const se = e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message ?? 'The model call failed')
-      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ error: se }), error: se.code })
-      this.#end(run, 'failed', { error: err(se.code, se.message, se.hint) }, state)
+      const se = modelCallError(e)
+      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ error: se }), error: errorCodeOf(se) })
+      this.#end(run, 'failed', { error: callErrorFor(se, null, `agent run ${run.id}`) }, state) // a run is read by others than the person who started it
       return 'stop'
     }
     this.runs.addUsage(run.id, result.usage)
@@ -735,21 +739,21 @@ export class AgentRunner {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
       automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
       fallback: !!o.result?.fallbackFrom?.length, usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
-      status: o.error ? 'error' : 'ok', errorCode: o.error?.code ?? null, errorMessage: o.error?.message ?? null, details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
-      bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: { code: o.error?.code ?? 'error', message: o.error?.message ?? 'failed' } }),
+      status: o.error ? 'error' : 'ok', ...(o.error ? callErrorLog(o.error) : {}), details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
+      bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: callErrorBody(o.error) }),
     })
     try {
       let result: ChatResult | undefined
       for await (const ev of provider.chat!({ system, messages, maxTokens: SUMMARY_OUTPUT_TOKENS })) if (ev.type === 'done') result = ev.result
-      if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without a summary')
+      if (!result) throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without a summary' })
       this.runs.addUsage(run.id, result.usage)
       const text = result.message.content.trim().slice(0, MAX_SUMMARY_CHARS)
       if (result.stopReason === 'refusal' || !text) throw new SepareError(502, 'agent_output_invalid', 'The model returned no summary')
       this.runs.finishStep(run.id, step.seq, { status: 'ok', callId: log({ result }) })
       state.summary = text
     } catch (e) {
-      const se = e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message ?? 'The summary failed')
-      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: log({ error: se }), error: se.code })
+      const se = modelCallError(e)
+      this.runs.finishStep(run.id, step.seq, { status: 'error', callId: log({ error: se }), error: errorCodeOf(se) })
       state.summary = `${state.summary ? `${state.summary}\n\n` : ''}(${rounds.length - KEEP_TOOL_RESULTS} earlier rounds were left out because they could not be summarized; check what you need again with your tools.)`
     }
     state.messages = state.messages.slice(keepFrom)
@@ -844,7 +848,9 @@ export class AgentRunner {
       else if (d.kind === 'propose') out = fail('proposal_only', `You propose changes and do not run ${tool.name}; use propose_edit or propose_create`, 'Not run: proposals only')
       else {
         let go = d.kind === 'run'
-        if (d.kind === 'approval') {
+        // TES-933: the dry run of a tool on the closed list (src/mcp/dry-runs.ts) has no effect: it never waits for a person.
+        if (d.kind === 'approval' && isEffectFreeDryRun(tool.name, args) && supportsDryRun(tool) && !sendsOut(tool, effects)) go = true
+        else if (d.kind === 'approval') {
           const dataset = typeof args.dataset === 'string' ? args.dataset : ctx.ds.name
           let a: RunApproval | null = runApprovals(app.admin.db).byKey(run.id, callKey)
           if (!a) {
@@ -853,7 +859,11 @@ export class AgentRunner {
           }
           if (a.status === 'pending' && a.expiresAt <= nowIso()) { runApprovals(app.admin.db).expire(a.id); a = runApprovals(app.admin.db).get(a.id)! }
           if (a.status === 'pending') {
-            this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}`, detail: { summary: 'Held for a person', target: stepTarget([], tc.arguments) } })
+            // TES-933: Separe makes the dry run first, as the agent, and the card shows its result. Not while a proposal of
+            // the run is applied first (TES-931): what would be checked is not what would run.
+            const waits = blockingProposals(app.admin.db, { runId: run.id }, dataset, publishTargets(tool.name, args), run.id).pending.length > 0
+            const check = waits ? null : await this.#check(run, agent, ctx, tool, args, step.seq, callKey)
+            this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}`, detail: { summary: 'Held for a person', target: stepTarget([], tc.arguments), check } })
             this.runs.saveState(run.id, this.holder, state, { until: iso(this.now() + RUNNER.leaseMs) })
             if (this.runs.setWaiting(run.id, this.holder, { kind: 'approval', id: a.id }, a.expiresAt)) {
               // A decision that landed between the hold and the wait wakes the run at once.
@@ -969,6 +979,20 @@ export class AgentRunner {
     }
   }
 
+  /** The context a call runs in: the run's, in the dataset the call names (one the agent may use). */
+  #ctxOf(ctx: Ctx, args: Record<string, unknown>): Ctx {
+    if (typeof args.dataset !== 'string' || args.dataset === ctx.ds.name) return ctx
+    if (!this.app.admin.dataset(ctx.project.id, args.dataset) || !inDatasetScope(ctx.access, args.dataset)) throw new SepareError(403, 'forbidden', `Missing permission: dataset:${args.dataset}`, { details: { required: `dataset:${args.dataset}` } })
+    return { ...ctx, ds: this.app.dataset(ctx.project, args.dataset) }
+  }
+
+  /** TES-933: the dry run of a call before a person is asked (null for a tool off the closed list); it cites and proposes nothing. */
+  #check(run: Run, agent: AgentProfile, ctx: Ctx, tool: Tool, args: Record<string, unknown>, seq: number, callKey: string) {
+    const env = { surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: `${callKey}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [], canPropose: false, cite: () => {}, dryRun: true,
+      propose: () => { throw badRequest('A check makes no proposals') } }
+    return checkCall(tool, args, (dry) => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved: false, writes: 0, tainted: !!this.runs.get(run.id)?.tainted, seq }, () => tool.run(dry, this.#ctxOf(ctx, dry), env as never)))
+  }
+
   /** Run one registry tool as the agent, inside the run's AI call scope; its result shaped and wrapped as data. */
   async #runTool(run: Run, agent: AgentProfile, ctx: Ctx, tool: Tool, args: Record<string, unknown>, state: LoopState, seq: number, callKey: string, floorApproved: boolean, readable: boolean) {
     const app = this.app
@@ -979,11 +1003,7 @@ export class AgentRunner {
       checkRequiredArgs(tool, args)
       checkUnknownArgs(tool, args)
       if (!callFacts(tool, args).readOnly) assertWritable(app.admin, ctx.project.id)
-      let c = ctx
-      if (typeof args.dataset === 'string' && args.dataset !== ctx.ds.name) {
-        if (!app.admin.dataset(ctx.project.id, args.dataset) || !inDatasetScope(ctx.access, args.dataset)) throw new SepareError(403, 'forbidden', `Missing permission: dataset:${args.dataset}`, { details: { required: `dataset:${args.dataset}` } })
-        c = { ...ctx, ds: app.dataset(ctx.project, args.dataset) }
-      }
+      const c = this.#ctxOf(ctx, args)
       const env = {
         surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: callKey, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [],
         canPropose: can(c.access, 'content:write', c.ds.name), cite: (x: { title: string }) => { cited.push(x.title) }, dryRun: run.dryRun,
@@ -1013,7 +1033,7 @@ export class AgentRunner {
       return { ...shapeToolResult(tool, r, { runs: this.runs, runId: run.id, projectId: run.projectId, seq, readable, taint: taintMark(taint) }), isError: false, taint, cited }
     } catch (e) {
       const se = e as SepareError
-      const er = { error: se.code ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
+      const er = { error: publicErrorCode(se) ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
       return { content: wrapData(`tool:${tool.name}`, JSON.stringify(er)), summary: `${er.error}: ${er.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker?.touched ?? null) }
     }
   }

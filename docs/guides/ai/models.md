@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-21
 ---
 
 # Server AI: providers and models
@@ -86,9 +86,9 @@ The Studio has presets for Ollama, LM Studio and vLLM.
 
 The next model is tried when a call:
 
-- cannot reach the provider, or gets a 5xx or another error (`agent_provider_unreachable`, `agent_provider_error`);
+- cannot reach the provider, waits too long, or gets a 5xx or another error (`agent_provider_unreachable`, `agent_provider_timeout`, `agent_provider_error`);
 - is rate limited after the provider's own retries (`agent_provider_rate_limited`);
-- has its key rejected (`agent_provider_auth`);
+- has its key rejected, no credit left, or a model the provider does not know (`agent_provider_auth`, `agent_provider_no_credit`, `agent_provider_model_unknown`);
 - returns unusable JSON, or is cut off (`agent_output_invalid`, `agent_output_truncated`).
 
 A refusal of the model (`agent_refused`) is the answer: no other model is tried.
@@ -244,7 +244,7 @@ The first fields describe the main model. A failing model has `ok: false` and `e
   - `details.results` has every model.
 - **On `POST /v1/instance/ai/test`**, a failing **main** model (of the default chain, or of a purpose's chain) answers `422 llm_test_failed` the same way. Failing fallbacks only show `ok: false` in their result (and `ok: false` overall), because the server still works.
 
-`details.code` is one of `agent_provider_auth`, `agent_provider_unreachable`, `agent_provider_rate_limited`, `agent_provider_error` or `agent_output_invalid`.
+`details.code` is `agent_output_invalid` or one of the provider errors in [When the provider fails](operations.md#when-the-provider-fails). `details.response` is the provider's answer in one line, without keys and addresses.
 
 ## Model lists
 

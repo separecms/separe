@@ -403,7 +403,7 @@ export class ChatService {
         } else if (e.type === 'text') { text += e.text; await flush(false) }
         else if (e.type === 'call') {
           // Decisions happen in a direct message; a shared space gets a link to the conversation in Separe.
-          if (direct) { await flush(true); await card({ text: `Waits for your click: ${e.call.title || e.call.tool}`, card: callCard(e.call, conversationId!, url(''), null, svc.changesBefore(ctx, conversationId!, e.call.approvalId)) }) }
+          if (direct) { await flush(true); await card({ text: `Waits for your click: ${e.call.preview?.headline ?? (e.call.title || e.call.tool)}`, card: callCard(e.call, conversationId!, url(''), null, svc.changesBefore(ctx, conversationId!, e.call.approvalId)) }) }
           else notes.push(`A call waits for your click: ${e.call.title || e.call.tool}. Decide it in a direct message with me, or in Separe.`)
         } else if (e.type === 'proposal') {
           if (direct) { await flush(true); await card({ text: `A proposed change: ${e.proposal.title}`, card: proposalCard(e.proposal, conversationId!, url(`content/${encodeURIComponent(e.proposal.type)}/${encodeURIComponent(e.proposal.documentId.replace(/^drafts\./, ''))}`)) }) }

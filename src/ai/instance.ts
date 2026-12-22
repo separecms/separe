@@ -27,6 +27,7 @@ import { nowIso } from '../lib/ids.ts'
 import { decryptSecret, isEncrypted } from '../lib/secrets.ts'
 import { sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
 import { AnthropicProvider, ChainProvider, DEFAULT_ANTHROPIC_MODEL, OpenAiCompatibleProvider, transcriptionUnavailable, type ChainEntry, type LlmProvider } from './provider.ts'
+import { callErrorLog, providerFacts } from './provider-errors.ts'
 import { listModels, type ListTarget, type ModelList } from './models.ts'
 
 export const META_KEY = 'instance.llm'
@@ -773,6 +774,9 @@ const TEST_HINTS: Record<string, string> = {
   agent_provider_auth: 'Check the API key (and, for a gateway, that it accepts this key and the extra headers)',
   agent_provider_unreachable: 'Check the base URL and that this server can make outbound HTTPS requests',
   agent_provider_rate_limited: 'The provider is rate limiting; try again in a minute',
+  agent_provider_no_credit: 'Add credit or raise the spending limit in the provider\'s console, then test again',
+  agent_provider_model_unknown: 'Choose a model of the provider\'s list, and check the base URL (OpenAI-compatible endpoints end in /v1)',
+  agent_provider_timeout: 'The provider took too long; test again, or choose a faster model',
   agent_provider_error: 'Check the model id and the base URL (OpenAI-compatible endpoints end in /v1)',
   agent_output_invalid: 'The endpoint answered, but not with JSON: it may not support JSON schema output (response_format)',
 }
@@ -787,6 +791,13 @@ function silentWav(seconds = 1, rate = 16_000): Uint8Array {
   return new Uint8Array(b)
 }
 
+/** A failed test call for the instance admin who asked: the cause, what to check and one line of the provider's answer. */
+function testError(e: unknown): { code: string; message: string; hint: string | null; response: unknown } {
+  const { errorCode, errorMessage } = callErrorLog(e)
+  const err = e as SepareError
+  return { code: errorCode, message: errorMessage, hint: TEST_HINTS[errorCode] ?? err.hint ?? null, response: providerFacts(e).answer ?? err.details ?? null }
+}
+
 async function testOne(p: LlmProvider, index: number, providerId: string | null, purpose: AiPurpose | null = null): Promise<LlmEntryTest> {
   const started = Date.now()
   const base = { index, role: index === 0 ? 'main' as const : 'fallback' as const, providerId, provider: p.name }
@@ -797,8 +808,7 @@ async function testOne(p: LlmProvider, index: number, providerId: string | null,
       const r = await p.transcribe({ bytes: silentWav(), mimeType: 'audio/wav', filename: 'separe-test.wav' })
       return { ...base, provider: r.provider, model: r.model, ok: true, ms: Date.now() - started, answer: r.text ? `Transcribed: ${r.text.slice(0, 160)}` : 'Transcribed (silence)', usage: r.usage ?? null }
     } catch (e) {
-      const err = e as SepareError
-      return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: { code: err.code ?? 'error', message: err.message, hint: TEST_HINTS[err.code] ?? err.hint ?? null, response: err.details ?? null } }
+      return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: testError(e) }
     }
   }
   try {
@@ -815,7 +825,7 @@ async function testOne(p: LlmProvider, index: number, providerId: string | null,
     const err = e as SepareError
     // The provider accepted the key and the model answered, only past the test's token limit: the connection works.
     if (err.code === 'agent_output_truncated') return { ...base, model: p.model, ok: true, ms: Date.now() - started, answer: 'Answered (the reply was longer than the test allows; a reasoning model thinks first)', usage: null }
-    return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: { code: err.code ?? 'error', message: err.message, hint: TEST_HINTS[err.code] ?? err.hint ?? null, response: err.details ?? null } }
+    return { ...base, model: p.model, ok: false, ms: Date.now() - started, error: testError(e) }
   }
 }
 

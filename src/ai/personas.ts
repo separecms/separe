@@ -67,7 +67,7 @@ export const BUILTIN_PERSONAS: readonly (PersonaDef & { guidance: string })[] = 
     starters: ['Explain how drafts and publishing work', 'How do releases work?', 'What can the assistant do for me?'] },
   { id: 'technical', name: 'Technical', description: 'Ids, GROQ, API and schema', icon: 'code', toolsets: ['schema'],
     guidance: 'Answer for a developer: name document and type ids, field paths, GROQ queries, HTTP routes and MCP tools, with code blocks. Skip the basics.',
-    starters: ['Write a GROQ query for the latest published posts', 'Which HTTP route lists documents?', 'Show the fields of the post type'] },
+    starters: ['Write a GROQ query for the latest published posts', 'Which HTTP route lists documents?', 'How do references work in GROQ?'] },
 ]
 const BUILTIN_IDS = new Set(BUILTIN_PERSONAS.map((p) => p.id))
 

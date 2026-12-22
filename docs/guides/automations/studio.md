@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Automations in the Studio
@@ -48,7 +48,7 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
 Clicking a trigger or a step opens it in a dialog. The form is made for that step:
 
 - **People and roles** (*Who*, *To*): role toggles, members from a list, and for emails also addresses. **Insert value** adds a person from the event, for example the person who made the change.
-- **Text** (*Subject*, *Title*, *Message*): type, and add values as chips. Type `{{` or click the value button (`{ }`), then pick a value: the document's fields, the submission's answers, earlier steps' results, remembered values and, inside **For each**, the current item. Click a chip to change or remove it.
+- **Text** (*Subject*, *Title*, *Message*, the text an AI step sorts or reads): type, and add values as chips. Type `{{` or click the value button (`{ }`), then pick a value: the document's fields, the submission's answers, earlier steps' results, remembered values and, inside **For each**, the current item. Click a chip to change or remove it. An expression or data that an agent stored there opens as it is, with a button to type text instead.
 - **Documents:** *The document that started it*, *The current item* (in a loop), a document you pick, or one from a value.
 - **Types, fields, forms, statuses, releases, channels, locales, time zones:** pickers with this project's choices.
 - **Field values** (**Update fields**, **Create a document**): a row per field, with an editor that fits the field (text, a number, yes/no, a date, a choice).

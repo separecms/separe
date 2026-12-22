@@ -1,5 +1,6 @@
 // 0.37 (A1, TES-373): Studio client for the AI assistant (side panel): status, conversations, proposals and one turn
 // streamed over SSE (fetch + ReadableStream, so the POST body and the CSRF header go along).
+import type { CallPreview } from './agent'
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
@@ -8,6 +9,7 @@ import { create } from '@/components/app/store'
 import type { SentLocation } from './assistant-context'
 import { useOptionalProject } from './project'
 import { helpHref } from './docs'
+import type { AssistantPause } from './assistant-errors'
 
 export interface AssistantStatus {
   available: boolean
@@ -19,6 +21,10 @@ export interface AssistantStatus {
   canPropose: boolean
   canAudit: boolean
   reason?: { code: string; message: string; hint?: string }
+  /** TES-934: it is this person's assistant, but it cannot answer now (the budget, no model): the chat stays readable. */
+  paused?: AssistantPause
+  /** TES-934: the names of the tools it can use for this person here (the suggested questions follow them). */
+  tools?: string[]
   limits: { stepsPerTurn: number; messageChars: number; messagesPerMinute: number }
   /** TES-777: the personas that are on here (the picker), the default of the place and this person's (their last choice, else the default). */
   personas?: PersonaOption[]
@@ -51,6 +57,8 @@ export interface Totals { inputTokens: number; outputTokens: number; cachedToken
 export interface Step { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: HeldCall; toolsets?: string[]
   /** TES-770: the card: what it worked on, whether it only read, its time, its input and output (JSON, capped). */
   target?: string; read?: boolean; ms?: number; input?: string; output?: string
+  /** TES-934: while it runs, what it does in words (server: src/agent/call-words.ts). */
+  doing?: string
   /** TES-770: a "Remember this?" card the assistant offered. */
   memory?: MemoryCard }
 /** 2026-11-24: a tool call held until the person clicks Run or Cancel (server: src/ai/assistant/store.ts HeldCall). */
@@ -60,6 +68,8 @@ export interface HeldCall {
   destructive: boolean
   /** TES-769: a dry run; the change itself needs another call (another card). */
   dryRun?: true
+  /** TES-933: what it would do, in words (the server's description: components/agent/CallPreview). */
+  preview?: CallPreview
   /** TES-931: the documents it publishes; while a proposed change to one waits, the card is "Apply and publish". */
   publishes?: string[]
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
@@ -149,7 +159,7 @@ export interface RunSummary { status: string; modelCalls: number; toolCalls: num
 export type AssistantEvent =
   | { type: 'conversation'; id: string; title: string; created: boolean; /** TES-777 */ persona?: { id: string; name: string } }
   | { type: 'text'; text: string }
-  | ({ type: 'tool'; id: string; name: string; title?: string; args: string; status: Step['status']; summary?: string } & Pick<Step, 'target' | 'read' | 'ms' | 'input' | 'output' | 'memory'>)
+  | ({ type: 'tool'; id: string; name: string; title?: string; args: string; status: Step['status']; summary?: string } & Pick<Step, 'target' | 'read' | 'ms' | 'input' | 'output' | 'memory' | 'doing'>)
   | { type: 'call'; stepId: string; call: HeldCall }
   | { type: 'proposal'; proposal: Proposal }
   | { type: 'context'; context: ContextNote }
@@ -219,12 +229,19 @@ export function useAssistantScope(): AssistantScope {
   return useMemo(() => (pid && ds ? { kind: 'project', pid, ds } : INSTANCE_SCOPE), [pid, ds])
 }
 
+/**
+ * Whether the assistant has a place on screen: it can answer, or it is this person's and only paused (TES-934: its
+ * conversations stay readable; TES-781: an instance admin outside projects sets up the first model from it).
+ */
+export const assistantShown = (st: AssistantStatus | undefined): st is AssistantStatus => !!st && (st.available || !!st.paused)
+
 export function useAssistantStatus(scope: AssistantScope, enabled = true) {
   const aiOn = useOptionalProject()?.moduleOn('ai') ?? true // 0.54: no assistant (and no request) while the AI module is off
   const on = scope.kind === 'instance' || aiOn // outside projects the server says whether the module is on
   const ds = scope.kind === 'project' ? scope.ds : ''
   const q = useQuery({ queryKey: assistantKeys.status(scopeId(scope), ds), queryFn: () => api<AssistantStatus>(`${base(scope)}/status`, scope.kind === 'project' ? { query: { dataset: ds } } : {}),
-    staleTime: 60_000, retry: false, enabled: enabled && on })
+    staleTime: 60_000, retry: false, enabled: enabled && on,
+    refetchInterval: (r) => (r.state.data?.paused ? 60_000 : false) }) // a raised budget or a new period brings the composer back
   return on ? q : { ...q, data: undefined } // a status cached before the module went off must not show the assistant
 }
 

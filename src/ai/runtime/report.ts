@@ -126,12 +126,12 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   }
 }
 
-/** The report with the titles of the documents it names, from `titleOf` (which decides what the viewer may read). */
-export function withTitles(r: RunReport, titleOf: (dataset: string, documentId: string) => string | null): RunReport {
+/** The report with the titles of the documents it names, from `titleOf` (which decides what the viewer may read), and its held calls in words (`callOf`, TES-933). */
+export function withTitles(r: RunReport, titleOf: (dataset: string, documentId: string) => string | null, callOf?: (approvalId: string) => string | null): RunReport {
   return {
     ...r,
     changed: { ...r.changed, items: r.changed.items.map((w) => ({ ...w, title: titleOf(w.dataset, w.documentId) })) },
-    waiting: { ...r.waiting, items: r.waiting.items.map((w) => (w.documentId && w.dataset ? { ...w, title: titleOf(w.dataset, w.documentId) } : w)) },
+    waiting: { ...r.waiting, items: r.waiting.items.map((w) => (w.documentId && w.dataset ? { ...w, title: titleOf(w.dataset, w.documentId) } : w.kind === 'approval' ? { ...w, label: callOf?.(w.id) ?? w.label } : w)) },
   }
 }
 

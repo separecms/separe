@@ -9,18 +9,11 @@ import { useAuth } from '@/lib/auth'
 import { storage, useShortcut } from '@/lib/hooks'
 import { comboCaps, SHORTCUTS } from '@/lib/shortcuts'
 import { isMac } from '@/components/app/common'
-import { ASSISTANT_CLOSED, assistantDockStore, assistantDocStore, assistantLabel, assistantStore, chatInView, openAssistant, scopeId, useAssistantScope, useAssistantStatus, type AssistantPanelState, type AssistantScope, type AssistantStatus, type DocContext } from '@/lib/assistant'
+import { ASSISTANT_CLOSED, assistantDockStore, assistantDocStore, assistantLabel, assistantShown, assistantStore, chatInView, openAssistant, scopeId, useAssistantScope, useAssistantStatus, type AssistantPanelState, type DocContext } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
 import { AssistantIcon, CountBadge } from './AssistantDock'
 
 const AssistantPanel = lazy(() => import('./AssistantPanel'))
-
-/**
- * Whether the assistant has a place on screen: it is available, or (TES-781) an instance admin outside projects can
- * set it up (no model in Server admin › AI yet: the panel shows how). Everyone else sees nothing while it is off.
- */
-export const assistantShown = (scope: AssistantScope, st: AssistantStatus | undefined): st is AssistantStatus =>
-  !!st && (st.available || (scope.kind === 'instance' && st.role === 'instance_admin' && st.reason?.code === 'llm_not_configured'))
 
 /** Mounted in the project layout and in the shell outside projects. The panel chunk loads the first time it opens (or on load, when it was left open). */
 export function AssistantHost() {
@@ -52,8 +45,8 @@ export function AssistantHost() {
     e.preventDefault()
     if (chatInView(assistantStore.get())) assistantStore.set((s) => ({ ...s, open: false, minimized: false, docked: false }))
     else openAssistant()
-  }, assistantShown(scope, status.data))
-  if (!used || !assistantShown(scope, status.data)) return null
+  }, assistantShown(status.data))
+  if (!used || !assistantShown(status.data)) return null
   return <Suspense fallback={null}><AssistantPanel status={status.data} scope={scope} /></Suspense>
 }
 
@@ -66,7 +59,7 @@ export function AssistantButton() {
   const status = useAssistantStatus(scope)
   const s = assistantStore.use()
   const bars = assistantDockStore.use()
-  if (!assistantShown(scope, status.data)) return null
+  if (!assistantShown(status.data)) return null
   const here = !s.open || (s.minimized && s.docked && bars.length === 0)
   const running = here && s.running
   const unread = here ? s.unread : 0

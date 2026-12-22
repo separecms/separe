@@ -16,8 +16,8 @@ import type { Tool } from '../../mcp/registry.ts'
 import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
 import { RateLimiter, perMinute } from '../../lib/rate-limit.ts'
 import { SepareError, clientError } from '../../lib/errors.ts'
-import { aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, recordAiUsage, GovernedProvider, type ProjectAiSettings } from '../access.ts'
-import { overBudget } from '../budget.ts'
+import { aiAllowed, aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, recordAiUsage, GovernedProvider, type ProjectAiSettings } from '../access.ts'
+import { budgetState, overBudget } from '../budget.ts'
 import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
 import { knowledgeSources } from '../knowledge.ts'
@@ -31,7 +31,7 @@ import { instanceGate, instanceToolbox, type InstanceRole } from './instance.ts'
 import { closedReason, keptFields, proposalStore, PROPOSAL_TTL_MS } from '../proposals.ts'
 import { blockingProposals, publishBlocked, publishTargets } from '../publish-order.ts' // TES-931
 import { applySchemaProposal, schemaApplyBlock, schemaPlanOf, withoutImpact, SCHEMA_REQUEST_TTL_MS, type SchemaPlan } from '../schema-change.ts'
-import { callFacts, callPermissions, needsConfirm, supportsDryRun, surfaceTools } from '../../mcp/server.ts'
+import { callFacts, callPermissions, needsConfirm, personTools, supportsDryRun, surfaceTools } from '../../mcp/server.ts'
 import { checkRequiredArgs, checkUnknownArgs, DEFAULT_MAX_RESULT_CHARS } from '../../mcp/registry.ts'
 import { assertWritable } from '../../content/archive.ts'
 import { isObj } from '../../lib/json.ts'
@@ -48,7 +48,8 @@ import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { shapeResult } from '../runtime/truncate.ts'
 import { SECRET_VALUE, scrubSecrets } from '../runtime/step-detail.ts'
 import { ToolOutput } from '../runtime/output.ts'
-import { addUsage, chatTools, runLoop, zeroTotals, type HoldRequest, type LoopResult } from '../runtime/loop.ts'
+import { ProviderError, callErrorBody, callErrorFor, callErrorLog, modelCallError } from '../provider-errors.ts'
+import { addUsage, chatTools, errorCodeOf, runLoop, zeroTotals, type HoldRequest, type LoopResult } from '../runtime/loop.ts'
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from '../runtime/context.ts'
 import { assistantAttachments, attachmentNote, type AttachmentView } from './attachments.ts'
 import { memoryCard, MAX_MEMORY_CARDS, type MemoryWho } from './memory.ts'
@@ -57,7 +58,9 @@ import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
 import { runContext, type RunContext, type RunRef } from './run-context.ts' // TES-770: Continue in chat
 import { argsSummary } from './tools.ts'
-import { catalogText, DRY_RUN_SAFE, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
+import { checkCall } from '../../agent/call-check.ts' // TES-933
+import { describeCall, type PreviewTool } from '../../agent/call-preview.ts'
+import { catalogText, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
 
 /** Tool rounds per turn (a round = one model call that asked for tools): the assistant agent's limits. */
 export const MAX_STEPS = ASSISTANT_LIMITS.maxSteps
@@ -92,6 +95,8 @@ export type AssistantEvent =
   | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string } }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
+    /** TES-934: while it runs, what it does in words. */
+    doing?: string
     /** TES-770: the step's card details and a "Remember this?" card. */
     target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'proposal'; proposal: ProposalView }
@@ -138,12 +143,31 @@ export function assistantGate(app: App, access: Access): { provider: LlmProvider
   return { provider, settings, agent }
 }
 
+/**
+ * TES-934: the assistant is this person's, but it cannot answer now: the project's AI budget is spent (`until`: when the
+ * next period starts) or no model is set up. Their conversations stay readable; `canChange`: they may raise the budget or
+ * set up a model (instance admins, Server admin › AI).
+ */
+export interface AssistantPause { reason: 'budget' | 'model'; until: string | null; period: 'day' | 'week' | 'month' | null; canChange: boolean }
+function assistantPause(app: App, access: Access, code: string | null): AssistantPause | null {
+  if (code !== 'ai_budget_exceeded' && code !== 'llm_not_configured') return null
+  const settings = projectAiSettings(app, access.projectId)
+  const admin = isInstanceAdmin(access)
+  if (!settings.enabled && code === 'llm_not_configured') return null // AI was never meant for this project
+  if (!aiAllowed(app, access) || !(admin || builtinAgent(app, access.projectId, 'assistant').enabled)) return null
+  const b = code === 'ai_budget_exceeded' ? budgetState(app, access.projectId, settings.budget) : null
+  return { reason: b ? 'budget' : 'model', until: b?.resetsAt ?? null, period: b?.period ?? null, canChange: admin }
+}
+
 /** Like assistantGate, for status routes: never throws and logs nothing (the AI log records only real attempts). */
-export function assistantStatus(app: App, access: Access): { available: true; model: string | null } | { available: false; reason: { code: string; message: string; hint?: string } } {
+export function assistantStatus(app: App, access: Access): { available: true; model: string | null } | { available: false; reason: { code: string; message: string; hint?: string }; paused?: AssistantPause } {
   if (!assistantPerson(app, access)) return { available: false, reason: { code: 'forbidden', ...NOT_A_PERSON } }
   if (!access.perms.has('content:read')) return { available: false, reason: { code: 'forbidden', message: 'Missing permission: content:read' } }
   const st = aiStatus(app, access, 'assistant')
-  if (!st.canUse) return { available: false, reason: { code: st.reason ?? 'ai_disabled', message: st.message ?? 'AI is not available', ...(st.hint ? { hint: st.hint } : {}) } }
+  if (!st.canUse) {
+    const paused = assistantPause(app, access, st.reason)
+    return { available: false, reason: { code: st.reason ?? 'ai_disabled', message: st.message ?? 'AI is not available', ...(st.hint ? { hint: st.hint } : {}) }, ...(paused ? { paused } : {}) }
+  }
   if (!isInstanceAdmin(access) && !builtinAgent(app, access.projectId, 'assistant').enabled) {
     return { available: false, reason: { code: 'ai_assistant_disabled', message: 'The AI assistant is turned off for this project', hint: 'A project admin turns it on in Settings › AI (the assistant agent: PUT /v1/projects/<project>/ai/agents/assistant { "enabled": true })' } }
   }
@@ -453,6 +477,15 @@ export class AssistantService {
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose, knowledge }
   }
 
+  /**
+   * TES-934: the names of every tool the assistant can use for this person here (offered or loadable): their permissions,
+   * a read-only role and the modules that are on decide it. The Studio suggests only questions these tools answer.
+   */
+  toolNames(ctx: Ctx): string[] {
+    const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
+    return [...own, ...toolbox(this.app, ctx, own).mcp].map((t) => t.name)
+  }
+
   /** 2026-11-24: the tools one model call is offered, load_tools describing the toolsets the person can still load. */
   offered(box: Toolbox, loaded: readonly string[]): Tool[] {
     return offeredTools(box, loaded).map((t) => (t.name === 'load_tools' ? { ...t, description: `${t.description}\n\n${catalogText(box, loaded)}` } : t))
@@ -662,13 +695,13 @@ export class AssistantService {
         agentId: agent.id, runId: run.id, stepSeq: r.stepSeq ?? null,
         provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
-        latencyMs: Date.now() - r.started, status, errorCode: r.err?.code ?? (status === 'refused' ? 'agent_refused' : null), errorMessage: r.err?.message ?? null,
+        latencyMs: Date.now() - r.started, status, ...(r.err ? callErrorLog(r.err) : status === 'refused' ? { errorCode: 'agent_refused' } : {}),
         requestId: input.requestId ?? null,
         details: { call: callIds.length + 1, ...compileLog(p.compiled), ...(r.prefixVersion ? { prefixVersion: r.prefixVersion } : {}), ...(r.purpose ? { purpose: r.purpose } : { tools: (r.result?.message.toolCalls ?? []).map((c) => c.name) }) },
         bodies: logBodies(side ? side.system : systemText, r.messages, side ? [] : chatTools(tools), side ? side.maxTokens : agent.limits.maxOutputTokens, r.result ? {
           stopReason: r.result.stopReason, text: r.result.message.content, toolCalls: r.result.message.toolCalls ?? [], toolResults: r.toolResults ?? [],
           model: r.result.model, provider: r.result.provider, raw: r.result.raw, ...(r.result.fallbackFrom ? { fallbackFrom: r.result.fallbackFrom } : {}),
-        } : { error: { code: r.err?.code ?? 'error', message: r.err?.message ?? 'failed' }, stopReason: 'error' }),
+        } : { error: callErrorBody(r.err), stopReason: 'error' }),
       })
       callIds.push(id)
       return id
@@ -716,10 +749,10 @@ export class AssistantService {
         try {
           for await (const ev of provider.chat!({ system: [{ id: 'summary', text: SUMMARY_SYSTEM, cache: 'none' }], messages, maxTokens: SUMMARY_OUTPUT_TOKENS, signal: input.signal })) if (ev.type === 'done') result = ev.result
         } catch (e) {
-          this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ started, messages, err: e as SepareError, purpose: 'summary', stepSeq: step.seq }), error: (e as SepareError).code })
+          this.runs.finishStep(run.id, step.seq, { status: 'error', callId: record({ started, messages, err: e as SepareError, purpose: 'summary', stepSeq: step.seq }), error: errorCodeOf(e) })
           throw e
         }
-        if (!result) throw new SepareError(502, 'agent_provider_error', 'The model ended without a summary')
+        if (!result) throw new ProviderError('agent_provider_error', { message: 'The AI provider ended without a summary' })
         addUsage(totals, result.usage)
         this.runs.addUsage(run.id, result.usage)
         this.runs.finishStep(run.id, step.seq, { status: 'ok', callId: record({ started, messages, result, purpose: 'summary', stepSeq: step.seq }) })
@@ -729,9 +762,9 @@ export class AssistantService {
         opening = summaryOpening(summary, 0)
         context = { kind: 'summarized', turns: plan.fold.length, throughSeq, ...(context?.cleared ? { cleared: context.cleared } : {}) }
       } catch (e) {
-        if (this.runs.step(run.id, step.seq)?.status === 'running') this.runs.finishStep(run.id, step.seq, { status: 'error', error: (e as SepareError).code ?? 'summary_failed' })
+        if (this.runs.step(run.id, step.seq)?.status === 'running') this.runs.finishStep(run.id, step.seq, { status: 'error', error: errorCodeOf(e) })
         opening = summaryOpening(conv.summary?.text ?? null, plan.fold.length)
-        context = { kind: 'dropped', turns: plan.fold.length, throughSeq, error: (e as SepareError).code ?? 'summary_failed', ...(context?.cleared ? { cleared: context.cleared } : {}) }
+        context = { kind: 'dropped', turns: plan.fold.length, throughSeq, error: errorCodeOf(e), ...(context?.cleared ? { cleared: context.cleared } : {}) }
       }
       yield { type: 'context', context }
     }
@@ -739,7 +772,7 @@ export class AssistantService {
 
     // 2026-11-24 (assistant tools): a call that changes something (not a proposal) waits for the person's click: it is
     // held in ai_run_approvals, bound to its tool and arguments, and shown as a card (the `call` event).
-    const hold = (c: HoldRequest) => {
+    const hold = async (c: HoldRequest) => {
       const data = (o: unknown) => wrapData(`tool:${c.tool.name}`, JSON.stringify(o))
       const refused = scope.holdRefusal(c)
       if (refused) return { content: data({ error: refused.error, message: refused.message }), summary: refused.summary, isError: true }
@@ -754,23 +787,27 @@ export class AssistantService {
       const a = runApprovals(this.app.admin.db).hold({ projectId: scope.projectId, runId: run.id, agentId: agent.id, dataset: typeof c.args.dataset === 'string' ? c.args.dataset : scope.dataset, tool: c.tool.name, args: c.args,
         callKey: `${run.id}:s${c.seq}`, summary: `${c.tool.title ?? c.tool.name}: ${argsSummary(c.args)}`, reason: c.reason, ttlMs: HELD_CALL_TTL_MS })
       if (a.status !== 'pending' || a.tool !== c.tool.name || a.argsHash !== hash) return { content: data({ error: 'call_conflict', message: 'This call could not be held. Make it again.' }), summary: 'Not run: conflict', isError: true }
-      // TES-769 (a real run): a held dry run of a delete read "Deletes data", and the person learned only from the
-      // answer that Run would not delete. The card says it is a dry run (its danger style stays: past the floor, a
-      // tool's dry run is not trusted to change nothing).
+      // TES-769 (a real run): a held dry run read like the call itself. The card says it is a dry run (its danger style
+      // stays: a dry run that is held is not known to have no effect).
       const dry = c.args.dryRun === true
       const publishes = publishTargets(c.tool.name, c.args).filter((t) => (t.dataset ?? scope.dataset) === scope.dataset)
       const after = blockingProposals(this.app.admin.db, { conversationId: convId }, scope.dataset, publishes, run.id).pending.length > 0
+      // TES-933: Separe makes the dry run itself, as the person, and the card shows its result: one card, one click. Not
+      // while a proposed change is applied first: what would be checked is not what would run. In an AI call scope as Run is,
+      // so the check refuses what Run refuses (a field the schema does not have).
+      const check = after || !actx ? null : await checkCall(c.tool, c.args, (args) => runInAiCall({ runId: run.id, projectId: actx.project.id, agentId: agent.id, floorApproved: false, writes: 0, tainted: this.runs.threadTainted(convId) },
+        () => c.tool.run(args, actx, { ...idle, runId: run.id, seq: c.seq, idempotencyKey: `${run.id}:s${c.seq}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag })))
       const view: HeldCall = { approvalId: a.id, tool: c.tool.name, title: c.tool.title ?? c.tool.name, reason: c.reason, args: cardArgs(c.tool, c.args),
-        destructive: dangerous(c), ...(publishes.length ? { publishes: publishes.map((t) => t.id) } : {}), ...(dry ? { dryRun: true as const } : {}), status: 'pending', expiresAt: a.expiresAt }
+        destructive: dangerous(c), ...(publishes.length ? { publishes: publishes.map((t) => t.id) } : {}), ...(dry ? { dryRun: true as const } : {}), ...(check ? { check } : {}), status: 'pending', expiresAt: a.expiresAt }
       held.set(a.id, { view, hash, tool: c.tool.name })
-      pending.push({ type: 'call', stepId: c.stepId, call: view })
-      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${after ? ' Your proposed change to this document waits too: the card applies it and publishes in one click, and cannot publish without it.' : ''}${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Unless the person asked for a check first, make the real call instead.' : ''}` }),
+      pending.push({ type: 'call', stepId: c.stepId, call: this.shownCall(view, a.args, c.tool, scope.kind === 'project' ? scope.actor as Access : null, scope.dataset, true) })
+      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${after ? ' Your proposed change to this document waits too: the card applies it and publishes in one click, and cannot publish without it.' : ''}${check ? (check.ok ? ' Separe made its dry run already: no errors. The card says so.' : ` Separe made its dry run already and it found a problem (${check.refused?.code ?? 'validation_failed'}). The card shows it; say so, and call it with dryRun: true to read more.`) : ''}${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Make the real call instead.' : ''}` }),
         summary: 'Waiting for your click', held: view }
     }
     const loop = runLoop<AssistantEvent>({
       app: this.app, ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : `${withContext(p.compiled, text)}${att.text ? `\n\n${att.text}` : ''}`, tools: () => tools,
       ...(att.parts.length ? { attachments: att.parts } : {}), // a continuation is Separe's, not the person's message
-      hold, dryRunSafe: scope.kind === 'project' ? DRY_RUN_SAFE : undefined, published: scope.published,
+      hold, published: scope.published,
       env: { surface: 'assistant', runId: run.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: p.knowledge, canPropose: p.canPropose,
         toolsets: { load: (names) => { const r = loadInto(box, loaded, names); loaded = r.loaded; tools = this.offered(box, loaded); return r } },
         cite: (c) => { seen.set(`${c.dataset}/${c.id}`, c) },
@@ -810,6 +847,8 @@ export class AssistantService {
     const out = r.value
     addUsage(totals, { inputTokens: out.totals.inputTokens, outputTokens: out.totals.outputTokens, cachedInputTokens: out.totals.cachedTokens, costUsd: out.totals.costUsd })
     const { error, transcript, steps, model, stopped } = out // TES-932: `stopped`: it answered, but hit a limit first
+    // TES-934: the person who asked reads the cause when they may change the AI settings; the run, which others read, never has it.
+    const shownError = error && out.cause instanceof ProviderError ? callErrorFor(out.cause, scope.actor, 'assistant') : error
     // 2026-11-24: held calls keep their card on their step; the newest load_tools step records the loaded toolsets.
     if (loaded.join(',') !== loadedBefore) { const last = [...steps].reverse().find((x) => x.tool === 'load_tools' && x.status === 'ok'); if (last) last.toolsets = [...loaded] }
     const calls = [...held.values()].map((h) => h.view.approvalId)
@@ -835,11 +874,11 @@ export class AssistantService {
             if (result.stopReason !== 'refusal') title = cleanTitle(result.message.content)
           }
         }
-      } catch (e) { record({ started, messages, err: e instanceof SepareError ? e : new SepareError(502, 'agent_provider_error', (e as Error).message), purpose: 'title' }) }
+      } catch (e) { record({ started, messages, err: modelCallError(e), purpose: 'title' }) }
       if (this.store.retitle(conv.id, title)) retitled = title
     }
     const saved = this.store.addMessage({ id: messageId, conversationId: conv.id, role: 'assistant', content, steps, proposals, citations, transcript,
-      ...totals, callIds, model, error, context, runId: run.id })
+      ...totals, callIds, model, error: shownError, context, runId: run.id })
     this.runs.finish(run.id, error ? (error.code === 'client_closed' ? 'cancelled' : 'failed') : stopped ? 'failed' : 'succeeded', { result: { messageId, proposals: proposals.map((x) => x.id), citations: citations.length, ...(calls.length ? { calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}) }, error: error ?? stopped })
     const after = this.store.get(conv.id)!
     this.app.activity.record({
@@ -849,7 +888,7 @@ export class AssistantService {
       details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, scope: scope.kind, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
         documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen?.id ?? null, label: asked.screen?.label ?? null, path: asked.path?.split('?')[0] ?? null } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error || stopped ? { error: (error ?? stopped)!.code } : {}) },
     })
-    if (error) yield { type: 'error', ...error }
+    if (shownError) yield { type: 'error', ...shownError }
     if (retitled) yield { type: 'title', id: conv.id, title: retitled }
     yield { type: 'done', messageId: saved.id, runId: run.id, usage: totals, conversation: { inputTokens: after.inputTokens, outputTokens: after.outputTokens, cachedTokens: after.cachedTokens, costUsd: after.costUsd, messageCount: after.messageCount },
       citations, model, steps: out.rounds, runSummary: this.runSummary(run.id), tainted: this.runs.threadTainted(conv.id) }
@@ -990,6 +1029,34 @@ export class AssistantService {
     return blockingProposals(this.app.admin.db, { conversationId }, ctx.ds.name, publishTargets(a.tool, a.args), a.runId).pending.map((p) => p.id)
   }
 
+  /** TES-933: a held call as its reader sees it: what it would do in words (made now, for this reader), the stored check as part of them. */
+  shownCall(h: HeldCall, args: Record<string, unknown> | null, tool: PreviewTool | null, reader: Access | null, dataset: string, own: boolean): HeldCall {
+    const { check, ...rest } = h
+    // Without the tool (its module is off, or the reader does not have it) or the stored call: from the card's own arguments, which are masked already.
+    const shown = tool && args ? args : cardValues(h.args)
+    const t: PreviewTool = tool && args ? tool : { name: h.tool, title: h.title, description: h.title, annotations: { readOnlyHint: false, destructiveHint: h.destructive, idempotentHint: false, openWorldHint: false }, inputSchema: { properties: shown } }
+    try {
+      const preview = describeCall({ app: this.app, tool: t, args: shown, reader, dataset, check: check ? { result: check, own } : null })
+      return { ...rest, preview: { ...preview, ...(h.destructive ? { effect: 'destructive' as const } : {}) } }
+    } catch { return rest } // the card still has the raw call
+  }
+
+  /** TES-933: the held calls of a conversation as this reader sees them (GET …/conversations/:id). `own`: the reader is the person who asked. */
+  shownCalls(cv: Conversation, reader: Access | null, person: Principal, own: boolean): (h: HeldCall) => HeldCall {
+    let tools: Map<string, PreviewTool> | null = null
+    const find = (name: string) => {
+      if (!tools) {
+        let list: PreviewTool[] = []
+        try {
+          list = reader ? personTools(this.app, this.app.project(reader.projectId), reader) : own && person.kind === 'user' ? instanceToolbox(this.app, person, instanceGate(this.app, person).role).mcp : []
+        } catch { /* the assistant is off: the cards are described from what they hold */ }
+        tools = new Map(list.map((t) => [t.name, t]))
+      }
+      return tools.get(name) ?? null
+    }
+    return (h) => this.shownCall(h, runApprovals(this.app.admin.db).get(h.approvalId)?.args ?? null, find(h.tool), reader, cv.dataset, own)
+  }
+
   /**
    * TES-781: the click on a held call of an instance-scope conversation. Run resolves the tool again from the person's
    * role now (src/ai/assistant/instance.ts): a call their role no longer offers, or one forged into the request, is
@@ -1033,6 +1100,7 @@ export class AssistantService {
       throw new SepareError(410, 'call_expired', `This call expired (a call can be run for ${HELD_CALL_TTL_MS / 60_000} minutes)`, { hint: 'Ask the assistant to make the call again' })
     }
     if (a.status !== 'pending') throw decided(a.status)
+    const shown = this.shownCalls(conv, ctx?.access ?? null, person, true)
     const by = `user:${user.id}`
     const event = (action: 'ai.call_approved' | 'ai.call_rejected', outcome: 'success' | 'failed', extra: Record<string, unknown> = {}) => this.app.activity.record({
       action, category: 'agents', projectId, dataset: dataset || null, actor, outcome, target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' },
@@ -1041,7 +1109,7 @@ export class AssistantService {
       if (!approvals.decide(a.id, 'rejected', by, null)) throw decided(approvals.get(a.id)?.status ?? 'decided')
       const view = card({ status: 'cancelled', decidedAt: new Date().toISOString() }, `[Separe] The person cancelled your call ${a.tool} (${a.id}): it did not run. Do not make it again unless they ask.`)
       event('ai.call_rejected', 'success')
-      return { ok: true, status: 'cancelled' as const, call: view }
+      return { ok: true, status: 'cancelled' as const, call: shown(view) }
     }
     // Run: AI and the assistant are still on for this person, and they may make this exact call now (the tool, its
     // permissions, the dataset, a writable project), all checked before the approval is used.
@@ -1087,8 +1155,7 @@ export class AssistantService {
     }
     if (!approvals.decide(a.id, 'approved', by, null) || !approvals.use(a.id)) throw decided(approvals.get(a.id)?.status ?? 'decided')
     if (needsConfirm(tool, args)) args.confirm = true // the click is the confirmation
-    const env = { surface: 'assistant' as const, runId: run.id, seq: 0, idempotencyKey: `${run.id}:${a.id}`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: [], canPropose: ctx ? can(ctx.access, 'content:write', ctx.ds.name) : false,
-      cite: () => {}, propose: () => { throw new SepareError(400, 'bad_request', 'A held call does not make proposals') } }
+    const env = { ...idle, runId: run.id, seq: 0, idempotencyKey: `${run.id}:${a.id}`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, canPropose: ctx ? can(ctx.access, 'content:write', ctx.ds.name) : false }
     let result: string, failure: { code: string; message: string; hint?: string } | null = null, summary: string
     let secrets: { path: string; value: string }[] = []
     const ran = tool
@@ -1118,7 +1185,7 @@ export class AssistantService {
       ? card({ status: 'failed', error: failure, result: summary.slice(0, 300), decidedAt: at }, `[Separe] The person clicked Run on your call ${a.tool} (${a.id}); it failed:\n${wrapData(`tool:${a.tool}`, result)}`)
       : card({ status: 'ran', result: summary.slice(0, 300), decidedAt: at }, `[Separe] The person clicked Run on your call ${a.tool} (${a.id}); it ran. Its result:\n${wrapData(`tool:${a.tool}`, result)}`)
     event('ai.call_approved', failure ? 'failed' : 'success', failure ? { error: failure.code } : {})
-    return { ok: true, status: failure ? 'failed' as const : 'ran' as const, call: view, ...(applied.length ? { applied } : {}), ...(failure ? { error: failure } : {}), ...(secrets.length ? { secrets } : {}) }
+    return { ok: true, status: failure ? 'failed' as const : 'ran' as const, call: shown(view), ...(applied.length ? { applied } : {}), ...(failure ? { error: failure } : {}), ...(secrets.length ? { secrets } : {}) }
   }
 
   /** TES-456: apply a schema change of the conversation (claimed once; a failed apply releases it). */
@@ -1213,6 +1280,14 @@ function cardArgs(t: Tool, args: Record<string, unknown>): HeldCall['args'] {
     return { name, value: value ?? '' }
   })
 }
+
+/** A card's stored arguments as values again (objects and lists were written as JSON). */
+const cardValues = (args: HeldCall['args']): Record<string, unknown> => Object.fromEntries(args.map((a) => {
+  if (!/^[[{]/.test(a.value)) return [a.name, a.value]
+  try { return [a.name, JSON.parse(a.value)] } catch { return [a.name, a.value] }
+}))
+/** The run environment of a call outside the loop (a click, a check): it cites and proposes nothing. */
+const idle = { surface: 'assistant' as const, knowledge: [], canPropose: false, cite: () => {}, propose: () => { throw new SepareError(400, 'bad_request', 'A held call does not make proposals') } }
 
 /** Policy groups whose changes reach beyond content: their cards use the danger style. */
 const DANGER_GROUPS = /^(settings|structure|schema|admin|instance|organizations|ai|ops|plugins|automations\.(manage|run)|email\.manage|media\.files)/

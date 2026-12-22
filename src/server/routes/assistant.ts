@@ -35,8 +35,8 @@ import type { Ctx } from '../../content/service.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import { can, isSuperadmin, personOf as userBehind } from '../../auth/permissions.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
-import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent, type TurnRequest } from '../../ai/assistant/service.ts'
-import { instanceStatus, personOf } from '../../ai/assistant/instance.ts'
+import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent, type AssistantPause, type TurnRequest } from '../../ai/assistant/service.ts'
+import { instanceRole, instanceStatus, instanceToolbox, personOf } from '../../ai/assistant/instance.ts'
 import { CONVERSATION_SORTS, type Conversation } from '../../ai/assistant/store.ts'
 import { parseLocation } from '../../ai/assistant/location.ts'
 import { parseRunRef } from '../../ai/assistant/run-context.ts' // TES-770
@@ -56,6 +56,7 @@ import { createReadStream, statSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { inDatasetScope } from '../../auth/permissions.ts'
 import { sseFrame } from '../sse.ts'
+import { callErrorFor, storedErrorFor } from '../../ai/provider-errors.ts'
 
 const isoOrNull = (v: string | undefined, name: string): string | undefined => {
   if (!v) return undefined
@@ -115,17 +116,20 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   }
   // TES-551 (W-G2): each answer with its run's summary (counts only), so the panel shows it without opening the steps.
   // TES-770: each question with its attachments; each citation as the reader may see it.
-  const messagesOf = (id: string, reader: Access | null) => {
+  const messagesOf = (cv: Conversation, reader: Access | null, person: Principal, own: boolean) => {
+    const id = cv.id
     const files = assistantAttachments(app).ofConversation(id)
+    const shown = svc.shownCalls(cv, reader, person, own) // TES-933: the held calls in words, for this reader
     const cite = citationsFor(reader)
-    return svc.store.messages(id).map(({ transcript: _t, ...m }) => {
-      let out = m
+    return svc.store.messages(id).map(({ transcript: _t, ...stored }) => {
+      const m = stored.error ? { ...stored, error: storedErrorFor(stored.error, person) } : stored
+      let out = m.steps.some((s) => s.held) ? { ...m, steps: m.steps.map((s) => (s.held ? { ...s, held: shown(s.held) } : s)) } : m
       if (m.citations.length) {
-        const shown = m.citations.map(cite)
+        const cited = m.citations.map(cite)
         // TES-770: the answer's own link to a document the reader cannot open now loses its text too (the title).
-        const gone = m.citations.filter((_ct, i) => shown[i].unavailable)
+        const gone = m.citations.filter((_ct, i) => cited[i].unavailable)
         const content = gone.length ? hideLinks(m.content, gone) : m.content
-        out = { ...m, content, citations: shown }
+        out = { ...out, content, citations: cited }
       }
       if (m.role === 'assistant' && m.runId) return { ...out, runSummary: svc.runSummary(m.runId) }
       const att = files.get(m.id)
@@ -143,7 +147,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
         summary: `Viewed an assistant conversation of ${userOf(cv.userId).email || cv.userId} (${scope} audit)`, details: { conversationId: cv.id, owner: cv.userId, scope } })
     }
     c.header('Cache-Control', 'private, no-store')
-    return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv.id, reader) }
+    return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv, reader, a.principal, own) }
   }
 
   /**
@@ -166,7 +170,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const st = assistantStatus(app, a)
     // TES-770: what "Remember this?" may do here (before a chat reads untrusted input) and what the model can read.
     const extra = { memory: { options: memoryOptions({ kind: 'project', projectId: a.projectId, principal: a.principal, access: a }, false) }, attachments: attachmentsInfo(st.available ? () => assistantGate(app, a).provider : null) }
-    return c.json(st.available ? { available: true, ...base, ...extra, model: st.model } : { available: false, ...base, ...extra, reason: st.reason })
+    return c.json(st.available ? { available: true, ...base, ...extra, tools: svc.toolNames(ctx), model: st.model } : { available: false, ...base, ...extra, reason: st.reason, ...(st.paused ? { paused: st.paused } : {}) })
   })
 
   // ---------------------------------------------------------------------------------------------- conversations
@@ -245,8 +249,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
           if (!first.done) send(first.value)
           for (let r = await it.next(); !r.done; r = await it.next()) send(r.value)
         } catch (e) {
-          const se = e as SepareError
-          send({ type: 'error', code: se.code ?? 'internal_error', message: se.message ?? 'The assistant failed', ...(se.hint ? { hint: se.hint } : {}) })
+          send({ type: 'error', ...callErrorFor(e, c.get('principal'), 'assistant answer') })
         } finally {
           c.req.raw.signal?.removeEventListener('abort', onAbort)
           try { controller.close() } catch { /* already closed */ }
@@ -283,8 +286,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
       }
     } catch (e) {
       if (!started) throw e
-      const se = e as SepareError
-      out.error = { code: se.code ?? 'internal_error', message: se.message ?? 'The assistant failed', ...(se.hint ? { hint: se.hint } : {}) }
+      out.error = callErrorFor(e, c.get('principal'), 'assistant answer')
     } finally {
       c.req.raw.signal?.removeEventListener('abort', onAbort)
     }
@@ -399,8 +401,13 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const p = c.get('principal')
     if (p.kind === 'anonymous') throw unauthorized()
     const st = instanceStatus(app, p)
+    // TES-934: without a model an instance admin can set one up here, and everyone keeps reading what they asked before.
+    const user = p.kind === 'user' && !p.agent ? p : null
+    const paused = user && !st.available && st.reason.code === 'llm_not_configured' && (isSuperadmin(p) || svc.store.list({ projectId: null, userId: user.user.id }, readPaging({ pageSize: '1' }, { sorts: CONVERSATION_SORTS, maxPageSize: 200 })).total > 0)
+      ? { reason: 'model', until: null, period: null, canChange: isSuperadmin(p) } satisfies AssistantPause : null
+    const tools = user && st.available ? instanceToolbox(app, user, instanceRole(app, user)) : null
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ ...st, ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit },
+    return c.json({ ...st, ...(paused ? { paused } : {}), ...(tools ? { tools: [...tools.own, ...tools.mcp].map((t) => t.name) } : {}), ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit },
       memory: { options: memoryOptions({ kind: 'instance', projectId: null, principal: p, access: null }, false) }, attachments: attachmentsInfo(st.available ? () => instanceGate(app, p).provider : null) })
   })
   http.get('/v1/ai/assistant/conversations', (c) => {

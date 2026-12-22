@@ -115,6 +115,8 @@ Three kinds of decisions come as a card with buttons, in direct messages only:
 - **A held call** of the assistant (a policy or the autonomy holds it): **Run** or **Cancel**. When it publishes a document with a proposed change you did not decide, the button is **Apply and publish**. After Run, the assistant continues the turn.
 - **A proposed change** of the assistant: **Apply** writes it to the drafts, **Discard** drops it. Schema changes are not applied from chat; **Open in Separe** opens them in the Studio.
 
+A held call says the same as its card in the Studio: what will happen, the documents by title, the values and the result of the check ([What a card says](approvals.md#what-a-card-says)). It says so when something is left out; open it in Separe to read the whole call.
+
 The decision is made with your access, as in the Studio, and recorded in the activity log with the channel **Chat** (`via: "chat"`). So are the assistant's changes for you in a chat and linking your account. After a decision, the card shows the outcome instead of the buttons.
 
 A card in a shared space never decides anything: the buttons there answer "decide in a direct message".

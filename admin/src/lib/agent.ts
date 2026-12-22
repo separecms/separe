@@ -222,6 +222,13 @@ export interface CallPreview {
   title: string; about: string; effect: 'read' | 'change' | 'destructive'; external: boolean
   facts: { name: string; label: string; value: string }[]
   headline?: string; subject?: { label: string; to?: string[] }; points?: string[]
+  /** TES-933: what it means in one sentence; the call is a dry run; the documents it acts on (`title` null: gone, or not yours to read). */
+  consequence?: string; dryRun?: true
+  documents?: { id: string; dataset: string; title: string | null; type: string | null; typeTitle: string | null }[]
+  /** What the description leaves out (shortened values, unknown arguments). */
+  notes?: string[]
+  /** The dry run Separe made before it asked. */
+  check?: { ok: boolean; text: string; problems: string[] }
 }
 
 /** "Ops agent (API token)" style label for an origin. */

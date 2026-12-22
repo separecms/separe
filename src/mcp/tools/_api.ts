@@ -2,6 +2,7 @@
 import type { Tool, ToolHints, ToolContext } from '../registry.ts'
 import { ANN, toolHelpers } from '../registry.ts'
 import { callApi, type ApiCall } from '../dispatch.ts'
+import { SepareError } from '../../lib/errors.ts'
 
 interface ApiToolDef {
   name: string
@@ -34,6 +35,9 @@ interface ApiToolDef {
   out?: (r: any, a: any) => unknown
 }
 
+/** Does the request carry the dry run, go to a route that is one (…/dry-run), or change nothing anyway? */
+const saysDryRun = (c: ApiCall) => c.method === 'GET' || c.path.endsWith('/dry-run') || [c.body, c.query].some((x) => { const v = (x as { dryRun?: unknown } | null | undefined)?.dryRun; return v === true || v === 'true' || v === '1' || v === 1 })
+
 export function apiTool(tc: ToolContext, d: ApiToolDef): Tool {
   const ann = typeof d.ann === 'string' ? ANN[d.ann] : d.ann
   return {
@@ -41,7 +45,10 @@ export function apiTool(tc: ToolContext, d: ApiToolDef): Tool {
     annotations: { title: d.title, ...ann },
     inputSchema: toolHelpers.obj(d.props ?? {}, d.required ?? []),
     run: async (a) => {
-      const r = await callApi(tc.app, tc.access.principal, d.call(a, tc.project.id))
+      const call = d.call(a, tc.project.id)
+      // A call that says dryRun skipped the confirmation and the approval (src/mcp/server.ts), so it must reach the route as one.
+      if (a.dryRun === true && !saysDryRun(call)) throw new SepareError(400, 'dry_run_unsupported', `${d.name} has no dry run for these arguments`, { hint: `Call ${d.name} without dryRun` })
+      const r = await callApi(tc.app, tc.access.principal, call)
       return d.out ? d.out(r, a) : r
     },
   }

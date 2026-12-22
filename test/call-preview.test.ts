@@ -37,7 +37,7 @@ test('enabling an automation: the request says which automation, when it runs an
   assert.match(p.about, /^enabled: true activates an automation/)
   assert.equal(p.headline, 'Turn on the automation “Welcome email” (version 1)')
   assert.deepEqual(p.subject, { label: 'Welcome email', to: ['automations', 'welcome'] })
-  assert.match(p.points[0], /^Runs on its own from now on, when: .+ \(contact\)\.$/)
+  assert.match(p.points[0], /^Runs on its own from now on, when: .+ \(“contact”\)\.$/)
   assert.match(p.points[1], /^Step 1: .+ \(email\.send\): reaches outside Separe$/)
   assert.match(p.points[2], /^Step 2: .+ \(set\)$/)
   // The arguments as labelled values; the project is the page the approver is on.
@@ -57,8 +57,10 @@ test('a tool without its own explanation still gets a preview from the registry'
   assert.ok(p.about.endsWith('.') || p.about.endsWith('…'), p.about)
   assert.equal(p.effect, 'destructive')
   // confirm is the agent's own tick and says nothing to the approver.
-  assert.deepEqual(p.facts, [{ name: 'ids', label: 'Ids', value: 'no-such-document' }])
-  assert.equal(p.headline, undefined)
+  assert.deepEqual(p.facts, [])
+  // TES-933: the documents are listed on their own; one that is gone keeps its id.
+  assert.deepEqual(p.documents, [{ id: 'no-such-document', dataset: 'production', title: null, type: null, typeTitle: null }])
+  assert.equal(p.headline, 'Delete 1 document')
 })
 
 test('without readable arguments the preview names the tool, never the values or the target', async () => {
@@ -66,7 +68,7 @@ test('without readable arguments the preview names the tool, never the values or
   await tool(agent, 'upsert_automation', { definition: { id: 'hidden-one', title: 'Hidden one', trigger: { type: 'manual' }, steps: [{ id: 'mail', type: 'email.send', with: { to: 'a@example.com', subject: 'Hi' } }] } })
   await tool(agent, 'set_automation_enabled', { enabled: true, id: 'hidden-one' })
   const req = agents(h.app).credentials.approvals(pid, { status: 'pending', limit: 50 }).find((a) => a.args.id === 'hidden-one')!
-  const p = callPreview(h.app, req, null)!
+  const p = callPreview(h.app, req, null, null)!
   assert.equal(p.title, 'Enable or disable automation')
   assert.deepEqual(p.facts, [])
   assert.equal(p.headline, undefined)

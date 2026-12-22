@@ -2,6 +2,7 @@
 // in M1 an assistant turn (trigger studio). Each model call and each tool call is a step, saved before the next one
 // starts; a step's idempotency key ("<run>:<seq>") lets a resumed step find what it already did. A run holds a lease
 // while it works; a run whose lease ran out while running belongs to a process that died and is marked failed.
+import type { CallCheck } from '../../agent/call-check.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { newId, nowIso } from '../../lib/ids.ts'
@@ -74,8 +75,8 @@ export interface RunStep {
   /** TES-772 (the run timeline): the one-line result, what it worked on, whether it only read, the run a delegation started. */
   summary: string | null; target: string | null; read: boolean; childRunId: string | null
 }
-/** TES-772: what a step's end may add for the run timeline (saved as JSON in ai_run_steps.detail). */
-export interface StepDetail { summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null }
+/** TES-772: what a step's end may add for the run timeline (saved as JSON in ai_run_steps.detail). TES-933: `check` is the dry run of a held call (heldCheck); it is not part of RunStep, because its messages are for readers of the documents only. */
+export interface StepDetail { summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null; check?: CallCheck | null }
 
 /** TES-844: a paused run's `waiting` (`{"kind":"paused",…}`, JSON.stringify keeps that order). */
 const PAUSED = `COALESCE(waiting, '') LIKE '{"kind":"paused"%'`
@@ -122,6 +123,7 @@ const detailJson = (d: StepDetail | undefined): string | null => {
   if (d.target) o.target = String(d.target).slice(0, 120)
   if (d.read) o.read = true
   if (d.childRunId) o.childRunId = String(d.childRunId)
+  if (d.check) o.check = d.check
   return Object.keys(o).length ? JSON.stringify(o) : null
 }
 const leaseUntil = () => new Date(Date.now() + LEASE_MS).toISOString()
@@ -221,6 +223,11 @@ export class RunStore {
   stepByKey(key: string): RunStep | null {
     const r = stmt(this.db, 'SELECT * FROM ai_run_steps WHERE idempotency_key = ?').get(key) as Row | undefined
     return r ? toStep(r) : null
+  }
+  /** TES-933: the dry run Separe made before this held call asked a person; null when there is none (or the call ran since). */
+  heldCheck(runId: string, approvalId: string): CallCheck | null {
+    const r = stmt(this.db, "SELECT detail FROM ai_run_steps WHERE run_id = ? AND status = 'held' AND error = ?").get(runId, `approval ${approvalId}`) as Row | undefined
+    return parseJsonColumn<StepDetail>(r?.detail, {})?.check ?? null
   }
   steps(runId: string): RunStep[] {
     return (stmt(this.db, 'SELECT * FROM ai_run_steps WHERE run_id = ? ORDER BY seq').all(runId) as Row[]).map(toStep)

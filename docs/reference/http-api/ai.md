@@ -912,7 +912,8 @@ The routes:
       failed: { run: { code, message } | null, steps, runs, items: [{ kind: step | run, id, label, error }] }
     },
     approvals: [{
-      id, tool, args, reason, status, comment, decidedBy, decidedAt, expiresAt, taskId: "aicall:<id>"
+      id, tool, args, reason, status, comment, decidedBy, decidedAt, expiresAt, taskId: "aicall:<id>",
+      preview
     }],
     writes: [{ dataset, documentId, type, lastRev, firstTx, lastTx, writes, created }]
   }
@@ -920,6 +921,7 @@ The routes:
 
   - `callId` is the step's call in the AI log. `resultRef` is a stored long result (`res_…`, read with `read_result`).
   - A model call has `costUsd` and `tokens` from its AI log call. A tool call has `summary` (its one-line result: *3 documents*, *Created drafts.ab12*, or the error), `target` (the document it read or the words it searched), `read` (`true` when it only read) and, for a delegation, `childRunId` (the run it started). Steps saved before these fields existed have them `null`.
+  - `approvals[].preview` says what the call would do ([its fields](automations-and-webhooks.md#the-description-of-a-held-call)).
   - `report` is computed from the run's records, without a model call: what it changed, what waits for a person, what failed ([The report after a run](../../guides/custom-agents.md#the-report-after-a-run)). Each list holds at most 20 items; the counts are whole.
   - A `compaction` step (`clear_tool_results`, `summary`) kept the run within the model's context window. A `note` step `tainted` says what made the run read untrusted input (`run.tainted`).
   - A run you may not read answers `404 ai_run_not_found`. An admin's read of someone else's run is recorded as `ai.run_viewed`.
@@ -1172,9 +1174,16 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     defaultPersona, persona,
     limits: { stepsPerTurn, messageChars, messagesPerMinute },
     memory: { options }, attachments: { images, pdf, text, limits: { perMessage, imageBytes, pdfBytes, textBytes } },
-    reason?: { code, message, hint } }
+    tools?: [name], reason?: { code, message, hint },
+    paused?: { reason: "budget" | "model", until, period, canChange } }
   ```
 
+  - `tools` are the names of the tools the assistant can use for you here. They follow your permissions and the modules that are on; the Studio's suggested questions follow them.
+  - `paused` is there when the assistant is yours but cannot answer now. Your conversations stay readable; a turn is refused with `reason.code`.
+    - `reason`: `budget` (the project's AI budget is spent) or `model` (no model on the server).
+    - `until`: when the next budget period starts. `period`: `day`, `week` or `month`. Both are `null` for `model`.
+    - `canChange`: you may raise the budget or set up a model (instance admins).
+    - It is missing when AI is off for the project, your role may not use it, or the assistant is off.
   - `memory.options` is what "Remember" may save for you here, before a chat reads outside content ([Remember this?](#remember-this)).
   - `attachments` says what the model reads: `images` and `pdf` follow the models of Server admin › AI, text files always.
 
@@ -1299,8 +1308,10 @@ The same assistant on the screens outside projects (the project list, organizati
 
   ```text
   { available, scope: "instance", name, role, model?, canPropose: false, canAudit, personas, defaultPersona, persona,
-    limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
+    limits: { stepsPerTurn, messageChars, messagesPerMinute }, tools?, reason?: { code, message, hint }, paused? }
   ```
+
+  - `tools` and `paused` are those of [a project](#ai-assistant). `paused` is always `model`, for instance admins and for people who have conversations here.
 
   - `role` is `instance_admin`, `organization_admin` (an administrator of some organization) or `member`. It decides the tools.
   - `reason.code` is `module_disabled` (the `ai` module is off on the server), `llm_not_configured` (no model in Server admin › AI) or `llm_chat_unavailable`.

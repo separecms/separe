@@ -267,6 +267,16 @@ function Literal({ id, name, path, schema, value, onChange, ctx, label, describe
     return <MapFields schema={{ ...schema, additionalProperties: typeof schema.additionalProperties === 'object' ? schema.additionalProperties : { type: 'string' } }} value={v} onChange={(x) => onChange(Object.keys(x).length ? x : undefined)} ctx={{ ...ctx, pathPrefix: path }} />
   }
   if (t === 'string' || widget === 'text' || widget === 'textarea' || (Array.isArray(schema.anyOf) && typeof value === 'string')) {
+    // TES-934: a stored value that is not text (an agent wrote an object or a list) opens as it is: a text field would show
+    // it as empty, and the first key would replace it.
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      return (
+        <div className="space-y-1" data-testid="value-not-text">
+          <JsonValue id={id} value={value} onChange={onChange} label={label} describedBy={describedBy} disabled={ctx.disabled} />
+          {!ctx.disabled && <Button type="button" size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onChange(undefined)}>Type the text instead</Button>}
+        </div>
+      )
+    }
     const v = typeof value === 'string' ? value : ''
     // Long text (an email body, a prompt, a note) gets room and keeps its line breaks.
     const long = widget === 'textarea' || !!schema['x-multiline'] || (!schema.format && (schema.maxLength ?? 0) >= 1000)

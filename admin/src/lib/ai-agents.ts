@@ -7,6 +7,7 @@
 //   pause    GET|PUT /v1/instance/ai/agents/pause, /v1/organizations/:oid/ai/agents/pause, /v1/projects/:pid/ai/agents/pause
 //   templates (TES-551 M6) GET|POST /v1/organizations/:oid/ai/agent-templates, GET|PUT|DELETE …/:id; GET /v1/projects/:pid/ai/agent-templates,
 //            POST /v1/projects/:pid/ai/agents/from-template, POST …/agents/:id/update-from-template
+import type { CallPreview } from './agent'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, studioHeaders } from './api'
@@ -196,6 +197,7 @@ export interface RunStepRow {
 export interface RunApprovalRow {
   id: string; tool: string; args: unknown; reason: string; summary?: string; status: 'pending' | 'approved' | 'rejected' | 'used' | 'expired' | 'cancelled'
   comment: string | null; decidedBy: string | null; decidedAt: string | null; expiresAt: string; createdAt?: string; taskId: string
+  /** TES-933: what the call would do, in words. */ preview?: CallPreview
 }
 export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
 export interface RunChild extends RunListItem { treeCostUsd: number }

@@ -4,7 +4,7 @@
 // removed screen without its path, label and parameters. Pure (no React): test/studio-assistant-context.test.ts runs it.
 // No imports: the server's tests load it too, so the location's shape (lib/assistant-location.ts) is repeated here.
 type LocationValue = string | number | boolean | null | string[]
-interface AssistantLocation { path: string; screen: { id: string; label: string }; params?: Record<string, LocationValue>; selection?: { ids: string[]; count: number } }
+export interface AssistantLocation { path: string; screen: { id: string; label: string }; params?: Record<string, LocationValue>; selection?: { ids: string[]; count: number } }
 
 export type ContextKind = 'document' | 'selection' | 'screen'
 /** The location a message sends: every part optional (the server takes any of them, at least one). */

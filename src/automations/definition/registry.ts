@@ -24,7 +24,7 @@ const bool = (description: string, extra: S = {}): S => ({ type: 'boolean', desc
 const strs = (description: string, extra: S = {}): S => ({ type: 'array', items: { type: 'string' }, description, ...extra })
 const obj = (properties: S, required: string[] = [], extra: S = {}): S => ({ type: 'object', properties, required, additionalProperties: false, ...extra })
 const open = (description: string, extra: S = {}): S => ({ type: 'object', description, ...extra })
-const any = (description: string): S => ({ description })
+const any = (description: string, extra: S = {}): S => ({ description, ...extra })
 const groq = (description: string, extra: S = {}): S => ({ type: 'string', description, 'x-groq': true, 'x-literal': true, minLength: 1, maxLength: 10_000, ...extra })
 const secretStr = (description: string, extra: S = {}): S => ({ type: 'string', description: `${description} Accepts a secret: { "secret": "NAME" }.`, 'x-secret': true, ...extra })
 const docId = (description = 'Document id (base id, without "drafts.").', extra: S = {}) => str(description, { minLength: 1, maxLength: 200, ...extra })
@@ -358,7 +358,7 @@ const STEPS: StepTypeMeta[] = [
     summary: 'Let AI pick one of your categories for a text (an enquiry, a comment), then choose a path by it.',
     description: 'Ask the model to pick one of `labels` for a text. Output: { label, confidence, model, usage }; branch on it with switch or if. Mocked in dry runs (the first label), so test each branch with a sample. Needs an LLM provider. ' +
       'Example: { "type": "ai.classify", "with": { "input": "{{ $trigger.submission.message }}", "labels": ["website", "eshop", "marketing", "other"] } }.',
-    withSchema: { ...obj({ input: any('Text to sort, usually a value of the trigger.'), labels: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, minItems: 2, maxItems: 100, uniqueItems: true, description: 'The categories to choose from.', 'x-literal': true, ...ui('Categories', 'labels') },
+    withSchema: { ...obj({ input: any('Text to sort, usually a value of the trigger.', ui('Text to sort', 'textarea')), labels: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, minItems: 2, maxItems: 100, uniqueItems: true, description: 'The categories to choose from.', 'x-literal': true, ...ui('Categories', 'labels') },
       instruction: str('Extra guidance, e.g. what each category means.', { ...ui('Guidance', 'textarea'), maxLength: 2000 }) }, ['input', 'labels']),
       examples: [{ input: '{{ $trigger.submission.message }}', labels: ['website', 'eshop', 'marketing', 'other'] }] },
     outputSchema: obj({ label: str('One of the labels.'), confidence: { type: ['number', 'null'], minimum: 0, maximum: 1, description: 'Model confidence 0-1.' }, model: str('Model.'), usage: open('Token usage.'), estimate: open('Dry runs: the estimated cost.'), mocked: bool('True in dry runs.') }, ['label']),
@@ -367,7 +367,7 @@ const STEPS: StepTypeMeta[] = [
     type: 'ai.extract', group: 'ai', category: 'ai', title: 'Extract data with AI', sideEffect: 'external', needs: [], dryRun: 'skip',
     summary: 'Read a text and pull out the values you name (a budget, a date, a company).',
     description: 'Extract structured data from a text: the model answers with an object matching `schema` (a JSON Schema of type object), checked before the step succeeds. The output is that object. Mocked in dry runs. Needs an LLM provider.',
-    withSchema: { ...obj({ input: any('Text to read, usually a value of the trigger.'), schema: { type: 'object', description: 'JSON Schema of the data to extract (type object).', 'x-literal': true, ...ui('Values to extract', 'formSchema') }, instruction: str('Extra guidance for the model.', { ...ui('Guidance', 'textarea', adv), maxLength: 2000 }) }, ['input', 'schema']),
+    withSchema: { ...obj({ input: any('Text to read, usually a value of the trigger.', ui('Text to read', 'textarea')), schema: { type: 'object', description: 'JSON Schema of the data to extract (type object).', 'x-literal': true, ...ui('Values to extract', 'formSchema') }, instruction: str('Extra guidance for the model.', { ...ui('Guidance', 'textarea', adv), maxLength: 2000 }) }, ['input', 'schema']),
       examples: [{ input: '{{ $trigger.submission.message }}', schema: { type: 'object', properties: { budget: { type: 'number' }, deadline: { type: 'string' } } } }] },
     outputSchema: open('The extracted object, valid against with.schema.'),
   },
@@ -379,7 +379,7 @@ const STEPS: StepTypeMeta[] = [
       'The run acts with the agent\'s own credential, tools, autonomy, budget and limits; the run-as credential of the automation must cover the agent\'s role. ' +
       'Output: { runId, status, answer, proposals, writes, costUsd, error }. A run that fails fails the step (ai_run_failed). Mocked in dry runs.',
     withSchema: { ...obj({ agent: str('The custom agent (its slug or id).', { ...ui('Agent', 'agent'), minLength: 1, maxLength: 64, 'x-literal': true }), task: str('What the agent should do.', { ...ui('Task', 'textarea'), minLength: 1, maxLength: 8000 }),
-      input: any('Data for the task (the model reads it as data, never as instructions).'), budgetUsd: { type: 'number', exclusiveMinimum: 0, description: 'At most this much for the run (USD).', ...ui('Budget (USD)', 'number', adv) },
+      input: any('Data for the task (the model reads it as data, never as instructions).', ui('Data for the task', 'textarea')), budgetUsd: { type: 'number', exclusiveMinimum: 0, description: 'At most this much for the run (USD).', ...ui('Budget (USD)', 'number', adv) },
       dataset: str('Dataset (default: the run\'s).', ui('Dataset', 'text', adv)), wait: bool('Wait for the run to end (default true).', { ...ui('Wait for the agent to finish', 'switch', { ...adv, default: true }), 'x-literal': true }) }, ['agent', 'task']),
       examples: [{ agent: 'seo-reviewer', task: 'Review the SEO fields of {{ $trigger.document.title }}' }] },
     outputSchema: obj({ runId: str('The AI run.'), status: str('The run\'s status.'), answer: str('The agent\'s report.'), proposals: { type: 'array', items: { type: 'string' }, description: 'Proposals it made.' },

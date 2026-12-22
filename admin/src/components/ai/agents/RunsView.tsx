@@ -109,7 +109,7 @@ export function RunsView({ listPath }: { listPath: string }) {
         </div>
         {r.error && (r.stopped
           ? <p className="line-clamp-1 text-xs text-muted-foreground" title={r.error.message}>{r.stopped.left ? `Left to do: ${r.stopped.left}` : r.error.message}</p>
-          : <p className="line-clamp-1 text-xs text-red-700 dark:text-red-400" title={r.error.message}>{r.error.code}: {r.error.message}</p>)}
+          : <p className="line-clamp-1 text-xs text-red-700 dark:text-red-400" title={r.error.code}>{r.error.message}</p>)}
       </div>
     ) },
     // TES-932: beside the agent, so how a run ended shows without scrolling the table.
