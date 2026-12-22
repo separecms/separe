@@ -66,6 +66,8 @@ export interface ActivityScope {
    * bulk events do not list them (narrowEvent).
    */
   hiddenDocs?: Record<string, string[]>
+  /** TES-954: document type → its private fields the reader may not read: events do not name them (narrowEvent). */
+  privateFields?: Record<string, string[]>
   /** Per-document activity: events whose target is the document, or bulk events that list it. */
   document?: { dataset: string; id: string }
   /** Instance and organization views: projects the reader may not see at all (none today; kept for symmetry). */
@@ -81,7 +83,7 @@ function inTypeScope(type: unknown, s: Pick<ActivityScope, 'types' | 'hiddenType
   return (!s.types || s.types.includes(type)) && !s.hiddenTypes?.includes(type)
 }
 /** Does the scope narrow the reader by document type? */
-export const narrowsTypes = (s: Pick<ActivityScope, 'types' | 'hiddenTypes'> & Pick<ActivityScope, 'hiddenDocs'>): boolean => !!s.types || !!s.hiddenTypes?.length || !!(s.hiddenDocs && Object.keys(s.hiddenDocs).length)
+export const narrowsTypes = (s: Pick<ActivityScope, 'types' | 'hiddenTypes' | 'hiddenDocs' | 'privateFields'>): boolean => !!s.types || !!s.hiddenTypes?.length || !!(s.privateFields && Object.keys(s.privateFields).length) || !!(s.hiddenDocs && Object.keys(s.hiddenDocs).length)
 
 /** TES-556: is this document (in this dataset) one of the reader's hidden restricted documents? */
 export const hiddenDoc = (s: Pick<ActivityScope, 'hiddenDocs'>, dataset: string | null | undefined, id: unknown): boolean =>
@@ -94,12 +96,25 @@ export const hiddenDoc = (s: Pick<ActivityScope, 'hiddenDocs'>, dataset: string 
  * says how many), so a reader never learns the ids or titles of documents it could not read. The document a
  * per-document view asks for stays. Every read path of the log (lists, detail, export, archives, live) passes through this.
  */
-export function narrowEvent(e: ActivityEvent, s: Pick<ActivityScope, 'types' | 'hiddenTypes' | 'document' | 'hiddenDocs'>): ActivityEvent {
+export function narrowEvent(e: ActivityEvent, s: Pick<ActivityScope, 'types' | 'hiddenTypes' | 'document' | 'hiddenDocs' | 'privateFields'>): ActivityEvent {
+  if (!narrowsTypes(s)) return e
+  if (s.privateFields) e = withoutPrivateNames(e, s.privateFields)
   const docs = e.details?.documents
-  if (!narrowsTypes(s) || !Array.isArray(docs)) return e
+  if (!Array.isArray(docs)) return e
   const kept = docs.filter((d: { id?: unknown; type?: unknown } | null) => !!d && !hiddenDoc(s, e.dataset, d.id) && (inTypeScope(d.type, s) || (!!s.document && d.id === s.document.id)))
   if (kept.length === docs.length) return e
   return { ...e, details: { ...e.details, documents: kept, hidden: docs.length - kept.length } }
+}
+
+/** TES-954: an event whose changed fields leave out the private ones, for the document and for each one a bulk event lists. */
+function withoutPrivateNames(e: ActivityEvent, fields: Record<string, string[]>): ActivityEvent {
+  const names = (type: unknown) => (typeof type === 'string' && Object.hasOwn(fields, type) ? fields[type] : null)
+  const kept = (changes: string[], hidden: string[]) => changes.filter((p) => !hidden.includes(p.split(/[.[]/)[0]))
+  const own = names(e.docType)
+  if (own && e.changes) e = { ...e, changes: kept(e.changes, own) }
+  const docs = e.details?.documents
+  if (!Array.isArray(docs) || !docs.some((d) => names(d?.type) && Array.isArray(d.changes))) return e
+  return { ...e, details: { ...e.details, documents: docs.map((d) => { const h = names(d?.type); return h && Array.isArray(d.changes) ? { ...d, changes: kept(d.changes, h) } : d }) } }
 }
 
 const list = (n: number) => Array.from({ length: n }, () => '?').join(',')

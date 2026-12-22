@@ -305,6 +305,32 @@ test('live: the names of changed private fields only reach readers of private fi
   assert.ok(fields(viewer).includes('summary') && !fields(viewer).includes('budget'), JSON.stringify(fields(viewer)))
 })
 
+test('TES-954: the activity log never names a changed private field to somebody who cannot read it', async () => {
+  const A = `/v1/projects/${h.pid}/activity`
+  const log = `${A}?view=content&limit=100`
+  await mutate([{ patch: { id: 'p1', set: { summary: 'Logged summary', budget: 51000, 'details.rate': 90 } } }], { token: editor })
+  await mutate(['bulk-a', 'bulk-b'].map((id) => ({ create: { _id: id, _type: 'project', title: id, budget: 7 } })), { token: editor })
+  const names = (r: { json: any }) => r.json.events.flatMap((e: any) => [...(e.changes ?? []), ...(e.details?.documents ?? []).flatMap((d: any) => d.changes ?? [])]).map((p: string) => p.split(/[.[]/)[0])
+  const PRIVATE = ['budget', 'notes', 'contactEmail', 'client', 'details']
+  const seen = await h.call('GET', log, { token: viewer })
+  assert.equal(seen.status, 200, seen.text)
+  assert.ok(names(seen).includes('summary'), 'the public fields stay')
+  assert.deepEqual(names(seen).filter((n: string) => PRIVATE.includes(n)), [])
+  const doc = await h.call('GET', `${A}/documents/p1?dataset=production`, { token: viewer })
+  if (doc.status === 200) assert.deepEqual(names(doc).filter((n: string) => PRIVATE.includes(n)), [])
+  // A token with the log and without the permission: the list, one event and the export.
+  const auditor = await h.token(['content:read', 'activity:read'])
+  for (const url of [`${A}?limit=100`, `${A}/export?format=json`]) {
+    const r = await h.call('GET', url, { token: auditor })
+    assert.equal(r.status, 200, `${url} ${r.text}`)
+    assert.ok(names(r).includes('summary'), url)
+    assert.deepEqual(names(r).filter((n: string) => PRIVATE.includes(n)), [], url)
+  }
+  assert.ok(!(await mcp(auditor, 'list_activity', { view: 'content' })).text.includes('budget'))
+  const all = names(await h.call('GET', log, { token: editor }))
+  assert.ok(all.includes('budget') && all.includes('details'), 'readers of private fields see them')
+})
+
 test('export: a dataset export carries private fields only for exporters allowed to read them', async () => {
   const exported = async (token: string) => {
     const res = await h.http.request(`http://cms.test/v1/projects/${h.pid}/export?dataset=production&assets=false`, { headers: { authorization: `Bearer ${token}` } })
