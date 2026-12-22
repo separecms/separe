@@ -1,7 +1,8 @@
 // TES-771: the one Inbox. A person's work in a project in three tabs, each item with its own permission check:
 //
 //   needs     what waits for the person: open tasks they may decide (src/agent/tasks.ts; under an approval rule only
-//             while they may still give an approval), comment threads waiting for their answer, and (TES-879) the
+//             while they may still give an approval), agent calls that wait at the organization or the server when
+//             they administer it (src/agent/approvals.ts; TES-890), comment threads waiting for their answer, and (TES-879) the
 //             direct asks until they open them: review requests, agents' questions, mentions in page text and in
 //             discussions (ASK_KINDS). Its length is the one count the Studio shows (the bell, the dashboard, the
 //             organization's home) and agents read (list_inbox counts.needs, get_project_context inbox.needs)
@@ -22,6 +23,8 @@ import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { listTasks } from '../agent/tasks.ts'
 import type { Task } from '../agent/task-types.ts'
+import { outsideTasks, outsideInboxPath } from '../agent/approvals.ts' // TES-890
+import { decider } from './rules.ts'
 import { comments } from '../comments/service.ts'
 import { listUpdates, markUpdatesRead, markUpdatesUnread, type UpdateNotice } from './sources.ts'
 import { releases } from '../releases/service.ts'
@@ -54,7 +57,9 @@ export interface InboxItem {
   snoozedUntil?: string | null
   /** When it expires (a held call, a proposal, an approval step's due time). */
   expiresAt?: string | null
-  /** Where it is decided or read: a Studio path inside the project and dataset. */
+  /** An agent's call that waits outside projects: the same item in every project of its level (counts.outside). */
+  outside?: true
+  /** Where it is decided or read: a Studio path inside the project and dataset (with a leading slash: outside projects). */
   path: string
   dataset: string
   task?: Task
@@ -101,12 +106,26 @@ export const ASK_KINDS: ReadonlySet<string> = new Set(['review.requested', 'agen
 /** The most unread updates one pass reads (Needs you's asks and the unread signal; far above what a person keeps unread). */
 const UNREAD_MAX = 1000
 
+/**
+ * TES-890: the calls that wait outside projects for this person: those of the project's organization when they
+ * administer it, and the server's for an instance admin. Only for the person themselves: an agent acting for them
+ * could not decide them, and list_tasks shows it its own.
+ */
+export function outsideForMe(app: App, access: Access): Task[] {
+  const user = decider(access.principal)
+  if (!user || access.principal.kind !== 'user') return []
+  const oid = app.admin.project(access.projectId)?.organizationId
+  return outsideTasks(app, { kind: 'person', user, organizationScope: access.principal.organizationScope ?? null }).tasks
+    .filter((t) => (t.level.scope === 'instance' || t.level.organization.id === oid) && waitsFor(t))
+}
+
 function needsItems(app: App, access: Access, project: Project, unread: InboxItem[]): InboxItem[] {
   const def = project.settings.defaultDataset
   const out: InboxItem[] = tasksForMe(app, access).map((t) => ({
     id: t.id, tab: 'needs', source: 'task', kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, expiresAt: expiresOf(t),
     path: taskPath(t), dataset: t.document?.dataset ?? def, task: t,
   }))
+  for (const t of outsideForMe(app, access)) out.push({ id: t.id, tab: 'needs', source: 'task', kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, expiresAt: expiresOf(t), outside: true, path: outsideInboxPath(t.id), dataset: def, task: t })
   // Comment threads waiting for the person's answer, in every dataset they read (the comments module).
   if (comments(app).enabled(project.id)) {
     for (const ds of app.admin.datasets(project.id)) {
@@ -205,13 +224,14 @@ function countsOf(all: InboxItem[], state: Map<string, StateRow>, now: string): 
  *   needs    Needs you: the length of the Needs you list (tasks, waiting threads, unread direct asks), neither snoozed
  *            nor done. The only number the Studio shows: the bell, the Needs you tab, the dashboard, the organization's home
  *   tasks, threads, asks   how many of `needs` are of each source
+ *   outside  how many of `needs` are agent calls that wait at the organization or the server (the same in each project)
  *   updates  unread updates that are not asks, neither snoozed nor done: no number in the Studio, only the bell's dot
  *   snoozed  snoozed items of Needs you and of the unread updates
  */
 export function inboxCounts(app: App, access: Access): InboxCounts {
   return inboxPulse(app, access).counts
 }
-export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; updates: number; snoozed: number }
+export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; outside: number; updates: number; snoozed: number }
 
 /**
  * TES-843: the counts and a signature of the person's Inbox (Needs you and the unread updates with their snooze and
@@ -229,7 +249,7 @@ export function inboxPulse(app: App, access: Access): { counts: InboxCounts; sig
   const n = countsOf(all, state, now)
   const u = countsOf(news, state, now)
   const by = (src: InboxItem['source']) => needs.filter((x) => x.source === src).length
-  const counts: InboxCounts = { needs: needs.length, tasks: by('task'), threads: by('thread'), asks: by('notification'), updates: u.unread, snoozed: n.snoozed + u.snoozed }
+  const counts: InboxCounts = { needs: needs.length, tasks: by('task'), threads: by('thread'), asks: by('notification'), outside: needs.filter((x) => x.outside).length, updates: u.unread, snoozed: n.snoozed + u.snoozed }
   const parts = [...all, ...news].map((it) => {
     const t = it.task
     const have = [t?.approval, t?.publish?.approval].map((a) => (a ? `${a.by.length}/${a.need}` : '')).join(',')

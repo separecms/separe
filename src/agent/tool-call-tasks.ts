@@ -6,7 +6,8 @@ import { NOTE_TYPE, authorOf, isShared } from '../notes/model.ts' // TES-586
 import type { Permission, User } from '../store/types.ts'
 import { SepareError, forbidden } from '../lib/errors.ts'
 import { redact, redactWhole } from '../lib/redact.ts'
-import { runApprovedCall, toolPermission } from '../mcp/server.ts'
+import { approvalGroups, runApprovedCall, toolPermission } from '../mcp/server.ts'
+import { callRuleFacts } from '../inbox/rules.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
 import { callPreview } from './call-preview.ts' // TES-699, TES-933
@@ -69,6 +70,8 @@ function callTask(app: App, access: Access, r: ApprovalRequest): Task {
   const args = redactWhole(r.args)
   // TES-699: what the call would do, in words (the tool, its strength, the arguments as labelled values).
   const preview = callPreview(app, r, shown ? r.args : null, access)
+  // TES-890: what the approval rules look at besides the arguments: its groups and what it acts on.
+  const rules = callRuleFacts(app, r.projectId, r.tool, approvalGroups(app, r), r.args)
   const hidden = `${preview?.title ?? r.tool} (details need read access to what it changes)`
   return {
     id: `call:${r.id}`, kind: 'tool_call', status: CALL_STATUS[r.status], title: callTitle(preview, r.tool), summary: shown ? callSummary(preview, r.summary) : hidden, createdAt: r.createdAt,
@@ -76,7 +79,7 @@ function callTask(app: App, access: Access, r: ApprovalRequest): Task {
     ...callDocument(preview),
     // TES-450 (R3): the approver may do the same in the same type (a role that writes posts approves no memo).
     canDecide: r.status === 'pending' && isPerson(access) && shown && can(access, toolPerm(app, r), ds, type),
-    details: shown ? { ...r, args, result: r.result === null ? null : redact(r.result), ...(preview ? { preview } : {}) }
+    details: shown ? { ...r, rules, args, result: r.result === null ? null : redact(r.result), ...(preview ? { preview } : {}) }
       : { ...r, args: null, result: null, summary: hidden, hidden: true, ...(preview ? { preview } : {}) },
   }
 }

@@ -22,7 +22,7 @@ import type { Ctx } from '../src/content/service.ts'
 import { releases } from '../src/releases/service.ts'
 import { listTasks } from '../src/agent/tasks.ts'
 import { inboxList, ASK_KINDS } from '../src/inbox/service.ts' // TES-879
-import { listApprovalsOutside } from '../src/agent/approvals.ts' // TES-694
+import { outsideTasks } from '../src/agent/approvals.ts' // TES-694
 import { automations } from '../src/automations/service.ts'
 import { DEMO_BIG_QUOTES, DEMO_THANK_SIGNUPS, DEMO_MISSING_DESCRIPTIONS } from '../src/cli/seed/automation-recipes.ts' // TES-857
 import { templates } from '../src/templates/service.ts' // TES-482
@@ -633,10 +633,12 @@ test('TES-845: a run waits for a hook that reported another page (a missed event
 test('Approvals outside projects (TES-694): the owner\'s Ops assistant waits to create a project in the Demo organization', () => {
   const oid = app.project(pid).organizationId!
   const owner = app.admin.userByEmail(DEMO_ADMIN.email)!
-  const { approvals, open } = listApprovalsOutside(app, { scope: 'organization', organizationId: oid }, { kind: 'person', user: owner }, { view: 'open' })
+  const { tasks, open } = outsideTasks(app, { kind: 'person', user: owner }, { organizationId: oid })
+  const call = tasks[0].details as { tool: string; args: { name: string } }
   assert.equal(open, 1)
-  assert.deepEqual([approvals[0].tool, approvals[0].args.name, approvals[0].credential.label, approvals[0].canDecide], ['create_project', 'Spring campaign', 'Claude Code · Ops assistant', true])
-  assert.equal(listApprovalsOutside(app, { scope: 'instance' }, { kind: 'person', user: owner }, { view: 'open' }).open, 0, 'Server admin › Approvals starts empty')
+  assert.deepEqual([call.tool, call.args.name, tasks[0].requestedBy?.label, tasks[0].canDecide], ['create_project', 'Spring campaign', 'Claude Code · Ops assistant', true])
+  assert.equal(outsideTasks(app, { kind: 'person', user: owner }, { scope: 'instance' }).open, 0, 'nothing waits at the server')
+  assert.ok(inboxList(app, ctx.access, { tab: 'needs', limit: 200 }).items.some((x) => x.id === tasks[0].id), 'it is in Needs you of the Demo site')
 })
 
 test('AI disclosure (TES-560): posts need a person\'s review; the agent\'s reviewed post is live with its stamp, its draft is not', () => {
@@ -1407,6 +1409,9 @@ test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a follo
   const rules = app.project(pid).settings.approvals?.rules ?? []
   assert.equal(rules[0]?.count, 2)
   assert.deepEqual(rules[0]?.actions, ['publish'])
+  // TES-890: a rule of the organization holds in the project too.
+  const { inheritedRules } = await import('../src/inbox/rules.ts')
+  assert.deepEqual(inheritedRules(app, { scope: 'project', projectId: pid }).map((r) => [r.level, r.id, r.hold]), [['organization', 'agents-ask-for-policies', true]])
 })
 
 test('TES-879: one count on the demo: Needs you is its list (tasks, threads and direct asks), Updates have no number', async () => {

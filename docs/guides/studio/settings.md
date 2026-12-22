@@ -124,7 +124,7 @@ The sections:
   - **Invitations** (admins): the invitations and their status, with **Resend** and **Revoke**.
   - **Roles** has the custom roles with their permissions and scopes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
   - **Two-factor** (admins): the project's two-factor policy, next to **Roles** as in an organization's settings ([Two-factor authentication required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)). The **Members** tab filters who has it on or off.
-  - **Approval rules**: who must approve what in All tasks.
+  - **Approvals**: who must approve what, how many people, which calls of agents wait, and the reminders ([Approval rules](../approvals.md#approval-rules)).
   - **Profiles**, with the profiles module: the members' profiles ([Profiles](../profiles.md)).
 - **API**: four tabs.
   - **Tokens**: the **API address** card comes first. It shows where the project API answers, `<site address>/p/<projectId>/v1`, with a copy button. With [project hosts](../../self-hosting/project-hosts.md) on, the **API host** (`https://<projectId>.<base domain>/v1`) comes first, with the JavaScript client options for it. Instance admins get a link to turn project hosts on.

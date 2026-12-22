@@ -1,6 +1,7 @@
 // TES-694 (0.122): approvals without a project. A server without projects (a fresh install): an agent whose
 // connection asks before admin changes holds its call at the instance or at the organization, the administrators of
-// that level get an email and decide it in the Studio (the routes here), the agent follows it with list_approvals.
+// that level get an email and decide it in Needs you of the Studio (the routes here), the agent follows it with
+// list_tasks { scope }.
 // Denials: people who do not administer the level, agents deciding (also their own call), outsiders, anonymous callers,
 // a connection limited to some projects; and approval_unavailable when nobody could ever decide.
 import { test, after } from 'node:test'
@@ -79,17 +80,17 @@ test('setup: a server without projects, an organization with an administrator an
 })
 
 let held = ''
-test('an instance-level call waits in Server admin › Approvals, with the email to the instance admins', async () => {
+test('an instance-level call waits in Needs you, with the email to the instance admins', async () => {
   const names = (await listed(ownerAgent)).map((t) => t.name)
-  assert.ok(names.includes('list_approvals'), 'listed on the default URL without projects')
+  assert.ok(names.includes('list_tasks'), 'listed on the default URL without projects')
   const r = await tool(ownerAgent, 'create_organization', { name: 'Beta' })
   assert.equal(r.ok, true, JSON.stringify(r.raw))
   assert.equal(r.data.status, 'approval_required')
   assert.equal(r.data.approval.scope, 'instance')
-  assert.match(r.data.approval.url, /\/admin\/instance\/approvals$/)
-  assert.match(r.data.message, /Server admin › Approvals/)
-  assert.match(r.data.hint, /list_approvals/)
-  held = r.data.approval.id
+  assert.equal(r.data.approval.url, `http://cms.test/admin/inbox?task=${encodeURIComponent(`call:${r.data.approval.id}`)}`)
+  assert.match(r.data.message, /Inbox › Needs you/)
+  assert.match(r.data.hint, /list_tasks \{ scope: "instance", id: "call:apr_/)
+  held = `call:${r.data.approval.id}`
   assert.ok(!app.identity.orgs.bySlug('beta'), 'nothing ran')
   await settle()
   const m = sentTo('owner@apr.test')
@@ -100,40 +101,40 @@ test('an instance-level call waits in Server admin › Approvals, with the email
 })
 
 test('the agent follows its own request; it cannot approve or reject it', async () => {
-  const mine = await tool(ownerAgent, 'list_approvals')
-  assert.deepEqual(mine.data.approvals.map((a: { id: string }) => a.id), [held])
-  assert.equal(mine.data.approvals[0].canDecide, false)
+  const mine = await tool(ownerAgent, 'list_tasks', { scope: 'instance' })
+  assert.deepEqual(mine.data.tasks.map((a: { id: string }) => a.id), [held])
+  assert.equal(mine.data.tasks[0].canDecide, false)
   for (const decision of ['approve', 'reject']) {
-    const d = await tool(ownerAgent, 'decide_approval', { id: held, decision })
+    const d = await tool(ownerAgent, 'decide_task', { id: held, decision })
     assert.equal(d.ok, false)
     assert.equal(d.error.code, 'human_required', JSON.stringify(d.raw))
   }
-  const other = await tool(olgaAgent, 'list_approvals', { id: held })
+  const other = await tool(olgaAgent, 'list_tasks', { id: held })
   assert.equal(other.error.code, 'not_found', 'another agent does not see it')
 })
 
-test('people: only instance admins see and decide the instance queue', async () => {
-  assert.equal((await call('GET', '/v1/instance/approvals')).status, 401)
-  assert.equal((await call('GET', '/v1/instance/approvals', olga)).status, 403, 'an organization administrator is not an instance admin')
-  assert.equal((await call('POST', `/v1/instance/approvals/${held}/decide`, olga, { decision: 'approve' })).status, 403)
-  const list = await call('GET', '/v1/instance/approvals', owner)
+test('people: only instance admins see and decide what waits at the server', async () => {
+  assert.equal((await call('GET', '/v1/inbox/tasks')).status, 401)
+  assert.deepEqual((await call('GET', '/v1/inbox/tasks', olga)).json.tasks, [], 'an organization administrator is not an instance admin')
+  assert.equal((await call('GET', `/v1/inbox/tasks/${held}`, olga)).status, 404)
+  assert.equal((await call('POST', `/v1/inbox/tasks/${held}/decide`, olga, { decision: 'approve' })).status, 404)
+  const list = await call('GET', '/v1/inbox/tasks', owner)
   assert.equal(list.status, 200, list.text)
-  const a = list.json.approvals.find((x: { id: string }) => x.id === held)
+  const a = list.json.tasks.find((x: { id: string }) => x.id === held)
+  assert.deepEqual(a.level, { scope: 'instance' })
   assert.equal(a.canDecide, true)
-  assert.equal(a.preview.title, 'Create an organization')
+  assert.equal(a.details.preview.title, 'Create an organization')
   assert.equal(list.json.open, 1)
-  // The organization queue does not have it.
-  assert.equal((await call('GET', `/v1/organizations/${acme}/approvals`, owner)).json.approvals.length, 0)
-  const done = await call('POST', `/v1/instance/approvals/${held}/decide`, owner, { decision: 'approve' })
+  const done = await call('POST', `/v1/inbox/tasks/${held}/decide`, owner, { decision: 'approve' })
   assert.equal(done.status, 200, done.text)
-  assert.equal(done.json.approval.status, 'approved')
+  assert.equal(done.json.task.status, 'approved')
   assert.ok(app.identity.orgs.bySlug('beta'), 'it ran as the agent')
-  assert.equal((await call('POST', `/v1/instance/approvals/${held}/decide`, owner, { decision: 'reject' })).json.error.code, 'task_closed')
-  const seen = await tool(ownerAgent, 'list_approvals', { id: held })
-  assert.equal(seen.data.approval.status, 'approved')
-  assert.ok(seen.data.approval.result?.organization || seen.data.approval.result?.id, JSON.stringify(seen.data.approval.result))
+  assert.equal((await call('POST', `/v1/inbox/tasks/${held}/decide`, owner, { decision: 'reject' })).json.error.code, 'task_closed')
+  const seen = await tool(ownerAgent, 'list_tasks', { id: held })
+  assert.equal(seen.data.task.status, 'approved')
+  assert.ok(seen.data.task.details.result?.organization || seen.data.task.details.result?.id, JSON.stringify(seen.data.task.details.result))
   const ev = app.admin.db.prepare("SELECT target_id, organization_id FROM audit_log WHERE action = 'agent_approval.approved'").all() as { target_id: string }[]
-  assert.ok(ev.some((e) => e.target_id === held), 'the decision is in the activity log')
+  assert.ok(ev.some((e) => `call:${e.target_id}` === held), 'the decision is in the activity log')
 })
 
 let orgHeld = ''
@@ -142,31 +143,31 @@ test('an organization call waits in the organization; its administrators (and in
   assert.equal(r.data?.status, 'approval_required', JSON.stringify(r.raw))
   assert.equal(r.data.approval.scope, 'organization')
   assert.equal(r.data.approval.organization, acme)
-  assert.match(r.data.approval.url, new RegExp(`/organizations/${acme}/settings/approvals$`))
-  orgHeld = r.data.approval.id
+  assert.match(r.data.approval.url, /\/admin\/inbox\?task=call%3Aapr_/)
+  orgHeld = `call:${r.data.approval.id}`
   assert.equal(app.admin.listProjects().length, 0)
   await settle()
   assert.equal(sentTo('olga@apr.test').length, 1, 'the organization administrator gets the email')
   assert.equal(sentTo('mia@apr.test').length, 0)
   assert.equal(sentTo('owner@apr.test').length, 1, 'instance admins are mailed only when the organization has no administrator')
-  // Denials: a member, an outsider organization, the instance queue.
-  assert.equal((await call('GET', `/v1/organizations/${acme}/approvals`, mia)).status, 403)
-  assert.equal((await call('POST', `/v1/organizations/${acme}/approvals/${orgHeld}/decide`, mia, { decision: 'approve' })).status, 403)
+  // Denials: a member of the organization, a credential of another organization.
+  assert.deepEqual((await call('GET', '/v1/inbox/tasks', mia)).json.tasks, [])
+  assert.equal((await call('GET', `/v1/inbox/tasks/${orgHeld}`, mia)).status, 404)
+  assert.equal((await call('POST', `/v1/inbox/tasks/${orgHeld}/decide`, mia, { decision: 'approve' })).status, 404)
   const beta = app.identity.orgs.bySlug('beta')!.id
-  assert.equal((await call('GET', `/v1/organizations/${beta}/approvals`, olga)).status, 404, 'an organization she cannot see')
-  assert.equal((await call('GET', `/v1/organizations/${beta}/approvals/${orgHeld}`, owner)).status, 404, 'not this organization\'s request')
-  assert.equal((await call('GET', '/v1/instance/approvals', owner)).json.approvals.some((a: { id: string }) => a.id === orgHeld), false)
-  const asOwner = await call('GET', `/v1/organizations/${acme}/approvals`, owner)
-  assert.equal(asOwner.json.approvals[0].canDecide, true, 'an instance admin may decide it too')
-  const one = await call('GET', `/v1/organizations/${acme}/approvals/${orgHeld}`, olga)
+  const other = app.identity.orgs.createToken({ organizationId: beta, label: 'Beta bot', role: 'administrator', createdBy: null }).secret
+  assert.equal((await call('GET', `/v1/inbox/tasks/${orgHeld}`, { token: other })).status, 404)
+  const asOwner = await call('GET', '/v1/inbox/tasks', owner)
+  assert.equal(asOwner.json.tasks.find((t: { id: string }) => t.id === orgHeld).canDecide, true, 'an instance admin may decide it too')
+  const one = await call('GET', `/v1/inbox/tasks/${orgHeld}`, olga)
   assert.equal(one.status, 200, one.text)
-  assert.equal(one.json.approval.organization.name, 'Acme')
+  assert.equal(one.json.task.level.organization.name, 'Acme')
   // TES-791: the preview names the organization; the raw arguments keep its id.
-  assert.deepEqual(one.json.approval.preview.facts, [{ name: 'name', label: 'Name', value: 'Acme site' }, { name: 'organizationId', label: 'Organization', value: 'Acme' }])
-  assert.equal(one.json.approval.args.organizationId, acme)
-  const ok = await call('POST', `/v1/organizations/${acme}/approvals/${orgHeld}/decide`, olga, { decision: 'approve' })
+  assert.deepEqual(one.json.task.details.preview.facts, [{ name: 'name', label: 'Name', value: 'Acme site' }, { name: 'organizationId', label: 'Organization', value: 'Acme' }])
+  assert.equal(one.json.task.details.args.organizationId, acme)
+  const ok = await call('POST', `/v1/inbox/tasks/${orgHeld}/decide`, olga, { decision: 'approve' })
   assert.equal(ok.status, 200, ok.text)
-  assert.equal(ok.json.approval.status, 'approved', JSON.stringify(ok.json.approval.result))
+  assert.equal(ok.json.task.status, 'approved', JSON.stringify(ok.json.task.details.result))
   assert.equal(app.admin.listProjects().filter((p) => p.organizationId === acme).length, 1)
 })
 
@@ -175,21 +176,21 @@ test('a rejection keeps nothing; the agent withdraws its own request; expired re
   const b = await tool(olgaAgent, 'create_project', { name: 'Withdrawn site', organizationId: acme })
   const c = await tool(olgaAgent, 'create_project', { name: 'Expired site', organizationId: acme })
   for (const x of [a, b, c]) assert.equal(x.data?.status, 'approval_required', JSON.stringify(x.raw))
-  const rej = await call('POST', `/v1/organizations/${acme}/approvals/${a.data.approval.id}/decide`, olga, { decision: 'reject', comment: 'Not now' })
-  assert.equal(rej.json.approval.status, 'rejected')
+  const rej = await call('POST', `/v1/inbox/tasks/call:${a.data.approval.id}/decide`, olga, { decision: 'reject', comment: 'Not now' })
+  assert.equal(rej.json.task.status, 'rejected')
   // Withdrawing is the agent's own; people reject instead.
-  assert.equal((await call('POST', `/v1/organizations/${acme}/approvals/${b.data.approval.id}/decide`, olga, { decision: 'cancel' })).status, 403)
-  const w = await tool(olgaAgent, 'decide_approval', { id: b.data.approval.id, decision: 'cancel' })
+  assert.equal((await call('POST', `/v1/inbox/tasks/call:${b.data.approval.id}/decide`, olga, { decision: 'cancel' })).status, 403)
+  const w = await tool(olgaAgent, 'decide_task', { id: `call:${b.data.approval.id}`, decision: 'cancel' })
   assert.equal(w.ok, true, JSON.stringify(w.raw))
   assert.equal(w.data.status, 'cancelled')
   app.admin.db.prepare('UPDATE agent_approvals SET expires_at = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', c.data.approval.id)
-  const closed = await call('GET', `/v1/organizations/${acme}/approvals?status=closed`, olga)
-  const status = Object.fromEntries(closed.json.approvals.map((x: { id: string; status: string }) => [x.id, x.status]))
-  assert.equal(status[a.data.approval.id], 'rejected')
-  assert.equal(status[b.data.approval.id], 'cancelled')
-  assert.equal(status[c.data.approval.id], 'expired')
+  const closed = await call('GET', '/v1/inbox/tasks?status=closed', olga)
+  const status = Object.fromEntries(closed.json.tasks.map((x: { id: string; status: string }) => [x.id, x.status]))
+  assert.equal(status[`call:${a.data.approval.id}`], 'rejected')
+  assert.equal(status[`call:${b.data.approval.id}`], 'cancelled')
+  assert.equal(status[`call:${c.data.approval.id}`], 'expired')
   assert.equal(app.admin.listProjects().filter((p) => p.organizationId === acme).length, 1, 'nothing else was created')
-  assert.equal((await call('GET', `/v1/organizations/${acme}/approvals?status=bogus`, olga)).status, 400)
+  assert.equal((await call('GET', '/v1/inbox/tasks?status=bogus', olga)).status, 400)
 })
 
 test('an organization token sees only its own requests and never decides', async () => {
@@ -197,35 +198,32 @@ test('an organization token sees only its own requests and never decides', async
   const r = await tool(secret, 'create_project', { name: 'From CI' })
   assert.equal(r.data?.status, 'approval_required', JSON.stringify(r.raw))
   assert.equal(r.data.approval.scope, 'organization')
-  const list = await call('GET', `/v1/organizations/${acme}/approvals?status=all`, { token: secret })
+  const list = await call('GET', '/v1/inbox/tasks?status=all', { token: secret })
   assert.equal(list.status, 200, list.text)
-  assert.deepEqual(list.json.approvals.map((a: { id: string }) => a.id), [r.data.approval.id], 'only its own')
+  assert.deepEqual(list.json.tasks.map((a: { id: string }) => a.id), [`call:${r.data.approval.id}`], 'only its own')
   // Over HTTP a token with a policy writes nothing (TES-528); over MCP it may withdraw, never approve.
-  const d = await call('POST', `/v1/organizations/${acme}/approvals/${r.data.approval.id}/decide`, { token: secret }, { decision: 'approve' })
+  const d = await call('POST', `/v1/inbox/tasks/call:${r.data.approval.id}/decide`, { token: secret }, { decision: 'approve' })
   assert.equal(d.status, 403)
-  const viaMcp = await tool(secret, 'decide_approval', { id: r.data.approval.id, decision: 'approve' })
+  const viaMcp = await tool(secret, 'decide_task', { id: `call:${r.data.approval.id}`, decision: 'approve' })
   assert.equal(viaMcp.error?.code, 'human_required', JSON.stringify(viaMcp.raw))
-  assert.match(viaMcp.error.hint, /Organization settings › Approvals/)
-  assert.equal((await tool(secret, 'list_approvals')).data.approvals.length, 1)
-  assert.equal((await tool(secret, 'decide_approval', { id: r.data.approval.id, decision: 'cancel' })).data.status, 'cancelled')
+  assert.match(viaMcp.error.hint, /Inbox › Needs you/)
+  assert.equal((await tool(secret, 'list_tasks', { scope: 'organization' })).data.tasks.length, 1)
+  assert.equal((await tool(secret, 'decide_task', { id: `call:${r.data.approval.id}`, decision: 'cancel' })).data.status, 'cancelled')
 })
 
-test('a connection limited to some projects reaches neither queue', async () => {
+test('a connection limited to some projects reaches nothing outside them', async () => {
   const pid = app.admin.listProjects().find((p) => p.organizationId === acme)!.id
   const { token: pat } = agents(app).credentials.createPersonal({ userId: olgaUserId, label: 'Limited', scope: 'organizations', organizations: [{ organizationId: acme, projects: [pid] }], policy: ASK })
   const user = app.admin.userById(olgaUserId)!
   const p = { kind: 'user' as const, user, agent: { kind: 'token' as const, tokenId: pat.id, label: pat.label, via: 'mcp' }, organizationScope: [acme] }
-  assert.throws(() => viewerOf(app, p as never, { scope: 'organization', organizationId: acme }), (e: { status?: number; message?: string }) => e.status === 403 && /limited to some projects/.test(e.message ?? ''))
-  assert.throws(() => viewerOf(app, p as never, { scope: 'instance' }), (e: { status?: number }) => e.status === 403)
+  assert.throws(() => viewerOf(app, p as never), (e: { status?: number; message?: string }) => e.status === 403 && /limited to some projects/.test(e.message ?? ''))
   // A project token reaches neither level either.
   const t = app.admin.createToken({ projectId: pid, label: 'site', permissions: ['admin'] })
-  assert.equal((await call('GET', '/v1/instance/approvals', { token: t.secret })).status, 403)
-  assert.equal((await call('GET', `/v1/organizations/${acme}/approvals`, { token: t.secret })).status, 404, 'a project token is not part of the organization\'s routes')
-  const unknown = await tool(t.secret, 'list_approvals')
-  assert.equal(unknown.ok, false, 'nor of the MCP tools')
-  // TES-875: the tool exists, but not for a project token: tool_not_granted says so.
-  assert.match(JSON.stringify(unknown.raw), /tool_not_granted/)
-  assert.match(JSON.stringify(unknown.raw), /list_approvals exists, but not for a project token/)
+  assert.equal((await call('GET', '/v1/inbox/tasks', { token: t.secret })).status, 403)
+  const unknown = await tool(t.secret, 'list_tasks', { scope: 'organization' })
+  assert.equal(unknown.error?.code, 'forbidden', JSON.stringify(unknown.raw))
+  // Nor does it see or withdraw a call outside projects by its id.
+  for (const [name, args] of [['list_tasks', { id: orgHeld }], ['decide_task', { id: orgHeld, decision: 'cancel' }]] as const) assert.equal((await tool(t.secret, name, args)).error?.code, 'forbidden')
 })
 
 test('approval_unavailable only when nobody could ever decide', async () => {
@@ -260,15 +258,13 @@ test('call_api: an instance route waits at the instance, an organization route i
   assert.equal(r.data.approval.scope, 'instance')
   const id = r.data.approval.id
   // The agent cannot decide it through call_api either.
-  const self = await tool(ownerAgent, 'call_api', { method: 'POST', path: `/v1/instance/approvals/${id}/decide`, body: { decision: 'approve' } })
-  // (it is a write, so this connection's policy holds it too; approved, it would run as the agent and be refused)
-  assert.ok(self.error?.code === 'human_required' || self.data?.status === 'approval_required', JSON.stringify(self.raw))
-  if (self.data?.approval) await call('POST', `/v1/instance/approvals/${self.data.approval.id}/decide`, owner, { decision: 'reject' })
-  const done = await call('POST', `/v1/instance/approvals/${id}/decide`, owner, { decision: 'approve' })
-  assert.equal(done.json.approval.status, 'approved', JSON.stringify(done.json))
+  const self = await tool(ownerAgent, 'call_api', { method: 'POST', path: `/v1/inbox/tasks/call:${id}/decide`, body: { decision: 'approve' } })
+  assert.equal(self.error?.code, 'path_not_allowed', JSON.stringify(self.raw))
+  const done = await call('POST', `/v1/inbox/tasks/call:${id}/decide`, owner, { decision: 'approve' })
+  assert.equal(done.json.task.status, 'approved', JSON.stringify(done.json))
   const probe = (await call('GET', '/v1/instance/site-address', owner)).json
   assert.equal(probe.reachProbe?.enabled, false, 'the approved call ran: ' + JSON.stringify(probe.reachProbe))
-  assert.equal((await tool(ownerAgent, 'list_approvals', { id })).data.approval.status, 'approved', 'the agent follows it with list_approvals')
+  assert.equal((await tool(ownerAgent, 'list_tasks', { id: `call:${id}` })).data.task.status, 'approved', 'the agent follows it with list_tasks')
   await call('PUT', '/v1/instance/site-address/reach-probe', owner, { url: 'default' })
   // An organization route of an organization agent waits in that organization (the organization's modules are
   // approval tier); its settings are Studio only.
@@ -276,7 +272,7 @@ test('call_api: an instance route waits at the instance, an organization route i
   assert.equal(o.data?.status, 'approval_required', JSON.stringify(o.raw))
   assert.equal(o.data.approval.scope, 'organization')
   assert.equal(o.data.approval.organization, acme)
-  assert.equal((await call('POST', `/v1/organizations/${acme}/approvals/${o.data.approval.id}/decide`, olga, { decision: 'reject' })).json.approval.status, 'rejected')
+  assert.equal((await call('POST', `/v1/inbox/tasks/call:${o.data.approval.id}/decide`, olga, { decision: 'reject' })).json.task.status, 'rejected')
   const settings = await tool(olgaAgent, 'call_api', { method: 'PATCH', path: `/v1/organizations/${acme}`, body: { settings: { personalAgentAccess: false } }, confirm: true })
   assert.equal(settings.error?.code, 'studio_only', JSON.stringify(settings.raw))
   assert.match(settings.error.details.url, new RegExp(`/admin/organizations/${acme}/settings/general$`))
@@ -291,4 +287,14 @@ test('call_api: an instance route waits at the instance, an organization route i
   assert.equal((await tool(bot, 'call_api', { path: '/v1/instance/users' })).error.code, 'path_not_allowed')
   assert.equal((await tool(bot, 'call_api', { path: '/v1/projects/nope/members' })).error.code, 'project_required')
   assert.ok(!(await tool(bot, 'call_api', { path: `/v1/organizations/${acme}` })).ok, 'another organization is the route\'s to refuse')
+})
+
+test('a credential that reaches several projects follows and withdraws a call outside them by its id alone', async () => {
+  for (const name of ['One', 'Two']) assert.equal((await call('POST', '/v1/projects', owner, { name, organizationId: acme })).status, 201)
+  const r = await tool(ownerAgent, 'create_organization', { name: 'Gamma' })
+  const id = `call:${r.data.approval.id}`
+  assert.equal((await tool(ownerAgent, 'list_tasks', {})).error?.code, 'project_required', 'the tasks of a project still need one')
+  const seen = await tool(ownerAgent, 'list_tasks', { id })
+  assert.equal(seen.data?.task?.status, 'open', JSON.stringify(seen.raw))
+  assert.equal((await tool(ownerAgent, 'decide_task', { id, decision: 'cancel' })).data?.status, 'cancelled')
 })

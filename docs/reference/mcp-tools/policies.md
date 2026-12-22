@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # MCP: credentials, projects and policies
@@ -216,29 +216,24 @@ A held call that acts on no project (`create_project`, the modules and plugins o
   "approval": {
     "id": "apr_…", "scope": "organization", "organization": "org_…",
     "tool": "create_project", "summary": "…", "expiresAt": "…",
-    "url": "https://cms.example.com/admin/organizations/org_…/settings/approvals"
+    "url": "https://cms.example.com/admin/inbox?task=call%3Aapr_…"
   },
-  "message": "Not run yet: create_project needs a person's approval. It waits in the Studio under Organization settings › Approvals of \"Acme Agency\".",
-  "hint": "Tell the user what you asked for and where to decide it (…); check the decision later with list_approvals { id: \"apr_…\" } (an approved call has its result there). Do not retry the same call."
+  "message": "Not run yet: create_project needs a person's approval. It waits in the Studio's Inbox (Inbox › Needs you) of the people who may decide it.",
+  "hint": "Tell the user what you asked for and where to decide it (the url); check the decision later with list_tasks { scope: \"organization\", id: \"call:apr_…\" } (an approved call has its result there). Do not retry the same call."
 }
 ```
 
-- `scope` is `organization` (Organization settings › Approvals, decided by its administrators and instance admins) or `instance` (Server admin › Approvals, decided by instance admins).
+- `scope` is `organization` (decided by its administrators and instance admins) or `instance` (decided by instance admins).
 - The organization is the one the call names (`organizationId`, or the organization of `projectId`), else the credential's own, else the only one it sees. Several and none named: `400 organization_required`.
 - A server call is one of an instance admin's server-wide connection that names no organization.
 - A project token's held calls always wait in its project.
-- Nobody could ever decide it (no active administrator of the organization and no active instance admin): `400 approval_unavailable`, at once.
+- Nobody could ever decide it (no active administrator, or fewer people than an approval rule asks for): `400 approval_unavailable`, at once.
 - The people who decide get an email ([Agent call waiting](../emails.md#agent-call-waiting)).
 
-Two tools, both in the group `reviews`. They are for organization tokens, personal agent tokens and OAuth connections that reach an organization or the server. Project tokens do not get them. A connection limited to some projects gets them for its own calls; the queues themselves answer it `403 forbidden` over HTTP.
+The two task tools work there too, for organization tokens, personal agent tokens and OAuth connections that reach an organization or the server, also while the connection has no project:
 
-| Tool | Annotations | Arguments |
-|---|---|---|
-| `list_approvals` | read-only | `id?`, `status?` (`open`, `closed`, `all`) |
-| `decide_approval` | destructive | `id`, `decision` (`cancel`) |
-
-- **`list_approvals`**: the agent's own requests outside projects, `{ approvals, open }`, or `{ approval }` with `id`. Each has the fields of [`GET /v1/organizations/:oid/approvals`](../http-api/organizations.md#approvals-outside-projects): `status`, `scope`, `organization`, `tool`, `summary`, `expiresAt`, `url`, `preview`, and `result` once decided (`failed`: `result.error`). It is also listed on the default URL while the connection has no project.
-- **`decide_approval`**: `decision: "cancel"` withdraws a pending request → the request with `status: "cancelled"`. `approve` and `reject` answer `403 human_required` with `details.url`: only a person decides. A policy never holds this tool. A request that is not pending: `409 task_closed`.
+- **`list_tasks`** `{ scope: "organization" | "instance", status? }` lists the agent's own calls that wait there, `{ tasks, open }`. With `id` it answers `{ task }`; the id is enough, without `scope` or a project. Each has the fields of [`GET /v1/inbox/tasks`](../http-api/organizations.md#approvals-outside-projects): `status`, `level`, `url`, `approval`, and in `details` the `tool`, `expiresAt`, `preview` and `result` once decided (`failed`: `result.error`).
+- **`decide_task`** `{ id, decision: "cancel" }` withdraws a waiting call. `approve` and `reject` answer `403 human_required` with `details.url`: only a person decides. A policy never holds a withdrawal. A call that is already decided: `409 task_closed`. `dryRun` answers `400 dry_run_unsupported`.
 
 ### Confirmations and dry runs
 
@@ -318,7 +313,8 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **Dataset operations** (detail and stats, create, visibility, default, copy, delete, promote, prune revisions): `get_dataset`, `copy_dataset`, `promote_dataset` (waits for approval). Delete and prune revisions: –. Create, visibility and default: `update_dataset`, or `call_api` (`POST …/datasets`, `PATCH …/datasets/<name>`).
 - **Export, import, copy to another server** (export a dataset or a selection, import an archive into a dataset, copy to another server): `export_dataset`, `import_archive`, `import_notion` (a Notion export). NDJSON import and Copy to another server: `call_api` (`/p/<project>/v1/import/<dataset>`, `…/copy-to-server`; the copy waits for approval).
 - **Tasks** (agent drafts, approval requests, automation approval steps: list, get, decide, decide several): `list_tasks`, `decide_task` (automation steps with `allowAgents`, cancelling your own requests). Approving tool calls: – (people only; agents with `content:publish` publish drafts directly).
-- **Approvals outside projects** (Organization settings › Approvals, Server admin › Approvals): `list_approvals` (the agent's own requests), `decide_approval` (withdraw). Approving and rejecting: – (people only).
+- **Agent calls that wait outside projects** (the Inbox outside projects): `list_tasks { scope }` (the agent's own calls), `decide_task` (withdraw). Approving and rejecting: – (people only).
+- **Approval rules** (Approvals of a project, an organization and the server): `get_settings { section: "approvals" }`. Changing them: –.
 - **Firewall** (settings, presets, rules, test console, events, bans, curated lists, security traffic, blocking; project and server): – (reads too).
 - **Activity** (project, organization and instance activity log): `list_activity` (its `exportUrl` streams every matching event) and `get_activity_event`, each with `scope` (`project`, `organization`, `instance`).
 - **Saved filters** (Activity and Analytics › Saved): `list_views`, `upsert_view`, `delete_view` with `kind: "activity"` or `"analytics"`; `list_activity { savedFilter }`.

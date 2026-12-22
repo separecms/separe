@@ -129,6 +129,9 @@ test('upload_asset from a URL stores an image the library does not handle (an ic
 })
 
 test('publish and discard of an id nothing has say what to do next', async () => {
+  // The demo's organization holds agents' publishes of a policy; a call whose documents nobody knows counts as one (TES-890).
+  const org = app.admin.project(pid)!.organizationId
+  app.identity.orgs.update(org, { settings: { ...app.identity.orgs.get(org)!.settings, approvals: { rules: [] } } })
   const pub = await call('publish', { ids: ['no-such-doc'] })
   assert.equal(pub.data.code, 'not_found')
   assert.match(pub.data.hint, /No draft and no published document has this id/)

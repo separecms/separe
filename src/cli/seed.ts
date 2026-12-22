@@ -86,7 +86,7 @@ import { demoPageSections } from './seed/demo-pages.ts'
 import { DEMO_AUTHORS, MEDIA_POSTS, mediaPosts } from './seed/media-posts.ts'
 import { DEMO_NEWS_OPTIONS, NEWS_POSTS, newsPosts } from './seed/news.ts' // TES-558: a NewsArticle and a LiveBlogPosting
 import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
-import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting in the organization's Approvals
+import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting at the organization
 import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
 import { seedOrganizationBackups } from './seed/backups.ts' // TES-925
 import { seedUseCases, type SeededUseCase } from './seed/use-cases/index.ts' // the use-case projects next to the Demo site
@@ -1356,7 +1356,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
   // TES-694: an agent's call that waits outside projects. The owner's connection "Ops assistant" asks before admin
-  // changes; it asked to create the project "Spring campaign", which waits in Organization settings › Approvals.
+  // changes; it asked to create the project "Spring campaign", which waits in Needs you of the administrators.
   if (demoOrg && showcase && !ownOrg) {
     const svc = agents(app).credentials
     const ops = svc.createPersonal({ userId: owner.id, label: 'Ops assistant', permissions: ['content:read', 'admin'], scope: 'organizations', organizations: [{ organizationId: demoOrg.id, projects: null }],

@@ -67,7 +67,7 @@ Settings of client details, section `clientDetails` (instance admins set the cap
 First-party plugins with `install.installable: true` (for example `ai-assets`, `seo-insights`) install without a restart:
 
 1. `call_api` `POST /v1/instance/plugins/<name>/install` with `dryRun: true`; tell the person what the preview says it uses (permissions, hosts, the server LLM).
-2. The same call with `confirm: true` after they agree; it waits in Server admin › Approvals.
+2. The same call with `confirm: true` after they agree; it waits in the instance admins' Inbox.
 3. Remove it with `POST /v1/instance/plugins/<name>/uninstall` (dry run first). `restartRecommended: true` means a restart finishes the job.
 
 Built-in plugins (`seo`, `geo`, `og`) always load, without a config entry; `seo` and `geo` are on by default, and an instance admin turns one off for the whole server with `update_settings { scope: "instance", section: "plugins", value: { "<name>": false } }`. Any other plugin is a server deploy: add it to `plugins: [...]` in `separe.config.*` and restart. Tell the person; that is not an MCP call.

@@ -1342,10 +1342,10 @@ The same assistant on the screens outside projects (the project list, organizati
   - There is no budget outside projects. Each model call is in the AI log without a project (`projectId: null`), with feature `assistant`.
   - Activity: `ai.assistant_message` without a project, with `details.scope: "instance"`.
 - **The tools**, by role. Each tool calls the same route as for any request, with the person's access:
-  - Everyone: `whoami`, `search_docs`, `read_docs`, their projects and organizations, `search_everywhere`, `list_my_ai_preferences`, `list_approvals`.
+  - Everyone: `whoami`, `search_docs`, `read_docs`, their projects and organizations, `search_everywhere`, `list_my_ai_preferences`, `list_tasks`.
   - Organization administrators: the organization tools (settings with `scope: "organization"`, members and roles to read, activity, plugin settings, tokens to read, `create_project`, `call_api`) for the organizations they administer.
   - Instance admins: every project-less tool, with the server's settings (`scope: "instance"`), modules, AI (secrets masked), site address, email, backups (list and create), updates (check), users to read, organizations and `get_instance_status`. Studio-only areas answer `403 studio_only` here too.
-  - Never offered: `delete_my_ai_preference` and `decide_approval`. `call_api` refuses `DELETE` and restore, purge, erase, wipe and reset paths with `403 assistant_irreversible`.
+  - Never offered: `delete_my_ai_preference` and `decide_task`. `call_api` refuses `DELETE` and restore, purge, erase, wipe and reset paths with `403 assistant_irreversible`.
   - `scope: "instance"` from someone who is not an instance admin is `403 forbidden` before any card.
   - Every change waits as a card ("suggest"); Run checks the call again with the person's current role.
 - **POST `/v1/ai/assistant/calls/:id/run`**: the rules of the project route ([above](#ai-assistant)). A call of a project conversation is `404 call_not_found`.

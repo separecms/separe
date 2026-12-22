@@ -46,7 +46,7 @@ const ClientDetailsPanel = named(() => import('@/screens/instance/ClientDetailsP
 const NotificationsPanel = named(() => import('@/screens/instance/NotificationsPage'), 'NotificationsPanel') // the notifications module
 const LiveTrafficPanel = named(() => import('@/screens/security/SecurityPages'), 'LiveTrafficPanel') // TES-767; TES-825: with the Sign-ins tab
 const InstanceTokensPanel = named(() => import('@/screens/instance/InstanceTokensPage'), 'InstanceTokensPanel') // TES-475
-const InstanceApprovalsPanel = named(() => import('@/screens/instance/InstanceApprovalsPage'), 'InstanceApprovalsPanel') // TES-694
+const InstanceApprovals = named(() => import('@/screens/approvals/InstanceApprovals'), 'InstanceApprovals') // TES-890
 const DatabasePanel = named(() => import('@/screens/instance/DatabasePage'), 'DatabasePanel') // 2026-11-16: Server admin › Database & storage; TES-825: & storage
 const AdminOrganizationPanel = named(() => import('@/screens/organizations/AdminOrganization'), 'AdminOrganizationPanel') // TES-624
 const AdminOrgPart = named(() => import('@/screens/organizations/AdminOrganization'), 'AdminOrgPart') // TES-881
@@ -71,7 +71,7 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
   traffic: () => <LiveTrafficPanel />, // TES-767
   'sign-in': () => <SignInPanel />,
   tokens: () => <InstanceTokensPanel />,
-  approvals: () => <InstanceApprovalsPanel />, // TES-694
+  approvals: () => <InstanceApprovals />, // TES-890
   'client-details': () => <ClientDetailsPanel />, // TES-700
   notifications: () => <NotificationsPanel />, // the notifications module
   email: () => <InstanceEmailPanel />,

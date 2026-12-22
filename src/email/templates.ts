@@ -587,7 +587,7 @@ const day = (iso: string) => iso.slice(0, 10)
 
 /**
  * TES-694: an agent's call that acts outside projects waits for an administrator of the organization (`organization`)
- * or of the server (null): Organization settings › Approvals or Server admin › Approvals. Like the approval of an
+ * or of the server (null), in Needs you of their Inbox. Like the approval of an
  * automation it never quotes what the call would do (its arguments can hold names, addresses or text): the subject
  * names the tool and where it waits, the body who asked and until when. TES-719: a call in a project (`project`) waits
  * in the project's Tasks, for the people who may decide it there.
@@ -598,9 +598,9 @@ export function agentCallWaitingEmail(o: { to: string; organization: string | nu
     details: o.details,
     preheader: `“${o.tool}” waits for your decision.`,
     heading: 'An agent waits for your approval',
-    paragraphs: [`${o.agent} asked to run “${o.tool}” in ${where}. Its connection asks a person before changes like this, so nothing has happened yet.`,
+    paragraphs: [`${o.agent} asked to run “${o.tool}” in ${where}. A person has to approve this call, so nothing has happened yet.`,
       `Decide by ${utcMinute(o.expiresAt)}. After that the request expires and the agent has to ask again.`],
-    button: o.project ? { label: 'Open the Inbox', url: o.url } : { label: 'Open Approvals', url: o.url },
+    button: { label: 'Open the Inbox', url: o.url },
     footer: o.project ? `You receive this because you may decide this request in ${o.project}.` : o.organization ? `You receive this because you administer ${o.organization}.` : 'You receive this because you administer this server.',
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off approval emails') } : {}),
     brand: o.brand,

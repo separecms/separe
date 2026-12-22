@@ -261,7 +261,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           // Decided in code, never by the model: the floor holds at every autonomy level. The facts are the call's
           // (2026-11-24: a call-dependent tool reads when its arguments only read).
           const args = isObj(tc.arguments) ? tc.arguments as Record<string, unknown> : {}
-          const { decision: d, facts, effects, egress } = judgeCall(i.app, tool, args, { autonomy: i.autonomy, requireApproval: i.requireApproval, taint: level },
+          const { decision: d, facts, effects, egress } = judgeCall(i.app, tool, args, { projectId: i.ctx?.project.id, autonomy: i.autonomy, requireApproval: i.requireApproval, taint: level },
             i.published ? (id) => i.published!(id, typeof args.dataset === 'string' ? args.dataset : undefined) : () => true)
           if (facts.readOnly) view.read = true
           // With a person present (the assistant): every call that can send data out or fetch an address waits for the

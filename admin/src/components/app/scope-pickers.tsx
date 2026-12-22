@@ -1,5 +1,5 @@
 // The pickers of a scope: which document types, which datasets, which roles and people. One set for every screen that
-// scopes something (Approval rules, Notifications rules, an automation's approval step), so a typo cannot fail quietly
+// scopes something (Approvals, Notifications rules, an automation's approval step), so a typo cannot fail quietly
 // in a comma-separated field. Types and datasets come from the open project; without one (the organization and server
 // levels) a name can be typed. Roles are every role of the project (built-in, its own and its organization's); people
 // are its members.

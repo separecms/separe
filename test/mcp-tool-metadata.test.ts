@@ -58,7 +58,7 @@ test('every global tool declares its group, module and annotations', () => {
     defaultProjectId: () => h.pid, instancePrincipal: () => null, organizationPrincipal: () => null, organizationId: null, ref: { kind: 'token', id: 'metadata' } } as unknown as GlobalToolContext['credential']
   let n = 0
   for (const p of globalProviders) for (const t of p({ app: h.app, credential, catalog: true })) { check('global tool', t); n++ }
-  assert.ok(n > 20, `${n} global tools built`) // 0.121: eight global tools merged into get_organization, get_server_backups and list_activity; TES-712: the route wrappers went to call_api
+  assert.ok(n >= 20, `${n} global tools built`) // TES-890: list_approvals and decide_approval went into the task tools; 0.121: eight global tools merged into get_organization, get_server_backups and list_activity; TES-712: the route wrappers went to call_api
 })
 
 test('the presets cover the four hints, and server.ts keeps no side tables or tools of its own', () => {

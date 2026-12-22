@@ -413,6 +413,8 @@ A website's firewall helper keeps its two token routes (`GET …/firewall/snapsh
 
 ### Always approval
 
+These calls wait for a person whatever the agent's policy says. [Approval rules](../guides/approvals.md#approval-rules) can make more calls wait or ask for more approvers, never fewer.
+
 - Turning modules and plugins on and off, for projects, organizations and the server.
 - Installing and uninstalling plugins; plugin settings without secrets (the bundled plugins' `og_configure`, `og_install_font`, `seo_configure` and `geo_llms_txt_update` too).
 - Webhooks and CORS origins.

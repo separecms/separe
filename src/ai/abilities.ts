@@ -68,7 +68,7 @@ export function agentAbilities(app: App, access: Access, a: Spec): AgentAbilitie
   const project = app.project(a.projectId)
   const { tools } = agentToolList(app, project, access, a.tools)
   const byName = new Map(tools.map((t) => [t.name, t]))
-  const rules = { autonomy: a.autonomy, requireApproval: a.requireApproval, trust: a.trust, deny: a.tools.deny }
+  const rules = { projectId: a.projectId, autonomy: a.autonomy, requireApproval: a.requireApproval, trust: a.trust, deny: a.tools.deny }
 
   type Judged = Pick<AgentAbility, 'outcome' | 'by' | 'via' | 'notify'>
   const judge = (t: Tool, args: Record<string, unknown>, taint: TaintLevel | null = null): Judged => {

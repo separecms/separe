@@ -20,9 +20,8 @@ import { Notice } from '@/components/app/Notice'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788: peek at the draft
-import { ApprovalCard } from './ApprovalQueue'
+import { ApprovalCard, ApprovalProgress } from './ApprovalQueue'
 import { PublishDraftDialog } from './PublishDraftDialog'
-import { ApprovalProgress } from '@/components/tasks/ReviewInbox'
 import { TaskTabHeader, matchesSearch, useTaskTabView } from '@/components/tasks/TaskTabHeader'
 import { BulkDecideButtons, BulkDecideDialog, targetsOf } from '@/components/tasks/BulkDecide'
 

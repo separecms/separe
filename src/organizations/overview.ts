@@ -19,7 +19,9 @@ import { connectionAccess } from '../mcp/credential.ts' // TES-718
 import { can, personOf } from '../auth/permissions.ts'
 import { privateTypes } from '../content/visibility.ts' // C15
 import { onboardingStatus } from '../setup/onboarding.ts'
-import { inboxCounts, tasksForMe } from '../inbox/service.ts' // TES-879: Needs you per project
+import { outsideTasks } from '../agent/approvals.ts' // TES-890
+import { decider } from '../inbox/rules.ts'
+import { inboxCounts, tasksForMe, waitsFor } from '../inbox/service.ts' // TES-879: Needs you per project
 import { taskRowsOf, type OverviewTaskRow } from '../agent/task-rows.ts' // TES-824: the project dashboard's rows too
 import { formSummaries } from '../forms/submissions.ts'
 import { flushUsage, usageFor } from './usage.ts'
@@ -126,7 +128,8 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
       // TES-879: the count is the project's Needs you (the Inbox's one rule) for a person; a token has no Inbox, so its
       // tasks waiting for it count. The rows are the tasks among them, one per document.
       const tasks = tasksForMe(app, a)
-      const open = personOf(a) ? inboxCounts(app, a).needs : tasks.length
+      const counts = personOf(a) ? inboxCounts(app, a) : null
+      const open = counts ? counts.needs - counts.outside : tasks.length // TES-890: calls outside projects count once, below
       if (open) {
         tasksBy.push({ project: ref(x), open })
         for (const row of taskRowsOf(tasks).slice(0, TASK_ROWS)) taskRows.push({ ...row, project: ref(x) })
@@ -140,6 +143,10 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
       }
     } catch { /* no forms */ }
   }
+
+  // TES-890: the agent calls that wait at the organization, for the people who decide them.
+  const me = decider(principal)
+  const outside = me && admin && !limited ? outsideTasks(app, { kind: 'person', user: me }, { organizationId: oid }).tasks.filter(waitsFor).length : 0
 
   // ---------------------------------------------------------------- members, usage, what the caller may do
   flushUsage(app)
@@ -167,7 +174,7 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
     usage: usageFor(app, caller),
     ...(limited ? { limitedTo: caller.projects } : {}),
     activity: { scope: activityScope, events: activity },
-    tasks: { open: tasksBy.reduce((n, t) => n + t.open, 0), byProject: tasksBy, items: taskRows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, TASK_ROWS) },
+    tasks: { open: tasksBy.reduce((n, t) => n + t.open, outside), outside, byProject: tasksBy, items: taskRows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, TASK_ROWS) },
     submissions: { unread: submissionsBy.reduce((n, t) => n + t.unread, 0), byProject: submissionsBy },
   }
 }

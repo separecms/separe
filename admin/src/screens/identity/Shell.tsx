@@ -26,6 +26,7 @@ import { SERVER_ADMIN_LABEL, SERVER_ADMIN_PATH, ServerSheetGroup } from '@/compo
 import { showOrgSwitcher, useCurrentOrg } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
 import { PageTrail, pageColumn, type Crumb } from '@/components/app/layout'
+import { OutsideInboxButton } from '@/components/inbox/InboxButton'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
 import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
 import { OrgSheetNav } from '@/screens/organizations/OrgNav' // TES-881
@@ -68,6 +69,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav, 
         <div className="flex-1" />
         <div className="flex shrink-0 items-center gap-1">
           <TopbarSearch />{/* TES-881: the same box and icon as in a project */}
+          <OutsideInboxButton />{/* TES-890: the agent calls that wait outside projects */}
           <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
           <TwoFactorNotice />{/* TES-835: a policy asks for two-factor authentication (the days left, the prompt) */}
           <UserMenu />

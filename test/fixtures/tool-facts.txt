@@ -29,7 +29,6 @@ create_project  tier=agent group=organizations perm=admin toolset=organizations
 create_release  tier=agent group=content.write perm=content:write toolset=releases
 create_snapshot  tier=agent group=ops.backups perm=admin toolset=admin
 create_template  tier=agent group=content.write perm=content:write toolset=pages dry
-decide_approval  tier=agent group=reviews perm=content:read toolset=collaboration destructive
 decide_task  tier=agent group=reviews perm=content:read toolset=collaboration dry destructive
 decode_stega  tier=agent group=content.read perm=content:read toolset=content read
 delete_ai_action  module=ai tier=agent group=content.write perm=content:write toolset=ai destructive
@@ -115,7 +114,6 @@ list_ai_runs  module=ai tier=agent group=ai.runs perm=content:read toolset=ai re
 list_analytics_alerts  module=analytics tier=agent group=analytics perm=analytics:read toolset=analytics read
 list_analytics_queries  module=analytics tier=agent group=analytics perm=analytics:read toolset=analytics read
 list_analytics_requests  module=analytics tier=agent group=analytics perm=analytics:read toolset=analytics read
-list_approvals  tier=agent group=reviews perm=content:read toolset=collaboration read
 list_asset_folders  tier=agent group=content.read perm=content:read toolset=media read
 list_assets  tier=agent group=content.read perm=content:read toolset=media read
 list_automation_runs  module=automations tier=agent group=automations.read perm=automations:read toolset=automations read

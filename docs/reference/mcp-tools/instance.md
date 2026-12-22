@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # MCP: organizations and the instance
@@ -251,7 +251,7 @@ The parts:
 ### Modules and plugins
 
 - **Turning modules on or off**: the `modules` section of [`update_settings`](settings.md#settings) with `scope: "instance"`.
-  - A change always waits for a person's approval (Server admin › Approvals; the Inbox for a project), whatever the agent policy. `dryRun: true` runs at once.
+  - A change always waits for a person's approval (in the Inbox), whatever the agent policy. `dryRun: true` runs at once.
   - `value: { "<module>": true | false }` changes those modules. The others keep their state.
   - `null` puts a module back to its default: `ai`, `forms` and `discussions` on, the others off.
   - `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` and `knowledge` are not modules: they answer `not_a_module`, with a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)).
