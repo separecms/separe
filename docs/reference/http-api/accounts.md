@@ -441,7 +441,7 @@ Session only (`S`): API tokens cannot use these. Actions that change credentials
 
   - Only the kinds that concern you are listed: server alerts for instance admins, quotas for organization administrators, failing webhooks for people who administer a project ([Emails reference](../emails.md#notification-settings)).
   - `digest` lists the kinds the [daily digest](../emails.md#daily-digest) can hold. `digestTimeZone.source` is `person`, `project` or `instance`.
-  - `chat` lists the kinds a linked chat app can also send as a direct message ([Chat channels](../../guides/chat-channels.md#direct-messages-for-your-notifications)): `review.waiting`, `review.reminder` and `agents.escalated` are on until turned off; `review.requested`, `agents.run`, `agents.goals` and `automations.failed` are off until turned on.
+  - `chat` lists the kinds a linked chat app can also send as a direct message ([Chat app](../../guides/chat-channels.md#direct-messages-for-your-notifications)): `review.waiting`, `review.reminder` and `agents.escalated` are on until turned off; `review.requested`, `agents.run`, `agents.goals` and `automations.failed` are off until turned on.
 - **PATCH `/v1/auth/notifications`**:
   - `digest: true | false` puts every kind the digest can hold into it, or takes them out. `digest: { "comments.mention": true }` changes one kind.
   - `chat: { "agents.run": true }` changes one kind's direct messages; a kind not in `chat` is `400 bad_request`.

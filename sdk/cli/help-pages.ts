@@ -324,7 +324,7 @@ export const HELP_PAGES: Record<string, HelpPage> = {
       ['--as <user id>', 'preview: as this recipient, with their access and time zone'],
       ['--html', 'preview: print the email\'s HTML'],
       ['--dry-run', 'send: list the recipients and what would happen, send nothing'],
-      ['--yes', 'send: confirm the send (a paused digest is refused: digests_paused)'],
+      ['--yes', 'send: confirm the send (a paused digest is refused: notifications_paused)'],
       ['--json', 'the API\'s answer as JSON'],
     ],
     examples: ['separe digest list', 'separe digest preview dig_… --as usr_…', 'separe digest send dig_… --dry-run'],

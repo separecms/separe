@@ -2,13 +2,13 @@
 updated: 2026-12-21
 ---
 
-# Chat channels
+# Chat app
 
 Talk to your project from the team chat. People ask the AI assistant in a direct message with the project's chat app, and they decide what waits for them there: an approval, a held agent call or a proposed change, with buttons. The app can also post chosen activity to a space.
 
 Google Chat is the platform this server connects to.
 
-Chat channels is an optional [module](../self-hosting/modules.md#chat-channels-chat). It needs the [AI module](../self-hosting/modules.md#ai-ai-on-by-default) and a model in Server admin › AI, and it is off until an instance admin turns it on.
+The chat app is part of the optional [Notifications module](../self-hosting/modules.md#notifications-notifications). It also needs the [AI module](../self-hosting/modules.md#ai-ai-on-by-default) and a model in Server admin › AI.
 
 **On this page**
 
@@ -28,29 +28,31 @@ Chat channels is an optional [module](../self-hosting/modules.md#chat-channels-c
 
 ## How it works
 
-- **A connection** is one chat app of a project. A project admin adds it in **Settings › AI › Chat channels**.
+- **A connection** is one chat app of a project. A project admin adds it in **Settings › Notifications › Chat app**.
 - **A linked account** ties one person to their chat account. The person proves it with a one-time code; Separe never matches people by name or email.
 - **The app answers linked people only**, with their own access. Someone who has not linked gets instructions and nothing else.
 - **Every answer is an assistant turn.** It is logged in the AI log like the Studio's assistant, with the trigger **Team chat**, and its changes carry `chat:google_chat` as their origin.
 
 ## Turn it on
 
-1. An instance admin opens **Server admin › Modules & plugins** and turns on **Chat channels** (AI must be on too).
-2. A project admin opens **Settings › AI › Chat channels** and adds a connection.
+1. An instance admin opens **Server admin › Modules & plugins** and turns on **Notifications** (AI must be on too).
+2. A project admin opens **Settings › Notifications › Chat app** and adds a connection.
 
 From the command line:
 
 ```bash
-npx separe-server instance on chat
+npx separe-server instance on notifications
 ```
 
-An organization or a project can turn the module off for itself in its **Modules & plugins**.
+Without a connection there is no chat app: turning the module on answers nobody. An organization or a project can turn the module off for itself in its **Modules & plugins**.
+
+**Pause** on the page stops the project's app for a while: it answers nobody and posts nothing ([Pausing](notification-channels.md#pause-rules-digests-or-the-chat-app)).
 
 ## Connect Google Chat
 
 You need a Google Workspace account that may create Chat apps, and a Google Cloud project.
 
-1. In **Settings › AI › Chat channels**, select **Connect Google Chat**. The connection is created in the **Setup** state with its **Events URL**.
+1. In **Settings › Notifications › Chat app**, select **Connect Google Chat**. The connection is created in the **Setup** state with its **Events URL**.
 2. In the Google Cloud console, pick or create a project and enable the **Google Chat API**.
 3. Under **IAM › Service accounts**, create a service account. Open it, then **Keys › Add key › Create new key › JSON**. A key file downloads.
 4. In the Chat API's **Configuration**:
@@ -135,18 +137,18 @@ Your Inbox and your emails are not affected. A direct message is best effort:
 
 ## Post activity to a space
 
-The [notifications module](notification-channels.md) has a channel kind for a connected chat app:
+A Google Chat [channel](notification-channels.md#channels) of the project can post as the chat app instead of through the space's webhook:
 
 1. Add the app to the space in Google Chat.
-2. In the project's **Settings › Notifications › Channels**, add a channel of kind **Chat app**.
-3. Pick the connection and type the space: its address ends with `/space/<id>`, so the space is `spaces/<id>`.
-4. Add a rule that sends to the channel.
+2. In the project's **Settings › Notifications › Channels**, add a **Google Chat** channel.
+3. Under **Posts through**, pick the chat app, and type the space: its address ends with `/space/<id>`, so the space is `spaces/<id>`.
+4. Add a rule, or a digest, that sends to the channel.
 
 The message is the same card as a Google Chat webhook's, posted by the app. Messages about the same document, rule or run go to one thread (turn off **Reply in threads** to post each on its own).
 
-A chat app channel belongs to a project, and it needs the chat module on.
+Such a channel belongs to a project, and it sends while the AI module is on and the chat app is not paused.
 
-A connection that chat app channels still send through cannot be removed. **Remove** lists those channels, each a link to it in **Settings › Notifications › Channels**. Delete them, or pick another connection in them, then remove the connection. Over the API the delete answers `409 chat_connection_in_use`.
+A connection that channels still send through cannot be removed. **Remove** lists those channels, each a link to it in **Settings › Notifications › Channels**. Delete them, or pick another connection in them, then remove the connection. Over the API the delete answers `409 chat_connection_in_use`.
 
 ## Shared spaces
 
@@ -189,7 +191,7 @@ GET    /v1/projects/<pid>/chat-connections
 ```
 
 - Your chat notifications, with `call_api`: `PATCH /v1/auth/notifications { "chat": { "review.waiting": true } }`.
-- Every route and field: [HTTP API: chat channels](../reference/http-api/ai.md#chat-channels).
+- Every route and field: [HTTP API: chat app](../reference/http-api/ai.md#chat-app).
 
 ## Troubleshooting
 
@@ -200,4 +202,4 @@ GET    /v1/projects/<pid>/chat-connections
 - **The state is Failing**: the last error is on the connection's card. Fix it and select **Test**; a good send resets the state.
 - **Remove says the connection is still in use**: notification channels send through it. Open each from the list, delete it or pick another connection, then remove the connection again.
 
-Every error code: [Error codes: agents, AI and MCP](../reference/http-api/error-codes/ai-and-mcp.md#chat-channels).
+Every error code: [Error codes: agents, AI and MCP](../reference/http-api/error-codes/ai-and-mcp.md#chat-app).

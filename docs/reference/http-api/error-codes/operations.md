@@ -135,12 +135,13 @@ The [notifications module](../../../guides/notification-channels.md).
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
-| 422 | `invalid_notification_channel` | A channel body with a missing or wrong field: a URL that is not https, an address that is not an email, a number not in E.164, a missing credential. The `hint` says what to fix. |
+| 422 | `invalid_notification_channel` | A channel body with a missing or wrong field: a URL that is not https, an address that is not an email, a number not in E.164, a missing credential, a field the kind does not have. The `hint` says what to fix. |
 | 422 | `invalid_notification_rule` | A rule body with a missing or wrong field: no action, a channel of another level, an unknown placeholder, a value out of range, a project outside the organization (`details.unknown`). |
 | 422 | `invalid_activity_filter` | `filters` with an unknown name or a value of the wrong shape. The filter names are in `GET …/notification-rules/actions` (`filters`). |
 | 404 | `notification_channel_not_found` | No channel with that id at this level. List them with `GET …/notification-channels`. |
 | 409 | `channel_disabled` | An automation's `channel.post` step names a channel that is turned off. Turn the channel on in **Settings › Notifications**, or pick another one. |
 | 404 | `notification_rule_not_found` | No rule with that id at this level. List them with `GET …/notification-rules`. |
+| 409 | `notifications_paused` | A send, or a chat app's post, while its part (rules, digests or the chat app) is paused here or above (`details.pause`: the level, `until` and `reason`). Resume it with `PUT …/notification-pauses` `{ "part": …, "paused": false }` where the pause was set, or wait until it ends. |
 | 404 | `short_link_not_found` | `GET /n/:code`: an SMS short link that does not exist or has expired (deliveries are kept 30 days). Open the Studio and find the change in the activity log. |
 
 A delivery that is skipped or fails says why in its `lastError`:
@@ -150,7 +151,7 @@ A delivery that is skipped or fails says why in its `lastError`:
 
 ## Digest error codes
 
-The [digests module](../../../guides/digests.md) (`…/digests` of a project, an organization or the server).
+[Digests](../../../guides/digests.md) (`…/digests` of a project, an organization or the server).
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -160,7 +161,6 @@ The [digests module](../../../guides/digests.md) (`…/digests` of a project, an
 | 400 | `digest_schedule_invalid` | A schedule with an unknown field or preset, a value out of range, a cron that runs more than four times a day, or every weekday quiet. |
 | 400, 409 | `digest_limit_reached` | More than 12 sections or 500 named people (400), or a 21st digest of a project or organization (409). |
 | 404 | `digest_not_found` | No digest with that id at this level. List them with `GET …/digests`. |
-| 409 | `digests_paused` | A send of a digest while every digest of its place, its organization or the server is paused (`details.pause`). Resume them with `PUT …/digests/pause` `{ "paused": false }` where the pause was set, or wait until it ends. |
 
 ## Security log error codes
 

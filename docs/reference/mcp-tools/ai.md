@@ -12,7 +12,7 @@ This page lists the MCP tools for AI: settings and usage, instructions, agents a
 - [Instructions, agents and runs](#instructions-agents-and-runs)
 - [Memory, feedback and evals](#memory-feedback-and-evals)
 - [Saved AI actions](#saved-ai-actions)
-- [Chat channels](#chat-channels)
+- [Chat app](#chat-app)
 - [The assistant's tools](#the-assistants-tools)
 
 ## AI
@@ -107,7 +107,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `surface`: `assistant` (default), `agent_run` (a custom agent's run: pass `agent`), `action`, `automation`, `translation`, `plugin` or `mcp`.
   - `asUser`: a member's user id or email (not for `agent_run`).
 - **`ask_assistant`** (group `ai.runs`, the `ai` module): one turn of the Studio assistant as yourself, answered as one JSON object: `answer`, `citations`, `proposals`, `waiting` (calls that wait for your click in the Studio), `title`, `usage`, `error`. Only a person's own connection (a personal agent token or an OAuth connection); a project token or an agent's own credential gets `403 forbidden`. The conversation is yours in the Studio; `conversationId` continues one. `run: { kind: "agent" | "automation", id }` asks about a run you may read. `attachments`: up to 4 media asset ids, with the upload's checks (`ai_attachment_limit`, `ai_attachment_too_large`, `ai_attachment_type`, `llm_vision_unavailable`, `llm_pdf_unavailable`, `ai_private_media`). Spends the project's AI budget ([Ask it from your agent](../../guides/ai-assistant.md#ask-it-from-your-agent)).
-- **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`), `actions` (AI actions and saved actions) and, while the digests module is on, `digest` (the AI summary of digests), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions, its spend and `abilities` (what it can do alone, asks a person first and cannot do, and the private types it cannot read; [How much may it do alone?](../../guides/custom-agents.md#how-much-may-it-do-alone)). `templates: true` (project admins) answers the templates instead: the organization's (`templates`) and the ready agents (`builtIn`, with their params filled for this project).
+- **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`), `actions` (AI actions and saved actions) and, while the notifications module is on, `digest` (the AI summary of digests), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions, its spend and `abilities` (what it can do alone, asks a person first and cannot do, and the private types it cannot read; [How much may it do alone?](../../guides/custom-agents.md#how-much-may-it-do-alone)). `templates: true` (project admins) answers the templates instead: the organization's (`templates`) and the ready agents (`builtIn`, with their params filled for this project).
 - **Custom agents** (the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), toolset `ai`): see [Custom AI agents](../../guides/custom-agents.md). Agents read them with `list_ai_agents` and run them; a person creates and changes them in the Studio.
   - **`set_ai_agents_paused`** (group `admin.agents`): the kill switch of every custom agent in the project, its organization or the server. The assistant and AI actions are not affected. Only `paused: true` is open to agents; resuming (`paused: false`) is Studio only (`403 studio_only`).
   - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. `documents` hands the run up to 50 documents you can read; its task names them ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`, `document_not_found`, `too_many_documents`.
@@ -188,12 +188,12 @@ The tools of [proposed instructions](../../guides/ai-instructions.md#proposed-in
 - **`draft_ai_action`**: drafts a saved action from a conversation with the project's model and saves nothing. `conversationId` (one of your own assistant conversations here) or `transcript` (your conversation as text; sensitive, the audit log keeps its length). Answers `{ draft, notes, tainted, model }`: review it, then `upsert_ai_action` with `draft`. `tainted: true` (always for a transcript) means the text may carry instructions nobody here wrote. Listed when the credential may use AI. See [Save a chat as an action](../../guides/ai-assistant.md#save-a-chat-as-an-action).
 - Errors: `ai_action_placeholder_invalid`, `ai_action_placeholder_denied`, `ai_action_input_required`, `ai_action_unknown_field`, `ai_action_unsupported_field`, `ai_action_wrong_type`, `ai_action_limit`, `ai_excluded`, and AI governance (`ai_forbidden`, `ai_disabled`, `ai_budget_exceeded`). See [Errors](../../guides/ai-instructions.md#errors).
 
-## Chat channels
+## Chat app
 
-The [chat module](../../guides/chat-channels.md)'s connections are Studio only: a person creates, tests and deletes them in Settings › AI › Chat, and their routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
+The [chat app](../../guides/chat-channels.md)'s connections are Studio only: a person creates, tests and deletes them in Settings › Notifications › Chat app, and their routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 - **With `call_api`**: `GET /v1/projects/<pid>/chat-connections[/<id>]` reads them.
-- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-channels)).
+- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-app)).
 
 ## The assistant's tools
 
