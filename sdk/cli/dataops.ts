@@ -340,8 +340,9 @@ async function newProjectCmd(id: string, v: Vals, r: Remote | null): Promise<num
   const b = res.brings, lines = (items: typeof res.off) => items.map((x) => `  ${x.title}${x.count ? ` (${x.count} in the original)` : ''}: ${x.note}`)
   print(v, res, [
     dryRun ? `[dry run] A new project "${res.name}" from ${id} of ${res.source.name}` : success(`Made the project "${res.name}" (${res.project!.id}) from ${id} of ${res.source.name}`),
-    ...b.datasets.map((d) => `  ${d.name} (${d.visibility}): ${plural(d.documents, 'document')}${d.drafts ? `, ${plural(d.drafts, 'draft')}` : ''}`),
-    `  ${plural(b.types, 'type')}, ${plural(b.files, 'file')}, ${plural(b.comments, 'comment')}, ${plural(b.discussions, 'discussion')}, ${plural(b.redirects, 'redirect')}, ${plural(b.roles, 'custom role')}`,
+    'Comes along:',
+    ...b.datasets.map((d) => `  Dataset ${d.name} (${d.visibility}): ${plural(d.documents, 'document')}${d.drafts ? `, ${plural(d.drafts, 'draft')}` : ''}`),
+    `  Project: ${plural(b.types, 'type')}, ${plural(b.files, 'file')}, ${plural(b.comments, 'comment')}, ${plural(b.discussions, 'discussion')}, ${plural(b.redirects, 'redirect')}, ${plural(b.roles, 'custom role')}`,
     ...(res.filesMissing ? [`  ${plural(res.filesMissing, 'file')} of the snapshot ${res.filesMissing === 1 ? 'is' : 'are'} missing`] : []),
     'Off in the new project:', ...lines(res.off), 'Not in the new project:', ...lines(res.notBrought),
     ...res.warnings.map((w) => `  Warning: ${w}`), ...(res.project ? [`Open it: ${res.project.url}`] : []),
