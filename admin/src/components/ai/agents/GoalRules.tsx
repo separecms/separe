@@ -9,7 +9,7 @@ import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
 import { documentTypes } from '@/lib/schema'
 import { goalKeys, goalsApi, type GoalCheck } from '@/lib/ai-agents'
-import { ApiError } from '@/lib/api'
+import { ActionError } from '@/components/app/StateScreen'
 import { cn } from '@/lib/utils'
 import { fieldsOf, opLabel, titleField, type BuilderContext, type BuilderField } from '@/screens/query/builder'
 import { ValueInput } from '@/screens/query/QueryBuilder'
@@ -123,11 +123,11 @@ export function CheckPreview({ agentId, check, dataset }: { agentId: string; che
   const q = useQuery({ queryKey: [...goalKeys.list(p.pid, agentId), 'try', key], enabled: !!key, retry: false, staleTime: 15_000, placeholderData: keepPreviousData,
     queryFn: () => { const x = JSON.parse(key) as { check: GoalCheck; dataset: string | null }; return goalsApi(p.pid, agentId).try(x.check, x.dataset) } })
   if (!check) return null
+  if (q.error) return <ActionError error={q.error} title="The check could not be tried" onRetry={() => q.refetch()} data-testid="goal-preview-error" />
   const r = q.data
   return (
     <div className="flex min-h-9 items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs" role="status" aria-busy={q.isFetching || undefined} data-testid="goal-preview" data-missing={r?.missing}>
-      {q.error ? <span className="text-destructive">{q.error instanceof ApiError ? q.error.message : 'The check could not be tried.'}</span>
-        : !r ? <span className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Looking for documents that miss it</span>
+      {!r ? <span className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Looking for documents that miss it</span>
         : <span className="min-w-0 [overflow-wrap:anywhere]">
             <span className="font-medium">{r.examined === 0 ? 'The agent sees no documents to check.' : r.missing === 0 ? `None of ${r.examined} documents miss it now.` : `${r.missing} of ${r.examined} documents miss it now.`}</span>
             {r.missing > 0 && <span className="text-muted-foreground"> {r.documents.slice(0, 3).map((d) => d.title).join(', ')}{r.missing > 3 ? ` and ${r.missing - 3} more` : ''}</span>}

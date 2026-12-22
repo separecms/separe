@@ -249,6 +249,7 @@ const RECORDED: [RegExp, string][] = [
 ]
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
+  [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/try$/, 'TES-935: a read: what a check of a goal nobody saved would find; nothing is stored'],
   [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests(\/:id)?\/preview$/, 'TES-819: a read: the digest rendered for the caller (or a definition not saved yet); a preview as one recipient records digest.previewed'],
   [/^POST \/v1\/auth\/chat-link-codes$/, 'TES-833: a one-time code for the person\'s own chat account, valid 10 minutes; linking with it records chat.account_linked'],
   [/^POST \/p\/:pid\/:ver\/chat\/:id\/events$/, 'TES-833: the chat platform\'s events; what they cause records its own entry (chat.account_linked, chat.account_unlinked, the assistant\'s AI calls and writes, the decisions of tasks, calls and proposals)'],
