@@ -125,39 +125,40 @@ test('one organization: no switcher or All organizations; its sections in Server
   await phone.close()
 })
 
-// TES-871: the organization's Notifications and Digests follow the modules as the rest of Server admin does. TES-881:
-// they are the organization's part of the server's Notifications and Digests pages, there only while the module is on
-// for the server and for the organization.
-test('one organization: its Notifications and Digests leave Server admin while their module is off', async ({ page }) => {
+// TES-871: the organization's Notifications follow the module as the rest of Server admin does. TES-881: they are the
+// organization's part of the server's Notifications pages (Rules, Channels, Digests, Delivery log), there only while the
+// module is on for the server and for the organization.
+test('one organization: its Notifications leave Server admin while the module is off', async ({ page }) => {
   const h = await signIn(page)
   const oid = ((await (await page.request.get('/v1/organizations')).json()).organizations as { id: string }[])[0].id
-  const instance = (modules: Record<string, boolean>) => page.request.patch('/v1/instance/modules', { headers: h, data: { modules } })
-  const org = (modules: Record<string, boolean | null>) => page.request.patch(`/v1/organizations/${oid}/modules`, { headers: h, data: { modules } })
-  const before = ((await (await page.request.get('/v1/instance/modules')).json()).modules as { name: string; enabled: boolean }[])
-    .filter((m) => m.name === 'notifications' || m.name === 'digests').reduce<Record<string, boolean>>((a, m) => ({ ...a, [m.name]: m.enabled }), {})
+  const instance = (on: boolean) => page.request.patch('/v1/instance/modules', { headers: h, data: { modules: { notifications: on } } })
+  const org = (on: boolean | null) => page.request.patch(`/v1/organizations/${oid}/modules`, { headers: h, data: { modules: { notifications: on } } })
+  const before = ((await (await page.request.get('/v1/instance/modules')).json()).modules as { name: string; enabled: boolean }[]).find((m) => m.name === 'notifications')!.enabled
   const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
   const part = page.getByTestId('admin-part-organization')
   try {
-    expect((await instance({ notifications: true, digests: true })).ok()).toBe(true)
-    expect((await org({ notifications: true, digests: true })).ok()).toBe(true)
-    for (const s of ['notifications', 'digests']) {
-      await page.goto(`/admin/instance/${s}`)
-      await expect(nav.getByTestId(`admin-nav-${s}`)).toBeVisible()
-      await expect(part.getByTestId('org-settings-page')).toHaveAttribute('data-section', s)
+    expect((await instance(true)).ok()).toBe(true)
+    expect((await org(true)).ok()).toBe(true)
+    for (const sub of ['', '/digests']) {
+      await page.goto(`/admin/instance/notifications${sub}`)
+      await expect(nav.getByTestId('admin-nav-notifications')).toBeVisible()
+      await expect(part.getByTestId('org-settings-page')).toHaveAttribute('data-section', 'notifications')
+      await expect(part.getByTestId('notifications-area')).toHaveAttribute('data-page', sub ? 'digests' : 'rules')
+      await expect(page.getByTestId('notifications-tab-rules')).toHaveCount(1) // the server's tabs lead both parts
     }
-    // Off for the server: the page goes from Services, the organization's part with it.
-    expect((await instance({ digests: false })).ok()).toBe(true)
-    await page.goto('/admin/instance/users')
-    await expect(nav.getByTestId('admin-nav-digests')).toHaveCount(0)
-    await expect(nav.getByTestId('admin-nav-notifications')).toBeVisible()
     // Off for the organization only: the server's own page stays, without the organization's part.
-    expect((await org({ notifications: false })).ok()).toBe(true)
+    expect((await org(false)).ok()).toBe(true)
     await page.goto('/admin/instance/notifications')
     await expect(page.getByTestId('admin-page')).toHaveAttribute('data-section', 'notifications')
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
     await expect(part).toHaveCount(0)
+    // Off for the server: the page goes from Services.
+    expect((await instance(false)).ok()).toBe(true)
+    await page.goto('/admin/instance/users')
+    await expect(nav.getByTestId('admin-nav-email')).toBeVisible()
+    await expect(nav.getByTestId('admin-nav-notifications')).toHaveCount(0)
   } finally {
-    await org({ notifications: null, digests: null })
+    await org(null)
     await instance(before)
   }
 })
