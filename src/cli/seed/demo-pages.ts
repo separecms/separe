@@ -45,7 +45,7 @@ const HOME_TEXT = L(
 
 /** About's first section in English; src/cli/seed/showcase.ts adds the German (ABOUT_TEXT_DE) with the page's German title. */
 const ABOUT_TEXT = '## About Separe\n\n' +
-  'We are a web studio in [Bratislava](https://en.wikipedia.org/wiki/Bratislava): writers, designers and developers who build websites on structured content. Separe is the agent-first headless CMS we use for that work, and this demo is our own website.\n\n' +
+  'We are a web studio in [Bratislava](https://en.wikipedia.org/wiki/Bratislava): writers, designers and developers who build websites on structured content. Separe is the content platform we use for that work, and this demo is our own website.\n\n' +
   '## How a small web studio works with agents\n\n' +
   'Since 2019 we have launched more than 120 websites, from local shops to a hotel group in five languages. Every project starts with the content, not the colours. First we read what a client has, then we model it, and only then do we design the pages.\n\n' +
   'Agents now draft much of the routine work: alt texts, translations, meta descriptions and first versions of product pages. Still, a person reads every change before it goes live, and the history keeps who did what. Meet the people on the [team page](/about/team), or see [what we offer](/services).\n\n' +
@@ -149,7 +149,7 @@ export function demoPageSections(m: PageMedia, logos: { key: string; name: strin
   return {
     home: [
       // Field-level translation: every text of the front page in English and German (/de).
-      { _type: 'hero', variant: 'split', eyebrow: L('Agent-first headless CMS', 'Headless-CMS für Agenten'),
+      { _type: 'hero', variant: 'split', eyebrow: L('Content platform and headless CMS', 'Content-Plattform und Headless-CMS'),
         heading: L('Structured content for any website', 'Strukturierte Inhalte für jede Website'),
         subheading: L('Model your content once, write it with people and agents, and publish it to every site and language from one Studio.', 'Inhalte einmal modellieren, mit Menschen und Agenten schreiben und aus einem Studio auf jeder Website und in jeder Sprache veröffentlichen.'),
         image: m.img('studio'), cta: cta('/blog', 'Read the blog', 'Zum Blog'), secondary: cta('/demo', 'What this demo shows', 'Was diese Demo zeigt') },
