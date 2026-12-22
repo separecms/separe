@@ -7,7 +7,7 @@ import { GOAL_RULE_OPS } from '../../ai/goals/rules.ts'
 import { apiTool, enc, str, strs } from './_api.ts'
 
 
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerAiGoalTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   const pid = tc.project.id
   const base = (agent: string) => `/v1/projects/${pid}/ai/agents/${enc(agent)}/goals`
   return [

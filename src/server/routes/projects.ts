@@ -33,6 +33,7 @@ import { readPaging, MAX_PAGE_SIZE, pageInfo, pageArray } from '../../lib/paging
 import { DELIVERY_SORTS } from '../../store/sqlite/admin-store.ts'
 import { siteIds } from '../../content/i18n.ts'
 import { assetFolders } from '../../media/folders.ts' // TES-546
+import { settingsKey, settingsKeys } from '../../content/settings-keys.ts' // TES-894
 import { prepareSettingsPatch, deepMergeSettingsPatch } from '../../content/project-settings.ts' // WS-S (TES-240), TES-016
 import { REMOVED_LANGUAGE_KEYS } from '../../i18n/settings.ts'
 import { isPrivateType, privateTypes } from '../../content/visibility.ts'
@@ -64,37 +65,8 @@ import { setTokenAgent } from '../../ai/agent-link.ts' // TES-551 (M3)
 import { agentOfProject } from '../../ai/agents.ts'
 import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
 
-/**
- * TES-677: the project settings with their own route (validation, dry run, audit entry of their own). PATCH
- * /v1/projects/:pid refuses them (400 bad_request) with the route and the MCP call in the hint; a settings file push
- * (src/setup/settings-file.ts) sends its sites and languages to those routes too.
- */
 /** TES-830: where the brand of a project changes. */
 const BRAND_HINT = 'PATCH /v1/projects/<project> { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/projects/<project>/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (a person in the Studio: agents get 403 studio_only)'
-const OWN_ROUTE: Record<string, string> = {
-  // 0.17: the schema owner changes only through its own route (a dry run, a takeover note, admins only).
-  schemaOwner: 'PUT /v1/projects/<project>/schema/owner { "owner": "live" | "code", "dryRun": true } (CLI `separe api PUT schema/owner`, MCP set_schema_owner)',
-  ai: 'Change AI settings with PATCH /v1/projects/<project>/ai (MCP update_settings section "ai"); enabled, models and the budget need an instance admin',
-  forms: 'Change form settings with PATCH /v1/projects/<project>/forms/<type> (MCP update_form)',
-  firewall: 'PATCH /v1/projects/<project>/firewall { "mode"?, "presets"?, "rules"?, "autoBan"?, "dryRun": true } (a person in the Studio: the firewall is Studio only for agents)',
-  modules: 'PATCH /v1/projects/<project>/modules { "modules": { "<module>": false } } (true turns it on where the server and the organization allow it, null takes the default again; MCP update_settings { section: "modules" })',
-  plugins: 'Switch plugins with PATCH /v1/projects/<project>/plugins { "plugins": { "<plugin>": true | false } } (MCP update_settings { section: "plugins" }); change their options with PUT /v1/projects/<project>/plugins/<plugin>/settings/<page> { "values": { … } } (MCP update_plugin_settings)',
-  i18n: 'PATCH /v1/projects/<project>/i18n { "i18n": { "languages": [{ "id": "en", "title": "English" }, { "id": "sk", "title": "Slovak" }], "defaultLanguage": "en", "fallbacks": { "sk": ["en"] } }, "dryRun": true } (MCP update_settings { section: "i18n" })',
-  clientDetails: 'PATCH /v1/projects/<project>/client-details { "forms"?: false, "security"?: false, "ip"?: "truncated" | "hashed" | "none" } (false turns an area off for the project, null takes the organization\'s or the server\'s value; MCP update_settings { section: "clientDetails" }); the days: PATCH /v1/projects/<project>/retention { "clientDetails": <days> }',
-  // TES-684: type locks change only through their own route (admins, an activity entry).
-  typeLocks: 'Lock or unlock a document type with PUT /v1/projects/<project>/type-locks/<type> { "locked": true | false, "until"?: "<ISO time>", "note"?: "…", "dryRun": true }; DELETE …/type-locks/<type> returns to the schema\'s options.locked (MCP set_type_locked)',
-  // TES-771: approval rules and Needs you reminders (admins, a dry run, an activity entry).
-  approvals: 'PUT /v1/projects/<project>/approval-rules { "rules": [{ "id": "two-for-publish", "actions": ["publish", "schema"], "count": 2 }], "remindAfterHours": 24, "dryRun": true } (the whole list; MCP update_settings { section: "approvals" })',
-  // TES-561: the preview link settings (TES-888: share is who may make links).
-  previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "share"?: "nobody" | "editors" | "admins", "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" })',
-  // TES-725: the project dashboard's definition (admins, a dry run, an activity entry, every widget and its settings checked).
-  dashboard: 'PUT /v1/dashboards/project/<project>/definition { "sections": [{ "title"?: "…", "widgets": [{ "widget": "recently-edited", "width": 6 }] }], "dryRun": true } replaces the dashboard; DELETE …/definition returns to the default (MCP update_settings { section: "dashboard" })',
-  // TES-777: the assistant's personas (admins, a dry run, an activity entry, every persona checked).
-  personas: 'PATCH /v1/projects/<project>/ai/personas { "personas"?: [{ "id": "seo-writer", "name": "SEO writer", "description": "…" }], "enabled"?: { "short": false }, "default"?: "seo-writer", "dryRun": true } (MCP update_settings { section: "ai.personas" })',
-  // TES-835: the project's two-factor policy (admins, a dry run listing who is affected, an activity entry).
-  twoFactor: 'PATCH /v1/projects/<project>/two-factor { "required": true, "roles": ["admin", "editor"], "graceDays": 7, "dryRun": true } (MCP update_settings { section: "twoFactor" })',
-  sites: 'PUT /v1/projects/<project>/sites { "sites": [{ "id": "main", "name": "Main site", "url": "https://example.com" }], "dryRun": true } (the whole list; "force": true removes a site that is in use; MCP update_settings { section: "sites" })',
-}
 
 /** A URL for the activity log: without its query, which may carry a key. */
 const urlSafe = (u: unknown) => { try { const x = new URL(String(u)); return x.origin + x.pathname } catch { return undefined } }
@@ -170,7 +142,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const after = app.project(project.id)
     return c.json({ dryRun: false, changed: true, project: { id: after.id, name: after.name, archivedAt: after.archivedAt ?? null, archivedBy: after.archivedBy ?? null }, effects })
   }
-  http.post('/v1/projects/:pid/archive', lifecycle)
+  http.post('/v1/projects/:pid/archive', { dryRun: true, whileReadOnly: true }, lifecycle)
   http.post('/v1/projects', async (c) => {
     const p = c.get('principal')
     if (p.kind === 'anonymous') throw new SepareError(401, 'unauthorized', 'Authentication required')
@@ -200,7 +172,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
       mediaLimits: { maxImageMb: Math.round(app.config.maxImageBytes / 1048576), maxFileMb: Math.round(app.config.maxFileBytes / 1048576) },
       api: projectApi(app, project.id) }) // TES-417: the project API's addresses (site address, project host); 0.17: optional modules (src/modules.ts); the Studio hides tools of modules that are off
   })
-  http.patch('/v1/projects/:pid', async (c) => {
+  http.patch('/v1/projects/:pid', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid'))
     need(a, 'admin')
     const b = await body(c)
@@ -208,7 +180,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const settingKeys = b.settings ? Object.keys(b.settings) : undefined // for the activity event
     // TES-677: one write path per section. A section with its own route is refused here, before anything is checked
     // or written, with the route and the MCP call to use instead.
-    if (b.settings) for (const [k, hint] of Object.entries(OWN_ROUTE)) if (k in b.settings) throw new SepareError(400, 'bad_request', `settings.${k} cannot be changed here`, { details: { section: k }, hint })
+    if (b.settings) for (const { key: k, ownRoute: hint } of settingsKeys()) if (hint && k in b.settings) throw new SepareError(400, 'bad_request', `settings.${k} cannot be changed here`, { details: { section: k }, hint })
     // TES-517 (B14): log retention is set on PATCH …/retention (the value in effect may be repeated).
     if (b.settings?.analytics && typeof b.settings.analytics === 'object') guardRetention(c, a.projectId, 'analytics', 'settings.analytics.retentionDays', b.settings.analytics.retentionDays, effectiveAnalytics(app.project(a.projectId).settings.analytics, loggingLimits(app.admin.db)).retentionDays)
     if (b.settings?.activity && typeof b.settings.activity === 'object') guardRetention(c, a.projectId, 'activity', 'settings.activity.retentionDays', b.settings.activity.retentionDays, effectiveActivity(app.project(a.projectId).settings.activity, loggingLimits(app.admin.db)).retentionDays)
@@ -217,7 +189,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     for (const k of REMOVED_LANGUAGE_KEYS) if (b.settings && k in b.settings) {
       throw new SepareError(422, 'invalid_settings', `settings.${k} is not a setting: languages are in settings.i18n`, {
         details: [{ path: k, message: 'Languages, the default language and fallback chains are settings.i18n (languages, defaultLanguage, fallbacks)' }],
-        hint: OWN_ROUTE.i18n,
+        hint: settingsKey('i18n')?.ownRoute,
       })
     }
     // Review of 0.79: every key is checked first and nothing is written until all passed, so a refused patch
@@ -259,7 +231,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await exportSettingsFile(app, a.projectId, a.principal))
   })
-  http.put('/v1/projects/:pid/settings-file', async (c) => {
+  http.put('/v1/projects/:pid/settings-file', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const dryRun = bool(c.req.query('dryRun'))
     const r = await pushSettingsFile(app, a.principal, a.projectId, await body(c), { dryRun })
@@ -271,7 +243,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   })
   // TES-925: into the trash (src/projects/trash.ts), or for good when the server keeps none. ?dryRun=true says which, and
   // what the project leaves behind, for the dialog that asks.
-  http.delete('/v1/projects/:pid', async (c) => {
+  http.delete('/v1/projects/:pid', { dryRun: true, whileReadOnly: true }, async (c) => {
     const a = access(c, c.req.param('pid'))
     // The project's owners and admins, administrators of its organization and instance admins
     // (they all hold `admin`; custom roles never do). A person in the Studio or with their session, never an agent or token.
@@ -363,7 +335,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     void announceProjectToken(app, { projectId: a.projectId, token: saved, actor: a.principal, by: a.principal.kind === 'user' ? a.principal.user : null, told })
     return c.json({ token: saved, secret, mcp: app.mcpSnippet(secret) }, 201)
   })
-  http.delete('/v1/projects/:pid/tokens/:id', (c) => {
+  http.delete('/v1/projects/:pid/tokens/:id', { whileReadOnly: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const t = app.admin.tokens(a.projectId).find((x) => x.id === c.req.param('id'))
     // TES-743 (F7): an id that is not one of this project's tokens is not found (and nothing is recorded).
@@ -408,7 +380,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   // Change a dataset: { visibility?: "public" | "private", default?: true, frozen?: boolean, note?: string }. `default: true`
   // makes it the project's default dataset (the previous default stays as it is); `frozen` (TES-536) makes it read-only
   // or writable again (also when an operation froze it and stopped); dryRun reports the change without saving it.
-  http.patch('/v1/projects/:pid/datasets/:name', async (c) => {
+  http.patch('/v1/projects/:pid/datasets/:name', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const project = app.project(a.projectId)
     const ds = app.dataset(project, c.req.param('name'))
@@ -472,7 +444,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.json({ ended, dataset: apiDataset(app.admin.dataset(a.projectId, ds.name)!, true) })
   })
   // TES-715 (HTTP-1): POST creates a dataset, PATCH …/datasets/:name changes one: { name, visibility?: "public" (default) | "private", dryRun? }.
-  http.post('/v1/projects/:pid/datasets', async (c) => {
+  http.post('/v1/projects/:pid/datasets', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const raw = await body(c)
     const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
@@ -489,7 +461,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.json({ dataset: app.admin.dataset(a.projectId, name) }, 201)
   })
   // TES-368: `dryRun=true` reports what the delete would remove (documents, assets, revisions) without deleting.
-  http.delete('/v1/projects/:pid/datasets/:name', (c) => {
+  http.delete('/v1/projects/:pid/datasets/:name', { dryRun: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const project = app.project(a.projectId)
     const ds = app.dataset(project, c.req.param('name'))
@@ -506,7 +478,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.json({ ok: true, dataset: ds.name, deleted: removed })
   })
   // TES-368: the name is checked like POST …/datasets; `dryRun` reports the new dataset and what it would hold.
-  http.post('/v1/projects/:pid/datasets/:name/copy', async (c) => {
+  http.post('/v1/projects/:pid/datasets/:name/copy', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     const project = app.project(a.projectId)
@@ -542,7 +514,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     return c.json({ owner: app.schemas.owner(a.projectId) })
   })
-  http.put('/v1/projects/:pid/schema/owner', async (c) => {
+  http.put('/v1/projects/:pid/schema/owner', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     if (b.owner !== 'code' && b.owner !== 'live') throw badRequest('owner must be "code" or "live"', { example: { owner: 'live', dryRun: true } })
@@ -561,7 +533,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.text(schemaToCode({ types }, s.version), 200, { 'content-type': 'text/plain; charset=utf-8' })
   })
   // 0.17: `separe schema deploy`: the schema (and optionally the Structure) from code. schema:write is enough for both.
-  http.post('/v1/projects/:pid/schema/deploy', async (c) => {
+  http.post('/v1/projects/:pid/schema/deploy', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const def = b.schema ?? (b.types ? { types: b.types } : null)
@@ -579,7 +551,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     // 2026-12-02: a dry run's default Structure is the one of the schema it deploys (it counted the stored schema's).
     return c.json({ ...r, structure: deployStructure(app, a.projectId, b.structure, { author: a.author, dryRun, takeover, pendingSchema, schema: pendingSchema ? app.schemas.preview(a.projectId, def) : undefined }), ...(dashboard ? { dashboard } : {}) })
   })
-  http.put('/v1/projects/:pid/schema', async (c) => {
+  http.put('/v1/projects/:pid/schema', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const def = b.schema ?? (b.types ? { types: b.types } : null)
@@ -588,7 +560,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   })
   // TES-876: create or replace several types in one save (the rest of the schema is kept): references among them resolve
   // in any order, and one invalid type rejects the whole call. MCP upsert_type { types }.
-  http.patch('/v1/projects/:pid/schema', async (c) => {
+  http.patch('/v1/projects/:pid/schema', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     if (!Array.isArray(b.types)) throw badRequest('Body must be { types: [...], dryRun?, force?, ifVersion? }', undefined, '{ "types": [{ "name": "author", "type": "document", "fields": [{ "name": "name", "type": "string" }] }], "dryRun": true }')
@@ -611,7 +583,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     if (!t) throw notFound(`Type ${c.req.param('name')}`)
     return c.json({ type: t })
   })
-  http.put('/v1/projects/:pid/schema/types/:name', async (c) => {
+  http.put('/v1/projects/:pid/schema/types/:name', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const def = b.definition ?? b
@@ -635,7 +607,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   })
   // 2026-11-22: "Add to field …": one block or section type (a plugin's schemaTypes, or the project's own object type)
   // appended to one array field's `of`. A schema change like any other: dry run, the schema owner, ifVersion.
-  http.post('/v1/projects/:pid/schema/types/:name/members', async (c) => {
+  http.post('/v1/projects/:pid/schema/types/:name/members', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const dryRun = bool(c.req.query('dryRun')) || b.dryRun === true
@@ -646,7 +618,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.json(addFieldMember(app, a.projectId, { type: c.req.param('name'), field: b.field, member: b.member },
       { author: a.author, dryRun, ...(ifv !== undefined && ifv !== null ? { ifVersion: Number(ifv) } : {}) }))
   })
-  http.delete('/v1/projects/:pid/schema/types/:name', (c) => {
+  http.delete('/v1/projects/:pid/schema/types/:name', { dryRun: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     return c.json(app.schemas.deleteType(a.projectId, c.req.param('name'), { author: a.author, dryRun: bool(c.req.query('dryRun')), force: bool(c.req.query('force')) }))
   })

@@ -11,15 +11,16 @@
 // organization's (AdminOrgPart, #organization).
 import { Suspense, type ReactNode } from 'react'
 import type { Crumb } from '@/components/app/layout'
-import { Navigate, useLocation, useParams } from 'react-router'
-import { aiActivityRedirect } from '@/lib/detail-pages'
+import { Navigate } from 'react-router'
 import { ModuleOff } from '@/components/app/ModuleOff'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { AdminNavList, AdminSidebar } from './AdminNav'
-import { ADMIN_MOVED, adminHref, adminItemOwns, findAdminItem, useAdminNav, type AdminSection } from './nav'
+import { adminHref, useAdminNav, useAdminSegments, type AdminSection } from './nav'
+import { locate, resolve } from '@/lib/nav-tree'
+import type { ModuleName } from '@/lib/types'
 import { SERVER_ADMIN_LABEL, SERVER_ADMIN_PATH, SheetGroup } from '@/components/app/ServerNav'
 
 // The analytics panel brings the charts: its own chunk (TES-015).
@@ -92,15 +93,14 @@ function AdminShell({ children, wide, trail = [ROOT] }: { children: ReactNode; w
   )
 }
 
-export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' }) {
-  const params = useParams()
-  const { search } = useLocation()
-  const tab = fixed ?? params.section
+export function AdminPage() {
+  const segments = useAdminSegments()
+  const [tab, sub] = segments
   const nav = useAdminNav()
   if (!nav.admin) return <Navigate to="/projects" replace />
   // Server admin › Modules & plugins › Configure: /instance/plugin-settings/<plugin>[/<page>], the settings of a plugin that is on.
   if (tab === 'plugin-settings') {
-    const [name = '', page] = (params['*'] ?? '').split('/').map((x) => decodeURIComponent(x))
+    const [name = '', page] = segments.slice(1).map((x) => decodeURIComponent(x))
     if (!name) return <Navigate to="/instance/modules" replace />
     return (
       <AdminShell trail={[ROOT, { label: 'Modules & plugins', to: adminHref('modules') }]}>
@@ -120,40 +120,31 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
       </AdminShell>
     )
   }
-  // TES-825: a page that moved into another one: its new place (the rest of the path and the query stay).
-  if (tab && ADMIN_MOVED[tab]) {
-    const [path, hash] = ADMIN_MOVED[tab].split('#')
-    const rest = params['*'] ? `/${params['*']}` : ''
-    return <Navigate to={`${path}${rest}${search}${hash ? `#${hash}` : ''}`} replace />
-  }
-  const known = findAdminItem(tab)
-  const current = nav.items.find((i) => adminItemOwns(i, tab))
-  // A module page opened by its URL while the module is off: say so (with Turn on), not a 404 error card.
-  const offModule = !current && known?.module && nav.modulesReady ? known.module : null
+  const at = resolve(nav.tree, segments, nav.env)
   // TES-809: a section that does not exist says so in the Server admin layout, with the way back.
-  if (tab && !known) return (
+  if (at.kind === 'unknown') return (
     <AdminShell>
       <div data-testid="admin-page" data-section="unknown"><SectionNotFound back={{ to: '/instance', label: 'Go to Server admin' }} /></div>
     </AdminShell>
   )
-  if (!current && !offModule) {
-    if ((known?.module && nav.modulesLoading) || (known?.organizations && nav.orgsLoading)) return null
-    return nav.items.length ? <Navigate to={`/instance/${nav.items[0].id}`} replace /> : null
-  }
-  // A sub-page the item does not have: its default page. The former AI › Activity: Usage or Calls (lib/detail-pages).
-  const sub = params['*']?.split('/')[0]
-  if (current?.id === 'ai' && sub === 'activity') return <Navigate to={aiActivityRedirect('/instance/ai', params['*']!.split('/').slice(1).join('/'), search)} replace />
-  if (current?.subs?.length && sub && !current.subs.some((s) => s.id === sub)) return <Navigate to={`/instance/${current.id}`} replace />
-  // A sub-page may be wider than its item (Server admin › AI › Usage); the item's default page is its first sub-page.
-  const page = current?.subs?.length ? current.subs.find((s) => s.id === sub) ?? current.subs[0] : null
-  const trail = current && page && sub ? [ROOT, { label: current.label, to: adminHref(current.id) }] : undefined
+  // Hidden while the modules or the organizations are not known yet is not hidden: wait for them.
+  if ((at.kind === 'off' && nav.modulesLoading) || (at.kind === 'to' && !!tab && nav.orgsLoading)) return null
+  if (at.kind === 'to' || (at.kind === 'off' && !nav.modulesReady)) return <Navigate to={`/instance/${at.to.join('/')}`} replace />
+  // A module page opened by its URL while the module is off: say so (with Turn on), not a 404 error card.
+  if (at.kind === 'off') return (
+    <AdminShell wide={!!locate(nav.tree, segments)?.node.wide}>
+      <div className="space-y-6" data-testid="admin-page" data-section={tab}><ModuleOff module={at.module as ModuleName} /></div>
+    </AdminShell>
+  )
+  // A page may be wider than its place (Server admin › AI › Usage).
+  const { node, page } = at
   return (
-    <AdminShell wide={!!(page?.wide ?? known?.wide)} trail={trail}>
+    <AdminShell wide={!!(page?.wide ?? node.wide)} trail={node.menu && sub ? [ROOT, { label: node.label, to: adminHref(node.id) }] : undefined}>
       <div className="space-y-6" data-testid="admin-page" data-section={tab}>
-        {offModule ? <ModuleOff module={offModule} /> : <Suspense fallback={loading}>{PANELS[tab as AdminSection]()}</Suspense>}
+        <Suspense fallback={loading}>{PANELS[tab as AdminSection]()}</Suspense>
       </div>
       {/* TES-881: with one organization, its part of the same page (its API, Email, AI…). */}
-      {!offModule && nav.organization && tab && <Suspense fallback={null}><AdminOrgPart item={tab} sub={params.sub ?? (params['*']?.split('/')[0] || undefined)} /></Suspense>}
+      {nav.organization && tab && <Suspense fallback={null}><AdminOrgPart item={tab} sub={sub} /></Suspense>}
     </AdminShell>
   )
 }

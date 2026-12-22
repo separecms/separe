@@ -47,7 +47,7 @@ const SCHEDULE = {
   properties: { preset: { type: 'string', enum: [...SCHEDULE_PRESETS] }, hour: { type: 'integer', minimum: 0, maximum: 23 }, weekday: { type: 'integer', minimum: 0, maximum: 6 }, monthDay: { type: 'integer', minimum: 1, maximum: 28 }, cron: { type: 'string' }, timeZone: { type: 'string' }, quietWeekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 } }, recipientZones: { type: 'boolean' } },
 }
 
-registerScopedTools((env): ScopedTool[] => [
+export const registerDigestTools = () => registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_digest_sources', ...common, title: 'List digest sources', annotations: ann('List digest sources', ANN.read), policyFor: policy(true),
     description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget. It also has targets (the place\'s notification channels, a project\'s chat connections; set in the Studio only) and aiSummary (whether a summary can be written now).',

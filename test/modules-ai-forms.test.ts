@@ -2,10 +2,11 @@
 // the stored instance map, organization, project), the routes they gate, the MCP tools, the AI
 // governance refusal, automation steps and triggers, plugins that need the AI module, and the denial paths.
 import { test, after } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 
 const { securityHarness } = await import('./security-helpers.ts')
-const { DEFAULT_ON, MODULES, moduleEnabled, moduleStates, setInstanceModules, onlyModules, setOrganizationModules, moduleForPath } = await import('../src/modules.ts')
+const { DEFAULT_ON, MODULES, moduleEnabled, moduleStates, setInstanceModules, onlyModules, setOrganizationModules } = await import('../src/modules.ts')
 const { agents } = await import('../src/agent/index.ts')
 const { aiProvider, aiStatus } = await import('../src/ai/access.ts')
 const { stepTypesFor } = await import('../src/automations/plugin-steps.ts')
@@ -71,17 +72,16 @@ test('the stored map decides the modules it names, ai, forms and discussions inc
   assert.equal(moduleEnabled(app, 'ai'), true, 'null puts a module back to its default')
 })
 
-test('moduleForPath: AI and form routes, while private files and the agent status stay core', () => {
-  assert.deepEqual(moduleForPath('/v1/instance/ai/calls'), { module: 'ai' })
-  assert.deepEqual(moduleForPath('/v1/projects/p1/ai'), { module: 'ai', projectId: 'p1' })
-  assert.deepEqual(moduleForPath('/p/p1/v1/ai/assistant/production'), { module: 'ai', projectId: 'p1' })
-  assert.deepEqual(moduleForPath('/p/p1/v1/agent/action/production'), { module: 'ai', projectId: 'p1' })
-  assert.deepEqual(moduleForPath('/p/p1/v1/forms/production/lead'), { module: 'forms', projectId: 'p1' })
-  assert.deepEqual(moduleForPath('/v1/projects/p1/forms/lead'), { module: 'forms', projectId: 'p1' })
-  assert.equal(moduleForPath('/p/p1/v1/agent/status'), null)
-  assert.equal(moduleForPath('/p/p1/v1/assets/private-url/production/a1'), null)
-  assert.equal(moduleForPath('/files/private/p1/x.pdf'), null)
-  assert.equal(moduleForPath('/v1/projects/p1/aisle'), null)
+test('the module of a route: AI and form routes, while private files and the agent status stay core', () => {
+  assert.equal(moduleAt(h.http, '/v1/instance/ai/calls'), 'ai')
+  assert.equal(moduleAt(h.http, '/v1/projects/p1/ai'), 'ai')
+  assert.equal(moduleAt(h.http, '/p/p1/v1/ai/assistant/production'), 'ai')
+  assert.equal(moduleAt(h.http, '/p/p1/v1/agent/action/production'), 'ai')
+  assert.equal(moduleAt(h.http, '/p/p1/v1/forms/production/lead'), 'forms')
+  assert.equal(moduleAt(h.http, '/v1/projects/p1/forms/lead'), 'forms')
+  assert.equal(moduleAt(h.http, '/p/p1/v1/agent/status'), 'core')
+  assert.equal(moduleAt(h.http, '/p/p1/v1/assets/private-url/production/a1'), 'core')
+  assert.equal(moduleAt(h.http, '/files/private/p1/x.pdf'), 'core')
 })
 
 test('ai on: the AI routes answer; ai off: 404 module_disabled with a hint, and the AI governance refuses', async () => {

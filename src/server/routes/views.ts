@@ -61,7 +61,7 @@ export function registerViews(http: Http, app: App, h: Helpers) {
     nostore(c)
     return c.json(svc.headers.get(ctx, c.req.param('type')))
   })
-  http.patch(H, async (c) => {
+  http.patch(H, { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'content:read') // content:write on the type is checked by the header service
     const raw = await body(c)
     const b = isObj(raw) ? raw : {}

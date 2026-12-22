@@ -27,7 +27,7 @@ export function registerAiMemory(http: Http, app: App, h: Helpers) {
     if (p.kind !== 'user') throw unauthorized()
     return p
   }
-  http.get('/v1/auth/ai/export', (c) => {
+  http.get('/v1/auth/ai/export', { module: 'core' }, (c) => {
     const p = me(c)
     nocache(c)
     c.header('Content-Disposition', 'attachment; filename="separe-ai-data.json"')
@@ -37,7 +37,7 @@ export function registerAiMemory(http: Http, app: App, h: Helpers) {
 
   // TES-551 (design §7.2): an instance admin reads a person's preferences with a reason; the person sees the read in
   // Account › AI (adminReads). Project and organization admins never read them.
-  http.get('/v1/instance/users/:id/ai/preferences', (c) => {
+  http.get('/v1/instance/users/:id/ai/preferences', { module: 'core' }, (c) => {
     h.instanceAdmin(c)
     nocache(c)
     return c.json(readUserPreferences(app, c.get('principal'), c.req.param('id'), c.req.query('reason')))
@@ -51,7 +51,7 @@ export function registerAiMemory(http: Http, app: App, h: Helpers) {
     return a
   }
   const P = '/v1/projects/:pid/ai/instructions'
-  http.post(`${P}/propose`, async (c) => {
+  http.post(`${P}/propose`, { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'content:read')
     const { dry, rest } = dryOf(c, await body(c))
     const r = proposeInstruction(app, a, rest, { surface: 'mcp' }, { dryRun: dry })

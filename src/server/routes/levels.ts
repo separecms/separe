@@ -11,7 +11,7 @@ import type { Env, Helpers } from './shared.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
 import { can } from '../../auth/permissions.ts'
 import type { Permission, User } from '../../store/types.ts'
-import { SepareError, unauthorized } from '../../lib/errors.ts'
+import { unauthorized } from '../../lib/errors.ts'
 import { orgCaller, type OrgCaller, type OrgNeed } from '../../organizations/access.ts'
 import { moduleEnabled, moduleOff, type ModuleName } from '../../modules.ts'
 import { organizationPrincipal } from './organizations.ts'
@@ -19,12 +19,15 @@ import { organizationPrincipal } from './organizations.ts'
 export type Level = 'instance' | 'organization' | 'project'
 
 export interface LevelOptions {
-  /** The route changes what the level stores. */
+  /**
+   * The route changes what the level stores. An organization refuses a read-only agent credential (403) and, while it is
+   * suspended, everybody but the instance admin (423 organization_suspended).
+   */
   write?: boolean
   /**
    * The module the routes belong to: off where the caller asks (the instance, the organization, the project), the
-   * answer is 404 module_disabled (moduleOff). src/modules.ts gates project and instance paths it lists before the
-   * route runs; organization paths it cannot see, so this is their only check.
+   * answer is 404 module_disabled (moduleOff). The HTTP layer checks the module of a route on
+   * project and instance paths before it runs; at an organization this is the only check.
    */
   module?: ModuleName
   /** What a project caller needs (default admin). Anonymous callers get 401 first. */
@@ -36,12 +39,6 @@ export interface LevelOptions {
    * Default: reads yes, writes no (403 limited_to_projects).
    */
   limited?: boolean
-  /**
-   * How an organization write is refused. Absent: orgCaller's write check (a read-only agent credential 403, a
-   * suspended organization 423). Given: the caller must `manage` (not read-only, not limited), else this error; a
-   * suspended organization is not refused.
-   */
-  refuse?: () => SepareError
   /** An organization token that arrives as its per-project token view counts as the organization token (organizationPrincipal). */
   organizationToken?: boolean
 }
@@ -84,10 +81,9 @@ export function levelCaller(app: App, h: Pick<Helpers, 'access' | 'need' | 'inst
     }
     if (level === 'organization') {
       const principal = o.organizationToken ? organizationPrincipal(app, c.get('principal')) : c.get('principal')
-      const caller = orgCaller(app, principal, c.req.param('oid')!, o.organization ?? 'administrator', { write: write && !o.refuse, limited: o.limited ?? !write })
+      const caller = orgCaller(app, principal, c.req.param('oid')!, o.organization ?? 'administrator', { write, limited: o.limited ?? !write })
       moduleAt(o.module, undefined, caller.organization.id)
       const manage = !caller.readOnly && !caller.projects
-      if (write && !manage && o.refuse) throw o.refuse()
       return { level, projectId: null, organizationId: caller.organization.id, manage, principal, access: null, org: caller, user: caller.user }
     }
     const user = h.instanceAdmin(c)

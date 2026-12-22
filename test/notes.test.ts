@@ -5,9 +5,11 @@
 // the discussion through the comment engine with the comments module off, versions, activity, the module switch, and
 // the MCP tools with their denials.
 import { test } from 'node:test'
+import { moduleAt } from './route-module.ts'
+import { routeAt } from '../src/server/route-facts.ts'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { MODULE_INFO, moduleForPath, onlyModules, setInstanceModules } from '../src/modules.ts'
+import { MODULE_INFO, onlyModules, setInstanceModules } from '../src/modules.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { notesNotify, QUIET_MS } from '../src/notes/notify.ts'
 import { NOTE_TYPE, NOTEBOOK_TYPE } from '../src/notes/model.ts'
@@ -58,8 +60,8 @@ test('setup: the module, a schema, members and tokens', async () => {
 test('the module: its switch, description and routes', () => {
   assert.match(MODULE_INFO.notes.description, /personal to its author or shared/)
   assert.match(MODULE_INFO.notes.whenOff, /kept but hidden/)
-  assert.equal(moduleForPath(`/p/${h.pid}/v1/notes/production`)?.module, 'notes')
-  assert.deepEqual(moduleForPath(`/p/${h.pid}/v1/comments/production`)?.also, ['notes'])
+  assert.equal(moduleAt(h.http, `/p/${h.pid}/v1/notes/production`), 'notes')
+  assert.deepEqual(routeAt(h.http, 'GET', `/p/${h.pid}/v1/comments/production`)?.facts.openedBy, ['notes'])
 })
 
 test('notebooks: create, list, a duplicate name is refused', async () => {

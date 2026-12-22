@@ -4,7 +4,7 @@
 // organization opens its own settings.
 // TES-881: the organization's own sections (General, Projects, Usage, Members, Roles, Two-factor) are the Organization
 // group, at /instance/organization/<section>[/<sub>]. A section the server has too (API, Approvals, Client details,
-// Notifications, Digests, Email, AI, Modules & plugins, Activity's settings: ORG_SECTIONS `server`) is a part of that
+// Notifications, Digests, Email, AI, Modules & plugins, Activity's settings: `server` in ORGANIZATION) is a part of that
 // Server admin page (AdminOrgPart, #organization); its old address here redirects there.
 import { useMemo } from 'react'
 import { Navigate, useParams } from 'react-router'
@@ -13,7 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/app/common'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
-import { ORG_SECTIONS, adminOrgHref, adminOrgPath, orgApi, orgKeys, pairPartOn, useSingleOrganization, visibleOrgSections } from '@/lib/organizations'
+import { ORGANIZATION, adminOrgHref, adminOrgPath, orgApi, orgEnv, orgKeys, pairPartOn, useSingleOrganization } from '@/lib/organizations'
+import { locate, refusal, resolve } from '@/lib/nav-tree'
 import { PagePart } from '@/screens/instance/AdminSections'
 import { OrgCtx, type OrgPageCtx } from './context'
 import { ORG_SCREENS, orgPageCtx } from './sections'
@@ -29,17 +30,16 @@ export function AdminOrganizationPanel() {
   const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, true, adminOrgPath, true, sub) : null), [q.data, oid, sub])
   const moduleOn = useOrgModuleOn(q.data?.organization.settings) // TES-823
   // TES-881: a section the server has too is part of that Server admin page (its own sub-pages, an email or a digest, stay here).
-  const pair = ORG_SECTIONS.find((s) => s.id === section)?.server
+  const pair = locate(ORGANIZATION, [section ?? ''])?.node.server
   if (!single.org) return single.loading ? loading : <Navigate to="/instance/organizations" replace />
   if (pair && (!sub || pair.subs?.includes(sub))) return <Navigate to={adminOrgHref(section, sub)} replace />
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!ctx) return loading
-  const sections = visibleOrgSections(ctx.access, moduleOn)
-  const current = sections.find((s) => s.id === section)
-  // TES-809: a section that does not exist says so; one this role may not open goes to the first.
-  if (!current) return section && !ORG_SECTIONS.some((s) => s.id === section)
-    ? <SectionNotFound back={{ to: adminOrgPath(), label: 'Go to the organization' }} />
-    : <Navigate to={adminOrgPath(sections[0].id)} replace />
+  const at = resolve(ORGANIZATION, section ? [section] : [], orgEnv(ctx.access, moduleOn))
+  // TES-809: a section that does not exist says so; one of a module that is off goes to the first.
+  if (at.kind === 'unknown') return <SectionNotFound back={{ to: adminOrgPath(), label: 'Go to the organization' }} />
+  if (at.kind !== 'page') return <Navigate to={adminOrgPath(...at.to)} replace />
+  const current = at.node
   return (
     <OrgCtx.Provider value={ctx}>
       {ctx.suspended && <SuspendedNotice />}
@@ -50,13 +50,13 @@ export function AdminOrganizationPanel() {
 
 /**
  * TES-881: the organization's part of a Server admin page the server and the organization both have (single-organization
- * mode): under the server's part, as #organization, with the organization's screen of the same thing (ORG_SECTIONS
- * `server`). Nothing on other pages, with more than one organization, or while the section is hidden for it.
+ * mode): under the server's part, as #organization, with the organization's screen of the same thing (`server`
+ * in ORGANIZATION). Nothing on other pages, with more than one organization, or while the section is hidden for it.
  */
 export function AdminOrgPart({ item, sub }: { item: string; sub?: string }) {
   const single = useSingleOrganization()
   const oid = single.org?.id ?? ''
-  const section = ORG_SECTIONS.find((s) => s.server?.item === item)
+  const section = ORGANIZATION.nodes.find((s) => s.server?.item === item)
   const shown = !!section?.server && pairPartOn(section.server, sub)
   const q = useQuery({ queryKey: orgKeys.detail(oid), queryFn: () => orgApi.get(oid), enabled: !!oid && shown })
   const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, true, adminOrgPath, true, sub, true) : null), [q.data, oid, sub])
@@ -64,7 +64,7 @@ export function AdminOrgPart({ item, sub }: { item: string; sub?: string }) {
   if (!section || !shown || !single.org) return null
   if (q.error) return <PagePart id="organization"><ErrorState error={q.error} onRetry={() => q.refetch()} /></PagePart>
   if (!ctx) return <PagePart id="organization">{loading}</PagePart>
-  if (!visibleOrgSections(ctx.access, moduleOn).some((s) => s.id === section.id)) return null
+  if (refusal(section, orgEnv(ctx.access, moduleOn))) return null
   return (
     <OrgCtx.Provider value={ctx}>
       <PagePart id="organization">

@@ -158,6 +158,12 @@ export interface TypeDef {
    * each field's `audience` says who sees it.
    */
   profile?: boolean
+  /**
+   * TES-866, object types: how the type builder offers the type under **Add a field**. `false`: not at all (a part of
+   * another type). An object: its line and search words, the tab its field goes to, and `singleton: true` for a type
+   * that only makes sense on a singleton (site settings). Editing and validation do not read it.
+   */
+  palette?: false | { description?: string; keywords?: string; tab?: string; singleton?: boolean }
   /** WS-I: "private" documents are never returned to anonymous readers, even in public datasets. Default "public". */
   visibility?: Visibility
   /**

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Schema: checks, forms in code and changes
@@ -148,7 +148,7 @@ Notes on some kinds:
 - **`field_removed`**: the data is kept and becomes `unknown_field`. A removed field that still holds values adds the warning `fields_removed_with_data`, with counts.
 - **`field_settings_changed`**: any other setting of the field: `options`, `initialValue`, `hidden`, `readOnly`, `group`, `fieldset`, `width`, conditions. It is listed only when the field has no other change.
 - **`fields_reordered`**: the same fields of a type, an object or a list item in another order. The path is the type or the field that holds them. The form shows the fields in that order.
-- **`type_metadata_changed`**: title, description, icon, preview, presets, orderings, groups, fieldsets, `ai`, `translationSync` or `profile`.
+- **`type_metadata_changed`**: title, description, icon, preview, presets, orderings, groups, fieldsets, `ai`, `translationSync`, `profile` or `palette`.
 - **`visibility_changed`**: `visibility` or `perDocumentVisibility`.
 - **`field_made_private`**, **`field_made_public`**: a top-level field became [private or public](fields.md#private-fields): its own `visibility`, or that of its group or fieldset. Never breaking: the stored values stay; who reads them changes.
 - **`type_options_changed`**: the type's `options`: `dates`, `schedule`, and plugin keys such as [`og`](../share-images.md#type-options), [`seo`](../../guides/seo.md#which-types-get-seo) or `aiAssist`.

@@ -33,7 +33,7 @@ export function registerOrganizationBackups(http: Http, app: App, h: Helpers) {
     return c.json({ policy: ids ? { ...policy, leftOut: policy.leftOut.filter((x) => ids.includes(x.projectId)) } : policy, suspended: !!o.organization.suspendedAt, ...svc().overview(o.organization.id, { projectIds: ids }) })
   })
   // PATCH: only the fields given change. dryRun: what it would cover, pause and release; nothing is saved.
-  http.patch(B, async (c) => {
+  http.patch(B, { dryRun: true }, async (c) => {
     const o = caller(c, true)
     const b = await h.body<PolicyInput & { dryRun?: boolean }>(c)
     const before = svc().store.policy(o.organization.id)?.enabled ?? false

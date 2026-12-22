@@ -78,7 +78,7 @@ export function diffType(old: TypeDef, t: TypeDef, changes: SchemaChange[], o: D
   if (stableStringify(old.options ?? null) !== stableStringify(t.options ?? null)) changes.push({ kind: 'type_options_changed', path: name, breaking: false })
   const meta = (x: TypeDef) => stableStringify([x.title ?? null, x.description ?? null, x.icon ?? null, x.preview ?? null, x.presets ?? null, x.orderings ?? null, x.groups ?? null, x.fieldsets ?? null,
     // TES-720: without these a deploy that only changes one of them found no changes and saved nothing.
-    x.ai ?? null, x.translationSync ?? null, x.profile ?? null])
+    x.ai ?? null, x.translationSync ?? null, x.profile ?? null, x.palette ?? null])
   if (meta(old) !== meta(t)) changes.push({ kind: 'type_metadata_changed', path: name, breaking: false })
   // WS-C: per-site singletons change ids; site scoping / document i18n add required system fields.
   if (old.singleton && t.singleton && old.singleton !== t.singleton) changes.push({ kind: 'singleton_mode_changed', path: name, breaking: true })

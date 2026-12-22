@@ -289,7 +289,7 @@ export function readStoredResult(app: ToolContext['app'], ctx: Ctx, env: ToolRun
   const head = `[${art.id}: the result of ${art.tool}, characters ${from}–${from + page.length} of ${art.chars}${next === null ? ', the end' : `; next offset ${next}`}]`
   return { text: `${head}\n${page}`, summary: `${art.tool} result, ${from}–${from + page.length} of ${art.chars}` }
 }
-registerToolProvider(assistantTools)
+export const registerAssistantTools = () => registerToolProvider(assistantTools)
 
 /** TES-456: build a schema change (src/ai/schema-change.ts) and store it as a proposal of the turn or run. */
 async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Record<string, unknown>): Promise<ToolOutput> {

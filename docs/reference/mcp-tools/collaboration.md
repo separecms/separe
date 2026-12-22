@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # MCP: forms and collaboration
@@ -232,8 +232,9 @@ These tools are offered while the translation module is on. While it is off, a c
 - **`get_translation_work`** `{ jobId?, limit?, dataset? }`: for the `agent` provider, the segments to translate. It also returns the glossary and instructions. Follow the glossary terms.
 - **`submit_translations`** `{ jobId, documentId, lang, translations, dryRun?, dataset? }`: writes the draft and puts it in review.
 - **`list_translation_reviews`** `{ jobId?, dataset? }`: results waiting for a decision.
-- **`review_translation`** `{ items, decision, dryRun?, dataset? }`: `decision` is `accept` or `reject`. Run it with `dryRun: true` first.
-  - `accept` publishes the drafts. It needs `content:publish` and counts in the group `content.publish`. Accept only when the user asked for it.
+- **`review_translation`** `{ items, decision, dryRun?, dataset? }`: `decision` is `accept`, `publish` or `reject`. Run it with `dryRun: true` first.
+  - `accept` keeps the translations as drafts and closes their review. A token needs `content:publish` for it.
+  - `publish` makes the whole drafts live. It needs `content:publish` and counts in the group `content.publish`. Publish only when the user asked for it. An item accepted before can be published when you name its `documentId` and `locale`.
   - `reject` discards a new translation document, and restores the localized values a job wrote.
 - **The glossary and cancelling a job** have no tools. Use `call_api`:
 

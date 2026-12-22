@@ -119,7 +119,27 @@ export function checkSchema(def: unknown, opts: CheckOptions = {}): MetaIssue[] 
   })
   issues.push(...checkPrivacy(types)) // WS-I: visibility, forms, public→private references
   issues.push(...checkProfileType(types)) // TES-483
+  issues.push(...checkPalette(types)) // TES-866
   issues.push(...checkFieldVisibility(types)) // TES-858: private fields, groups and fieldsets
+  return issues
+}
+
+/** TES-866: `palette`: how the type builder offers an object type. */
+function checkPalette(types: TypeDef[]): MetaIssue[] {
+  const issues: MetaIssue[] = []
+  types.forEach((t, i) => {
+    if (!isObj(t) || t.palette === undefined) return
+    const path = `types[${i}].palette`
+    const p = t.palette as unknown
+    if (t.type !== 'object') { issues.push({ path, message: 'palette only applies to object types (reusable groups)' }); return }
+    if (p === false) return
+    if (!isObj(p)) { issues.push({ path, message: 'palette must be false or { description?, keywords?, tab?, singleton? }' }); return }
+    for (const [k, v] of Object.entries(p)) {
+      if (k === 'singleton') { if (typeof v !== 'boolean') issues.push({ path: `${path}.singleton`, message: 'singleton must be true or false' }) }
+      else if (!['description', 'keywords', 'tab'].includes(k)) issues.push({ path: `${path}.${k}`, message: `Unknown key "${k}". Keys: description, keywords, tab, singleton` })
+      else if (typeof v !== 'string' || !v.trim()) issues.push({ path: `${path}.${k}`, message: `${k} must be a text` })
+    }
+  })
   return issues
 }
 

@@ -3,10 +3,11 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, type LucideIcon, BellRing, Newspaper, Trash2 } from 'lucide-react'
+import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, BellRing, Newspaper, Trash2 } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
+import type { NavEnv, NavNode, NavTree } from './nav-tree'
 import { create } from '@/components/app/store'
 import type { AgentPolicy } from './agent'
 import type { ActivityEvent } from './activity'
@@ -259,50 +260,61 @@ export interface OrgServerPair { item: string; subs?: string[]; home?: string
 /** TES-881: does the server page /instance/<item>[/<sub>] carry the organization's part of this pair? */
 export const pairPartOn = (pair: OrgServerPair, sub: string | undefined) =>
   pair.subs ? !!sub && (pair.partOn ?? pair.subs).includes(sub) : !sub
-export interface OrgSection {
-  id: OrgSectionId; label: string; /** Its name in Server admin's list (one organization), where `label` is taken. */ adminLabel?: string; icon: LucideIcon; hint: string; group: 'Organization' | 'Access' | 'Resources'; allowed: (a: OrgAccess) => boolean
-  /** TES-823: shown only while this module is on for the organization. */ module?: 'notifications' | 'digests'
+export interface OrgNode extends NavNode {
+  id: OrgSectionId
+  /** The role that opens it (`administrator`, `developer`); without it, everyone in the organization has it. */ perm?: 'administrator' | 'developer'
+  /** Its name in Server admin's list (one organization), where `label` is taken. */ adminLabel?: string
   /** TES-881: one of the organization's tools, in its sidebar (like a project's tools); the rest are its Settings. */ tool?: boolean
   /** TES-881: the same thing at the server level (see OrgServerPair). */ server?: OrgServerPair
 }
 /**
- * Organization settings (/organizations/:oid/settings/<section>). Administrators see everything; developers see
- * General (read-only), Projects and Usage; members see Projects (the ones they can open) and Usage.
+ * What decides which of an organization's pages a person has: their role in it, and its modules.
+ * `moduleOn`: whether a module is on for the organization (TES-823); without it (not known yet, or the sidebar's few
+ * links) the pages of modules show, and their screens say when the module is off.
  */
-export const ORG_SECTIONS: OrgSection[] = [
-  { id: 'general', label: 'General', icon: Settings2, group: 'Organization', hint: 'Name, slug and the default role for new users', allowed: (a) => a.developer },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, group: 'Organization', hint: 'The organization\'s projects: create and transfer', allowed: () => true, tool: true },
-  { id: 'usage', label: 'Usage', icon: Gauge, group: 'Organization', hint: 'Quotas and what the organization uses', allowed: () => true, tool: true },
-  // 0.34 (TES-365). TES-881: with one organization, Server admin › Activity lists its events; Archive and Settings are one page there.
-  { id: 'activity', label: 'Activity', icon: History, group: 'Organization', hint: 'Who did what in the organization and its projects', allowed: (a) => a.admin, tool: true, server: { item: 'activity', subs: ['archive', 'settings'], partOn: ['settings'] } },
-  // TES-925: the trash of projects. With one organization, Server admin › Deleted projects lists the same projects (no part of its own there).
-  { id: 'deleted-projects', label: 'Deleted projects', icon: Trash2, group: 'Organization', hint: 'Projects that were deleted: restore one, or delete it for good', allowed: (a) => a.admin, server: { item: 'deleted-projects', subs: [] } },
-  { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People in the organization and their roles', allowed: (a) => a.admin },
-  // feat/org-roles: custom roles for every project of the organization (administrators edit; everyone else reads them).
-  { id: 'roles', label: 'Roles', icon: ShieldCheck, group: 'Access', hint: 'Custom roles offered in every project of the organization', allowed: () => true },
-  // TES-517 (B13): organization tokens and the agents people connected with their account (TES-446) on one page.
-  // TES-881: "API" at every level (a project's Settings › API, Server admin › API).
-  { id: 'tokens', label: 'API', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', allowed: (a) => a.admin, server: { item: 'tokens' } },
-  // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
-  { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', allowed: (a) => a.admin, server: { item: 'approvals' } },
-  // TES-835: required two-factor authentication for the organization's members.
-  { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', allowed: (a) => a.admin },
-  { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin, server: { item: 'modules' } },
-  { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin, server: { item: 'email' } }, // 0.22 (TES-333)
-  // TES-925: one backup policy for every project. No `server` pair: Server admin › Backups is the whole server's archives.
-  { id: 'backups', label: 'Backups', adminLabel: 'Project backups', icon: DatabaseBackup, group: 'Resources', hint: 'Back up every project of the organization by one policy, and see how it goes', allowed: (a) => a.admin },
-  // TES-823: the client details settings, and the IP policy of every log, for the organization's projects.
-  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin, server: { item: 'client-details' } }, // TES-838: the IP policy of every log; TES-888: the areas are its switches
-  // The notifications module: the organization's channels and rules (while the module is on for it).
-  { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', allowed: (a) => a.admin, module: 'notifications', server: { item: 'notifications' } },
-  // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).
-  { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', allowed: (a) => a.admin, module: 'digests', server: { item: 'digests' } },
-  // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
-  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true, server: { item: 'ai', subs: ['instructions', 'personas', 'agents'], home: 'instructions' } },
-]
-export const ORG_SECTION_GROUPS = ['Organization', 'Access', 'Resources'] as const
-/** `moduleOn`: whether a module is on for the organization; without it, module sections show (their screens say when it is off). */
-export const visibleOrgSections = (a: OrgAccess, moduleOn?: (name: string) => boolean) => ORG_SECTIONS.filter((s) => s.allowed(a) && (!s.module || !moduleOn || moduleOn(s.module)))
+export const orgEnv = (a: OrgAccess, moduleOn: (name: string) => boolean = () => true): NavEnv => ({ can: (role) => (role === 'administrator' ? a.admin : a.developer), moduleOn })
+/**
+ * The pages of an organization (/organizations/:oid/settings/<section>), one tree (lib/nav-tree.ts) read by its sidebar, its
+ * settings, Server admin with one organization and the assistant's location. Adding a page: an entry here, and its
+ * screen in screens/organizations/sections.tsx. Administrators see everything; developers see General (read-only),
+ * Projects and Usage; members see Projects (the ones they can open) and Usage.
+ */
+export const ORGANIZATION: NavTree<NavEnv, OrgNode> = {
+  label: 'Organization settings',
+  groups: ['Organization', 'Access', 'Resources'].map((g) => ({ id: g, label: g })),
+  opensOn: (n) => !n.tool,
+  nodes: [
+    { id: 'general', label: 'General', icon: Settings2, group: 'Organization', hint: 'Name, slug and the default role for new users', perm: 'developer' },
+    { id: 'projects', label: 'Projects', icon: FolderKanban, group: 'Organization', hint: 'The organization\'s projects: create and transfer', tool: true },
+    { id: 'usage', label: 'Usage', icon: Gauge, group: 'Organization', hint: 'Quotas and what the organization uses', tool: true },
+    // 0.34 (TES-365). TES-881: with one organization, Server admin › Activity lists its events; Archive and Settings are one page there.
+    { id: 'activity', label: 'Activity', icon: History, group: 'Organization', hint: 'Who did what in the organization and its projects', perm: 'administrator', tool: true, server: { item: 'activity', subs: ['archive', 'settings'], partOn: ['settings'] } },
+    // TES-925: the trash of projects. With one organization, Server admin › Deleted projects lists the same projects (no part of its own there).
+    { id: 'deleted-projects', label: 'Deleted projects', icon: Trash2, group: 'Organization', hint: 'Projects that were deleted: restore one, or delete it for good', perm: 'administrator', server: { item: 'deleted-projects', subs: [] } },
+    { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People in the organization and their roles', perm: 'administrator' },
+    // feat/org-roles: custom roles for every project of the organization (administrators edit; everyone else reads them).
+    { id: 'roles', label: 'Roles', icon: ShieldCheck, group: 'Access', hint: 'Custom roles offered in every project of the organization' },
+    // TES-517 (B13): organization tokens and the agents people connected with their account (TES-446) on one page.
+    // TES-881: "API" at every level (a project's Settings › API, Server admin › API).
+    { id: 'tokens', label: 'API', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', perm: 'administrator', server: { item: 'tokens' } },
+    // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
+    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', perm: 'administrator', server: { item: 'approvals' } },
+    // TES-835: required two-factor authentication for the organization's members.
+    { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', perm: 'administrator' },
+    { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', perm: 'administrator', server: { item: 'modules' } },
+    { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', perm: 'administrator', server: { item: 'email' } }, // 0.22 (TES-333)
+    // TES-925: one backup policy for every project. No `server` pair: Server admin › Backups is the whole server's archives.
+    { id: 'backups', label: 'Backups', adminLabel: 'Project backups', icon: DatabaseBackup, group: 'Resources', hint: 'Back up every project of the organization by one policy, and see how it goes', perm: 'administrator' },
+    // TES-823: the client details settings, and the IP policy of every log, for the organization's projects.
+    { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', perm: 'administrator', server: { item: 'client-details' } }, // TES-838: the IP policy of every log; TES-888: the areas are its switches
+    // The notifications module: the organization's channels and rules (while the module is on for it).
+    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', perm: 'administrator', module: 'notifications', server: { item: 'notifications' } },
+    // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).
+    { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', perm: 'administrator', module: 'digests', server: { item: 'digests' } },
+    // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
+    { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', server: { item: 'ai', subs: ['instructions', 'personas', 'agents'], home: 'instructions' } },
+  ],
+}
 /** Is a module on for the organization: on for the server and not switched off by the organization. */
 export const orgModuleOn = (settings: OrgSettings | undefined | null, instanceOn: (name: string) => boolean) => (name: string) => instanceOn(name) && settings?.modules?.[name] !== false
 /**
@@ -310,7 +322,7 @@ export const orgModuleOn = (settings: OrgSettings | undefined | null, instanceOn
  * the pair's page (its default page, or the shared tab), marked #organization; the rest is /instance/organization/….
  */
 export function adminOrgHref(section?: string, sub?: string): string {
-  const pair = ORG_SECTIONS.find((s) => s.id === section)?.server
+  const pair = ORGANIZATION.nodes.find((s) => s.id === section)?.server
   if (!pair) return adminOrgPath(section, sub)
   if (sub && !pair.subs?.includes(sub)) return adminOrgPath(section, sub) // the organization's own sub-page (an email, a digest)
   const page = sub ?? pair.home

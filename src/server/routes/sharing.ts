@@ -4,14 +4,14 @@
 //   GET    /p/:pid/:ver/access/:dataset/:id      who has access to a document, the caller's level, what they may change
 //   GET    /p/:pid/:ver/access/:dataset/:id/people  the members who may be invited (?q= words), for who may change access
 //   PATCH  /p/:pid/:ver/access/:dataset/:id      { restricted?, generalAccess?: 'restricted'|'view'|'comment', add?: [{ user, level }], remove?: [user], dryRun? }
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/types.ts'
 import { unauthorized } from '../../lib/errors.ts'
 import { type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerSharing(http: Http, app: App, h: Helpers) {
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/p/:pid/:ver' })
   const ctxOf = (c: Context<Env>): Ctx => {
     const ctx = h.pctx(c)
     if (ctx.access.principal.kind === 'anonymous') throw unauthorized()
@@ -30,10 +30,9 @@ export function registerSharing(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(app.sharing.candidates(ctxOf(c), c.req.param('id'), c.req.query('q') ?? ''))
   })
-  r.patch('/access/:dataset/:id', async (c) => {
+  r.patch('/access/:dataset/:id', { dryRun: true }, async (c) => {
     const ctx = ctxOf(c)
     const b = await h.body(c)
     return c.json(app.sharing.update(ctx, c.req.param('id'), { ...b, dryRun: h.bool(c.req.query().dryRun) || b.dryRun === true }))
   })
-  http.route('/p/:pid/:ver', r)
 }

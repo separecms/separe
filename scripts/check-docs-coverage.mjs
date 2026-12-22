@@ -13,7 +13,7 @@
 //            or a page of docs/reference/http-api/
 //   cli      every CLI command and subcommand (sdk/cli/commands.ts) is in docs/reference/cli.md or a page of
 //            docs/reference/cli/
-//   studio   every Studio tool id (admin/src/lib/nav.ts) has a TOOL_HELP page (admin/src/lib/docs.ts) and the page exists
+//   studio   every Studio tool (defineTool in admin/src/lib/tools.ts) has a help page and the page exists
 //   guides   every page under docs/getting-started, guides (and sub-folders), self-hosting, extending and reference is linked from docs/README.md
 //   notes    no temporary *-notes.md files under docs/guides
 //
@@ -237,21 +237,21 @@ export function mcpToolsIn(rawSrc) {
 // ------------------------------------------------------------------------------------------------ routes
 
 /**
- * Routes a server source registers: `<router>.<method>('/path' | `${CONST}/path`)`, with sub-routers mounted by
- * `http.route('/prefix', router)`. Unresolvable template parts become a parameter segment.
+ * Routes a server source registers: `<router>.<method>('/path' | `${CONST}/path`)`, where the router is `http` or a scope
+ * of it (`const p = http.scope({ base: '/prefix' })`, src/server/route-facts.ts). Unresolvable template parts become a parameter segment.
  */
 export function routesIn(rawSrc) {
   const src = stripComments(rawSrc)
   const consts = new Map()
   for (const m of src.matchAll(/const\s+(\w+)\s*=\s*(['`])([^'`$]*)\2/g)) consts.set(m[1], m[3])
   const resolveTpl = (s) => s.replace(/\$\{\s*(\w+)\s*\}/g, (_, n) => consts.has(n) ? consts.get(n) : ':param').replace(/\$\{[^}]*\}/g, ':param')
-  const mounts = new Map()
-  for (const m of src.matchAll(/\bhttp\.route\(\s*(['`])([^'`]+)\1\s*,\s*(\w+)\s*\)/g)) mounts.set(m[3], resolveTpl(m[2]))
+  const scopes = new Map([['http', '']])
+  for (const m of src.matchAll(/\bconst\s+(\w+)\s*=[^=\n]*?\bhttp\.scope\(\{([^}]*)\}/g)) scopes.set(m[1], resolveTpl(/\bbase:\s*(['`])([^'`]+)\1/.exec(m[2])?.[2] ?? ''))
   const out = []
   const add = (router, method, raw) => {
     if (!raw.startsWith('/') && !raw.startsWith('${')) return
-    if (router !== 'http' && !mounts.has(router)) return
-    const path = (mounts.get(router) ?? '') + resolveTpl(raw)
+    if (!scopes.has(router)) return
+    const path = scopes.get(router) + resolveTpl(raw)
     out.push({ method, path: path.replace(/\/$/, '') || '/' })
   }
   for (const m of src.matchAll(/\b(\w+)\.(get|post|put|patch|delete|all)\(\s*(['`])([^'`]+)\3/g)) add(m[1], m[2].toUpperCase(), m[4])
@@ -375,27 +375,9 @@ export function cliDocumented(md, command, sub) {
 
 // ------------------------------------------------------------------------------------------------ Studio
 
-/** Sidebar ids: `PROJECT_NAV` in admin/src/lib/nav.ts (0.12), or a `NAV` list as ProjectLayout.tsx had before. */
-export function navIds(src) {
-  // 0.17: the tools are PRIMARY_NAV, DEVELOPER_NAV (arrays) and DASHBOARD_NAV (one item); 2026-11-16: PROJECT_NAV (one
-  // array, each item with its section) and DASHBOARD_NAV; 0.12: PROJECT_NAV (groups); before, NAV.
-  const lists = ['const PRIMARY_NAV', 'const DEVELOPER_NAV', 'const PROJECT_NAV'].map((k) => src.indexOf(k)).filter((i) => i >= 0)
-  if (lists.length) {
-    const ids = lists.flatMap((start) => [...src.slice(start, src.indexOf('\n]', start)).matchAll(/\bid:\s*'([^']*)'/g)].map((m) => m[1]))
-    const one = src.indexOf('const DASHBOARD_NAV')
-    if (one >= 0) { const m = /\bid:\s*'([^']*)'/.exec(src.slice(one, src.indexOf('\n', one))); if (m) ids.push(m[1]) }
-    return ids
-  }
-  const start = src.indexOf('const NAV')
-  if (start < 0) return []
-  const end = src.indexOf('\n]', start)
-  return [...src.slice(start, end).matchAll(/\bid:\s*'([^']*)'/g)].map((m) => m[1])
-}
-/** TOOL_HELP entries in admin/src/lib/docs.ts. */
-export function toolHelp(src) {
-  const start = src.indexOf('TOOL_HELP')
-  const body = src.slice(start, src.indexOf('\n}', start))
-  return new Map([...body.matchAll(/^\s*(?:'([^']*)'|(\w+)):\s*'([^']+)'/gm)].map((m) => [m[1] ?? m[2], m[3]]))
+/** The Studio's tools (admin/src/lib/tools.ts): the id and the help page of each defineTool({ … }) in the source. */
+export function studioTools(src) {
+  return new Map([...src.matchAll(/defineTool\(\{\s*id: '([^']+)'((?:(?!defineTool\()[^])*)/g)].map((m) => [m[1], /\bhelp: '([^']+)'/.exec(m[2])?.[1]]))
 }
 
 /** A reference page split into an index and one page per area (TES-632): the index and the pages of its folder. */
@@ -479,11 +461,9 @@ async function main() {
   }
 
   // studio
-  const ids = navIds(read('admin/src/lib/nav.ts'))
-  const help = toolHelp(read('admin/src/lib/docs.ts'))
-  counts.studio = ids.length
-  for (const id of ids) if (!help.has(id)) gap('studio', `NAV "${id}" has no TOOL_HELP entry`, 'admin/src/lib/docs.ts')
-  for (const [id, page] of help) if (!existsSync(join(ROOT, 'docs', page))) gap('studio', `TOOL_HELP "${id}" → docs/${page} does not exist`, 'admin/src/lib/docs.ts')
+  const tools = studioTools(read('admin/src/lib/tools.ts'))
+  counts.studio = tools.size
+  for (const [id, page] of tools) if (!page || !existsSync(join(ROOT, 'docs', page))) gap('studio', `tool "${id}" ${page ? `→ docs/${page} does not exist` : 'has no help page'}`, 'admin/src/lib/tools.ts')
 
   // guides
   const index = read('docs/README.md')

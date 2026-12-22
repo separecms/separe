@@ -1,11 +1,11 @@
 // Translations › Jobs › <job> (translations/jobs/<id>): one translation job on a page of its own, replacing the job
 // sheet. The job's facts and progress, then every document and language it covers: status, segments,
-// memory hits, glossary and completeness issues, and accept or reject for translations waiting for review (the Review
-// tab's actions, per document). Cancel, resume and Review in the header. Active jobs poll every 1.5 s.
+// memory hits, glossary and completeness issues, and accept, publish or reject for translations waiting for review (the
+// Review tab's actions, per document). An accepted translation that is still a draft can be published here (TES-936). Cancel, resume and Review in the header. Active jobs poll every 1.5 s.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Ban, BookOpenCheck, Check, ExternalLink, Loader2, RotateCcw, SearchX, X } from 'lucide-react'
+import { AlertTriangle, Ban, BookOpenCheck, Check, ExternalLink, Loader2, RotateCcw, SearchX, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
@@ -22,6 +22,7 @@ import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { BackLink, DetailMissing } from '@/components/app/detail-page'
+import { PublishTranslationsDialog } from './PublishTranslationsDialog'
 
 
 const ITEM_TONE: Record<ItemStatus, Tone> = {
@@ -77,6 +78,9 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
   const typeTitle = useTypeTitle()
   const [busy, setBusy] = useState<string | null>(null)
   const canWrite = p.can('content:write')
+  const canPublish = p.can('content:publish')
+  const [publishing, setPublishing] = useState<JobItem[] | null>(null)
+  const drafts = j.items.filter((i) => i.status === 'accepted' && i.draft)
   const refresh = () => { qc.invalidateQueries({ queryKey: trKeys.all(p.pid) }); qc.invalidateQueries({ queryKey: ['translations', p.pid, p.ds] }) }
   const act = async (kind: 'cancel' | 'resume') => {
     if (kind === 'cancel' && !(await confirmDialog({ title: 'Cancel this job?', description: 'Documents not translated yet are skipped. Translations already written stay in the review queue.', confirmLabel: 'Cancel job', destructive: true }))) return
@@ -89,8 +93,8 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
     try {
       const r = await tr.decide(decision, [{ jobId: j.id, documentId: i.documentId, locale: i.targetLocale }])
       const failed = r.results.find((x) => x.error)
-      if (failed) toast.error(decision === 'accept' ? 'Could not publish the translation' : 'Could not reject the translation', { description: failed.error?.message })
-      else toast.success(decision === 'accept' ? 'Translation published' : 'Translation rejected')
+      if (failed) toast.error(decision === 'accept' ? 'Could not accept the translation' : 'Could not reject the translation', { description: failed.error?.message })
+      else toast.success(decision === 'accept' ? 'Translation accepted' : 'Translation rejected', decision === 'accept' ? { description: 'Kept as a draft. Nothing is published.' } : undefined)
       refresh()
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
@@ -109,6 +113,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {canCancel && <Button size="sm" variant="outline" onClick={() => act('cancel')} disabled={!!busy}>{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <Ban />}Cancel job</Button>}
             {canResume && <Button size="sm" variant="outline" onClick={() => act('resume')} disabled={!!busy}>{busy === 'resume' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Resume</Button>}
+            {canPublish && drafts.length > 0 && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setPublishing(drafts)} data-testid="job-publish-accepted"><Send />Publish {drafts.length} accepted…</Button>}
             {j.counts.translated > 0 && <Button size="sm" asChild><Link to={p.to('translations', 'review')}><BookOpenCheck />Review all {j.counts.translated}</Link></Button>}
           </div>
         </div>
@@ -142,7 +147,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
       </div>
 
       <div className="min-w-0" data-testid="job-items">
-        <SectionCard title="Documents" description="Each document and language of the job. Translations in review are drafts until accepted." bodyClassName="p-0 sm:p-0">
+        <SectionCard title="Documents" description="Each document and language of the job. Accepted translations stay drafts until you publish them." bodyClassName="p-0 sm:p-0">
           {j.items.length === 0 ? <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">No documents (or none you may read).</p> : (
             <ul className="divide-y" aria-label="Documents">
               {j.items.map((i) => {
@@ -161,9 +166,10 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 pl-[3.25rem] sm:pl-0">
-                        <ToneBadge tone={ITEM_TONE[i.status]} className="font-normal" data-testid="job-item-status">{ITEM_STATUS[i.status]}</ToneBadge>
+                        <ToneBadge tone={ITEM_TONE[i.status]} className="font-normal" data-testid="job-item-status">{ITEM_STATUS[i.status]}{i.status === 'accepted' && i.draft ? ', not published' : ''}</ToneBadge>
+                        {canPublish && i.draft && (i.status === 'translated' || i.status === 'accepted') && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setPublishing([i])} aria-label={`Publish ${i.title || i.documentId} (${i.targetLocale})…`}><Send />Publish…</Button>}
                         {i.status === 'translated' && canWrite && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => decide('reject', i)} aria-label={`Reject ${i.title || i.documentId} (${i.targetLocale})`}>{busy === `reject:${k}` ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>}
-                        {i.status === 'translated' && p.can('content:publish') && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => decide('accept', i)} aria-label={`Accept ${i.title || i.documentId} (${i.targetLocale})`}>{busy === `accept:${k}` ? <Loader2 className="animate-spin" /> : <Check />}Accept</Button>}
+                        {i.status === 'translated' && canWrite && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => decide('accept', i)} aria-label={`Accept ${i.title || i.documentId} (${i.targetLocale})`}>{busy === `accept:${k}` ? <Loader2 className="animate-spin" /> : <Check />}Accept</Button>}
                         <Button variant="ghost" size="icon-sm" asChild aria-label={`Open ${i.title || i.documentId} (${i.targetLocale})`}><Link to={docTo}><ExternalLink /></Link></Button>
                       </div>
                     </div>
@@ -183,6 +189,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
           )}
         </SectionCard>
       </div>
+      {publishing && <PublishTranslationsDialog items={publishing} onClose={() => setPublishing(null)} onDone={refresh} />}
     </Page>
   )
 }

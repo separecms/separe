@@ -2,7 +2,8 @@
 // checks and the review step. Every content write goes through
 // ContentService actions (translate / edit / publish / discard), so validation, history, webhooks and permissions
 // apply as for any other write. Results are drafts: they wait in the review queue (this module's items, mirrored into
-// the agent review queue) until an editor accepts (publishes) or rejects (reverts or discards) them.
+// the agent review queue) until an editor accepts them (they stay drafts) or rejects (reverts or discards) them.
+// Publishing is a decision of its own (TES-936).
 import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/service.ts'
 import type { Doc } from '../../query/index.ts'
@@ -14,6 +15,7 @@ import { isObj, stableStringify, type Obj } from '../../lib/json.ts'
 import { isDocI18n, isSiteScoped } from '../../schema/i18n.ts'
 import { localesOfSite, translationStatus } from '../../content/i18n.ts'
 import { agents } from '../../agent/index.ts'
+import { isPerson } from '../../ai/provenance.ts'
 import { TranslationStore, type Job, type JobItem, type JobCounts, type IssueOut, type GlossaryEntry } from './store.ts'
 import { unitsOf, unitMissing, translateUnit, applyUnits, revertLocalized, type Mode, type Segment, type Unit } from './segments.ts'
 import { termsFor, checkSegment, glossaryPrompt, type GlossaryTerm } from './glossary.ts'
@@ -33,6 +35,9 @@ import type { ActivityAction } from '../../activity/actions.ts'
 /** 0.121: an unknown or unreadable job, with where the ids are. */
 const jobNotFound = (id: unknown) => new SepareError(404, 'not_found', `Translation job ${String(id)} not found`, { hint: 'list_translation_jobs (GET /v1/projects/<project>/translation/jobs) lists the jobs of the dataset; pass dataset when the job is in another one' })
 export type Scope = 'missing' | 'outdated' | 'all'
+export type ReviewDecision = 'accept' | 'publish' | 'reject'
+export const REVIEW_DECISIONS: ReviewDecision[] = ['accept', 'publish', 'reject']
+const OUTCOME: Record<ReviewDecision, string> = { accept: 'accepted', publish: 'published', reject: 'rejected' }
 export const SCOPES: Scope[] = ['missing', 'outdated', 'all']
 const MAX_ITEMS = 5000
 
@@ -363,7 +368,8 @@ export class TranslationService {
     if (!j || (ctx.access.datasets && !ctx.access.datasets.includes(j.dataset)) || !this.#visible(ctx, j)) throw jobNotFound(id)
     const jctx = { ...ctx, ds: this.app.dataset(ctx.project, j.dataset) }
     const items = withItems ? this.store.items(j.id).filter((i) => this.#sees(jctx, i)) : undefined
-    return { ...this.#view(ctx, j), ...(items ? { items: items.map(({ work, ...rest }) => ({ ...rest, hasWork: !!work })) } : {}) }
+    const raw = items?.length ? this.app.store.load(jctx.ds) : null
+    return { ...this.#view(ctx, j), ...(items ? { items: items.map(({ work, ...rest }) => ({ ...rest, hasWork: !!work, draft: !!rest.targetId && raw!.has(`drafts.${rest.targetId}`) })) } : {}) }
   }
 
   jobs(ctx: Ctx, opts: { all?: boolean; status?: string; limit?: number } = {}) {
@@ -651,27 +657,44 @@ export class TranslationService {
     return out
   }
 
-  /** Accept (publish) or reject (revert or discard) translated items. */
-  decide(ctx: Ctx, decision: 'accept' | 'reject', refs: { jobId: string; documentId?: string; locale?: string }[], opts: { dryRun?: boolean } = {}) {
+  /**
+   * TES-936: accept (the translation stays in the draft), publish (the whole draft goes live) or reject (revert or
+   * discard) translated items. A named item that was accepted before can still be published.
+   */
+  decide(ctx: Ctx, decision: ReviewDecision, refs: { jobId: string; documentId?: string; locale?: string }[], opts: { dryRun?: boolean } = {}) {
     if (!Array.isArray(refs) || !refs.length) throw new SepareError(400, 'bad_request', 'items must list { jobId, documentId?, locale? }', { hint: 'Omit documentId to decide every item of a job that waits for review' })
+    // As for agents' drafts (TES-931): people who write may accept; a token needs the right to publish, so an agent does not accept its own work.
+    const perm = decision === 'publish' || (decision === 'accept' && !isPerson(ctx.access)) ? 'content:publish' : 'content:write'
+    if (!can(ctx.access, perm, ctx.ds.name)) throw forbidden(perm)
     const items = this.#refs(ctx, refs)
-    const perm = decision === 'accept' ? 'content:publish' : 'content:write'
     for (const i of items) if (!can(ctx.access, perm, ctx.ds.name, i.type)) throw forbidden(`${perm} on ${i.type}`)
     const results: { jobId: string; documentId: string; locale: string; targetId: string | null; outcome: string; error?: { code: string; message: string } }[] = []
     const touched = new Set<string>()
+    const published = new Set<string>() // several languages of one document share a draft
     for (const i of items) {
       const res = { jobId: i.jobId, documentId: i.documentId, locale: i.targetLocale, targetId: i.targetId }
-      if (i.status !== 'translated' || !i.targetId) { results.push({ ...res, outcome: 'skipped', error: { code: 'item_not_in_review', message: `The item is ${i.status}` } }); continue }
-      const hasDraft = this.app.store.load(ctx.ds).has(`drafts.${i.targetId}`)
+      const hasDraft = !!i.targetId && this.app.store.load(ctx.ds).has(`drafts.${i.targetId}`)
+      const open = i.status === 'translated' || (decision === 'publish' && i.status === 'accepted' && (hasDraft || published.has(i.targetId ?? '')))
+      if (!open || !i.targetId) {
+        results.push({ ...res, outcome: 'skipped', error: { code: 'item_not_in_review', message: decision === 'publish' && i.status === 'accepted' ? 'The translation has no unpublished draft' : `The item is ${i.status}` } })
+        continue
+      }
       try {
-        if (decision === 'accept') {
-          if (hasDraft) this.app.content.actions(ctx, [{ actionType: 'publish', id: i.targetId }], { dryRun: opts.dryRun })
-        } else if (hasDraft) this.#reject(ctx, i, !!opts.dryRun)
+        if (decision === 'publish') {
+          if (hasDraft && !published.has(i.targetId)) this.app.content.actions(ctx, [{ actionType: 'publish', id: i.targetId }], { dryRun: opts.dryRun })
+          published.add(i.targetId)
+        } else if (decision === 'reject' && hasDraft) this.#reject(ctx, i, !!opts.dryRun)
         if (!opts.dryRun) {
-          this.store.setItem(i.jobId, i.documentId, i.targetLocale, { status: decision === 'accept' ? 'accepted' : 'rejected', work: null })
-          try { agents(this.app).store.resolveProposal(ctx.ds.id, i.targetId) } catch { /* mirror only */ }
+          this.store.setItem(i.jobId, i.documentId, i.targetLocale, { status: decision === 'reject' ? 'rejected' : 'accepted', work: null })
+          // The Inbox holds one review per draft: it closes with the last language that waits in it.
+          if (!this.store.itemsByTarget(ctx.ds.id, i.targetId).length) {
+            try {
+              if (decision === 'accept') agents(this.app).keepDraft(ctx, i.targetId)
+              else agents(this.app).store.resolveProposal(ctx.ds.id, i.targetId)
+            } catch { /* mirror only */ }
+          }
         }
-        results.push({ ...res, outcome: opts.dryRun ? `would_${decision}` : decision === 'accept' ? 'accepted' : 'rejected' })
+        results.push({ ...res, outcome: opts.dryRun ? `would_${decision}` : OUTCOME[decision] })
         touched.add(i.jobId)
       } catch (e) {
         const first = e instanceof SepareError && Array.isArray(e.details) ? (e.details as { path?: string; message?: string }[])[0] : undefined
@@ -706,7 +729,7 @@ export class TranslationService {
 
   // ------------------------------------------------------------------------------------------------ commit listener
 
-  /** Review bookkeeping for drafts published or discarded elsewhere. */
+  /** Review bookkeeping for drafts published, discarded or reviewed elsewhere. */
   #onCommit(ctx: Ctx, w: PreparedWrite) {
     const touched = new Set<string>()
     for (const id of w.deletes) {
@@ -714,6 +737,14 @@ export class TranslationService {
       for (const i of this.store.itemsByTarget(ctx.ds.id, baseOf(id))) {
         const kind = w.kinds.get(id)
         this.store.setItem(i.jobId, i.documentId, i.targetLocale, { status: kind === 'publish' ? 'accepted' : 'rejected', work: null })
+        touched.add(i.jobId)
+      }
+    }
+    // TES-936: a person looked at the draft (Approve in the Inbox, Mark as reviewed in the editor): accepted.
+    for (const d of w.upserts) {
+      if (!isDraftId(d._id) || w.kinds.get(d._id) !== 'review') continue
+      for (const i of this.store.itemsByTarget(ctx.ds.id, baseOf(d._id))) {
+        this.store.setItem(i.jobId, i.documentId, i.targetLocale, { status: 'accepted', work: null })
         touched.add(i.jobId)
       }
     }

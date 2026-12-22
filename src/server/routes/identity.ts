@@ -218,7 +218,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
   // TES-693: a longer "Don't ask again" (stepUpMinutes up, or on from 0) asks for a confirmation that a remembered one
   // never replaces (agents may: they never confirm, so they gain nothing). Shorter or off asks nothing.
   const stepUpLonger = (next: unknown) => typeof next === 'number' && next > resolveSessionSettings(app).settings.stepUpMinutes
-  http.patch('/v1/instance/sessions', async (c) => { // TES-517: PATCH merges (values left out keep their value)
+  http.patch('/v1/instance/sessions', { dryRun: true }, async (c) => { // TES-517: PATCH merges (values left out keep their value)
     const me = instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')
     const b = await body(c)
@@ -299,7 +299,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
   // TES-715: one instance role or status for many accounts, as PATCH /v1/projects/:pid/members and
   // PATCH /v1/organizations/:oid/members do for members: { userIds, role?: "instance-admin" | "user",
   // status?: "active" | "disabled", dryRun? }. All or nothing: any problem changes nobody, and the dry run lists them.
-  http.patch('/v1/instance/users', async (c) => {
+  http.patch('/v1/instance/users', { dryRun: true }, async (c) => {
     const me = instanceAdmin(c)
     const b = await body(c)
     const userIds = readUserIds(b.userIds)
@@ -563,7 +563,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const status = c.req.query('status') as Invitation['status'] | undefined
     return c.json({ invitations: store.invitations(null, status).map(inviteOut) })
   })
-  http.post('/v1/instance/invitations', async (c) => {
+  http.post('/v1/instance/invitations', { dryRun: true }, async (c) => {
     const me = instanceAdmin(c)
     const b = await body(c)
     // TES-715: several addresses, as the project and organization invitations. A dry run of one address takes the same
@@ -693,7 +693,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     if (powerful) noticeAdminRole(app, a.principal.kind === 'user' ? a.principal.user : null, `${app.admin.userById(uid)?.email ?? uid} the ${ref.label} role in ${app.project(a.projectId).name}`, { projects: [a.projectId] })
     return c.json({ ok: true, member: memberOut(a.projectId).find((m) => m.id === uid) })
   })
-  http.delete('/v1/projects/:pid/members/:uid', (c) => {
+  http.delete('/v1/projects/:pid/members/:uid', { whileReadOnly: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const op: MemberOp = { kind: 'remove' }
     const plan = planMembers(app, a, a.projectId, [c.req.param('uid')], op)
@@ -708,7 +708,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const status = c.req.query('status') as Invitation['status'] | undefined
     return c.json({ invitations: store.invitations(a.projectId, status).map(inviteOut) })
   })
-  http.post('/v1/projects/:pid/invitations', async (c) => {
+  http.post('/v1/projects/:pid/invitations', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     // feat/org-roles: several addresses with one role. A dry run of one address takes the same path, so `dryRun` is
@@ -733,7 +733,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const r = await id.resend(inv, app.project(a.projectId), inviter, a)
     return c.json({ invitation: inviteOut(r.invitation), inviteUrl: linkFor(r), emailSent: r.emailSent, emailError: r.emailError })
   })
-  http.delete('/v1/projects/:pid/invitations/:id', (c) => {
+  http.delete('/v1/projects/:pid/invitations/:id', { whileReadOnly: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const inv = projectInvitation(a.projectId, c.req.param('id'))
     if (inv.status !== 'pending') throw new SepareError(409, 'invitation_closed', `Invitation is ${inv.status}`)

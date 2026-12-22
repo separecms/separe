@@ -34,7 +34,7 @@ type Filter = 'all' | 'inherited' | 'project' | 'dataset' | 'agent' | 'proposed'
 const UNUSED_DAYS = 180
 const isUnused = (i: Instruction) => i.status !== 'pending' && (!i.lastUsedAt || Date.now() - Date.parse(i.lastUsedAt) > UNUSED_DAYS * 86_400_000)
 
-export function InstructionsView({ scope, canWrite, project, onDataset, previewTo, orgName }: {
+export function InstructionsView({ scope, canWrite, project, onDataset, previewTo, orgName, serverListed = false }: {
   scope: InstructionScope
   canWrite: boolean
   /** Project screens: the project's datasets, agents and schema, seen from `project.dataset`. */
@@ -43,6 +43,8 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
   /** Project admins: the effective prompt page. */
   previewTo?: string
   orgName?: string
+  /** An organization's part of Server admin › AI: the server's own instructions are listed above it, so not again here. */
+  serverListed?: boolean
 }) {
   const [params, setParams] = useSearchParams()
   const isProject = scope.kind === 'project'
@@ -107,7 +109,7 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
       rows: own.filter((i) => i.level === 'agent' && i.agentId === a.id), addDefaults: { level: 'agent' as const, agent: a.slug } })),
   ].map((g) => ({ ...g, icon: <g.icon className="size-4" aria-hidden /> })) : [
     // TES-551 (M2): an organization sees the server's instructions its projects get first (read-only here).
-    ...(scope.kind === 'organization' && inherited.length ? [{ key: 'all' as Filter, id: 'instance', title: 'From the server', icon: <LevelIcon level="instance" />,
+    ...(scope.kind === 'organization' && inherited.length && !serverListed ? [{ key: 'all' as Filter, id: 'instance', title: 'From the server', icon: <LevelIcon level="instance" />,
       hint: 'Instance admins set these for every project on this server; they come before the organization’s. Read-only here.', rows: inherited }] : []),
     { key: 'all' as Filter, id: scope.kind, title: scope.kind === 'instance' ? 'Server instructions' : 'Organization instructions', icon: <BookText className="size-4" aria-hidden />,
       hint: scope.kind === 'instance' ? 'Every project on this server gets these, before its organization’s and its own.' : 'Every project of the organization gets these, after the server’s and before its own.', rows: own,
@@ -117,7 +119,7 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
     proposed: proposed.length, unused: own.filter(isUnused).length }
   // "All" shows the proposals first (when there are some) and not the Unused group (its rows are in their own groups).
   const shown = groups.filter((g) => (filter === 'all' ? g.key !== 'unused' : g.key === filter) && (g.rows.length > 0 || (canWrite && g.addDefaults && (g.key === 'project' || filter === g.key))))
-  const nothing = !!list.data && all.length === 0
+  const nothing = !!list.data && (serverListed ? ownAll : all).length === 0
   const levelOfScope = scope.kind === 'instance' ? 'instance' : scope.kind === 'organization' ? 'organization' : 'project'
 
   return (

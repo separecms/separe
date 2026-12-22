@@ -1,7 +1,7 @@
 // TES-879: the Studio addresses of the task queue, now the Inbox's All tasks tab (screens/inbox). One place for every
 // link the server writes (Inbox rows, emails, chat cards, digests). Paths are inside a project and dataset; the Studio
 // still redirects the old /tasks addresses.
-import type { Task } from '../agent/tasks.ts'
+import type { Task } from '../agent/task-types.ts'
 
 /** A view of All tasks: all, review (AI proposals), drafts, requests, automations, schedules. */
 export const tasksView = (view: string = 'all') => `inbox?tab=tasks${view === 'all' ? '' : `&view=${view}`}`

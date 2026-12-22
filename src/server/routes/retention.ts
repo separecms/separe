@@ -193,7 +193,7 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
     return c.json({ items: await list(c, a.projectId), keys: RETENTION_KEYS, history: retentionStatus(app, app.project(a.projectId)) })
   })
 
-  http.patch('/v1/projects/:pid/retention', async (c) => {
+  http.patch('/v1/projects/:pid/retention', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid')); h.need(a, 'admin')
     const b = await h.body<Record<string, unknown>>(c)
     const dryRun = c.req.query('dryRun') === 'true' || b.dryRun === true

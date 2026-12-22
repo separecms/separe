@@ -82,7 +82,7 @@ export function registerTwoFactor(http: Http, app: App, h: Helpers) {
       c.header('Cache-Control', 'private, no-store')
       return c.json(view(levelOf(c, false)))
     })
-    http.patch(`${base}/two-factor`, async (c) => {
+    http.patch(`${base}/two-factor`, { dryRun: true }, async (c) => {
       const l = levelOf(c, true)
       const b = await h.body(c)
       if (Array.isArray(b)) throw badRequest('Send a JSON object', undefined, '{ "required": true, "roles": ["administrator"], "graceDays": 7, "dryRun": true }')
@@ -97,7 +97,7 @@ export function registerTwoFactor(http: Http, app: App, h: Helpers) {
           before: l.policy ? { roles: l.policy.roles, graceDays: l.policy.graceDays } : null } })
       return c.json(after)
     })
-    http.post(`${base}/two-factor/reminders`, async (c) => {
+    http.post(`${base}/two-factor/reminders`, { dryRun: true }, async (c) => {
       const l = levelOf(c, true)
       const b = await h.body(c)
       if (b.userIds !== undefined && (!Array.isArray(b.userIds) || b.userIds.some((x: unknown) => typeof x !== 'string'))) throw badRequest('userIds must be a list of user ids', undefined, 'Leave userIds out to remind everyone here without two-factor authentication')

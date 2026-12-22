@@ -1,6 +1,7 @@
 // 0.17 (WS-C): optional modules are off by default; the instance setting, the organization and the per-project
 // off-switch; 404 module_disabled on module routes; the project view lists `modules`; denial paths.
 import { test } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { hashPassword } from '../src/auth/password.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { agents } from '../src/agent/index.ts'
-import { DEFAULT_ON, MODULES, moduleEnabled, moduleForPath, onlyModules } from '../src/modules.ts'
+import { DEFAULT_ON, MODULES, moduleEnabled, onlyModules } from '../src/modules.ts'
 import { resolveSwitch, mergeSwitchMap, readSwitchMap } from '../src/lib/switches.ts'
 import { flat } from './cli-helpers.ts'
 
@@ -191,16 +192,17 @@ test('a partial change keeps the other modules; null puts one back to its defaul
   try { assert.equal(moduleEnabled(app, 'analytics', pid), true) } finally { delete process.env.SEPARE_MODULES }
 })
 
-test('moduleForPath maps module routes and leaves core routes alone', () => {
-  assert.deepEqual(moduleForPath('/v1/projects/p1/automation-runs/r1/retry'), { module: 'automations', projectId: 'p1' })
-  assert.deepEqual(moduleForPath('/p/p1/v1/automations/a/hooks/k'), { module: 'automations', projectId: 'p1' })
-  assert.deepEqual(moduleForPath('/v1/instance/analytics/overview'), { module: 'analytics' })
-  assert.equal(moduleForPath('/p/p1/v1/email/events/resend'), null)
-  assert.equal(moduleForPath('/p/p1/v1/preview/production/token'), null)
-  assert.equal(moduleForPath('/v1/instance/backups/run'), null)
-  assert.equal(moduleForPath('/v1/projects/p1/email/messages'), null)
-  assert.equal(moduleForPath('/v1/projects/p1/settings'), null)
-  assert.equal(moduleForPath('/p/p1/v1/data/query/production'), null)
+test('the facts of the routes name their module; core routes are core', () => {
+  assert.equal(moduleAt(http, '/v1/projects/p1/automation-runs/r1/retry'), 'automations')
+  assert.equal(moduleAt(http, '/p/p1/v1/automations/a/hooks/k'), 'automations')
+  assert.equal(moduleAt(http, '/v1/instance/analytics/overview'), 'analytics')
+  assert.equal(moduleAt(http, '/p/p1/v1/email/events/resend'), 'core')
+  assert.equal(moduleAt(http, '/p/p1/v1/preview/production/token'), 'core')
+  assert.equal(moduleAt(http, '/v1/instance/backups/run'), 'core')
+  assert.equal(moduleAt(http, '/v1/projects/p1/email/messages'), 'core')
+  assert.equal(moduleAt(http, '/v1/projects/p1/settings-file'), 'core')
+  assert.equal(moduleAt(http, '/v1/projects/p1/no-such-route'), null)
+  assert.equal(moduleAt(http, '/p/p1/v1/data/query/production'), 'core')
 })
 
 test('the doctor names SEPARE_MODULES as an unknown variable (it is gone)', async () => {

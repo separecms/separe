@@ -45,12 +45,12 @@ export function registerBrand(http: Http, app: App, h: Helpers) {
     const caller = orgCaller(app, p, c.req.param('oid')!, 'administrator', { write: true })
     return { target: { scope: 'organization', organization: caller.organization }, actor: p }
   }
-  http.put('/v1/organizations/:oid/brand/:slot', async (c) => {
+  http.put('/v1/organizations/:oid/brand/:slot', { dryRun: true }, async (c) => {
     const { target, actor } = orgTarget(c)
     const slot = slotOf(c)
     return c.json(await setBrandImage(app, target, slot, await bytesOf(c), { actor, dryRun: dryRunOf(c) }))
   })
-  http.delete('/v1/organizations/:oid/brand/:slot', (c) => {
+  http.delete('/v1/organizations/:oid/brand/:slot', { dryRun: true }, (c) => {
     const { target, actor } = orgTarget(c)
     return c.json(removeBrandImage(app, target, slotOf(c), { actor, dryRun: dryRunOf(c) }))
   })
@@ -61,12 +61,12 @@ export function registerBrand(http: Http, app: App, h: Helpers) {
     need(a, 'admin')
     return { target: { scope: 'project', project: app.project(a.projectId) } as BrandTarget, actor: a }
   }
-  http.put('/v1/projects/:pid/brand/:slot', async (c) => {
+  http.put('/v1/projects/:pid/brand/:slot', { dryRun: true }, async (c) => {
     const { target, actor } = projectTarget(c)
     const slot = slotOf(c)
     return c.json(await setBrandImage(app, target, slot, await bytesOf(c), { actor, dryRun: dryRunOf(c) }))
   })
-  http.delete('/v1/projects/:pid/brand/:slot', (c) => {
+  http.delete('/v1/projects/:pid/brand/:slot', { dryRun: true }, (c) => {
     const { target, actor } = projectTarget(c)
     return c.json(removeBrandImage(app, target, slotOf(c), { actor, dryRun: dryRunOf(c) }))
   })

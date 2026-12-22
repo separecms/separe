@@ -22,57 +22,34 @@ import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import type { Project, ProjectSettings, Webhook } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
-import { isObj, clone, stableStringify, type Obj } from '../lib/json.ts'
+import { isObj, clone, type Obj } from '../lib/json.ts'
 import { projectRoles, type PortableRole } from '../dataops/core.ts'
 import { callApi } from '../mcp/dispatch.ts'
 import { pageWrites } from '../plugins/settings-api.ts'
 import { addedEnvRefs, deepMergeSettingsPatch, isInstanceAdminPrincipal, prepareSettingsPatch } from '../content/project-settings.ts'
+import { settingsKey, settingsKeys } from '../content/settings-keys.ts' // TES-894
 import { normalizeI18n } from '../i18n/permalinks.ts'
 import { planSiteChange } from '../content/site-changes.ts'
 import { checkTimeZone } from './project.ts'
 import { updateI18n } from '../server/routes/routes.ts'
 import { checkEvents, checkHookFields, checkHookQuery, checkHookUrl } from '../server/routes/projects.ts'
 import { checkDebounce } from '../webhooks/presets.ts'
-import { moduleEnabled, moduleEnabledWith, type ModuleName } from '../modules.ts' // TES-531
-import { FORM_SETTING_KEYS, formSettings } from '../forms/settings.ts'
-import { updateForm } from '../forms/create.ts'
-import { INSTANCE_AI_FIELDS, PROJECT_AI_FIELDS, applyAiPatch } from '../ai/settings.ts'
-import { projectAiSettings } from '../ai/access.ts'
-import { bodyOfEntry, checkEntry, entryKey, portableInstructions, rowOfEntry, scopeOfEntry, type InstructionEntry } from '../ai/instructions/code.ts' // TES-551
-import { saveInstruction } from '../ai/instructions/service.ts'
-import { BUILTIN_AGENTS, MODULE_AGENTS, builtinAgent, updateAgent, type BuiltinAgent } from '../ai/agents.ts'
+import { moduleEnabled, moduleEnabledWith } from '../modules.ts' // TES-531
 import { ViewService } from '../views/service.ts'
 import { datasetScope } from '../views/store.ts'
 import { VIEW_LIMITS } from '../views/types.ts'
-import { exportableNotifications, planNotifications, type NotificationsSection } from '../notifications/settings-file.ts' // TES-847
+import type { NotificationsSection } from '../notifications/settings-file.ts' // TES-847
+import { ENV_REF, deepMerge, fail, fileSections, keysOf, mergeChanges, moduleOff, patchOf, pathOf, same, sorted, withoutSecrets, type Mods, type PlanOut, type SettingsChange, type SettingsFileSection, type SettingsPlan, type SettingsProblem } from './settings-file-section.ts' // TES-894
 
 export const SETTINGS_FILE_FORMAT = 'separe-project-settings'
 export const SETTINGS_FILE_VERSION = 1
 
-/** The project settings the file carries. */
-const SETTINGS_KEYS = ['exposeSchema', 'timeZone', 'preview', 'sites', 'i18n', 'modules', 'media', 'cache', 'analytics', 'redirects', 'history', 'activity', 'map', 'members'] as const
-/** Settings the file never carries, and where they are changed instead. */
-const NOT_IN_FILE: Record<string, string> = {
-  defaultDataset: 'the default dataset depends on the project\'s datasets: PATCH /v1/projects/<project>/datasets/<name> { "default": true }',
-  plugins: 'plugin options are the top-level "plugins" section of the file',
-  firewall: 'firewall settings have their own route: PATCH /v1/projects/<project>/firewall',
-  forms: 'form settings are the top-level "forms" section of the file: { "<form type>": { "notify": …, "origins": … } }',
-  ai: 'AI settings are the top-level "ai" section of the file',
-  schemaOwner: 'the schema owner: PUT /v1/projects/<project>/schema/owner',
-  personas: 'the assistant\'s personas have their own route: PATCH /v1/projects/<project>/ai/personas (MCP update_settings section "ai.personas")', // TES-777
-  // TES-684: a lock is a state with who and when, not a setting to copy; options.locked travels with the schema.
-  approvals: 'approval rules have their own route: PUT /v1/projects/<project>/approval-rules (MCP update_settings section "approvals")', // TES-771
-  brand: 'the brand is the project\'s identity, its images files of this server: PATCH /v1/projects/<project> { "settings": { "brand": { "name": … } } } and PUT /v1/projects/<project>/brand/<slot> (Studio only for agents)', // TES-830
-  typeLocks: 'type locks are the project\'s state (who locked a type and when): PUT /v1/projects/<project>/type-locks/<type>; to lock a type in code, set options.locked: true in the schema',
-}
 /** Retention values are set on Data retention (PATCH …/retention), not in settings: the file's "retention" section. */
 const RETENTION: Record<string, string[]> = { analytics: ['retentionDays'], activity: ['retentionDays'], history: ['retention', 'days', 'keepLast'] }
-const TOP_KEYS = ['format', 'version', 'project', 'settings', 'plugins', 'roles', 'webhooks', 'forms', 'ai', 'retention', 'views', 'notifications']
+const topKeys = () => ['format', 'version', 'project', 'settings', 'plugins', 'roles', 'webhooks', ...fileSections().map((s) => s.key)]
 const PLUGIN_KEYS = ['enabled', 'options']
 const ROLE_KEYS = ['name', 'description', 'permissions', 'datasets', 'types']
 const WEBHOOK_KEYS = ['name', 'dataset', 'url', 'host', 'events', 'filter', 'projection', 'includePrivate', 'debounceSeconds', 'enabled']
-/** TES-531: the AI settings the file carries (logRetentionDays is in "retention"; keys live in Server admin › AI). */
-const AI_KEYS = [...INSTANCE_AI_FIELDS.filter((k) => k !== 'logRetentionDays'), ...PROJECT_AI_FIELDS] as string[]
 /** TES-531: the values of Data retention, as PATCH /v1/projects/:pid/retention takes them. */
 const RETENTION_FILE_KEYS = ['activity', 'analytics', 'email', 'ai', 'history', 'historyKeepLast'] as const
 /** TES-531: what a saved view's entry holds besides its definition (the view service checks the definition). */
@@ -116,38 +93,13 @@ export interface SettingsFile {
   notifications?: NotificationsSection
 }
 
-export interface SettingsChange {
-  section: 'settings' | 'plugins' | 'roles' | 'webhooks' | 'forms' | 'ai' | 'retention' | 'views' | 'notifications'
-  /** settings.cache.maxAge, plugins.seo.options.titleTemplate, roles["Translator"], webhooks["Deploy" in production] */
-  path: string
-  action: 'set' | 'clear' | 'create' | 'update'
-  from?: unknown
-  to?: unknown
-}
-
-export interface SettingsProblem { path: string; code: string; message: string; hint?: string }
-
 // ------------------------------------------------------------------------------------------------- pull
-
-const SECRET_KEY = /(secret|password|passphrase|token|apikey|api_key|privatekey|private_key|credential)/i
-/** An environment reference ("env:CF_PURGE_TOKEN"): the name of a variable on the server, not a secret. */
-const ENV_REF = /^env:[A-Z_][A-Z0-9_]*$/
-/** Remove every secret-looking key (as snapshots and exports do), except values that are environment references. */
-function withoutSecrets<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(withoutSecrets) as T
-  if (isObj(v)) {
-    const out: Obj = {}
-    for (const [k, x] of Object.entries(v)) if (!SECRET_KEY.test(k) || (typeof x === 'string' && ENV_REF.test(x))) out[k] = withoutSecrets(x)
-    return out as T
-  }
-  return v
-}
 
 /** The settings of the file: the carried keys, without retention values and without anything secret. */
 function exportableSettings(s: ProjectSettings): Obj {
   const out: Obj = {}
   const src = s as unknown as Obj
-  for (const k of SETTINGS_KEYS) if (src[k] !== undefined && src[k] !== null) out[k] = clone(src[k])
+  for (const { key: k, inFile } of settingsKeys()) if (inFile && src[k] !== undefined && src[k] !== null) out[k] = clone(src[k])
   for (const [k, keys] of Object.entries(RETENTION)) {
     if (!isObj(out[k])) continue
     for (const x of keys) delete (out[k] as Obj)[x]
@@ -191,37 +143,6 @@ function exportableHook(app: App, projectId: string, h: Webhook): WebhookEntry {
     includePrivate: !!h.includePrivate, debounceSeconds: h.debounceSeconds ?? 0, enabled: h.enabled }
 }
 
-/** Objects with their keys in alphabetical order (arrays keep theirs): the same state always gives the same file. */
-const sorted = <T>(v: T): T => (Array.isArray(v) ? v.map(sorted) as T : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) as T : v)
-
-/** TES-531: every form of the schema with its settings ({} when it has none); null while the forms module is off. */
-function exportableForms(app: App, projectId: string, o: { anyModule?: boolean } = {}): Record<string, Obj> | null {
-  if (!o.anyModule && !moduleEnabled(app, 'forms', projectId)) return null
-  const out: Record<string, Obj> = {}
-  for (const t of app.schemas.get(projectId).def.types) {
-    if (t.type === 'document' && t.visibility === 'private' && t.form && !t.plugin) out[t.name] = clone(formSettings(app, projectId, t.name)) as Obj
-  }
-  return out
-}
-
-/** The built-in agents the file carries: the core ones, and a module's (MODULE_AGENTS) while the module is on. */
-const fileAgents = (app: App, projectId: string): BuiltinAgent[] => [...BUILTIN_AGENTS, ...(Object.entries(MODULE_AGENTS) as [keyof typeof MODULE_AGENTS, ModuleName][]).filter(([, m]) => moduleEnabled(app, m, projectId)).map(([slug]) => slug)]
-
-/** TES-531: the AI settings without the log retention and the server's model detection, custom roles by name; null while AI is off. */
-function exportableAi(app: App, projectId: string, o: { anyModule?: boolean } = {}): Obj | null {
-  if (!o.anyModule && !moduleEnabled(app, 'ai', projectId)) return null
-  const s = projectAiSettings(app, projectId) as unknown as Obj
-  const out: Obj = Object.fromEntries(AI_KEYS.map((k) => [k, clone(s[k] ?? null)]))
-  // A custom role's id means nothing in another project: its name travels (PATCH …/ai takes names too).
-  out.roles = (Array.isArray(s.roles) ? s.roles as string[] : []).map((r) => (r.startsWith('rol_') ? app.identity.store.role(projectId, r)?.name ?? r : r))
-  if (Array.isArray(out.models)) out.models = out.models.map((m) => (isObj(m) ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'visionDetected')) : m))
-  // TES-551: the built-in agents' name and switch, and the project's own instructions.
-  // TES-819: a module's built-in agent (digest) while its module is on, as Settings › AI › Agents lists it.
-  out.agents = Object.fromEntries(fileAgents(app, projectId).map((slug) => { const a = builtinAgent(app, projectId, slug); return [slug, { name: a.name, enabled: a.enabled }] }))
-  out.instructions = portableInstructions(app, projectId)
-  return withoutSecrets(out)
-}
-
 /** TES-531: Data retention as this caller sees it (the items of GET …/retention); null when it cannot be read. */
 async function retentionItems(app: App, projectId: string, principal: Principal | undefined): Promise<Obj[] | null> {
   if (!principal) return null
@@ -254,9 +175,11 @@ const viewDefinition = (v: Obj): Obj => Object.fromEntries(Object.entries(v).fil
 /** The settings file of a project (GET …/settings-file). `principal` reads Data retention as that caller. */
 export async function exportSettingsFile(app: App, projectId: string, principal?: Principal): Promise<SettingsFile> {
   const project = app.project(projectId)
-  const forms = exportableForms(app, projectId)
-  const ai = exportableAi(app, projectId)
-  const retention = await retentionItems(app, projectId, principal)
+  const more: Obj = {}
+  for (const s of fileSections()) {
+    const v = await s.export(app, projectId, principal)
+    if (v !== null) more[s.key] = sorted(v)
+  }
   return {
     format: SETTINGS_FILE_FORMAT, version: SETTINGS_FILE_VERSION,
     project: { id: project.id, name: project.name }, // no time stamp: pulling twice gives the same file (a clean git diff)
@@ -264,56 +187,11 @@ export async function exportSettingsFile(app: App, projectId: string, principal?
     plugins: sorted(exportablePlugins(app, project)),
     roles: projectRoles(app, projectId).sort((a, b) => a.name.localeCompare(b.name)),
     webhooks: app.admin.hooks(projectId).map((h) => exportableHook(app, projectId, h)).sort((a, b) => a.dataset.localeCompare(b.dataset) || a.name.localeCompare(b.name)),
-    ...(forms ? { forms: sorted(forms) } : {}),
-    ...(ai ? { ai: sorted(ai) } : {}),
-    ...(retention ? { retention: sorted(retentionValues(retention)) } : {}),
-    views: sorted(exportableViews(app, projectId)),
-    ...(moduleEnabled(app, 'notifications', projectId) ? { notifications: sorted(exportableNotifications(app, projectId)) } : {}),
+    ...more,
   }
 }
 
 // ------------------------------------------------------------------------------------------------- plan
-
-const same = (a: unknown, b: unknown) => stableStringify(a ?? null) === stableStringify(b ?? null)
-const pathOf = (parts: string[]) => parts.map((p) => (/^[A-Za-z_$][\w$-]*$/.test(p) ? `.${p}` : `[${JSON.stringify(p)}]`)).join('').replace(/^\./, '')
-
-/** Merge semantics: what changes when `want` is deep-merged into `cur` (objects key by key, null clears, arrays replace). */
-const unset = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || (isObj(v) && !Object.keys(v).length)
-function mergeChanges(cur: unknown, want: unknown, parts: string[], out: { parts: string[]; from: unknown; to: unknown }[]) {
-  // null clears a key; a key at its empty default ("") counts as cleared already.
-  if (want === null) { if (!unset(cur)) out.push({ parts, from: cur, to: null }); return }
-  if (isObj(want) && isObj(cur)) { for (const [k, v] of Object.entries(want)) mergeChanges(cur[k], v, [...parts, k], out); return }
-  if (!same(cur, want)) out.push({ parts, from: cur, to: want })
-}
-
-/** The nested patch of a list of leaf changes (null where a key is cleared). */
-function patchOf(changes: { parts: string[]; to: unknown }[]): Obj {
-  const patch: Obj = {}
-  for (const c of changes) {
-    let o = patch
-    c.parts.forEach((p, i) => {
-      if (i === c.parts.length - 1) o[p] = clone(c.to)
-      else o = (isObj(o[p]) ? o[p] : (o[p] = {})) as Obj
-    })
-  }
-  return patch
-}
-
-export interface SettingsPlan {
-  changes: SettingsChange[]
-  problems: SettingsProblem[]
-  warnings: string[]
-  /** `resolve`: the body as it is sent, computed when the step runs (TES-847: a rule's channel names become the ids of channels the same push created). */
-  steps: { label: string; method: 'PATCH' | 'PUT' | 'POST'; path: string; body: unknown; query?: Record<string, string>; resolve?: (body: unknown) => unknown }[]
-}
-
-const keysOf = (v: Obj, allowed: string[], path: string, problems: SettingsProblem[], hint: string) => {
-  for (const k of Object.keys(v)) if (!allowed.includes(k)) problems.push({ path: path ? `${path}.${k}` : k, code: 'unknown_key', message: `Unknown key "${k}"`, hint })
-}
-const fail = (problems: SettingsProblem[], path: string, e: unknown) => {
-  const x = e as { code?: string; message?: string; hint?: string }
-  problems.push({ path, code: typeof x?.code === 'string' ? x.code : 'invalid', message: x?.message ?? String(e), ...(x?.hint ? { hint: x.hint } : {}) })
-}
 
 /**
  * Check a settings file against a project: the file's shape (unknown keys are refused), what a push would change and
@@ -326,11 +204,11 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
   const steps: SettingsPlan['steps'] = []
   const base = `/v1/projects/${encodeURIComponent(projectId)}`
   if (!isObj(file)) throw new SepareError(400, 'invalid_settings_file', 'The settings file must be a JSON object', { hint: 'Pull one first: separe pull settings (GET /v1/projects/<project>/settings-file)' })
-  keysOf(file, TOP_KEYS, '', problems, `Top-level keys: ${TOP_KEYS.join(', ')}`)
+  keysOf(file, topKeys(), '', problems, `Top-level keys: ${topKeys().join(', ')}`)
   if (file.format !== SETTINGS_FILE_FORMAT) problems.push({ path: 'format', code: 'invalid', message: `format must be "${SETTINGS_FILE_FORMAT}"`, hint: 'Pull a settings file: separe pull settings' })
   if (file.version !== SETTINGS_FILE_VERSION) problems.push({ path: 'version', code: 'invalid', message: `version must be ${SETTINGS_FILE_VERSION}`, hint: 'This server reads version 1 settings files' })
-  for (const k of ['settings', 'plugins', 'forms', 'ai', 'retention', 'notifications'] as const) if (file[k] !== undefined && !isObj(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an object` })
-  for (const k of ['roles', 'webhooks', 'views'] as const) if (file[k] !== undefined && !Array.isArray(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an array` })
+  for (const k of ['settings', 'plugins', ...fileSections().filter((s) => s.is === 'object').map((s) => s.key)]) if (file[k] !== undefined && !isObj(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an object` })
+  for (const k of ['roles', 'webhooks', ...fileSections().filter((s) => s.is === 'array').map((s) => s.key)]) if (file[k] !== undefined && !Array.isArray(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an array` })
   if (problems.length) return { changes, problems, warnings, steps }
   const project = app.project(projectId)
 
@@ -347,8 +225,9 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
     }
   }
   for (const k of Object.keys(want)) {
-    if (NOT_IN_FILE[k]) problems.push({ path: `settings.${k}`, code: 'unknown_key', message: `settings.${k} is not part of a settings file`, hint: NOT_IN_FILE[k] })
-    else if (!(SETTINGS_KEYS as readonly string[]).includes(k)) problems.push({ path: `settings.${k}`, code: 'unknown_key', message: `Unknown setting "${k}"`, hint: `Settings in the file: ${SETTINGS_KEYS.join(', ')}` })
+    const known = settingsKey(k)
+    if (known?.notInFile) problems.push({ path: `settings.${k}`, code: 'unknown_key', message: `settings.${k} is not part of a settings file`, hint: known.notInFile })
+    else if (!known?.inFile) problems.push({ path: `settings.${k}`, code: 'unknown_key', message: `Unknown setting "${k}"`, hint: `Settings in the file: ${settingsKeys().filter((x) => x.inFile).map((x) => x.key).join(', ')}` })
   }
   for (const [k, keys] of Object.entries(RETENTION)) {
     for (const x of keys) if (isObj(want[k]) && x in (want[k] as Obj)) problems.push({ path: `settings.${k}.${x}`, code: 'unknown_key', message: `settings.${k}.${x} is a retention value`, hint: `Set it on Data retention: PATCH /v1/projects/<project>/retention (MCP update_settings { section: "retention" })` })
@@ -512,159 +391,8 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
     now: (m) => moduleEnabled(app, m, projectId),
     after: (m) => (fileModules ? moduleEnabledWith(app, m, projectId, { ...(isObj(project.settings.modules) ? project.settings.modules : {}), ...fileModules }) : moduleEnabled(app, m, projectId)),
   }
-  planForms(app, projectId, file.forms, base, mods, { changes, problems, steps })
-  planAi(app, projectId, file.ai, base, principal, newRoles, mods, { changes, problems, steps })
-  await planRetention(app, projectId, file.retention, base, principal, mods, { changes, problems, steps })
-  planViews(app, projectId, file.views, principal, { changes, problems, steps })
-  planNotifications(app, projectId, file.notifications, base, principal, mods.after('notifications'), { changes, problems, steps, moduleOff: () => moduleOff('notifications', 'the "notifications" section', mods) })
+  for (const s of fileSections()) await s.plan({ app, projectId, value: file[s.key], base, principal, newRoles, mods, out: { changes, problems, steps } })
   return { changes, problems, warnings, steps }
-}
-
-/** A module's state now and once the file's settings.modules are saved. */
-type ModName = 'ai' | 'forms' | 'analytics' | 'notifications' | 'digests'
-interface Mods { now(m: ModName): boolean; after(m: ModName): boolean }
-
-type PlanOut = Pick<SettingsPlan, 'changes' | 'problems' | 'steps'>
-const leafChanges = (cur: unknown, want: unknown) => { const leaf: { parts: string[]; from: unknown; to: unknown }[] = []; mergeChanges(cur, want, [], leaf); return leaf }
-/** A secret-looking key anywhere in `v`, except the ones in `allow` (a captcha's secretEnv names a variable). */
-const secretKeyIn = (v: unknown, allow: string[] = []): string | null => {
-  if (Array.isArray(v)) { for (const x of v) { const k = secretKeyIn(x, allow); if (k) return k } return null }
-  if (!isObj(v)) return null
-  for (const [k, x] of Object.entries(v)) {
-    if (SECRET_KEY.test(k) && !allow.includes(k)) return k
-    const inner = secretKeyIn(x, allow)
-    if (inner) return inner
-  }
-  return null
-}
-/**
- * A section that changes something while its module is off once the file is saved: refused before anything is written.
- * Off already: turn it on in the file (its settings step runs first) or in the project. Turned off by this file: drop
- * the section's changes or keep the module on.
- */
-const moduleOff = (name: ModName, section: string, mods: Mods) => (mods.now(name)
-  ? { code: 'module_disabled', message: `The file turns the ${name} module off and changes ${section}`, hint: `Remove the changes of ${section} from the file, or keep the module on (leave settings.modules.${name} out, or set it to true)` }
-  : { code: 'module_disabled', message: `The ${name} module is off in this project`, hint: `Turn it on in this file ("settings": { "modules": { "${name}": true } }, saved before ${section}) or with PATCH /v1/projects/<project> { "settings": { "modules": { "${name}": true } } }, or remove ${section} from the file` })
-
-/** The current settings of a form with the notify defaults filled in (webhook and includeData are stored only when false). */
-const withNotifyDefaults = (cur: Obj, want: Obj): Obj => (isObj(want.notify) ? { ...cur, notify: { webhook: true, includeData: true, ...(isObj(cur.notify) ? cur.notify : {}) } } : cur)
-
-/** Form settings, by form type: merged into each form's settings, sent whole per setting (PATCH …/forms/:type). */
-function planForms(app: App, projectId: string, file: unknown, base: string, mods: Mods, out: PlanOut) {
-  if (file === undefined || !isObj(file)) return
-  const current = exportableForms(app, projectId, { anyModule: true })!
-  const steps: PlanOut['steps'] = []
-  const changes: SettingsChange[] = []
-  for (const [type, v] of Object.entries(file)) {
-    const at = `forms${pathOf([type]).startsWith('[') ? '' : '.'}${pathOf([type])}`
-    if (!isObj(v)) { out.problems.push({ path: at, code: 'invalid', message: `${at} must be an object of form settings` }); continue }
-    const before = out.problems.length
-    keysOf(v, FORM_SETTING_KEYS as unknown as string[], at, out.problems, `Form settings: ${FORM_SETTING_KEYS.join(', ')} (the fields are schema)`)
-    const secret = secretKeyIn(v, ['secretEnv'])
-    if (secret) out.problems.push({ path: at, code: 'secret_in_file', message: `${at} holds a secret (${secret})`, hint: 'A captcha secret stays in an environment variable named by captcha.secretEnv; remove it from the file' })
-    if (!(type in current)) { out.problems.push({ path: at, code: 'form_not_found', message: `No form "${type}" in this project`, hint: 'Deploy the form type first (its fields are schema: create_form or the schema), or remove it from the file' }); continue }
-    if (out.problems.length > before) continue
-    const cur = withNotifyDefaults(current[type], v)
-    const leaf = leafChanges(cur, v)
-    if (!leaf.length) continue
-    for (const c of leaf) changes.push({ section: 'forms', path: `${at}.${pathOf(c.parts)}`, action: c.to === null ? 'clear' : 'set', from: c.from, to: c.to })
-    // PATCH …/forms/:type replaces each setting it is sent: send the merged value of each changed one (null removes it).
-    const merged = deepMerge(cur, v)
-    const patch = Object.fromEntries([...new Set(leaf.map((c) => c.parts[0]))].map((k) => [k, k in merged ? merged[k] : null]))
-    try { updateForm(app, projectId, type, patch as never, { userId: null, dryRun: true }) } catch (e) { fail(out.problems, at, e); continue }
-    steps.push({ label: at, method: 'PATCH', path: `${base}/forms/${encodeURIComponent(type)}`, body: patch })
-  }
-  if (!changes.length) return
-  if (!mods.after('forms')) { out.problems.push({ path: 'forms', ...moduleOff('forms', 'the "forms" section', mods) }); return }
-  out.changes.push(...changes)
-  out.steps.push(...steps)
-}
-
-/** AI settings: merged, sent per changed key (PATCH …/ai); some keys need an instance admin. */
-function planAi(app: App, projectId: string, whole: unknown, base: string, principal: Principal | undefined, newRoles: Set<string>, mods: Mods, out: PlanOut) {
-  if (whole === undefined || !isObj(whole)) return
-  const { instructions, agents, ...file } = whole
-  planInstructions(app, projectId, instructions, base, principal, mods, out)
-  planAgents(app, projectId, agents, base, principal, mods, out)
-  const { instructions: _i, agents: _a, ...current } = exportableAi(app, projectId, { anyModule: true })!
-  const before = out.problems.length
-  if ('logRetentionDays' in file) out.problems.push({ path: 'ai.logRetentionDays', code: 'unknown_key', message: 'ai.logRetentionDays is a retention value', hint: 'Set it in the "retention" section of the file: { "retention": { "ai": 90 } }' })
-  keysOf(Object.fromEntries(Object.entries(file).filter(([k]) => k !== 'logRetentionDays')), AI_KEYS, 'ai', out.problems, `AI settings in the file: ${AI_KEYS.join(', ')} (provider keys stay in Server admin › AI)`)
-  const secret = secretKeyIn(file)
-  if (secret) out.problems.push({ path: 'ai', code: 'secret_in_file', message: `The AI settings hold a secret (${secret})`, hint: 'Provider keys belong to the connections of Server admin › AI; remove it from the file' })
-  if (out.problems.length > before) return
-  const leaf = leafChanges(current, file)
-  if (!leaf.length) return
-  if (!mods.after('ai')) { out.problems.push({ path: 'ai', ...moduleOff('ai', 'the "ai" section', mods) }); return }
-  for (const c of leaf) out.changes.push({ section: 'ai', path: `ai.${pathOf(c.parts)}`, action: c.to === null ? 'clear' : 'set', from: c.from, to: c.to })
-  const merged = deepMerge(current, file)
-  const body: Obj = Object.fromEntries([...new Set(leaf.map((c) => c.parts[0]))].map((k) => [k, k in merged ? merged[k] : null]))
-  try {
-    // Roles the same push creates do not exist yet: they are checked by the roles section and resolved when this step runs.
-    const check = Array.isArray(body.roles) ? { ...body, roles: (body.roles as unknown[]).filter((r) => !newRoles.has(r as string)) } : body
-    applyAiPatch(app, projectId, projectAiSettings(app, projectId), check, { instanceAdmin: !!principal && isInstanceAdminPrincipal(principal as never), projectAdmin: true })
-  } catch (e) { fail(out.problems, 'ai', e); return }
-  out.steps.push({ label: 'ai', method: 'PATCH', path: `${base}/ai`, body })
-}
-
-/**
- * TES-551: the project's own instructions, matched by level, dataset or agent and slug: new ones are created, changed
- * ones get a new version (each checked with the service's dry run: the budget, a locked inherited one). Push never
- * deletes an instruction (like roles and webhooks).
- */
-function planInstructions(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, mods: Mods, out: PlanOut) {
-  if (file === undefined || file === null) return
-  if (!Array.isArray(file)) { out.problems.push({ path: 'ai.instructions', code: 'invalid', message: 'ai.instructions must be a list of instructions', hint: 'Pull the file to see the shape: separe pull settings' }); return }
-  const seen = new Set<string>()
-  const steps: PlanOut['steps'] = []
-  for (const [n, raw] of file.entries()) {
-    const at = `ai.instructions[${n}]`
-    let e: InstructionEntry
-    try { e = checkEntry(raw, at) } catch (x) { fail(out.problems, at, x); continue }
-    const key = entryKey(e)
-    if (seen.has(key)) { out.problems.push({ path: at, code: 'duplicate', message: `${key} is listed twice` }); continue }
-    seen.add(key)
-    let prev
-    try { prev = rowOfEntry(app, projectId, e) } catch (x) { fail(out.problems, at, x); continue }
-    const want = bodyOfEntry(e)
-    const have = prev ? { slug: prev.slug, title: prev.title, description: prev.description, body: prev.body, activation: prev.activation, appliesTo: prev.appliesTo, replaces: prev.replaces, enabled: prev.enabled } : null
-    if (have && stableStringify(have) === stableStringify(want)) continue
-    try {
-      saveInstruction(app, { actor: principal, principal: principal ?? { kind: 'anonymous' } as Principal }, scopeOfEntry(app, projectId, e), want, prev?.id ?? null, { dryRun: true })
-    } catch (x) { fail(out.problems, at, x); continue }
-    out.changes.push({ section: 'ai', path: `ai.instructions["${key}"]`, action: prev ? 'update' : 'create', ...(have ? { from: have } : {}), to: want })
-    const body = { ...want, level: e.level, ...(e.dataset ? { dataset: e.dataset } : {}), ...(e.agent ? { agent: e.agent } : {}) }
-    steps.push(prev ? { label: `ai.instructions["${key}"]`, method: 'PUT', path: `${base}/ai/instructions/${encodeURIComponent(prev.id)}`, body: want }
-      : { label: `ai.instructions["${key}"]`, method: 'POST', path: `${base}/ai/instructions`, body })
-  }
-  if (steps.length && !mods.after('ai')) { out.problems.push({ path: 'ai.instructions', ...moduleOff('ai', 'ai.instructions', mods) }); return }
-  out.steps.push(...steps)
-}
-
-/** TES-551: the built-in agents' name and switch (PUT …/ai/agents/<slug>). */
-function planAgents(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, mods: Mods, out: PlanOut) {
-  if (file === undefined || file === null) return
-  if (!isObj(file)) { out.problems.push({ path: 'ai.agents', code: 'invalid', message: 'ai.agents must be { "assistant": { name?, enabled? }, "actions": { … }, "digest": { … } }' }); return }
-  const known = [...BUILTIN_AGENTS, ...Object.keys(MODULE_AGENTS)]
-  for (const [slug, v] of Object.entries(file)) {
-    const at = `ai.agents.${slug}`
-    if (!known.includes(slug)) { out.problems.push({ path: at, code: 'unknown_key', message: `${slug} is not a built-in agent`, hint: `Agents in the file: ${known.join(', ')} (digest with the digests module)` }); continue }
-    // TES-819: a module's agent (digest) needs its module on in the project after the push.
-    const module = (MODULE_AGENTS as Record<string, ModName>)[slug]
-    if (module && !mods.after(module)) { out.problems.push({ path: at, ...moduleOff(module, at, mods) }); continue }
-    if (!isObj(v)) { out.problems.push({ path: at, code: 'invalid', message: `${at} must be { name?, enabled? }` }); continue }
-    const extra = Object.keys(v).find((k) => k !== 'name' && k !== 'enabled')
-    if (extra) { out.problems.push({ path: `${at}.${extra}`, code: 'unknown_key', message: `${extra} is not an agent setting of the file`, hint: 'The file carries name and enabled' }); continue }
-    const a = builtinAgent(app, projectId, slug as never)
-    try {
-      const access = principal ? app.identity.access(principal, projectId) : null
-      const r = access ? updateAgent(app, access, slug, v, { dryRun: true }) : { changed: Object.keys(v).filter((k) => (v as Obj)[k] !== (a as unknown as Obj)[k]) }
-      if (!r.changed.length) continue
-      for (const k of r.changed) out.changes.push({ section: 'ai', path: `${at}.${k}`, action: 'set', from: (a as unknown as Obj)[k], to: (v as Obj)[k] })
-    } catch (x) { fail(out.problems, at, x); continue }
-    if (!mods.after('ai')) { out.problems.push({ path: at, ...moduleOff('ai', at, mods) }); continue }
-    out.steps.push({ label: at, method: 'PUT', path: `${base}/ai/agents/${slug}`, body: v })
-  }
 }
 
 /** Data retention: the values that differ (PATCH …/retention, checked with its dry run). */
@@ -767,16 +495,6 @@ function withoutForeignAssets(app: App, projectId: string, v: Obj, path: string,
   return walk(v, path) as Obj
 }
 
-function deepMerge(cur: Obj, patch: Obj): Obj {
-  const out: Obj = { ...cur }
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === null) delete out[k]
-    else if (isObj(v) && isObj(out[k])) out[k] = deepMerge(out[k] as Obj, v)
-    else out[k] = clone(v)
-  }
-  return out
-}
-
 // ------------------------------------------------------------------------------------------------- push
 
 export interface PushResult { dryRun: boolean; project: { id: string; name: string }; changed: boolean; changes: SettingsChange[]; applied: string[]; warnings: string[] }
@@ -808,4 +526,16 @@ export async function pushSettingsFile(app: App, principal: Principal, projectId
     out.applied.push(s.label)
   }
   return out
+}
+
+/** The core's own sections: Data retention and the shared saved views. */
+export const RETENTION_FILE_SECTION: SettingsFileSection = {
+  key: 'retention', is: 'object',
+  async export(app, projectId, principal) { const items = await retentionItems(app, projectId, principal); return items && retentionValues(items) },
+  plan: ({ app, projectId, value, base, principal, mods, out }) => planRetention(app, projectId, value, base, principal, mods, out),
+}
+export const VIEWS_FILE_SECTION: SettingsFileSection = {
+  key: 'views', is: 'array',
+  export: exportableViews,
+  plan: ({ app, projectId, value, principal, out }) => planViews(app, projectId, value, principal, out),
 }

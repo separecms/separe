@@ -6,9 +6,10 @@
 // notifications (the bell, emails with the person's switches), attachments through the comment store, reactions,
 // retention, snapshots, the module switch at each level, the activity log and the MCP tools.
 import { test } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { DEFAULT_ON, MODULES, moduleEnabled, moduleForPath, setInstanceModules, setOrganizationModules, onlyModules } from '../src/modules.ts'
+import { DEFAULT_ON, MODULES, moduleEnabled, setInstanceModules, setOrganizationModules, onlyModules } from '../src/modules.ts'
 import { organizationOfProject } from '../src/lib/switches.ts'
 import { discussions, DiscussionService } from '../src/discussions/service.ts'
 import { comments } from '../src/comments/service.ts'
@@ -74,8 +75,8 @@ test('discussions is a module, on by default; while off every route answers 404 
   assert.ok(DEFAULT_ON.includes('discussions'), 'TES-634: on by default')
   setInstanceModules(h.app, onlyModules([]), { replace: true })
   assert.equal(moduleEnabled(h.app, 'discussions', h.pid), false)
-  assert.deepEqual(moduleForPath(`${D}/categories`), { module: 'discussions', projectId: h.pid })
-  assert.equal(moduleForPath(`${V}/inbox`), null)
+  assert.equal(moduleAt(h.http, `${D}/categories`), 'discussions')
+  assert.equal(moduleAt(h.http, `${V}/inbox`), 'core')
   for (const [method, path] of [['GET', D], ['POST', D], ['GET', `${D}/dsc_x`], ['PATCH', `${D}/dsc_x`], ['POST', `${D}/dsc_x/replies`], ['GET', `${D}/categories`], ['POST', `${D}/attachments`]] as const) {
     const r = await h.call(method, path, { body: method === 'GET' ? undefined : {} })
     assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'discussions'], `${method} ${path}: ${r.text}`)

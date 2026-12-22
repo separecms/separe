@@ -13,7 +13,7 @@
 // sent (created / existing) and nothing else, and is rate limited per credential.
 // The delivery endpoint is public when the project's default dataset is public (like /p/:pid/v1/sites); otherwise it
 // needs a token with content:read. Changes purge the CDN tag `separe:<projectId>:dictionary` and send a webhook (src/i18n/notify.ts).
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import { createHash } from 'node:crypto'
 import type { App } from '../context.ts'
 import type { Project } from '../../store/types.ts'
@@ -114,14 +114,14 @@ export function registerDictionary(http: Http, app: App, h: Helpers) {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     return c.body(app.dictionary.typegen(a.projectId), 200, { 'content-type': 'text/plain; charset=utf-8' })
   })
-  http.put('/v1/projects/:pid/i18n/dictionary', async (c) => {
+  http.put('/v1/projects/:pid/i18n/dictionary', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:publish')
     const b = await body(c)
     return c.json(setDictionary(app, app.project(a.projectId), { ...b, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) }, a))
   })
 
   // ---------------------------------------------------------------- delivery
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   p.get('/i18n/dictionary', (c: Context<Env>) => {
     const ver = c.req.param('ver')
     checkApiVersion(ver)
@@ -163,12 +163,11 @@ export function registerDictionary(http: Http, app: App, h: Helpers) {
     })
   })
   // WS-I 0.15: missing-key registration, for the SDK's missing-key reporter (createMissingKeyReporter) and `separe i18n extract`.
-  p.post('/i18n/dictionary/missing', async (c: Context<Env>) => {
+  p.post('/i18n/dictionary/missing', { dryRun: true }, async (c: Context<Env>) => {
     const ver = c.req.param('ver')
     checkApiVersion(ver)
     const a = access(c, c.req.param('pid')!); need(a, 'dictionary:register')
     const b = await body(c)
     return c.json(registerMissingKeys(app, app.project(a.projectId), a, { ...b, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) }))
   })
-  http.route('/p/:pid/:ver', p)
 }

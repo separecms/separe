@@ -22,7 +22,7 @@ import {
   type BuiltType, type DraftProblem, type TypeDraft, type TypeKind,
 } from '@separecms/schema-builder'
 import {
-  addField, contextOf, draftIssues, duplicateField, fieldsOf, findField, moveFieldTo, newField, openDraft, paletteFor, removeField, replaceField, toTypeDef, updateField,
+  addField, addOnTab, contextOf, draftIssues, duplicateField, fieldsOf, findField, moveFieldTo, newField, openDraft, paletteFor, removeField, replaceField, toTypeDef, updateField,
   type Draft, type Json, type PaletteItem,
 } from '@separecms/type-editor'
 import { useProject } from '@/lib/project'
@@ -100,7 +100,7 @@ export function NewTypeWizard({ open, onOpenChange }: { open: boolean; onOpenCha
   const starter = useMemo(() => (base ? openDraft(base as unknown as Json, { isNew: true }) : null), [baseFields]) // eslint-disable-line react-hooks/exhaustive-deps
   const view = useMemo<Draft | null>(() => (base && starter ? { isNew: true, def: { ...(base as unknown as Json), fields: (edited ?? starter).def.fields } as Draft['def'] } : null), [base, starter, edited])
   const bctx = useMemo(() => ({ ...contextOf(p.schema.types as unknown as Json[], draft.name), form: draft.kind === 'form' }), [p.schema, draft.name, draft.kind]) // TES-687
-  const items = useMemo(() => paletteFor(bctx, { form: draft.kind === 'form' }), [bctx, draft.kind])
+  const items = useMemo(() => paletteFor(bctx, { form: draft.kind === 'form', singleton: draft.kind === 'singleton' }), [bctx, draft.kind])
   const fields = useMemo(() => (view ? (toTypeDef(view).fields as Json[]) : []), [view])
   const fieldIssues = useMemo(() => (view ? draftIssues(view, bctx).filter((i) => i.key !== null || i.path === 'fields') : []), [view, bctx])
   const byField = useMemo(() => { const m = new Map<string, string[]>(); for (const i of fieldIssues) if (i.key) m.set(i.key, [...(m.get(i.key) ?? []), i.message]); return m }, [fieldIssues])
@@ -139,7 +139,7 @@ export function NewTypeWizard({ open, onOpenChange }: { open: boolean; onOpenCha
     const list = fieldsOf(view, palette?.owner ?? null)
     if (!list) return
     const f = newField(item, list, bctx)
-    setEdited(addField(view, palette?.owner ?? null, f))
+    setEdited(item.tab && palette?.owner == null ? addOnTab(view, f, item.tab) : addField(view, palette?.owner ?? null, f))
   }
 
   // Review: the server checks the type (a dry run: nothing is written).

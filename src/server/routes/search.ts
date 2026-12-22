@@ -9,7 +9,7 @@
 //   POST /v1/projects/:pid/search/reindex      { dataset? } start rebuilding the index of one dataset or of all; 202 with the status (admin)
 //   GET  /v1/search                            ?q=&projects=&datasets=&types=&language=&perspective=&visibility=&filter=&params=&typos=&pageSize=&sort=&order=&updatedFrom=&updatedTo=&dateField=&dateFrom=&dateTo=&archived=
 //   POST /v1/search                            the same as a JSON body: every project and dataset the caller may read, grouped (TES-664, src/search/everywhere.ts)
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { RateLimiter, perMinute, networkKey } from '../../lib/rate-limit.ts'
@@ -37,7 +37,7 @@ export const searchLimitKey = (ip: string): string => networkKey(ip)
 export function registerSearch(http: Http, app: App, h: Helpers) {
   const { access, need, body } = h
   const svc = search(app)
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/p/:pid/:ver' })
 
   const run = (c: Context<Env>, raw: Record<string, unknown>) => {
     const ctx = h.pctx(c)
@@ -70,7 +70,6 @@ export function registerSearch(http: Http, app: App, h: Helpers) {
     return run(c, raw)
   })
   r.post('/search/:dataset', async (c) => run(c, await body(c)))
-  http.route('/p/:pid/:ver', r)
 
   /** The status of the datasets the caller may see: numbers only for callers who read all of a dataset, database messages only for admins. */
   const statusFor = (a: ReturnType<typeof access>, datasets?: string[]) => {

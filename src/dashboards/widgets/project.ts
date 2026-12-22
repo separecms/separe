@@ -7,13 +7,12 @@
 // Marketing widgets that need a plugin (SEO score, search insights, AI visibility) are the plugins' own widgets.
 import { getLocaleConfig } from '../../content/i18n.ts'
 import { documentTitle } from '../../schema/title.ts'
-import { formSummaries } from '../../forms/submissions.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
 import { MAX_QUICK_LINKS, QUICK_LINK_LIMITS, quickLinksOf, quickLinksProblem } from '../settings.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { ViewService } from '../../views/service.ts'
 import type { DocumentView, ViewRows } from '../../views/types.ts'
-import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting, textWidget } from './shared.ts'
+import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting, textWidget, withDigest } from './shared.ts'
 import { PROJECT_DIGESTS } from './project-digests.ts'
 import { OPS_WIDGETS } from './project-ops.ts'
 import { introWidget } from './intro.ts'
@@ -30,9 +29,6 @@ function readableTypes(ctx: WidgetContext, s: Record<string, unknown>) {
 
 /** The onboarding answer (the checklist and, for admins, the project's health), once per request. */
 const onboarding = (ctx: WidgetContext) => ctx.memo('project-onboarding', () => ctx.call<Record<string, unknown>>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/onboarding` }))
-/** The analytics overview of a period without the Studio's own requests. */
-const analyticsOverview = (ctx: WidgetContext, range: string) =>
-  ctx.call<Record<string, any>>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/analytics/overview`, query: { range, 'not.source': 'studio' } })
 
 /** by: "me" looks at this many times `limit` of the newest edits for the viewer's own. */
 const MINE_SCAN = 5
@@ -143,15 +139,6 @@ const WIDGETS: DashboardWidgetDef[] = [
     },
   },
   {
-    id: 'submissions', scope: 'project', title: 'Submissions', category: 'editorial', width: 6,
-    description: 'Form submissions at a glance: how many are new and the forms with the most new ones.',
-    visible: (a) => a.can('content:read') && a.moduleOn('forms'),
-    data: (ctx) => {
-      const forms = formSummaries(ctx.app, pctx(ctx))
-      return { dataset: ctx.dataset!.name, unread: forms.reduce((n, f) => n + (f.unread ?? 0), 0), forms }
-    },
-  },
-  {
     // TES-725: Quick links became a generic Links widget: each placed one keeps its own list (settings.links). TES-801:
     // not on the default dashboard (the edit mode adds it), unless the project saved links before TES-725 (service.ts).
     id: 'quick-links', scope: 'project', title: 'Quick links', category: 'editorial', width: 6, repeatable: true, inDefault: false,
@@ -167,16 +154,6 @@ const WIDGETS: DashboardWidgetDef[] = [
     }),
     check: (_ctx, s) => quickLinksProblem(s.links),
     data: (ctx, s) => ({ links: quickLinksOf(ctx.project!.settings, s.links) }),
-  },
-  {
-    id: 'api', scope: 'project', title: 'API traffic', category: 'technical', width: 6,
-    description: 'Requests, error rate and p95 latency of the project\'s API (websites, apps and agents, not the Studio), with the change against the period before.',
-    settings: settingsOf({ period: period('7d') }),
-    visible: (a) => a.moduleOn('analytics') && a.can('analytics:read'),
-    data: async (ctx, s) => {
-      const r = await analyticsOverview(ctx, String(s.period ?? '7d'))
-      return { period: s.period ?? '7d', totals: r.totals ?? null, change: r.change ?? null }
-    },
   },
   {
     id: 'activity', scope: 'project', title: 'Recent activity', category: 'technical', width: 6,
@@ -282,18 +259,6 @@ const WIDGETS: DashboardWidgetDef[] = [
     },
   },
   {
-    id: 'comments-for-you', scope: 'project', title: 'Comments for you', category: 'editorial', width: 6, inDefault: false,
-    description: 'Your unread mentions and replies in this project, newest first, each linking to its document or discussion (the Inbox\'s unread Updates of comments, page mentions, discussions and notes). People only.',
-    settings: settingsOf({ limit: rows(5, 3, 15) }),
-    visible: (a) => a.moduleOn('comments') && !!a.person && a.can('content:read'),
-    data: async (ctx, s) => {
-      // TES-879: the Inbox's unread Updates, without its own notifications (review requests, agents, automations).
-      const r = await ctx.call<{ items?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/inbox`, query: { tab: 'updates', unread: 'true', limit: 200 } })
-      const list = (r.items ?? []).map((it) => it.notification).filter((n) => n && n.reason !== 'inbox') as Record<string, any>[]
-      return { unread: list.length, notifications: list.slice(0, limitOf(s, 5)).map((n) => ({ id: n.id, reason: n.reason, createdAt: n.createdAt, excerpt: n.comment?.excerpt ?? n.note?.excerpt ?? n.mention?.excerpt ?? '', author: n.comment?.author?.name ?? n.mention?.author?.name ?? n.note?.author?.name ?? null, document: n.document ?? null, discussion: n.discussion ?? null })) }
-    },
-  },
-  {
     id: 'site-status', scope: 'project', title: 'Website', category: 'technical', width: 6, inDefault: false,
     description: 'The project\'s websites (name and address), the last publish, the last deploy hook delivery with its status (project admins), and whether preview is set up.',
     visible: projectCan('content:read'),
@@ -315,29 +280,6 @@ const WIDGETS: DashboardWidgetDef[] = [
         sites: (st.sites ?? []).map((x) => ({ id: x.id, name: x.name, url: x.url })),
         preview: !!st.preview?.url || (st.sites ?? []).some((x) => !!x.previewUrl),
         lastPublish, lastDelivery: delivery,
-      }
-    },
-  },
-  {
-    id: 'agent-activity', scope: 'project', title: 'AI agents', category: 'technical', width: 6, inDefault: false,
-    description: 'The agents\' background runs in the period: done, failed and waiting for approval, the last 3 runs, and (for project admins and analytics readers) the AI spend against the budget.',
-    settings: settingsOf({ period: period('7d') }),
-    visible: (a) => a.moduleOn('agents') && a.can('content:read'),
-    data: async (ctx, s) => {
-      const p = String(s.period ?? '7d')
-      const since = new Date(Date.now() - (PERIOD_MS[p] ?? PERIOD_MS['7d'])).toISOString()
-      const r = await ctx.call<{ runs?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/ai/runs`, query: { kind: 'background', limit: '200' } })
-      const runs = (r.runs ?? []).filter((x) => String(x.createdAt ?? '') >= since)
-      const count = (...st: string[]) => runs.filter((x) => st.includes(x.status)).length
-      let budget: Record<string, unknown> | null = null
-      if (ctx.access.can('admin') || ctx.access.can('analytics:read')) {
-        const u = await ctx.call<{ budget?: Record<string, any> }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/ai/usage` }).catch(() => null)
-        if (u?.budget) budget = { period: u.budget.period, spentUsd: u.budget.spentUsd, limitUsd: u.budget.limitUsd, over: !!u.budget.over }
-      }
-      return {
-        period: p, total: runs.length, done: count('succeeded'), failed: count('failed', 'timed_out'), waiting: count('waiting'), running: count('queued', 'running'),
-        last: runs.slice(0, 3).map((x) => ({ id: x.id, status: x.status, stopped: x.stopped?.limit ?? null, agent: x.agent?.name ?? null, task: typeof x.task === 'string' ? x.task.slice(0, 120) : null, createdAt: x.createdAt, costUsd: x.costUsd ?? 0 })),
-        budget,
       }
     },
   },
@@ -402,15 +344,10 @@ const WIDGETS: DashboardWidgetDef[] = [
 ]
 
 /**
- * TES-819: every project widget, each with its digest adapter (./project-digests.ts) when it has one: the dashboard's
- * catalogue is the digests' catalogue (src/digest/sources.ts).
+ * TES-819: the core's project widgets, each with its digest adapter (./project-digests.ts) when it has one: the
+ * dashboard's catalogue is the digests' catalogue (src/digest/sources.ts). The modules add theirs (../registry.ts).
  */
-const WITH_DIGESTS: DashboardWidgetDef[] = WIDGETS.map((w) => {
-  const adapter = PROJECT_DIGESTS[w.id]
-  if (!adapter || !w.data) return w
-  const data = w.data
-  return { ...w, digest: (ctx, settings, p) => adapter(ctx, settings, p, async (x) => data(ctx, x)) }
+export const PROJECT_WIDGETS: DashboardWidgetDef[] = WIDGETS.flatMap((w) => {
+  const full = PROJECT_DIGESTS[w.id] ? withDigest(w, PROJECT_DIGESTS[w.id]) : w
+  return w.id === 'view' ? [...OPS_WIDGETS, full] : [full] // the generic widgets (View, Query, Text) close the catalogue
 })
-/** The generic widgets (View, Query, Text) close the catalogue; the second batch (./project-ops.ts) comes before them. */
-const GENERIC_AT = WITH_DIGESTS.findIndex((w) => w.id === 'view')
-export const PROJECT_WIDGETS: DashboardWidgetDef[] = [...WITH_DIGESTS.slice(0, GENERIC_AT), ...OPS_WIDGETS, ...WITH_DIGESTS.slice(GENERIC_AT)]

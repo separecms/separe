@@ -17,7 +17,7 @@ const isConversation = (id: unknown) => typeof id === 'string' && id.startsWith(
 const auditor = (tc: ToolContext) => { assertCan(tc.access, 'admin') }
 
 
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerAiAgentTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   const pid = tc.project.id
   /**
    * 0.121: an API tool whose instance and organization calls run as the credential's instance or organization principal

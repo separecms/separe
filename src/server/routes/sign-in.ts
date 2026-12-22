@@ -164,7 +164,7 @@ export function registerSignIn(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(signInMethodsView(app, me))
   })
-  http.patch('/v1/instance/sign-in-methods', async (c) => {
+  http.patch('/v1/instance/sign-in-methods', { dryRun: true }, async (c) => {
     const me = h.instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')
     const b = await h.body(c)

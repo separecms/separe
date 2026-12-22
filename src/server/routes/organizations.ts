@@ -331,7 +331,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     return c.json({ members: rows, ...out, ...info })
   })
 
-  http.post('/v1/organizations/:oid/members', async (c) => {
+  http.post('/v1/organizations/:oid/members', { dryRun: true }, async (c) => {
     const p = P(c)
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
     const oid = caller.organization.id
@@ -435,7 +435,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
   })
   http.delete('/v1/organizations/:oid/invitations/:id', (c) => {
     const p = P(c)
-    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator')
+    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
     const inv = id.store.invitation(c.req.param('id'))
     if (!inv || inv.organizationId !== caller.organization.id || inv.projectId) throw notFound('Invitation', 'GET /v1/organizations/<id>/members lists members and pending invitations with their ids')
     if (inv.status !== 'pending') throw new SepareError(409, 'invitation_closed', `Invitation is ${inv.status}`)
@@ -475,7 +475,8 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
 
   // A project moves to another organization with its content, members and project tokens. The caller needs the
   // administrator role in the source and administrator or developer in the target (or is the superadmin).
-  http.post('/v1/projects/:pid/transfer', async (c) => {
+  // whileReadOnly: the transfer checks suspension itself.
+  http.post('/v1/projects/:pid/transfer', { dryRun: true, whileReadOnly: true }, async (c) => {
     const p = organizationPrincipal(app, c.get('principal'))
     if (p.kind === 'anonymous') throw unauthorized()
     const project = app.admin.project(c.req.param('pid'))
@@ -614,7 +615,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
   })
   http.delete('/v1/organizations/:oid/tokens/:id', (c) => {
     const p = P(c)
-    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator')
+    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
     human(caller, 'Revoking an organization token')
     const t = orgs.token(caller.organization.id, c.req.param('id'))
     if (!t || !orgs.deleteToken(caller.organization.id, t.id)) throw notFound('Organization token', 'GET /v1/organizations/<id>/tokens lists them')
@@ -634,9 +635,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
   })
   http.delete('/v1/organizations/:oid/agent-connections/:id', (c) => {
     const p = P(c)
-    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator')
-    // Works in a suspended organization too (taking access away), but not for agent credentials without admin.
-    if (caller.readOnly) throw new SepareError(403, 'forbidden', 'This agent credential cannot change organizations (its permissions do not include admin)', { details: { required: 'admin' }, hint: 'Use an organization token, or a connection with admin' })
+    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
     const svc = agents(app)
     const cid = c.req.param('id')
     const conn = organizationConnections(app, caller.organization.id, svc.credentials, svc.oauth).find((x) => x.id === cid)

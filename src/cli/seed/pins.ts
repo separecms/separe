@@ -13,13 +13,13 @@ import { moduleEnabled, type ModuleName } from '../../modules.ts'
 import { isFormType } from '../../schema/type-options.ts'
 import { forbidden } from '../../lib/errors.ts'
 
-/** A built-in tool of the sidebar (admin/src/lib/nav.ts PROJECT_NAV) or a plugin's (`<plugin>/<tool>`). */
+/** A built-in tool of the sidebar (admin/src/lib/tools.ts) or a plugin's (`<plugin>/<tool>`). */
 export type DemoPinTool = 'calendar' | 'presentation' | 'translations' | 'trash' | 'submissions' | 'notes' | 'discussions' | 'automations'
   | 'analytics' | 'email' | 'schema' | 'query' | 'seo/seo'
 
 /**
  * The tools the demo pins: the label the Studio's pin button gives them, and when the Studio shows them (as
- * admin/src/lib/nav.ts decides: the module, the preview, the languages, a form type; the owner has every permission).
+ * admin/src/lib/tools.ts decides: the module, the preview, the languages, a form type; the owner has every permission).
  */
 const TOOLS: Record<DemoPinTool, { label: string; on: (app: App, project: Project) => boolean }> = {
   calendar: { label: 'Calendar', on: () => true },

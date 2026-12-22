@@ -13,9 +13,9 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
 import { useMediaQuery, useNow, useShortcut, storage } from '@/lib/hooks'
-import { describeError, isOwnTransaction } from '@/lib/api'
+import { describeError } from '@/lib/api'
 import { useReferenceCount } from '@/lib/links'
-import { baseId, clone, featuredImageField, fieldTitle, hasLocalizedFields, kindOf, pathSegments } from '@/lib/schema'
+import { baseId, featuredImageField, fieldTitle, hasLocalizedFields, pathSegments } from '@/lib/schema'
 import { issueFieldLabel, issueText } from '@/lib/detail-pages'
 import { missingInputs, preloadInputs } from '@/fields/registry'
 import { indexPath } from '@/lib/presentation' // TES-009
@@ -50,7 +50,7 @@ import { createDocument } from '@/screens/desk/actions'
 import { useDeskNav } from '@/components/structure/nav'
 import { invalidateDesk } from '@/components/structure/api'
 import { structureIcon } from '@/components/structure/icons'
-import { useAutosave } from './useAutosave'
+import { useDocumentSession, type RemoteChange } from './useDocumentSession' // TES-916
 import { EditorBreadcrumb } from './EditorBreadcrumb'
 import { HISTORY_PARAM, HISTORY_REVISIONS, HistoryView, type RestorePart } from './HistoryView'
 import { ReferencedBy } from './ReferencedBy'
@@ -91,16 +91,13 @@ import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { AssistantDockButton } from '@/components/assistant/AssistantDock' // 2026-12-10: the docked assistant, next to Publish
 import { browserZone, formatInZone, invalidateReleases, releaseKeys, releasesApi, usePerspective, useReleases } from '@/lib/releases' // TES-010
 import { DocumentScheduleDialog, ReleasePicker, ScheduleChip, VersionBanner, useDocReleases } from '@/components/releases/EditorReleases' // TES-010
-import { onLiveChange, onLiveEvent, type LiveChange } from '@/lib/live' // TES-008
 import { presencePath, topField, usePresence } from '@/lib/realtime/presence' // TES-434
 import { keyedPath } from '@/lib/realtime/presence-core' // TES-592
 import { markLive } from '@/lib/realtime/pt-patches'
-import type { TextMode } from '@/lib/realtime/merge'
-import { ConflictNotice, PresenceAvatars, PresenceCtx, type FieldChange, type PresenceValue } from '@/components/realtime/Presence'
+import { ConflictNotice, PresenceAvatars, PresenceCtx, type PresenceValue } from '@/components/realtime/Presence'
 import { CaretsCtx, type CaretsValue } from '@/components/realtime/Carets' // TES-434: carets and selections in Portable Text
-import type { Merged, MergeConflict } from './useAutosave'
 import { useAuth } from '@/lib/auth'
-import { unsavedEdits, unsavedKey, type UnsavedEdits } from '@/lib/unsaved' // TES-429
+import type { UnsavedEdits } from '@/lib/unsaved' // TES-429
 import { openItemsExport } from '@/components/items/store' // TT
 import { WritingMode } from '@/fields/pt/WritingMode' // 0.28 W1
 import { DocumentInfoButton, PublishDateControl, canSchedule, publishDatesOf, publishedInstant } from './PublishDates' // 0.29
@@ -191,7 +188,22 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const inheritedFrom = info?.visibilitySource === 'inherited' ? info.inheritedFrom ?? null : null
   const inheritedQ = useQuery({ queryKey: ['visibility-parent', p.pid, p.ds, inheritedFrom], enabled: !!inheritedFrom, refetchOnWindowFocus: false,
     queryFn: () => p.papi.query<Record<string, any> | null>(p.ds, '*[_id == $id][0]', { id: inheritedFrom }, 'drafts').then((r) => r ?? null) })
-  const [doc, setDoc] = useState<Record<string, any> | null>(null)
+  const { me } = useAuth()
+  /** TES-434: a top-level field's label (notices, presence). */
+  const fieldLabel = useCallback((f: string) => { const fd = typeDef.fields.find((x) => x.name === f); return fd ? fieldTitle(fd) : f }, [typeDef])
+  const invalidateLists = () => {
+    qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, typeDef.name] })
+    qc.invalidateQueries({ queryKey: qk.overview(p.pid, p.ds) })
+    qc.invalidateQueries({ queryKey: qk.issues(p.pid, p.ds) })
+    qc.invalidateQueries({ queryKey: qk.history(p.pid, p.ds, id) })
+    invalidateDesk(qc, p.pid, p.ds)
+  }
+  // TES-468, TES-884 (owner): the fields edited in this visit of a new, blank document (see `fieldErrors` below).
+  const [blank, setBlank] = useState<{ id: string | null; on: boolean; touched: Set<string> }>({ id: null, on: false, touched: new Set() })
+  const touch = (name: string) => { if (blank.on && !blank.touched.has(name)) setBlank((b) => ({ ...b, touched: new Set(b.touched).add(name) })) }
+  // The document's state: the form's copy, autosave, changes by others, conflicts and kept edits (useDocumentSession.ts).
+  const session = useDocumentSession({ typeDef, id, infoQ, versionQ, info, versionMode, versionLocked, persp, setPersp, fieldLabel, invalidateLists, onEdit: touch })
+  const { doc, autosave, onField, reload, requestReplace, switchPerspective, remote, conflict, changedBy, kept } = session
   // TES-472: the inputs this type uses that load on demand (video, map, code …) load with the document, so the form
   // appears complete instead of flashing a skeleton per field.
   const [inputsReady, setInputsReady] = useState(() => missingInputs(typeDef, p.schema).length === 0)
@@ -202,20 +214,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     void preloadInputs(typeDef, p.schema).then(() => { if (on) setInputsReady(true) })
     return () => { on = false }
   }, [typeDef, p.schema])
-  const replaceNext = useRef(true)
-  // TES-369: a new copy of the document is requested (a remote change, a conflict, a perspective switch) before it
-  // arrives. Fields edited in between keep their local value when it lands, and for a reload the autosave waits for
-  // the new revision, so typing during a slow reload is neither reverted on screen nor refused as a conflict.
-  const replacing = useRef<{ fields: Set<string>; saved: boolean; ready: Promise<void>; done: () => void } | null>(null)
-  const requestReplace = useCallback((gate = false) => {
-    replaceNext.current = true
-    if (replacing.current) return
-    let resolve = () => {}
-    const ready = gate ? new Promise<void>((r) => { resolve = r }) : Promise.resolve()
-    const t = gate ? setTimeout(() => resolve(), 10_000) : undefined // a fallback: saves never wait longer
-    replacing.current = { fields: new Set(), saved: false, ready, done: () => { clearTimeout(t); resolve() } }
-  }, [])
-  const settleReplace = useCallback(() => { replaceNext.current = false; const r = replacing.current; replacing.current = null; r?.done() }, [])
   const [locale, setLocaleState] = useState(() => storage.get('locale.' + p.pid, p.defaultLocale))
   const docI18n = isDocI18n(typeDef) // WS-C: one document per language → edit in the document's language
   // TES-162: the locale switcher only makes sense when some field (at any depth) is localized.
@@ -286,143 +284,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const trail = useTreeTrail(typeDef, id, treeLang)
   useNow(5_000)
 
-  /** TES-434: a top-level field's label (notices, presence). */
-  const fieldLabel = useCallback((f: string) => { const fd = typeDef.fields.find((x) => x.name === f); return fd ? fieldTitle(fd) : f }, [typeDef])
-  const invalidateLists = () => {
-    qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, typeDef.name] })
-    qc.invalidateQueries({ queryKey: qk.overview(p.pid, p.ds) })
-    qc.invalidateQueries({ queryKey: qk.issues(p.pid, p.ds) })
-    qc.invalidateQueries({ queryKey: qk.history(p.pid, p.ds, id) })
-    invalidateDesk(qc, p.pid, p.ds)
-  }
-  const infoData = useRef(infoQ.data)
-  infoData.current = infoQ.data
-  const reload = useCallback(async () => {
-    const before = infoData.current
-    requestReplace(true)
-    const r = await infoQ.refetch()
-    if (r.data === before) settleReplace() // the same document (or a failed fetch): nothing to replace
-  }, [infoQ.refetch, requestReplace, settleReplace])
-
-  const optsVersion = useRef(false)
-  optsVersion.current = versionMode
-  // TES-008: changes to this document from elsewhere (another tab, user or agent).
-  const { me } = useAuth()
-  const [remote, setRemote] = useState<RemoteChange | null>(null)
-  // TES-434: fields someone else just changed (shown at the field for a few seconds), and a same-field conflict.
-  const [changedBy, setChangedBy] = useState<Map<string, FieldChange>>(() => new Map())
-  const [conflict, setConflict] = useState<{ who: string; items: MergeConflict[] } | null>(null)
-  const lastWho = useRef('Someone else')
-  /** TES-434: how a field's strings merge: text fields as text, structures by key (span text inside), the rest atomic. */
-  const textMode = useCallback((name: string): TextMode => {
-    const f = typeDef.fields.find((x) => x.name === name)
-    if (!f) return 'none'
-    const k = kindOf(f, p.schema)
-    if ((k === 'string' || k === 'text') && !(f.options as { list?: unknown } | undefined)?.list) return 'all'
-    return k === 'array' || k === 'object' ? 'spans' : 'none'
-  }, [typeDef, p.schema])
-  /** TES-434: values a merge or a remote change put into fields: shown at once (inputs that can, apply them live). */
-  const applyMerged = useCallback((m: Merged, fresh?: Record<string, any> | null) => {
-    setDoc((d) => {
-      if (!d) return d
-      const n = { ...d }
-      if (fresh) for (const k of SYSTEM_FIELDS) { if (fresh[k] === undefined) delete n[k]; else n[k] = fresh[k] }
-      for (const [k, v] of m.values) { if (v === undefined) delete n[k]; else { n[k] = v; markLive(v) } }
-      return n
-    })
-  }, [])
-  const showConflicts = useCallback((items: MergeConflict[], who: string) => {
-    if (items.length) setConflict((c) => ({ who, items: [...(c?.items ?? []).filter((x) => !items.some((y) => y.field === x.field)), ...items] }))
-  }, [])
-
-  const autosave = useAutosave({
-    papi: p.papi, ds: p.ds, id,
-    onSaved: (server) => {
-      if (replacing.current) replacing.current.saved = true
-      // Adopt values the server filled in on write (e.g. an empty slug from options.source).
-      if (server) setDoc((d) => {
-        if (!d) return d
-        let n = d
-        for (const [k, v] of Object.entries(server)) if (!k.startsWith('_') && d[k] === undefined) { if (n === d) n = { ...d }; n[k] = v }
-        return n
-      })
-      qc.invalidateQueries({ queryKey: qk.info(p.pid, p.ds, id) })
-      invalidateLists()
-      if (optsVersion.current) invalidateReleases(qc, p.pid, p.ds) // TES-010: version validation, release detail
-    },
-    onConflict: async () => { setRemote(null); if (optsVersion.current) { const before = versionQ.data; requestReplace(true); if ((await versionQ.refetch()).data === before) settleReplace() } else await reload() },
-    save: versionMode && !versionLocked ? async ({ ifRevisionID, ...ops }) => {
-      const r = await releasesApi(p.pid, p.ds).putVersion(persp!, id, { patch: ops, ifRevisionID })
-      return { rev: r.rev, document: r.document ?? undefined }
-    } : undefined,
-    ready: () => replacing.current?.ready,
-    textMode, // TES-434
-    onMerged: (m) => { applyMerged(m); showConflicts(m.conflicts, lastWho.current) },
-    refetch: versionMode && !versionLocked ? async () => (await releasesApi(p.pid, p.ds).version(persp!, id)).document ?? null : undefined,
-    stashKey: me ? unsavedKey({ userId: me.user.id, pid: p.pid, ds: p.ds, id, release: versionMode ? persp : null }) : undefined, // TES-429
-  })
-  // TES-429: edits kept on this device when the session ended before they were saved: offer them again.
-  const stashKey = me ? unsavedKey({ userId: me.user.id, pid: p.pid, ds: p.ds, id, release: versionMode ? persp : null }) : null
-  const [kept, setKept] = useState<{ key: string; edits: UnsavedEdits } | null>(null)
-  useEffect(() => {
-    const edits = stashKey ? unsavedEdits.get(stashKey) : null
-    setKept(edits && stashKey ? { key: stashKey, edits } : null)
-  }, [stashKey])
-  /** Switch perspective: save pending edits where they belong first. */
-  const switchPerspective = async (release: string | null) => { await autosave.flush(); requestReplace(); setPersp(release) }
-  useEffect(() => { requestReplace() }, [versionMode, persp, requestReplace])
-
-  const onRemote = useRef<(e: LiveChange, restart?: boolean) => void>(() => {})
-  const fetchSeq = useRef(0)
-  onRemote.current = (e, restart = false) => {
-    // TES-010: the form shows a release version. Changes to the draft or the published document never touch it (or its
-    // unsaved edits); refresh the document info and the release data (outdated marks, validation) quietly.
-    if (optsVersion.current) { qc.invalidateQueries({ queryKey: qk.info(p.pid, p.ds, id) }); invalidateReleases(qc, p.pid, p.ds); return }
-    // A save of this tab is in flight: its response names its transaction, which may be this very event.
-    if (autosave.saving()) { setTimeout(() => onRemote.current(e, restart), 150); return }
-    if (!restart && isOwnTransaction(e.transactionId)) return
-    const who = !e.author ? 'Someone' : e.author.id === me?.user.id ? 'You (another tab)' : e.author.name
-    if (e.author) lastWho.current = who
-    // TES-434: fetch the document and rebase on it: fields without local edits take the new values at once, fields
-    // with local edits merge them on top (useAutosave.rebase). A copy fetched before one of our saves finished is old:
-    // fetch again.
-    const gen = autosave.generation()
-    const seq = ++fetchSeq.current
-    const kept = autosave.hasPending()
-    if (!restart) setRemote({ who, kind: e.author?.kind ?? 'system', at: e.at, kept, fields: [] })
-    p.papi.info(p.ds, id).then((fresh) => {
-      if (seq !== fetchSeq.current) return // a newer change is being fetched
-      if (autosave.saving() || autosave.generation() !== gen) { onRemote.current(e, restart); return }
-      if (optsVersion.current) return
-      qc.setQueryData(qk.info(p.pid, p.ds, id), fresh)
-      const m = autosave.rebase(fresh.draft ?? fresh.published, !!fresh.draft)
-      applyMerged(m, (fresh.draft ?? fresh.published) as Record<string, any> | null)
-      // The fields the event names (the server's diff; a save of ours may already have brought them) and the ones the copy changed.
-      const named = [...(e.fields?.[`drafts.${id}`] ?? []), ...(e.fields?.[id] ?? [])].filter((f) => !f.startsWith('_') && typeDef.fields.some((x) => x.name === f))
-      const changed = [...new Set([...named, ...m.changed.filter((f) => !f.startsWith('_'))])]
-      if (!restart) setRemote({ who, kind: e.author?.kind ?? 'system', at: e.at, kept: kept || autosave.hasPending(), fields: changed.map((f) => fieldLabel(f)) })
-      if (changed.length && !restart) {
-        const at = Date.now()
-        setChangedBy((cur) => { const n = new Map(cur); for (const f of changed) n.set(f, { who, kind: e.author?.kind ?? 'system', at }); return n })
-      }
-      showConflicts(m.conflicts, who)
-      invalidateLists()
-    }).catch(() => {})
-  }
-  useEffect(() => onLiveChange((e) => {
-    if (e.scope === 'dataset' || e.documentIds.some((d) => d === id || d === 'drafts.' + id)) onRemote.current(e)
-  }), [id])
-  // TES-434: events were missed (the stream restarted, or this tab was offline too long): catch up quietly.
-  useEffect(() => onLiveEvent((e) => {
-    if (e.type === 'restart') onRemote.current({ type: 'change', id: '', tags: [], documentIds: [id], perspective: 'drafts', at: new Date().toISOString() }, true)
-  }), [id])
-  useEffect(() => { setRemote(null); setConflict(null); setChangedBy(new Map()) }, [id])
-  // TES-434: "changed by" marks fade after ten seconds.
-  useEffect(() => {
-    if (!changedBy.size) return
-    const t = setTimeout(() => setChangedBy((cur) => { const n = new Map([...cur].filter(([, c]) => Date.now() - c.at < 10_000)); return n.size === cur.size ? cur : n }), 10_500)
-    return () => clearTimeout(t)
-  }, [changedBy])
   // TES-434: presence: the field this person is in (the focused input's closest [data-path]), and who else is here.
   const [focusedPath, setFocusedPath] = useState<string | null>(null)
   // TES-592: others see the field itself, nested ones too (`seo.title`, `body[_key=="a1"].content`), with item keys
@@ -445,46 +306,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     setFocusedPath(path && path.length <= 300 ? path : null)
   }
   const onFormBlur = (e: React.FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusedPath(null) }
-  useEffect(() => {
-    if (!remote || remote.kept) return
-    const t = setTimeout(() => setRemote(null), 15_000)
-    return () => clearTimeout(t)
-  }, [remote])
-
-  useEffect(() => {
-    if (!info || !replaceNext.current) return
-    const r = replacing.current
-    const cur = info.draft ?? info.published
-    setDoc((d) => {
-      const n = clone(cur) as Record<string, any> | null
-      if (!r?.fields.size || !d) return n
-      if (!n) return d
-      for (const k of r.fields) { if (k in d) n[k] = d[k]; else delete n[k] } // TES-369: keep what was typed meanwhile
-      return n
-    })
-    // A save that finished meanwhile already moved the revision on; this copy may predate it.
-    if (!r?.saved) autosave.reset(cur, !!info.draft)
-    settleReplace()
-  }, [info])
-
-  // TES-468, TES-884 (owner): the fields edited in this visit of a new, blank document (see `fieldErrors` below).
-  const [blank, setBlank] = useState<{ id: string | null; on: boolean; touched: Set<string> }>({ id: null, on: false, touched: new Set() })
-  const touch = (name: string) => { if (blank.on && !blank.touched.has(name)) setBlank((b) => ({ ...b, touched: new Set(b.touched).add(name) })) }
-  const onField = (name: string, v: unknown) => {
-    touch(name)
-    setDoc((d) => { const n = { ...d }; if (v === undefined) delete n[name]; else n[name] = v; return n })
-    replacing.current?.fields.add(name)
-    autosave.queue(name, v)
-  }
-  const restoreKept = () => {
-    if (!kept) return
-    for (const [k, v] of Object.entries(kept.edits.fields)) onField(k, v === null ? undefined : v)
-    unsavedEdits.clear(kept.key)
-    setKept(null)
-    toast.success('Unsaved changes restored', { description: 'They are being saved now.' })
-  }
-  const discardKept = () => { if (kept) unsavedEdits.clear(kept.key); setKept(null) }
-
   // TES-884 (owner): the editor counts what the document list counts as soon as the document loads, a new one included:
   // on each tab, on the collapsed sidebar's rail and on Validation, whose panel lists every error.
   const errors = useMemo(() => info?.validation.errors ?? [], [info?.validation])
@@ -551,8 +372,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before ${formDoc ? 'applying the changes' : 'publishing'}.`
     : scheduledSame ? `Scheduled: it publishes ${formatInZone(scheduleAt!)}. Change the published date to reschedule it; cancel it on the chip.`
     : info?.status === 'published' && !settling ? (formDoc ? 'No changes to apply.' : 'Already published — there are no unpublished changes.') : ''
-  // TES-335: with nothing to publish both halves of the split button turn outline (the menu half stays usable), instead
-  // of a pale Publish next to a solid cobalt menu button.
+  // With nothing to publish the button turns outline.
   const publishIdle = !!publishBlock
 
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -892,9 +712,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const publishLabel = formDoc ? (info?.published ? 'Apply changes' : 'Add submission') : undefined
   const publishingActions: ScreenAction[] = versionMode ? [] : [
     { id: 'document.publish', label: scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel, icon: scheduleAt ? CalendarClock : formDoc ? Check : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: publish },
-    ...(formDoc ? [] : [{ id: 'document.unpublish', disabled: !info?.published || !canPublish, run: unpublish } satisfies ScreenAction]),
-    ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
-    { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite, run: discard },
+    ...(formDoc ? [] : [{ id: 'document.unpublish', disabled: !info?.published || !canPublish || !!busy, run: unpublish } satisfies ScreenAction]),
+    ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish || !!busy, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
+    { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite || !!busy, run: discard },
   ]
   // TES-779: pin the document to the sidebar (not a version in a release).
   const pinAction = usePinAction(p, 'document.pin', !versionMode && info ? pinTarget.doc(typeDef.name, id) : null, menuTitle)
@@ -902,7 +722,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(pinAction ? [pinAction] : []),
     ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
-    ...(canShare || canSharePreview ? [{ id: 'document.share', testId: 'menu-share', afterMenu: true, run: openShare } satisfies ScreenAction] : []),
+    ...(canShare || canSharePreview ? [{ id: 'document.share', paletteOnly: true, run: openShare } satisfies ScreenAction] : []),
     ...lockActions,
     { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
     { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
@@ -1025,9 +845,16 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             {comments.on && <CommentsButton count={comments.openCount} open={comments.open} onToggle={() => comments.setOpen(!comments.open)} />}
             <DropdownMenu>
               <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Document panels and actions" data-testid="editor-panels-menu"><MoreHorizontal /></Button>
-              </DropdownMenuTrigger></TooltipTrigger><TooltipContent>Document panels and actions</TooltipContent></Tooltip>
+                <Button variant="ghost" size="icon-sm" aria-label="Document actions and panels" data-testid="editor-panels-menu"><MoreHorizontal /></Button>
+              </DropdownMenuTrigger></TooltipTrigger><TooltipContent>Document actions and panels</TooltipContent></Tooltip>
               <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]" onCloseAutoFocus={closeAndOpen}>
+                {/* TES-916: one menu for the document. Publishing comes first; a person who can only read has none of it. */}
+                {!versionMode && (canWrite || canPublish) && <>
+                  <DropdownMenuLabel className={MENU_GROUP}>{formDoc ? 'Changes' : 'Publishing'}</DropdownMenuLabel>
+                  <ActionItems actions={publishingActions} afterMenu={fromMenu} />
+                  {dates.updated && <DropdownMenuCheckboxItem inset checked={minorChange} onCheckedChange={(v) => setMinorChange(v === true)} onSelect={(e) => e.preventDefault()} disabled={!canPublish || !!scheduleAt} data-testid="minor-change">Minor change (keep the updated date)</DropdownMenuCheckboxItem>}
+                  <DropdownMenuSeparator />
+                </>}
                 <DropdownMenuLabel className={MENU_GROUP}>Panels</DropdownMenuLabel>
                 <ActionItems actions={panelActions(panels.menu.filter((x) => x !== 'plugins' && x !== 'sites' && x !== 'inspect'))} afterMenu={fromMenu} />
                 {panels.menu.includes('plugins') && <PluginPanelItems type={typeDef.name} open={pluginPanel} onToggle={setPluginPanel} badgeProps={{ id, type: typeDef.name, typeDef, document: doc, locale: effLocale }} />}
@@ -1048,10 +875,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         {persp && <VersionBanner release={relEntry?.release ?? selectedRelease} inRelease={versionMode} action={relEntry?.action} canWrite={canWrite}
           onDraft={() => switchPerspective(null)}
           onAdd={() => run('add', async () => { await autosave.flush(); await releasesApi(p.pid, p.ds).putVersion(persp, id, { type: typeDef.name, from: 'draft' }); requestReplace(); invalidateReleases(qc, p.pid, p.ds) })} />}
-        {remote && <RemoteChangeNotice change={remote} onDismiss={() => setRemote(null)} />}
-        {conflict && canWrite && <ConflictNotice who={conflict.who} fields={conflict.items.map((c) => ({ field: c.field, label: fieldLabel(c.field) }))} onDismiss={() => setConflict(null)}
-          onUseTheirs={() => { for (const c of conflict.items) { markLive(c.theirs); onField(c.field, c.theirs) } setConflict(null) }} />}
-        {kept && canWrite && !versionLocked && <KeptEditsNotice edits={kept.edits} typeDef={typeDef} onRestore={restoreKept} onDiscard={discardKept} />}
+        {remote && <RemoteChangeNotice change={remote} onDismiss={session.dismissRemote} />}
+        {conflict && canWrite && <ConflictNotice who={conflict.who} fields={conflict.items.map((c) => ({ field: c.field, label: fieldLabel(c.field) }))} onDismiss={session.dismissConflict}
+          onUseTheirs={() => { for (const c of conflict.items) { markLive(c.theirs); onField(c.field, c.theirs) } session.dismissConflict() }} />}
+        {kept && canWrite && !versionLocked && <KeptEditsNotice edits={kept.edits} typeDef={typeDef} onRestore={session.restoreKept} onDiscard={session.discardKept} />}
         <SubmissionBar typeDef={typeDef} id={id} published={info.published} onChanged={() => { invalidateLists(); reload() }} />
         {isTemplateDoc && canWrite && !versionMode && <TemplateBanner typeDef={typeDef} id={baseId(id)} hrefFor={(tid) => nav.docHref(tid, typeDef.name)} flush={autosave.flush} />}
         {!versionMode && <DocumentTasks documentId={id} documentTitle={title} />}{/* TES-281 0.10: approval tasks */}
@@ -1146,8 +973,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             {versionMode ? <Button size="sm" variant="outline" asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : readOnlyView ? null : (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span tabIndex={publishBlock ? 0 : -1} onClick={() => { if (publishBlock && errorCount) revealErrors() }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && publishBlock && errorCount) { e.preventDefault(); revealErrors() } }} className="rounded-l-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-                  <Button size="sm" variant={publishIdle ? 'outline' : 'default'} className="rounded-r-none" onClick={publish} disabled={!!publishBlock || !!busy} data-testid="publish-button" data-mode={scheduleAt ? 'schedule' : 'publish'}>
+                <span tabIndex={publishBlock ? 0 : -1} onClick={() => { if (publishBlock && errorCount) revealErrors() }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && publishBlock && errorCount) { e.preventDefault(); revealErrors() } }} className="rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  <Button size="sm" variant={publishIdle ? 'outline' : 'default'} onClick={publish} disabled={!!publishBlock || !!busy} data-testid="publish-button" data-mode={scheduleAt ? 'schedule' : 'publish'}>
                     {busy === 'publish' ? <Loader2 className="animate-spin" /> : errors.length ? <CircleAlert /> : scheduleAt ? <CalendarClock /> : formDoc ? <Check /> : <Upload />}{scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel ?? 'Publish'}
                     {!scheduleAt && dates.updated && minorChange && <span className="rounded bg-primary-foreground/20 px-1 text-[10px] leading-4 font-normal" data-testid="minor-badge">minor</span>}
                   </Button>
@@ -1156,16 +983,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : formDoc ? (info.published ? 'Make your edits the submission' : 'Add it to Submissions') : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
             </Tooltip>
             )}
-            {!versionMode && <DropdownMenu>
-              {/* TES-748: the Studio's overflow affordance (⋯), as everywhere else. TES-792: the publishing actions only;
-                  the document's own are in the header's menu. */}
-              <DropdownMenuTrigger asChild><Button size="icon-sm" variant={publishIdle || versionMode || readOnlyView ? 'outline' : 'default'} className={cn(readOnlyView ? undefined : 'rounded-l-none', readOnlyView ? undefined : publishIdle || versionMode ? '-ml-px' : 'border-l border-primary-foreground/20')} aria-label="More document actions" title="More document actions" disabled={!!busy} data-testid="publish-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end" side="top" className="w-60" onCloseAutoFocus={closeAndOpen}>
-                <DropdownMenuLabel className={MENU_GROUP}>{formDoc ? 'Changes' : 'Publishing'}</DropdownMenuLabel>
-                <ActionItems actions={publishingActions} afterMenu={fromMenu} />
-                {dates.updated && <DropdownMenuCheckboxItem checked={minorChange} onCheckedChange={(v) => setMinorChange(v === true)} onSelect={(e) => e.preventDefault()} disabled={!canPublish || !!scheduleAt} data-testid="minor-change">Minor change (keep the updated date)</DropdownMenuCheckboxItem>}
-              </DropdownMenuContent>
-            </DropdownMenu>}
           </div>
         </footer>
       </div>)}
@@ -1195,9 +1012,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
 /** TES-748: the label of a group in the document menu. */
 const MENU_GROUP = 'px-2 pt-1.5 pb-0.5 text-xs font-normal text-muted-foreground'
 
-interface RemoteChange { who: string; kind: string; at: string; kept: boolean; /** TES-434: the changed fields' labels */ fields?: string[] }
-/** TES-434: the fields every version has (taken from the server as they are; never merged). */
-const SYSTEM_FIELDS = ['_id', '_type', '_rev', '_createdAt', '_updatedAt', '_originalId']
 
 /** TES-008: a quiet bar under the header when someone else changed the open document. */
 /** TES-429: edits kept on this device when the session ended before they were saved. */

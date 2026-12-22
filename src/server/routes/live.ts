@@ -125,7 +125,7 @@ export function registerLive(http: Http, app: App, h: Helpers) {
   //   POST …                                  { session, leave: true, documentId? }                         → { left }
   //   GET  /p/:pid/v1/data/presence/:dataset?documentId=<id>&session=<tab>?                                → { documentId, presence }
   //   GET  /p/:pid/v1/data/presence/:dataset?session=<tab>?                                               → { documents: [{ documentId, type, presence }] }
-  http.post('/p/:pid/:ver/data/presence/:dataset', async (c) => {
+  http.post('/p/:pid/:ver/data/presence/:dataset', { uncounted: true }, async (c) => {
     const ctx: Ctx = h.pctx(c)
     const b = await h.body(c)
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw badRequest('Body: { "session": "<tab id>", "documentId": "<id>", "path"?: "title", "state"?: "viewing" | "editing", "selection"?: { "anchor", "focus" } } or { "session", "leave": true, "documentId"? }')
@@ -133,7 +133,7 @@ export function registerLive(http: Http, app: App, h: Helpers) {
     if (b.leave === true) return c.json(presence(app).leave(ctx, b))
     return c.json({ ...presence(app).heartbeat(ctx, b), heartbeatSeconds: PRESENCE.heartbeatSeconds, ttlSeconds: PRESENCE.ttlSeconds })
   })
-  http.get('/p/:pid/:ver/data/presence/:dataset', (c) => {
+  http.get('/p/:pid/:ver/data/presence/:dataset', { uncounted: true }, (c) => {
     const ctx: Ctx = h.pctx(c)
     c.header('Cache-Control', 'private, no-store')
     // Paths and carets only where the caller's `session` is (as on the live stream); who is there everywhere.

@@ -72,14 +72,14 @@ export function registerFiles(http: Http, app: App, h: Helpers) {
       headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${z.filename}"`, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' },
     })
   })
-  http.post(`${F}/delete`, async (c) => {
+  http.post(`${F}/delete`, { dryRun: true }, async (c) => {
     const { project, access } = caller(c)
     const b = await body(c, 'Body: { "ids": ["forms:production:private-file-…"], "dryRun"?: true }')
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))
     if (!dryRun) assertWritable(app.admin, project.id)
     return c.json(await svc.delete(project, access, b.ids, { dryRun }))
   })
-  http.post(`${F}/copy-to-library`, async (c) => {
+  http.post(`${F}/copy-to-library`, { dryRun: true }, async (c) => {
     const { project, access } = caller(c)
     const b = await body(c, 'Body: { "id": "<file id>", "folder"?: "<folder id or path>", "altText"?: "…", "title"?: "…", "visibility"?: "private" | "library", "dryRun"?: true }')
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))
@@ -90,7 +90,7 @@ export function registerFiles(http: Http, app: App, h: Helpers) {
 
   http.get(`${F}/orphans`, (c) => { const { project, access } = caller(c); return c.json(orphanState(app, project, access)) })
   http.post(`${F}/orphans/scan`, (c) => { const { project, access } = caller(c); return c.json(requestScan(app, project, access), 202) })
-  http.post(`${F}/orphans/cleanup`, async (c) => {
+  http.post(`${F}/orphans/cleanup`, { dryRun: true }, async (c) => {
     const { project, access } = caller(c)
     const b = await body(c, 'Body: { "dryRun"?: true, "keys"?: ["private/<pid>/…"] }')
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))

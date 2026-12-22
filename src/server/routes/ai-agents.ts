@@ -52,7 +52,7 @@ import { proposalStore } from '../../ai/proposals.ts' // TES-771
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
 import { agentActivity, reportLine, runReport, withTitles } from '../../ai/runtime/report.ts' // TES-772
 import { titleReader } from '../../agent/review.ts' // TES-772: the report names documents by their titles
-import { aiCallPreview } from '../../agent/tasks.ts' // TES-933
+import { aiCallPreview } from '../../agent/ai-call-tasks.ts' // TES-933
 import { callsOfRun } from '../../ai/log.ts' // TES-772: the cost of each model call of a run
 import { redactWhole } from '../../lib/redact.ts'
 import { callScope } from '../../activity/scope.ts' // an MCP tool call (start_ai_run): trigger mcp
@@ -148,7 +148,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     nocache(c)
     return c.json({ agents: listAgents(app, a.projectId).filter(visible).map((x) => viewOf(x, a)), module: { agents: moduleEnabled(app, 'agents', a.projectId) }, paused: pausesOf(app, a.projectId).find((x) => x.paused) ?? null })
   })
-  http.post('/v1/projects/:pid/ai/agents', async (c) => {
+  http.post('/v1/projects/:pid/ai/agents', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
     const r = createAgent(app, a, rest, { dryRun: dry })
@@ -160,7 +160,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const agent = agentOf(a, c.req.param('id')!)
     return c.json(withAbilities(a.projectId, { agent: { ...viewOf(agent, a, true), ...toolListOf(agent), ...activityOf(agent, a) } }))
   })
-  http.put('/v1/projects/:pid/ai/agents/:id', async (c) => {
+  http.put('/v1/projects/:pid/ai/agents/:id', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const agent = agentOf(a, c.req.param('id')!)
     const { dry, rest } = dryOf(c, await body(c))
@@ -173,7 +173,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const r = updateAgent(app, a, agent.id, rest, { dryRun: dry })
     return c.json({ agent: viewOf(r.agent, a), changed: r.changed, ...(dry ? { dryRun: true } : {}) })
   })
-  http.delete('/v1/projects/:pid/ai/agents/:id', (c) => {
+  http.delete('/v1/projects/:pid/ai/agents/:id', { dryRun: true }, (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const agent = agentOf(a, c.req.param('id')!)
     const dry = c.req.query('dryRun') === 'true'
@@ -195,7 +195,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const admin = caller.role === 'administrator'
     return c.json({ templates: listTemplates(app, caller.organization.id).map((t) => templateView(app, t, { copies: admin })) })
   })
-  http.post('/v1/organizations/:oid/ai/agent-templates', async (c) => {
+  http.post('/v1/organizations/:oid/ai/agent-templates', { dryRun: true }, async (c) => {
     const caller = orgTemplates(c, 'administrator')
     const { dry, rest } = dryOf(c, await body(c))
     const r = createTemplate(app, c.get('principal'), caller.organization.id, rest, { dryRun: dry })
@@ -205,12 +205,12 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const caller = orgTemplates(c, 'read'); nocache(c)
     return c.json({ template: templateView(app, getTemplate(app, caller.organization.id, c.req.param('id')!), { copies: caller.role === 'administrator' }) })
   })
-  http.put('/v1/organizations/:oid/ai/agent-templates/:id', async (c) => {
+  http.put('/v1/organizations/:oid/ai/agent-templates/:id', { dryRun: true }, async (c) => {
     const caller = orgTemplates(c, 'administrator')
     const { dry, rest } = dryOf(c, await body(c))
     return c.json(updateTemplate(app, c.get('principal'), caller.organization.id, c.req.param('id')!, rest, { dryRun: dry }))
   })
-  http.delete('/v1/organizations/:oid/ai/agent-templates/:id', (c) => {
+  http.delete('/v1/organizations/:oid/ai/agent-templates/:id', { dryRun: true }, (c) => {
     const caller = orgTemplates(c, 'administrator')
     return c.json(deleteTemplate(app, c.get('principal'), caller.organization.id, c.req.param('id')!, { dryRun: c.req.query('dryRun') === 'true' }))
   })
@@ -221,7 +221,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     // TES-844: builtIn: the gallery's ready agents, their parameters filled from this project (src/ai/agent-gallery.ts).
     return c.json({ templates: projectTemplates(app, a.projectId).map((t) => templateView(app, t)), builtIn: listAgentTemplates(app, a), organizationId: app.admin.project(a.projectId)?.organizationId ?? null })
   })
-  http.post('/v1/projects/:pid/ai/agents/from-template', async (c) => {
+  http.post('/v1/projects/:pid/ai/agents/from-template', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
     // TES-844: an organization template wins over a built-in one of the same id or slug.
@@ -235,7 +235,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const r = instantiateTemplate(app, a, rest, { dryRun: dry })
     return c.json(withAbilities(a.projectId, r), dry ? 200 : 201)
   })
-  http.post('/v1/projects/:pid/ai/agents/:id/update-from-template', async (c) => {
+  http.post('/v1/projects/:pid/ai/agents/:id/update-from-template', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agents', { hint: 'A person does this' })
     const agent = agentOf(a, c.req.param('id')!)
@@ -257,7 +257,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const r = getRecipe(c.req.param('id')!)
     return c.json({ recipe: { ...recipeView(app, a.projectId, r), definition: { agents: r.agents, automation: r.automation } } })
   })
-  http.post('/v1/projects/:pid/ai/recipes/:id/install', async (c) => {
+  http.post('/v1/projects/:pid/ai/recipes/:id/install', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot install agents', { hint: 'A person does this' })
     const { dry } = dryOf(c, await body(c))
@@ -336,7 +336,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const names = new Map(agents.map((x) => [x.id, x]))
     return c.json({ runs: list.map((r) => ({ ...listView(r, names), ...(withReport ? { report: reportLine(runReport(app.admin.db, runs(), r)) } : {}) })) })
   })
-  http.post('/v1/projects/:pid/ai/runs', async (c) => {
+  http.post('/v1/projects/:pid/ai/runs', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'content:read')
     const b = await body(c)
     const run = runner().startRun(a, { agent: String(b.agent ?? ''), task: String(b.task ?? ''), input: b.input, documents: b.documents, dataset: typeof b.dataset === 'string' ? b.dataset : undefined,
@@ -432,7 +432,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     requireModule(app, 'agents', a.projectId)
     return c.json({ run: runner().takeOver(a, c.req.param('id')!) })
   })
-  http.post('/v1/projects/:pid/ai/runs/:id/revert', async (c) => {
+  http.post('/v1/projects/:pid/ai/runs/:id/revert', { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'content:write')
     const b = await body(c)
     if (b.confirm !== undefined && typeof b.confirm !== 'boolean') throw new SepareError(400, 'bad_request', 'confirm must be true or false')

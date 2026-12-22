@@ -15,6 +15,7 @@ import type { SchemaService } from '../schema/service.ts'
 import type { SchemaIndex } from '../schema/builtins.ts'
 import type { ValidationResult } from '../schema/types.ts'
 import { normalizeDocument, applyDefaults } from './normalize.ts'
+import { ContentLifecycle } from './lifecycle.ts'
 import { SepareError, documentNotFound } from '../lib/errors.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { termResolver } from '../taxonomy/resolve.ts'
@@ -41,6 +42,8 @@ export { applyPatch, MAX_DOCUMENT_DEPTH } from './write.ts'
 export class ContentService extends ContentCommits {
   /** TES-560: a person's name as the caller may see it (set by the app: src/content/people.ts). */
   personName?: (ctx: Ctx, userId: string) => string
+  /** TES-894: what the features add to the Trash and the retention job. */
+  readonly lifecycle = new ContentLifecycle()
   constructor(store: ContentStore, admin: AdminStore, schemas: SchemaService) {
     super(store, admin, schemas)
     schemas.impactOf = (projectId, next, types) => this.impact(projectId, next, types)

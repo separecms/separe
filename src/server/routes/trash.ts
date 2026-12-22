@@ -11,7 +11,7 @@
 // discussion), and discussions need discussions:read instead of content:read. Deleting for good (TES-660): comments by
 // project admins; notes, discussions and replies by the people who may restore them.
 import { readFileSync } from 'node:fs'
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import { type Env, type Http, type Helpers, checkApiVersion } from './shared.ts'
@@ -19,13 +19,13 @@ import { SepareError, badRequest, forbidden } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
 import { parsePaging, pageOut } from '../../analytics/filters.ts'
 import { listTrash, trashItem, trashAssetPreview, restoreFromTrash, restoreOne, purgeFromTrash, TRASH_BATCH } from '../../content/trash.ts'
-import { TEAM_KINDS, eachTeamItem, isTeamKind, listTeamTrash, purgeTeamItem, restoreTeamItem, type TeamKind } from '../../content/team-trash.ts'
+import { eachTeamItem, listTeamTrash, purgeTeamItem, restoreTeamItem } from '../../content/team-trash.ts'
 import { MIME_BY_EXT, assetSecurityHeaders, parseTransform, transformImage, isTransformBusy } from '../../media/media.ts'
 import { isAnimated } from '../../media/optimize.ts'
 
 export function registerTrash(http: Http, app: App, h: Helpers) {
   const { access, need, body, bool } = h
-  const t = new Hono<Env>()
+  const t = http.scope({ base: '/p/:pid/:ver' })
   const tctx = (c: Context<Env>): Ctx => {
     checkApiVersion(c.req.param('ver'))
     const a = access(c, c.req.param('pid')!)
@@ -47,13 +47,14 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
   }
 
   /** `kind` of a list, a restore or a purge: documents (the default: documents and media) or a team kind. */
-  const kindOf = (v: unknown): TeamKind | null => {
+  const kindOf = (v: unknown): string | null => {
     if (v === undefined || v === null || v === '' || v === 'documents') return null
-    if (isTeamKind(v)) return v
-    throw badRequest(`kind must be documents, ${TEAM_KINDS.join(', ')}`, { kind: v }, 'documents (the default) lists deleted documents and media; comments, notes and discussions the team\'s deleted things')
+    const kinds = app.content.lifecycle.trashKinds.map((k) => k.kind)
+    if (typeof v === 'string' && kinds.includes(v)) return v
+    throw badRequest(`kind must be documents, ${kinds.join(', ')}`, { kind: v }, 'documents (the default) lists deleted documents and media; comments, notes and discussions the team\'s deleted things')
   }
   /** A team kind checks its own access in its service; documents need content:read here. */
-  const needFor = (ctx: Ctx, kind: TeamKind | null) => { if (!kind) need(ctx.access, 'content:read', ctx.ds.name) }
+  const needFor = (ctx: Ctx, kind: string | null) => { if (!kind) need(ctx.access, 'content:read', ctx.ds.name) }
 
   t.get('/trash/:dataset', (c) => {
     const q = c.req.query()
@@ -91,7 +92,7 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     return new Response(readFileSync(path), { status: 200, headers: { 'content-type': type, 'cache-control': 'private, no-store', vary: 'Accept', ...assetSecurityHeaders(type) } })
   })
 
-  t.post('/trash/:dataset/restore', async (c) => {
+  t.post('/trash/:dataset/restore', { dryRun: true }, async (c) => {
     const ctx = tctx(c)
     const b = (await body(c, { nullable: true })) ?? {}
     const kind = kindOf(b.kind)
@@ -110,7 +111,7 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     return c.json(restoreFromTrash(app, ctx, ids, { as: b.as, dryRun }))
   })
 
-  t.post('/trash/:dataset/purge', async (c) => {
+  t.post('/trash/:dataset/purge', { dryRun: true }, async (c) => {
     const ctx = tctx(c)
     const b = (await body(c, { nullable: true })) ?? {}
     const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
@@ -130,5 +131,4 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
     return c.json(single ? { ...r.results[0], dryRun } : r)
   })
 
-  http.route('/p/:pid/:ver', t)
 }

@@ -57,7 +57,7 @@ export function registerTypeLocks(http: Http, app: App, h: Helpers) {
 
   // Change the Studio override. locked: true locks the type (until an admin unlocks it); locked: false unlocks it, with
   // `until` for a while (the type must be locked, by the schema or the Studio; at most 30 days ahead).
-  http.put('/v1/projects/:pid/type-locks/:type', async (c) => {
+  http.put('/v1/projects/:pid/type-locks/:type', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const type = c.req.param('type')
     const def = lockableType(app, a, type)
@@ -95,7 +95,7 @@ export function registerTypeLocks(http: Http, app: App, h: Helpers) {
     return c.json({ dryRun, changed, lock: lockView(app, a, after), previous: lockView(app, a, before) })
   })
 
-  http.delete('/v1/projects/:pid/type-locks/:type', (c) => {
+  http.delete('/v1/projects/:pid/type-locks/:type', { dryRun: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const type = c.req.param('type')
     const def = lockableType(app, a, type)

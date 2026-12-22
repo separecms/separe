@@ -1,4 +1,4 @@
-// TES-771: the review inbox ("Needs you" in Tasks), the parts src/agent/tasks.ts uses to decide AI work:
+// TES-771: the review inbox ("Needs you" in Tasks), the parts the AI task kinds use to decide AI work:
 //   - partial approve and edit before approve of an AI proposal (which fields, which edited values; readSelection),
 //   - the references and images a proposal's diff names, resolved for the viewer (diffRefs),
 //   - a rejection's reason offered as a proposed instruction (learnFromRejection: the existing propose_instruction path),
@@ -20,7 +20,7 @@ import type { StoredProposal } from '../ai/proposals.ts'
 import { instructionStore, type InstructionScope } from '../ai/instructions/service.ts'
 import type { Instruction } from '../ai/instructions/model.ts'
 import { acceptProposal, isPerson, needsPerson, proposeInstruction, rejectProposal } from '../ai/memory.ts'
-import type { Task, TaskDecisionInput, TaskFilter, TaskStatus } from './tasks.ts'
+import { taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource, type TaskStatus } from './task-types.ts'
 
 // ---------------------------------------------------------------- partial approve, edit before approve
 
@@ -211,7 +211,7 @@ function instructionTask(app: App, access: Access, i: Instruction, status: TaskS
 }
 
 /** Open proposed instructions the caller decides (a decided one is active or deleted: no closed view). */
-export function instructionTasks(app: App, access: Access, filter: TaskFilter): Task[] {
+function instructionTasks(app: App, access: Access, filter: TaskFilter): Task[] {
   if (filter.status === 'closed' || !moduleEnabled(app, 'ai', access.projectId) || agentTokenOf(access)) return []
   const store = instructionStore(app)
   const rows = [
@@ -221,18 +221,17 @@ export function instructionTasks(app: App, access: Access, filter: TaskFilter): 
   return rows.filter((i) => instructionReachable(access, i) && (!filter.dataset || i.level !== 'dataset' || i.dataset === filter.dataset)).map((i) => instructionTask(app, access, i))
 }
 
-export function instructionOf(app: App, access: Access, id: string, ref: string, notFound: (id: string) => SepareError): Instruction {
+function instructionOf(app: App, access: Access, id: string, ref: string, notFound: (id: string) => SepareError): Instruction {
   const i = moduleEnabled(app, 'ai', access.projectId) && !agentTokenOf(access) ? instructionStore(app).get(ref) : null
   if (!i || !instructionReachable(access, i)) throw notFound(id)
   return i
 }
-export const getInstructionTask = (app: App, access: Access, i: Instruction) => instructionTask(app, access, i)
 
 /**
  * Accept (approve, with the person's edits in `values`: title, body, description, activation, appliesTo, enabled,
  * expiresAt) or reject (with the reason in `comment`). Accepting needs a person; a project admin's token may reject.
  */
-export function decideInstruction(app: App, access: Access, id: string, i: Instruction, d: TaskDecisionInput, notFound: (id: string) => SepareError): Task {
+function decideInstruction(app: App, access: Access, id: string, i: Instruction, d: TaskDecisionInput, notFound: (id: string) => SepareError): Task {
   if (d.decision === 'cancel') throw badRequest('A proposed instruction is approved (accepted) or rejected (deleted)')
   if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
   const editor = { actor: access, principal: access.principal }
@@ -246,4 +245,17 @@ export function decideInstruction(app: App, access: Access, id: string, i: Instr
   if (i.level === 'user' && memoryOwner(access) !== i.scopeId) throw notFound(id)
   rejectProposal(app, editor, scope, i.id, d.comment)
   return instructionTask(app, access, i, 'rejected')
+}
+
+export const AI_INSTRUCTION_TASKS: TaskSource = {
+  kind: 'ai_instruction', prefix: 'aiinstr', need: 'Proposed instruction to review',
+  outcome: { approve: 'The instruction is accepted: AI calls read it from now on', reject: 'The proposed instruction is deleted', cancel: '' },
+  forAi: true, ownPermissions: 'dry run',
+  list: instructionTasks,
+  get: (app, access, id, ref) => instructionTask(app, access, instructionOf(app, access, id, ref, taskNotFound)),
+  decide: (app, access, id, ref, d) => decideInstruction(app, access, id, instructionOf(app, access, id, ref, taskNotFound), d, taskNotFound),
+  check(_app, access, _ref, d) {
+    if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Inbox › All tasks › AI proposals); an agent may reject it' })
+    if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
+  },
 }

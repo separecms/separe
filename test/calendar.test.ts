@@ -4,9 +4,10 @@
 // moving entries with the permissions and checks of the write behind them (and dry runs), planned drafts, no saved
 // calendar views (TES-517 C11), the private iCal feed (secret, revoke, the person's access) and a denial test for each path.
 import { test } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { MODULES, moduleForPath, setInstanceModules, onlyModules } from '../src/modules.ts'
+import { MODULES, setInstanceModules, onlyModules } from '../src/modules.ts'
 import { checkSchema } from '../src/schema/meta.ts'
 import { foldLine, icalText, toIcal } from '../src/calendar/ical.ts'
 import { zonedInstant } from '../src/calendar/service.ts'
@@ -106,8 +107,8 @@ test('TES-888: the calendar is core: no module, no switch, its routes and tools 
   assert.ok(!(MODULES as readonly string[]).includes('calendar'))
   assert.equal((await h.call('GET', '/v1/instance/modules')).json.modules.find((m: any) => m.name === 'calendar'), undefined)
   setInstanceModules(h.app, onlyModules([]), { replace: true })
-  assert.equal(moduleForPath(`/p/${h.pid}/v1/calendar-feed/cal_x.ics`), null)
-  assert.equal(moduleForPath(CAL), null)
+  assert.equal(moduleAt(h.http, `/p/${h.pid}/v1/calendar-feed/cal_x.ics`), 'core')
+  assert.equal(moduleAt(h.http, CAL), 'core')
   const names = (await rpc(await h.token(['admin']), 'tools/list')).tools.map((t: any) => t.name)
   for (const n of ['list_calendar', 'reschedule_calendar_entry']) assert.ok(names.includes(n), n)
   for (const path of ['/v1/instance/modules', `${V}/modules`]) {

@@ -24,18 +24,16 @@ import { systemCommit } from './service.ts'
 import type { Doc } from '../query/index.ts'
 import type { Dataset, TrashChild, TrashQuery, TrashRow } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
+import { aroundHooks } from '../lib/hooks.ts'
 import { can, scopeWrites, assertCan } from '../auth/permissions.ts'
 import { privateTypes, canReadPrivate, privacyOf } from './visibility.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
-import { NOTE_TYPE, NOTE_TYPES } from '../notes/model.ts' // TES-586
-import { dropUnusedPrivateFiles, privateRefs, revisionFiles } from '../notes/files.ts' // TES-586 (security review)
 import { LocalBlobStorage, blobLocalPath, type BlobStorage } from '../media/media.ts'
 import { historySettings } from './retention.ts'
 import { contentSummary } from '../activity/summary.ts'
 import { parentOf } from '../taxonomy/hierarchy.ts'
 import { documentTitle } from '../schema/title.ts'
 import { releases, type RestorePlan } from '../releases/service.ts' // TES-519
-import { comments } from '../comments/service.ts' // TES-521
 import { baseOf } from '../lib/names.ts'
 import { authorLabels } from '../identity/author-label.ts' // 0.121
 
@@ -68,8 +66,8 @@ export interface TrashItem {
 function scopeOf(app: App, ctx: Ctx): { allow: string[] | null; deny: string[]; exclude?: string[] } {
   const schema = app.schemas.get(ctx.project.id)
   const priv = [...privateTypes(schema)]
-  // TES-586: deleted notes and notebooks are not in the Trash lists (the notes routes restore them).
-  const deny = [...new Set([...(canReadPrivate(ctx.access, ctx.ds.name) ? priv.filter((t) => !app.content.canReadType(ctx, t)) : priv), ...NOTE_TYPES])]
+  // TES-586, TES-894: types whose feature lists its own Trash (notes and notebooks) are not in these lists.
+  const deny = [...new Set([...(canReadPrivate(ctx.access, ctx.ds.name) ? priv.filter((t) => !app.content.canReadType(ctx, t)) : priv), ...app.content.lifecycle.ownTrash])]
   const named = app.content.readableTypes(ctx)
   const allow = named ? [...new Set([...named, ...ASSET_TYPES])] : null
   const exclude = hiddenTrash(app, ctx)
@@ -91,7 +89,7 @@ function hiddenTrash(app: App, ctx: Ctx): string[] {
 /** May the caller see Trash rows of this type? (The SQL scope already filters; this is the per-row check.) */
 function visible(app: App, ctx: Ctx, type: string): boolean {
   if (ASSET_TYPES.has(type)) return true
-  if (NOTE_TYPES.has(type)) return false // TES-586
+  if (app.content.lifecycle.ownTrash.has(type)) return false
   if (privateTypes(app.schemas.get(ctx.project.id)).has(type) && !canReadPrivate(ctx.access, ctx.ds.name)) return false
   return app.content.canReadType(ctx, type)
 }
@@ -459,23 +457,11 @@ function purgeAssetFiles(app: App, at: Place, doc: Doc) {
 /** Remove rows for good: the entries, the documents' revisions (transaction payloads redacted) and unheld asset files. */
 function removeForGood(app: App, at: Place, rows: TrashRow[]) {
   if (!rows.length) return
-  // TES-586 (security review of notes as pages): a note gone for good takes the private files it and its earlier
-  // versions used, where nothing else holds them: left alone they would be files nothing uses, which every reader of
-  // all content may open (a personal note's picture included). Collected before its history goes.
-  const notes = rows.filter((r) => r.type === NOTE_TYPE)
-  const noteFiles = new Set<string>()
-  if (notes.length) {
-    for (const r of notes) for (const f of privateRefs(r.published ?? r.draft)) noteFiles.add(f)
-    try { for (const set of revisionFiles(app.admin.db, at.ds.id, notes.map((r) => r.id)).values()) for (const f of set) noteFiles.add(f) } catch { /* a store without revisions */ }
-  }
-  app.store.trashRemove(at.ds, rows.map((r) => r.id))
-  comments(app).forgetDocuments(at.ds, rows.filter((r) => !ASSET_TYPES.has(r.type)).map((r) => r.id)) // TES-521: a document gone for good takes its comments
-  app.sharing.purge(at.ds, rows.filter((r) => !ASSET_TYPES.has(r.type)).map((r) => r.id)) // TES-556: and who had access to it
-  app.store.purgeHistory(at.ds, rows.flatMap((r) => [r.id, `drafts.${r.id}`]))
-  if (notes.length) {
-    app.content.forgetNoteFiles(at.ds)
-    if (noteFiles.size) dropUnusedPrivateFiles(app, app.project(at.pid), at.ds, noteFiles)
-  }
+  // TES-894: what the features keep about these rows (comments, access, a note's private files) goes with them.
+  aroundHooks(app.content.lifecycle.purge, [at.ds, rows], () => {
+    app.store.trashRemove(at.ds, rows.map((r) => r.id))
+    app.store.purgeHistory(at.ds, rows.flatMap((r) => [r.id, `drafts.${r.id}`]))
+  })
   for (const r of rows) {
     const doc = r.published ?? r.draft
     if (doc && ASSET_TYPES.has(r.type)) {
@@ -485,12 +471,12 @@ function removeForGood(app: App, at: Place, rows: TrashRow[]) {
 }
 
 /**
- * TES-660: a deleted note leaves the Trash for good through NotesService.purge, which decides who may (the Trash lists
- * and the document purge never show notes): the entry, its history and the private files only it used.
+ * TES-660: a deleted document of a type with its own Trash (a note) leaves it for good through its service, which
+ * decides who may (the Trash lists and the document purge never show these types).
  */
-export function removeNoteForGood(app: App, ctx: Ctx, id: string): void {
+export function removeOwnForGood(app: App, ctx: Ctx, type: string, id: string): void {
   const row = app.store.trashItem(ctx.ds, id)
-  if (!row || row.type !== NOTE_TYPE) throw notInTrash(id, ctx.ds.name)
+  if (!row || row.type !== type) throw notInTrash(id, ctx.ds.name)
   removeForGood(app, placeOf(ctx), [row])
 }
 

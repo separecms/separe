@@ -179,3 +179,35 @@ test('O3-17: a live stream of an organization token survives its pings', async (
     await r2.cancel()
   } finally { hub.options.pingMs = ping }
 })
+
+test('TES-894: a suspended organization refuses its administrators every write of its own settings; reads and the instance admin work', async () => {
+  const { hashPassword } = await import('../src/auth/password.ts')
+  const user = app.admin.createUser({ email: 'org-admin@sierra.test', name: 'Org admin', passwordHash: await hashPassword('member-password-1'), status: 'active' })
+  app.identity.orgs.setMember(S, user.id, 'administrator')
+  assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true, digests: true } } })).status, 200)
+  const admin = await h.login('org-admin@sierra.test', 'member-password-1')
+  const as = { cookie: admin.cookie, csrf: admin.csrf }
+  const org = `/v1/organizations/${S}`
+  // Every write route of an organization, from the router: a new one is covered when it is added. These POSTs store nothing.
+  const READS = ['POST /v1/organizations/:oid/email/domain-check', 'POST /v1/organizations/:oid/digests/preview', 'POST /v1/organizations/:oid/digests/:id/preview',
+    'POST /v1/organizations/:oid/activity/archive/run', // always 400: the archive runs for a project or the server
+    'DELETE /v1/organizations/:oid'] // the instance admin only
+  const writes = [...new Set(h.http.routes.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method) && r.path.startsWith('/v1/organizations/:oid')).map((r) => `${r.method} ${r.path}`))].filter((w) => !READS.includes(w))
+  for (const area of ['notification-channels', 'notification-rules', 'notification-deliveries', 'digests', 'client-details', 'tokens', 'invitations']) assert.ok(writes.some((w) => w.includes(`/${area}`)), area)
+  const wrong: string[] = []
+  await suspend(true)
+  try {
+    for (const w of writes) {
+      const [method, path] = w.split(' ')
+      const url = path.replace(':oid', S).replace(/:[a-zA-Z]+/g, 'x')
+      const r = await call(method, url, { ...as, body: path.endsWith('/decide') ? { decision: 'reject' } : {} })
+      if (r.status !== 423 || r.json.error?.code !== 'organization_suspended') wrong.push(`${w}: ${r.status} ${r.text.slice(0, 160)}`)
+    }
+    assert.deepEqual(wrong, [])
+    for (const path of ['notification-channels', 'digests', 'client-details']) {
+      assert.equal((await call('GET', `${org}/${path}`, as)).status, 200, path)
+    }
+    assert.notEqual((await call('PATCH', `${org}/client-details`, { body: { dryRun: true } })).status, 423, 'the instance admin is not refused')
+  } finally { await suspend(false) }
+  assert.equal((await call('PATCH', `${org}/client-details`, { ...as, body: { dryRun: true } })).status, 200, 'works again once lifted')
+})

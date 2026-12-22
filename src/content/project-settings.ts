@@ -1,23 +1,12 @@
 // WS-S (TES-240, audit R-05): one validator for project settings, used by `PATCH /v1/projects/:pid` and by every
 // path that writes settings from a file (archive import, snapshot restore), so a crafted archive cannot store
 // settings the API would refuse.
-import { storedBrand } from '../branding/brand.ts' // TES-830
-import { normalizeCacheSettings } from '../cache/settings.ts' // WS-M
-import { normalizeAnalyticsSettings } from '../analytics/settings.ts' // WS-N
 import { applyLanguagePatch } from './i18n.ts' // WS-C
-import { normalizeHistorySettings } from './retention.ts' // WS-R (TES-014)
 import { badRequest, SepareError } from '../lib/errors.ts'
 import { isObj, UNSAFE_KEYS } from '../lib/json.ts'
 import type { ProjectSettings } from '../store/types.ts'
-import { checkPreviewSettings } from '../preview/preview.ts' // TES-009
-import { checkModuleSettings, withoutFormerModules } from '../modules.ts' // 0.17 (WS-C)
-import { normalizeMediaSettings } from '../media/settings.ts' // QQ
-import { normalizeActivitySettings } from '../activity/settings.ts' // 0.34 (TES-365)
-import { checkMapSettings } from '../maps/settings.ts' // TES-385
-import { normalizeFeedSettings } from '../feeds/config.ts' // 0.99 (TES-557)
-import { checkStoredDashboard } from '../dashboards/definition.ts' // TES-725
-import { normalizeTypeLocks } from './type-lock.ts' // TES-684
-import { checkMemberSettings } from '../identity/member-view.ts' // TES-865
+import { withoutFormerModules } from '../modules.ts' // 0.17 (WS-C)
+import { settingsKeys } from './settings-keys.ts' // TES-894
 
 /**
  * Validate and normalize a settings patch against the current settings: cache (400 invalid_cache_settings),
@@ -36,19 +25,7 @@ export function prepareSettingsPatch(prev: ProjectSettings, settings: Partial<Pr
       hint: 'POST /v1/projects/<project>/ai/instructions { "slug": "house-rules", "title": "House rules", "body": "…" } (a person in the Studio: Settings › AI › Instructions); every AI surface and MCP agent gets them',
     })
   }
-  if ('cache' in s) s.cache = normalizeCacheSettings(s.cache)
-  if ('analytics' in s) s.analytics = normalizeAnalyticsSettings(s.analytics)
-  if ('media' in s && s.media !== null) s.media = normalizeMediaSettings(s.media) // QQ: 400 invalid_media_settings
-  if ('history' in s) s.history = normalizeHistorySettings(s.history) // WS-R (TES-014): 400 invalid_history_settings
-  if ('activity' in s) s.activity = normalizeActivitySettings(s.activity) // 0.34 (TES-365): 400 invalid_activity_settings
-  if ('preview' in s) s.preview = checkPreviewSettings(s.preview) // TES-009: URL template, secret, extra preview origins
-  if ('modules' in s && s.modules !== null) s.modules = checkModuleSettings(s.modules) // 0.17: per-project module off-switches
-  if ('map' in s) s.map = checkMapSettings(s.map) // TES-385: 400 invalid_map_settings
-  if ('feeds' in s) s.feeds = normalizeFeedSettings(s.feeds) // 0.99 (TES-557): 400 invalid_feed_settings (the shape; the feeds route also checks the schema)
-  if ('dashboard' in s) s.dashboard = checkStoredDashboard(s.dashboard) // TES-725: an archive's or snapshot's dashboard definition (400 invalid_dashboard); the API has its own route
-  if ('brand' in s && s.brand !== null) { const b = storedBrand(s.brand); s.brand = Object.keys(b).length ? b : null } // TES-830: the checked shape (the routes decide what may change)
-  if ('typeLocks' in s) s.typeLocks = normalizeTypeLocks(s.typeLocks) // TES-684: from a snapshot or an archive (the API changes them on their own route)
-  if ('members' in s) s.members = checkMemberSettings(s.members) // TES-865: 400 invalid_member_settings
+  for (const k of settingsKeys()) if (k.normalize && k.key in s && !(k.keepsNull && s[k.key] === null)) s[k.key] = k.normalize(s[k.key])
   return applyLanguagePatch(prev, s as Partial<ProjectSettings>)
 }
 

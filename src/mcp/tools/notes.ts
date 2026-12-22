@@ -7,7 +7,7 @@ import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.t
 import { callApi } from '../dispatch.ts'
 import { apiTool, bool, enc, str, strs, pagingProps, pagingQuery } from './_api.ts'
 
-registerToolProvider((tc): Tool[] => {
+export const registerNoteTools = () => registerToolProvider((tc): Tool[] => {
   const base = (dataset?: string) => `/p/${tc.project.id}/v1/notes/${enc(dataset || tc.project.settings.defaultDataset)}`
   const dataset = str('Dataset name (default: the project default dataset)')
   const id = str('Note id (note-…)')

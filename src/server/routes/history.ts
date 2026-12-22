@@ -9,7 +9,7 @@ import { runRevisionRetention, type RetentionReport } from '../../content/retent
 export function registerHistory(http: Http, app: App, h: Helpers) {
   const { access, need, body, bool } = h
 
-  http.post('/v1/projects/:pid/history/prune', async (c) => {
+  http.post('/v1/projects/:pid/history/prune', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const raw = await body(c)
     const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}

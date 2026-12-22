@@ -180,9 +180,8 @@ test('Server admin › Sign-in methods › Sessions: the limits with their sourc
   await signInWithApi(page)
   const csrf = (await (await page.request.get('/v1/auth/me')).json()).csrfToken as string
   try {
-    // TES-825: a part of Sign-in methods; the old address takes you there.
-    await page.goto('/admin/instance/sessions')
-    await expect(page).toHaveURL(/\/instance\/sign-in#sessions$/)
+    // TES-825: a part of Sign-in methods.
+    await page.goto('/admin/instance/sign-in#sessions')
     await expect(page.getByRole('heading', { name: 'Sessions', level: 2 })).toBeVisible()
     const max = page.locator('#session-maxDays')
     // TES-820: 720 minutes are asked as 12 hours.

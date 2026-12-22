@@ -7,12 +7,13 @@
 delete process.env.SEPARE_PUBLIC_URL
 process.env.SEPARE_ALLOW_PRIVATE_NETWORK = '1' // the probes in this test listen on 127.0.0.1
 import { test, after } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
 import { securityHarness } from './security-helpers.ts'
-import { moduleForPath, checkModuleChanges } from '../src/modules.ts'
+import { checkModuleChanges } from '../src/modules.ts'
 import { DEFAULT_REACH_PROBE_URL, reachProbeView } from '../src/setup/reach-check.ts'
 import { reachProbeTestDeps } from '../src/server/routes/reach-probe.ts'
 import { CHECK_PATH } from '../src/lib/reach-probe.ts'
@@ -205,7 +206,7 @@ test('check from outside: the probe\'s own errors, the trailing-slash redirect, 
 })
 
 test('POST /v1/reach-probe: off by default (404 probe_not_served), switched on Site address; on, anyone can ask and gets no body back', async () => {
-  assert.equal(moduleForPath('/v1/reach-probe'), null, 'TES-888: not a module')
+  assert.equal(moduleAt(http, '/v1/reach-probe'), 'core', 'TES-888: not a module')
   assert.throws(() => checkModuleChanges({ reach_probe: true }), (e: { code?: string; hint?: string }) => e.code === 'not_a_module' && /serve-probe/.test(e.hint ?? ''))
   const body = { host: 'cms.example.net', token: 'abcdefgh1234' }
   const offRes = await call('POST', '/v1/reach-probe', { anonymous: true, body })

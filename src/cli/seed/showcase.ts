@@ -173,7 +173,7 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
   }
   if (app.plugins.plugins.has('geo')) {
     app.plugins.configure(pid, 'geo', { options: { sites: [
-      { site: 'main', summary: 'The Separe Demo: an agent-first headless CMS and the services of the team behind it.', notes: 'Prices and dates on this site are sample content.' },
+      { site: 'main', summary: 'The Separe Demo: a content platform and headless CMS, and the services of the team behind it.', notes: 'Prices and dates on this site are sample content.' },
       { site: 'blog', summary: 'The Separe Journal: short guides on structured content, AI agents and building websites that stay fast.' },
     ] } })
   }

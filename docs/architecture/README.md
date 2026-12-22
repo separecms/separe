@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Architecture overview
@@ -165,6 +165,7 @@ Notes on the pipeline:
 - **On Postgres, a commit's writes go out in one batch.** Log-like writes (audit, activity, last-used stamps) are write-behind, so the request does not wait for them.
 - **`dryRun`** runs every step except the commit.
 - **One write gate** (`src/content/gate.ts`). Every write asks it first, dry runs too: an archived project, a suspended organization or a frozen dataset refuses it. Every commit passes it again as the store's guard, with type locks and embargoes, so imports, uploads and jobs cannot skip it.
+- **Optional modules are a list** (`src/modules/index.ts`). Each definition names what the module adds: routes, MCP tools, hooks, jobs, widgets, settings. The core loops over the list and registers no module by name.
 - **Hook lists, not wrappers.** Modules attach to ordered, named lists: the store's commit guards, before-commit hooks and the hooks after loads, purges and dropped datasets (`src/store/hooks.ts`); the schema service's guards and save hooks; the deletion hooks of accounts, projects, datasets and organizations. The file of each list says in which order they run.
 
 ## Read path
@@ -298,6 +299,7 @@ See [AI agents](../guides/ai-agents.md) and [Automations](../guides/automations.
 src/
   cli.ts, main.ts, config.ts     CLI, server start, environment
   server/                        composition root (context.ts), Hono app (http.ts), routes/*.ts
+  modules.ts, modules/           optional modules: names and switches, one definition each
   content/                       write pipeline, normalize, paths, markdown, archive
   schema/                        types, meta, validate, diff, digest, typegen, builtins, page builder
   query/                         lexer, parser, evaluator, indexes, cost budget

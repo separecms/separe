@@ -51,7 +51,7 @@ function querySummary(r: any) {
 }
 const GROUPABLE = GROUP_DIMS.filter((d) => d !== 'project')
 
-registerToolProvider((tc): Tool[] => {
+export const registerAnalyticsTools = () => registerToolProvider((tc): Tool[] => {
   const p = (path: string) => `/v1/projects/${tc.project.id}/analytics${path}`
   return [
     apiTool(tc, {

@@ -6,7 +6,8 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, badRequest, clientError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
-import { DECISION_WORDS, TASK_DECISIONS, TASK_KINDS, TASK_SORTS, TASK_VIEWS, checkTaskDecision, decideTask, getTask, listTasks, type TaskDecisionInput, type TaskKind, type TaskView } from '../../agent/tasks.ts'
+import { checkTaskDecision, decideTask, getTask, listTasks } from '../../agent/tasks.ts'
+import { DECISION_WORDS, TASK_DECISIONS, TASK_SORTS, TASK_VIEWS, taskKinds, type TaskDecisionInput, type TaskView } from '../../agent/task-types.ts'
 import { readPaging } from '../../lib/paging.ts' // TES-364
 import { type Env, type Http, type Helpers } from './shared.ts'
 
@@ -32,8 +33,8 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
     const q = c.req.query()
     const status = (q.status || 'open') as TaskView
     if (!TASK_VIEWS.includes(status)) throw badRequest(`status must be one of ${TASK_VIEWS.join(', ')}`)
-    const kind = q.kind ? q.kind.split(',').map((s) => s.trim()).filter(Boolean) as TaskKind[] : undefined
-    for (const k of kind ?? []) if (!TASK_KINDS.includes(k)) throw badRequest(`kind must be one of ${TASK_KINDS.join(', ')}`)
+    const kind = q.kind ? q.kind.split(',').map((s) => s.trim()).filter(Boolean) as string[] : undefined
+    for (const k of kind ?? []) if (!taskKinds().includes(k)) throw badRequest(`kind must be one of ${taskKinds().join(', ')}`)
     // TES-364: page / pageSize / sort (time, kind, status, title) / order.
     const page = readPaging(q, { sorts: TASK_SORTS, defaultSort: 'time', defaultPageSize: 100 })
     // TES-779: the search and the filters of the Studio's list header (q, type, requestedBy, olderThanDays).
@@ -49,7 +50,8 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
    * or the error the decision would answer. TES-931: revs { taskId: rev } names the draft revision the caller looked at
    * (details.rev of a draft review): a draft that changed since answers 409 revision_mismatch.
    */
-  http.post('/v1/projects/:pid/tasks/decide', async (c) => {
+  // whileReadOnly: rejecting or cancelling takes work away; decideTask refuses every other decision itself.
+  http.post('/v1/projects/:pid/tasks/decide', { dryRun: true, whileReadOnly: true }, async (c) => {
     const a = acc(c)
     const b = await h.body(c)
     const ids = isObj(b) && Array.isArray(b.ids) ? [...new Set((b.ids as unknown[]).map(String))] : []

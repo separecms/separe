@@ -422,7 +422,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
   registerAnalyticsLive(http, app, h, reader) // TES-363
 
   // ---------------------------------------------------------------------------------------------- erase (WS-A, TES-252)
-  http.delete('/v1/projects/:pid/analytics', (c) => {
+  http.delete('/v1/projects/:pid/analytics', { dryRun: true }, (c) => {
     const a = h.access(c, c.req.param('pid'))
     h.need(a, 'admin')
     const dryRun = h.bool(c.req.query('dryRun'))

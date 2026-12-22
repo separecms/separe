@@ -8,8 +8,7 @@
 //   DELETE /v1/calendar/feeds/:id                         revoke one
 // The Studio lists and revokes feeds in the calendar's Subscribe dialog (TES-517 C11). The two account routes let a
 // feed be found and revoked over the API, and signing out everywhere revokes a person's feeds too.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import type { User } from '../../store/types.ts'
@@ -24,7 +23,7 @@ export function registerCalendar(http: Http, app: App, h: Helpers) {
   const { body, bool } = h
   const svc = calendar(app)
   const feeds = new CalendarFeeds(app)
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/p/:pid/:ver' })
 
   const pctx = (c: Context<Env>): Ctx => {
     const ctx = h.pctx(c)
@@ -65,22 +64,20 @@ export function registerCalendar(http: Http, app: App, h: Helpers) {
     return c.json(svc.list(ctx, query))
   })
 
-  r.post('/calendar/:dataset/reschedule', async (c) => {
+  r.post('/calendar/:dataset/reschedule', { dryRun: true }, async (c) => {
     const ctx = pctx(c)
     const b = await object(c, 'Body: { "entry": "schedule:sch_…" | "release:<id>" | "planned:<documentId>", "to": "2026-12-01" | "2026-12-01T09:00" | "2026-12-01T09:00:00Z", "timezone"?: "Europe/Bratislava", "dryRun"?: true }')
     return c.json(svc.reschedule(ctx, { entry: b.entry, to: b.to, timezone: b.timezone }, { dryRun: bool(c.req.query('dryRun')) || b.dryRun === true }))
   })
 
-  r.post('/calendar/:dataset/plan', async (c) => {
+  r.post('/calendar/:dataset/plan', { dryRun: true, whilePaused: true }, async (c) => {
     const ctx = pctx(c)
     const b = await object(c, 'Body: { "type": "post", "date": "2026-12-01", "title"?: "…", "lang"?, "site"?, "attributes"?: { … }, "timezone"?, "dryRun"?: true }')
     const dryRun = bool(c.req.query('dryRun')) || b.dryRun === true
     const out = svc.plan(ctx, b, { dryRun })
     return c.json(out, dryRun ? 200 : 201)
   })
-  allowWhilePaused(r, 'POST', '/calendar/:dataset/plan') // TES-460: answers while saving is paused
 
-  http.route('/p/:pid/:ver', r)
 
   // ================================================================ feeds: a person's own
   /** A feed belongs to a person. Tokens and agents have their own credentials, and nobody makes a feed as someone else. */

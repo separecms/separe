@@ -14,7 +14,7 @@ export function registerSearchEngines(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(describeSearchEngines(app))
   })
-  http.patch('/v1/instance/search-engines', async (c) => {
+  http.patch('/v1/instance/search-engines', { dryRun: true }, async (c) => {
     h.instanceAdmin(c)
     const b = await h.body<Record<string, unknown>>(c)
     const r = updateSearchEngines(app, b, b.dryRun === true || h.bool(c.req.query('dryRun')))

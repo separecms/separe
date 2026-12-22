@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Drafts and publishing
@@ -372,7 +372,7 @@ The same check runs wherever a document becomes published. Dry runs report it to
 - **Actions and mutations:** the publish action (`sanity.action.document.publish`, the in-process `publish`), and `create`, `createOrReplace` or `patch` on a published id.
 - **MCP and agents:** `publish`, `mutate`, `upsert_documents` with `publish: true`, and AI agents. For a type with `ai.requireHumanReview` both rules apply: the embargo first, then the [review](ai-disclosure.md).
 - **Bulk actions:** a bulk publish skips embargoed documents with the code `embargoed` and publishes the others.
-- **Duplicate, history restore, translations:** they make drafts, which is fine. Publishing the draft is refused while the embargo holds, as is accepting a translation in [translation review](localization.md#translation-workflow).
+- **Duplicate, history restore, translations:** they make drafts, which is fine. Publishing the draft is refused while the embargo holds, as is publishing a translation in [translation review](localization.md#translation-workflow).
 - **Document schedules:** a publish schedule for a time before the embargo is refused with `409 embargoed`; at or after it is accepted. Moving a schedule earlier than the embargo is refused too.
 - **Releases:** publishing a release now is refused when one of its documents is embargoed; the error names all of them (`details.documents`). Scheduling a release before an embargo is refused up front.
 - **[Automations](../reference/automations.md):** a `content.publish` step (or a step with `publish: true`) fails with the code `embargoed`.

@@ -82,6 +82,8 @@ export interface DashboardWidgetDef {
   /** Unique in its scope. Built-in ids are kebab-case; a plugin's are `<plugin>.<name>`. */
   id: string
   scope: DashboardScope
+  /** TES-894: a module's widget: the built-in widget it stands before in the catalogue and on the default dashboard. */
+  before?: string
   /** Its name (the card may draw its own heading). */
   title: string
   /** One sentence for people and agents. */

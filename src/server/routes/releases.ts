@@ -1,7 +1,7 @@
 // TES-010: releases and scheduled publishing (/p/:pid/:ver/releases/:dataset/…, /p/:pid/:ver/schedules/:dataset/…).
 // Reads need content:read. Release and version writes go through the Actions API (sanity.action.release.*,
 // sanity.action.document.version.*); single-document schedules need content:publish. Checks live in the release service.
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
@@ -18,7 +18,7 @@ const SCHEDULE_STATES = ['scheduled', 'done', 'failed', 'cancelled'] as const
 
 export function registerReleases(http: Http, app: App, h: Helpers) {
   const { body } = h
-  const r = new Hono<Env>()
+  const r = http.scope({ base: '/p/:pid/:ver' })
   const svc = releases(app)
 
   const pctx = (c: Context<Env>): Ctx => {
@@ -66,5 +66,4 @@ export function registerReleases(http: Http, app: App, h: Helpers) {
   r.post('/schedules/:dataset', async (c) => c.json(svc.scheduleDocument(pctx(c), await body(c)), 201))
   r.delete('/schedules/:dataset/:id', (c) => c.json(svc.cancelSchedule(pctx(c), c.req.param('id'))))
 
-  http.route('/p/:pid/:ver', r)
 }

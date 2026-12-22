@@ -482,8 +482,12 @@ test('archived projects (WS-G): release writes, publishes and MCP calls are refu
   const archived = await call('POST', `/v1/projects/${pid}/archive`, { body: {} })
   assert.equal(archived.status, 200, JSON.stringify(archived.json))
   try {
-    for (const [method, path, body] of [['POST', '', { title: 'x' }], ['PUT', `/${id}/documents/p3`, { patch: { set: { title: 'x' } } }], ['POST', `/${id}/unschedule`, {}]] as const) {
-      const r = await call(method, `${api}/releases/production${path}`, { body })
+    for (const [method, path, body] of [
+      ['POST', '/data/actions/production', { actions: [{ actionType: 'sanity.action.release.create', metadata: { title: 'x' } }] }],
+      ['POST', '/data/actions/production', { actions: [{ actionType: 'sanity.action.release.unschedule', releaseId: id }] }],
+      ['POST', `/releases/production/${id}/summary/draft`, {}],
+    ] as const) {
+      const r = await call(method, `${api}${path}`, { body })
       assert.equal(r.status, 409, `${method} ${path}`)
       assert.equal(r.json.error.code, 'project_archived')
     }

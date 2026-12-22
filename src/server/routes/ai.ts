@@ -25,7 +25,7 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(instanceLlmView(app))
   })
-  http.patch('/v1/instance/ai', async (c) => { // TES-517: PATCH merges (the lists it sends replace)
+  http.patch('/v1/instance/ai', { dryRun: true }, async (c) => { // TES-517: PATCH merges (the lists it sends replace)
     const me = h.instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')
     const { dryRun, verify, ...patch } = await json(c)

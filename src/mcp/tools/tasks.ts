@@ -4,7 +4,8 @@
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { str, bool, int, strs, pagingProps } from './_api.ts'
 import { readPaging } from '../../lib/paging.ts' // TES-364
-import { checkTaskDecision, decideTask, listTasks, TASK_DECISIONS, TASK_KINDS, TASK_SORTS } from '../../agent/tasks.ts'
+import { checkTaskDecision, decideTask, listTasks } from '../../agent/tasks.ts'
+import { TASK_DECISIONS, TASK_SORTS, taskKinds } from '../../agent/task-types.ts'
 import { SepareError, clientError } from '../../lib/errors.ts'
 
 registerToolProvider((tc): Tool[] => {
@@ -15,7 +16,7 @@ registerToolProvider((tc): Tool[] => {
       description: 'The task queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents\' held calls and proposals, proposed instructions. ' +
         'Each: id, kind, status, title, document, canDecide. ' +
         'An "approval_required" answer names a task id to check here.',
-      inputSchema: toolHelpers.obj({ status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: [...TASK_KINDS] }),
+      inputSchema: toolHelpers.obj({ status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: taskKinds() }),
         dataset: str('Dataset'), documentId: str('Published document id'), mine: bool('Created by you or yours to decide'),
         full: bool('Add call previews and proposal views'),
         q: str('Search title, summary, requester, document'), type: strs('Document types'), requestedBy: strs('Requester ids'), olderThanDays: int('Min. days waited'),

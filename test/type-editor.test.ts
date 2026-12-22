@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkSchema } from '../src/schema/meta.ts'
 import {
-  COMPUTED_KINDS, PALETTE, PROPOSAL_KINDS, PROPOSAL_SCHEMA, acceptProposed, addField, addSection, allFields, applyRename, conditionValue, contextOf, discardProposed, draftIssues, duplicateField,
+  COMPUTED_KINDS, PALETTE, PROPOSAL_KINDS, PROPOSAL_SCHEMA, acceptProposed, addField, addOnTab, addSection, allFields, applyRename, conditionValue, contextOf, discardProposed, draftIssues, duplicateField,
   fieldsOf, findField, historyOf, historyPush, historyRedo, historyUndo, isDirty, isRequired, kindInfo, kindOf, linesToOptions, markProposed, moveField, moveTargets, newField,
   openDraft, optionLines, paletteFor, proposalToType, proposedCount, removeField, removeSection, removedSaved, reorderField, replaceField, ruleOf, searchPalette,
   toTypeDef, uniqueName, updateField, updateSection, updateType, withRule, type Json,
@@ -330,4 +330,34 @@ test('AI proposal: built through the palette, unknown things left out with a rea
   // The schema the model gets is strict: every object lists all its keys as required.
   const strict = (s: Json): void => { if (s.type === 'object') { assert.equal(s.additionalProperties, false); assert.deepEqual([...(s.required as string[])].sort(), Object.keys(s.properties as Json).sort()); for (const v of Object.values(s.properties as Json)) strict(v as Json) } else if (s.type === 'array') strict(s.items as Json) }
   strict(PROPOSAL_SCHEMA)
+})
+
+test('TES-866: a group\'s palette: parts of other types are hidden, a group with a tab brings it, site settings groups only on singletons', async () => {
+  const { seoType, seoJsonLdType, seoSiteType, seoSiteTypeType, seoSitePageType } = await import('../plugins/seo/server/schema.js' as string)
+  const plugin = [seoType, seoJsonLdType, seoSiteType, seoSiteTypeType, seoSitePageType] as unknown as Json[]
+  const c = contextOf([AUTHOR, ...plugin, { name: 'address', type: 'object', fields: [{ name: 'city', type: 'string' }] }])
+  const groups = (singleton?: boolean) => paletteFor(c, { singleton }).filter((i) => i.category === 'group').map((i) => i.id)
+  assert.deepEqual(groups(), ['group:seo', 'group:address'])
+  assert.deepEqual(groups(true), ['group:seo', 'group:seoSite', 'group:address'])
+  assert.equal(kindOf({ name: 'x', type: 'seoJsonLd' }, c), 'group:seoJsonLd', 'a hidden group is still recognised in a type')
+  const seo = paletteFor(c).find((i) => i.id === 'group:seo')!
+  assert.equal(searchPalette(paletteFor(c), 'meta description')[0]?.id, 'group:seo')
+
+  // Without tabs: Content (the fields it had) and SEO.
+  const plain = openDraft({ name: 'topic2', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'body', type: 'text' }] })
+  const a = toTypeDef(addOnTab(plain, newField(seo, plain.def.fields, c), seo.tab!)) as { groups: Json[]; fields: Json[] }
+  assert.deepEqual(a.groups, [{ name: 'content', title: 'Content' }, { name: 'seo', title: 'SEO' }])
+  assert.deepEqual(a.fields.map((f) => [f.name, f.type, f.group]), [['title', 'string', 'content'], ['body', 'text', 'content'], ['seo', 'seo', 'seo']])
+  assert.equal(plain.def.groups, undefined, 'the draft passed in is not changed')
+
+  // With an SEO tab: it is used, and the other fields stay where they are.
+  const tabs = openDraft({ name: 'topic3', type: 'document', groups: [{ name: 'main', title: 'Main' }, { name: 'search', title: 'SEO' }], fields: [{ name: 'title', type: 'string' }] })
+  const b = toTypeDef(addOnTab(tabs, newField(seo, tabs.def.fields, c), seo.tab!)) as { groups: Json[]; fields: Json[] }
+  assert.equal(b.groups.length, 2)
+  assert.deepEqual(b.fields.map((f) => f.group), [undefined, 'search'])
+
+  const issues = (palette: unknown, type = 'object') => checkSchema({ types: [{ name: 'g', type, palette, fields: [{ name: 'a', type: 'string' }] }] } as never).map((i) => i.path)
+  assert.deepEqual(issues(false), []); assert.deepEqual(issues({ tab: 'SEO', singleton: true }), [])
+  assert.deepEqual(issues(true), ['types[0].palette']); assert.deepEqual(issues({ tab: '' }), ['types[0].palette.tab']); assert.deepEqual(issues({ icon: 'x' }), ['types[0].palette.icon'])
+  assert.deepEqual(issues(false, 'document'), ['types[0].palette'])
 })

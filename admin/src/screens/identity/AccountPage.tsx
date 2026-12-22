@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Bot, Building2, CalendarDays, Check, ChevronRight, CircleAlert, CircleCheck, Clock, KeyRound, Link2, Pencil, ShieldAlert, Smartphone, FolderKanban, LayoutDashboard, Loader2, Lock, LogOut, Mail, MessagesSquare, MonitorSmartphone, ShieldCheck, ShieldOff, Sparkles, UserRound, type LucideIcon } from 'lucide-react'
+import { Bot, Building2, CalendarDays, Check, ChevronRight, CircleAlert, CircleCheck, Clock, KeyRound, Link2, Pencil, ShieldAlert, Smartphone, FolderKanban, Loader2, Lock, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldOff, UserRound, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { accountApi, revokedText, type AccountInfo } from '@/lib/identity'
@@ -48,24 +48,12 @@ import { AUDIENCE_ICON, AccountProfileForm, mainAudience } from '@/components/pr
 import { SaveBar } from '@/components/app/SaveBar'
 import { TONE_CLASS, TONE_TEXT, ToneBadge } from '@/components/app/ToneBadge'
 import { Progress } from '@/components/ui/progress'
+import { ACCOUNT, accountEnv, accountPath, type AccountEnv, type AccountSectionId } from '@/lib/account-nav'
+import { grouped, resolve, visible } from '@/lib/nav-tree'
 import { cn } from '@/lib/utils'
 import { UserAvatar } from '@/components/app/UserAvatar'
 
 const KEY = ['account']
-
-export type AccountSectionId = 'overview' | 'profile' | 'security' | 'sessions' | 'notifications' | 'ai' | 'chat' | 'connections'
-interface AccountSection { id: AccountSectionId; label: string; icon: LucideIcon; hint: string }
-export const ACCOUNT_SECTIONS: AccountSection[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard, hint: 'You, your organizations and projects, and your security at a glance' },
-  { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your name and email, and what other people see about you' },
-  { id: 'security', label: 'Security', icon: ShieldCheck, hint: 'Password and two-factor authentication' },
-  { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone, hint: 'Active sessions and sign-in history' },
-  { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'The emails Separe sends you about your work' }, // TES-530
-  { id: 'ai', label: 'AI', icon: Sparkles, hint: 'How every AI you use works for you, and what it asks to remember' }, // TES-551 (M4)
-  { id: 'chat', label: 'Chat accounts', icon: MessagesSquare, hint: 'Your team chat accounts linked to the chat app, and which notifications come as direct messages' }, // TES-833 (the chat module)
-  { id: 'connections', label: 'Connections', icon: Bot, hint: 'Apps and agent tokens connected with your account, across organizations' }, // TES-628
-]
-export const accountPath = (section?: AccountSectionId) => `/account${section && section !== 'overview' ? `/${section}` : ''}`
 
 export function AccountPage() {
   const { section: param } = useParams()
@@ -79,11 +67,10 @@ export function AccountPage() {
   const chatOn = useInstanceModuleOn('chat')
   const chatLinks = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list, enabled: chatOn === false })
   const showChat = chatOn !== false || (chatLinks.data?.length ?? 0) > 0
-  const sections = ACCOUNT_SECTIONS.filter((s) => !(single && s.id === 'overview') && (s.id !== 'chat' || showChat))
-  const section = param ?? (single ? 'profile' : 'overview')
-  const current = sections.find((s) => s.id === section)
-  if (!param && single) return <Navigate to={accountPath('profile')} replace />
-  if (!current) return <Navigate to="/account" replace />
+  const env = accountEnv({ single, chat: showChat })
+  const at = resolve(ACCOUNT, param ? [param] : [], env)
+  if (at.kind !== 'page') return <Navigate to={['/account', ...(at.kind === 'to' ? at.to : [])].join('/')} replace />
+  const current = at.node
   const back = supported && org ? { to: orgHomePath(org.id), label: org.name } : { to: '/projects', label: 'Projects' }
   const body = (): ReactElement => {
     if (current.id === 'connections') return <AgentAccessSection />
@@ -115,7 +102,7 @@ export function AccountPage() {
       default: return <Overview info={info} />
     }
   }
-  const nav = (collapsed: boolean, onNavigate?: () => void) => <AccountNavList sections={sections} current={current.id} collapsed={collapsed} onNavigate={onNavigate} />
+  const nav = (collapsed: boolean, onNavigate?: () => void) => <AccountNavList env={env} current={current.id} collapsed={collapsed} onNavigate={onNavigate} />
   return (
     <InstanceShell sheetNav={(close) => nav(false, close)} trail={ACCOUNT_TRAIL}
       sidebar={(
@@ -135,18 +122,12 @@ export function AccountPage() {
 /** 2026-12-21: Account has the breadcrumb of every level (TES-880), as Server admin has. */
 const ACCOUNT_TRAIL: Crumb[] = [{ label: 'Account', to: '/account', testId: 'crumb-account' }]
 
-const GROUPS: { id: string; label: string; ids: AccountSectionId[] }[] = [
-  { id: 'you', label: 'You', ids: ['overview', 'profile', 'notifications'] },
-  { id: 'security', label: 'Security', ids: ['security', 'sessions'] },
-  { id: 'agents', label: 'AI and agents', ids: ['ai', 'chat', 'connections'] },
-]
-
 /** The account's sections in the shared sidebar (and in the navigation sheet below lg), like Server admin. */
-function AccountNavList({ sections, current, collapsed = false, onNavigate }: { sections: AccountSection[]; current: AccountSectionId; collapsed?: boolean; onNavigate?: () => void }) {
-  const groups: SidebarGroup[] = GROUPS.map((g) => ({
+function AccountNavList({ env, current, collapsed = false, onNavigate }: { env: AccountEnv; current: AccountSectionId; collapsed?: boolean; onNavigate?: () => void }) {
+  const groups: SidebarGroup[] = grouped(ACCOUNT, visible(ACCOUNT, env)).map((g) => ({
     id: g.id, label: g.label,
-    items: sections.filter((s) => g.ids.includes(s.id)).map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: accountPath(s.id), active: s.id === current, current: s.id === current ? 'page' as const : undefined, title: s.hint, testId: `account-section-${s.id}` })),
-  })).filter((g) => g.items.length)
+    items: g.items.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: accountPath(s.id), active: s.id === current, current: s.id === current ? 'page' as const : undefined, title: s.hint, testId: `account-section-${s.id}` })),
+  }))
   return <SidebarNav label="Account" testId="account-nav" groups={groups} collapsed={collapsed} onNavigate={onNavigate} />
 }
 

@@ -17,7 +17,7 @@ import { setPause, clearPause, writePause, flushOnStop } from '../src/store/main
 import { unlockMaintenance, recentRuns } from '../src/store/maintenance/index.ts'
 import { runDeferred, flushDeferred, deferredStats, DEFERRED_LIMITS, tx } from '../src/store/sqlite/db.ts'
 import { busyLog, resetBusyLog } from '../src/lib/errors.ts'
-import { routesAllowedWhilePaused } from '../src/server/read-only.ts'
+import { factsOf } from '../src/server/route-facts.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { firewall } from '../src/firewall/index.ts'
 
@@ -140,7 +140,7 @@ test('sessions do not run out while their touches wait; Stay signed in answers d
 // ------------------------------------------------------------------------------------------------ requests
 
 test('every POST, PUT, PATCH and DELETE route is either declared to answer during the pause or refused with 503', async () => {
-  const allowed = routesAllowedWhilePaused(h.http)
+  const allowed = h.http.routes.filter((r) => factsOf(r)?.whilePaused)
   const known = ['/p/:pid/:ver/data/doc/:dataset', '/p/:pid/:ver/data/query/:dataset', '/p/:pid/:ver/data/validate/:dataset', '/p/:pid/:ver/data/integrity/:dataset/check',
     '/p/:pid/:ver/structure/:dataset/resolve', '/v1/projects/:pid/embed/resolve', '/mcp', '/v1/instance/database/maintenance', '/v1/auth/session']
   for (const k of known) assert.ok(allowed.some((r) => r.path === k), `${k} is declared`)

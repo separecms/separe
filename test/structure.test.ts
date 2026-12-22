@@ -231,6 +231,7 @@ test('API: default when unset; PUT validates with paths; dryRun; ifVersion; vers
   const versions = await call('GET', `/v1/projects/${pid}/structure/versions`)
   assert.deepEqual(versions.json.versions.map((v: any) => v.source), ['custom', 'default', 'custom'])
   assert.equal((await call('GET', `/v1/projects/${pid}/structure/versions/2`)).json.structure, null)
+  assert.equal((await call('GET', `/v1/projects/${pid}/structure/versions/x`)).status, 400)
 })
 
 test('resolve: dynamic per-form folders, badges, document list spec, editor path', async () => {

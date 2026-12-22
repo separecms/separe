@@ -21,7 +21,7 @@ An organization groups projects and members; every project belongs to one. Guide
 These routes accept a session (**S**) or an organization token (**O**, its own organization only).
 
 - Project tokens, and callers who cannot see an organization, get `404 organization_not_found` on every route of it, whether it exists or not.
-- Writes in a suspended organization answer `423 organization_suspended`, except for the superadmin. Revoking invitations and organization tokens still works.
+- Every write in a suspended organization answers `423 organization_suspended`, except for the superadmin. That includes revoking an invitation, a token or an agent connection.
 - Write routes refuse agent credentials whose permissions do not include `admin` (`403 forbidden`).
 - An agent connection limited to some projects of the organization gets the data of those projects only. Routes that cover the whole organization answer it `403 limited_to_projects` ([Organizations: a connection limited to some projects](../../guides/organizations.md#a-connection-limited-to-some-projects)).
 - Agents reach these routes through MCP: `list_organizations`, the [`organizations` toolset](../mcp-tools/instance.md#organizations), and `call_api` for the project's organization.

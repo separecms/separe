@@ -42,7 +42,7 @@ function prefixOf(tc: ToolContext, lv: unknown): string {
 }
 
 
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerInstructionTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   const P = `/v1/projects/${tc.project.id}`
   return [
     {
