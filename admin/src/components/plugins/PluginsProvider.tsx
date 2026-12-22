@@ -217,7 +217,7 @@ export function usePluginDocumentViews(type: string): Tagged<DocumentView>[] {
 }
 
 /** Every tool of the plugins on in the project, tabs of other tools included (lib/nav-sections.ts: topTools, toolTabs). */
-export function usePluginTools(): (Tool & { plugin: string })[] {
+export function usePluginTools(): (Tool & { plugin: string; part?: string })[] {
   const { loaded } = usePluginsContext()
   // Stable while the loaded plugins are (the ⌘K palette memoizes its rows on it).
   return useMemo(() => loaded.flatMap((l) => (l.def.tools ?? []).map((t) => ({ ...t, plugin: l.name }))), [loaded])

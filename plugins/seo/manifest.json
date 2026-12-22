@@ -177,7 +177,7 @@
     ]
   },
   "about": {
-    "summary": "Helps people find each page: it checks titles, descriptions and text while people write, builds the sitemap and robots.txt, gives AI assistants an llms.txt and Markdown pages to read, and draws the picture shown when a link is shared.",
+    "summary": "Helps people find each page: it checks titles, descriptions and text while people write, builds the sitemap.xml and robots.txt, gives AI assistants an llms.txt and Markdown pages to read, and draws the picture shown when a link is shared.",
     "results": [
       "The SEO tab, score and previews in the editor",
       "sitemap.xml, robots.txt, llms.txt and meta tags on your website",

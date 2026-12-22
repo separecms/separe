@@ -27,8 +27,8 @@ import type { Access } from '../auth/permissions.ts'
 
 const siteIdsOf = (project: Project): string[] => (Array.isArray(project.settings.sites) ? project.settings.sites : []).map((x) => (x as { id?: unknown }).id).filter((x): x is string => typeof x === 'string' && !!x)
 
-export interface PageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview: SettingsPreview | null; empty: SettingsEmpty | null; tool: string | null }
-const summary = (p: ResolvedSettingsPage): PageSummary => ({ id: p.id, title: p.title, description: p.description ?? null, icon: p.icon ?? null, component: p.component ?? null, preview: p.preview ?? null, empty: p.empty ?? null, tool: p.tool ?? null })
+export interface PageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview: SettingsPreview | null; empty: SettingsEmpty | null; tool: string | null; part: string | null }
+const summary = (p: ResolvedSettingsPage): PageSummary => ({ id: p.id, title: p.title, description: p.description ?? null, icon: p.icon ?? null, component: p.component ?? null, preview: p.preview ?? null, empty: p.empty ?? null, tool: p.tool ?? null, part: p.part ?? null })
 
 export const pagesOf = (lp: LoadedPlugin, scope: SettingsScope) => lp.settings.filter((p) => p.scope === scope)
 /** The pages whose part is on in the project (TES-892). */
