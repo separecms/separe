@@ -39,6 +39,7 @@ registerScopedTools((env): ScopedTool[] => {
         full: bool('With call previews'),
         q: str('Search text'), type: strs('Document types'), requestedBy: strs('Requester ids'), olderThanDays: int('Min. days waited'),
         ...pagingProps(TASK_SORTS, 100) }),
+      heldOutside: (a) => outside(a), // an id outside projects needs no project, however many the credential reaches
       run: (a, e) => {
         const id = typeof a.id === 'string' && a.id ? a.id : null
         if (id ? !!outsideHomeOf(app, id) : scopeOf(e, a) !== 'project') {

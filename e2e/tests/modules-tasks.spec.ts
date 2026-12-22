@@ -174,7 +174,7 @@ test('Inbox: the bell opens it; Needs you holds the asks; Updates, snooze and wa
   await noHorizontalScroll(page)
   await page.screenshot({ path: test.info().outputPath('inbox-mine.png'), fullPage: true }) // for the visual pass
 
-  // Settings › Members › Approval rules: the seeded rule; add one, check it (dry run), reset.
+  // Settings › Members › Approvals: the seeded rule; add one, check it (dry run), reset.
   await page.goto(studio('/settings/members/approvals'))
   const rules = page.getByTestId('approval-rules')
   await expect(rules.locator('[data-testid="approval-rule"][data-id="two-for-policies"]')).toBeVisible()

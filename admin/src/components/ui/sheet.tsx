@@ -52,12 +52,13 @@ function SheetContent({
   showCloseButton = true,
   ref,
   onEscapeKeyDown,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
-  const guard = useEscapeGuard(ref, onEscapeKeyDown)
+  const guard = useEscapeGuard(ref, onEscapeKeyDown, onCloseAutoFocus)
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -71,6 +72,7 @@ function SheetContent({
         {...props}
         ref={guard.ref}
         onEscapeKeyDown={guard.onEscapeKeyDown}
+        onCloseAutoFocus={guard.onCloseAutoFocus}
       >
         {children}
         {showCloseButton && (

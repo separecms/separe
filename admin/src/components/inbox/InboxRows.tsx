@@ -11,6 +11,7 @@ import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, M
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
+import { levelLabel, type OutsideTask } from '@/lib/approvals' // TES-890
 import { shownApproval, type TaskKind } from '@/lib/tasks'
 import { dayTime, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
@@ -30,8 +31,8 @@ export const itemKindLabel = (it: InboxItem): string =>
     : it.source === 'thread' ? (it.kind === 'thread.mention' ? 'Mention' : 'Reply')
     : KIND_LABEL[it.kind] ?? (it.kind.startsWith('discussions.') ? 'Discussion' : it.kind === 'notes.updated' ? 'Note' : it.kind === 'content.mention' ? 'Mention' : it.kind === 'comments.mention' ? 'Mention' : 'Reply')
 
-/** The Studio address of an item. */
-export const itemHref = (pid: string, it: Pick<InboxItem, 'dataset' | 'path'>) => `/p/${pid}/${encodeURIComponent(it.dataset)}/${it.path}`
+/** The Studio address of an item: in the project, or (a path with a leading slash) outside projects. */
+export const itemHref = (pid: string, it: Pick<InboxItem, 'dataset' | 'path'>) => (it.path.startsWith('/') ? it.path : `/p/${pid}/${encodeURIComponent(it.dataset)}/${it.path}`)
 
 export function InboxRows({ items, view, testId }: { items: InboxItem[]; view: InboxView; testId: string }) {
   return <ul className="divide-y rounded-lg border bg-card" data-testid={testId}>{items.map((it) => <InboxRow key={it.id} it={it} view={view} />)}</ul>
@@ -57,6 +58,7 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
         {it.summary && <span className="line-clamp-1 block text-xs text-muted-foreground">{it.summary}</span>}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span>{itemKindLabel(it)}</span>
+          {it.outside && it.task && <span data-testid="inbox-item-level">{levelLabel((it.task as OutsideTask).level)}</span>}
           {it.task?.requestedBy?.label && <span data-testid="inbox-item-by">from {it.task.requestedBy.label}</span>}
           <span title={fullDate(it.createdAt)}><TimeAgo date={it.createdAt} /></span>
           {it.expiresAt && <Expiry at={it.expiresAt} />}

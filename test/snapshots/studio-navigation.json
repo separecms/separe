@@ -270,7 +270,7 @@
     "invitations: Invitations",
     "roles: Roles",
     "two-factor: Two-factor",
-    "approvals: Approval rules",
+    "approvals: Approvals",
     "profiles: Profiles"
    ]
   },
@@ -550,9 +550,8 @@
      "id": "approvals",
      "label": "Approvals",
      "icon": "Hand",
-     "hint": "Agent calls on the whole server that wait for an instance admin",
-     "keywords": "approve agent request held call ask before admin changes mcp policy",
-     "wide": true
+     "hint": "Rules for the whole server: who must approve what, how many people, and which calls of agents wait",
+     "keywords": "approve approval rules agent request held call wait policy two approvers four eyes"
     },
     {
      "id": "client-details",
@@ -751,7 +750,7 @@
    "label": "Approvals",
    "icon": "Hand",
    "group": "Access",
-   "hint": "Agent calls on the organization that wait for an administrator"
+   "hint": "Rules for every project of the organization: who must approve what, how many people, and which calls of agents wait"
   },
   {
    "id": "two-factor",
@@ -2176,7 +2175,6 @@
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
-    "approvals": "approvals (wide)",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
     "ai/calls": "ai/calls (wide)",
@@ -2264,7 +2262,6 @@
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
-    "approvals": "approvals (wide)",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
     "ai/calls": "ai/calls (wide)",
@@ -2305,7 +2302,6 @@
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
     "firewall": "module firewall is off",
-    "approvals": "approvals (wide)",
     "notifications": "module notifications is off",
     "digests": "module digests is off",
     "ai": "module ai is off",
@@ -2389,7 +2385,6 @@
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
     "firewall": "module firewall is off",
-    "approvals": "approvals (wide)",
     "notifications": "module notifications is off",
     "digests": "module digests is off",
     "ai": "module ai is off",
@@ -2434,7 +2429,6 @@
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
     "firewall": "module firewall is off",
-    "approvals": "approvals (wide)",
     "digests": "module digests is off",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
@@ -2474,7 +2468,6 @@
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
     "firewall": "module firewall is off",
-    "approvals": "approvals (wide)",
     "digests": "module digests is off",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
@@ -2515,7 +2508,6 @@
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
-    "approvals": "approvals (wide)",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
     "ai/calls": "ai/calls (wide)",

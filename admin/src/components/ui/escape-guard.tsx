@@ -5,9 +5,13 @@
 // Dialog and Sheet guard against it: their content sees an Escape that belongs to a layer above (the key comes from an
 // element in a portal opened after this content), their root ignores the close it would cause, and the key is sent
 // again to that element once the layers have settled, where the layer above handles it.
+//
+// TES-939: closing gives the focus back to what opened the layer. Radix does it only for its own Trigger; most of our
+// dialogs are opened by state, so the root remembers the focused element when it opens. A menu item is gone by then:
+// its menu's button gets the focus.
 import * as React from 'react'
 
-type Guard = { veto: React.RefObject<boolean> }
+type Guard = { veto: React.RefObject<boolean>; openers: HTMLElement[] }
 const GuardContext = React.createContext<Guard | null>(null)
 /** How many times an Escape was sent again (a fresh event each time); a few frames are enough for the layers. */
 const resent = new WeakMap<Event, number>()
@@ -32,10 +36,22 @@ function fromLayerAbove(content: HTMLElement, target: EventTarget | null): boole
   return !!target.closest('[data-slot$="-content"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
 }
 
+/** What had the focus when a layer opened, and for a menu item the buttons of its menus. */
+function currentOpeners(): HTMLElement[] {
+  const out: HTMLElement[] = []
+  let el = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+  while (el && !out.includes(el)) {
+    out.push(el)
+    const button: string | null | undefined = el.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+    el = button ? document.getElementById(button) : null
+  }
+  return out
+}
+
 type RootProps = { open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; children?: React.ReactNode }
 
 /**
- * Wraps a Radix Dialog root (Dialog, Sheet): the root is always controlled here, so a close that the content vetoes
+ * Wraps a Radix Dialog root (Dialog, Sheet, AlertDialog): the root is always controlled here, so a close that the content vetoes
  * keeps it open whether the caller controls `open` or not.
  */
 export function EscapeGuardRoot<P extends RootProps>({ Root, props }: { Root: React.ComponentType<P>; props: P }) {
@@ -48,16 +64,27 @@ export function EscapeGuardRoot<P extends RootProps>({ Root, props }: { Root: Re
     if (!controlled) setInner(next)
     onOpenChange?.(next)
   }, [controlled, onOpenChange])
-  const guard = React.useMemo<Guard>(() => ({ veto }), [])
+  const isOpen = (controlled ? open : inner) === true
+  // Read while rendering the change, before the content (or an autoFocus in it) takes the focus.
+  const [was, setWas] = React.useState(isOpen)
+  const [openers, setOpeners] = React.useState<HTMLElement[]>(() => (isOpen ? currentOpeners() : []))
+  if (was !== isOpen) {
+    setWas(isOpen)
+    if (isOpen) setOpeners(currentOpeners())
+  }
+  const guard = React.useMemo<Guard>(() => ({ veto, openers }), [openers])
   return (
     <GuardContext.Provider value={guard}>
-      <Root {...props} open={controlled ? open : inner} defaultOpen={undefined} onOpenChange={change} />
+      <Root {...props} open={isOpen} defaultOpen={undefined} onOpenChange={change} />
     </GuardContext.Provider>
   )
 }
 
-/** For the content of a guarded root: its ref and an onEscapeKeyDown that leaves another layer's Escape alone. */
-export function useEscapeGuard<E extends HTMLElement>(ref: React.Ref<E> | undefined, onEscapeKeyDown?: (e: KeyboardEvent) => void) {
+/**
+ * For the content of a guarded root: its ref, an onEscapeKeyDown that leaves another layer's Escape alone, and an
+ * onCloseAutoFocus that returns the focus to the opener (unless the caller, or another layer, has placed it).
+ */
+export function useEscapeGuard<E extends HTMLElement>(ref: React.Ref<E> | undefined, onEscapeKeyDown?: (e: KeyboardEvent) => void, onCloseAutoFocus?: (e: Event) => void) {
   const guard = React.useContext(GuardContext)
   const own = React.useRef<E | null>(null)
   const setRef = React.useCallback((node: E | null) => {
@@ -76,5 +103,13 @@ export function useEscapeGuard<E extends HTMLElement>(ref: React.Ref<E> | undefi
     }
     onEscapeKeyDown?.(e)
   }
-  return { ref: setRef, onEscapeKeyDown: handle }
+  const returnFocus = (e: Event) => {
+    onCloseAutoFocus?.(e)
+    if (e.defaultPrevented) return
+    const at = document.activeElement
+    if (at && at !== document.body && !own.current?.contains(at)) { e.preventDefault(); return }
+    const opener = guard?.openers.find((el) => el.isConnected)
+    if (opener) { e.preventDefault(); opener.focus({ preventScroll: true }) }
+  }
+  return { ref: setRef, onEscapeKeyDown: handle, onCloseAutoFocus: returnFocus }
 }

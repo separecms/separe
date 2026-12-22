@@ -2,7 +2,7 @@
 // route of the HTTP API and every MCP tool (docs/reference/permissions.md#agent-boundaries). Three tiers:
 //
 //   agent      runs by the caller's role and the agent policy (what admins tune per agent)
-//   approval   always waits in Tasks (or the organization's or the server's Approvals) for a person; no agent policy
+//   approval   always waits in the Inbox for a person; no agent policy
 //              switches it off. The approved call then runs as the agent (src/mcp/server.ts runApprovedCall)
 //   studio     refused to every agent (403 studio_only with the Studio address of the screen); its MCP write tools do
 //              not exist. Reads stay open, except the areas marked `reads: false` (the firewall, security traffic,
@@ -43,7 +43,7 @@ const AREAS = {
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
   members: { label: 'Members, invitations and roles', project: 'settings/members/members', organization: 'settings/members', instance: 'users' },
-  'approval-rules': { label: 'Approval rules', project: 'settings/members/approvals', organization: 'settings/approvals', instance: 'approvals' },
+  'approval-rules': { label: 'Approvals', project: 'settings/members/approvals', organization: 'settings/approvals', instance: 'approvals' },
   'sign-in': { label: 'Sign-in methods, sessions and two-factor authentication', project: 'settings/members/two-factor', organization: 'settings/two-factor', instance: 'sign-in', account: 'security' },
   organization: { label: 'Organization settings', organization: 'settings/general' },
   transfer: { label: 'Project transfer', project: 'settings/data/transfer' },
@@ -472,7 +472,7 @@ export function isAgentCaller(p: Principal | null | undefined): boolean {
 }
 
 /**
- * Did a person approve the call this code runs for? An MCP call a person approved in Tasks or Approvals (the call
+ * Did a person approve the call this code runs for? An MCP call a person approved in the Inbox (the call
  * scope), or an AI run's held call a person approved (the AI call scope). In-process dispatches share both scopes.
  */
 export function personApproved(): boolean {

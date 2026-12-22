@@ -99,7 +99,7 @@ test('the superadmin: switching organization changes the home and its URL; All o
   // What waits is one widget: its heading, and every row a link into a project's Inbox (TES-879: its Needs you) or Submissions.
   const waits = page.getByTestId('org-attention')
   await expect(waits.getByRole('heading', { name: 'Needs your attention' })).toBeVisible()
-  for (const l of await waits.getByRole('link').all()) await expect(l).toHaveAttribute('href', /\/admin\/p\/[^/]+\/[^/]+\/(inbox|submissions)$/)
+  for (const l of await waits.getByRole('link').all()) await expect(l).toHaveAttribute('href', /\/admin\/(p\/[^/]+\/[^/]+\/(inbox|submissions)|inbox)$/) // /inbox: calls on the organization (TES-890)
   await expect(page.getByTestId('org-usage-card').getByRole('link', { name: 'Usage details' })).toHaveAttribute('href', new RegExp(`/admin/organizations/${demo.id}/settings/usage$`))
   await noHorizontalScroll(page)
 

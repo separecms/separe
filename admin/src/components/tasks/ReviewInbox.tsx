@@ -15,14 +15,13 @@ import { Bot, BookOpenCheck, Check, Clock, FileDiff, FilePlus2, Hand, ListTree, 
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type DecideExtra, type Task } from '@/lib/tasks'
-import type { ApprovalRequest, CallPreview as CallPreviewData } from '@/lib/agent'
+import type { CallPreview as CallPreviewData } from '@/lib/agent'
 import { docPath } from '@/lib/links'
 import { holdReason, type ReadBefore } from '@/lib/ai-agents'
 import type { Change, SchemaCard } from '@/lib/assistant'
 import { useShortcut } from '@/lib/hooks'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
-import { ToneBadge } from '@/components/app/ToneBadge' // TES-771
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,7 +36,7 @@ import { namedType, resolveFields } from '@/lib/schema'
 import type { FieldDef, MemberDef, SchemaDef } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
-import { ApprovalBadge, ApprovalCard, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
+import { ApprovalBadge, ApprovalCard, ApprovalProgress, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
 import { HeldCallCard } from '@/components/agent/ApprovalRequests'
 import { CallPreview, EffectBadges, callHeadline } from '@/components/agent/CallPreview'
 import { BulkDecideButtons } from './BulkDecide'
@@ -326,13 +325,6 @@ function Buttons({ t, busy, onApprove, onReject, approve = 'Approve', reject = '
   )
 }
 
-/** TES-771: "1 of 2 approvals", with who approved and why the caller may not approve (a rule names other people, or they did). */
-export function ApprovalProgress({ a, publish }: { a: NonNullable<Task['approval']>; /** TES-931: the approvals to publish an agent's draft */ publish?: boolean }) {
-  const why = a.reason === 'already_approved' ? 'You approved it; it waits for another person.' : a.reason === 'not_an_approver' ? `An approval rule names other approvers${a.approvers ? `: ${a.approvers}` : ''}.` : a.reason === 'not_a_person' ? 'Only people approve it.' : null
-  const who = a.by.length ? `Approved by ${a.by.map((x) => x.name).join(', ')}.` : ''
-  return <ToneBadge tone={a.mayApprove ? 'info' : 'muted'} className="font-normal tabular-nums" data-testid="task-approvals" title={[who, why, a.rules.length ? `Rules: ${a.rules.join(', ')}` : ''].filter(Boolean).join(' ')}>{a.by.length} of {a.need} approvals{publish ? ' to publish' : ''}</ToneBadge>
-}
-
 function Meta({ children }: { children: ReactNode }) {
   return <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">{children}</p>
 }
@@ -431,8 +423,7 @@ function RequestItem(props: ItemProps) {
   const { t, busy } = props
   return (
     <Item {...props}>
-      <HeldCallCard a={t.details as unknown as ApprovalRequest} busy={busy === t.id + 'approve' ? `${(t.details as { id: string }).id}approve` : busy === t.id + 'reject' ? `${(t.details as { id: string }).id}reject` : busy}
-        to={p.to} dataset={p.ds} onDecide={t.canDecide ? (v) => (v === 'approve' ? props.onApprove() : props.onReject()) : undefined} />
+      <HeldCallCard t={t} busy={busy} to={p.to} dataset={p.ds} onDecide={(v) => (v === 'approve' ? props.onApprove() : props.onReject())} />
     </Item>
   )
 }

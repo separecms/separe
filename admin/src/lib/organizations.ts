@@ -95,7 +95,7 @@ export interface OrgOverview {
   quotas: OrgQuotas
   usage: OrgUsageValues
   activity: { scope: 'organization' | 'projects' | 'none'; events: (ActivityEvent & { project: OrgProjectRef | null })[] }
-  tasks: { open: number; byProject: { project: OrgProjectRef; open: number }[]; /** TES-791: one row per document; `count` tasks of `kinds` (several about one document share a row). */
+  tasks: { open: number; /** TES-890: agents' calls that wait at the organization (part of `open`). */ outside: number; byProject: { project: OrgProjectRef; open: number }[]; /** TES-791: one row per document; `count` tasks of `kinds` (several about one document share a row). */
     items: { id: string; kind: string; kinds?: string[]; count?: number; title: string; summary: string; createdAt: string; project: OrgProjectRef; document?: { id: string; type: string; dataset: string; title: string } }[] }
   submissions: { unread: number; byProject: { project: OrgProjectRef; unread: number }[] }
 }
@@ -297,8 +297,8 @@ export const ORGANIZATION: NavTree<NavEnv, OrgNode> = {
     // TES-517 (B13): organization tokens and the agents people connected with their account (TES-446) on one page.
     // TES-881: "API" at every level (a project's Settings › API, Server admin › API).
     { id: 'tokens', label: 'API', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', perm: 'administrator', server: { item: 'tokens' } },
-    // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
-    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', perm: 'administrator', server: { item: 'approvals' } },
+    // TES-890: the organization's approval rules; its projects can add to them. What waits is in the Inbox.
+    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Rules for every project of the organization: who must approve what, how many people, and which calls of agents wait', perm: 'administrator', server: { item: 'approvals' } },
     // TES-835: required two-factor authentication for the organization's members.
     { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', perm: 'administrator' },
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', perm: 'administrator', server: { item: 'modules' } },
