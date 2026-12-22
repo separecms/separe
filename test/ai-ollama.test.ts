@@ -98,6 +98,16 @@ test('local model list: what each model can do and the context it runs with; emb
   assert.equal(r.json.keyChecked, false)
 })
 
+test('nothing runs at the address: a clear answer with what to do, not an internal error', async () => {
+  const free = createServer(); await new Promise<void>((r) => free.listen(0, '127.0.0.1', r)); const { port } = free.address() as AddressInfo; await new Promise((r) => free.close(r))
+  for (const host of ['127.0.0.1', 'localhost']) { // localhost: ::1 and 127.0.0.1 both refuse
+    const r = await list({ ...local, baseUrl: `http://${host}:${port}/v1` })
+    assert.deepEqual([r.status, r.json.error?.code], [422, 'llm_models_unavailable'], r.text)
+    assert.match(r.json.error.message, /is not reachable: .*ECONNREFUSED/)
+    assert.match(r.json.error.hint, /^Start Ollama and check the address/)
+  }
+})
+
 test('cloud: the key is checked for free, decision models are left out, an empty account is said', async () => {
   const none = await list(cloud)
   assert.equal(none.status, 422)

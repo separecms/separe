@@ -140,6 +140,8 @@ export function contextCheck(kind: string, model: string, now: number | null, ma
   return { id: 'context', status: 'unknown', message: `The context could not be read. Check the CONTEXT column of ollama ps: the assistant and agents need ${n(OLLAMA_CONTEXT)} tokens`, fix }
 }
 
+/** Nothing answers at the address of a local Ollama. */
+export const OLLAMA_UNREACHABLE = 'Start Ollama and check the address. When Separe runs in Docker, localhost is the container: use http://host.docker.internal:11434/v1, and let Ollama listen on more than loopback (OLLAMA_HOST=0.0.0.0)'
 /** What to do about a failed call to Ollama, or null for the general hint of its code. */
 export function ollamaHint(kind: string, model: string, e: unknown): string | null {
   const code = (e as SepareError | null)?.code
@@ -150,7 +152,7 @@ export function ollamaHint(kind: string, model: string, e: unknown): string | nu
   if (code === 'agent_provider_model_unknown') return cloud ? 'Choose a model from the list. Cloud names have no ":cloud" at the end here' : `Download the model first: ollama pull ${model}. Or choose one from the list`
   if (code === 'agent_output_invalid') return 'The model answered, but not with the JSON Separe asked for, so AI actions would fail. Choose a newer or larger model'
   if (cloud) return null
-  if (code === 'agent_provider_unreachable') return 'Start Ollama and check the address. When Separe runs in Docker, localhost is the container: use http://host.docker.internal:11434/v1, and let Ollama listen on more than loopback (OLLAMA_HOST=0.0.0.0)'
+  if (code === 'agent_provider_unreachable') return OLLAMA_UNREACHABLE
   if (code === 'agent_provider_timeout') return 'The first call loads the model into memory, which can take minutes. Test again, or choose a smaller model'
   return null
 }

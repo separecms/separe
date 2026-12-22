@@ -8,7 +8,7 @@
 //   ollama, ollama-cloud  GET /api/tags, POST /api/show per model  ids, tools, images, context (src/ai/ollama.ts)
 import { createHash } from 'node:crypto'
 import { SepareError } from '../lib/errors.ts'
-import { describeOllamaModels, isOllamaKind, ollamaCloudAccount } from './ollama.ts'
+import { describeOllamaModels, isOllamaKind, ollamaCloudAccount, OLLAMA_UNREACHABLE } from './ollama.ts'
 
 type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>
 
@@ -42,11 +42,12 @@ const fail = (status: number, message: string, response: unknown, hint: string) 
   new SepareError(422, 'llm_models_unavailable', message, { details: { status, response }, hint })
 
 /** A GET, or a POST of `body`, read as JSON (null when it is none). */
-export async function getJson(f: FetchLike, url: string, headers: Record<string, string>, timeoutMs: number, body?: unknown): Promise<{ status: number; json: any; text: string }> {
+export async function getJson(f: FetchLike, url: string, headers: Record<string, string>, timeoutMs: number, body?: unknown, unreachableHint?: string | null): Promise<{ status: number; json: any; text: string }> {
   let res: Response
   try { res = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs), ...(body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {}) }) } catch (e) {
-    if ((e as SepareError).code) throw e
-    throw fail(0, `${new URL(url).host} is not reachable: ${(e as Error).message}`, null, 'Check the base URL and that this server can reach it')
+    if (e instanceof SepareError) throw e // a refused address; a socket error has a code too (ECONNREFUSED), and no message when both ::1 and 127.0.0.1 refuse
+    const x = e as { message?: string; code?: string; cause?: { code?: string } }
+    throw fail(0, `${new URL(url).host} is not reachable: ${x.message || x.code || x.cause?.code || 'no answer'}`, null, unreachableHint ?? 'Check the base URL and that this server can reach it')
   }
   let text: string
   try { text = await res.text() } catch (e) {
@@ -117,7 +118,7 @@ export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutM
       keyChecked = k.status === 200
       noCredit = k.noCredit
     }
-    const r = await getJson(f, `${base.replace(/\/v1$/, '')}/api/tags`, { accept: 'application/json', ...(t.apiKey ? { authorization: `Bearer ${t.apiKey}` } : {}) }, timeoutMs)
+    const r = await getJson(f, `${base.replace(/\/v1$/, '')}/api/tags`, { accept: 'application/json', ...(t.apiKey ? { authorization: `Bearer ${t.apiKey}` } : {}) }, timeoutMs, undefined, t.kind === 'ollama' ? OLLAMA_UNREACHABLE : null)
     if (r.status !== 200) throw rejected(t.kind, r.status, r.json, r.text)
     const listed = await describeOllamaModels(f, t, Array.isArray(r.json?.models) ? r.json.models : [], timeoutMs)
     models = listed.models
