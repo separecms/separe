@@ -2,7 +2,8 @@
 // setting, a rows setting, and the project context of a widget.
 import type { Permission } from '../../store/types.ts'
 import type { Ctx } from '../../content/service.ts'
-import type { DashboardWidgetDef, JsonSchema, WidgetContext } from '../types.ts'
+import type { DashboardWidgetDef, DigestPeriod, JsonSchema, WidgetContext } from '../types.ts'
+import type { DigestSectionOut } from '../../digest/blocks.ts'
 
 export const enc = encodeURIComponent
 
@@ -41,3 +42,28 @@ export const textWidget = (scope: 'project' | 'organization'): DashboardWidgetDe
   // TES-819: in a digest, the admin's paragraph as written; it never counts as news (a digest of text only is empty).
   digest: (_ctx, s) => ({ empty: false, note: true, blocks: [{ kind: 'text', markdown: String(s.text ?? '') }] }),
 })
+
+// ------------------------------------------------------------------------------------------------ digests and periods
+
+export const nothing = (): DigestSectionOut => ({ empty: true, blocks: [] })
+export const inPeriod = (at: unknown, p: Pick<DigestPeriod, 'from' | 'to'>) => typeof at === 'string' && at >= p.from && at <= p.to
+export const usd = (n: unknown) => `$${(Number(n) || 0).toFixed(2)}`
+export const PERIOD_MS: Record<string, number> = { '24h': 864e5, '7d': 7 * 864e5, '30d': 30 * 864e5, '90d': 90 * 864e5 }
+/** The dashboard's period setting as from/to (the digest passes its own). */
+export const span = (s: Record<string, unknown>, def = '7d') => {
+  const to = Date.now()
+  return { from: new Date(to - (PERIOD_MS[String(s.period ?? def)] ?? PERIOD_MS[def])).toISOString(), to: new Date(to).toISOString() }
+}
+export const FAILED = ['failed', 'timed_out']
+/** How many runs, automation runs or emails a section reads at most (the counts say how many more there were). */
+export const SCAN = 200
+
+/** A document's screen in the project. */
+export const docPath = (type: string, id: string) => `content/${enc(type)}/${enc(id)}`
+
+export type Digest = (ctx: WidgetContext, settings: Record<string, unknown>, period: DigestPeriod, data: (settings: Record<string, unknown>) => Promise<any>) => Promise<DigestSectionOut> | DigestSectionOut
+/** A widget whose digest section is made from its own data (`data`: its provider with other settings, as the recipient). */
+export function withDigest(w: DashboardWidgetDef, digest: Digest): DashboardWidgetDef {
+  const data = w.data
+  return data ? { ...w, digest: (ctx, settings, p) => digest(ctx, settings, p, async (x) => data(ctx, x)) } : w
+}

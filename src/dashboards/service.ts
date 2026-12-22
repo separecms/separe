@@ -22,7 +22,7 @@ import { checkJsonSchema } from '../automations/jsonschema.ts'
 import { callApi, type ApiCall } from '../mcp/dispatch.ts'
 import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { pluginEnabled } from '../plugins/enablement.ts'
-import { BUILTIN_WIDGETS } from './builtin.ts'
+import { widgetsOf } from './registry.ts'
 import type { DashboardScope, DashboardWidgetDef, WidgetAccess, WidgetContext } from './types.ts'
 import {
   DASHBOARD_LIMITS, ITEM_KEY, MAIN_TAB, checkDefinitionShape, ownTabKey, dashboardOwner, invalidDashboard, layoutOf, storedDefinition, tabsOf,
@@ -122,9 +122,9 @@ export class Dashboards {
   app: App
   constructor(app: App) { this.app = app }
 
-  /** Every widget the server knows for a scope: the built-in ones, then each plugin's. */
+  /** Every widget the server knows for a scope: the built-in ones and the modules', then each plugin's. */
   known(scope: DashboardScope): DashboardWidgetDef[] {
-    return [...BUILTIN_WIDGETS[scope], ...this.app.plugins.widgetDefs(scope)]
+    return [...widgetsOf(scope), ...this.app.plugins.widgetDefs(scope)]
   }
 
   /** The viewer as `visible` sees them. */

@@ -23,11 +23,7 @@ import { privateTypes, fullyPrivateTypes } from './visibility.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { releases } from '../releases/service.ts'
 import { historySettings } from './retention.ts'
-import { moduleEnabled } from '../modules.ts'
-import { analytics } from '../analytics/index.ts'
-import { effectiveAnalytics } from '../analytics/settings.ts'
-import { Approx, parseDims, parseRange } from '../analytics/filters.ts'
-import { totalsFor } from '../analytics/report.ts'
+import { datasetFields } from './dataset-fields.ts' // TES-894
 import type { Dataset } from '../store/types.ts'
 import { authorLabels } from '../identity/author-label.ts' // 0.121: one author resolver
 
@@ -94,8 +90,13 @@ export function datasetDetail(app: App, a: Access, ds: Dataset) {
   // ---- storage on disk
   const storage = { bytes: null, note: 'Not measured: every dataset of the server shares one database, so a dataset\'s share of it is not known without reading every row. Asset bytes are exact.' }
 
-  // ---- requests of the last 7 days (analytics, Studio traffic left out)
-  const requests = requestsOf(app, a, ds, unavailable)
+  // ---- what the optional modules add (requests: the analytics module)
+  const added: Record<string, unknown> = {}
+  for (const f of datasetFields()) {
+    const r = f.read(app, a, ds)
+    if ('value' in r) added[f.field] = r.value
+    else { added[f.field] = null; unavailable.push({ field: f.field, reason: r.unavailable }) }
+  }
 
   // ---- access
   const anonymous = ds.visibility === 'public'
@@ -122,7 +123,7 @@ export function datasetDetail(app: App, a: Access, ds: Dataset) {
     history: { ...stats.history, retention: { enabled: retention.retention, days: retention.days, keepLast: retention.keepLast } },
     lastWrite,
     storage,
-    requests,
+    ...added,
     access,
     operations: operationsOf(app, a, project.id, ds, isDefault),
     unavailable,
@@ -172,29 +173,6 @@ function clientSnippet(app: App, pid: string, name: string, visibility: Dataset[
     visibility === 'private' ? '  token: process.env.SEPARE_READ_TOKEN, // a private dataset needs a token with content:read' : '  useCdn: true,',
     '})',
   ].join('\n')
-}
-
-function requestsOf(app: App, a: Access, ds: Dataset, unavailable: { field: string; reason: string }[]) {
-  const off = (reason: string) => { unavailable.push({ field: 'requests', reason }); return null }
-  if (!moduleEnabled(app, 'analytics', a.projectId)) return off('The analytics module is off for this project')
-  if (!can(a, 'analytics:read', ds.name)) return off('Needs analytics:read')
-  if (effectiveAnalytics(app.project(a.projectId).settings.analytics).enabled === false) return off('Analytics is turned off in the project settings')
-  try {
-    const c = analytics(app)
-    if (!c.opts.enabled) return off('Analytics is not recording on this server')
-    c.flush()
-    const r = parseRange({ range: '7d' })
-    const approx = new Approx()
-    const f = { project: a.projectId, scope: a.datasets ?? null, dims: parseDims({ dataset: ds.name, 'not.source': 'studio' }, { instance: false, scope: a.datasets ?? null }) }
-    const t = totalsFor({ c, f, r, approx })
-    return {
-      range: '7d', from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString(), excluded: ['studio'],
-      requests: t.requests, errors: t.s4 + t.s5, serverErrors: t.s5, errorRate: t.errorRate, p95: t.p95,
-      approximate: approx.list,
-    }
-  } catch (e) {
-    return off(`Analytics could not be read: ${(e as Error).message}`)
-  }
 }
 
 function operationsOf(app: App, a: Access, pid: string, ds: Dataset, isDefault: boolean): DatasetOperation[] {

@@ -4,18 +4,12 @@
 // A widget without an adapter here is not a digest source (Getting started, Quick links, Website, View: they say
 // nothing about a period). ./project.ts attaches them to PROJECT_WIDGETS, so the dashboard's catalogue is the
 // digest's catalogue too.
-import type { DigestBlock, DigestSectionOut } from '../../digest/blocks.ts'
-import type { DigestPeriod, WidgetContext } from '../types.ts'
-import { enc, limitOf, nearestPeriod, studioLink } from './shared.ts'
+import type { DigestBlock } from '../../digest/blocks.ts'
+import { docPath, enc, inPeriod, limitOf, nearestPeriod, nothing, studioLink, type Digest } from './shared.ts'
 
-type Data = (settings: Record<string, unknown>) => Promise<any>
-export type ProjectDigest = (ctx: WidgetContext, settings: Record<string, unknown>, period: DigestPeriod, data: Data) => Promise<DigestSectionOut> | DigestSectionOut
 
-const inPeriod = (at: unknown, p: DigestPeriod) => typeof at === 'string' && at >= p.from && at <= p.to
-const nothing = (): DigestSectionOut => ({ empty: true, blocks: [] })
-const docPath = (type: string, id: string) => `content/${enc(type)}/${enc(id)}`
 
-export const PROJECT_DIGESTS: Record<string, ProjectDigest> = {
+export const PROJECT_DIGESTS: Record<string, Digest> = {
   tasks: async (ctx, s, _p, data) => {
     // TES-879: Needs you, as the Inbox lists it.
     const d = await data(s)
@@ -50,31 +44,6 @@ export const PROJECT_DIGESTS: Record<string, ProjectDigest> = {
         { kind: 'counts', counts: [{ label: 'Cannot be published', value: d.total }] },
         { kind: 'list', items: (d.documents as Record<string, any>[]).map((x) => ({ text: String(x.title || x.id), url: x.type && x.id ? studioLink(ctx, docPath(x.type, String(x.id).replace(/^drafts\./, ''))) : null })), more: Math.max(0, d.total - d.documents.length) },
       ],
-    }
-  },
-  submissions: async (ctx, s, _p, data) => {
-    // New submissions (the first status of each form) wait for someone; never a field value (personal data stays in the Studio).
-    const d = await data(s)
-    const forms = (d.forms as Record<string, any>[]).filter((f) => f.unread > 0)
-    if (!forms.length) return nothing()
-    return {
-      empty: false,
-      blocks: [{ kind: 'counts', counts: forms.slice(0, 6).map((f) => ({ label: `New in ${f.title}`, value: f.unread })) }],
-      link: { label: 'Open Submissions', url: studioLink(ctx, `submissions/${enc(forms[0].type)}`) },
-    }
-  },
-  api: async (ctx, s, p, data) => {
-    const d = await data({ ...s, period: nearestPeriod(p.ms) })
-    const t = d.totals
-    if (!t || !t.requests) return nothing()
-    return {
-      empty: false,
-      blocks: [{ kind: 'counts', counts: [
-        { label: 'Requests', value: t.requests, change: d.change?.requests ?? null },
-        { label: 'Error rate %', value: Math.round((t.errorRate ?? 0) * 10000) / 100, change: d.change?.errorRate ?? null },
-        { label: 'p95 ms', value: Math.round(t.p95 ?? 0), change: d.change?.p95 ?? null },
-      ] }],
-      link: { label: 'Open Analytics', url: studioLink(ctx, 'analytics') },
     }
   },
   // TES-819: a reader of the log (activity:read) gets every event; a reader of the content only the content changes
@@ -138,24 +107,6 @@ export const PROJECT_DIGESTS: Record<string, ProjectDigest> = {
         more: Math.max(0, (d.total ?? entries.length) - entries.length) }],
       link: { label: 'Open the calendar', url: studioLink(ctx, 'calendar') },
     }
-  },
-  'comments-for-you': async (ctx, s, _p, data) => {
-    const d = await data(s)
-    const list = d.notifications as Record<string, any>[]
-    if (!list.length) return nothing()
-    return {
-      empty: false,
-      blocks: [{ kind: 'list', items: list.map((n) => ({ label: [n.author, n.reason === 'reply' ? 'replied' : 'mentioned you'].filter(Boolean).join(' '), text: String(n.excerpt || n.document?.title || 'A comment'),
-        url: n.document?.type && n.document?.id ? studioLink(ctx, docPath(n.document.type, n.document.id)) : null })), more: Math.max(0, (d.unread ?? 0) - list.length) }],
-    }
-  },
-  'agent-activity': async (ctx, s, p, data) => {
-    const d = await data({ ...s, period: nearestPeriod(p.ms) })
-    if (!d.total) return nothing()
-    const blocks: DigestBlock[] = [{ kind: 'counts', counts: [{ label: 'Done', value: d.done }, { label: 'Failed', value: d.failed }, { label: 'Waiting for approval', value: d.waiting }] }]
-    if (d.last.length) blocks.push({ kind: 'list', items: (d.last as Record<string, any>[]).map((r) => ({ label: [r.agent, r.status].filter(Boolean).join(' · '), text: String(r.task || 'A run') })) })
-    if (d.budget) blocks.push({ kind: 'rows', rows: [{ label: `AI spend this ${d.budget.period ?? 'period'}`, value: `$${Number(d.budget.spentUsd ?? 0).toFixed(2)}${d.budget.limitUsd ? ` of $${Number(d.budget.limitUsd).toFixed(2)}` : ''}${d.budget.over ? ' (over the budget)' : ''}` }] })
-    return { empty: false, blocks, link: { label: 'Open the agents', url: studioLink(ctx, 'settings/ai/agents') } }
   },
   query: async (ctx, s, _p, data) => {
     const display = s.display === 'list' || s.display === 'table' ? 'list' : 'number'

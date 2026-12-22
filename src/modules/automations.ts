@@ -1,0 +1,7 @@
+import { AUTOMATION_WIDGETS } from '../dashboards/widgets/automations.ts'
+import { defineModule } from './define.ts'
+
+export const automations = defineModule({
+  name: 'automations',
+  widgets: AUTOMATION_WIDGETS,
+})

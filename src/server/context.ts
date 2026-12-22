@@ -55,6 +55,7 @@ import { emailService, type EmailService } from '../email/service.ts' // WS-N
 import { installInstanceEmail } from '../email/instance.ts' // 0.19 (WS-Q)
 import { installSessionSettings } from '../identity/session-settings.ts' // TES-429
 import { moduleEnabled, type ModuleName } from '../modules.ts'
+import { installModules } from '../modules/index.ts' // TES-894
 import { installNotes } from '../notes/install.ts' // TES-586
 import { installInbox } from '../inbox/jobs.ts' // TES-771
 import { installChat } from '../chat/service.ts' // TES-833
@@ -181,6 +182,7 @@ export class App {
     installComments(this) // TES-521: comments go with documents deleted for good
     installBranding(this) // TES-830: brand files go with the project or organization deleted
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
+    installModules(this) // TES-894: the optional modules (src/modules/index.ts)
     installNotes(this) // TES-586: who reads a note, the Inbox's note notices, subscribers hearing about changes and comments
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state
