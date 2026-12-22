@@ -109,7 +109,7 @@ registerToolProvider((tc) => {
       description: 'Search and filter the media library (images, SVGs, PDFs, documents, video, audio, archives). Filters combine with AND; '
         + 'list values with OR. from/to filter the upload time (a YYYY-MM-DD date is the whole UTC day). '
         + 'Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page (page from 1, pageSize default 20, max 200), sorted by created (upload time, the default), name or size. '
-        + 'Use usage: "unused" to find files no document references, alt: "missing" for images without alt text in the default language. Put an image into a field as { "_type": "image", "asset": { "_type": "reference", "_ref": "<id>" } }.',
+        + 'Use usage: "unused" to find files no document references. Put an image into a field as { "_type": "image", "asset": { "_type": "reference", "_ref": "<id>" } }.',
       inputSchema: obj({
         kind: { anyOf: [{ type: 'array', items: { type: 'string', enum: [...ASSET_KINDS] } }, { type: 'string' }], description: 'image (raster), vector (SVG), pdf, document (office, text), video, audio, archive, other. The string "image" matches both image and vector.' },
         mime: strs('MIME types, wildcards allowed: ["image/png", "video/*"]'), tags: strs('Any of these tags'),
@@ -121,7 +121,7 @@ registerToolProvider((tc) => {
         folder: { type: 'string', description: 'Folder id, path or "root"' }, subfolders: { type: 'boolean', description: 'Also subfolders' },
         versions: { type: 'string', enum: ['current', 'all'], description: 'all: also earlier versions of replaced files (default current)' },
         ...pagingProps(SORTS, LIST_PAGE.defaultPageSize, LIST_PAGE.maxPageSize), dataset,
-        suggested: { type: 'boolean', description: 'With AI tags waiting (suggestedTags)' },
+        suggested: { type: 'boolean', description: 'With AI tags waiting' },
       }),
       run: (a: Obj, ctx) => {
         if (a.kind === 'image') a = { ...a, kind: ['image', 'vector'] }
