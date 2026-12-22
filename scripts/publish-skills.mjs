@@ -64,7 +64,7 @@ function readme(skills, range) {
   const rows = skills.map((s) => `| [\`${s.name}\`](skills/${s.name}/SKILL.md) | ${summaryOf(s.description)}. |`).join('\n')
   return `# Separe skills
 
-Agent skills for building websites and plugins on [Separe](https://github.com/${SOURCE_REPO}), the self-hosted headless CMS that works like Sanity. They use the open [Agent Skills](https://agentskills.io) format, so Claude Code, Cursor, Codex and other coding agents can load them.
+Agent skills for building websites and plugins on [Separe](https://github.com/${SOURCE_REPO}), the self-hosted content platform and headless CMS that works like Sanity. They use the open [Agent Skills](https://agentskills.io) format, so Claude Code, Cursor, Codex and other coding agents can load them.
 
 > [!IMPORTANT]
 > **Do not edit this repository.** It is generated from [\`skills/\`](https://github.com/${SOURCE_REPO}/tree/v${VERSION}/skills) in [${SOURCE_REPO}](https://github.com/${SOURCE_REPO}) by \`scripts/publish-skills.mjs\` at every Separe release, and every change made here is overwritten. Open issues and pull requests in the main repository.
@@ -163,7 +163,7 @@ export function buildSkillsTree(outDir, { skillsDir = SKILLS_DIR } = {}) {
 
 const AUTHOR = { name: 'Jan Horecny', url: `https://github.com/${SOURCE_REPO}` }
 const KEYWORDS = ['separe', 'cms', 'headless-cms', 'sanity-alternative', 'groq', 'structured-content', 'mcp', 'agent-skills']
-const DESCRIPTION = 'Separe plugin: agent skills, slash commands and the MCP server of your Separe instance (the self-hosted headless CMS that works like Sanity).'
+const DESCRIPTION = 'Separe plugin: agent skills, slash commands and the MCP server of your Separe instance (the self-hosted content platform and headless CMS that works like Sanity).'
 const json = (v) => JSON.stringify(v, null, 2) + '\n'
 
 /** TES-344: plugin manifests, .mcp.json and the slash commands, next to skills/ (the plugin root is the repository root). */
