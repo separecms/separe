@@ -20,9 +20,6 @@ import { clearModelCache } from '../src/ai/models.ts'
 import { runDoctor } from '../src/setup/doctor.ts'
 import { encryptSecret } from '../src/lib/secrets.ts'
 import { providerFacts } from '../src/ai/provider-errors.ts'
-// The plugin is plain JavaScript without types.
-const AI_ASSETS_SERVICE: string = '../plugins/ai-assets/lib/service.js'
-const { visionFor } = await import(AI_ASSETS_SERVICE) as { visionFor: (pctx: unknown) => { model: string | null } | null }
 
 // ------------------------------------------------------------------------------------------------ the mock providers
 const KEYS = { anthropic: 'sk-ant-good-0123456789abcd', openai: 'sk-openai-good-0123456789wxyz', openrouter: 'sk-or-good-0123456789qrst', gateway: 'gw-header-secret-0123456789' }
@@ -229,7 +226,7 @@ test('fallbacks: on a provider error the next model answers, in order; a refusal
 })
 
 // ------------------------------------------------------------------------------------------------ vision
-test('vision: images go to a model that accepts them; none: 422 llm_vision_unavailable; AI Assets follows', async () => {
+test('vision: images go to a model that accepts them; none: 422 llm_vision_unavailable', async () => {
   // OpenRouter says which models take images (detected when saving); OpenAI and custom models are marked by hand.
   const body = { ...allFour(), models: [
     { provider: 'openrouter', model: 'meta-llama/llama-4-text' },
@@ -249,16 +246,11 @@ test('vision: images go to a model that accepts them; none: 422 llm_vision_unava
   // Text requests still go to the main model.
   assert.equal((await agents(app).provider!.complete({ system: 's', input: 'i', jsonSchema: SCHEMA })).model, 'meta-llama/llama-4-text')
 
-  // Nothing accepts images: the call explains it, the plugin API says so, AI Assets explains (TES-517: describing images
-  // is the server's LLM's job only; the image provider no longer does it).
+  // Nothing accepts images: the call explains it and Server admin › AI says so.
   await call('PATCH', '/v1/instance/ai', { body: { models: [{ provider: 'openrouter', model: 'meta-llama/llama-4-text' }, { provider: 'openai', model: 'gpt-5.5', vision: false }] } })
   const view = (await call('GET', '/v1/instance/ai')).json
   assert.equal(view.effective.canSeeImages, false)
   await assert.rejects(agents(app).provider!.complete({ system: 's', input: 'describe', jsonSchema: SCHEMA, images: [IMAGE] }), (e: any) => e.code === 'llm_vision_unavailable' && /Accepts images/.test(e.hint))
-  const llmOf = (canSeeImages: boolean | null) => ({ llm: { available: true, model: 'm', canSeeImages } })
-  assert.equal(visionFor(llmOf(false)), null, 'no model sees images: AI Assets says so')
-  assert.equal(visionFor(llmOf(true))?.model, 'm')
-  assert.equal(visionFor(llmOf(null))?.model, 'm', 'unknown (an env LLM) still counts, as in 0.21')
   // Unknown models (an OpenAI model not marked) are tried when nothing is known to see images.
   await call('PATCH', '/v1/instance/ai', { body: { models: [{ provider: 'openrouter', model: 'meta-llama/llama-4-text' }, { provider: 'openai', model: 'gpt-5.5' }] } })
   assert.equal((await agents(app).provider!.complete({ system: 's', input: 'describe', jsonSchema: SCHEMA, images: [IMAGE] })).model, 'gpt-5.5')

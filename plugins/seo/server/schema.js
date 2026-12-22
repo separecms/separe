@@ -89,7 +89,7 @@ export const seoJsonLdType = {
   title: 'Structured data',
   preview: { select: { title: 'preset', subtitle: 'name' } },
   fields: [
-    { name: 'preset', type: 'string', title: 'Type', description: 'The schema.org type to emit; the fields below change with it. JobPosting, RealEstateListing, RealEstateAgent, NewsArticle, LiveBlogPosting and ProductGroup read the document\'s own fields (see the SEO guide). NewsArticle and LiveBlogPosting replace the AI visibility plugin\'s Article on this page. Article, FAQ and how-to markup come from the AI visibility plugin (geoFaq, geoHowTo, geoEntity); WebSite and Organization come with the homepage from the site settings.', options: { list: JSONLD_PRESETS }, initialValue: 'WebPage', validation: { required: true } },
+    { name: 'preset', type: 'string', title: 'Type', description: 'The schema.org type to emit; the fields below change with it. JobPosting, RealEstateListing, RealEstateAgent, NewsArticle, LiveBlogPosting and ProductGroup read the document\'s own fields (see the SEO guide). NewsArticle and LiveBlogPosting replace the generated Article on this page. Article, FAQ and how-to markup come from AI visibility (geoFaq, geoHowTo, geoEntity); WebSite and Organization come with the homepage from the site settings.', options: { list: JSONLD_PRESETS }, initialValue: 'WebPage', validation: { required: true } },
     { name: 'name', type: 'string', title: 'Name', description: 'Empty: the document title.' },
     { name: 'description', type: 'text', title: 'Description', rows: 2, description: 'Empty: the meta description.' },
     { name: 'sku', type: 'string', title: 'SKU (Product)', ...only('Product') },

@@ -48,7 +48,7 @@ const PEOPLE: [string, Any][] = [
 ]
 const PLUGINS = [
   { plugin: 'seo', name: 'share-images', title: 'Share images', section: 'insights', parent: 'seo/seo' }, { plugin: 'other', name: 'tool', title: 'Other', section: 'nowhere' },
-  { plugin: 'seo', name: 'seo', title: 'SEO', tabTitle: 'Audit', section: 'insights' }, { plugin: 'ai-assets', name: 'studio', title: 'AI assets', section: 'content' },
+  { plugin: 'seo', name: 'seo', title: 'SEO', tabTitle: 'Audit', section: 'insights' }, { plugin: 'other', name: 'gallery', title: 'Gallery', section: 'content' },
 ]
 
 // ------------------------------------------------------------------------------------------------ the project's tools

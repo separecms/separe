@@ -2,7 +2,7 @@
 
 Which modules and installed plugins are on, for the instance and for a project, and their options. Writing a plugin is the client skill `separe-best-practices` (reference `plugins`). Guides: [Modules](../../../docs/self-hosting/modules.md), [Plugins](../../../docs/extending/plugins.md#install-and-enable-a-plugin), [Plugins in Server admin for agents](../../../docs/extending/plugins.md#plugins-in-server-admin-for-agents).
 
-Modules are parts of Separe's core: always installed, only switched on or off. Plugins are extensions with their own versions and settings (SEO, Share images, GEO, AI Assets…). Use the module tools for the first and the plugin tools for the second.
+Modules are parts of Separe's core: always installed, only switched on or off. Plugins are extensions with their own versions and settings (SEO, Menus, SEO insights, AI Assets…). Use the module tools for the first and the plugin tools for the second.
 
 ## Modules
 

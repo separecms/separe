@@ -1,4 +1,4 @@
-// 0.31 (TES-356): every plugin on the e2e server (the built-in SEO and GEO, the demo plugins, AI Assets and
+// 0.31 (TES-356): every plugin on the e2e server (the built-in SEO and Menus, the demo plugins, AI Assets and
 // the example plugins) ships its own SVG icon. Server admin › Plugins paints each one as a CSS mask over currentColor, so it
 // follows the light and dark theme like the lucide icons do; no SVG markup is inserted into the page.
 import type { Page } from '@playwright/test'

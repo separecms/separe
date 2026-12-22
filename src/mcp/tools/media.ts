@@ -26,6 +26,7 @@ export function summary(a: LibraryAsset): Obj {
     _id: a._id, kind: a.kind, mimeType: a.mimeType, filename: a.originalFilename ?? null, title: a.title || null, altText: a.altText || null,
     size: a.size, tags: a.tags ?? [], createdAt: a._createdAt, usageCount: a.usageCount, uploadedBy: a.uploadedBy?.name ?? null, url: a.url,
   }
+  if (a.suggestedTags) out.suggestedTags = a.suggestedTags // TES-549
   if (m.dimensions) out.dimensions = m.dimensions
   if (m.duration !== undefined) out.duration = m.duration
   if (m.pages !== undefined) out.pages = m.pages
@@ -120,6 +121,7 @@ registerToolProvider((tc) => {
         folder: { type: 'string', description: 'Folder id, path or "root"' }, subfolders: { type: 'boolean', description: 'Also subfolders' },
         versions: { type: 'string', enum: ['current', 'all'], description: 'all: also earlier versions of replaced files (default current)' },
         ...pagingProps(SORTS, LIST_PAGE.defaultPageSize, LIST_PAGE.maxPageSize), dataset,
+        suggested: { type: 'boolean', description: 'With AI tags waiting (suggestedTags)' },
       }),
       run: (a: Obj, ctx) => {
         if (a.kind === 'image') a = { ...a, kind: ['image', 'vector'] }

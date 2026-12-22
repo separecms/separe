@@ -67,9 +67,9 @@ test('groupNav: hidden items leave their section; an empty section disappears', 
 })
 
 test('groupNav: plugin sections, the Developer fallback and load order for unknown plugins', () => {
-  const plugins = [plugin('acme', 'b', 'insights'), plugin('acme', 'a'), plugin('zeta', 'x', 'marketing'), plugin('zeta', 'y', 42), plugin('ai-assets', 'studio', 'content'), plugin('first', 'z', 'developer'), plugin('old', 'seo', 'seo')]
+  const plugins = [plugin('acme', 'b', 'insights'), plugin('acme', 'a'), plugin('zeta', 'x', 'marketing'), plugin('zeta', 'y', 42), plugin('acme', 'c', 'content'), plugin('first', 'z', 'developer'), plugin('old', 'seo', 'seo')]
   assert.deepEqual(ids(groupNav([core('content', 'content'), core('schema', 'developer')], plugins)), [
-    ['content', ['content', 'ai-assets/studio']],
+    ['content', ['content', 'acme/c']],
     ['insights', ['acme/b']],
     // built-ins first, then plugins in load order (unknown or missing sections, the removed "seo" too, fall back to Developer)
     ['developer', ['schema', 'acme/a', 'zeta/x', 'zeta/y', 'first/z', 'old/seo']],
@@ -84,7 +84,7 @@ test('navSectionOf: a known section or Developer', () => {
 test('the built-in plugins set the section and the parent their tools sit in', () => {
   const want: Record<string, [string, string, string | null]> = {
     'seo/seo': ['seo/studio/index.js', 'insights', null], 'seo/ai': ['seo/studio/ai/index.js', 'insights', 'seo/seo'], 'seo/share-images': ['seo/studio/cards/index.js', 'insights', 'seo/seo'],
-    'seo-insights/insights': ['seo-insights/studio/index.js', 'insights', 'seo/seo'], 'ai-assets/studio': ['ai-assets/studio/index.js', 'content', null],
+    'seo-insights/insights': ['seo-insights/studio/index.js', 'insights', 'seo/seo'],
   }
   for (const [name, [file, section, parent]] of Object.entries(want)) {
     const src = readFileSync(new URL(`../plugins/${file}`, import.meta.url), 'utf8')

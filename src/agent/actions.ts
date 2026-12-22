@@ -23,6 +23,8 @@ import { contentSlug } from '../lib/text.ts' // TES-750
 import type { LlmProvider, LlmImage, LlmUsage } from '../ai/provider.ts'
 import { principalKey, scopeWrites, reportedTypes } from '../auth/permissions.ts'
 import { aiProvider, type AiFeature } from '../ai/access.ts' // 0.37 (TES-372)
+import { hotspot } from '../media/fields.ts'
+import { aiTagSettings } from '../media/settings.ts'
 import { assertMediaMaySend } from '../ai/media-privacy.ts'
 import { moduleEnabled } from '../modules.ts'
 import { TranslationStore } from '../i18n/translation/store.ts' // TES-517: the glossary of the translation module
@@ -38,8 +40,8 @@ import { imagePointsOptions, imagePointLabel, pointCoord, type ImagePointsOption
 import { search, readSearchInput } from '../search/service.ts'
 
 export const AGENT_ACTIONS = ['generate', 'transform', 'translate', 'altText', 'summarize', 'seo', 'points', 'describeImage'] as const
-/** TES-837: the asset fields describeImage proposes (`paths` picks some of them). */
-export const DESCRIBE_IMAGE_FIELDS = ['title', 'description'] as const
+/** TES-837, TES-892: the asset fields describeImage proposes; `paths` picks them (default: title and description). */
+export const DESCRIBE_IMAGE_FIELDS = ['title', 'description', 'tags', 'hotspot'] as const
 export type AgentActionName = (typeof AGENT_ACTIONS)[number]
 
 export interface AgentActionRequest {
@@ -57,7 +59,7 @@ export interface AgentActionRequest {
   protectedPhrases?: string[]
   /**
    * altText: an image asset id (suggestion only) or `path` to an image field of documentId; points: `path` to an image
-   * field with options.points; describeImage: an image asset id (suggestion only, `paths` "title" and/or "description")
+   * field with options.points; describeImage: an image asset id (suggestion only, `paths` "title", "description", "tags", "hotspot")
    */
   assetId?: string
   path?: string
@@ -82,7 +84,7 @@ export interface AgentActionResult {
   /** Studio flow: apply this exact proposal later without calling the model again */
   proposalId?: string
   /** altText on an asset without a document field, and describeImage: a suggestion for the asset, nothing is written */
-  suggestion?: { assetId: string; altText?: string; title?: string; description?: string }
+  suggestion?: { assetId: string; altText?: string; title?: string; description?: string; /** new tags, without those the image has */ tags?: string[]; hotspot?: Hotspot }
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
   result?: WriteResult
   /** TES-815: after an apply of some fields (`paths`), the ones written. */
@@ -92,10 +94,15 @@ export interface AgentActionResult {
   usage: LlmUsage
 }
 
+/** The focal point of an image: the centre and size of the area to keep, fractions of the image. */
+export interface Hotspot { x: number; y: number; width: number; height: number }
+
 interface Target {
   key: string; path: string; field: FieldDef; label: string; source?: unknown; locale?: string
   /** TES-573: the points target: the field's settings and the points the image has (the suggestion adds to them). */
   points?: { options: ImagePointsOptions; existing: Obj[]; titles: Map<string, string> }
+  /** TES-892: an image's tags or focal point: what the model returns and how it becomes the value (undefined: not usable). */
+  output?: { schema: Obj; value: (v: unknown) => unknown }
 }
 interface Plan { docId: string; type: TypeDef; created: boolean; attributes?: Obj; targets: Target[]; current: Obj | null; system: string; input: string; images?: LlmImage[]; assetId?: string; locale?: string; logDetails?: Record<string, unknown> }
 
@@ -126,7 +133,9 @@ export class AgentActions {
    */
   async run(ctx: Ctx, req: AgentActionRequest, tagBase?: Partial<AgentTag>, providerOverride?: LlmProvider | null, ai: { feature?: AiFeature; plugin?: string; /** TES-551: instructions a saved action names ({{instruction:<slug>}}) */ named?: Instruction[] } = {}): Promise<AgentActionResult> {
     if (!req || !AGENT_ACTIONS.includes(req.action)) throw new SepareError(400, 'bad_request', `action must be one of ${AGENT_ACTIONS.join(', ')}`, { hint: 'Send { "action": "summarize", "documentId": "…", "dryRun": true }; saved actions run with POST …/ai/actions/<id>/run' })
-    if (!ctx.access.perms.has('content:write') || (ctx.access.datasets && !ctx.access.datasets.includes(ctx.ds.name))) throw new SepareError(403, 'forbidden', 'Missing permission: content:write', { details: { required: 'content:write' } })
+    // An asset suggestion writes nothing: the job that tags uploads runs it as an uploader without content:write.
+    const mayAsk = ctx.access.perms.has('content:write') || (req.action === 'describeImage' && ctx.access.perms.has('assets:write'))
+    if (!mayAsk || (ctx.access.datasets && !ctx.access.datasets.includes(ctx.ds.name))) throw new SepareError(403, 'forbidden', 'Missing permission: content:write', { details: { required: 'content:write' } })
     assertAgentEnabled(this.app, ctx.project.id, 'actions') // TES-551: the actions agent's kill switch, before any model call
     // 0.37 (TES-372): the project's model under its AI governance (ai:use, budget, the AI log); a plugin's own adapter
     // (ctx.llm.action { provider }) spends nothing of the server's and is not governed.
@@ -172,9 +181,12 @@ export class AgentActions {
         if (plan.targets.every((t) => !t.path)) {
           const assetId = plan.assetId ?? req.assetId ?? ''
           if (req.action === 'altText') { suggestion = { altText: String(set.__alt ?? ''), assetId }; break }
-          const texts = Object.fromEntries(DESCRIBE_IMAGE_FIELDS.flatMap((f) => (typeof set[`__${f}`] === 'string' && (set[`__${f}`] as string).trim() ? [[f, (set[`__${f}`] as string).trim()]] : [])))
-          if (!Object.keys(texts).length) throw new SepareError(502, 'agent_output_invalid', 'The model returned no usable values', { details: out.output, hint: 'Run the action again, or try another model in Server admin › AI' })
-          suggestion = { assetId, ...texts }
+          const values = Object.fromEntries(DESCRIBE_IMAGE_FIELDS.flatMap((f) => {
+            const v = typeof set[`__${f}`] === 'string' ? (set[`__${f}`] as string).trim() : set[`__${f}`]
+            return v ? [[f, v]] : []
+          }))
+          if (!Object.keys(values).length) throw new SepareError(502, 'agent_output_invalid', 'The model returned no usable values', { details: out.output, hint: 'Run the action again, or try another model in Server admin › AI' })
+          suggestion = { assetId, ...values }
           break
         }
         if (!Object.keys(set).length) throw new SepareError(502, 'agent_output_invalid', 'The model returned no usable values', { details: out.output })
@@ -439,27 +451,34 @@ export class AgentActions {
   }
 
   /**
-   * TES-837: a title and a description for an image asset, from the image (the vision path of altText). A suggestion
-   * only: the Studio shows it for review and Save writes it; agents write it with update_assets.
+   * TES-837, TES-892: a title, a description, tags and the focal point for an image asset, from the image (the vision
+   * path of altText). A suggestion only: the Studio shows it for review and Save writes it; agents write it with
+   * update_assets; src/media/ai-tags.ts keeps the tags of new uploads.
    */
   async #planDescribeImage(ctx: Ctx, req: AgentActionRequest, locale: string): Promise<Plan[]> {
     if (!req.assetId) throw new SepareError(400, 'bad_request', 'describeImage needs assetId (an image asset)', { hint: 'Send { "action": "describeImage", "assetId": "image-…", "dryRun": true }' })
-    const wanted = req.paths?.length ? req.paths : [...DESCRIBE_IMAGE_FIELDS]
+    const wanted = req.paths?.length ? req.paths : ['title', 'description']
     const unknown = wanted.filter((p) => !(DESCRIBE_IMAGE_FIELDS as readonly string[]).includes(p))
-    if (unknown.length) throw new SepareError(400, 'bad_request', `describeImage fills ${DESCRIBE_IMAGE_FIELDS.join(' and ')}, not ${unknown.join(', ')}`, { hint: 'Leave paths out for both, or send ["title"] or ["description"]' })
+    if (unknown.length) throw new SepareError(400, 'bad_request', `describeImage fills ${DESCRIBE_IMAGE_FIELDS.join(', ')}, not ${unknown.join(', ')}`, { hint: 'Leave paths out for the title and the description, or send for example ["tags"]' })
     const file = this.app.store.load(ctx.ds).get(req.assetId)
     if (file && file._type !== 'separe.imageAsset') throw new SepareError(422, 'not_an_image', `${req.assetId} is not an image: describeImage reads images only`, { hint: 'Give the file its title and description with update_assets' })
     const image = await this.#imageOf(ctx, req.assetId)
     const lang = ctx.project.settings.i18n.languages.find((l) => l.id === locale)?.title ?? locale
-    const fields: Record<string, { field: FieldDef; label: string; text: string }> = {
+    const has = ((file?.tags as string[] | undefined) ?? []).map(cleanTag).filter(Boolean)
+    const max = aiTagSettings(ctx.project.settings.media).max
+    const fields: Record<string, { field: FieldDef; label: string; text: string; output?: Target['output'] }> = {
       title: { field: { name: 'title', type: 'string' }, label: 'Title', text: 'a title: a short name for the image (at most 60 characters, no file extension, no ending full stop)' },
       description: { field: { name: 'description', type: 'text' }, label: 'Description', text: 'a description: one to three sentences on what the image shows and what it is good for (at most 300 characters)' },
+      tags: { field: { name: 'tags', type: 'array', of: [{ type: 'string' }] } as FieldDef, label: 'Tags', text: `tags: up to ${max} tags of one to three lower-case words that help an editor find the image: the main subjects and objects, the setting, the scene or activity, dominant colours, the season or time of day, the style (photo, illustration, diagram) and broad concepts. Nothing about image quality${has.length ? `, and none the image has already (${has.join(', ')})` : ''}`,
+        output: { schema: { type: 'array', items: { type: 'string' } }, value: (v) => newTags(v, has, max) } },
+      hotspot: { field: { name: 'hotspot', type: 'object', fields: [] } as FieldDef, label: 'Focal point', text: 'the hotspot: the main subject as a tight box (a face, a person, the product) in fractions of the image, where x and y are the centre of the box from the left and top edge, and width and height its size',
+        output: { schema: { type: 'object', additionalProperties: false, required: ['x', 'y', 'width', 'height'], properties: Object.fromEntries(['x', 'y', 'width', 'height'].map((k) => [k, { type: 'number', minimum: 0, maximum: 1 }])) }, value: focalPoint } },
     }
     const picked = DESCRIBE_IMAGE_FIELDS.filter((f) => wanted.includes(f))
-    const task = `Describe this image for a media library, in ${lang}: ${picked.map((f) => fields[f].text).join('; and ')}. Name only what is visible; do not guess names of people, places or brands.${req.instruction ? ` ${neutralizeTags(req.instruction.slice(0, 2000))}` : ''}`
+    const task = `Describe this image for a media library, in ${lang}: ${picked.map((f) => fields[f].text).join('; and ')}. Name only what is visible; do not guess names of people, places or brands, and say nothing about a person\'s age, origin, gender, health, religion or mood.${req.instruction ? ` ${neutralizeTags(req.instruction.slice(0, 2000))}` : ''}`
     const type: TypeDef = { name: 'separe.imageAsset', type: 'document', fields: picked.map((f) => fields[f].field) }
     return [this.#build(ctx, { docId: req.assetId, type, created: false, current: null, images: [image], assetId: req.assetId,
-      targets: picked.map((f) => ({ key: `__${f}`, path: '', field: fields[f].field, label: fields[f].label })) }, task, locale)]
+      targets: picked.map((f) => ({ key: `__${f}`, path: '', field: fields[f].field, label: fields[f].label, ...(fields[f].output ? { output: fields[f].output } : {}) })) }, task, locale)]
   }
 
   /**
@@ -622,12 +641,34 @@ export class AgentActions {
     for (const t of plan.targets) {
       const v = output[t.key]
       if (v === undefined || v === null) continue
-      const converted = t.points ? this.#pointsValue(ctx, t, v) : toValue(t.field, v, schema)
+      const converted = t.output ? t.output.value(v) : t.points ? this.#pointsValue(ctx, t, v) : toValue(t.field, v, schema)
       if (converted === undefined) continue
       set[t.path || `__${t.key.replace(/^_+/, '')}`] = converted // a suggestion for the asset (no path): __alt, __title, __description
     }
     return set
   }
+}
+
+// -------------------------------------------------------------------- tags and focal points of images
+const MAX_TAG = 40
+/** A tag as the library keeps the ones AI writes: lower case, no #, no quotes; '' when it is not a tag. */
+function cleanTag(v: unknown): string {
+  if (typeof v !== 'string') return ''
+  const t = v.normalize('NFC').replace(/[\u0000-\u001f"“”„]+/g, ' ').replace(/^[#\s.,;:-]+|[\s.,;:-]+$/g, '').replace(/\s+/g, ' ').toLowerCase()
+  return t.length <= MAX_TAG && /\p{L}/u.test(t) ? t : ''
+}
+function newTags(v: unknown, has: string[], max: number): string[] | undefined {
+  const out = [...new Set((Array.isArray(v) ? v : []).map(cleanTag))].filter((t) => t && !has.includes(t)).slice(0, max)
+  return out.length ? out : undefined
+}
+/** The model's box as a hotspot: numbers 0 to 1, shrunk (never moved) to stay inside the image, at least 5 % on each side. */
+function focalPoint(v: unknown): Hotspot | undefined {
+  const o = (isObj(v) ? v : {}) as Obj
+  const num = (k: string, or?: number) => { const n = Number(o[k] ?? or ?? NaN); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : NaN }
+  const x = num('x'), y = num('y'), w = num('width', 0.5), h = num('height', 0.5)
+  if ([x, y, w, h].some(Number.isNaN)) return undefined
+  const side = (size: number, at: number) => Math.max(0.05, Math.min(size, 2 * Math.min(at, 1 - at)))
+  return hotspot({ x, y, width: side(w, x), height: side(h, y) }) as unknown as Hotspot
 }
 
 // -------------------------------------------------------------------- schema helpers
@@ -735,7 +776,7 @@ export function fieldSchema(f: FieldDef, schema: SchemaIndex, depth = 0): Obj | 
 
 function outputSchema(targets: Target[], schema: SchemaIndex): Obj {
   const properties: Obj = {}
-  for (const t of targets) properties[t.key] = t.points ? pointsSchema(t.points.options, t.points.existing.length) : fieldSchema(t.field, schema) ?? { type: 'string' }
+  for (const t of targets) properties[t.key] = t.output?.schema ?? (t.points ? pointsSchema(t.points.options, t.points.existing.length) : fieldSchema(t.field, schema) ?? { type: 'string' })
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false }
 }
 

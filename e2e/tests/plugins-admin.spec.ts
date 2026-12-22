@@ -5,9 +5,7 @@
 // configures it, tests it and uninstalls it again (desktop only, restored in a finally block). The switch test turns Menus
 // off and on again and restores the stored state.
 import type { APIRequestContext, Page } from '@playwright/test'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { test, expect, studio, PID, withInstanceLlm } from '../support/fixtures.ts'
+import { test, expect, studio, PID } from '../support/fixtures.ts'
 
 interface Entry { name: string; title: string; builtin: boolean; status: string; origin: string; instance: { enabled: boolean; source: string } }
 
@@ -142,7 +140,7 @@ test('install a bundled plugin from Server admin, set an instance secret, test i
 
 // 0.30 (TES-327): AI Assets on the Studio's media extension points, with the mock provider (SEPARE_AI_ASSETS_MOCK=1).
 // It lives in this file because it installs the plugin like the test above, and tests in one file run in turn.
-test('AI Assets in the Studio: Generate in Media and in the image picker, alt text for a selection, the AI tab', async ({ page, api }, info) => {
+test('AI Assets in the Studio: Generate in Media and in the image picker, the AI tab', async ({ page, api }, info) => {
   test.skip(info.project.name !== 'desktop', 'installing changes the whole server: run it from one project only')
   const before = (await catalog(api)).plugins.find((p) => p.name === 'ai-assets')!
   const installHere = before.origin === 'bundled'
@@ -173,52 +171,14 @@ test('AI Assets in the Studio: Generate in Media and in the image picker, alt te
     await expect(gen).toHaveCount(0)
     await expect(page.getByText('Image saved to the media library')).toBeVisible()
 
-    // Selection › Generate alt text: progress and a result per image. TES-517 (C5): alt text is the core altText action
-    // on the server's LLM (a mock that sees images, set in Server admin › AI for the moment of this step).
-    await withInstanceLlm(async () => {
-      const llm = await (await api.get('/v1/instance/ai')).json()
-      if (llm.source === 'stored') return // a saved setting decides; another test owns Server admin › AI
-      const mock = createServer((req, res) => {
-        let raw = ''
-        req.on('data', (c) => { raw += c })
-        req.on('end', () => {
-          const schema = (() => { try { return JSON.parse(raw).response_format?.json_schema?.schema } catch { return null } })()
-          const fill = (s: any): unknown => s?.type === 'object' ? Object.fromEntries(Object.entries(s.properties ?? {}).map(([k, v]) => [k, fill(v)])) : s?.type === 'string' ? 'A red bicycle on a green hill' : null
-          res.setHeader('content-type', 'application/json')
-          res.end(JSON.stringify({ model: 'e2e-vision', choices: [{ message: { content: JSON.stringify(fill(schema)) }, finish_reason: 'stop' }], usage: { prompt_tokens: 300, completion_tokens: 12 } }))
-        })
-      })
-      await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()))
-      try {
-        const base = `http://127.0.0.1:${(mock.address() as AddressInfo).port}/v1`
-        const put = await api.patch('/v1/instance/ai', { data: {
-          providers: [{ id: 'mock', kind: 'openai-compatible', label: 'E2E vision', baseUrl: base, effort: null, referer: null, title: null, headers: [] }],
-          models: [{ provider: 'mock', model: 'e2e-vision', vision: true }], secrets: { mock: { apiKey: 'sk-e2e-vision-0123456789' } },
-        } })
-        expect(put.ok(), await put.text()).toBe(true)
-        await page.reload()
-        await page.getByRole('checkbox', { name: `Select ${name}` }).click()
-        await page.getByTestId('bulk-bar').getByRole('button', { name: 'Generate alt text' }).click()
-        const alt = page.getByRole('dialog', { name: 'Generate alt text' })
-        await alt.getByRole('button', { name: 'Generate', exact: true }).click()
-        await expect(alt.getByText('Finished: 1 written.')).toBeVisible()
-        await alt.getByRole('button', { name: 'Close', exact: true }).first().click()
-        await page.getByTestId('bulk-bar').getByRole('button', { name: 'Clear selection' }).click()
-        // The one AI usage view: the calls are in the project's AI log as plugin:ai-assets.
-        const usage = await (await api.get(`/v1/projects/${pid}/ai/usage`)).json()
-        expect(JSON.stringify(usage.byFeature)).toContain('plugin:ai-assets')
-      } finally {
-        await api.delete('/v1/instance/ai')
-        await new Promise<void>((r) => mock.close(() => r()))
-      }
-    })
+    // The one AI usage view: the image is in the project's AI log as plugin:ai-assets.
+    expect(JSON.stringify((await (await api.get(`/v1/projects/${pid}/ai/usage`)).json()).byFeature)).toContain('plugin:ai-assets')
 
-    // The file page's AI tab: the origin; alt text, tags and the focal point are in the ✨ AI menu (media-ai.spec.ts).
+    // The file page's AI tab: the origin and edits; alt text, tags and the focal point are the core's (media-ai.spec.ts).
     await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
     await expect(page.getByTestId('asset-page')).toBeVisible()
     await page.getByRole('tab', { name: 'AI', exact: true }).click()
     await expect(page.getByTestId('ai-asset-panel')).toContainText('Not generated with AI Assets.')
-    await expect(page.getByTestId('ai-asset-panel')).toContainText('✨ AI menu')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('media-page')).toBeVisible()
 

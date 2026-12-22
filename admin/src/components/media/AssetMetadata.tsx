@@ -5,7 +5,7 @@
 // Plugin side sections join the same Save with their own pending changes (AssetPanelProps.setPending): Save writes the
 // form, then each section's changes; Reset and the unsaved-changes guard cover them too.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Copy, Crop, MapPin, ShieldCheck } from 'lucide-react'
+import { Copy, Crop, MapPin, Plus, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { imageVariant } from '@/lib/asset-urls'
@@ -103,7 +103,7 @@ export interface MetaForm {
 export type MetaField = 'altText' | 'title' | 'description' | 'tags' | 'creditLine' | 'source' | 'license' | 'hotspot'
 
 type WithFocus = LibraryAsset & { hotspot?: Hotspot; crop?: CropT }
-const formOf = (a: LibraryAsset): MetaForm => ({
+export const formOf = (a: LibraryAsset): MetaForm => ({
   title: a.title ?? '', altText: a.altText ?? '', altTextI18n: { ...(a.altTextI18n ?? {}) }, description: a.description ?? '', tags: a.tags ?? [],
   creditLine: a.creditLine ?? '', sourceName: a.source?.name ?? '', sourceUrl: a.source?.url ?? '', license: a.license ?? '',
   hotspot: (a as WithFocus).hotspot ?? null, crop: (a as WithFocus).crop ?? null,
@@ -287,7 +287,35 @@ export function IdentityFields() {
     <div className="space-y-3">
       <div className="space-y-1.5"><FieldLabel htmlFor="asset-title" field="title">Title</FieldLabel><Input id="asset-title" value={m.form.title} disabled={dis} onChange={(e) => m.set('title', e.target.value)} placeholder={m.asset.originalFilename ?? ''} /></div>
       <div className="space-y-1.5"><FieldLabel htmlFor="asset-desc" field="description">Description</FieldLabel><Textarea id="asset-desc" rows={2} value={m.form.description} disabled={dis} onChange={(e) => m.set('description', e.target.value)} /></div>
-      <div className="space-y-1.5"><FieldLabel htmlFor="asset-tags" field="tags">Tags</FieldLabel><TagInput id="asset-tags" value={m.form.tags} disabled={dis} onChange={(tags) => m.set('tags', tags)} /></div>
+      <div className="space-y-1.5"><FieldLabel htmlFor="asset-tags" field="tags">Tags</FieldLabel><TagInput id="asset-tags" value={m.form.tags} disabled={dis} onChange={(tags) => m.set('tags', tags)} /><SuggestedTags /></div>
+    </div>
+  )
+}
+
+/** TES-549: tags AI suggested for a new upload (settings.media.aiTags): add them to the form, or dismiss them. */
+function SuggestedTags() {
+  const m = useMeta()
+  const p = useProject()
+  const invalidate = useInvalidateMedia()
+  const [busy, setBusy] = useState(false)
+  const has = new Set(m.form.tags.map((t) => t.toLowerCase()))
+  const tags = (m.asset.suggestedTags ?? []).filter((t) => !has.has(t.toLowerCase()))
+  if (!tags.length || m.readOnly) return null
+  const dis = m.saving || busy
+  const dismiss = async () => {
+    setBusy(true)
+    try { await mediaApi(p.papi.base, p.ds).dismissTags(m.asset._id, tags); invalidate() } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-1.5 pt-1" data-testid="asset-suggested-tags">
+      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <span className="mr-auto">Suggested by AI</span>
+        {tags.length > 1 && <Button type="button" size="xs" variant="ghost" disabled={dis} onClick={() => m.set('tags', [...m.form.tags, ...tags])}>Add all</Button>}
+        <Button type="button" size="xs" variant="ghost" disabled={dis} onClick={() => void dismiss()}>Dismiss</Button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {tags.map((t) => <Button key={t} type="button" size="xs" variant="outline" disabled={dis} aria-label={`Add tag ${t}`} onClick={() => m.set('tags', [...m.form.tags, t])}><Plus />{t}</Button>)}
+      </div>
     </div>
   )
 }

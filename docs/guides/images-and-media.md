@@ -58,6 +58,7 @@ Every argument is in the [MCP tools reference](../reference/mcp-tools/media.md).
 - **Storage:** `get_media_stats` returns the [storage overview](images-and-media/library.md#storage-overview) of a dataset, with `usageCount` and `optimizable` on the largest files.
 - **Look-alikes:** `list_similar_assets` returns the library images that look like one image, nearest first, with `distance` and `similarity` ([Near-duplicates](images-and-media/library.md#near-duplicates)).
 - **Sizes ahead:** `call_api` `POST /p/<project>/v1/assets/<dataset>/warm`, with `dryRun: true` first ([Warm on demand](images-and-media/delivery.md#warm-on-demand)).
+- **Describe an image:** `run_agent_action` with `altText` or `describeImage` proposes alt text, a title, a description, tags and a focal point ([AI for images](images-and-media/library.md#ai-for-images)). Needs `ai:use`.
 - **Transcripts:** `transcribe_asset` writes the [transcript](images-and-media/video-and-audio.md#transcripts) of an audio or uploaded video file into a document's draft, or returns it. Needs `ai:use`.
 - **Other files:** the `media` toolset ([Other files over the API](images-and-media/other-files-and-privacy.md#other-files-over-the-api)).
 
@@ -74,7 +75,7 @@ POST /v1/projects/:projectId/media/rewrite-urls
 
 To hear about changes to the library (a new upload to describe, a replaced file to purge from a CDN), subscribe a webhook to the [media events](webhooks.md#media-events).
 
-The optional [AI Assets](../extending/ai-assets.md) plugin adds `ai_assets_generate_image`, `ai_assets_edit_image`, `ai_assets_describe_image` (alt text in every locale, also in bulk), `ai_assets_suggest_tags` (tags of what an image shows, also on upload) and `ai_assets_suggest_hotspot`.
+The optional [AI Assets](../extending/ai-assets.md) plugin adds `ai_assets_generate_image` and `ai_assets_edit_image`.
 
 The same features are on HTTP: see [Assets](../reference/http-api/assets.md#assets) and [Media library](../reference/http-api/assets.md#media-library).
 
@@ -131,6 +132,7 @@ Invalid values are refused with `400 invalid_media_settings`. Its `hint` lists e
 - **`transforms.widths`** (default the [width ladder](images-and-media/delivery.md#the-width-ladder)): the widths a public preset URL may ask for.
 - **`warm.enabled`, `warm.maxWidth`** (defaults `true`, `3840`): [sizes before the first visitor](images-and-media/delivery.md#sizes-before-the-first-visitor). 256–5000 px.
 - **`warm.qualities`, `warm.aspectRatios`** (default none): the other qualities (1–100) and the cropped shapes (`"16:9"`) your site asks for, at most four of each.
+- **`aiTags`** (default `{ "onUpload": "off", "max": 8, "perDay": 200 }`): [AI tags for new images](images-and-media/library.md#tags-for-new-images). `onUpload` is `off`, `suggest` or `apply`; `max` is 1–15 tags per image; `perDay` is a cap per UTC day (`0`: no limit).
 
 ### Alt text policy
 

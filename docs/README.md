@@ -239,7 +239,7 @@ The same pages are in three more places:
 |---|---|
 | [Plugins](extending/plugins.md) | Install and enable plugins (Server admin › Modules & plugins, Settings › Modules & plugins), the built-in plugins, settings screens. |
 | [Plugins: write a plugin](extending/plugins/write-a-plugin.md) | A tutorial that writes one from scratch with plugin API 2, tests and packages it. |
-| [AI Assets](extending/ai-assets.md) | The optional AI Assets plugin: image generation, alt text, focal points. |
+| [AI Assets](extending/ai-assets.md) | The optional AI Assets plugin: image generation and edits. |
 | [Custom blocks and sections](extending/custom-blocks-and-sections.md) | A plugin that ships a rich-text block and a page-builder section (Separe's ACF Blocks): the types, the Studio previews, adding them to a field, React components for the website, agents, tests. |
 
 ## Migrating

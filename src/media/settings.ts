@@ -13,6 +13,8 @@
 //   warm                { enabled: true, maxWidth: 3840, qualities: [], aspectRatios: [] }   TES-707: make the sizes websites
 //                                                         ask for ahead of the first visitor (qualities: other `q` values
 //                                                         the site uses; aspectRatios: "16:9" shapes it asks for with w and h)
+//   aiTags              { onUpload: "off", max: 8, perDay: 200 }   TES-549: AI tags for new images: "suggest" waits for an
+//                                                         editor, "apply" adds them (src/media/ai-tags.ts); perDay 0: no limit
 //
 import { SepareError } from '../lib/errors.ts'
 import { normalizePresets, normalizeTransforms, type TransformSettings } from './presets.ts' // TES-543
@@ -29,6 +31,8 @@ export interface WarmSettings {
   /** Shapes the site asks for with width and height (`"16:9"`): the ladder is made again in each, cut around the hotspot. */
   aspectRatios: string[]
 }
+/** TES-549: AI tags (src/media/ai-tags.ts). */
+export interface AiTagSettings { onUpload: 'off' | 'suggest' | 'apply'; max: number; perDay: number }
 export interface MediaSettings {
   metadata?: MetadataMode; creditFromMetadata?: boolean; maxImageMb?: number; maxFileMb?: number; altText?: AltTextPolicy; inlinePdf?: boolean
   delivery?: Partial<DeliverySettings>; upload?: Partial<UploadSettings>
@@ -38,6 +42,8 @@ export interface MediaSettings {
   transforms?: Partial<TransformSettings>
   /** TES-707: make image sizes on upload and publish, before the first visitor asks. */
   warm?: Partial<WarmSettings>
+  /** TES-549: AI tags for images; `max` also counts for the tags a person or agent asks for. */
+  aiTags?: Partial<AiTagSettings>
 }
 
 const METADATA_MODES: readonly MetadataMode[] = ['strip', 'keepCredit', 'keep']
@@ -45,12 +51,14 @@ const ALT_TEXT_POLICIES: readonly AltTextPolicy[] = ['optional', 'warn', 'requir
 export const DELIVERY_DEFAULTS: DeliverySettings = Object.freeze({ optimize: true, maxDimension: 2560, quality: 80 })
 export const UPLOAD_DEFAULTS: UploadSettings = Object.freeze({ resize: true, maxDimension: 4096 })
 export const WARM_DEFAULTS: WarmSettings = Object.freeze({ enabled: true, maxWidth: 3840, qualities: [], aspectRatios: [] })
+export const AI_TAG_DEFAULTS: AiTagSettings = Object.freeze({ onUpload: 'off', max: 8, perDay: 200 })
+const AI_TAG_MODES: readonly AiTagSettings['onUpload'][] = ['off', 'suggest', 'apply']
 /** TES-707: at most this many extra qualities and aspect ratios (each one multiplies the sizes made of every image). */
 export const WARM_MAX_EXTRA = 4
 const ASPECT_RATIO = /^([1-9]\d{0,4}):([1-9]\d{0,4})$/
 /** Allowed ranges (inclusive). */
 const MEDIA_LIMITS = {
-  delivery: { maxDimension: [256, 8192], quality: [1, 100] }, upload: { maxDimension: [1024, 10000] }, warm: { maxWidth: [256, 5000] }, maxImageMb: [1, 10000], maxFileMb: [1, 100000],
+  delivery: { maxDimension: [256, 8192], quality: [1, 100] }, upload: { maxDimension: [1024, 10000] }, warm: { maxWidth: [256, 5000] }, aiTags: { max: [1, 15], perDay: [0, 100000] }, maxImageMb: [1, 10000], maxFileMb: [1, 100000],
 } as const
 
 type Maybe = MediaSettings | undefined | null
@@ -62,6 +70,7 @@ export const altTextPolicy = (m: Maybe): AltTextPolicy => m?.altText ?? 'warn'
 export const deliverySettings = (m: Maybe): DeliverySettings => ({ ...DELIVERY_DEFAULTS, ...defined(m?.delivery) })
 export const uploadSettings = (m: Maybe): UploadSettings => ({ ...UPLOAD_DEFAULTS, ...defined(m?.upload) })
 export const warmSettings = (m: Maybe): WarmSettings => ({ ...WARM_DEFAULTS, ...defined(m?.warm) })
+export const aiTagSettings = (m: Maybe): AiTagSettings => ({ ...AI_TAG_DEFAULTS, ...defined(m?.aiTags) })
 /** The `resize` option of ingest(): the long-edge limit, or false when resizing is off. */
 function uploadResize(m: Maybe): { maxDimension: number } | false {
   const u = uploadSettings(m)
@@ -89,12 +98,12 @@ export function uploadLimit(m: Maybe, kind: 'image' | 'file', instanceBytes: num
 
 const HINT = 'settings.media: { metadata: "strip" | "keepCredit" | "keep", creditFromMetadata: boolean, maxImageMb, maxFileMb: whole MB (capped by the server limits), ' +
   'altText: "optional" | "warn" | "required", inlinePdf: boolean, delivery: { optimize: boolean, maxDimension: 256-8192, quality: 1-100 }, upload: { resize: boolean, maxDimension: 1024-10000 }, ' +
-  'presets: { "<name>": "w=800&h=450&fit=crop" }, transforms: { mode: "any" | "presets", widths: [1-5000] }, warm: { enabled: boolean, maxWidth: 256-5000, qualities: [1-100] (at most 4), aspectRatios: ["16:9"] (at most 4) } }. ' +
+  'presets: { "<name>": "w=800&h=450&fit=crop" }, transforms: { mode: "any" | "presets", widths: [1-5000] }, warm: { enabled: boolean, maxWidth: 256-5000, qualities: [1-100] (at most 4), aspectRatios: ["16:9"] (at most 4) }, aiTags: { onUpload: "off" | "suggest" | "apply", max: 1-15, perDay: 0-100000 (0 = no limit) } }. ' +
   'See docs/reference/configuration.md#media-settings'
 const invalid = (path: string, message: string, details: Record<string, unknown> = {}) =>
   new SepareError(400, 'invalid_media_settings', message, { details: { setting: `settings.media.${path}`, ...details }, hint: HINT })
 
-const KEYS = ['metadata', 'creditFromMetadata', 'maxImageMb', 'maxFileMb', 'altText', 'inlinePdf', 'delivery', 'upload', 'presets', 'transforms', 'warm']
+const KEYS = ['metadata', 'creditFromMetadata', 'maxImageMb', 'maxFileMb', 'altText', 'inlinePdf', 'delivery', 'upload', 'presets', 'transforms', 'warm', 'aiTags']
 
 function int(path: string, x: unknown, [min, max]: readonly [number, number]) {
   if (typeof x !== 'number' || !Number.isInteger(x) || x < min || x > max) throw invalid(path, `settings.media.${path} must be a whole number from ${min} to ${max}`, { value: x, min, max })
@@ -103,15 +112,16 @@ function bool(path: string, x: unknown) {
   if (typeof x !== 'boolean') throw invalid(path, `settings.media.${path} must be true or false`, { value: x })
 }
 
-function group(key: 'delivery' | 'upload' | 'warm', v: unknown): Record<string, unknown> {
+function group(key: 'delivery' | 'upload' | 'warm' | 'aiTags', v: unknown): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalid(key, `settings.media.${key} must be an object`)
-  const flag = key === 'delivery' ? 'optimize' : key === 'warm' ? 'enabled' : 'resize'
+  const flag = key === 'delivery' ? 'optimize' : key === 'warm' ? 'enabled' : key === 'aiTags' ? 'onUpload' : 'resize'
   const ranges: Record<string, readonly [number, number]> = MEDIA_LIMITS[key]
   const out: Record<string, unknown> = {}
   for (const [k, x] of Object.entries(v)) {
     if (x === null || x === undefined) continue
     if (key === 'warm' && (k === 'qualities' || k === 'aspectRatios')) { out[k] = warmList(k, x); continue }
-    if (k === flag) bool(`${key}.${k}`, x)
+    if (k === 'onUpload') { if (!AI_TAG_MODES.includes(x as AiTagSettings['onUpload'])) throw invalid('aiTags.onUpload', `settings.media.aiTags.onUpload must be one of ${AI_TAG_MODES.join(', ')}`, { value: x, allowed: AI_TAG_MODES }) }
+    else if (k === flag) bool(`${key}.${k}`, x)
     else if (ranges[k]) int(`${key}.${k}`, x, ranges[k])
     else throw invalid(`${key}.${k}`, `Unknown setting settings.media.${key}.${k}`, { allowed: [flag, ...Object.keys(ranges), ...(key === 'warm' ? ['qualities', 'aspectRatios'] : [])] })
     out[k] = x
@@ -149,7 +159,7 @@ export function normalizeMediaSettings(v: unknown): MediaSettings | undefined {
       case 'metadata': if (!METADATA_MODES.includes(x as MetadataMode)) throw invalid(k, `settings.media.metadata must be one of ${METADATA_MODES.join(', ')}`, { value: x, allowed: METADATA_MODES }); break
       case 'altText': if (!ALT_TEXT_POLICIES.includes(x as AltTextPolicy)) throw invalid(k, `settings.media.altText must be one of ${ALT_TEXT_POLICIES.join(', ')}`, { value: x, allowed: ALT_TEXT_POLICIES }); break
       case 'maxImageMb': case 'maxFileMb': int(k, x, MEDIA_LIMITS[k]); break
-      case 'delivery': case 'upload': case 'warm': out[k] = group(k, x); continue
+      case 'delivery': case 'upload': case 'warm': case 'aiTags': out[k] = group(k, x); continue
       case 'presets': out[k] = normalizePresets(x); continue // TES-543
       case 'transforms': out[k] = normalizeTransforms(x); continue
       default: bool(k, x)

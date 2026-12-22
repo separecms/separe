@@ -238,10 +238,10 @@ await ctx.plugins.callTool(name, args)
 - A tool that is not offered answers `404 not_found`. That happens when the plugin is off, or offers no tools until it is configured.
 - A plugin's own tools answer `400`. Call your code directly.
 
-For example, a plugin that writes alt text after a generator plugin saves an image:
+For example, a plugin that checks a document's SEO before it reports:
 
 ```js
-ctx.plugins.callTool('ai_assets_describe_image', { assetId, dryRun: true })
+ctx.plugins.callTool('seo_audit', { id })
 ```
 
 ### `ctx.plugins.call`

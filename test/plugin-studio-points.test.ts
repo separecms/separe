@@ -36,7 +36,7 @@ test('AI Assets and SEO use the new points; the image field wrapper is gone', ()
   assert.ok(!ai.includes("from 'react-dom'"), 'no hand-made modal (createPortal)')
   const aiManifest = JSON.parse(read('plugins/ai-assets/manifest.json'))
   assert.ok(!aiManifest.extensionPoints.includes('studio.fieldTypes'))
-  assert.deepEqual(aiManifest.provides.studio.mediaActions, ['generate', 'alt-text', 'focal-points', 'tags'])
+  assert.deepEqual(aiManifest.provides.studio.mediaActions, ['generate'])
   assert.deepEqual(checkManifest(aiManifest).errors, [])
   const seo = read('plugins/seo/studio/index.js')
   assert.ok(seo.includes('documentViews:'), 'documentViews')
@@ -58,13 +58,13 @@ test('TES-803: a document panel may give its own count (useBadge), used by the f
   assert.match(read('docs/reference/plugin-api/studio.md'), /documentPanels: \[\{ name, title, icon\?, types\?, component, useBadge\? \}\]/)
 })
 
-test('TES-837: AI Assets registers its asset AI actions', () => {
-  // AI Assets registers its alt text, tags and focal point there (results come back for review; nothing is saved).
+test('TES-892: alt text, tags and the focal point are the core\'s asset AI actions; AI Assets has none', () => {
   const ai = read('plugins/ai-assets/studio/index.js')
-  assert.ok(ai.includes('assetAiActions:'))
+  assert.ok(!ai.includes('assetAiActions'))
   const manifest = JSON.parse(read('plugins/ai-assets/manifest.json'))
-  assert.ok(manifest.extensionPoints.includes('studio.assetAiActions'))
-  assert.deepEqual(manifest.provides.studio.assetAiActions, ['alt-text', 'tags', 'focal-point'])
+  assert.ok(!manifest.extensionPoints.includes('studio.assetAiActions'))
+  const core = read('admin/src/components/media/ai.tsx')
+  for (const id of ['core.alt-text', 'core.title-description', 'core.tags', 'core.focal-point']) assert.ok(core.includes(`'${id}'`), id)
   assert.deepEqual(checkManifest(manifest).errors, [])
   assert.match(read('docs/reference/plugin-api/studio.md'), /assetAiActions: \[\{ name, title, fills/)
 })

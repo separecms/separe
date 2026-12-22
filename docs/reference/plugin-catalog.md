@@ -185,7 +185,7 @@ From AI Assets (shortened):
     "hosts": ["api.openai.com", "api.stability.ai", "…"],
     "optionHosts": ["openaiBaseUrl"],
     "purposes": {
-      "api.openai.com": "OpenAI: image generation, and vision for alt text and focal points",
+      "api.openai.com": "OpenAI: image generation",
       "api.stability.ai": "Stability AI: image generation and edits",
       "openaiBaseUrl": "An OpenAI-compatible gateway, when an admin sets one"
     }
@@ -195,17 +195,16 @@ From AI Assets (shortened):
       "title": "Generate images",
       "description": "Create images from a prompt and save them to the media library."
     },
-    "ai_assets_describe_image": {
-      "title": "Write alt text",
-      "description": "Describe an image in every project language and store the alt text."
+    "ai_assets_edit_image": {
+      "title": "Edit an image",
+      "description": "Make a variation, remove the background or extend the canvas of an existing image."
     }
   },
   "instanceOnlyOptions": ["maxDownloadMb"],
-  "llm": "optional",
   "test": {
     "route": "GET /plugins/ai-assets/:pid/status",
     "title": "Check the provider",
-    "description": "Shows whether the image provider has an API key and which model and vision source a project uses."
+    "description": "Shows whether the image provider has an API key and which model a project uses."
   }
 }
 ```
@@ -407,7 +406,7 @@ The optional ones:
 
 - **[`ai-assets`](../extending/ai-assets.md)**. Category `ai`.
   - Network: the image providers' hosts, plus an admin-set base URL (`optionHosts`).
-  - Adds image generation, alt text and focal points: routes, MCP tools, an asset source, media actions, an asset panel and a tool page in the Studio, a skill, secret options.
+  - Adds image generation and edits: routes, MCP tools, an asset source, a media action and an asset panel in the Studio, a skill, secret options.
 - **[`seo-insights`](../guides/seo-insights.md)**. Category `seo`.
   - Network: `oauth2.googleapis.com` and `www.googleapis.com` (Google Search Console), with `purposes`. `llm: "optional"` (title suggestions).
   - Adds Search Console data, opportunities and link suggestions: routes, MCP tools (`mcpToolset: "seo-insights"`), the step `plugin:seo-insights/sync`, a document panel, a tool page, a skill, a secret option and a `test` route.

@@ -548,7 +548,9 @@ assetAiActions: [{ name, title, fills, icon?, kinds?, permission?, module?, orde
 Each action appears in the **AI** menu of a file's details and in the ✨ menu of each field it fills. **Fill missing metadata** runs the first action (by `order`) for each empty field. Core actions register the same way and use the project's AI on raster images:
 
 - `core.alt-text`: **Generate alt text**, order 10, fills `altText` (the agent action `altText`);
-- `core.title-description`: **Generate title and description**, order 20, fills `title` and `description` (the agent action `describeImage`).
+- `core.title-description`: **Generate title and description**, order 20, fills `title` and `description` (the agent action `describeImage`);
+- `core.tags`: **Suggest tags**, order 30, fills `tags` (`describeImage`);
+- `core.focal-point`: **Find the focal point**, order 40, fills `hotspot` (`describeImage`).
 
 - **`fills`**: the fields it proposes: `altText` (every language), `title`, `description`, `tags`, `creditLine`, `source`, `license`, `hotspot`.
 - **`kinds`**: the asset kinds it applies to (default: all).
@@ -561,15 +563,15 @@ Each action appears in the **AI** menu of a file's details and in the ✨ menu o
 
 ```js
 assetAiActions: [{
-  name: 'tags', title: 'Suggest tags', icon: 'Tag', kinds: ['image'], fills: ['tags'],
+  name: 'credit', title: 'Find the credit', icon: 'BadgeCheck', kinds: ['image'], fills: ['creditLine'],
   run: async ({ projectId, dataset, asset }) => {
-    const r = await pluginFetch('my-plugin', `/${projectId}/tags`, { method: 'POST', body: { assetId: asset._id, dryRun: true }, query: { dataset } })
-    return { values: { tags: r.suggested }, model: r.model }
+    const r = await pluginFetch('my-plugin', `/${projectId}/credit`, { method: 'POST', body: { assetId: asset._id, dryRun: true }, query: { dataset } })
+    return { values: { creditLine: r.credit }, model: r.model }
   },
 }]
 ```
 
-Agents do not use these menus: give the capability an MCP tool as well (AI Assets has `ai_assets_describe_image`, `ai_assets_suggest_tags` and `ai_assets_suggest_hotspot`; the core actions are `run_agent_action` with `altText` or `describeImage` and an `assetId`).
+Agents do not use these menus: give the capability an MCP tool as well (the core actions are `run_agent_action` with `altText` or `describeImage` and an `assetId`).
 
 #### Asset sources
 

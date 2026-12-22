@@ -38,6 +38,7 @@ import { groupRows, type ListDisplaySpec } from '@/lib/list-view'
 import { StorageView } from '@/components/media/StorageView'
 import { libraryState, rememberOrder, rememberScroll } from '@/components/media/library-nav' // TES-837
 import { DeleteAssetsDialog } from '@/components/media/dialogs'
+import { BulkAi } from '@/components/media/BulkAi'
 import { BulkCredits } from '@/components/media/BulkCredits' // TES-542
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
@@ -458,6 +459,7 @@ function BulkActions({ selected, canWrite, onDelete, onMove }: { selected: Libra
         )}
         {canWrite && <Button size="sm" variant="ghost" onClick={onMove} aria-label="Move to…" data-testid="bulk-move"><FolderInput /><span className="hidden sm:inline">Move to…</span></Button>}{/* TES-546 */}
         {canWrite && <BulkCredits ids={ids} />}{/* TES-542 */}
+        {canWrite && <BulkAi assets={selected} />}
         <PluginMediaActions placement="selection" assets={selected} />{/* 0.30 */}
         <Button size="sm" variant="ghost" onClick={download} disabled={!!busy}>{busy === 'zip' ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">Download</span></Button>
         <Button size="sm" variant="ghost" onClick={() => openItemsExport(ids, { label: `${ids.length} file${ids.length === 1 ? '' : 's'}`, documents: false })} aria-label="Export" data-testid="bulk-export-archive"><FileArchive /><span className="hidden sm:inline">Export</span></Button>

@@ -627,6 +627,10 @@ Document types:
     "dataset": {
      "type": "string",
      "description": "Dataset name (default: the project default dataset)"
+    },
+    "suggested": {
+     "type": "boolean",
+     "description": "With AI tags waiting (suggestedTags)"
     }
    },
    "required": [],

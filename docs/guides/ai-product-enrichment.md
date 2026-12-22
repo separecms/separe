@@ -88,8 +88,8 @@ Note its id (`act_…`): the automation names it. Agents find it with `list_ai_a
 
 Alt text belongs on the image asset, once for every use. Image fields with an empty `alt` inherit it ([Alt text](images-and-media/images.md#alt-text)).
 
-- **With the AI Assets plugin:** open **AI assets › Alt text** and choose **Fill missing alt text**. It writes every project language ([AI Assets: in bulk](../extending/ai-assets.md#in-bulk)). Agents call `ai_assets_describe_image` with `missing: true` until `remaining` is 0.
-- **Without it:** the ✨ **Generate alt text** of an image field writes one image's `alt`.
+- **Many images:** in **Media**, set the filter **Alt text** to **Missing alt text**, select the images and choose **AI › Fill in**. It writes every project language ([AI for images](images-and-media/library.md#for-a-selection)). Agents page through `list_assets` with `alt: "missing"` and use `run_agent_action`.
+- **One image:** the ✨ **Generate alt text** of an image field writes one image's `alt`.
 - **In the automation below:** an `ai.action` step with `action: "altText"` and the image field's `path` describes each product's image. Images that have alt text already are skipped without a model call ([Alt text for images](automations/flows.md#alt-text-for-images)).
 
 ## 4. Build the automation

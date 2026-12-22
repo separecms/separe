@@ -66,6 +66,11 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     const q = c.req.query()
     return c.json(await folders.delete(pctx(c), c.req.param('folderId'), { moveTo: q.moveTo, dryRun: bool(q.dryRun) }))
   })
+  // TES-549: drop AI tag suggestions of an image (?tags=a,b: only these).
+  m.delete('/assets/:dataset/:assetId/suggested-tags', (c) => {
+    const tags = c.req.query('tags')
+    return c.json(lib.dismissTags(pctx(c), c.req.param('assetId'), tags ? tags.split(',').map((t) => t.trim()).filter(Boolean) : undefined))
+  })
   // TES-707: make the sizes websites ask for ahead of the first visitor ({ documentId | assetIds | all, dryRun?, wait? }; assets:write).
   m.post('/assets/:dataset/warm', { dryRun: true }, async (c) => {
     const b = await body(c).catch(() => ({}))

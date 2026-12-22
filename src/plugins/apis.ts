@@ -388,12 +388,12 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
     list: () => host.pluginNames().filter((n) => host.isEnabled(project, n)),
     /**
      * 0.20 (TES-328): run an MCP tool of another plugin enabled in this project as the caller: the tool's permission
-     * is checked, its own audit and limits apply. AI Assist uses it to let AI Assets write alt text.
+     * is checked, its own audit and limits apply. AI Assist uses it to let another plugin's route check a document.
      */
     callTool: async (tool: string, args: Obj = {}) => {
       needPrincipal(access, 'ctx.plugins.callTool')
       const c = needCtx('ctx.plugins.callTool')
-      if (typeof tool !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(tool)) throw new SepareError(400, 'bad_request', 'ctx.plugins.callTool needs a tool name, e.g. "ai_assets_describe_image"')
+      if (typeof tool !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(tool)) throw new SepareError(400, 'bad_request', 'ctx.plugins.callTool needs a tool name, e.g. "seo_audit"')
       return host.callTool(project, c, name, tool, isObj(args) ? args : {})
     },
     /**

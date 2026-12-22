@@ -16,6 +16,8 @@ export interface LibraryAsset extends AssetDoc {
   kind: AssetKind
   usageCount: number
   uploadedBy: Uploader | null
+  /** TES-549: tags AI suggested for the image, waiting for an editor. */
+  suggestedTags?: string[]
   creditLine?: string
   license?: string
   source?: { name?: string; url?: string; id?: string; /** 0.18: AI-generated assets (plugins/ai-assets) */ prompt?: string; model?: string } | null
@@ -41,6 +43,8 @@ export interface Facets {
   usage: { used?: number; unused?: number }
   /** RR: image assets with / without alt text in the default language. */
   altText?: { missing?: number; present?: number }
+  /** TES-549: images with AI tag suggestions waiting (absent while there are none). */
+  suggestedTags?: number
   /** TES-548: images with a near-duplicate in the dataset (only in answers to duplicates=1). */
   nearDuplicates?: number
 }
@@ -142,6 +146,8 @@ export interface MediaFilters {
   usage: '' | 'used' | 'unused'
   /** RR: images without alt text in the default language. */
   alt: '' | 'missing'
+  /** TES-549: images with AI tag suggestions waiting. */
+  suggested: boolean
   /** TES-548: images with a near-duplicate, and the images that look like one asset. */
   duplicates: boolean
   similarTo: string
@@ -156,7 +162,7 @@ export interface MediaFilters {
   /** With a folder: also the files in the folders below it. */
   subfolders: boolean
 }
-export const EMPTY_FILTERS: MediaFilters = { kind: [], mime: [], tags: [], uploader: [], usage: '', alt: '', duplicates: false, similarTo: '', date: '', from: '', to: '', q: '', sort: 'newest', folder: '', subfolders: true }
+export const EMPTY_FILTERS: MediaFilters = { kind: [], mime: [], tags: [], uploader: [], usage: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '', q: '', sort: 'newest', folder: '', subfolders: true }
 
 const csv = (v: string | null) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : [])
 export function filtersFromParams(p: URLSearchParams): MediaFilters {
@@ -166,7 +172,7 @@ export function filtersFromParams(p: URLSearchParams): MediaFilters {
     kind: csv(p.get('kind')).filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k)),
     mime: csv(p.get('mime')), tags: csv(p.get('tag')), uploader: csv(p.get('uploader')),
     usage: p.get('usage') === 'used' || p.get('usage') === 'unused' ? (p.get('usage') as 'used' | 'unused') : '',
-    alt: p.get('alt') === 'missing' ? 'missing' : '',
+    alt: p.get('alt') === 'missing' ? 'missing' : '', suggested: p.get('suggested') === '1',
     duplicates: p.get('duplicates') === '1', similarTo: p.get('similarTo') ?? '',
     date: ([...DATE_PRESETS.map((d) => d.id), 'custom'] as string[]).includes(date) ? (date as DatePreset) : '',
     from: p.get('from') ?? '', to: p.get('to') ?? '', q: p.get('q') ?? '',
@@ -177,13 +183,14 @@ export function filtersFromParams(p: URLSearchParams): MediaFilters {
 /** Writes only non-default values, so the plain library URL stays /media. Other params (view, asset) are kept. */
 export function filtersToParams(f: MediaFilters, base: URLSearchParams): URLSearchParams {
   const p = new URLSearchParams(base)
-  for (const k of ['kind', 'mime', 'tag', 'uploader', 'usage', 'alt', 'duplicates', 'similarTo', 'date', 'from', 'to', 'q', 'sort', 'folder', 'sub']) p.delete(k)
+  for (const k of ['kind', 'mime', 'tag', 'uploader', 'usage', 'alt', 'suggested', 'duplicates', 'similarTo', 'date', 'from', 'to', 'q', 'sort', 'folder', 'sub']) p.delete(k)
   if (f.kind.length) p.set('kind', f.kind.join(','))
   if (f.mime.length) p.set('mime', f.mime.join(','))
   if (f.tags.length) p.set('tag', f.tags.join(','))
   if (f.uploader.length) p.set('uploader', f.uploader.join(','))
   if (f.usage) p.set('usage', f.usage)
   if (f.alt) p.set('alt', f.alt)
+  if (f.suggested) p.set('suggested', '1')
   if (f.duplicates) p.set('duplicates', '1')
   if (f.similarTo) p.set('similarTo', f.similarTo)
   if (f.date) p.set('date', f.date)
@@ -194,9 +201,9 @@ export function filtersToParams(f: MediaFilters, base: URLSearchParams): URLSear
   if (f.folder && !f.subfolders) p.set('sub', '0')
   return p
 }
-export const activeFilterCount = (f: MediaFilters) => [f.kind.length, f.mime.length, f.tags.length, f.uploader.length, f.usage, f.alt, f.duplicates, f.similarTo, f.date].filter(Boolean).length
+export const activeFilterCount = (f: MediaFilters) => [f.kind.length, f.mime.length, f.tags.length, f.uploader.length, f.usage, f.alt, f.suggested, f.duplicates, f.similarTo, f.date].filter(Boolean).length
 /** Resets every filter (search and sort stay). */
-export const NO_FILTERS: Partial<MediaFilters> = { kind: [], mime: [], tags: [], uploader: [], usage: '', alt: '', duplicates: false, similarTo: '', date: '', from: '', to: '' }
+export const NO_FILTERS: Partial<MediaFilters> = { kind: [], mime: [], tags: [], uploader: [], usage: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '' }
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 /** Local-time date range → ISO bounds for the server. */
@@ -221,7 +228,7 @@ export function listQuery(f: MediaFilters, extra: { accept?: string; kind?: Asse
   const kinds = extra.kind && !f.kind.length ? extra.kind : extra.kind ? f.kind.filter((k) => extra.kind!.includes(k)) : f.kind
   return {
     kind: kinds.join(',') || undefined, mime: f.mime.join(',') || undefined, tag: f.tags.join(',') || undefined, uploader: f.uploader.join(',') || undefined,
-    usage: f.usage || undefined, alt: f.alt || undefined, duplicates: f.duplicates ? '1' : undefined, similarTo: f.similarTo || undefined, from, to, q: f.q || undefined, ...SORT_QUERY[f.sort], accept: extra.accept || undefined,
+    usage: f.usage || undefined, alt: f.alt || undefined, suggested: f.suggested ? '1' : undefined, duplicates: f.duplicates ? '1' : undefined, similarTo: f.similarTo || undefined, from, to, q: f.q || undefined, ...SORT_QUERY[f.sort], accept: extra.accept || undefined,
     folder: f.folder || undefined, subfolders: f.folder && f.subfolders ? 'true' : undefined,
   }
 }
@@ -234,6 +241,8 @@ export function mediaApi(base: string, ds: string) {
     list: (query: Record<string, string | number | undefined>) => api<ListPage>(root, { query, tag: 'studio.media.library' }),
     detail: (id: string) => api<AssetDetail>(one(id)),
     update: (id: string, patch: Record<string, unknown>) => api<{ asset: LibraryAsset }>(one(id), { method: 'PATCH', body: patch }),
+    /** TES-549: drop AI tag suggestions (adding a suggested tag to the file drops it too). */
+    dismissTags: (id: string, tags: string[]) => api<{ id: string; suggestedTags?: string[] }>(`${one(id)}/suggested-tags`, { method: 'DELETE', query: { tags: tags.join(',') } }),
     replace: (id: string, file: File, opts: { scope: 'all' | 'drafts'; deleteOld?: boolean; dryRun?: boolean }) =>
       api<ReplaceResult>(`${one(id)}/replace`, { method: 'POST', raw: true, body: file, headers: { 'content-type': file.type || 'application/octet-stream' },
         query: { filename: file.name, scope: opts.scope, deleteOld: opts.deleteOld ? 1 : undefined, dryRun: opts.dryRun ? 1 : undefined } }),
