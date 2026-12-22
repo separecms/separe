@@ -133,7 +133,7 @@ See [Preview links](../../docs/guides/preview-links.md): you can show a draft or
 
 ## Comments
 
-When the comments module is on, every document type except forms has comments, unless the schema says `options.comments: false` (`get_schema` marks those `[no comments]`; see [Comments](../../docs/guides/comments.md)):
+When the comments part of the workspace module is on, every document type except forms has comments, unless the schema says `options.comments: false` (`get_schema` marks those `[no comments]`; see [Comments](../../docs/guides/comments.md)):
 
 - Review by commenting: when the user asks you to review a draft, point at what should change with `add_comment` instead of rewriting it. Anchor a thread to a part: `anchor: { field: "body", block: "<_key>", text: "the words" }` (the `_key` of a Portable Text block from `get_document`).
 - `list_comments` `{ documentId }` returns the threads (`status`: `open` by default, `resolved`, `all`), each with its comments. Without `documentId` it lists open threads across the dataset, newest first: the review queue. `list_comments`, `list_discussions` and `list_notes` page with `page` and `pageSize`; the answer has `total` and `pages`.
@@ -151,7 +151,7 @@ When the comments module is on, every document type except forms has comments, u
 
 ## Discussions
 
-When the discussions module is on, the project has a forum for its team: discussions with a title, a first post and replies, independent of any document ([Discussions](../../docs/guides/discussions.md)). Load the toolset `collaboration` (`/mcp?toolsets=core,collaboration`).
+When the discussions part of the workspace module is on, the project has a forum for its team: discussions with a title, a first post and replies, independent of any document ([Discussions](../../docs/guides/discussions.md)). Load the toolset `collaboration` (`/mcp?toolsets=core,collaboration`).
 
 - "What is new?" / "What waits for me?": `list_discussions` `{ filter: "unread" }` or `{ filter: "waiting" }` (you are mentioned and have not posted since, or you started it and someone else wrote last). Other filters: `mine`, `following`, `answered`, `unanswered`; `q` searches titles and posts; `categories: true` adds the categories.
 - Read one with `get_discussion` `{ id }`: the first post is number 0, replies are `#1`, `#2`. `people: true` lists who you may mention.
@@ -164,7 +164,7 @@ When the discussions module is on, the project has a forum for its team: discuss
 
 ## Notes
 
-When the notes module is on, the `collaboration` toolset (`?toolsets=core,collaboration`) has the tools for the team's notes: meeting notes, decisions, checklists ([Notes](../../docs/guides/notes.md)).
+When the notes part of the workspace module is on, the `collaboration` toolset (`?toolsets=core,collaboration`) has the tools for the team's notes: meeting notes, decisions, checklists ([Notes](../../docs/guides/notes.md)).
 
 - Notes are private and never in GROQ: `query` does not find them. Use `list_notes` (filters: `notebook`, `visibility`, `pinned`, `q`, `linkedTo`) and `get_note`.
 - `write_note` `{ title, body (Markdown), visibility, notebook, links }` writes a note. With a person's credential it is personal unless you pass `visibility: "shared"`; a project token writes shared notes only. Ask the user before sharing.

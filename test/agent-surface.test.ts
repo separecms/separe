@@ -157,9 +157,9 @@ test('scope instance: an instance admin\'s agent needs no project argument; sess
   assert.equal(off.modules.find((m: any) => m.name === 'analytics').enabled, false)
   assert.equal(off.modules.find((m: any) => m.name === 'forms').enabled, true, 'modules it did not name keep their state')
   assert.deepEqual(off.stored, { analytics: false }, 'one stored shape: { "<module>": true | false }')
-  const replaced = await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { notes: true }, mode: 'replace' }), 'instance')
-  assert.deepEqual(replaced.stored, { notes: true }, 'replace stores exactly the given map')
-  assert.equal((await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { notes: null } }), 'instance')).stored.notes, undefined)
+  const replaced = await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { 'workspace.notes': true }, mode: 'replace' }), 'instance')
+  assert.deepEqual(replaced.stored, { 'workspace.notes': true }, 'replace stores exactly the given map')
+  assert.equal((await approve(await tool(pat, 'update_settings', { scope: 'instance', section: 'modules', value: { 'workspace.notes': null } }), 'instance')).stored['workspace.notes'], undefined)
   // TES-517 (B12): the organization takes the same value for modules and for plugins, and only turns names off.
   const oid = h.app.identity.orgs.ofProject(pid)!
   const orgMods = await approve(await tool(pat, 'update_settings', { scope: 'organization', organizationId: oid, section: 'modules', value: { forms: false } }), oid)

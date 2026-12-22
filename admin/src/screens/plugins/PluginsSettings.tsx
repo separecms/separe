@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState, SectionCard } from '@/components/app/common'
-import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleCatalogRows, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
 import { useInstanceModules } from '@/lib/modules'
 import { qk } from '@/lib/queries'
 import { confirmDialog } from '@/components/app/confirm'
@@ -72,13 +72,13 @@ export function PluginsSettings({ name }: { name?: string }) {
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const instanceLink = me?.user.isInstanceAdmin ? <Link className="underline underline-offset-2" to="/instance/modules">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'
-  const modules: CatalogRow[] | undefined = view.data?.modules.map((m) => {
+  const modules: CatalogRow[] | undefined = view.data && moduleCatalogRows(view.data.modules, (m) => {
     const source = p.moduleSource(m.name)
     const on = p.moduleOn(m.name)
     const available = on || source === 'project'
     const above = source === 'organization' ? 'Off for the organization' : 'Off on this server'
     return moduleCatalogRow(m, {
-      on, unavailable: !available, disabled: ro || !available || busy === m.name, switchLabel: `${m.title} module for this project`, idPrefix: 'project-module',
+      on, unavailable: !available, disabled: ro || !available || busy === m.name, switchFor: 'for this project', isOn: (n) => p.moduleOn(n as ModuleName), idPrefix: 'project-module',
       onToggle: (v) => setModule(m.name, v), titleOf, badges: !available ? <RowBadge locked testId="row-off-above">{above}</RowBadge> : undefined,
       note: !available
         ? (source === 'organization' ? 'Off for the organization of this project: an organization administrator chooses its modules.' : <>Turned on by an instance admin in {instanceLink}.</>)

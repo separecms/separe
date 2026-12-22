@@ -18,7 +18,7 @@ export const registerCommentTools = () => registerToolProvider((tc): Tool[] => {
     items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { assetId: { type: 'string' } }, required: ['assetId'] }, { type: 'object', properties: { url: { type: 'string' }, name: { type: 'string' } }, required: ['url'] }] } }
   return [
     {
-      name: 'list_comments', toolset: 'collaboration', untrustedOutput: true, title: 'List comments', group: 'content.read', perm: 'content:read', module: 'comments',
+      name: 'list_comments', toolset: 'collaboration', untrustedOutput: true, title: 'List comments', group: 'content.read', perm: 'content:read', module: 'workspace.comments',
       annotations: { title: 'List comments', ...ANN.read },
       description: 'Comment threads, as you may see them. Comments are private notes on documents of every type except forms and types with options.comments: false (get_schema marks those [no comments]); they are never part of the content or GROQ. ' +
         'With documentId: that document\'s threads, oldest first; without: threads of every document you may read in the dataset, newest activity first (each with documentTitle). ' +
@@ -43,7 +43,7 @@ export const registerCommentTools = () => registerToolProvider((tc): Tool[] => {
       },
     },
     apiTool(tc, {
-      name: 'add_comment', toolset: 'collaboration', title: 'Add a comment', group: 'content.write', perm: 'content:read', ann: 'write', module: 'comments',
+      name: 'add_comment', toolset: 'collaboration', title: 'Add a comment', group: 'content.write', perm: 'content:read', ann: 'write', module: 'workspace.comments',
       policyFor: (a) => ({ group: 'content.write', readOnly: a?.dryRun === true }),
       description: 'Start a comment thread on a document, or reply to one (threadId). Use comments to review: point at what to change instead of rewriting it. Text, attachments, or both. ' +
         `${BODY} anchor (new threads only) points at a part of the document: { field: "body" (a field path), block: "<_key of a Portable Text block in that field>", text: "the quoted words" }; leave it out for the whole document. ` +
@@ -54,7 +54,7 @@ export const registerCommentTools = () => registerToolProvider((tc): Tool[] => {
       call: (a) => ({ method: 'POST', path: base(a.dataset), body: { documentId: a.documentId, body: a.body, anchor: a.anchor, threadId: a.threadId, attachments: a.attachments, dryRun: a.dryRun === true } }),
     }),
     apiTool(tc, {
-      name: 'edit_comment', toolset: 'collaboration', title: 'Edit a comment', group: 'content.write', perm: 'content:read', ann: 'update', module: 'comments',
+      name: 'edit_comment', toolset: 'collaboration', title: 'Edit a comment', group: 'content.write', perm: 'content:read', ann: 'update', module: 'workspace.comments',
       policyFor: (a) => ({ group: 'content.write', readOnly: a?.dryRun === true }),
       description: `Change the text of your own comment (403 comment_not_yours for anyone else's: nobody edits another person's comment, admins included). ${BODY} Newly mentioned people are notified. dryRun: true checks without writing.`,
       props: { dataset, id: commentId, body: str(BODY), attachments: ATTACH, dryRun: bool('Check without writing') },
@@ -62,7 +62,7 @@ export const registerCommentTools = () => registerToolProvider((tc): Tool[] => {
       call: (a) => ({ method: 'PATCH', path: `${base(a.dataset)}/${enc(a.id)}`, body: { body: a.body, attachments: a.attachments, dryRun: a.dryRun === true } }),
     }),
     apiTool(tc, {
-      name: 'react_to_comment', toolset: 'collaboration', untrustedOutput: true, title: 'React to a comment', group: 'content.write', perm: 'content:read', ann: 'update', module: 'comments',
+      name: 'react_to_comment', toolset: 'collaboration', untrustedOutput: true, title: 'React to a comment', group: 'content.write', perm: 'content:read', ann: 'update', module: 'workspace.comments',
       description: 'Add (action add, the default) or remove (remove) your emoji reaction on a comment, e.g. "👍". People only (a person\'s agent credential; project tokens cannot react: 403 comments_people_only); each emoji once per person, at most 20 different emoji per comment; nobody is notified. Returns the comment with its reactions.',
       props: { dataset, id: commentId, emoji: str('One emoji, e.g. "👍" or "🎉"'), action: str('add (default) or remove', { enum: ['add', 'remove'] }) },
       required: ['id', 'emoji'],
@@ -71,14 +71,14 @@ export const registerCommentTools = () => registerToolProvider((tc): Tool[] => {
         : { method: 'POST', path: `${base(a.dataset)}/${enc(a.id)}/reactions`, body: { emoji: a.emoji } }),
     }),
     apiTool(tc, {
-      name: 'resolve_comment', toolset: 'collaboration', untrustedOutput: true, title: 'Resolve or reopen a comment thread', group: 'content.write', perm: 'content:read', ann: 'update', module: 'comments',
+      name: 'resolve_comment', toolset: 'collaboration', untrustedOutput: true, title: 'Resolve or reopen a comment thread', group: 'content.write', perm: 'content:read', ann: 'update', module: 'workspace.comments',
       description: 'Resolve the thread of a comment when what it asks for is done (resolved: true, the default), or reopen it (resolved: false). Returns the thread. Recorded in the activity log (comment.resolved, comment.reopened).',
       props: { dataset, id: commentId, resolved: bool('true resolves (default), false reopens') },
       required: ['id'],
       call: (a) => ({ method: 'POST', path: `${base(a.dataset)}/${enc(a.id)}/resolve`, body: { resolved: a.resolved !== false } }),
     }),
     apiTool(tc, {
-      name: 'delete_comment', toolset: 'collaboration', title: 'Move a comment to the Trash', group: 'content.write', perm: 'content:read', ann: 'update', module: 'comments',
+      name: 'delete_comment', toolset: 'collaboration', title: 'Move a comment to the Trash', group: 'content.write', perm: 'content:read', ann: 'update', module: 'workspace.comments',
       description: 'Move a comment to the Trash: your own, or anyone\'s as a project admin. It disappears from lists, counts and notifications, can be restored (list_deleted_documents and restore_deleted_document with kind "comments") and is deleted for good when the Trash empties (the revision history days).',
       props: { dataset, id: commentId },
       required: ['id'],

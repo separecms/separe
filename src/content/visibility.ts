@@ -32,7 +32,7 @@ export interface Privacy { types: Set<string>; perDocument: Map<string, Visibili
    */
   forms: Set<string>
   /**
-   * TES-914: the types this schema knows (its own, the built-in types, the notes module's). A stored document of a type
+   * TES-914: the types this schema knows (its own, the built-in types, the notes part's). A stored document of a type
    * the schema does not know (a type deleted from the schema, or a snapshot restored with an older schema) is treated
    * as a document of a fully private type: only principals who read private content see it. See unknownType().
    */

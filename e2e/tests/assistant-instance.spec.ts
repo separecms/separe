@@ -146,7 +146,7 @@ test('instance assistant: set up from the panel, a server setting as a card, the
     await expect(panel.getByTestId('assistant-server-note')).toContainText('Server admin')
     if (mobile) await noOverflow(page)
   } finally {
-    await api.patch('/v1/instance/modules', { data: { modules: { discussions: true } } })
+    await api.patch('/v1/instance/modules', { data: { modules: { 'workspace.discussions': true } } })
     await api.dispose()
     await context.close()
   }

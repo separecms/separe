@@ -1,4 +1,4 @@
-// TES-586: the demo's notes (the notes module; docs/getting-started/demo/what-the-demo-shows.md, checked by
+// TES-586: the demo's notes (the notes part; docs/getting-started/demo/what-the-demo-shows.md, checked by
 // test/demo-showcase.test.ts). Three notebooks (Team, Clients, Scratchpad) and eight notes written by the demo team over
 // the last weeks: a pinned launch checklist linked to a post and the home page, with subscribers, a pending reminder,
 // a discussion with replies and reactions, and two versions to compare; a moodboard with two pictures drawn here (no

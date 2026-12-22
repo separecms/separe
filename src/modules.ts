@@ -4,8 +4,10 @@
 // settings section and no MCP tools. Its HTTP routes answer `404 module_disabled` with a hint saying how to turn it on,
 // and its background jobs do not run.
 //
-// Most modules are off by default (owner decision 2026-11-10); `ai`, `forms` and `discussions` are on by default
-// (DEFAULT_ON).
+// Most modules are off by default (owner decision 2026-11-10); DEFAULT_ON lists the ones that are on.
+//
+// TES-891: a module may have parts, named `<module>.<part>` (workspace.comments). A part is a switch like a module's, with the
+// same three levels and the same stored map, and it is on only where its module is on too (ModuleInfo.partOf).
 //
 // The switch has three levels, each bounded by the one above (one resolver for modules and plugins: src/lib/switches.ts):
 //   1. The instance: Server admin › Modules & plugins (`PATCH /v1/instance/modules`, MCP `update_settings` scope "instance", section
@@ -29,7 +31,7 @@ import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizati
 export { MODULES, type ModuleName }
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
-export interface ModuleState extends SwitchState { name: ModuleName; /** 0.121: on by its own switches, but off because this required module is off */ missing?: ModuleName }
+export interface ModuleState extends SwitchState { name: ModuleName; /** 0.121: on by its own switches, but off because this required module (or the module it is a part of) is off */ missing?: ModuleName; /** The module it is a part of */ partOf?: ModuleName }
 
 /** What each module adds, and what stays available while it is off (the Studio's Modules page and the MCP tools list it). */
 export interface ModuleInfo {
@@ -44,6 +46,8 @@ export interface ModuleInfo {
   category: ModuleCategory
   /** modules-ui: modules it needs to do anything (it can be switched on alone, but stays idle without them). Information only: no switch changes another. */
   requires?: ModuleName[]
+  /** The module this is a part of: off wherever that module is off. */
+  partOf?: ModuleName
   /** modules-ui: its guide, a docs path without `.md` (the Studio's Learn more opens /help/<docs>). */
   docs: string
 }
@@ -86,15 +90,19 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
     whenOff: 'The API serves as before; requests are not logged or charted. Organization quotas still count requests.' },
   profiles: { title: 'User profiles', summary: 'Profiles for Studio users, public author pages for websites', offSummary: 'Profile screens and tools are hidden, and no profile is readable from a website. Stored profiles are kept, and turning it on again brings everything back.', category: 'website', docs: 'guides/profiles', description: 'A profile for every Studio user (display name, avatar, bio, title, links, pronouns, locale and time zone) with a visibility per field, custom profile fields from the project schema, public profiles and author archives for websites (the profiles API, -> on user fields in GROQ), and the profile tools for agents.',
     whenOff: 'Accounts, members and `user` fields keep working: a user reference holds the user id and does not resolve in GROQ. Stored profiles are kept; the profile screens, routes and tools are hidden, and no profile is readable from a website.' },
-  comments: { title: 'Comments', summary: 'Comment threads on documents, with mentions and notifications', offSummary: 'The comments panel, comment counts, notifications and emails are hidden or stop. Stored comments are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/comments', description: 'Private comment threads on documents of every type except forms (options.comments: false in the schema turns them off for a type), in the editor\'s side panel, on the whole document, a field or a block: replies, @mentions of people who can read the document, resolve and reopen, the Trash, in-app notifications and emails of comments, comment counts in the document list, and the comment tools for agents. Mentions of people in the text of a page notify without it (the bell then lists only them). Comments are never part of the content, GROQ or the public API.',
+  // TES-891: what a team writes to each other next to the content, as one module with a switch per part.
+  workspace: { title: 'Workspace', summary: 'Comments, discussions and notes for the team', offSummary: 'Comments, discussions and notes are hidden and send nothing. Everything written is kept, and turning it on again brings back the parts that were on.', category: 'collaboration', docs: 'guides/workspace',
+    description: 'What a team writes to each other next to the content, in three parts with a switch each: comments on documents, discussions (a forum for the project) and notes (personal and shared pages in notebooks). The parts share one editor for messages, mentions, files, reactions, the Inbox and the email limits, and none of them needs another one. All of it is private to the team: never part of the content, GROQ, a website or the public API.',
+    whenOff: 'Content keeps working, and people mentioned in page text are still notified. The three parts are off whatever their own switches say; the switches and everything written are kept, the Trash still empties on the retention schedule, and turning the module on again brings back the parts that were on.' },
+  'workspace.comments': { partOf: 'workspace', title: 'Comments', summary: 'Comment threads on documents, with mentions and notifications', offSummary: 'The comments panel, comment counts, notifications and emails are hidden or stop. Stored comments are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/comments', description: 'Private comment threads on documents of every type except forms (options.comments: false in the schema turns them off for a type), in the editor\'s side panel, on the whole document, a field or a block: replies, @mentions of people who can read the document, resolve and reopen, the Trash, in-app notifications and emails of comments, comment counts in the document list, and the comment tools for agents. Mentions of people in the text of a page notify without it (the bell then lists only them). Comments are never part of the content, GROQ or the public API.',
     whenOff: 'Content and the types\' comments option stay as they are. The comments panel, the counts, comment notifications and the comment tools are hidden, the comment routes answer 404 module_disabled (the route of a person\'s notifications stays) and no comment email is sent. People mentioned in page text are still notified: the bell stays and lists only those. Stored comments are kept, and their Trash still empties on the retention schedule; a person can still turn comment emails off in Account › Notifications.', },
   // TES-585: a forum per project. It reuses the comments engine (posts are comments anchored to the project) but does
-  // not need the comments module: the two switches are independent.
-  discussions: { title: 'Discussions', summary: 'A forum for each project\'s team', offSummary: 'The Discussions screen, its notifications and emails are hidden or stop. Stored discussions are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/discussions', description: 'A forum for each project\'s team: discussions with a title and a first post, replies, optional categories, pinned and locked threads, an answer marked on a question, follow and unread state, search and "Waiting for me". Posts use the comment editor: formatting, @mentions of people with access, files, reactions, edits and the Trash. Followers get notifications and emails of new replies (Account › Notifications). Discussions are private to the project\'s members, never part of the content, GROQ or the public API, and travel in snapshots and server backups. It does not need the Comments module.',
+  // not need comments on documents: the two switches are independent.
+  'workspace.discussions': { partOf: 'workspace', title: 'Discussions', summary: 'A forum for each project\'s team', offSummary: 'The Discussions screen, its notifications and emails are hidden or stop. Stored discussions are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/discussions', description: 'A forum for each project\'s team: discussions with a title and a first post, replies, optional categories, pinned and locked threads, an answer marked on a question, follow and unread state, search and "Waiting for me". Posts use the comment editor: formatting, @mentions of people with access, files, reactions, edits and the Trash. Followers get notifications and emails of new replies (Account › Notifications). Discussions are private to the project\'s members, never part of the content, GROQ or the public API, and travel in snapshots and server backups. It does not need Comments.',
     whenOff: 'Content and comments on documents keep working. The Discussions screen, its counts and notifications, the discussion routes (404 module_disabled) and the discussion tools are hidden, and no discussion email is sent. Stored discussions, posts and files are kept, and the Trash still empties on the retention schedule.', },
-  // TES-586: project notes. Independent of the comments module: a note's discussion uses the comments engine either way.
-  notes: { title: 'Notes', summary: 'Private team notes in notebooks, linked to documents', offSummary: 'The Notes screen and note reminders are hidden or stop. Stored notes are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/notes', description: 'Project notes for the team: notebooks, notes written in the page editor (images, mentions of people and documents, history with versions to compare), each personal to its author or shared with the project, pinned to the top, linked to documents, with followers who hear about changes and comments, reminders, and a discussion below each note with replies, reactions and files. The Notes screen, the note tools for agents and the notes API. Notes are private: never on a website, in a public query, llms.txt, a sitemap, a webhook or the search index.',
-    whenOff: 'Stored notes, notebooks, their discussions, subscribers and reminders are kept but hidden: the Notes screen and the note tools disappear, the notes routes answer 404 module_disabled and no reminder or note email is sent. Snapshots and server backups keep them. The comments module is not needed for a note\'s discussion, and turning notes off does not change comments on documents.', },
+  // TES-586: project notes. Independent of the comments switch: a note's discussion uses the comments engine either way.
+  'workspace.notes': { partOf: 'workspace', title: 'Notes', summary: 'Private team notes in notebooks, linked to documents', offSummary: 'The Notes screen and note reminders are hidden or stop. Stored notes are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/notes', description: 'Project notes for the team: notebooks, notes written in the page editor (images, mentions of people and documents, history with versions to compare), each personal to its author or shared with the project, pinned to the top, linked to documents, with followers who hear about changes and comments, reminders, and a discussion below each note with replies, reactions and files. The Notes screen, the note tools for agents and the notes API. Notes are private: never on a website, in a public query, llms.txt, a sitemap, a webhook or the search index.',
+    whenOff: 'Stored notes, notebooks, their discussions, subscribers and reminders are kept but hidden: the Notes screen and the note tools disappear, the notes routes answer 404 module_disabled and no reminder or note email is sent. Snapshots and server backups keep them. Comments are not needed for a note\'s discussion, and turning notes off does not change comments on documents.', },
   // 0.99 (TES-557): RSS, Atom and JSON Feed for the website: site-wide, per type, per term and per author, with WebSub.
   feeds: { title: 'Feeds', summary: 'RSS, Atom and JSON Feed of the website\'s content, with WebSub', offSummary: 'The feeds stop answering, and Settings › Feeds is hidden. The feed settings are kept, and turning it on again brings everything back.', category: 'website', docs: 'guides/feeds',
     description: 'RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of published content: one for the whole site, one per document type under its archive path, and optionally one per taxonomy term and per author, per site and language. Types opt in (Settings › Feeds or options.feed in the schema); items carry the summary, or the full text as HTML where a feed turns it on. A WebSub hub hears about every publish. The feeds are cached, with ETag and Last-Modified, and the website serves them (an SDK helper or a rewrite) or Separe does.',
@@ -117,13 +125,18 @@ export const NOT_MODULES: Record<string, string> = {
   // TES-889: parts of the notifications module
   digests: 'Digests are part of the notifications module: switch notifications, or pause the digests of a place with PUT …/notification-pauses { "part": "digests", "paused": true } (Studio: Notifications › Digests)',
   chat: 'The chat app is part of the notifications module: switch notifications, or pause it with PUT …/notification-pauses { "part": "chat", "paused": true } (Studio: Settings › Notifications › Chat app)',
+  // TES-891: parts of the workspace module, with a switch each
+  comments: 'Comments are a part of the workspace module: switch workspace.comments',
+  discussions: 'Discussions are a part of the workspace module: switch workspace.discussions',
+  notes: 'Notes are a part of the workspace module: switch workspace.notes',
 }
 
 /**
  * TES-888: the project settings of a file made before the former modules left (a snapshot, an archive): their project
  * switches become the settings that own them now, as migration 101_modules_trim did for stored settings (preview_links
  * off: nobody shares; client_details off: both areas off), and the names leave `modules`. Merged modules follow
- * MERGED_MODULES: off where every part was off (a file cannot pause a part, so one that was off is reported nowhere).
+ * MERGED_MODULES: off where every part was off (a file cannot pause a part, so one that was off is reported nowhere); parts that keep a
+ * switch keep what the file says.
  */
 export function withoutFormerModules(s: Record<string, unknown>): Record<string, unknown> {
   if (!isObj(s.modules) || !Object.keys(s.modules).some((k) => Object.hasOwn(NOT_MODULES, k))) return s
@@ -139,10 +152,11 @@ export function withoutFormerModules(s: Record<string, unknown>): Record<string,
 /** Modules that became one (src/lib/switch-merge.ts), each merged for stored switches by a migration. */
 export const MERGED_MODULES: readonly SwitchMerge[] = [
   { into: 'notifications', defaultOn: false, parts: { notifications: false, digests: false, chat: false } }, // 113_one_notifications_module.sql
+  { into: 'workspace', defaultOn: true, parts: { comments: false, discussions: true, notes: false }, keepSwitches: true }, // 120_one_workspace_module.sql
 ]
 
 /** Modules that are on until an admin turns them off. */
-const defaultOn: ModuleName[] = ['ai', 'forms', 'discussions'] // TES-634: Discussions on by default
+const defaultOn: ModuleName[] = ['ai', 'forms', 'workspace', 'workspace.discussions'] // TES-634: Discussions on by default
 export const DEFAULT_ON: readonly ModuleName[] = defaultOn
 /** Tests: change which modules are on by default (test/all-modules.ts). A stored setting still wins. */
 export function setModuleDefaults(on: readonly ModuleName[]) { defaultOn.splice(0, defaultOn.length, ...on) }
@@ -150,7 +164,13 @@ export function setModuleDefaults(on: readonly ModuleName[]) { defaultOn.splice(
 function state(app: App, name: ModuleName, projectId?: string, organizationId?: string | null, /** TES-531: the project's switches as a change would leave them */ projectModules?: unknown): ModuleState {
   const own = ownState(app, name, projectId, organizationId, projectModules)
   // 0.121: `requires` is enforced: a module whose required module is off where it is asked about is off too
-  // (agents without ai). `missing` names the module to turn on.
+  // (agents without ai). `missing` names the module to turn on. A part is off with its module, at the level that turned it off.
+  const partOf = MODULE_INFO[name].partOf
+  if (partOf) {
+    const module = state(app, partOf, projectId, organizationId, projectModules)
+    if (!module.enabled) return { ...own, enabled: false, source: module.source, missing: partOf, partOf }
+    return { ...own, partOf }
+  }
   if (own.enabled) for (const r of MODULE_INFO[name].requires ?? []) {
     if (!state(app, r, projectId, organizationId, projectModules).enabled) return { ...own, enabled: false, missing: r }
   }
@@ -172,7 +192,8 @@ export function moduleEnabled(app: App, name: ModuleName, projectId?: string, or
 
 /**
  * TES-608: a resolver for many projects whose stored switches are at hand (`settings.modules` of the project and of
- * its organization, e.g. read in one query): reads the instance switches once, then needs no look-up per project.
+ * its organization, e.g. read in one query): reads the instance switches once, then needs no look-up per project. It asks
+ * about the module's own switch, not about modules it requires or is a part of.
  */
 export function moduleResolver(app: App, name: ModuleName): (stored: { project: unknown; organization: unknown }) => boolean {
   const instance = instanceSwitches(app, 'modules')
@@ -207,8 +228,9 @@ export function setInstanceModules(app: App, changes: Partial<Record<ModuleName,
   return setInstanceSwitches(app, 'modules', changes as Record<string, boolean | null>, o)
 }
 
-/** A complete switch map: the named modules on, every other one off (the demo seed, tests; store it with `replace`). */
-export const onlyModules = (on: readonly string[]): Record<ModuleName, boolean> => Object.fromEntries(MODULES.map((m) => [m, on.includes(m)])) as Record<ModuleName, boolean>
+/** A complete switch map: the named modules on (a named part turns its module on too), every other one off (the demo seed, tests; store it with `replace`). */
+export const onlyModules = (on: readonly string[]): Record<ModuleName, boolean> =>
+  Object.fromEntries(MODULES.map((m) => [m, on.includes(m) || on.some((x) => x.startsWith(`${m}.`))])) as Record<ModuleName, boolean>
 
 /** Change the modules an organization turns off for its projects: `{ "<module>": false }`; true or null inherits again. */
 export function setOrganizationModules(app: App, organizationId: string, changes: Partial<Record<ModuleName, boolean | null>>, o: { replace?: boolean } = {}): SwitchMap | null {
@@ -237,7 +259,8 @@ export function checkModuleSettings(v: unknown): Partial<Record<ModuleName, bool
 /** The `404 module_disabled` error for a module that is off (instance-wide or for this project). */
 export function moduleDisabled(name: ModuleName, projectId?: string): SepareError {
   const inst = projectId ? 'for this instance or project' : 'for this instance'
-  return new SepareError(404, 'module_disabled', `The ${MODULE_INFO[name].title} module is off ${inst}`, {
+  const partOf = MODULE_INFO[name].partOf
+  return new SepareError(404, 'module_disabled', partOf ? `${MODULE_INFO[name].title}, a part of the ${MODULE_INFO[partOf].title} module, is off ${inst}` : `The ${MODULE_INFO[name].title} module is off ${inst}`, {
     details: { module: name, ...(projectId ? { projectId } : {}) },
     hint: `An instance admin turns it on in Server admin › Modules & plugins (MCP update_settings { scope: "instance", section: "modules", value: { "${name}": true } }); an organization administrator can turn it off for the organization (PATCH /v1/organizations/<id>/modules) and a project admin per project (PATCH /v1/projects/<project>/modules { "modules": { "${name}": false } })`,
   })
@@ -251,7 +274,8 @@ export function moduleOff(app: App, name: ModuleName, projectId?: string): Separ
   const missing = state(app, name, projectId).missing
   if (!missing) return moduleDisabled(name, projectId)
   const e = moduleDisabled(missing, projectId)
-  return new SepareError(404, 'module_disabled', `The ${MODULE_INFO[name].title} module needs the ${MODULE_INFO[missing].title} module, which is off ${projectId ? 'for this instance or project' : 'for this instance'}`, {
+  const what = MODULE_INFO[name].partOf === missing ? `${MODULE_INFO[name].title} is a part of the` : `The ${MODULE_INFO[name].title} module needs the`
+  return new SepareError(404, 'module_disabled', `${what} ${MODULE_INFO[missing].title} module, which is off ${projectId ? 'for this instance or project' : 'for this instance'}`, {
     details: { module: name, requires: missing, ...(projectId ? { projectId } : {}) }, hint: `Turn the ${MODULE_INFO[missing].title} module on: ${e.hint}` })
 }
 

@@ -328,7 +328,7 @@ test('TES-501: the publishing calendar\'s coming weeks are not empty', () => {
 })
 
 test('TES-521: comments are on for every type but the site settings; the Onboarding page has threads and a mention under the bell', () => {
-  assert.equal(moduleEnabled(app, 'comments', pid), true)
+  assert.equal(moduleEnabled(app, 'workspace.comments', pid), true)
   const schema = app.schemas.get(pid)
   for (const t of ['handbook', 'post', 'page']) assert.equal(commentsEnabled(schema.get(t)), true, `${t}: TES-623, on by default`)
   assert.equal(schema.get('siteSettings')!.options?.comments, false, 'TES-623: the site settings opt out')
@@ -484,7 +484,7 @@ test('TES-561: preview links: a draft post and the open release are shared, one 
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {
-  assert.equal(moduleEnabled(app, 'discussions', pid), true, 'the seed turns the module on')
+  assert.equal(moduleEnabled(app, 'workspace.discussions', pid), true, 'the seed turns the module on')
   const admin = app.admin.userByEmail('demo@example.com')!
   const dctx = { project, access: app.identity.userAccess(pid, admin)! }
   const svc = discussions(app)
@@ -1591,7 +1591,7 @@ test('0.100 (TES-656): a custom feed: every blog post as JSON and CSV on each we
 })
 
 test('TES-586: notes: three notebooks, eight notes (pinned, with pictures, personal, linked, followed, a reminder, a discussion, two versions)', () => {
-  assert.equal(moduleEnabled(app, 'notes', pid), true)
+  assert.equal(moduleEnabled(app, 'workspace.notes', pid), true)
   const svc = notes(app)
   const list = svc.list(ctx)
   assert.deepEqual(list.notebooks.map((b) => b.title), ['Clients', 'Scratchpad', 'Team']) // TES-828: no notebook named like the Personal filter

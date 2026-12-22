@@ -9,7 +9,7 @@
 //
 //   website    sites or a preview URL · a public type with a slug · the seo or geo plugin · the feeds or analytics
 //              module · webhooks (deploy hooks are webhooks)
-//   workspace  pages (a type in document mode) · a private default dataset · the notes module, or a shared
+//   workspace  pages (a type in document mode) · a private default dataset · the notes part, or a shared
 //              board or timeline view · page or database templates (TES-849: template documents of the default dataset)
 //   leads      the forms module with a form type (2)
 //
@@ -63,7 +63,7 @@ export function purposeFacts(app: App, project: Project, dataset?: Dataset): Pur
     sites: (s.sites ?? []).length > 0 || !!s.preview?.url,
     publicSlugType: ds.visibility === 'public' && types.some((t) => t.visibility !== 'private' && (t.fields ?? []).some((f) => f.type === 'slug')),
     plugins: ['seo', 'geo', 'seo-insights'].filter((n) => { try { return app.plugins.isEnabled(project, n) } catch { return false } }),
-    modules: ['feeds', 'analytics', 'notes', 'forms', 'agents', 'comments'].filter(on),
+    modules: ['feeds', 'analytics', 'workspace.notes', 'forms', 'agents', 'workspace.comments'].filter(on),
     webhooks: app.admin.hooks(project.id).length,
     pages: types.some((t) => editorOptions(t)?.mode === 'document'),
     privateDataset: ds.visibility === 'private',
@@ -97,7 +97,7 @@ export function scorePurposes(f: PurposeFacts): ProjectPurposes {
   if (f.webhooks) add('website', 'webhooks')
   if (f.pages) add('workspace', 'pages')
   if (f.privateDataset) add('workspace', 'private dataset')
-  const work = ['notes'].filter(has)
+  const work = has('workspace.notes') ? ['notes'] : []
   const boards = f.viewLayouts.filter((l) => l === 'board' || l === 'timeline')
   if (work.length || boards.length) add('workspace', work.length ? work.join(' and ') : `${boards[0]} views`)
   if (f.templates) add('workspace', 'templates')

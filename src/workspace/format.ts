@@ -19,3 +19,11 @@ export function plainText(body: string): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/** The start of a comment's or a post's text, for a Trash row. */
+export const excerpt = (v: { body: string; mentions: { id: string; name: string }[]; attachments: unknown[] }): string => {
+  const names = new Map(v.mentions.map((m) => [m.id, m.name]))
+  const text = plainText(v.body.replace(/<@([A-Za-z0-9_-]{1,64})>/g, (_, id: string) => `@${names.get(id) ?? 'someone'}`))
+  if (text) return text.length > 140 ? `${text.slice(0, 139)}…` : text
+  return v.attachments.length ? `${v.attachments.length} file${v.attachments.length === 1 ? '' : 's'}` : ''
+}

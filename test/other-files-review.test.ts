@@ -24,7 +24,7 @@ import { callEffects } from '../src/ai/runtime/classify.ts'
 import { decideCall } from '../src/ai/autonomy.ts'
 import { ANN } from '../src/mcp/registry.ts'
 import { blobPut } from '../src/media/media.ts'
-import { attachmentBlobKey } from '../src/comments/attachments.ts'
+import { attachmentBlobKey } from '../src/workspace/attachments.ts'
 
 const h = await securityHarness({})
 test.after(() => h.cleanup())
@@ -63,7 +63,7 @@ const del = async (source: string, id: string) => (await call('POST', `${F}/dele
 
 test('setup', async () => {
   assert.equal((await call('POST', `${V}/schema/deploy`, { body: { schema: SCHEMA } })).status, 200)
-  setInstanceModules(app, onlyModules(['forms', 'comments']), { replace: true })
+  setInstanceModules(app, onlyModules(['forms', 'workspace.comments']), { replace: true })
 })
 
 test('D2: an upload that reuses an orphan\'s bytes during a cleanup keeps the file (touch + re-check before delete)', async () => {

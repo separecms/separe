@@ -16,7 +16,7 @@ import { orgApi, orgKeys, orgsUnsupported, type OrgSettings } from '@/lib/organi
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/app/common'
 import { PluginIconBox, categoryLabel } from '@/components/plugins/PluginOverview'
-import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleCatalogRows, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
@@ -36,7 +36,11 @@ export function OrgModules() {
   const level = { phrase: `for ${org.name}` }
   const instanceOn = (name: string) => !!view.data?.modules.find((m) => m.name === name)?.enabled
   const moduleOn = switchOn(org.settings?.modules)
-  const orgOn = (name: string) => moduleOn(name, instanceOn(name))
+  // A part (Notes) is on only where its module (Workspace) is on too; the instance's answer has that already.
+  const orgOn = (name: string): boolean => {
+    const partOf = view.data?.modules.find((m) => m.name === name)?.partOf
+    return moduleOn(name, instanceOn(name)) && (!partOf || orgOn(partOf))
+  }
   const titleOf = (name: string) => view.data?.modules.find((m) => m.name === name)?.title ?? name
   const refresh = () => qc.invalidateQueries({ queryKey: orgKeys.detail(oid) }).then(() => qc.invalidateQueries({ queryKey: ['project'] }))
   // Plugins: the catalog arrives with plugin API v2; a server without it shows no plugin list.
@@ -65,11 +69,11 @@ export function OrgModules() {
   const instanceLink = me?.user.isInstanceAdmin ? <Link className="underline underline-offset-2" to="/instance/modules">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'
   const offOnServer = <RowBadge locked testId="row-off-above">Off on this server</RowBadge>
 
-  const modules: CatalogRow[] | undefined = view.data?.modules.map((m) => {
+  const modules: CatalogRow[] | undefined = view.data && moduleCatalogRows(view.data.modules, (m) => {
     const avail = instanceOn(m.name)
     return moduleCatalogRow(m, {
       on: orgOn(m.name), unavailable: !avail, disabled: !canManage || !avail || busy !== null, badges: !avail ? offOnServer : undefined,
-      switchLabel: `${m.title} module for ${org.name}`, idPrefix: 'org-module', onToggle: (on) => setModule(m.name, on), titleOf,
+      switchFor: `for ${org.name}`, isOn: orgOn, idPrefix: 'org-module', onToggle: (on) => setModule(m.name, on), titleOf,
       note: !avail ? <>Off on this server: an instance admin turns it on in {instanceLink}.</> : 'On for the organization\'s projects unless a project admin turns it off for one project.',
     })
   })

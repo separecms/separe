@@ -266,7 +266,7 @@ test('CLI: separe instance | on | off against a data directory (the way out of a
     const on = cli('on', 'firewall', 'analytics', '--json')
     assert.equal(on.status, 0, on.stderr)
     const states = Object.fromEntries((JSON.parse(on.stdout).modules as { name: string; enabled: boolean; source: string }[]).map((m) => [m.name, [m.enabled, m.source]]))
-    assert.deepEqual([states.firewall, states.analytics, states.ai, states.notes], [[true, 'instance'], [true, 'instance'], [true, 'default'], [false, 'default']])
+    assert.deepEqual([states.firewall, states.analytics, states.ai, states['workspace.notes']], [[true, 'instance'], [true, 'instance'], [true, 'default'], [false, 'default']])
     assert.equal(cli('off', 'firewall').status, 0)
     assert.match(cli().stdout, /off\s+firewall\s+module/)
   } finally { rmSync(d, { recursive: true, force: true }) }

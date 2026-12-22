@@ -130,8 +130,8 @@ function Toggle({ label, hint, checked, onChange, disabled }: { label: string; h
  */
 function CommentsOption({ t, readOnly, update }: { t: Json; readOnly: boolean; update: (patch: Json) => void }) {
   const on = commentsOf(t)
-  const moduleOn = useOptionalProject()?.moduleOn('comments') ?? true
-  const offNote = !moduleOn && <p className="text-xs text-muted-foreground" data-testid="comments-module-off">The Comments module is off for this project, so no comments show until an admin turns it on (Server admin › Modules).</p>
+  const moduleOn = useOptionalProject()?.moduleOn('workspace.comments') ?? true
+  const offNote = !moduleOn && <p className="text-xs text-muted-foreground" data-testid="comments-module-off">Comments are off for this project, so no comments show until an admin turns them on (Server admin › Modules & plugins).</p>
   return (
     <SettingsSection id="comments" title="Comments" hint="Private comment threads on a document, a field or a block, with @mentions and notifications. Never part of the content or the API websites read."
       state={on ? (moduleOn ? 'On' : 'On (module off)') : 'Off'}>

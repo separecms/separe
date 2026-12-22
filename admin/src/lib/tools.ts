@@ -130,7 +130,7 @@ export const TOOLS: ProjectTool[] = [
   // TES-586: the team's notes next to the content, personal or shared.
   defineTool({
     id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', hint: 'Team notes in notebooks: personal or shared, linked to documents, with subscribers, reminders and a discussion', help: 'guides/notes.md',
-    perm: 'content:read', module: 'notes',
+    perm: 'content:read', module: 'workspace.notes',
     routes: [{ path: 'notes', screen: screen(() => import('@/screens/notes/NotesPage'), 'NotesPage') }, { path: 'notes/:noteId', screen: screen(() => import('@/screens/notes/NotePage'), 'NotePage') }],
   }),
   // TES-771: the person's one Inbox (Needs you, Updates, My work, All tasks), in every role's sidebar. Its count is on the
@@ -143,7 +143,7 @@ export const TOOLS: ProjectTool[] = [
   // TES-585: a forum for the team.
   defineTool({
     id: 'discussions', label: 'Discussions', icon: MessagesSquare, section: 'work', hint: 'Talk with your team: announcements, questions and ideas, with replies, mentions and files', help: 'guides/discussions.md',
-    perm: 'discussions:read', module: 'discussions', badge: { word: 'unread', useCount: () => useUnreadDiscussions() },
+    perm: 'discussions:read', module: 'workspace.discussions', badge: { word: 'unread', useCount: () => useUnreadDiscussions() },
     routes: [{ path: 'discussions', screen: screen(() => import('@/screens/discussions/DiscussionsPage'), 'DiscussionsPage') }, { path: 'discussions/:id', screen: screen(() => import('@/screens/discussions/DiscussionPage'), 'DiscussionPage') }],
   }),
   defineTool({

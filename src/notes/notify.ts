@@ -32,11 +32,11 @@ import { moduleEnabled } from '../modules.ts'
 import { people } from '../content/people.ts'
 import { startNotice } from '../email/notices.ts' // TES-671
 import { noteEmail } from '../email/templates.ts'
-import { EMAIL_WINDOW_MS } from '../comments/email-limits.ts'
-import { textMentions } from '../comments/mentions.ts'
+import { EMAIL_WINDOW_MS } from '../workspace/email-limits.ts'
+import { textMentions } from '../workspace/mentions.ts'
 import { comments, onCommentAdded, type CommentAuthor } from '../comments/service.ts'
 import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
-import { plainText } from '../comments/format.ts'
+import { plainText } from '../workspace/format.ts'
 import { NOTE_TYPE, NOTE_LIMITS, authorOf, iconOf, isNoteDoc, isShared, studioDocPath, type NoteDoc } from './model.ts'
 import { canReadNote } from './access.ts'
 import { bodyText } from './service.ts'
@@ -190,7 +190,7 @@ export class NotesNotify {
     const projects = (stmt(this.#db, `SELECT DISTINCT project_id FROM note_reminders WHERE sent_at IS NULL AND at <= ? AND ${notInTrash()}`).all(until) as { project_id: string }[]).map((r) => r.project_id)
     const gone = projects.filter((p) => !this.app.admin.project(p))
     for (const p of gone) stmt(this.#db, 'DELETE FROM note_reminders WHERE project_id = ?').run(p)
-    const open = projects.filter((p) => !gone.includes(p) && moduleEnabled(this.app, 'notes', p))
+    const open = projects.filter((p) => !gone.includes(p) && moduleEnabled(this.app, 'workspace.notes', p))
     if (!open.length) return 0
     const due = stmt(this.#db, `SELECT * FROM note_reminders WHERE sent_at IS NULL AND at <= ? AND project_id IN (${open.map(() => '?').join(',')}) ORDER BY at LIMIT 100`).all(until, ...open) as ReminderRow[]
     let sent = 0
@@ -198,7 +198,7 @@ export class NotesNotify {
       const project = this.app.admin.project(r.project_id)
       const ds = project ? this.app.admin.datasets(project.id).find((x) => x.id === r.dataset_id) : undefined
       if (!project || !ds) { stmt(this.#db, 'DELETE FROM note_reminders WHERE id = ?').run(r.id); continue }
-      if (!moduleEnabled(this.app, 'notes', project.id)) continue // waits until the module is on again
+      if (!moduleEnabled(this.app, 'workspace.notes', project.id)) continue // waits until the module is on again
       const d = this.app.store.load(ds).get(r.note_id)
       if (!d || d._type !== NOTE_TYPE) { stmt(this.#db, 'DELETE FROM note_reminders WHERE id = ?').run(r.id); continue }
       // Claim it: two processes never send one reminder twice.
@@ -236,7 +236,7 @@ export class NotesNotify {
   /**
    * A write changed a note's page (title, text, icon, cover or properties): its subscribers (not the writer) get a notice; emails wait for quiet. Then
    * the people the write newly mentions follow the note: after the notices, so this save is told to them once, by the
-   * mention notice (src/comments/mentions.ts), not a second time as a change.
+   * mention notice (src/workspace/mentions.ts), not a second time as a change.
    */
   changed(ctx: Ctx, before: Doc | null, after: Doc, w: PreparedWrite) {
     const actor = actorOf(ctx.access)
@@ -271,7 +271,7 @@ export class NotesNotify {
       const project = this.app.admin.project(r.project_id)
       const ds = project ? this.app.admin.datasets(project.id).find((x) => x.id === r.dataset_id) : undefined
       const d = ds ? this.app.store.load(ds).get(r.note_id) : undefined
-      if (!project || !ds || !d || !moduleEnabled(this.app, 'notes', project.id)) { stmt(this.#db, 'UPDATE note_notifications SET emailed_at = ? WHERE id = ?').run(nowIso(), r.id); continue }
+      if (!project || !ds || !d || !moduleEnabled(this.app, 'workspace.notes', project.id)) { stmt(this.#db, 'UPDATE note_notifications SET emailed_at = ? WHERE id = ?').run(nowIso(), r.id); continue }
       if (this.#email(project, ds, d, r, { kind: 'updated' })) sent++
     }
     return sent
@@ -317,7 +317,7 @@ export class NotesNotify {
 
   /** A person's notices about notes in a project, newest first, only those they may still read. */
   list(access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): UpdateNotice[] {
-    if (!moduleEnabled(this.app, 'notes', project.id)) return []
+    if (!moduleEnabled(this.app, 'workspace.notes', project.id)) return []
     const datasets = new Map(this.app.admin.datasets(project.id).map((d) => [d.id, d]))
     const labels = people(this.app, project, access)
     const readable = (r: NoticeRow): Doc | null => {
@@ -422,8 +422,8 @@ export function installNotesNotify(app: App) {
   svc.forgetDocuments = (ds, ids) => { try { notesNotify(app).forget(ds, ids) } catch { /* best effort */ } return forget(ds, ids) }
 }
 
-/** main.ts: the reminder job and the email job of the notes module (app.jobs). */
+/** main.ts: the reminder job and the email job of the notes part (app.jobs). */
 export function startNotesJobs(app: App) {
-  app.jobs.every('note-reminders', { intervalMs: 30_000, firstMs: 10_000, module: 'notes', run: () => notesNotify(app).runReminders() })
-  app.jobs.every('note-emails', { intervalMs: 60_000, firstMs: 60_000, module: 'notes', run: () => notesNotify(app).runEmails() })
+  app.jobs.every('note-reminders', { intervalMs: 30_000, firstMs: 10_000, module: 'workspace.notes', run: () => notesNotify(app).runReminders() })
+  app.jobs.every('note-emails', { intervalMs: 60_000, firstMs: 60_000, module: 'workspace.notes', run: () => notesNotify(app).runEmails() })
 }

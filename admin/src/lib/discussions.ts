@@ -108,7 +108,7 @@ export function useDiscussionCategories() {
 /** The number of discussions the person has not read (the sidebar's badge); only while the module is on and they may read them. */
 export function useUnreadDiscussions() {
   const p = useOptionalProject()
-  const on = !!p && p.moduleOn('discussions') && p.can('discussions:read')
+  const on = !!p && p.moduleOn('workspace.discussions') && p.can('discussions:read')
   const q = useQuery({ queryKey: discussionKeys.unread(p?.pid ?? ''), enabled: on, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false, queryFn: () => api<{ unread: number }>(`/v1/projects/${encodeURIComponent(p!.pid)}/discussions/unread-count`).then((r) => r.unread) }) // TES-585 review: one cheap query
   return on ? q.data ?? 0 : 0
 }

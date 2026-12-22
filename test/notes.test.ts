@@ -2,7 +2,7 @@
 // part of the project's schema), the read rule (personal notes for their author only, admins included; shared notes
 // for people of the project; never websites, GROQ, webhooks, exports of others' personal notes), the write rules,
 // notebooks, subscribers and their notices (bell and email, grouped edits), reminders (a job that survives a restart),
-// the discussion through the comment engine with the comments module off, versions, activity, the module switch, and
+// the discussion through the comment engine with the comments part off, versions, activity, the module switch, and
 // the MCP tools with their denials.
 import { test } from 'node:test'
 import { moduleAt } from './route-module.ts'
@@ -41,7 +41,7 @@ let readToken = '', writeToken = '', adminToken = ''
 let shared = '', personal = '', notebook = ''
 
 test('setup: the module, a schema, members and tokens', async () => {
-  setInstanceModules(h.app, onlyModules(['notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.notes']), { replace: true })
   const d = await h.call('POST', `${V}/schema/deploy`, { body: { schema: { types: [
     { name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] },
   ] } } })
@@ -58,10 +58,10 @@ test('setup: the module, a schema, members and tokens', async () => {
 })
 
 test('the module: its switch, description and routes', () => {
-  assert.match(MODULE_INFO.notes.description, /personal to its author or shared/)
-  assert.match(MODULE_INFO.notes.whenOff, /kept but hidden/)
-  assert.equal(moduleAt(h.http, `/p/${h.pid}/v1/notes/production`), 'notes')
-  assert.deepEqual(routeAt(h.http, 'GET', `/p/${h.pid}/v1/comments/production`)?.facts.openedBy, ['notes'])
+  assert.match(MODULE_INFO['workspace.notes'].description, /personal to its author or shared/)
+  assert.match(MODULE_INFO['workspace.notes'].whenOff, /kept but hidden/)
+  assert.equal(moduleAt(h.http, `/p/${h.pid}/v1/notes/production`), 'workspace.notes')
+  assert.deepEqual(routeAt(h.http, 'GET', `/p/${h.pid}/v1/comments/production`)?.facts.openedBy, ['workspace.notes'])
 })
 
 test('notebooks: create, list, a duplicate name is refused', async () => {
@@ -183,13 +183,13 @@ test('subscribers hear about changes: one grouped notice in the bell, one email 
   assert.equal(read.json.changed, 1)
 })
 
-test('the discussion works with the comments module off; subscribers hear about comments', async () => {
+test('the discussion works with the comments part off; subscribers hear about comments', async () => {
   const c = await h.call('POST', C, { ...as(viewer), body: { documentId: shared, body: 'Looks good to me' } })
   assert.equal(c.status, 201, c.text)
   const bell = await updatesOf(h.call, h.pid, as(other))
   assert.ok(bell.json.notifications.some((n: { reason: string; note?: { kind: string } }) => n.reason === 'note' && n.note?.kind === 'comment'))
   const onPost = await h.call('POST', C, { ...as(editor), body: { documentId: 'post-a', body: 'x' } })
-  assert.equal(onPost.status, 404, 'other documents keep needing the comments module')
+  assert.equal(onPost.status, 404, 'other documents keep needing the comments part')
   assert.equal(onPost.json.error.code, 'module_disabled')
   const mine = await h.call('POST', C, { ...as(other), body: { documentId: personal, body: 'x' } })
   assert.equal(mine.status, 404, 'a personal note of someone else does not exist for the caller')
@@ -396,7 +396,7 @@ test('the module off: routes 404 module_disabled, the data stays', async () => {
   assert.equal(r.json.error.code, 'module_disabled')
   assert.equal((await h.call('GET', `${C}?documentId=${shared}`, as(editor))).status, 404)
   assert.ok(h.app.store.load(h.app.admin.datasets(h.pid)[0]).has(shared))
-  setInstanceModules(h.app, onlyModules(['notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.notes']), { replace: true })
 })
 
 test('MCP: the notes toolset, personal notes of others never visible to agents, delete needs confirm', async () => {
@@ -437,7 +437,7 @@ test('dataset export: notes as the caller may read them; an admin\'s export leav
 
 test('dataset export with comments: a note\'s discussion comes along, as the caller may read the note', async () => {
   const { gunzipSync } = await import('node:zlib')
-  setInstanceModules(h.app, onlyModules(['notes', 'comments']), { replace: true }) // an export with comments needs the comments module
+  setInstanceModules(h.app, onlyModules(['workspace.notes', 'workspace.comments']), { replace: true }) // an export with comments needs the comments part
   try {
     const text = async (who: Record<string, string>) => {
       const r = await h.http.request(`http://cms.test/v1/projects/${h.pid}/export?dataset=production&comments=1`, { headers: who })
@@ -455,7 +455,7 @@ test('dataset export with comments: a note\'s discussion comes along, as the cal
     const owner = await text({ cookie: h.owner.cookie })
     assert.ok(owner.includes('Shared remark in the export'))
     assert.ok(!owner.includes('Personal remark in the export'), 'never the discussion of someone else\'s personal note')
-  } finally { setInstanceModules(h.app, onlyModules(['notes']), { replace: true }) }
+  } finally { setInstanceModules(h.app, onlyModules(['workspace.notes']), { replace: true }) }
 })
 
 test('files of notes (TES-587): private files in Media › Other files (source private) for who may read the note, counted in storage, never orphans', async () => {

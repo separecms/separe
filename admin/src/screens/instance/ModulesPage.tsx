@@ -21,7 +21,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState, PageHeader } from '@/components/app/common'
 import { LoadErrors } from '@/components/plugins/LoadErrors'
 import { AuthorLine, PluginIconBox, categoryLabel } from '@/components/plugins/PluginOverview'
-import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow, type RowStatus, type CatalogTab } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleCatalogRows, moduleDependants, pluginOffSummary, type CatalogRow, type RowStatus, type CatalogTab } from '@/components/modules/ModulesPlugins'
 import { toastError } from '@/lib/toast'
 
 const SERVER = { phrase: 'for this server' }
@@ -48,8 +48,8 @@ export function ModulesPanel({ defaultTab }: { defaultTab?: CatalogTab }) {
     if (!on && !(await confirmTurnOff({ kind: 'module', title: m?.title ?? name, level: SERVER, summary: m?.offSummary, dependants: moduleDependants(name, v?.modules, isOn, llmPluginsOf(catalog.data?.plugins)) }))) return
     save.mutate({ [name]: on })
   }
-  const modules: CatalogRow[] | undefined = v?.modules.map((m) => moduleCatalogRow(m, {
-    on: m.enabled, disabled: save.isPending, switchLabel: `${m.title} module`, idPrefix: 'module', onToggle: (on) => toggle(m.name, on), titleOf, showDefault: true,
+  const modules: CatalogRow[] | undefined = v && moduleCatalogRows(v.modules, (m) => moduleCatalogRow(m, {
+    on: m.enabled, disabled: save.isPending, isOn, idPrefix: 'module', onToggle: (on) => toggle(m.name, on), titleOf, showDefault: true,
     note: 'This server decides what is available. An organization can turn it off for its projects, and a project admin for one project.',
   }))
   const plugins = useInstancePlugins(catalog)

@@ -9,7 +9,7 @@ export function installNotesLifecycle(app: App) {
   // TES-586: the Trash of documents never lists notes and notebooks; their own kind does.
   for (const type of NOTE_TYPES) lifecycle.ownTrash.add(type)
   lifecycle.addTrash({
-    kind: 'notes', modules: ['notes'],
+    kind: 'notes', modules: ['workspace.notes'],
     list: (ctx) => notes(app).trashed(ctx).map((n) => ({
       id: n.id, kind: 'note' as const, title: n.title, on: null, author: n.author, deletedAt: n.deletedAt, deletedBy: n.deletedBy, expiresAt: n.expiresAt,
       can: { restore: true, purge: true },

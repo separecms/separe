@@ -1,7 +1,7 @@
 // TES-482 (N3): mentions of people in page text. Typing "@" in a Notion-style page lists the people who may read it,
 // picking one inserts a chip with their name (the stored value is the user id only), the person finds the mention
 // under the bell and opens the page at its block, and a mention of someone no longer in the project shows "Former
-// member". Each run creates its own project with the comments module off (page mentions notify without it) and a second
+// member". Each run creates its own project with the comments part off (page mentions notify without it) and a second
 // person to mention. Runs at desktop width and at 375 px (the "@" menu is a bottom sheet there).
 // SEPARE_E2E_SHOTS=<folder> saves screenshots of the menu, the chip and the bell.
 import { test, expect, uid, adminApi, seeded, type APIRequestContext } from '../support/fixtures.ts'
@@ -31,8 +31,8 @@ test.beforeAll(async () => {
   expect((await api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } })).status()).toBe(200)
   const s = await api.put(`/v1/projects/${PID}/schema`, { data: schema })
   expect(s.status(), await s.text()).toBe(200)
-  // TES-482 (N3): page mentions notify whether or not the comments module is on: it stays off here.
-  expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { comments: false } } })).ok()).toBe(true)
+  // TES-482 (N3): page mentions notify whether or not the comments part is on: it stays off here.
+  expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.comments': false } } })).ok()).toBe(true)
   const email = `${uid('nora-')}@example.com`
   const u = await api.post('/v1/instance/users', { data: { email, name: nora.name, password: PASSWORD } })
   expect(u.status(), await u.text()).toBe(201)
@@ -126,7 +126,7 @@ test('@ lists the people who may read the page; the chip shows the name, the id 
   await item.getByTestId('inbox-item-link').click()
   await expect(hers).toHaveURL(new RegExp(`/content/wiki/${id}\\?block=intro`))
   await expect(hers.getByTestId('page-title')).toHaveValue(title)
-  // No comment UI while the comments module is off: no comments button, no comment items in the bell.
+  // No comment UI while the comments part is off: no comments button, no comment items in the bell.
   await expect(hers.getByTestId('open-comments')).toHaveCount(0)
   await expect(hers.getByTestId('field-comment')).toHaveCount(0)
   await hers.context().close()

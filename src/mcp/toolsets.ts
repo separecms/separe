@@ -199,7 +199,7 @@ export function projectDigest(app: App, project: Project, access: Access, budget
     const ds0 = app.dataset(project)
     if (inDatasetScope(access, ds0.name)) counts = app.content.typeCountsFor({ project, ds: ds0, access }, 'drafts')
   } catch { /* no default dataset, or not readable */ }
-  const ctx = { ...digestContext(project.settings, { dataset: project.settings.defaultDataset, counts }), comments: moduleEnabled(app, 'comments', project.id) } // TES-521
+  const ctx = { ...digestContext(project.settings, { dataset: project.settings.defaultDataset, counts }), comments: moduleEnabled(app, 'workspace.comments', project.id) } // TES-521
   return budget === undefined ? instructionsDigest(app.schemas.get(project.id), ctx) : schemaDigest(app.schemas.get(project.id), ctx, budget)
 }
 

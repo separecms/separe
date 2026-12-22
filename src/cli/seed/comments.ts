@@ -11,8 +11,8 @@ import type { Ctx } from '../../content/service.ts'
 import type { ApiToken, User } from '../../store/types.ts'
 import { resolveAccess } from '../../auth/permissions.ts'
 import { comments } from '../../comments/service.ts'
-import { commentAttachments } from '../../comments/attachments.ts'
-import { personMayRead } from '../../comments/mentions.ts'
+import { commentAttachments } from '../../workspace/attachments.ts'
+import { personMayRead } from '../../workspace/mentions.ts'
 
 type Person = 'admin' | 'editor' | 'contributor' | 'developer' | 'translator'
 type Block = { _key?: string; _type?: string; children?: { text?: string }[] }

@@ -377,7 +377,7 @@ export interface TypeDef {
    * minor change. `dates.planned` (a date or datetime field) holds when a draft is planned or due: the publishing
    * calendar shows the draft on that day; without it a draft's published date is its planned date.
    * `schedule: false` turns single-document scheduling off for the type (docs/reference/schema/types.md#type-options).
-   * `comments: true` turns on private comment threads for documents of the type (the comments module; not on form types).
+   * `comments: true` turns on private comment threads for documents of the type (the comments part of the workspace module; not on form types).
    * `locked: true` (TES-684) makes the documents of the type read-only for everyone (409
    * document_type_locked); a project admin can unlock it in the Studio, also for a while. Not on form types.
    * `embargo: "<datetime field>"` (TES-559): a document whose value in that field is in the future cannot be published

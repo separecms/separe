@@ -8,7 +8,7 @@
 // <name> --refresh` brings them current (src/cli/seed-refresh.ts finds each by its name in the organization).
 import type { App } from '../../../server/context.ts'
 import type { User } from '../../../store/types.ts'
-import { MODULES, setProjectModules } from '../../../modules.ts'
+import { onlyModules, setProjectModules } from '../../../modules.ts'
 import { DEMO_TEAM } from '../people.ts'
 import { useCaseKit, type PersonKey, type UseCase } from './kit.ts'
 import { seedPins } from '../pins.ts'
@@ -43,7 +43,7 @@ export async function seedUseCases(app: App, opts: { organizationId: string; own
       datasets: [{ name: 'production', visibility: uc.private ? 'private' : 'public' }] })
     if (uc.settings) app.admin.updateProject(project.id, { settings: uc.settings as never })
     // Only the modules it uses; the rest off in this project (the instance may have every module on for the Demo site).
-    setProjectModules(app, project.id, Object.fromEntries(MODULES.map((m) => [m, uc.modules.includes(m)])))
+    setProjectModules(app, project.id, onlyModules(uc.modules))
     for (const name of uc.plugins ?? []) if (app.plugins.plugins.has(name) && app.plugins.instanceEnabled(name)) app.plugins.switchProject(project.id, { [name]: true })
     const store = app.identity.store
     for (const [k, role] of Object.entries(uc.members)) { const u = people[k as PersonKey]; if (u && u.id !== opts.owner.id) store.setMember(project.id, u.id, role!, null) }

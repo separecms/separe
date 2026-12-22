@@ -84,20 +84,20 @@ GET /p/:pid/:ver/calendar/:dataset  tier=open anonymous=401:unauthorized reader=
 POST /p/:pid/:ver/calendar/:dataset/plan  tier=agent dry whilePaused anonymous=401:unauthorized reader=404:not_found
 POST /p/:pid/:ver/calendar/:dataset/reschedule  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/chat/:id/events  module=notifications tier=agent anonymous=404:not_found reader=404:not_found
-GET /p/:pid/:ver/comments/:dataset  module=comments tier=open openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-POST /p/:pid/:ver/comments/:dataset  module=comments tier=agent openedBy=notes dry anonymous=401:unauthorized reader=403:comments_forbidden
-DELETE /p/:pid/:ver/comments/:dataset/:id  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-GET /p/:pid/:ver/comments/:dataset/:id  module=comments tier=open openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-PATCH /p/:pid/:ver/comments/:dataset/:id  module=comments tier=agent openedBy=notes dry anonymous=401:unauthorized reader=403:comments_forbidden
-DELETE /p/:pid/:ver/comments/:dataset/:id/reactions  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-POST /p/:pid/:ver/comments/:dataset/:id/reactions  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-POST /p/:pid/:ver/comments/:dataset/:id/resolve  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-POST /p/:pid/:ver/comments/:dataset/attachments  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-DELETE /p/:pid/:ver/comments/:dataset/attachments/:aid  module=comments tier=agent openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
-GET /p/:pid/:ver/comments/:dataset/attachments/:aid  module=comments tier=open openedBy=notes anonymous=404:comment_attachment_not_found reader=404:comment_attachment_not_found
-GET /p/:pid/:ver/comments/:dataset/counts  module=comments tier=open openedBy=notes anonymous=400:bad_request reader=400:bad_request
-POST /p/:pid/:ver/comments/:dataset/counts  module=comments tier=agent openedBy=notes whilePaused anonymous=400:bad_request reader=400:bad_request
-GET /p/:pid/:ver/comments/:dataset/people  module=comments tier=open openedBy=notes anonymous=401:unauthorized reader=403:comments_forbidden
+GET /p/:pid/:ver/comments/:dataset  module=workspace.comments tier=open openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+POST /p/:pid/:ver/comments/:dataset  module=workspace.comments tier=agent openedBy=workspace.notes dry anonymous=401:unauthorized reader=403:comments_forbidden
+DELETE /p/:pid/:ver/comments/:dataset/:id  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+GET /p/:pid/:ver/comments/:dataset/:id  module=workspace.comments tier=open openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+PATCH /p/:pid/:ver/comments/:dataset/:id  module=workspace.comments tier=agent openedBy=workspace.notes dry anonymous=401:unauthorized reader=403:comments_forbidden
+DELETE /p/:pid/:ver/comments/:dataset/:id/reactions  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+POST /p/:pid/:ver/comments/:dataset/:id/reactions  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+POST /p/:pid/:ver/comments/:dataset/:id/resolve  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+POST /p/:pid/:ver/comments/:dataset/attachments  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+DELETE /p/:pid/:ver/comments/:dataset/attachments/:aid  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
+GET /p/:pid/:ver/comments/:dataset/attachments/:aid  module=workspace.comments tier=open openedBy=workspace.notes anonymous=404:comment_attachment_not_found reader=404:comment_attachment_not_found
+GET /p/:pid/:ver/comments/:dataset/counts  module=workspace.comments tier=open openedBy=workspace.notes anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/comments/:dataset/counts  module=workspace.comments tier=agent openedBy=workspace.notes whilePaused anonymous=400:bad_request reader=400:bad_request
+GET /p/:pid/:ver/comments/:dataset/people  module=workspace.comments tier=open openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
 POST /p/:pid/:ver/data/actions/:dataset  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
 GET /p/:pid/:ver/data/backlinks/:dataset/:id  tier=open anonymous=404:not_found reader=404:not_found
 POST /p/:pid/:ver/data/bulk/:dataset  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
@@ -149,22 +149,22 @@ POST /p/:pid/:ver/import/:dataset/notion  tier=agent dry anonymous=401:unauthori
 GET /p/:pid/:ver/llms.txt  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/mentions/:dataset/names  tier=open anonymous=401:unauthorized reader=400:bad_request
 GET /p/:pid/:ver/mentions/:dataset/people  tier=open anonymous=401:unauthorized reader=403:forbidden
-GET /p/:pid/:ver/notes/:dataset  module=notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
-POST /p/:pid/:ver/notes/:dataset  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-DELETE /p/:pid/:ver/notes/:dataset/:id  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-GET /p/:pid/:ver/notes/:dataset/:id  module=notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
-PATCH /p/:pid/:ver/notes/:dataset/:id  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-POST /p/:pid/:ver/notes/:dataset/:id/follow  module=notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
-GET /p/:pid/:ver/notes/:dataset/:id/people  module=notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
-POST /p/:pid/:ver/notes/:dataset/:id/read  module=notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
-POST /p/:pid/:ver/notes/:dataset/:id/reminders  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-DELETE /p/:pid/:ver/notes/:dataset/:id/reminders/:rid  module=notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
-POST /p/:pid/:ver/notes/:dataset/:id/revisions/restore  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-GET /p/:pid/:ver/notes/:dataset/notebooks  module=notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
-POST /p/:pid/:ver/notes/:dataset/notebooks  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-DELETE /p/:pid/:ver/notes/:dataset/notebooks/:id  module=notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
-PATCH /p/:pid/:ver/notes/:dataset/notebooks/:id  module=notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
-GET /p/:pid/:ver/notes/:dataset/type  module=notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
+GET /p/:pid/:ver/notes/:dataset  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+DELETE /p/:pid/:ver/notes/:dataset/:id  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+GET /p/:pid/:ver/notes/:dataset/:id  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
+PATCH /p/:pid/:ver/notes/:dataset/:id  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset/:id/follow  module=workspace.notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
+GET /p/:pid/:ver/notes/:dataset/:id/people  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset/:id/read  module=workspace.notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset/:id/reminders  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+DELETE /p/:pid/:ver/notes/:dataset/:id/reminders/:rid  module=workspace.notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset/:id/revisions/restore  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+GET /p/:pid/:ver/notes/:dataset/notebooks  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset/notebooks  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+DELETE /p/:pid/:ver/notes/:dataset/notebooks/:id  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+PATCH /p/:pid/:ver/notes/:dataset/notebooks/:id  module=workspace.notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
+GET /p/:pid/:ver/notes/:dataset/type  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
 GET /p/:pid/:ver/passages/:dataset/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 POST /p/:pid/:ver/preview/:dataset/check  tier=agent whilePaused anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/preview/:dataset/config  tier=open anonymous=401:unauthorized reader=ok
@@ -864,28 +864,28 @@ GET /v1/projects/:pid/digests/:id/runs  module=notifications tier=open anonymous
 POST /v1/projects/:pid/digests/:id/send  module=notifications tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/digests/:id/test  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/digests/preview  module=notifications tier=agent anonymous=401:unauthorized reader=403:forbidden
-GET /v1/projects/:pid/discussions  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions  module=discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
-DELETE /v1/projects/:pid/discussions/:id  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-GET /v1/projects/:pid/discussions/:id  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
-PATCH /v1/projects/:pid/discussions/:id  module=discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions/:id/follow  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-GET /v1/projects/:pid/discussions/:id/history  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions/:id/read  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions/:id/replies  module=discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions/attachments  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-DELETE /v1/projects/:pid/discussions/attachments/:aid  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-GET /v1/projects/:pid/discussions/attachments/:aid  module=discussions tier=open anonymous=404:comment_attachment_not_found reader=404:comment_attachment_not_found
-GET /v1/projects/:pid/discussions/categories  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions/categories  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-DELETE /v1/projects/:pid/discussions/categories/:cid  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-PATCH /v1/projects/:pid/discussions/categories/:cid  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-GET /v1/projects/:pid/discussions/people  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
-DELETE /v1/projects/:pid/discussions/posts/:postId  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-PATCH /v1/projects/:pid/discussions/posts/:postId  module=discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
-DELETE /v1/projects/:pid/discussions/posts/:postId/reactions  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-POST /v1/projects/:pid/discussions/posts/:postId/reactions  module=discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
-GET /v1/projects/:pid/discussions/unread-count  module=discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
+GET /v1/projects/:pid/discussions  module=workspace.discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions  module=workspace.discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
+DELETE /v1/projects/:pid/discussions/:id  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+GET /v1/projects/:pid/discussions/:id  module=workspace.discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
+PATCH /v1/projects/:pid/discussions/:id  module=workspace.discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions/:id/follow  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+GET /v1/projects/:pid/discussions/:id/history  module=workspace.discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions/:id/read  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions/:id/replies  module=workspace.discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions/attachments  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+DELETE /v1/projects/:pid/discussions/attachments/:aid  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+GET /v1/projects/:pid/discussions/attachments/:aid  module=workspace.discussions tier=open anonymous=404:comment_attachment_not_found reader=404:comment_attachment_not_found
+GET /v1/projects/:pid/discussions/categories  module=workspace.discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions/categories  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+DELETE /v1/projects/:pid/discussions/categories/:cid  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+PATCH /v1/projects/:pid/discussions/categories/:cid  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+GET /v1/projects/:pid/discussions/people  module=workspace.discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
+DELETE /v1/projects/:pid/discussions/posts/:postId  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+PATCH /v1/projects/:pid/discussions/posts/:postId  module=workspace.discussions tier=agent dry anonymous=401:unauthorized reader=403:discussions_forbidden
+DELETE /v1/projects/:pid/discussions/posts/:postId/reactions  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+POST /v1/projects/:pid/discussions/posts/:postId/reactions  module=workspace.discussions tier=agent anonymous=401:unauthorized reader=403:discussions_forbidden
+GET /v1/projects/:pid/discussions/unread-count  module=workspace.discussions tier=open anonymous=401:unauthorized reader=403:discussions_forbidden
 GET /v1/projects/:pid/email  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/email  tier=agent|studio:email-transport dry anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/email/domain-check  tier=agent anonymous=401:unauthorized reader=403:forbidden

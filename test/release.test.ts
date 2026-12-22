@@ -285,9 +285,9 @@ test('the README release badge follows the release, and the README never names t
 })
 
 test('TES-753: a fragment names its modules with "Module:"; the tag leaves the summary and the body alone', () => {
-  const frag = '## Notes\n\nModule: notes, `ai`\n\nSummary:\n- Added: **Reminders.** One per note ([notes](#added)).\n\n### Added\n- Reminders.\n'
+  const frag = '## Notes\n\nModule: workspace, `ai`\n\nSummary:\n- Added: **Reminders.** One per note ([notes](#added)).\n\n### Added\n- Reminders.\n'
   const t = parseModuleTag(frag)
-  assert.deepEqual([t.found, t.names, t.unknown], [true, ['notes', 'ai'], []])
+  assert.deepEqual([t.found, t.names, t.unknown], [true, ['workspace', 'ai'], []])
   assert.deepEqual(parseSummary(frag).entries, [{ kind: 'Added', text: '**Reminders.** One per note ([notes](#added)).' }])
   assert.deepEqual(parseFragment(frag, 'k.md'), { sections: { Added: ['- Reminders.'] }, warnings: [] }, 'no "text before the first ### section" warning')
   // After the summary, bold, plural: the same tag. A line under a ### section is body text, not a tag.
@@ -296,11 +296,11 @@ test('TES-753: a fragment names its modules with "Module:"; the tag leaves the s
   assert.equal(parseModuleTag('Summary:\n- Module: forms got faster.\n\n### Fixed\n- x.\n').found, false, 'a bullet is not a tag')
   // Unknown and empty tags are problems; a fragment without one is fine.
   assert.deepEqual(moduleTagProblems([
-    { name: 'a.md', text: 'Module: forms, seo\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'b.md', text: 'Module:\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'c.md', text: 'Summary: x.\n\n### Fixed\n- x.\n' },
-  ]), ['a.md: "seo" is not a module', 'b.md: "Module:" names no module'])
+    { name: 'a.md', text: 'Module: forms, seo\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'n.md', text: 'Module: workspace.notes\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'b.md', text: 'Module:\nSummary: x.\n\n### Fixed\n- x.\n' }, { name: 'c.md', text: 'Summary: x.\n\n### Fixed\n- x.\n' },
+  ]), ['a.md: "seo" is not a module', 'n.md: "workspace.notes" is not a module', 'b.md: "Module:" names no module'])
   // The entries per module: the summary bullets, #anchors pointing into the release's notes.
   assert.deepEqual(moduleEntries([{ name: 'k.md', text: frag }, { name: 'c.md', text: 'Summary: x.\n\n### Fixed\n- x.\n' }], '1.2.0'), {
-    notes: [{ kind: 'Added', text: '**Reminders.** One per note ([notes](docs/releases/1.2.0.md#added)).' }],
+    workspace: [{ kind: 'Added', text: '**Reminders.** One per note ([notes](docs/releases/1.2.0.md#added)).' }],
     ai: [{ kind: 'Added', text: '**Reminders.** One per note ([notes](docs/releases/1.2.0.md#added)).' }],
   })
 })
@@ -333,7 +333,8 @@ test('TES-753: release() writes the module and plugin indexes, keeps the module 
   assert.ok(r.commands[0].endsWith(' docs/releases/modules.json docs/releases/plugins.json'), r.commands[0])
   const modules = JSON.parse(readFileSync(join(site, 'docs/releases/modules.json'), 'utf8'))
   assert.deepEqual([modules.format, modules.kind, modules.version, modules.date], [1, 'modules', '1.1.0', '2026-12-01'])
-  assert.deepEqual(modules.modules.map((m: { name: string }) => m.name), [...MODULES])
+  assert.deepEqual(modules.modules.map((m: { name: string }) => m.name), MODULES.filter((m) => !m.includes('.')))
+  assert.deepEqual(modules.modules.find((m: { name: string }) => m.name === 'workspace').parts.map((p: { name: string; defaultOn: boolean }) => [p.name, p.defaultOn]), [['workspace.comments', false], ['workspace.discussions', true], ['workspace.notes', false]])
   const forms = modules.modules.find((m: { name: string }) => m.name === 'forms')
   assert.deepEqual(forms.changelog, [{ version: '1.1.0', date: '2026-12-01', notes: 'docs/releases/1.1.0.md', entries: [{ kind: 'Added', text: '**Intake limits** ([guide](docs/guides/forms.md#intake)).' }] }])
   assert.deepEqual(forms.docs, { page: 'guides/forms', path: 'docs/guides/forms.md', url: 'https://separe.dev/docs/guides/forms' })
@@ -346,15 +347,15 @@ test('TES-753: release() writes the module and plugin indexes, keeps the module 
   // The next release keeps the history: newest first.
   for (const f of ['forms.md', 'other.md']) rmSync(join(site, 'changes', f))
   rmSync(join(site, 'plugins/seo/changes/x.md'))
-  writeFileSync(join(site, 'changes/again.md'), 'Modules: forms, comments\nSummary:\n- Fixed: **Intake** answers faster.\n\n### Fixed\n- x.\n')
+  writeFileSync(join(site, 'changes/again.md'), 'Modules: forms, workspace\nSummary:\n- Fixed: **Intake** answers faster.\n\n### Fixed\n- x.\n')
   release(site, '1.2.0', { date: '2026-12-08' })
   const next = JSON.parse(readFileSync(join(site, 'docs/releases/modules.json'), 'utf8'))
   const changelogOf = (n: string) => next.modules.find((m: { name: string }) => m.name === n).changelog.map((e: { version: string }) => e.version)
-  assert.deepEqual([changelogOf('forms'), changelogOf('comments')], [['1.2.0', '1.1.0'], ['1.2.0']])
+  assert.deepEqual([changelogOf('forms'), changelogOf('workspace')], [['1.2.0', '1.1.0'], ['1.2.0']])
   // An unknown module stops the release before anything is written, with the names to use.
   writeFileSync(join(site, 'changes/again.md'), 'Module: menus\nSummary:\n- Fixed: x.\n\n### Fixed\n- x.\n')
   const before = readFileSync(join(site, 'CHANGELOG.md'), 'utf8')
-  assert.throws(() => release(site, '1.3.0', { date: '2026-12-09' }), /again\.md: "menus" is not a module\. "Module:" lists module names from MODULES in src\/modules\.ts, separated by commas: ai, agents, .*A plugin is not a module/)
+  assert.throws(() => release(site, '1.3.0', { date: '2026-12-09' }), /again\.md: "menus" is not a module\. "Module:" lists module names from MODULES in src\/modules\.ts without the parts of a module, separated by commas: ai, agents, .*A plugin is not a module/)
   assert.equal(readFileSync(join(site, 'CHANGELOG.md'), 'utf8'), before)
   // A plugin fragment has no Module: tag: the plugin's CHANGELOG.md is its changelog.
   writeFileSync(join(site, 'changes/again.md'), 'Summary:\n- Fixed: x.\n\n### Fixed\n- x.\n')

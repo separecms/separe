@@ -1,4 +1,4 @@
-// TES-586, security review of the notes module: each confirmed defect with its regression test.
+// TES-586, security review of the notes part: each confirmed defect with its regression test.
 //   1. the files of a personal note are their author's alone on every path: GROQ and documents by id (read-all callers
 //      included), private-url, MCP get_asset, the media library list, detail and ZIP, and a note in the Trash;
 //   2. a revision restore never brings back what a note held while it was personal (dry run and real);
@@ -46,7 +46,7 @@ const groq = async (who: Record<string, string>, q: string) => (await h.call('GE
 const mcp = async (token: string, name: string, args: Record<string, unknown>) => (await h.call('POST', `/mcp?toolsets=core,media`, { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json.result
 
 test('setup', async () => {
-  setInstanceModules(h.app, onlyModules(['notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.notes']), { replace: true })
   const d = await h.call('POST', `${V}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } } })
   assert.equal(d.status, 200, d.text)
   editor = await h.member('edith@sec.notes', 'editor')
@@ -158,7 +158,7 @@ test('4. a project admin\'s snapshot download leaves out other people\'s persona
 test('5. reminders of projects with notes off never starve the others', async () => {
   const np = await h.call('POST', '/v1/projects', { body: { name: 'Off project' } })
   const pid2 = np.json.project?.id ?? np.json.id
-  assert.equal((await h.call('PATCH', `/v1/projects/${pid2}/modules`, { body: { modules: { notes: false } } })).status, 200)
+  assert.equal((await h.call('PATCH', `/v1/projects/${pid2}/modules`, { body: { modules: { 'workspace.notes': false } } })).status, 200)
   const ds2 = h.app.admin.datasets(pid2)[0]
   const db = h.app.admin.db
   for (let i = 0; i < 120; i++) db.prepare('INSERT INTO note_reminders (id, project_id, dataset_id, note_id, at, text, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)').run(`nrm_off${i}`, pid2, ds2.id, 'note-x', '2026-01-01T00:00:00.000Z', null, 'usr_x', '2026-01-01T00:00:00.000Z')

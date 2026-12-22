@@ -1,4 +1,4 @@
-// TES-586: the notes module at App start (src/server/context.ts) and its jobs (src/main.ts).
+// TES-586: the notes part at App start (src/server/context.ts) and its jobs (src/main.ts).
 import type { App } from '../server/context.ts'
 import { installNotesAccess } from './access.ts'
 import { installNotesNotify } from './notify.ts'

@@ -396,7 +396,7 @@ export const company: UseCase = {
   key: 'company', case: 'company', name: 'Company website',
   summary: 'Halvard Acoustics, a maker of acoustic panels: pages built from nine kinds of sections, products, case studies, a contact form with triaged requests, a scheduled product launch and SEO checks.',
   private: false,
-  modules: ['forms', 'comments', 'ai', 'discussions', 'notes'],
+  modules: ['forms', 'workspace.comments', 'ai', 'workspace.discussions', 'workspace.notes'],
   plugins: ['og'],
   pins: ['discussions', 'seo/seo'],
   members: { mira: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer', priya: 'admin' },

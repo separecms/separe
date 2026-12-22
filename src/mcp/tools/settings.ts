@@ -6,7 +6,7 @@
 import { toolHelpers, ANN, registerToolProvider, type Tool } from '../registry.ts'
 import { apiTool, str, bool } from './_api.ts'
 import { callApi } from '../dispatch.ts'
-import { moduleEnabled, MODULES, type ModuleName } from '../../modules.ts'
+import { DEFAULT_ON, moduleEnabled, MODULES, type ModuleName } from '../../modules.ts'
 import { SepareError } from '../../lib/errors.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { registerScopedTools, scopeOf, scopeProp, organizationIdProp, projectOf, instanceAs, adminAs, organizationAs, organizationIdOf, type Scope, type ScopeEnv, type ScopedTool } from './_scope.ts'
@@ -346,7 +346,7 @@ const INSTANCE: Record<string, Section> = {
       'compression and projectCompression: auto | zstd | gzip | none, encrypt (needs a passphrase, which only a person sets), includeSecretKey, notify, diskWarnPercent, localEnabled }; only the keys sent change (400 invalid_backup_settings with a hint). ' +
       'Reading returns these settings; the backup status (runs, targets, free space, warnings) is get_server_backups. One project\'s switch: scope "project", section "backups"' },
   modules: { read: '/v1/instance/modules', group: 'instance', set: setInstanceModules,
-    about: `which modules are on for the whole server (${MODULES.join(', ')}; parts of the core, unlike plugins: section "plugins"): { "<module>": true | false } changes those modules, null puts one back to its default (ai, forms, discussions and type_locks on, the others off); mode "replace" stores exactly the given map. The magic link is switched in section "signin" only (400 here). ` +
+    about: `which modules are on for the whole server (${MODULES.join(', ')}; a name with a dot is a part that is off with its module; plugins: section "plugins"): { "<module>": true | false } changes those modules, null puts one back to its default (${DEFAULT_ON.join(', ')} on, the others off); mode "replace" stores exactly the given map. The magic link is switched in section "signin" only (400 here). ` +
       'Reading lists every module with what it adds, what keeps working while it is off (whenOff: tell the person before turning one off) and the level that decided (source); stored is what the server saved' },
   // TES-677: Server admin › Modules & plugins › Plugins.
   plugins: { group: 'plugins.config',

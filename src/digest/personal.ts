@@ -81,7 +81,7 @@ function stillReads(app: App, user: User, projectId: string | null, item: Digest
   }
   if (item.discussionId) {
     const live = stmt(app.admin.db, 'SELECT 1 AS x FROM discussions WHERE id = ? AND project_id = ? AND deleted_at IS NULL').get(item.discussionId, projectId)
-    if (!moduleEnabled(app, 'discussions', projectId) || !access.perms.has('discussions:read')) return { ok: false, named: false }
+    if (!moduleEnabled(app, 'workspace.discussions', projectId) || !access.perms.has('discussions:read')) return { ok: false, named: false }
     return { ok: true, named: !!live }
   }
   if (!item.documentId || !item.dataset) return { ok: true, named: true }

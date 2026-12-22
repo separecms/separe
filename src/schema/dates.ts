@@ -91,7 +91,7 @@ export function plannedDateField(def: TypeDef | undefined): FieldDef | undefined
 /**
  * TES-623: true when documents of the type have comment threads: every document type except forms, unless
  * `options.comments: false`. Built-in types (separe.*: media, notes) only with `options.comments: true` (a note's
- * discussion). The comments module decides whether comments exist at all.
+ * discussion). The comments part decides whether comments exist at all.
  */
 export const commentsEnabled = (def: TypeDef | undefined): boolean => {
   if (def?.type !== 'document' || (def as { form?: unknown }).form !== undefined) return false

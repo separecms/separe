@@ -149,7 +149,7 @@ export class NotesService {
 
   /** May the caller use notes in this dataset (and write, with `write`)? */
   check(ctx: Ctx, o: { write?: boolean } = {}): void {
-    if (!moduleEnabled(this.app, 'notes', ctx.project.id)) throw moduleDisabled('notes', ctx.project.id)
+    if (!moduleEnabled(this.app, 'workspace.notes', ctx.project.id)) throw moduleDisabled('workspace.notes', ctx.project.id)
     const a = ctx.access
     if (a.principal.kind === 'anonymous') throw unauthorized('Notes are private: sign in to the Studio or send a token', 'Send Authorization: Bearer <token> (a person\'s agent credential, or a project token with content:write)')
     if (!usesNotes(a, ctx.ds.name)) {

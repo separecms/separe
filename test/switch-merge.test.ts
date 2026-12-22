@@ -2,10 +2,12 @@
 // scripts/merge-modules.mjs), over every combination of the server, organization and project levels, on both engines:
 //   - the SQL of a migration and the function agree on every stored map and every held part;
 //   - whatever they store, a part runs after the merge exactly where it ran before, and the module is on exactly where
-//     any part was. That is worked out here from the switches alone, not from the function.
+//     any part was. That is worked out here from the switches alone, not from the function;
+//   - parts that keep a switch (TES-891: workspace) run exactly where they ran, and go on answering later switches as before.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeEngines, engines, migrationSql } from './engines.ts'
+import { resolveSwitch, type SwitchLevels } from '../src/lib/switches.ts'
 import { mergeSwitches, type MergedLevel, type SwitchMerge } from '../src/lib/switch-merge.ts'
 import { mergeModulesSql } from '../scripts/merge-modules.mjs'
 import { MERGED_MODULES, withoutFormerModules } from '../src/modules.ts'
@@ -20,6 +22,8 @@ function combos(names: string[], values: boolean[]): Map3[] {
 }
 const CASES: { name: string; merge: SwitchMerge }[] = [
   { name: 'one of the parts keeps its name, all off by default', merge: MERGED_MODULES[0]! },
+  { name: 'parts that keep a switch each', merge: MERGED_MODULES[1]! },
+  { name: 'parts that keep a switch, all off by default like the module', merge: { into: 'joined', defaultOn: false, parts: { alpha: false, beta: false }, keepSwitches: true } },
   { name: 'a new name, on by default, with a part on by default', merge: { into: 'joined', defaultOn: true, parts: { alpha: true, beta: false, gamma: false } } },
 ]
 const settingsOf = (modules: Map3 | null) => ({ title: 'kept', ...(modules && Object.keys(modules).length ? { modules } : {}) })
@@ -29,7 +33,36 @@ for (const c of CASES) {
   // An organization and a project store "off"; a stored true means nothing there, so one combination has it.
   const lower = [...combos(parts, [false]), { [parts[0]!]: true, [parts[1]!]: false, other: false }]
 
-  test(`the rule: a part runs after the merge where it ran before (${c.name})`, () => {
+  if (c.merge.keepSwitches) test(`the rule: a part is on after the merge exactly where it was (${c.name})`, () => {
+    const name = (part: string) => `${c.merge.into}.${part}`
+    const was = (part: string, l: SwitchLevels) => resolveSwitch(part, l, { instance: c.merge.parts[part]! }).enabled
+    const now = (part: string, l: SwitchLevels) => resolveSwitch(c.merge.into, l, { instance: c.merge.defaultOn }).enabled && resolveSwitch(name(part), l, { instance: c.merge.parts[part]! }).enabled
+    let checked = 0
+    for (const instance of combos(parts, [true, false])) {
+      const i = mergeSwitches(c.merge, instance, null)
+      for (const org of lower) {
+        const o = mergeSwitches(c.merge, org, i.base)
+        for (const project of lower) {
+          const p = mergeSwitches(c.merge, project, o.base)
+          const before: SwitchLevels[] = [{ instance }, { instance, organization: org }, { instance, organization: org, project }]
+          const after: SwitchLevels[] = [{ instance: i.stored }, { instance: i.stored, organization: o.stored }, { instance: i.stored, organization: o.stored, project: p.stored }]
+          for (const [n, l] of before.entries()) for (const part of parts) {
+            assert.equal(now(part, after[n]!), was(part, l), `${part} at ${JSON.stringify(l)}`)
+            checked++
+          }
+          for (const [m, stored] of [[i, instance], [o, org], [p, project]] as const) {
+            assert.deepEqual(m.held, [], 'nothing is paused: the switches themselves stay')
+            for (const part of parts) assert.equal(m.stored?.[name(part)], stored[part], `what a level decided about ${part} is kept`)
+          }
+          // The module is off only at a level that had every part off, so one part switched on later acts as it did.
+          if (o.stored?.[c.merge.into] === false) assert.ok(parts.every((x) => org[x] === false))
+          assert.equal(p.stored?.other, project.other, 'another module\'s switch stays')
+        }
+      }
+    }
+    assert.ok(checked > 1000, String(checked))
+  })
+  else test(`the rule: a part runs after the merge where it ran before (${c.name})`, () => {
     const on = (stored: Map3, name: string, dflt: boolean) => stored[name] ?? dflt
     let checked = 0
     for (const instance of combos(parts, [true, false])) {
@@ -77,8 +110,8 @@ for (const c of CASES) {
         for (const p of projects) setProject.run(JSON.stringify(settingsOf(p.modules)), p.id)
         db.exec(sql)
         const held = new Map<string, string[]>()
-        for (const r of db.prepare('SELECT level, id, part FROM switch_merge WHERE held = 1').all()) held.set(`${r.level}:${r.id}`, [...(held.get(`${r.level}:${r.id}`) ?? []), r.part])
-        db.exec('DROP TABLE switch_merge')
+        if (!c.merge.keepSwitches) for (const r of db.prepare('SELECT level, id, part FROM switch_merge WHERE held = 1').all()) held.set(`${r.level}:${r.id}`, [...(held.get(`${r.level}:${r.id}`) ?? []), r.part])
+        if (!c.merge.keepSwitches) db.exec('DROP TABLE switch_merge')
         const heldAt = (k: string) => (held.get(k) ?? []).sort()
         const i = mergeSwitches(c.merge, instance as Map3 | null, null)
         const where = JSON.stringify(instance)
@@ -105,15 +138,19 @@ for (const c of CASES) {
   }
 }
 
-test('migration 113 has the generated SQL of the merge, on both engines', () => {
-  for (const engine of ['sqlite', 'postgres'] as const) {
-    assert.ok(migrationSql(engine, '113_one_notifications_module.sql').includes(mergeModulesSql(engine, MERGED_MODULES[0]!).trim()), `${engine}: run scripts/merge-modules.mjs again and paste its output`)
+test('migrations 113 and 120 have the generated SQL of their merge, on both engines', () => {
+  for (const [n, file] of ['113_one_notifications_module.sql', '120_one_workspace_module.sql'].entries()) for (const engine of ['sqlite', 'postgres'] as const) {
+    assert.ok(migrationSql(engine, file).includes(mergeModulesSql(engine, MERGED_MODULES[n]!).trim()), `${engine} ${file}: run scripts/merge-modules.mjs again and paste its output`)
   }
 })
 
 test('a settings file from before: the former switches read as the merged one; a file of this version is untouched', () => {
   const read = (modules: Map3) => (withoutFormerModules({ modules }) as { modules?: Map3 | null }).modules
-  assert.deepEqual(read({ digests: false, notes: false }), { notes: false }, 'one part off, the others on: on')
-  assert.deepEqual(read({ notifications: false, digests: false, chat: false, notes: false }), { notifications: false, notes: false })
-  assert.deepEqual(read({ notifications: false, notes: false }), { notifications: false, notes: false })
+  assert.deepEqual(read({ digests: false, feeds: false }), { feeds: false }, 'one part off, the others on: on')
+  assert.deepEqual(read({ notifications: false, digests: false, chat: false, feeds: false }), { notifications: false, feeds: false })
+  assert.deepEqual(read({ notifications: false, feeds: false }), { notifications: false, feeds: false })
+  // Parts that keep a switch: what the file says, under the new names.
+  assert.deepEqual(read({ notes: false, feeds: false }), { 'workspace.notes': false, feeds: false })
+  assert.deepEqual(read({ comments: false, discussions: false, notes: false }), { workspace: false, 'workspace.comments': false, 'workspace.discussions': false, 'workspace.notes': false })
+  assert.deepEqual(read({ 'workspace.notes': false, workspace: false }), { 'workspace.notes': false, workspace: false })
 })

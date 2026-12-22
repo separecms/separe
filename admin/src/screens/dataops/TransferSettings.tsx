@@ -21,7 +21,7 @@ export function TransferSettings() {
   const [assets, setAssets] = useState(true)
   const [drafts, setDrafts] = useState(true)
   const [withComments, setWithComments] = useState(false) // feat/comment-attachments: off by default (private)
-  const commentsModule = p.moduleOn('comments')
+  const commentsModule = p.moduleOn('workspace.comments')
   const href = d.exportUrl({ dataset: scope === '__project' ? undefined : scope, assets, drafts, comments: commentsModule && withComments })
   return (
     <div className="space-y-6">

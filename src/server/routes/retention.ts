@@ -159,13 +159,13 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
         keepLast: { value: s.keepLast, ...KEEP_LAST } })
       item({ id: 'trash', title: 'Trash', description: 'Deleted documents, until they are restored or removed for good.', days: on ? s.days : null, kept: on ? days(s.days) : 'Until emptied',
         note: 'Follows revision history', setting: 'settings.history.days', href: 'trash' })
-      // TES-521: trashed comments follow the Trash, also while the comments module is off (listed when it is on or comments exist).
-      if (moduleEnabled(app, 'comments', pid) || comments(app).hasAny(pid)) {
+      // TES-521: trashed comments follow the Trash, also while the comments part is off (listed when it is on or comments exist).
+      if (moduleEnabled(app, 'workspace.comments', pid) || comments(app).hasAny(pid)) {
         item({ id: 'comments', title: 'Trashed comments', description: 'Comments moved to the Trash, until they are restored or removed for good. Live comments stay until someone trashes them or their document is deleted for good.',
           days: on ? s.days : null, kept: on ? days(s.days) : 'Until the Trash is emptied', note: 'Follows revision history', setting: 'settings.history.days', href: null })
       }
       // TES-585: trashed discussions and posts follow the Trash too (listed when the module is on or discussions exist).
-      if (moduleEnabled(app, 'discussions', pid) || discussions(app).hasAny(pid)) {
+      if (moduleEnabled(app, 'workspace.discussions', pid) || discussions(app).hasAny(pid)) {
         item({ id: 'discussions', title: 'Trashed discussions', description: 'Discussions and replies moved to the Trash, until they are restored or removed for good. Live discussions stay until someone trashes them.',
           days: on ? s.days : null, kept: on ? days(s.days) : 'Until the Trash is emptied', note: 'Follows revision history', setting: 'settings.history.days', href: 'discussions' })
       }

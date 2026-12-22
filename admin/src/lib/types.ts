@@ -191,7 +191,8 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
 export type { ModuleName } from '@separecms/module-names'
 import type { ModuleName } from '@separecms/module-names'
-export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
+export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project'
+  /** Off because this module (one it needs, or the one it is a part of) is off */ missing?: ModuleName; /** The module it is a part of (workspace.notes: workspace) */ partOf?: ModuleName }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }
 export interface Doc extends Obj { _id: string; _type: string; _rev: string; _createdAt: string; _updatedAt: string }

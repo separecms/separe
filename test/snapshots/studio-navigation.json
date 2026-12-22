@@ -1545,11 +1545,11 @@
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
-    "discussions": "module discussions is off",
-    "discussions/:id": "module discussions is off",
+    "discussions": "module workspace.discussions is off",
+    "discussions/:id": "module workspace.discussions is off",
     "email/:tab?/:item?": "role",
-    "notes": "module notes is off",
-    "notes/:noteId": "module notes is off",
+    "notes": "module workspace.notes is off",
+    "notes/:noteId": "module workspace.notes is off",
     "schema/:type?": "role",
     "submissions/:type?/:id?": "module forms is off"
    },
@@ -1675,11 +1675,11 @@
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
-    "discussions": "module discussions is off",
-    "discussions/:id": "module discussions is off",
+    "discussions": "module workspace.discussions is off",
+    "discussions/:id": "module workspace.discussions is off",
     "email/:tab?/:item?": "role",
-    "notes": "module notes is off",
-    "notes/:noteId": "module notes is off",
+    "notes": "module workspace.notes is off",
+    "notes/:noteId": "module workspace.notes is off",
     "schema/:type?": "role"
    },
    "settings": [
@@ -1800,10 +1800,10 @@
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
-    "discussions": "module discussions is off",
-    "discussions/:id": "module discussions is off",
-    "notes": "module notes is off",
-    "notes/:noteId": "module notes is off",
+    "discussions": "module workspace.discussions is off",
+    "discussions/:id": "module workspace.discussions is off",
+    "notes": "module workspace.notes is off",
+    "notes/:noteId": "module workspace.notes is off",
     "submissions/:type?/:id?": "module forms is off"
    },
    "settings": [
@@ -1909,10 +1909,10 @@
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
-    "discussions": "module discussions is off",
-    "discussions/:id": "module discussions is off",
-    "notes": "module notes is off",
-    "notes/:noteId": "module notes is off"
+    "discussions": "module workspace.discussions is off",
+    "discussions/:id": "module workspace.discussions is off",
+    "notes": "module workspace.notes is off",
+    "notes/:noteId": "module workspace.notes is off"
    },
    "settings": [
     "Project: general websites languages[languages redirects] structure",

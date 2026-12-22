@@ -17,14 +17,14 @@
 //     listener of every write hears (src/content/commit.ts), so they notify nobody. A publish notifies as whoever
 //     publishes; a scheduled one (a release, a document schedule) as whoever scheduled it (WriteOptions.mentionsBy).
 //   - emails: at most one per person and document in 15 minutes, and at most EMAIL_PER_SENDER from one author to one
-//     person in that window, comment emails included (src/comments/email-limits.ts).
+//     person in that window, comment emails included (src/workspace/email-limits.ts).
 //   - at most MENTION_LIMITS.perWrite people per document and write who may read it (in the order of the text); the rest are skipped. A
 //     write that would notify about more than MENTION_LIMITS.documents documents (a bulk load: a CSV import, an upsert
 //     of many rows) notifies nobody.
 //   - once: a person hears about one document at most once in NOTIFY_WINDOW_MS (a day), whatever the mention's `_key`, so
 //     removing a mention and adding it again does not re-notify; one row per person, document and mention `_key`
 //     (INSERT OR IGNORE). A retried request never commits twice (409 transaction_exists).
-//   - whether or not the comments module is on (mentions are a core feature of pages). The Inbox (/v1/projects/:pid/inbox,
+//   - whether or not the comments part is on (mentions are a core feature of pages). The Inbox (/v1/projects/:pid/inbox,
 //     TES-879: TEXT_MENTION_SOURCE) lists page mentions while the module is off, and comment notifications only while
 //     it is on; mentions inside comments still need the module. Until opened, a page mention waits in Needs you.
 // Rows live in mention_notifications (migration 002). 0.93 (migration 013): the block's text at the time of the mention
@@ -256,7 +256,7 @@ function writerName(labels: People, kind: string, id: string, agent: string | nu
 
 /**
  * After the commit: the emails, by each person's switches; at most one per person and document in 15 minutes, and at
- * most EMAIL_PER_SENDER from one author to one person in that window, comment emails included (src/comments/email-limits.ts).
+ * most EMAIL_PER_SENDER from one author to one person in that window, comment emails included (src/workspace/email-limits.ts).
  */
 function emailMentions(app: App, ctx: Ctx, author: Author, doc: Doc, notified: { id: string; user: User; mention: TextMention }[]) {
   const db = app.admin.db
@@ -458,7 +458,7 @@ function markTextMentionsUnread(app: App, userId: string, projectId: string, ids
   return n(stmt(app.admin.db, `UPDATE mention_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${own.map(() => '?').join(',')})`).run(userId, projectId, ...own).changes)
 }
 
-/** TES-879: mentions in page text as a source of the Inbox's Updates (core: whether or not the comments module is on). */
+/** TES-879: mentions in page text as a source of the Inbox's Updates (core: whether or not the comments part is on). */
 export const TEXT_MENTION_SOURCE: InboxSource = {
   id: 'text-mentions', prefix: 'mnt_',
   list: textMentionNotices,

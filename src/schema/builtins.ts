@@ -60,7 +60,7 @@ export class SchemaIndex {
     const expanded = expandSchema(def, opts)
     this.expanded = !expanded?.types ? expanded : { ...expanded, types: expanded.types.map((t) => (t.form && typeof t.form === 'object' && this.formSettings[t.name] ? { ...t, form: withFormSettings(t.form, this.formSettings[t.name]) } : t)) }
     for (const t of [...BUILTIN_TYPES, ...this.expanded.types]) this.types.set(t.name, t)
-    // TES-586: the notes module's types (src/notes/model.ts) are known to every schema (get() finds them), but they are
+    // TES-586: the notes part's types (src/notes/model.ts) are known to every schema (get() finds them), but they are
     // not part of the project's own schema: def, expanded and documentTypes() never list them.
     const targets = (this.expanded.types ?? []).filter((t) => t?.type === 'document' && !t.singleton && !(t.form && typeof t.form === 'object' && (t.form as { enabled?: unknown }).enabled !== false)).map((t) => t.name)
     for (const t of noteTypeDefs(targets)) this.types.set(t.name, t)

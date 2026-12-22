@@ -11,7 +11,7 @@
 //   POST   /p/:pid/:ver/comments/:dataset/:id/resolve      { resolved?: true | false } resolve or reopen the thread
 //   DELETE /p/:pid/:ver/comments/:dataset/:id              move to the Trash (your own; admins: any)
 // TES-649: the Trash lists, restores and deletes trashed comments for good (…/trash/<dataset>?kind=comments).
-// feat/comment-attachments (src/comments/attachments.ts):
+// feat/comment-attachments (src/workspace/attachments.ts):
 //   POST   /p/:pid/:ver/comments/:dataset/attachments      ?documentId=&filename= one file (raw body or multipart `file`) → a pending attachment (201)
 //   DELETE /p/:pid/:ver/comments/:dataset/attachments/:aid remove your pending upload
 //   GET    /p/:pid/:ver/comments/:dataset/attachments/:aid the file: a signed URL (exp, sig) or a caller who may read the comment
@@ -28,7 +28,7 @@ import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { refuseOffsetPaging } from '../../lib/paging.ts'
 import { comments } from '../../comments/service.ts'
-import { attachmentBlobKey, commentAttachments, ATTACHMENT_LIMITS, attachmentTooLarge, downloadName, servedType, type AttachmentRow } from '../../comments/attachments.ts' // feat/comment-attachments
+import { attachmentBlobKey, commentAttachments, ATTACHMENT_LIMITS, attachmentTooLarge, downloadName, servedType, type AttachmentRow } from '../../workspace/attachments.ts' // feat/comment-attachments
 import { assetSecurityHeaders, blobLocalPath, parseTransform, transformPrivateImage } from '../../media/media.ts'
 import { isAnimated, servesStored } from '../../media/optimize.ts'
 import { createReadStream, statSync } from 'node:fs'

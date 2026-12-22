@@ -42,7 +42,7 @@ let admin: Awaited<ReturnType<typeof h.member>>
 const base = { recipients: { mode: 'assigned', roles: ['editor', 'viewer'] }, schedule: { preset: 'daily', hour: 8, timeZone: 'Europe/Bratislava' } }
 
 test('setup: the module, members, a type and documents', async () => {
-  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true, comments: true } } }))
+  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true, 'workspace.comments': true } } }))
   await ok(call('PATCH', `${V}/plugins`, { body: { plugins: { 'digest-probe': true } } }))
   editor = await h.member('editor@src.test', 'editor')
   viewer = await h.member('viewer@src.test', 'viewer')

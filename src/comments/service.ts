@@ -43,12 +43,12 @@ import { assertDatasetWritable } from '../content/freeze.ts' // TES-538: comment
 import { deriveKey } from '../lib/secrets.ts' // TES-538: snapshot comment files are signed
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { FORMER_MEMBER } from '../content/people.ts' // TES-476
-import { notifyTextMentions, forgetTextMentions, personMayRead, TEXT_MENTION_SOURCE } from './mentions.ts' // TES-482 (N3)
+import { notifyTextMentions, forgetTextMentions, personMayRead, TEXT_MENTION_SOURCE } from '../workspace/mentions.ts' // TES-482 (N3)
 import { installCommentLifecycle } from './lifecycle.ts'
 import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
-import { claimCommentEmail } from './email-limits.ts' // TES-482 (N3): the limits, shared with page mention emails
-import { attachmentBlobKey, commentAttachments, CommentAttachments, type AttachmentRow, type AttachmentView, type SnapshotAttachment } from './attachments.ts' // feat/comment-attachments
-import { plainText } from './format.ts' // feat/comment-attachments: the Markdown subset as plain text (emails, the bell)
+import { claimCommentEmail } from '../workspace/email-limits.ts' // TES-482 (N3): the limits, shared with page mention emails
+import { attachmentBlobKey, commentAttachments, CommentAttachments, type AttachmentRow, type AttachmentView, type SnapshotAttachment } from '../workspace/attachments.ts' // feat/comment-attachments
+import { plainText } from '../workspace/format.ts' // feat/comment-attachments: the Markdown subset as plain text (emails, the bell)
 import { mentionable, people as peopleLabels } from '../content/people.ts'
 import { NOTE_TYPE, isNoteDoc, isShared, studioDocPath } from '../notes/model.ts' // TES-586
 import { baseOf } from '../lib/names.ts'
@@ -98,7 +98,7 @@ export interface WaitingView {
 export const COMMENT_STATUSES = ['open', 'resolved', 'all'] as const
 export type CommentStatus = (typeof COMMENT_STATUSES)[number]
 /** The email limits, shared with page mention emails (TES-482 N3): one per person and thread in EMAIL_WINDOW_MS, at most EMAIL_PER_SENDER from one author to one person. */
-export { EMAIL_WINDOW_MS, EMAIL_PER_SENDER } from './email-limits.ts'
+export { EMAIL_WINDOW_MS, EMAIL_PER_SENDER } from '../workspace/email-limits.ts'
 
 /** Where a thread points: a field path, a Portable Text block (`_key`) and a quoted text. All optional. */
 export interface CommentAnchor { field?: string; block?: string; text?: string }
@@ -402,9 +402,9 @@ export class CommentService {
         hint: 'Check the id. A document in the Trash has no comments until it is restored; documents the credential may not read do not exist for it.',
       })
     }
-    // TES-586: a note's discussion belongs to the notes module (canRead refuses notes while it is off); every other
-    // document's comments to the comments module. The comment routes are open while either is on (src/modules.ts).
-    if (!isNoteDoc(doc) && !this.enabled(ctx.project.id)) throw moduleDisabled('comments', ctx.project.id)
+    // TES-586: a note's discussion belongs to the notes part (canRead refuses notes while it is off); every other
+    // document's comments to the comments part. The comment routes are open while either is on (src/modules.ts).
+    if (!isNoteDoc(doc) && !this.enabled(ctx.project.id)) throw moduleDisabled('workspace.comments', ctx.project.id)
     return { id: base, doc, type: this.app.schemas.get(ctx.project.id).get(doc._type), createdAt: createdAtOf(doc) }
   }
 
@@ -1158,11 +1158,11 @@ export class CommentService {
 
   /**
    * TES-879: the person's comment notices (mentions and replies in comment threads on documents) for the Inbox's Updates
-   * (src/inbox/sources.ts), newest first, only on documents they may still read. While the comments module is off only
-   * comments on notes are listed (TES-586, with the notes module). Discussion posts are listed by the discussions source.
+   * (src/inbox/sources.ts), newest first, only on documents they may still read. While the comments part is off only
+   * comments on notes are listed (TES-586, with the notes part). Discussion posts are listed by the discussions source.
    */
   notices(access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): UpdateNotice[] {
-    const commentsOn = this.enabled(project.id) || moduleEnabled(this.app, 'notes', project.id) // TES-586: comments on notes (targetOf keeps only those while comments are off)
+    const commentsOn = this.enabled(project.id) || moduleEnabled(this.app, 'workspace.notes', project.id) // TES-586: comments on notes (targetOf keeps only those while comments are off)
     if (!commentsOn) return []
     const datasets = new Map(this.app.admin.datasets(project.id).map((d) => [d.id, d]))
     const schema = this.app.schemas.get(project.id)
@@ -1478,16 +1478,16 @@ export class CommentService {
   }
 
   /** Is the module on for this project? */
-  enabled(projectId: string): boolean { return moduleEnabled(this.app, 'comments', projectId) }
+  enabled(projectId: string): boolean { return moduleEnabled(this.app, 'workspace.comments', projectId) }
 }
 
 /**
- * feat/comment-attachments: an export with comments (`comments: true`, off by default) needs the comments module and a
+ * feat/comment-attachments: an export with comments (`comments: true`, off by default) needs the comments part and a
  * caller who may read comments in every exported dataset (a person, or a token with content:write; never a website's
  * read token, never anonymous).
  */
 export function assertCommentsExport(app: App, access: Access, datasets: string[]): void {
-  if (!moduleEnabled(app, 'comments', access.projectId)) throw moduleDisabled('comments', access.projectId)
+  if (!moduleEnabled(app, 'workspace.comments', access.projectId)) throw moduleDisabled('workspace.comments', access.projectId)
   const project = app.project(access.projectId)
   for (const name of datasets) comments(app).check({ project, ds: app.dataset(project, name), access } as Ctx)
 }
@@ -1503,7 +1503,7 @@ export function comments(app: App): CommentService {
  * Comments go with the documents they were written on (App start): a write that deletes a document for good (no
  * Trash entry: a private type's erasure, a draft-only document discarded) deletes its comments. Documents
  * moved to the Trash keep theirs until the Trash lets them go (src/content/trash.ts removeForGood). TES-482 (N3): the
- * same listener notifies the people a write newly mentions in page text (src/comments/mentions.ts).
+ * same listener notifies the people a write newly mentions in page text (src/workspace/mentions.ts).
  */
 /**
  * TES-879: comment notices as a source of the Inbox's Updates. It owns every row of comment_notifications (cnt_ ids),

@@ -98,7 +98,7 @@ interface DigestContext {
   fallbacks?: Record<string, string[]>
   /** WS-K: URL rules (routed types and their patterns), from routingDigest(). */
   routing?: string[]
-  /** TES-521: the comments module is on: types with comments (all but forms, unless options.comments: false) are marked with the comment tools. */
+  /** TES-521: the comments part is on: types with comments (all but forms, unless options.comments: false) are marked with the comment tools. */
   comments?: boolean
 }
 

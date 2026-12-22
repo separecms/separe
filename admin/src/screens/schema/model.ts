@@ -285,7 +285,7 @@ export function typeTraits(t: TypeDef, schema?: SchemaDef): Trait[] {
   const dates = t.options?.dates
   if (dates?.published || dates?.updated || dates?.planned) out.push({ key: 'dates', label: 'Publishing dates', detail: [dates.published, dates.updated, dates.planned].filter(Boolean).join(', '), hint: 'Publishing fills the published and updated fields (published once, updated on every publish); the planned date is when a draft is due' })
   if (t.options?.schedule === false) out.push({ key: 'schedule', label: 'No scheduling', hint: 'options.schedule is false: documents of this type cannot be scheduled one by one' })
-  if (t.options?.comments === true || (typeof t.options?.comments === 'object' && t.options.comments)) out.push({ key: 'comments', label: 'Comments', hint: 'options.comments: people discuss documents of this type in private comment threads (the comments module)' }) // TES-521
+  if (t.options?.comments === true || (typeof t.options?.comments === 'object' && t.options.comments)) out.push({ key: 'comments', label: 'Comments', hint: 'options.comments: people discuss documents of this type in private comment threads (the comments part)' }) // TES-521
   void schema
   return out
 }

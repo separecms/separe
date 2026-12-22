@@ -72,7 +72,7 @@ export class ContentViews {
   /** TES-010: release versions for `release:` perspectives (set by the release service). */
   releases?: ReleaseHooks
   /**
-   * TES-586: the notes module (src/notes/access.ts). Notes and notebooks are in no view (GROQ never returns them) and
+   * TES-586: the notes part (src/notes/access.ts). Notes and notebooks are in no view (GROQ never returns them) and
    * a single note reads by its own rule: the module on, personal notes for their author only. Unset: nobody reads them.
    */
   notes?: { canRead(ctx: Ctx, doc: Doc): boolean; enabled?(projectId: string): boolean }

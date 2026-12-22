@@ -118,7 +118,7 @@ test('a project: turning a module and a plugin off asks first; Cancel keeps them
   const moduleOn = async (name: string) => ((await project()).modules as { name: string; enabled: boolean }[]).find((m) => m.name === name)!.enabled
   const pluginOn = async (name: string) => (await (await api.get(`/v1/projects/${pid}/plugins/${name}`)).json()).plugin.enabled as boolean
   try {
-    test.skip(!(await moduleOn('comments')), 'comments is off on this server')
+    test.skip(!(await moduleOn('workspace.comments')), 'comments is off on this server')
     await page.goto(`/admin/p/${pid}/production/settings/plugins`)
     const row = rowOf(page, 'project-modules-list', 'module', 'comments')
     const sw = row.getByRole('switch', { name: 'Comments module for this project' })
@@ -128,17 +128,17 @@ test('a project: turning a module and a plugin off asks first; Cancel keeps them
     await expect(dialog).toContainText('Turn off Comments for this project?')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(sw).toBeChecked()
-    expect(await moduleOn('comments')).toBe(true)
+    expect(await moduleOn('workspace.comments')).toBe(true)
     await sw.click()
     await dialog.getByRole('button', { name: 'Turn off' }).click()
     await expect(sw).not.toBeChecked()
-    await expect.poll(() => moduleOn('comments')).toBe(false)
+    await expect.poll(() => moduleOn('workspace.comments')).toBe(false)
     // The Off filter lists it; on again asks nothing.
     await page.getByTestId('catalog-status').getByRole('radio', { name: /^Off/ }).click()
     await expect(row).toBeVisible()
     await sw.click()
     await expect(dialog).toHaveCount(0)
-    await expect.poll(() => moduleOn('comments')).toBe(true)
+    await expect.poll(() => moduleOn('workspace.comments')).toBe(true)
     await noHorizontalScroll(page)
 
     // Plugins: the same confirmation.
@@ -171,7 +171,7 @@ test('an organization: the same layout; turning a module off for it asks first',
   const stored = async () => ((await (await api.get(`/v1/organizations/${oid}`)).json()).organization.settings.modules ?? {}) as Record<string, boolean>
   try {
     const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; enabled: boolean }[] }
-    test.skip(!view.modules.find((m) => m.name === 'notes')?.enabled, 'Notes is off on this server')
+    test.skip(!view.modules.find((m) => m.name === 'workspace.notes')?.enabled, 'Notes is off on this server')
     await page.goto(`/admin/organizations/${oid}/settings/modules`)
     const list = page.getByTestId('org-modules')
     await expect(list.locator('[data-module]')).toHaveCount(view.modules.length)

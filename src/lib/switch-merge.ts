@@ -13,6 +13,10 @@
 // parts it turned off. With an own set the module is on there, the parts it turned off are held there, and the own set is the base
 // below. Without one the module is off there, nothing is held (nothing runs), and the base goes on unchanged, so turning
 // the module on later still finds what the levels below had turned off.
+//
+// With `keepSwitches` the parts live on as parts of the module (`<into>.<part>`, TES-891: workspace), so nothing is held or
+// paused: each level's decision about a part moves to the part's new name as it is, and a level that had turned off every
+// part has the module off as well. A part is then on exactly where it was, and any later switch acts as it did before.
 import type { SwitchMap } from './switches.ts'
 
 export interface SwitchMerge {
@@ -22,6 +26,8 @@ export interface SwitchMerge {
   defaultOn: boolean
   /** The former modules, each with whether it was on by default. */
   parts: Record<string, boolean>
+  /** The parts keep a switch each, named `<into>.<part>`. */
+  keepSwitches?: boolean
 }
 export interface MergedLevel {
   /** What the level stores now (null: nothing). */
@@ -37,6 +43,13 @@ export function mergeSwitches(m: SwitchMerge, stored: SwitchMap | null | undefin
   const names = Object.keys(m.parts)
   const all = base ?? names
   const off = (part: string) => stored?.[part] === false || (base === null && stored?.[part] !== true && !m.parts[part])
+  if (m.keepSwitches) {
+    const kept: SwitchMap = Object.fromEntries(Object.entries(stored ?? {}).filter(([k]) => !names.includes(k) && k !== m.into))
+    for (const p of names) if (typeof stored?.[p] === 'boolean') kept[`${m.into}.${p}`] = stored[p]
+    const some = names.some((p) => !off(p))
+    if (base === null ? some !== m.defaultOn : !some) kept[m.into] = some
+    return { stored: Object.keys(kept).length ? kept : null, held: [], base: all.slice() }
+  }
   const own = all.filter((p) => !off(p))
   const on = own.length > 0
   const next: SwitchMap = Object.fromEntries(Object.entries(stored ?? {}).filter(([k]) => !names.includes(k) && k !== m.into))

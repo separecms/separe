@@ -6,6 +6,7 @@
 //   node scripts/merge-modules.mjs postgres --into notifications --parts notifications,digests,chat
 //
 //   --on <a,b>   the parts that were on by default      --default-on   the merged module is on by default
+//   --keep       the parts keep a switch each, <module>.<part>: the output is complete, without a work table
 //
 // Paste the output at the top of the migration. It fills the work table switch_merge (one row per place and part) and
 // rewrites the switches; the migration then turns its rows into pauses and ends with DROP TABLE switch_merge:
@@ -15,8 +16,9 @@
 //   held        1: this level had turned it off, and the merged module is on here
 import { pathToFileURL } from 'node:url'
 
-export function mergeModulesSql(engine, { into, parts, defaultOn = false }) {
+export function mergeModulesSql(engine, { into, parts, defaultOn = false, keepSwitches = false }) {
   for (const n of [into, ...Object.keys(parts)]) if (!/^[a-z][a-z_]*$/.test(n)) throw new Error(`Not a module name: ${n}`)
+  if (keepSwitches) return keepSwitchesSql(engine, { into, parts, defaultOn })
   const pg = engine === 'postgres'
   const names = Object.keys(parts)
   const isObject = (table, col) => (pg ? `jsonb_typeof(${table}settings::jsonb -> '${col}') = 'object'` : `json_type(${table}settings, '$.${col}') = 'object'`)
@@ -69,13 +71,53 @@ ${settings('projects', 'project')}
 `
 }
 
+/** The parts become `<into>.<part>` in the same stored maps; a level that had turned off every part has the module off. */
+function keepSwitchesSql(engine, { into, parts, defaultOn }) {
+  const pg = engine === 'postgres'
+  const names = Object.keys(parts)
+  if (names.includes(into)) throw new Error(`${into} cannot be a part of itself`)
+  // `map` is the stored map (JSON): instance.modules itself, or the modules of a settings column.
+  const isOff = (map, p, dflt) => (pg ? `COALESCE(${map} -> '${p}', '${dflt}'::jsonb) ${dflt ? '=' : '<>'} '${dflt ? 'false' : 'true'}'::jsonb`
+    : `COALESCE(json_type(${map}, '$.${p}'), '${dflt}') ${dflt ? '=' : '<>'} '${dflt ? 'false' : 'true'}'`)
+  const allOff = (map, dflt) => names.map((p) => isOff(map, p, dflt(p))).join(' AND ')
+  const moved = (map) => (pg
+    ? `(${map} - '${[...names, into].join("' - '")}') || jsonb_strip_nulls(jsonb_build_object(${names.map((p) => `'${into}.${p}', CASE WHEN jsonb_typeof(${map} -> '${p}') = 'boolean' THEN ${map} -> '${p}' END`).join(', ')}))`
+    : `json_patch(json_remove(${map}, ${[...names, into].map((p) => `'$.${p}'`).join(', ')}), json_object(${names.map((p) => `'${into}.${p}', json(CASE json_type(${map}, '$.${p}') WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE 'null' END)`).join(', ')}))`)
+  const withModule = (map, when, on) => (pg
+    ? `${moved(map)} || CASE WHEN ${when} THEN '{"${into}": ${on}}'::jsonb ELSE '{}'::jsonb END`
+    : `json_patch(${moved(map)}, CASE WHEN ${when} THEN '{"${into}": ${on}}' ELSE '{}' END)`)
+  const instanceMap = pg ? 'value::jsonb' : 'value'
+  // The server's map: the module is stored where it differs from its default.
+  const off = `(${allOff(instanceMap, (p) => parts[p])})`
+  const metaIsMap = pg ? "key = 'instance.modules' AND CASE WHEN key = 'instance.modules' THEN jsonb_typeof(value::jsonb) = 'object' ELSE false END"
+    : "key = 'instance.modules' AND CASE WHEN json_valid(value) THEN json_type(value) = 'object' ELSE 0 END"
+  // Without a stored map every part has its default: the module needs a row only when its own default says otherwise.
+  const defaultSome = Object.values(parts).some(Boolean)
+  const insert = defaultSome === defaultOn ? '' : `INSERT INTO meta (key, value) VALUES ('instance.modules', '{}') ON CONFLICT (key) DO NOTHING;\n`
+  const settings = (table) => {
+    const map = pg ? "(settings::jsonb -> 'modules')" : "json_extract(settings, '$.modules')"
+    // Below the server a level stores "off": a missing value inherits.
+    const next = withModule(map, allOff(map, () => true), false)
+    return pg
+      ? `UPDATE ${table} SET settings = jsonb_set(settings::jsonb, '{modules}', ${next})::text WHERE jsonb_typeof(settings::jsonb -> 'modules') = 'object' AND (${names.map((p) => `${map} -> '${p}' IS NOT NULL`).join(' OR ')});`
+      : `UPDATE ${table} SET settings = json_set(settings, '$.modules', json(${next})) WHERE json_type(settings, '$.modules') = 'object' AND (${names.map((p) => `json_type(settings, '$.modules.${p}') IS NOT NULL`).join(' OR ')});`
+  }
+  return `-- The switches of ${names.join(', ')} become ${names.map((p) => `${into}.${p}`).join(', ')}, parts of ${into} (scripts/merge-modules.mjs --keep; the rule: src/lib/switch-merge.ts).
+DELETE FROM meta WHERE key = 'instance.modules' AND value = 'null';
+${insert}UPDATE meta SET value = ${pg ? `(${withModule(instanceMap, defaultOn ? off : `NOT ${off}`, !defaultOn)})::text` : withModule(instanceMap, defaultOn ? off : `NOT ${off}`, !defaultOn)} WHERE ${metaIsMap};
+DELETE FROM meta WHERE key = 'instance.modules' AND value = '{}';
+${settings('organizations')}
+${settings('projects')}
+`
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [engine, ...rest] = process.argv.slice(2)
   const arg = (n) => { const i = rest.indexOf(`--${n}`); return i < 0 ? null : rest[i + 1] }
   if (!['sqlite', 'postgres'].includes(engine) || !arg('into') || !arg('parts')) {
-    console.error('Usage: node scripts/merge-modules.mjs sqlite|postgres --into <module> --parts <a,b,c> [--on <a,b>] [--default-on]')
+    console.error('Usage: node scripts/merge-modules.mjs sqlite|postgres --into <module> --parts <a,b,c> [--on <a,b>] [--default-on] [--keep]')
     process.exit(1)
   }
   const on = (arg('on') ?? '').split(',')
-  process.stdout.write(mergeModulesSql(engine, { into: arg('into'), parts: Object.fromEntries(arg('parts').split(',').map((p) => [p, on.includes(p)])), defaultOn: rest.includes('--default-on') }))
+  process.stdout.write(mergeModulesSql(engine, { into: arg('into'), parts: Object.fromEntries(arg('parts').split(',').map((p) => [p, on.includes(p)])), defaultOn: rest.includes('--default-on'), keepSwitches: rest.includes('--keep') }))
 }

@@ -13,7 +13,13 @@ export function ModuleOff({ module, className }: { module: ModuleName; className
   const { me } = useAuth()
   const p = useOptionalProject()
   const modules = useInstanceModules()
-  const title = modules.data?.modules.find((m) => m.name === module)?.title ?? 'This module'
+  const row = (name?: ModuleName) => modules.data?.modules.find((m) => m.name === name)
+  const title = row(module)?.title ?? 'This module'
+  // TES-891: a part of a module (Notes in Workspace) is off by its own switch or with its module: say which one to turn on.
+  const parent = row(row(module)?.partOf)
+  const withParent = !!parent && !(p ? p.moduleOn(parent.name) : parent.enabled)
+  const what = !parent ? `${title} is a module of Separe,` : withParent ? `${title} is a part of the ${parent.title} module, which is` : `${title} is a part of the ${parent.title} module,`
+  const turnOn = withParent ? parent.title : 'it'
   // Off for this project only (an override in settings.modules): a project admin turns it back on in Settings › Modules & plugins.
   const projectOff = !!p && p.moduleSource(module) === 'project'
   const org = !!p && p.moduleSource(module) === 'organization'
@@ -26,9 +32,9 @@ export function ModuleOff({ module, className }: { module: ModuleName; className
     <StatePanel icon={Blocks} title={`${title} is off`} className={className} data-state="module_off"
       actions={(p || action) ? <>{p && <Button asChild variant="outline" size="sm"><Link to={p.to('dashboard')}>Go to the dashboard</Link></Button>}{action}</> : undefined}
       description={<span data-testid="module-off" data-module={module}>
-        {projectOff ? `${title} is a module of Separe, turned off for this project.${p!.can('admin') ? '' : ' A project admin can turn it on in Settings › Modules & plugins.'}`
-          : org ? `${title} is a module of Separe, not available to this project's organization. An organization administrator chooses its modules.`
-          : `${title} is a module of Separe, off on this server.${me?.user.isInstanceAdmin ? '' : ' An instance admin can turn it on in Server admin › Modules & plugins.'}`}
+        {projectOff ? `${what} turned off for this project.${p!.can('admin') ? '' : ` A project admin can turn ${turnOn} on in Settings › Modules & plugins.`}`
+          : org ? `${what} not available to this project's organization. An organization administrator chooses its modules.`
+          : `${what} off on this server.${me?.user.isInstanceAdmin ? '' : ` An instance admin can turn ${turnOn} on in Server admin › Modules & plugins.`}`}
       </span>} />
   )
 }

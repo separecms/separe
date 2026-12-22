@@ -69,7 +69,7 @@ test('storage move to S3 takes every source\'s files; Other files serves them fr
       { name: 'memo', type: 'document', visibility: 'private', fields: [{ name: 'title', type: 'string' }, { name: 'scan', type: 'file' }] },
       { name: 'application', type: 'document', visibility: 'private', fields: [{ name: 'email', type: 'email' }, { name: 'cv', type: 'file' }], form: { enabled: true, accept: 'application/pdf', maxFiles: 1 } },
     ] } } })
-    setInstanceModules(h.app, onlyModules(['comments', 'forms']), { replace: true })
+    setInstanceModules(h.app, onlyModules(['workspace.comments', 'forms']), { replace: true })
     const png = new Uint8Array(await sharp({ create: { width: 30, height: 20, channels: 3, background: '#2b3fd8' } }).png().toBuffer())
     const pdf = (t: string) => new TextEncoder().encode(`%PDF-1.4\n% ${t}\ntrailer<<>>\n%%EOF\n`)
     await call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ create: { _id: 'p1', _type: 'page', title: 'Home' } }] } })

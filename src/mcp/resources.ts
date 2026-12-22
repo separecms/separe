@@ -270,7 +270,7 @@ export function getPrompt(app: App, project: Project, access: Access, name: stri
   if (!p) return null
   const missing = p.arguments.filter((a) => a.required && !String(args[a.name] ?? '').trim()).map((a) => a.name)
   if (missing.length) throw new SepareError(400, 'bad_request', `Missing prompt arguments: ${missing.join(', ')}`)
-  const digest = schemaDigest(app.schemas.get(project.id), { ...digestContext(project.settings), comments: moduleEnabled(app, 'comments', project.id) }, 2500) // TES-521
+  const digest = schemaDigest(app.schemas.get(project.id), { ...digestContext(project.settings), comments: moduleEnabled(app, 'workspace.comments', project.id) }, 2500) // TES-521
   const ins = moduleEnabled(app, 'ai', project.id) ? mcpInstructions(app, project, instructionDataset(app, project, access), promptUser(access)).short : '' // TES-551: the project's instructions (M4: and the person's preferences)
   return {
     description: p.description,

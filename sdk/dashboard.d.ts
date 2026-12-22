@@ -36,7 +36,7 @@ export interface ProjectWidgetSettings {
   'content-stats': { types?: string[]; /** Default 30d. */ period?: DashboardPeriod }
   /** Scheduled publishes and planned dates of the next 7 days. */
   upcoming: { /** 3–15, default 6. */ limit?: number }
-  /** The viewer's unread mentions and replies (the comments module; people only). */
+  /** The viewer's unread mentions and replies (the comments part of the workspace module; people only). */
   'comments-for-you': { /** 3–15, default 5. */ limit?: number }
   /** The websites, the last publish and the last deploy hook delivery. */
   'site-status': Record<string, never>

@@ -20,7 +20,7 @@ export const PERMISSION_INFO: { id: string; label: string; desc: string }[] = [
   { id: 'email:manage', label: 'Manage email', desc: 'Change email settings, send test emails, resend emails, manage suppressions' }, // WS-N
   { id: 'files:manage', label: 'Other files', desc: 'Media › Other files: comment attachments, form uploads and other files outside the library; download, delete, copy to the library' }, // TES-587
   { id: 'dictionary:register', label: 'Register strings', desc: 'Add missing UI strings to the dictionary; never changes existing ones' }, // WS-I 0.15
-  { id: 'discussions:read', label: 'Read discussions', desc: 'Read the project\'s discussions and their posts (the discussions module)' }, // TES-585
+  { id: 'discussions:read', label: 'Read discussions', desc: 'Read the project\'s discussions and their posts (Discussions in the Workspace module)' }, // TES-585
   { id: 'discussions:write', label: 'Take part in discussions', desc: 'Start discussions, reply, edit and trash your own posts, react and follow' }, // TES-585
   { id: 'content:private-fields', label: 'Private fields', desc: 'Read and write personal data: the private fields of documents (internal notes, budgets, contacts) and form submissions; websites and viewers never see them' }, // TES-858, TES-865
   { id: 'preview:share', label: 'Share preview links', desc: 'Share a draft or a release with someone without an account as a read-only page, and manage those links' }, // TES-561

@@ -123,7 +123,7 @@ function pick(rows: Row[], q: string, limit: number): Row[] {
 /** What the project source gives the palette: result rows, candidates the palette ranks, and the empty state's groups. */
 interface ProjectRows {
   docs: Row[]; submissions: Row[]; docsLoading: boolean; docsError: unknown; pending: boolean
-  /** TES-586: notes the person may read whose title or text matches (the notes module), with their icons. */
+  /** TES-586: notes the person may read whose title or text matches (the notes part), with their icons. */
   notes: Row[]
   /** TES-432: the search index is being updated (documents may be missing for a moment). */
   docsIndexing: boolean
@@ -188,7 +188,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     return { docs: all.filter(([, d]) => !submissionTypes.has(d._type)), submissions: all.filter(([, d]) => submissionTypes.has(d._type)) }
   }, [docsQ.data, typing, privateTypes.length])
   // TES-586: notes are in no search index (private to their readers): the notes API finds them by their words.
-  const notesOn = p.moduleOn('notes') && p.can('content:read')
+  const notesOn = p.moduleOn('workspace.notes') && p.can('content:read')
   const notesQ = useQuery({
     queryKey: ['palette-notes', p.pid, p.ds, dq], enabled: open && typing && notesOn && dq.length > 1, placeholderData: keepPreviousData, retry: false,
     queryFn: () => notesApi(p.pid, p.ds).list({ q: dq, pageSize: 5 }),
@@ -262,8 +262,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
         return t ? [{ value: `new-template:${x.id}`, label: `New ${t.title ?? t.name}: ${x.title}`, icon: LayoutTemplate, kind: 'Template', keywords: `create add template ${t.name} ${x.description ?? ''}`, hint: x.description ?? undefined, run: () => make(t, x.id) }] : []
       }),
     ]
-    // TES-586: write a note (the notes module): a new personal note, opened at once.
-    if (p.moduleOn('notes') && p.can('content:write')) create.push({ value: 'new:separe.note', label: 'Write a note', icon: NotebookPen, kind: 'Notes', keywords: 'create add note notes notebook memo meeting', run: () => run(async () => {
+    // TES-586: write a note (the notes part): a new personal note, opened at once.
+    if (p.moduleOn('workspace.notes') && p.can('content:write')) create.push({ value: 'new:separe.note', label: 'Write a note', icon: NotebookPen, kind: 'Notes', keywords: 'create add note notes notebook memo meeting', run: () => run(async () => {
       try { const n = await notesApi(p.pid, p.ds).create({ title: '' }); qc.invalidateQueries({ queryKey: ['notes', p.pid, p.ds] }); navigate(p.to('notes', n.id), { state: { fresh: true } }) } catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) }
     }) })
     const admin_ = p.can('admin')
@@ -274,8 +274,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
       ...(admin_ ? [{ value: 'action:website', label: 'Connect a website', icon: Globe, kind: 'Settings', keywords: 'site frontend preview nextjs url', run: () => go(p.to('settings', 'websites')) }] : []),
       ...(admin_ ? [{ value: 'action:token', label: 'New API token', icon: KeyRound, kind: 'Settings', keywords: 'create key secret agent mcp', run: () => go(p.to('settings', 'api', 'tokens')) }] : []),
       ...(p.can('assets:write') ? [{ value: 'action:upload', label: 'Upload media', icon: Upload, kind: 'Media', keywords: 'image file video asset', run: () => go(p.to('media')) }] : []),
-      // TES-585: start a project discussion (the discussions module).
-      ...(p.moduleOn('discussions') && p.can('discussions:write') ? [{ value: 'action:new-discussion', label: 'New discussion', icon: MessageSquarePlus, kind: 'Discussions', keywords: 'create start forum thread topic question announcement idea team', run: () => go(`${p.to('discussions')}?new=1`) }] : []),
+      // TES-585: start a project discussion (the discussions part).
+      ...(p.moduleOn('workspace.discussions') && p.can('discussions:write') ? [{ value: 'action:new-discussion', label: 'New discussion', icon: MessageSquarePlus, kind: 'Discussions', keywords: 'create start forum thread topic question announcement idea team', run: () => go(`${p.to('discussions')}?new=1`) }] : []),
       ...(p.can('content:write') ? [{ value: 'action:import-items', label: 'Import documents', hint: 'Documents and media from an export archive (.tar.gz)', icon: FileArchive, kind: 'Content', keywords: 'import export archive tar move copy project documents media', run: () => run(openItemsImport) }] : []), // TT
     ]
     const automations: Row[] = runnable.map((a) => ({ value: `automation:${a.id}`, label: `Run “${a.title}”`, icon: Workflow, kind: 'Automation', hint: a.draft?.description || undefined,

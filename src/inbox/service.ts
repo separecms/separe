@@ -126,7 +126,7 @@ function needsItems(app: App, access: Access, project: Project, unread: InboxIte
     path: taskPath(t), dataset: t.document?.dataset ?? def, task: t,
   }))
   for (const t of outsideForMe(app, access)) out.push({ id: t.id, tab: 'needs', source: 'task', kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, expiresAt: expiresOf(t), outside: true, path: outsideInboxPath(t.id), dataset: def, task: t })
-  // Comment threads waiting for the person's answer, in every dataset they read (the comments module).
+  // Comment threads waiting for the person's answer, in every dataset they read (the comments part).
   if (comments(app).enabled(project.id)) {
     for (const ds of app.admin.datasets(project.id)) {
       if (!can(access, 'content:read', ds.name)) continue

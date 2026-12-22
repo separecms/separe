@@ -145,7 +145,7 @@ export function beyond(app: App, projectId: string, inner: Access, outer: Access
   const out: string[] = []
   const datasets = app.admin.datasets(projectId).map((d) => d.name).filter((n) => inDatasetScope(inner, n))
   // TES-585: a permission of a module that is off grants nothing there, so it is not compared (discussions).
-  const inert = (p: string) => p.startsWith('discussions:') && !moduleEnabled(app, 'discussions', projectId)
+  const inert = (p: string) => p.startsWith('discussions:') && !moduleEnabled(app, 'workspace.discussions', projectId)
   for (const p of [...inner.perms].filter((x) => x !== 'ai:use' && !inert(x))) {
     const where = datasets.filter((d) => !can(outer, p as Permission, d))
     if (where.length) out.push(`${p} on ${where.join(', ')}`)

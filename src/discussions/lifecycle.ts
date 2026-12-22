@@ -5,7 +5,7 @@ import type { Ctx } from '../content/types.ts'
 import type { TeamTrashItem } from '../content/lifecycle.ts'
 import type { PageInfo } from '../lib/paging.ts'
 import type { CommentView } from '../comments/service.ts'
-import { excerpt } from '../comments/lifecycle.ts'
+import { excerpt } from '../workspace/format.ts'
 import { discussions, type DCtx } from './service.ts'
 
 const dctx = (ctx: Ctx): DCtx => ({ project: ctx.project, access: ctx.access })
@@ -36,7 +36,7 @@ function trashed(app: App, ctx: Ctx): TeamTrashItem[] {
 
 export function installDiscussionLifecycle(app: App) {
   app.content.lifecycle.addTrash({
-    kind: 'discussions', modules: ['discussions'],
+    kind: 'discussions', modules: ['workspace.discussions'],
     list: (ctx) => trashed(app, ctx),
     restore(ctx, id) {
       if (isDiscussion(id)) { discussions(app).restore(dctx(ctx), id); return 'discussion' }

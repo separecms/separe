@@ -1,5 +1,5 @@
 // TES-521, TES-482 (N3): the limits on notification emails from one person to another, shared by comment emails
-// (src/comments/service.ts) and page mention emails (src/comments/mentions.ts). Both count together: one author can
+// (src/comments/service.ts) and page mention emails (src/workspace/mentions.ts). Both count together: one author can
 // send one person at most EMAIL_PER_SENDER emails in EMAIL_WINDOW_MS, comments and page mentions alike; the rest stay
 // in-app (docs/reference/emails.md § Deduplication).
 import type { DatabaseSync } from 'node:sqlite'

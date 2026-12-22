@@ -11,7 +11,7 @@ import sharp from 'sharp'
 import { serve } from '@hono/node-server'
 import { hostedApp, seedProject, tmp, SCHEMA } from './dataops-helpers.ts'
 import { comments, FORMER_ID } from '../src/comments/service.ts'
-import { commentAttachments, attachmentBlobKey } from '../src/comments/attachments.ts'
+import { commentAttachments, attachmentBlobKey } from '../src/workspace/attachments.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { createHttpApp } from '../src/server/http.ts'
@@ -31,7 +31,7 @@ const WITH_COMMENTS = { types: SCHEMA.types.map((t) => (t.name === 'post' ? { ..
 async function commentedProject(app: App, id?: string) {
   const { project, ds } = await seedProject(app, { id })
   app.schemas.save(project.id, WITH_COMMENTS as never, { via: 'code', author: 'test', force: true })
-  setInstanceModules(app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(app, onlyModules(['workspace.comments']), { replace: true })
   return { project: app.project(project.id), ds }
 }
 function person(app: App, projectId: string, email: string): User {

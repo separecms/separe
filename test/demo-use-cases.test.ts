@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { USE_CASES } from '../src/cli/seed/use-cases/index.ts'
-import { MODULES, moduleEnabled } from '../src/modules.ts'
+import { MODULES, moduleEnabled, onlyModules } from '../src/modules.ts'
 import { structureService } from '../src/structure/service.ts'
 import { ViewService } from '../src/views/service.ts'
 import { inboxList } from '../src/inbox/service.ts'
@@ -63,7 +63,8 @@ for (const uc of USE_CASES) {
     assert.ok(structureService(app).versions(pid).some((v) => v.source === 'custom'), 'a desk structure of its own')
     assert.ok(new ViewService(app).list(ctx).views.length >= 1, 'saved views')
     // Only the modules it needs.
-    for (const m of MODULES) assert.equal(moduleEnabled(app, m, pid), uc.modules.includes(m), `module ${m}`)
+    const on = onlyModules(uc.modules)
+    for (const m of MODULES) assert.equal(moduleEnabled(app, m, pid), on[m], `module ${m}`)
     // People at work in it, and something waiting for the owner.
     const members = app.identity.store.members(pid)
     assert.ok(members.length >= 4, `${members.length} members`)
@@ -134,7 +135,7 @@ for (const uc of USE_CASES) {
 }
 
 test('the use cases with Discussions and Notes have threads and a team notebook', () => {
-  const withBoth = USE_CASES.filter((u) => u.modules.includes('discussions') && u.modules.includes('notes'))
+  const withBoth = USE_CASES.filter((u) => u.modules.includes('workspace.discussions') && u.modules.includes('workspace.notes'))
   assert.deepEqual(withBoth.map((u) => u.key).sort(), ['blog', 'careers', 'company', 'docs', 'real-estate', 'shop', 'wiki'])
   for (const uc of withBoth) {
     const pid = seeded.useCases.find((u) => u.key === uc.key)!.projectId

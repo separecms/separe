@@ -16,7 +16,7 @@ import { personOf, resolveAccess } from '../../../auth/permissions.ts'
 import { structureService } from '../../../structure/service.ts'
 import { ViewService, type ViewInput } from '../../../views/service.ts'
 import { comments } from '../../../comments/service.ts'
-import { personMayRead } from '../../../comments/mentions.ts'
+import { personMayRead } from '../../../workspace/mentions.ts'
 import { notify } from '../../../inbox/notify.ts'
 import { submitForm } from '../../../forms/submit.ts'
 import { commitPrivate } from '../../../forms/retention.ts'
@@ -125,9 +125,9 @@ export interface UseCaseKit {
    * widget this server does not have (a plugin's, off here) is left out.
    */
   dashboard(d: { intro: IntroSettings; sections: DashboardSectionInput[] }): void
-  /** Team discussions (the discussions module): categories and threads with replies, as the people named. No email. */
+  /** Team discussions (the discussions part): categories and threads with replies, as the people named. No email. */
   discussions(d: { categories: { key: string; name: string; description: string; color: string }[]; threads: Thread[] }): void
-  /** Team notes (the notes module): a notebook and notes in it, shared with the project or personal. No email. */
+  /** Team notes (the notes part): a notebook and notes in it, shared with the project or personal. No email. */
   notes(d: { notebook: { id: string; title: string; icon: string; description: string; by: PersonKey }; notes: NoteSeed[] }): void
 }
 
@@ -219,7 +219,7 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
     },
     enabled: (m) => moduleEnabled(app, m, project.id),
     comment(documentId, thread, opts) {
-      if (!moduleEnabled(app, 'comments', project.id)) return
+      if (!moduleEnabled(app, 'workspace.comments', project.id)) return
       const cs = comments(app)
       // A mention of someone who may not read the document (an account without a password on a refresh's throwaway
       // instance, say) stays a plain name: the comment service refuses such a mention.
@@ -283,7 +283,7 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
       if (r.error) throw new Error(`The dashboard of ${project.name} does not deploy: ${r.code}: ${r.error}${r.hint ? ` (${r.hint})` : ''}`)
     },
     discussions({ categories, threads }) {
-      if (!moduleEnabled(app, 'discussions', project.id)) return
+      if (!moduleEnabled(app, 'workspace.discussions', project.id)) return
       const svc = discussionService(app)
       const dctx = (p: PersonKey): DCtx => ({ project: app.project(project.id), access: as(p).access })
       let step = 0
@@ -299,7 +299,7 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
       }
     },
     notes({ notebook, notes: list }) {
-      if (!moduleEnabled(app, 'notes', project.id)) return
+      if (!moduleEnabled(app, 'workspace.notes', project.id)) return
       const svc = noteService(app)
       const nb = svc.createNotebook(as(notebook.by), { id: notebook.id, title: notebook.title, icon: notebook.icon, description: notebook.description }) as { id: string }
       for (const n of list) {

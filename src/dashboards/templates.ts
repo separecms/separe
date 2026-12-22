@@ -88,7 +88,7 @@ const PLUGIN_WIDGET_TITLES: Record<string, string> = { 'seo.score': 'SEO score',
 
 const REASONS: Record<string, string> = {
   'agent-activity': 'the Agents module is off',
-  'comments-for-you': 'the Comments module is off',
+  'comments-for-you': 'comments are off',
   submissions: 'the Forms module is off',
   api: 'the Analytics module is off',
 }

@@ -18,8 +18,8 @@
 //   POST   /p/:pid/:ver/notes/:dataset/:id/reminders         { at, text?, dryRun? }   (201)
 //   DELETE /p/:pid/:ver/notes/:dataset/:id/reminders/:rid    remove a reminder
 //   POST   /p/:pid/:ver/notes/:dataset/:id/read              mark your notices about the note read (the Studio opens it)
-// The discussion of a note is the comment routes (…/comments/:dataset?documentId=<note id>), open while the notes module
-// is on, with or without the comments module. While the notes module is off these routes answer 404 module_disabled.
+// The discussion of a note is the comment routes (…/comments/:dataset?documentId=<note id>), open while the notes part
+// is on, with or without the comments part. While the notes part is off these routes answer 404 module_disabled.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/types.ts'

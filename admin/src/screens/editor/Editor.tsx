@@ -250,7 +250,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const runAuto = useDocumentAutomationDialog() // TES-281
   const [busy, setBusy] = useState<string | null>(null)
   const [pluginPanel, setPluginPanelState] = useState<string | null>(null) // WS-A
-  // TES-521: comments (the comments module, types with options.comments). One side panel at a time: comments or a plugin's.
+  // TES-521: comments (the comments part, types with options.comments). One side panel at a time: comments or a plugin's.
   const comments = useEditorComments(typeDef, id, useCallback(() => setPluginPanelState(null), []))
   const setPluginPanel = (v: string | null) => { if (v && comments.open) comments.setOpen(false); setPluginPanelState(v) }
   const views = usePluginDocumentViews(typeDef.name) // 0.30: plugin views next to the form

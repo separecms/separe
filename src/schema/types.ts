@@ -226,7 +226,7 @@ interface TypeOptions {
   /** false: no single-document schedules for this type (the Studio hides Schedule; the API answers scheduling_disabled). Default true. */
   schedule?: boolean
   /**
-   * TES-623: false turns off the private comment threads of this type's documents. With the comments module on, every
+   * TES-623: false turns off the private comment threads of this type's documents. With the comments part on, every
    * document type except forms has them. Comments are stored outside the content: they never reach GROQ, history or websites.
    */
   comments?: boolean

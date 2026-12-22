@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { securityHarness } from './security-helpers.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
-import { commentAttachments, attachmentBlobKey, ATTACHMENT_LIMITS } from '../src/comments/attachments.ts'
+import { commentAttachments, attachmentBlobKey, ATTACHMENT_LIMITS } from '../src/workspace/attachments.ts'
 import { storageBytes, usageOf } from '../src/organizations/usage.ts'
 
 const h = await securityHarness({ publicUrl: 'http://localhost:4499' })
@@ -38,7 +38,7 @@ const internalUrl = `http://127.0.0.1:${(internal.address() as { port: number })
 
 test('setup', async () => {
   assert.equal((await h.call('POST', `${V}/schema/deploy`, { body: { schema: SCHEMA } })).status, 200)
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   viewer = await h.member('vic@review.test', 'viewer')
   editor = await h.member('eve@review.test', 'editor')
   const m = await h.call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ create: { _id: 'drafts.p1', _type: 'page', title: 'One' } }, { create: { _id: 'drafts.p9', _type: 'page', title: 'Nine' } }] } })

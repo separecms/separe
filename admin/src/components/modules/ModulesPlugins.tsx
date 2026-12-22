@@ -59,6 +59,8 @@ export interface CatalogRow {
   details: ReactNode
   /** More words to search by (author, what it adds). */
   keywords?: string
+  /** TES-891: the parts of a module (Workspace: Comments, Discussions, Notes), each with its own switch, listed under its row. */
+  parts?: CatalogRow[]
   /** data-* attributes of the row (data-module, data-plugin, data-status). */
   data: Record<string, string | undefined>
 }
@@ -127,8 +129,14 @@ function CatalogTabView({ tab, spec, params }: { tab: CatalogTab; spec: CatalogT
   const category = params.category
   const q = words(params.q)
   const matches = (r: CatalogRow) => !q.length || q.every((w) => [r.title, r.name, r.summary ?? '', catTitle(catOf(r)), r.keywords ?? ''].join(' ').toLowerCase().includes(w))
-  const shown = (rows ?? []).filter((r) => matches(r) && (status === 'all' || r.status === status) && (category === 'all' || catOf(r) === category))
-  const statusCount = (s: RowStatus) => (rows ?? []).filter((r) => r.status === s).length
+  const hasStatus = (r: CatalogRow, s: RowStatus) => r.status === s || !!r.parts?.some((x) => x.status === s)
+  // A module is listed when it or one of its parts matches; then only the parts that match are listed under it.
+  const shown = (rows ?? []).flatMap((r) => {
+    if (category !== 'all' && catOf(r) !== category) return []
+    const parts = r.parts?.filter((x) => (matches(r) || matches(x)) && (status === 'all' || x.status === status))
+    return parts?.length || (matches(r) && (status === 'all' || r.status === status)) ? [parts ? { ...r, parts } : r] : []
+  })
+  const statusCount = (s: RowStatus) => (rows ?? []).filter((r) => hasStatus(r, s)).length
   const statuses = (spec.statuses ?? ['on', 'off']).filter((s) => s === 'on' || s === 'off' || statusCount(s) > 0 || status === s)
   const filtered = !!q.length || status !== 'all' || category !== 'all'
   const reset = () => params.set({ q: null, status: null, category: null })
@@ -230,6 +238,11 @@ function CatalogRowView({ row: r }: { row: CatalogRow }) {
           <div className="space-y-3 border-t bg-muted/30 px-3 py-3 text-sm sm:px-4 sm:pl-16" data-testid="row-details">{r.details}</div>
         </CollapsibleContent>
       </Collapsible>
+      {!!r.parts?.length && (
+        <ul className="divide-y border-t pl-6 sm:pl-12" aria-label={`Parts of ${r.title}`} data-testid="row-parts">
+          {r.parts.map((x) => <CatalogRowView key={x.name} row={x} />)}
+        </ul>
+      )}
     </li>
   )
 }
@@ -287,7 +300,10 @@ export interface ModuleRowOptions {
   badges?: ReactNode
   /** Who decides, shown in the details. */
   note?: ReactNode
-  switchLabel: string
+  /** The level, as the switch's name says it: "for this project". */
+  switchFor?: string
+  /** Is a module on at this level? A part is off with its module, and its switch waits for it. */
+  isOn: (name: string) => boolean
   idPrefix: string
   onToggle: (on: boolean) => void
   /** The other modules by name, for "Needs …" (titles). */
@@ -299,27 +315,42 @@ export interface ModuleRowOptions {
 /** A module as a row of the Modules tab. The text is the server's (GET /v1/instance/modules): no module is named here. */
 export function moduleCatalogRow(m: ModuleRow, o: ModuleRowOptions): CatalogRow {
   const needs = (m.requires ?? []).map(o.titleOf)
+  const module = m.partOf ? o.titleOf(m.partOf) : null
+  const waits = !!m.partOf && !o.unavailable && !o.isOn(m.partOf)
+  const label = [m.partOf ? m.title : `${m.title} module`, o.switchFor].filter(Boolean).join(' ')
   return {
-    name: m.name, title: m.title, summary: m.summary ?? m.description, category: m.category ?? 'other', status: o.on ? 'on' : 'off', muted: o.unavailable,
+    name: m.name, title: m.title, summary: m.summary ?? m.description, category: m.category ?? 'other', status: o.on ? 'on' : 'off', muted: o.unavailable || waits,
     icon: <ModuleIconBox name={m.name} />,
     badges: <>
       {o.showDefault && m.defaultOn && <RowBadge testId="row-default-on">On by default</RowBadge>}
       {needs.map((n) => <RowBadge key={n} testId="row-needs">Needs {n}</RowBadge>)}
+      {waits && <RowBadge locked testId="row-off-with">Off with {module}</RowBadge>}
       {o.badges}
     </>,
-    control: <ConfirmedSwitch id={`${o.idPrefix}-${m.name}`} checked={o.on} disabled={o.disabled} label={o.switchLabel} onChange={o.onToggle} />,
+    control: <ConfirmedSwitch id={`${o.idPrefix}-${m.name}`} checked={o.on} disabled={o.disabled || waits} label={label} onChange={o.onToggle} />,
     details: <>
       <p className="text-foreground/90">{m.description}</p>
       <DetailBlock label="When off" testId="module-when-off">{m.whenOff}</DetailBlock>
       {needs.length > 0 && <DetailBlock label="Needs">{needs.join(', ')}: it does nothing while {needs.length === 1 ? 'that module is' : 'those are'} off.</DetailBlock>}
-      {o.note && <DetailBlock label="Who decides" testId="module-note">{o.note}</DetailBlock>}
+      {(waits || o.note) && <DetailBlock label="Who decides" testId="module-note">{waits ? `A part of ${module}: turn ${module} on first.` : o.note}</DetailBlock>}
       <DetailLinks>
         <LearnMore docs={m.docs} title={m.title} />
-        <SitePage kind="module" name={m.name} title={m.title} />
+        {!m.partOf && <SitePage kind="module" name={m.name} title={m.title} />}
       </DetailLinks>
     </>,
     data: { module: m.name },
   }
+}
+
+/** The modules as rows, each part under its module: "2 of 3 on" says how much of a module that is on runs. */
+export function moduleCatalogRows(modules: ModuleRow[], row: (m: ModuleRow) => CatalogRow): CatalogRow[] {
+  return modules.filter((m) => !m.partOf).map((m) => {
+    const r = row(m)
+    const parts = modules.filter((x) => x.partOf === m.name).map(row)
+    if (!parts.length) return r
+    const on = parts.filter((x) => x.status === 'on').length
+    return { ...r, parts, badges: <>{r.badges}{r.status === 'on' && <RowBadge testId="row-parts-on">{on} of {parts.length} on</RowBadge>}</> }
+  })
 }
 
 export function ModuleIconBox({ name }: { name: string }) {
@@ -369,11 +400,12 @@ export const pluginOffSummary = (where: 'server' | 'organization' | 'project') =
 })[where]
 
 /**
- * What stops with a module at a level: the modules that need it and are on, and the plugins that need a language model
+ * What stops with a module at a level: its parts and the modules that need it that are on, and the plugins that need a language model
  * (manifest "llm": "required") and are on, when the module is AI.
  */
 export function moduleDependants(name: string, modules: ModuleRow[] | undefined, isOn: (name: string) => boolean, llmPlugins: { title: string; on: boolean }[] = []): string[] {
   const mods = (modules ?? []).filter((m) => m.requires?.includes(name) && isOn(m.name)).map((m) => `${m.title} (module)`)
+  const parts = (modules ?? []).filter((m) => m.partOf === name && isOn(m.name)).map((m) => m.title)
   const plugins = name === 'ai' ? llmPlugins.filter((p) => p.on).map((p) => `${p.title} (plugin, needs a language model)`) : []
-  return [...mods, ...plugins]
+  return [...parts, ...mods, ...plugins]
 }

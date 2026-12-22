@@ -39,7 +39,7 @@ const upload = async (m: Member, name: string, o: { private?: boolean } = { priv
 const groq = async (who: Record<string, string>, q: string) => (await h.call('GET', `${P}/data/query/production?query=${encodeURIComponent(q)}&perspective=raw`, who)).json.result
 
 test('setup', async () => {
-  setInstanceModules(h.app, onlyModules(['notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.notes']), { replace: true })
   const d = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } } })
   assert.equal(d.status, 200, d.text)
   assert.equal((await h.call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ create: { _id: 'post-a', _type: 'post', title: 'Launch post' } }] } })).status, 200)

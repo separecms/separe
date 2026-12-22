@@ -25,7 +25,7 @@ import type { Env } from './routes/shared.ts'
 export interface RouteFacts {
   /** The optional module the route belongs to (404 module_disabled while it is off), or 'core': always served. */
   module: ModuleName | 'core'
-  /** Modules that open the route too: comment routes serve a note's discussion while only the notes module is on. */
+  /** Modules that open the route too: comment routes serve a note's discussion while only the notes part is on. */
   openedBy?: readonly ModuleName[]
   /**
    * Who asks whether the module is on. 'gate' (the default): the HTTP layer, before the permission, for the project in

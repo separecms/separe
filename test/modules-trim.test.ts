@@ -103,7 +103,7 @@ test(`101_modules_trim: an organization's off reaches its projects; switches tha
 
 test('a settings file from before (an archive, a snapshot): the old project switches read as the settings that own them now', () => {
   const { patch } = prepareSettingsPatch(app.admin.project(pid)!.settings, { modules: { preview_links: false, client_details: false, type_locks: false, notes: true }, previewLinks: { releases: false } } as never)
-  assert.deepEqual((patch as any).modules, { notes: true })
+  assert.deepEqual((patch as any).modules, { 'workspace.notes': true })
   assert.deepEqual((patch as any).previewLinks, { releases: false, share: 'nobody' })
   assert.deepEqual((patch as any).clientDetails, { forms: false, security: false })
   const only = prepareSettingsPatch(app.admin.project(pid)!.settings, { modules: { calendar: false } } as never).patch as any

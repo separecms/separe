@@ -20,7 +20,7 @@
 //     released version keeps its manifest version), and the Separe section gets a
 //     "### Plugins" list (`<plugin> <old> → <new>`). scripts/check-plugin-versions.mjs is the gate that asks for them.
 //
-//     TES-753: a fragment in changes/ may name the modules it is about (`Module: forms, notes`, names from MODULES
+//     TES-753: a fragment in changes/ may name the modules it is about (`Module: forms, workspace`, names from MODULES
 //     in src/modules.ts; an unknown name stops the release). Their summary bullets become the module's entry for this
 //     release in docs/releases/modules.json, and the release rewrites both indexes, docs/releases/modules.json and
 //     docs/releases/plugins.json (scripts/modules-index.mjs; docs/reference/module-and-plugin-indexes.md).
@@ -32,8 +32,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSy
 import { join, resolve, posix } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { markdownHeadings } from '../src/lib/markdown.ts'
-import { MODULES } from '../src/modules.ts'
-import { buildIndexes, MODULES_INDEX, PLUGINS_INDEX } from './modules-index.mjs'
+import { buildIndexes, MODULES_INDEX, PLUGINS_INDEX, WHOLE_MODULES } from './modules-index.mjs'
 
 export const SECTIONS = ['Added', 'Changed', 'Removed', 'Fixed', 'Security']
 /** What an operator or a developer does when a release breaks something: the first section of a fragment's body and of the detailed notes. */
@@ -195,7 +194,7 @@ function summaryLine(e, version) {
 const MODULE_TAG = /^\*{0,2}Modules?\s*:\*{0,2}\s*(.*)$/i
 
 /**
- * A fragment's `Module:` tag: the names it lists (backticks dropped), the ones MODULES does not have, and the text
+ * A fragment's `Module:` tag: the names it lists (backticks dropped), the ones that are not modules (a part of one is not: `workspace.notes`), and the text
  * without the tag line (what parseSummary and parseFragment read). `found` is false without a tag.
  */
 export function parseModuleTag(text) {
@@ -204,7 +203,7 @@ export function parseModuleTag(text) {
   const at = lines.findIndex((l, i) => (end < 0 || i < end) && MODULE_TAG.test(l))
   if (at < 0) return { found: false, names: [], unknown: [], text: lines.join('\n') }
   const names = [...new Set(MODULE_TAG.exec(lines[at])[1].split(/[,\s]+/).map((n) => n.replace(/`/g, '').trim()).filter(Boolean))]
-  return { found: true, names, unknown: names.filter((n) => !MODULES.includes(n)), text: [...lines.slice(0, at), ...lines.slice(at + 1)].join('\n') }
+  return { found: true, names, unknown: names.filter((n) => !WHOLE_MODULES.includes(n)), text: [...lines.slice(0, at), ...lines.slice(at + 1)].join('\n') }
 }
 
 /** Problems with the `Module:` tags of fragments, one line each (an empty tag, or a name that is not a module). */
@@ -220,7 +219,7 @@ export function moduleTagProblems(fragments) {
 }
 
 /** The error a release stops with when a fragment's `Module:` tag is wrong. */
-const moduleTagError = (problems) => new Error(`${problems.join('; ')}. "Module:" lists module names from MODULES in src/modules.ts, separated by commas: ${MODULES.join(', ')}. A plugin is not a module: its fragments go in plugins/<name>/changes/ (CONTRIBUTING.md § Changelog)`)
+const moduleTagError = (problems) => new Error(`${problems.join('; ')}. "Module:" lists module names from MODULES in src/modules.ts without the parts of a module, separated by commas: ${WHOLE_MODULES.join(', ')}. A plugin is not a module: its fragments go in plugins/<name>/changes/ (CONTRIBUTING.md § Changelog)`)
 
 /**
  * This release's entries per module: the summary bullets of every fragment tagged with it, with the links of the

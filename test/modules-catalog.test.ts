@@ -44,11 +44,12 @@ test('GET /v1/instance/modules (and the modules of get_instance_status) lists su
   assert.deepEqual(JSON.parse(JSON.stringify(modulesView(app))), r.json, 'the MCP tool returns the same view')
 })
 
-test('TES-888, TES-763, TES-889: thirteen modules; a former module is not switchable at any level, and the answer names where it is decided now', async () => {
-  assert.equal(MODULES.length, 13)
+test('TES-888, TES-763, TES-889, TES-891: eleven modules, one of them with three parts; a former module is not switchable at any level, and the answer names where it is decided now', async () => {
+  assert.deepEqual([MODULES.filter((m) => !MODULE_INFO[m].partOf).length, MODULES.filter((m) => MODULE_INFO[m].partOf === 'workspace').length], [11, 3])
   const places: Record<string, RegExp> = {
     type_locks: /type-locks/, calendar: /always available/, preview_links: /Who can share/, magic_link: /Sign-in methods/, reach_probe: /serve-probe/, client_details: /client-details/,
     knowledge: /get_passages/, digests: /notifications module/, chat: /notifications module/,
+    comments: /workspace\.comments/, discussions: /workspace\.discussions/, notes: /workspace\.notes/,
   }
   assert.deepEqual(Object.keys(NOT_MODULES).sort(), Object.keys(places).sort())
   for (const [name, where] of Object.entries(places)) {

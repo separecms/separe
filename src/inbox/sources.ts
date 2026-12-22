@@ -1,5 +1,5 @@
 // TES-879: the one registry of the Inbox's Updates. Every kind of notice a person gets in a project is a source that
-// registers here: comment mentions and replies (src/comments/service.ts), mentions in page text (src/comments/mentions.ts),
+// registers here: comment mentions and replies (src/comments/service.ts), mentions in page text (src/workspace/mentions.ts),
 // discussion posts (src/discussions/service.ts), note notices (src/notes/notify.ts) and the Inbox's own notifications
 // (./notify.ts). The Inbox (./service.ts) lists them as one list, newest first, and marks them read or unread; nothing
 // else does. Each source checks its own module switch and the person's read access every time it lists.
@@ -11,7 +11,7 @@ import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import type { Project } from '../store/types.ts'
 import type { CommentAuthor } from '../comments/service.ts'
-import type { TextMentionNotice } from '../comments/mentions.ts'
+import type { TextMentionNotice } from '../workspace/mentions.ts'
 
 /** One notice of a person's Updates. */
 export interface UpdateNotice {

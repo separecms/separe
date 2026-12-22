@@ -1,7 +1,7 @@
 // TES-586: who reads a note (ContentService.canRead asks this for every note and notebook, on every read path: the
 // notes routes and tools, a document by id, history, revisions, the comment engine, mentions, files of a note).
 //
-//   - The notes module must be on for the project. While it is off nobody reads notes over the API (the data is kept;
+//   - The notes part must be on for the project. While it is off nobody reads notes over the API (the data is kept;
 //     the server's own work, such as snapshots and backups, still reads them).
 //   - A person (a Studio session, or an agent credential acting for a person) with content:read in the dataset, or a
 //     project token without a person that also holds content:write. A website's read token never reads notes, and
@@ -37,7 +37,7 @@ export function usesNotes(a: Access, dataset: string): boolean {
 export function canReadNote(app: App, ctx: Ctx, doc: Doc): boolean {
   const a = ctx.access
   if (isSystemAccess(a)) return true
-  if (!moduleEnabled(app, 'notes', ctx.project.id)) return false
+  if (!moduleEnabled(app, 'workspace.notes', ctx.project.id)) return false
   if (!usesNotes(a, ctx.ds.name)) return false
   if (doc._type === NOTEBOOK_TYPE) return true
   if (doc._type !== NOTE_TYPE) return false
@@ -48,7 +48,7 @@ export function canReadNote(app: App, ctx: Ctx, doc: Doc): boolean {
 
 /** Install the rule on the content service (App start). */
 export function installNotesAccess(app: App) {
-  app.content.notes = { canRead: (ctx, doc) => canReadNote(app, ctx, doc), enabled: (pid) => moduleEnabled(app, 'notes', pid) }
+  app.content.notes = { canRead: (ctx, doc) => canReadNote(app, ctx, doc), enabled: (pid) => moduleEnabled(app, 'workspace.notes', pid) }
 }
 
 /**
