@@ -100,6 +100,8 @@ These are not reviews:
 - a person's duplicate, translation, page from a template, restored revision, patch by query or bulk field change: the AI content goes along unreviewed;
 - what Separe's features write while a person works: moving a page in a tree (its siblings are renumbered), merging taxonomy terms, moving a date in the calendar, reverting an AI run, importing.
 
+This review is about the disclosure. Whether agents may treat a private document as your members' own text is stricter ([A review makes it your members' text](custom-agents.md#a-review-makes-it-your-members-text)).
+
 An approval covers the change the person saw, as it was when it was asked for:
 
 - An approved AI change is reviewed only when the document held no unreviewed AI content before it. Approving a small change to an AI draft does not review the rest of the draft.

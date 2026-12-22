@@ -175,7 +175,9 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 
 - **`/v1/organizations/:oid/ai…`**: the same bodies and answers as the instance routes, for the [connections of an organization](../../guides/ai/projects.md#connections-of-an-organization).
   - `GET` adds `projects: [{ id, name, connection, source }]`: whose connection each project uses (`project`, `organization` or `instance`), and `privateAddresses`: whether a base URL may be a private address.
-  - `DELETE` removes the connections and their keys. The projects use the server's connection again.
+  - `budget` (`PATCH`): the [spending cap](../../guides/ai/projects.md#spending-cap) `{ limitUsd, period }` or `null`, in `settings.budget`. The instance route refuses it. `GET` adds `usage`, the cap's current period, shaped like the `usage` of `GET /v1/projects/:pid/ai`.
+  - `POST …/test` answers `402 ai_budget_exceeded` once the cap is reached.
+  - `DELETE` removes the connections, their keys and the cap. The projects use the server's connection again.
   - Organization administrators and instance admins; organization tokens read and test with that role. Members get `403`, people outside `404`.
   - A private base URL answers `422 invalid_llm_settings` unless the server allows private networks.
   - Audited as `organization.ai_updated` and `organization.ai_reset`. MCP: `get_settings { scope: "organization", section: "ai" }`, `test_ai { scope: "organization" }`.
@@ -354,7 +356,7 @@ Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `
     - `models` is `null` (the instance chain), or model entries `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`.
     - `budget` is `{ limitUsd, period }` or `null`.
   - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`project`, `organization` or `instance`: [whose connection answers](../../guides/ai/projects.md#which-connection-answers)) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
-  - `usage.paidBy` is `organization` while the organization's connection pays: the spend is then that connection's, and `limitUsd` is `null`.
+  - `usage.paidBy` is `organization` while the organization's connection pays: the spend is then what the project spent on that connection. The organization's own [spending cap](../../guides/ai/projects.md#spending-cap) shows in `effective.reason` when it is reached.
   - For admins, `effective.organization` is `{ id, name, available, model, provider, working }`: whether the project's organization has a connection.
   - For admins, `effective` also has `instanceModels` and `connections` (`[{ id, kind, label, reportsCost, vision }]`).
   - `usage`: the budget's current period, `{ period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over }`. `limitUsd: null` means unlimited.
@@ -1203,7 +1205,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - `paused` is there when the assistant is yours but cannot answer now. Your conversations stay readable; a turn is refused with `reason.code`.
     - `reason`: `budget` (the project's AI budget is spent) or `model` (no model on the server).
     - `until`: when the next budget period starts. `period`: `day`, `week` or `month`. Both are `null` for `model`.
-    - `canChange`: you may raise the budget or set up a model (instance admins).
+    - `canChange`: you may raise the budget or set up a model (instance admins; administrators of the organization for its cap).
+    - `organizationId`: the spent budget is this organization's [spending cap](../../guides/ai/projects.md#spending-cap).
     - It is missing when AI is off for the project, your role may not use it, or the assistant is off.
   - `memory.options` is what "Remember" may save for you here, before a chat reads outside content ([Remember this?](#remember-this)).
   - `attachments` says what the model reads: `images` and `pdf` follow the models of Server admin › AI, text files always.

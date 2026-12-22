@@ -31,7 +31,7 @@ export const organizationNotFound = (id?: string) => new SepareError(404, 'organ
   hint: 'GET /v1/organizations (MCP list_organizations) lists the organizations you belong to',
 })
 export const organizationSuspended = (org: Pick<Organization, 'id' | 'name'>) => new SepareError(423, 'organization_suspended', `Organization "${org.name}" is suspended: its projects are read-only`, {
-  details: { organizationId: org.id }, hint: 'Reads and the delivery API keep working. Ask the instance admin (superadmin) to lift the suspension: PATCH /v1/organizations/<id> { "suspended": false }',
+  details: { organizationId: org.id }, hint: 'Reads and the delivery API keep working, and administrators can still take access away (revoke tokens, connections, invitations and preview links, remove members). Ask the instance admin (superadmin) to lift the suspension: PATCH /v1/organizations/<id> { "suspended": false }',
 })
 /**
  * 400 organization_required: a new project without `organizationId` and more than one organization to put it in.
@@ -109,11 +109,13 @@ export const limitedToProjects = (org: Pick<Organization, 'id' | 'name'>, projec
 /**
  * Resolve the caller in an organization and check what they need. Callers who cannot see the organization get
  * 404 organization_not_found (whether it exists or not), so outsiders cannot probe ids. `write` also refuses
- * suspended organizations (423, except for the superadmin) and read-only agent credentials.
+ * suspended organizations (423, except for the superadmin) and read-only agent credentials. `write: 'removes'`: the
+ * route only takes access away (a token, a connection, an invitation, a membership), so a suspended organization's
+ * administrators keep it (TES-894); such a route says so in its facts too (whileReadOnly, src/server/route-facts.ts).
  * TES-714: `limited` says the route serves a caller limited to some projects (caller.projects): it filters its answer to
  * them (callerProjectIds, limitedMemberIds) or acts in them only. Without it such a caller gets 403 limited_to_projects.
  */
-export function orgCaller(app: App, p: Principal, organizationId: string, need: OrgNeed = 'read', opts: { write?: boolean; limited?: boolean } = {}): OrgCaller {
+export function orgCaller(app: App, p: Principal, organizationId: string, need: OrgNeed = 'read', opts: { write?: boolean | 'removes'; limited?: boolean } = {}): OrgCaller {
   if (p.kind === 'anonymous') throw unauthorized()
   const orgs = app.identity.orgs
   const org = orgs.get(organizationId)
@@ -146,7 +148,7 @@ export function orgCaller(app: App, p: Principal, organizationId: string, need: 
   if (caller.projects && !opts.limited) throw limitedToProjects(caller.organization, caller.projects)
   if (opts.write) {
     if (caller.readOnly) throw new SepareError(403, 'forbidden', 'This agent credential cannot change organizations (its permissions do not include admin)', { details: { required: 'admin' }, hint: 'Create a personal agent token with admin, or an organization token' })
-    if (org!.suspendedAt && !caller.superadmin) throw organizationSuspended(org!)
+    if (opts.write !== 'removes' && org!.suspendedAt && !caller.superadmin) throw organizationSuspended(org!)
   }
   return caller
 }

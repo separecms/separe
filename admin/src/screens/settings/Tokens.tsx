@@ -60,7 +60,7 @@ export function TokensSettings() {
   const qc = useQueryClient()
   // TES-364: server paging; page, page size and sort in the URL.
   const t = useTableState({ defaultSort: 'created' })
-  const q = useQuery({ queryKey: ['tokens', p.pid, 'page', t.query], placeholderData: (prev) => prev, enabled: p.can('admin'),
+  const q = useQuery({ queryKey: ['tokens', p.pid, 'page', t.query], placeholderData: (prev) => prev, enabled: p.canTakeAway('admin'),
     queryFn: () => p.papi.send<{ tokens: Token[]; total: number }>('/tokens', { method: 'GET', query: t.query }) })
   const [open, setOpen] = useState(false)
   const [startKind, setStartKind] = useState<Kind>('api')
@@ -83,10 +83,10 @@ export function TokensSettings() {
       <SettingsHeader title="API tokens" description="Bearer tokens for websites, scripts, robots and forms. You choose what a token is for when you create it. Secrets are shown once, at creation." actions={!ro && <Button onClick={openNew}><Plus />New token</Button>} />
       <ReadOnlyNotice />
       <ApiAddress />
-      {!ro && (
+      {p.canTakeAway('admin') && (
         <DataTable label="API tokens" columns={tokenColumns(revoke, agentNames, typeLabel)} rows={q.data?.tokens} total={q.data?.total} rowKey={(x) => x.id} state={t} itemLabel="tokens" maxHeight={null}
           loading={q.isLoading} fetching={q.isFetching && !q.isLoading} error={q.error} onRetry={() => q.refetch()} rowProps={() => ({ 'data-testid': 'token-row' })}
-          empty={<EmptyState icon={KeyRound} title="No tokens yet" action={<Button onClick={openNew}><Plus />Create a token</Button>}>Create a read token for your website, or a token for a robot or a form.</EmptyState>} />
+          empty={<EmptyState icon={KeyRound} title="No tokens yet" action={!ro && <Button onClick={openNew}><Plus />Create a token</Button>}>Create a read token for your website, or a token for a robot or a form.</EmptyState>} />
       )}
       {open && <NewTokenDialog startKind={startKind} onClose={() => setOpen(false)} onCreated={() => qc.invalidateQueries({ queryKey: ['tokens', p.pid] })} />}
     </div>

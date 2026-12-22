@@ -17,10 +17,10 @@ import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
 import { RateLimiter, perMinute } from '../../lib/rate-limit.ts'
 import { SepareError, clientError } from '../../lib/errors.ts'
 import { aiAllowed, aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, recordAiUsage, GovernedProvider, type ProjectAiSettings } from '../access.ts'
-import { budgetState, overBudget } from '../budget.ts'
+import { overBudget, tightestBudget } from '../budget.ts'
 import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
-import { mayUseConnection, payerOf, projectConnection } from '../connection.ts' // TES-864
+import { mayUseConnection, paidFor, projectConnection } from '../connection.ts' // TES-864
 import { knowledgeSources } from '../knowledge.ts'
 import { ASSISTANT_LIMITS, builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
@@ -151,15 +151,17 @@ export function assistantGate(app: App, access: Access): { provider: LlmProvider
  * next period starts) or no model is set up. Their conversations stay readable; `canChange`: they may raise the budget or
  * set up a model (instance admins, Server admin › AI).
  */
-export interface AssistantPause { reason: 'budget' | 'model'; until: string | null; period: 'day' | 'week' | 'month' | null; canChange: boolean }
+export interface AssistantPause { reason: 'budget' | 'model'; until: string | null; period: 'day' | 'week' | 'month' | null; canChange: boolean; /** TES-864: the spent budget is this organization's cap on its own connection. */ organizationId?: string }
 function assistantPause(app: App, access: Access, code: string | null): AssistantPause | null {
   if (code !== 'ai_budget_exceeded' && code !== 'llm_not_configured') return null
   const settings = projectAiSettings(app, access.projectId)
   const admin = isInstanceAdmin(access)
   if (!mayUseConnection(settings, projectConnection(app, access.projectId, settings)) && code === 'llm_not_configured') return null // AI was never meant for this project
   if (!aiAllowed(app, access) || !(admin || builtinAgent(app, access.projectId, 'assistant').enabled)) return null
-  const b = code === 'ai_budget_exceeded' ? budgetState(app, access.projectId, settings.budget) : null
-  return { reason: b ? 'budget' : 'model', until: b?.resetsAt ?? null, period: b?.period ?? null, canChange: admin }
+  const b = code === 'ai_budget_exceeded' ? tightestBudget(app, access.projectId, settings.budget) : null
+  const oid = b?.organizationId ?? null
+  return { reason: b ? 'budget' : 'model', until: b?.state.resetsAt ?? null, period: b?.state.period ?? null,
+    canChange: admin || (!!oid && access.principal.kind === 'user' && app.identity.orgs.role(oid, access.principal.user.id) === 'administrator'), ...(oid ? { organizationId: oid } : {}) }
 }
 
 /** Like assistantGate, for status routes: never throws and logs nothing (the AI log records only real attempts). */
@@ -698,7 +700,7 @@ export class AssistantService {
       const id = recordAiUsage(this.app, {
         projectId: scope.projectId, ...who, principalLabel: tag.label, feature: 'assistant', dataset: scope.dataset || null, conversationId: convId, messageId,
         agentId: agent.id, runId: run.id, stepSeq: r.stepSeq ?? null,
-        provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
+        provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), ...paidFor(provider), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
         latencyMs: Date.now() - r.started, status, ...(r.err ? callErrorLog(r.err) : status === 'refused' ? { errorCode: 'agent_refused' } : {}),
         requestId: input.requestId ?? null,

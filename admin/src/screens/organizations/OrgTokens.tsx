@@ -33,7 +33,7 @@ export const ORG_TOKEN_ROLES: { role: OrgToken['role']; title: string; use: stri
 ]
 
 export function OrgTokens() {
-  const { oid, org, canManage } = useOrg()
+  const { oid, org, canManage, canTakeAway } = useOrg()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: orgKeys.tokens(oid), queryFn: () => orgApi.tokens(oid) })
   const [open, setOpen] = useState(false)
@@ -45,9 +45,9 @@ export function OrgTokens() {
     { id: 'policy', header: 'Require approval', showFrom: 'lg', className: 'max-w-64', cell: (t) => <span className={cn('line-clamp-2 text-xs', !t.agentPolicy && 'text-muted-foreground')} data-testid="org-token-policy">{t.policySummary ?? 'Runs every tool its role allows'}</span> },
     { id: 'rate', header: 'Rate limit', showFrom: 'md', className: 'text-xs text-muted-foreground', cell: (t) => <span data-testid="org-token-rate">{t.rateLimit ? `${t.rateLimit.toLocaleString('en-US')}/min` : 'Unlimited'}</span> },
     { id: 'lastUsed', header: 'Last used', showFrom: 'sm', className: 'text-muted-foreground', cell: (t) => <TimeAgo date={t.lastUsedAt} fallback="Never" /> },
-    ...(canManage ? [{ id: 'actions', header: <span className="sr-only">Actions</span>, width: '5.5rem', cell: (t: OrgToken) => (
+    ...(canTakeAway ? [{ id: 'actions', header: <span className="sr-only">Actions</span>, width: '5.5rem', cell: (t: OrgToken) => (
       <div className="flex justify-end gap-1">
-        <Button variant="ghost" size="icon-sm" aria-label={`Limits and approval for ${t.label}`} title="Limits and approval" onClick={() => setEditing(t)}><ShieldCheck /></Button>
+        {canManage && <Button variant="ghost" size="icon-sm" aria-label={`Limits and approval for ${t.label}`} title="Limits and approval" onClick={() => setEditing(t)}><ShieldCheck /></Button>}
         <Button variant="ghost" size="icon-sm" aria-label={`Revoke ${t.label}`} onClick={() => revoke(t)}><Trash2 /></Button>
       </div>
     ) } satisfies Column<OrgToken>] : []),

@@ -1,10 +1,11 @@
 // 0.21 (WS-W) / 0.22 (TES-336): Server admin › AI, the server's LLM (server: src/ai/instance.ts, routes: src/server/routes/ai.ts).
 import { api } from './api'
+import type { AiBudget, BudgetState } from './ai-governance'
 
 export type LlmKind = 'anthropic' | 'openai' | 'openrouter' | 'openai-compatible'
 export interface LlmConnection { id: string; kind: LlmKind; label: string | null; baseUrl: string | null; effort: string | null; referer: string | null; title: string | null; headers: string[] }
 export interface LlmModelEntry { provider: string; model: string | null; vision: boolean | null; visionDetected?: boolean | null; priceInput: number | null; priceOutput: number | null }
-export interface InstanceLlmSettings { providers: LlmConnection[]; models: LlmModelEntry[]; purposes: Record<string, LlmModelEntry[]> }
+export interface InstanceLlmSettings { providers: LlmConnection[]; models: LlmModelEntry[]; purposes: Record<string, LlmModelEntry[]>; /** TES-864: the spending cap (an organization's connection only). */ budget?: AiBudget | null }
 /** TES-520: a purpose a model chain can be chosen for (Server admin › AI › Use for). */
 export interface AiPurposeInfo { id: string; label: string; description: string }
 export interface LlmEntryTest {
@@ -39,6 +40,8 @@ export interface InstanceAiView {
   projects?: { id: string; name: string; connection: ConnectionChoice; source: ConnectionSource }[]
   dryRun?: boolean
   verify?: LlmTestResult | null
+  /** TES-864: an organization's view: what its connection spent in the cap's period. */
+  usage?: BudgetState
 }
 export interface ListedModel { id: string; name: string | null; vision: boolean | null; priceInput: number | null; priceOutput: number | null; contextLength: number | null; structuredOutputs: boolean | null }
 export interface ModelListResult { provider: LlmKind; providerId: string; baseUrl: string; keyChecked: boolean; ms: number; count: number; models: ListedModel[] }

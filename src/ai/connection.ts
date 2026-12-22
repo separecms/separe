@@ -11,7 +11,7 @@
 // the server's, which still needs the permission to use the server's models (settings.ai.enabled).
 //
 // Who pays follows from it: calls on an organization's connection are the organization's (ai_calls.paid_by), do not need
-// that permission and do not count toward the project's budget, which caps the server's money (src/ai/budget.ts).
+// that permission and count toward the organization's spending cap (src/ai/budget.ts).
 import type { App } from '../server/context.ts'
 import { agents } from '../agent/index.ts'
 import { organizationOfProject } from '../lib/switches.ts'
@@ -52,8 +52,14 @@ export const projectPayer = (app: App, projectId: string): AiPayer => (projectCo
 
 /** Who pays for a call of this provider (a chain knows whose connection it was built from). */
 export function payerOf(p: LlmProvider | null | undefined): AiPayer {
+  return paidFor(p).paidBy
+}
+
+/** Who pays, for the AI log: the organization is the one whose key answered, also when the project moved away meanwhile. */
+export function paidFor(p: LlmProvider | null | undefined): { paidBy: AiPayer; payerId: string | null } {
   const chain = p && 'inner' in p ? (p as { inner: LlmProvider }).inner : p
-  return chain instanceof ChainProvider && chain.organizationId ? 'organization' : null
+  const payerId = chain instanceof ChainProvider ? chain.organizationId ?? null : null
+  return { paidBy: payerId ? 'organization' : null, payerId }
 }
 
 /** The projects of an organization and whose connection each uses (GET /v1/organizations/:oid/ai). */

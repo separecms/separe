@@ -58,7 +58,7 @@ An organization administrator can turn optional modules and plugins off for its 
 
 ## Suspension and new organizations
 
-- `423 organization_suspended`: the organization's projects are read-only (reads and the delivery API keep working). Tell the user; only the instance admin lifts a suspension. Suspending or deleting organizations is Studio only.
+- `423 organization_suspended`: the organization's projects are read-only (reads and the delivery API keep working). Tell the user; only the instance admin lifts a suspension. What only takes access away still works: `revoke_preview_links`, and in the Studio revoking tokens, connections and invitations and removing members. Suspending or deleting organizations is Studio only.
 - New organizations (the instance admin's personal token without an organization scope): `create_organization` with a `name`, optionally `administratorEmail` and `quotas`.
 
 ## Organization tokens
