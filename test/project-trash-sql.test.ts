@@ -108,6 +108,7 @@ const MEANT: [file: string, starts: string, why: string][] = [
   ['src/backups/organization-store.ts', 'UPDATE organization_backup_state SET next_run_at = NULL', 'a new schedule; the slot is computed when the project is back'],
   ['src/backups/store.ts', 'SELECT SUBSTR(started_at', 'the backups the server made, per day'],
   ['src/backups/studio-restore.ts', 'SELECT COUNT(*) AS n FROM', 'what a server backup holds'],
+  ['src/chat/store.ts', 'DELETE FROM chat_links WHERE connection_id IS NULL', 'links whose connection is gone; a project in the trash still has its connections'],
   ['src/digest/store.ts', 'SELECT digest_id, state FROM digest_subscriptions', 'looked up by the digests of live projects'],
   ['src/email/store.ts', 'SELECT status, COUNT(*) AS n FROM email_messages WHERE organization_id', 'the mail an organization\'s transport sent'],
   ['src/files/holders.ts', 'SELECT 1 AS x FROM', 'the datasets are in the statement (inSets)'],
