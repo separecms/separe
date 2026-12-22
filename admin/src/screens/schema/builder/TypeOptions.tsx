@@ -200,10 +200,10 @@ function BodyOptions({ t, ctx, update }: { t: Json; ctx: BuilderContext; update:
 /** TES-688: "Automatic" in words: the field it resolves to right now, and why. */
 function automaticWords(a: ReturnType<typeof bylineOf>['automatic'], shown: (name: string | undefined) => ReactNode): ReactNode {
   if (!a) return 'Automatic: no field holds the authors'
-  return <>Automatic: {shown(a.name)} ({a.kind === 'byline' ? 'the first byline field' : `a reference named “${a.name}”`})</>
+  return <>Automatic: {shown(a.name)} ({a.kind === 'byline' ? 'the first byline field' : `a relation named “${a.name}”`})</>
 }
 
-const KIND_WORDS = { byline: 'byline', reference: 'reference', references: 'list of references' } as const
+const KIND_WORDS = { byline: 'byline', reference: 'relation', references: 'relation to several' } as const
 
 /**
  * TES-688: which field holds the authors (`options.byline`): Automatic (the default; the line under it says which field

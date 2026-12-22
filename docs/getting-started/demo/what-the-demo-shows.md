@@ -84,6 +84,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.
   - **Backlinks:** open *Alt text*, *Templates* or *Meeting notes* in the handbook and look at **Backlinks** at the end of the page.
   - **Two-way relations:** a post's **Byline** shows on each person in it as **Posts**. A handbook page's **Related pages** shows on the other page as **Related from**.
+- **Relation map:** **Relations** shows every document of the demo and how they point at each other ([Relation map](../../guides/relation-map.md)):
+  - *Ada Lovelace* and the topic *Content strategy* are among the most linked. **Show around it** shows their posts.
+  - **Target is not published:** three published handbook pages link the drafts *Writing for translation* and *Buddy system*.
+  - **Types** shows the content model: posts point at authors, topics and categories.
 - **Comments:** every type has [comments](../../guides/comments.md) in the editor's side panel, except the site settings, which turn them off (`options.comments: false`).
   - *Onboarding* (handbook): a thread on a block of the body that mentions the developer, with a reply; a thread on the page that mentions the editor, with 👍 reactions; a thread on the plan table (an object block); and a resolved thread on the summary. Sign in as the editor to see the mention in the Inbox.
   - *Accounts and access* (handbook): a thread on the words "Asking for more" (highlighted in the page) with a screenshot, a numbered list, a link and code, which mentions the demo admin; and an edited comment on the warning callout, shown by a marker.
@@ -331,6 +335,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Published posts to the team*, on: published posts, collected for a minute, to *Editorial team inbox*, an email channel to a sample address. **Delivery log** has its sent message about the latest published post; on a local server the email is in the dev inbox, and nothing leaves the server.
   - *Night digest (sample)*, off: publishes, unpublishes and deletions, quiet from 22:00 to 07:00, to *Team chat (sample)* (signed JSON to a sample URL, on a server with `SEPARE_SECRET_KEY`) or to the email channel.
   - Click **Preview** in a rule to see what it would have sent; add your own Google Chat or Slack channel to try it.
+- **Message log:** **Server admin › Message log** has a week of messages of several projects and both organizations ([Message log](../../self-hosting/email.md#message-log)):
+  - *Shop content* fails most: the mail server refused some order confirmations. Click it under **Where messages fail**, then open one to see the error and its hint.
+  - *Careers site* has an email that bounced. *Acme website* has a channel message that failed.
+  - The entries are samples. Nothing was sent.
 - **Digests:** **Settings › Notifications › Digests** has two digests ([Digests](../../guides/digests.md)):
   - *Weekly editorial digest*, every Monday at 08:00 to the owner, the admins and the editors: tasks, recent edits, documents that cannot be published, form submissions and a note from the editor. It was sent once: its **History** has a run with every recipient. Open it to see the live preview, and **Preview as** an editor to compare. Under **Channels** it also goes to the email channel *Editorial team inbox*, as a viewer sees it (no private types, no form submissions): the preview shows that copy's Markdown under **Channels get**, and the history has the channel's delivery. **Open with an AI summary** is off, so the demo calls no model.
   - *Daily agent report*, on working days at 07:00, for members who subscribe (owners, admins and developers may): AI runs that failed or wait for a person, the agents' goals that found work, the AI spend, AI activity and project health. The demo admin subscribed in **Account › Notifications › Digests**.

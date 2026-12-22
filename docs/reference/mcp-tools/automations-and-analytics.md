@@ -162,7 +162,7 @@ An unknown dimension is an error with a hint.
 | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|
 | `list_activity` | `activity:read` | read-only | `scope?`, `organizationId?`, `filters?`, `exclude?`, `range?`, `from?`, `to?`, `tz?`, `archive?`, `savedFilter?`, `document?`, `dataset?`, `archives?`, `facets?`, `facetLimit?`, `after?`, `group?`, `page?`, `pageSize?`, `sort?`, `order?` |
-| `get_activity_event` | `activity:read` | read-only | `scope?`, `organizationId?`, `id` |
+| `get_activity_event` | `activity:read` | read-only | `scope?`, `organizationId?`, `everywhere?`, `id` |
 
 - **`list_activity`**: who did what, where and how, newest first. As [`GET …/activity`](../http-api/activity-and-analytics.md#activity). `pageSize` defaults to 20 (at most 500). `group: "request"` shows one row per request, its other events in `folded`; `filters: { actor: <user id> }` includes what agents did for that person.
   - `scope`: `project` (default), `organization` or `instance`. `document` works in the project scope only (`400 bad_request` elsewhere).
@@ -193,7 +193,7 @@ The tools run the [email routes](../http-api/email.md#email) in-process as the a
 | Group | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|---|
 | `email.manage` | `send_test_email` (confirm) | `email:manage` | destructive, open world | `recipient`, `settings?` |
-| `email.read` | `list_email_messages` | `email:read` | read-only | `scope?`, `organizationId?`, `status?`, `source?`, `q?`, `template?`, `recipient?`, `runId?`, `documentId?`, [paging](../mcp-tools.md#paging) |
+| `email.read` | `list_email_messages` | `email:read` | read-only | `scope?`, `organizationId?`, `everywhere?`, `status?`, `source?`, `q?`, `template?`, `recipient?`, `runId?`, `documentId?`, `organizations?`, `projects?`, `level?`, `type?`, `range?`, `stats?`, [paging](../mcp-tools.md#paging) |
 | `email.read` | `get_email_message` | `email:read` | read-only | `scope?`, `organizationId?`, `id` |
 | `email.manage` | `set_email_suppression` (confirm to remove) | `admin` | destructive | `address`, `suppressed`, `detail?` |
 
@@ -201,7 +201,12 @@ The tools run the [email routes](../http-api/email.md#email) in-process as the a
 - **`list_email_messages`**: the log, newest first, 20 per page by default, with status, source, provider, attempts, and errors with hints. `scope` picks the log: `project` (the default), `organization` (the organization's own mail: invitations, test emails, quota and token notices; its administrators, `organizationId` or the credential's organization) or `instance` (the server's account emails and notices; an instance admin's personal agent token).
   - `template`: one or several templates (the message's tag, such as `submission-assigned`); the answer's `templates` lists the ones in the log with their counts.
   - `recipient`: an address or a part of one (`@example.com`). Admins only, like searching by recipient: others get `403`.
-- **`get_email_message`**: delivery events, the transcript, and the body when stored and readable. Form mail needs read access to the submission type. Otherwise the result has `bodyHidden`. Unsubscribe links in bodies are `[redacted]`; an organization invitation's body is never shown to an agent.
+  - `everywhere: true` with `scope: "instance"`: the [message log](../../self-hosting/email.md#message-log) of the whole server, channel messages included. `organizations`, `projects`, `level`, `type` and `range` filter it, and `status` also takes `waiting` and `skipped`. `stats: true` answers the statistics of the same filters.
+
+    ```json
+    { "name": "list_email_messages", "arguments": { "scope": "instance", "everywhere": true, "range": "7d", "stats": true } }
+    ```
+- **`get_email_message`**: delivery events, the transcript, and the body when stored and readable. Form mail needs read access to the submission type. Otherwise the result has `bodyHidden`. Unsubscribe links in bodies are `[redacted]`; an organization invitation's body is never shown to an agent. With `scope: "instance"` and `everywhere: true` it reads any message of the server, also a channel message (`ndl_…`); `sendAgain` is the call that sends it again.
 - **Sending again** (`email:manage`): `call_api` `POST /v1/projects/<project>/email/messages/<id>/resend` with `confirm: true` sends the stored body again to the original recipients. Needs body access too.
 - **Suppressions** (`email:read`): `call_api` `GET /v1/projects/<project>/email/suppressions` (query `q`) lists hard bounces, complaints and manual entries. Without `admin`, addresses are masked (`j***@example.com`, `masked: true`) and `q` searches by domain only: a `q` with an `@` answers `403`.
 - **`set_email_suppression`** (admins only): `suppressed: true` stops sending to an address. `suppressed: false` sends to it again and needs `confirm: true`. Remove an address only when it works again.

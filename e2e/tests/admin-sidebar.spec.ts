@@ -5,7 +5,7 @@ import { test, expect, studio, adminNav } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const GROUPS = { people: 'People', monitoring: 'Monitoring', platform: 'Platform', security: 'Security', services: 'Services' }
-const SECTIONS = ['users', 'activity', 'health', 'database', 'analytics', 'updates', 'modules', 'firewall', 'sign-in', 'email', 'ai', 'backups'] // TES-825: Sessions is part of Sign-in methods
+const SECTIONS = ['users', 'activity', 'health', 'database', 'analytics', 'messages', 'updates', 'modules', 'firewall', 'sign-in', 'email', 'ai', 'backups'] // TES-825: Sessions is part of Sign-in methods
 const desktop = (page: Page) => (page.viewportSize()?.width ?? 1440) >= 1024
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
@@ -15,7 +15,7 @@ test('the groups and their sections, in order; a link opens its section and mark
   const nav = await adminNav(page)
   await expect(nav.getByRole('heading', { level: 2 })).toHaveText(Object.values(GROUPS)) // TES-517: no Plugin settings group
   // People: Users (and Organizations on servers with organizations) · Monitoring · Platform · Security · Services.
-  await expect(nav.getByTestId('admin-nav-group-monitoring').getByRole('link')).toHaveText(['Activity', 'Health', 'Database & storage', 'Analytics']) // 2026-11-16: Database; TES-825: & storage
+  await expect(nav.getByTestId('admin-nav-group-monitoring').getByRole('link')).toHaveText(['Activity', 'Health', 'Database & storage', 'Analytics', 'Message log']) // 2026-11-16: Database; TES-825: & storage
   await expect(nav.getByTestId('admin-nav-group-platform').getByRole('link')).toHaveText(['Site address', /^Updates/, 'Modules & plugins', 'Deleted projects']) // TES-825: Search engines and Address search are parts of Site address // Updates may carry the update dot; TES-396: Site address
   await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Live traffic', 'Firewall', 'Sign-in methods', 'API', 'Approvals', 'Client details']) // TES-694: Approvals; TES-700: Client details; TES-475: instance tokens (TES-881: "API" at every level); TES-537: Sign-in methods; TES-825: Sign-ins a tab of Live traffic, Sessions part of Sign-in methods
   await expect(nav.getByTestId('admin-nav-group-services').getByRole('link')).toHaveText(['Notifications', 'Email', 'AI', 'Backups']) // TES-430: Backups, TES-842: Notifications (rules, channels, digests) while its module is on (the e2e server has every module)

@@ -242,7 +242,7 @@ test('on a live schema the wizard creates a Notion-style type that opens in Cont
     await wizard.getByRole('button', { name: 'Next' }).click()
     await wizard.getByLabel('Private').click()
     await wizard.getByRole('button', { name: 'Next' }).click()
-    // The Notion-style starter fields: title, status, owner, tags, body. Add a reference to Person and move it up.
+    // The Notion-style starter fields: title, status, owner, tags, body. Add a relation to Person and move it up.
     // The field step is the builder's field list and palette (TES-480): one way to add fields everywhere.
     await expect(wizard.locator('[data-testid=builder-field]')).toHaveCount(5)
     await wizard.getByRole('button', { name: 'Add field', exact: true }).click()
@@ -251,7 +251,7 @@ test('on a live schema the wizard creates a Notion-style type that opens in Cont
     await expect(palette.locator('button[data-kind]').first()).toHaveAttribute('data-kind', 'reference')
     await page.keyboard.press('Enter')
     await expect(palette).toBeHidden()
-    const ref = wizard.locator('[data-testid=builder-field][data-field=reference]')
+    const ref = wizard.locator('[data-testid=builder-field][data-field=relation]')
     // Its settings are the builder's: it points at Person (the first document type) and can point at this type too.
     await ref.getByRole('button', { name: /Open settings$/ }).click()
     const settings = page.getByTestId('wizard-field-settings')
@@ -272,7 +272,7 @@ test('on a live schema the wizard creates a Notion-style type that opens in Cont
     const type = (await (await api.get(`/v1/projects/${pid}/schema/types/meetingNotes`)).json()).type
     expect(type.editor.mode).toBe('document')
     expect(type.visibility).toBe('private')
-    expect(type.fields.map((f: { name: string }) => f.name).slice(0, 6)).toEqual(['title', 'status', 'owner', 'tags', 'reference', 'body'])
+    expect(type.fields.map((f: { name: string }) => f.name).slice(0, 6)).toEqual(['title', 'status', 'owner', 'tags', 'relation', 'body'])
     // The Schema list has it (with the lock), and Content opens it.
     await page.keyboard.press('Escape')
     await expect(page.getByRole('region', { name: 'Meeting notes' })).toBeVisible()

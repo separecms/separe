@@ -10,6 +10,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 **On this page**
 
 - [Email](#email)
+- [Message log](#message-log)
 - [Digests](#digests)
 
 ## Email
@@ -111,7 +112,7 @@ Every message goes to at most 50 recipients. Sends with more (an automation, a p
   - Signed timestamps must be within 5 minutes. Replays are acknowledged and ignored.
   - Bodies up to 1 MB (`413 payload_too_large`).
   - Other errors: `400 invalid_event`, and `502 event_verification_unavailable` when the SNS certificate cannot be fetched.
-- **GET `/v1/instance/email/messages`, `/v1/instance/email/messages/:id`**: account emails carry sign-in links. So `body` is returned only for emails kept in the dev inbox or printed to the server log. Otherwise `bodyHidden` says why.
+- **GET `/v1/instance/email/messages`, `/v1/instance/email/messages/:id`**: account emails carry sign-in links. So `body` is returned only for emails kept in the dev inbox or printed to the server log. Otherwise `bodyHidden` says why. The body of a digest addressed to one person is returned only to that person, here and in an organization's log.
 - **Unsubscribe links in bodies**: every log (project, organization, server) returns the body, its `headers` and the `transcript` with the recipient's unsubscribe token replaced by `[redacted]`, so whoever reads the log cannot turn that person's emails off.
 - **Account emails and agents**: the server log and an organization's log never return the body of an account email (an invitation or reset with a sign-in link) to an agent, also in dev-inbox mode (`bodyHidden`).
 
@@ -303,6 +304,68 @@ Precedence: a project's own provider, then the organization's transport, then th
   - Errors: `422 invalid_email_settings`, `422 email_transport_invalid`, `422 email_host_blocked`, `422 invalid_email` (`testTo`), `400 secret_key_missing`, `409 organization_email_locked`, `423 organization_suspended` and `429 rate_limited` (10 test emails per organization in 10 minutes).
   - Audited as `organization.email_updated` (credential names only) and `email.test_sent`.
 - **DELETE `/v1/organizations/:oid/email`**: → the `GET` view. Allowed while organization transports are locked. Audited as `organization.email_reset`.
+
+## Message log
+
+Every email and every channel message of the server, its organizations and its projects, in one list. Guide: [Message log](../../self-hosting/email.md#message-log).
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/v1/instance/messages` | S | instance admin | The list, newest first. |
+| GET | `/v1/instance/messages/stats` | S | instance admin | Statistics of the same filters. |
+| GET | `/v1/instance/messages/:id` | S | instance admin | One message: an email (`eml_…`) or a channel message (`ndl_…`). |
+
+Filters of the list and the statistics. Lists are comma-separated, up to 50 values:
+
+- `organization`: organization ids, with the messages of their projects.
+- `project`: project ids.
+- `level`: `server`, `organization` or `project`.
+- `type`: `email`, or a channel kind (`slack`, `teams`, `discord`, `google_chat`, `webhook`, `sms`).
+- `status`: `sent`, `waiting`, `failed`, `skipped` or `captured`.
+- `source` and `template`: as in the email log.
+- `recipient`: an address or a part of one (emails only).
+- `q`: text of the message, its channel or its rule.
+- `range`, or `from` and `to`, with `tz`: the period. Without them, the whole log.
+
+**The shared statuses** stand for the words of the two logs. A row keeps its own word in `originalStatus`:
+
+- `sent`: `sent` and `delivered`.
+- `waiting`: `queued` and `pending`.
+- `failed`: `failed`, `bounced` and `complained`.
+- `skipped`: `suppressed` and `skipped`.
+- `captured`: `captured`.
+
+**GET `/v1/instance/messages`** is [paged](../http-api.md#paged-lists): 50 per page, at most 200.
+
+```text
+{ messages: [{ id, kind: email | channel, type, status, originalStatus, source, template, subject,
+    to, recipientsHidden?, channel: { id, name, kind } | null, rule: { id, name } | null, provider,
+    attempts, error: { code?, message, hint?, status? } | null, level,
+    organization: { id, name } | null, project: { id, name } | null, createdAt, completedAt }],
+  page, pageSize, total, pages, sort, order, period }
+```
+
+**GET `/v1/instance/messages/stats`** takes `compare=previous` for the totals of the period before.
+
+```text
+{ period, total, byStatus: { sent, waiting, failed, skipped, captured }, failureRate, previous?,
+  series: { unit: hour | day, buckets: [{ at, total, sent, … }] },
+  places: [{ level, organization, project, total, byStatus, failureRate, lastFailedAt }],
+  types, sources, templates, errors: [{ error, count, lastAt, types }] }
+```
+
+- `failureRate` is failed ÷ (sent + failed), or `null` when there are none.
+- `series` counts by hour for 72 hours or less, else by day (UTC).
+- `places` has the 50 with the most failures first. `errors` has the 10 most frequent, without addresses.
+
+**GET `/v1/instance/messages/:id`**:
+
+- An email answers like the email log, with `entry` (the row) and `sendAgain`.
+- A channel message answers `{ entry, delivery, sendAgain }`. The channel's URL, credentials and phone numbers are never in it.
+- `sendAgain` is `{ method, path }` of the resend or the retry that applies, or `null`.
+- `404 not_found`: an unknown id, a project in the trash, or a channel message while the notifications module is off.
+
+Agents of an instance admin see masked recipients where the email log masks them. `recipient`, `q` with an `@` and `sort=to` answer them `403`.
 
 ## Digests
 
