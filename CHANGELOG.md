@@ -4,6 +4,43 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.213.0] - 2026-12-22
+
+### Breaking
+- An AI agent's run that reaches a limit before its task is done is `failed` with `ai_run_limit`, not `succeeded`.
+- `DELETE /v1/projects/:projectId` moves the project to the deleted projects instead of removing its data, and the activity event of a delete is `project.trashed`
+- Approving an agent's draft keeps the change in the draft and publishes nothing; publishing is the new decision `publish` ([upgrade notes](docs/releases/0.213.0.md#upgrade-notes)).
+
+### Added
+- **Continue** goes on with a run that stopped at a limit, in the Studio, over HTTP and over MCP, without repeating its changes.
+- **One backup policy for a whole organization.** Its administrators set targets, a schedule and a retention once, and every project is backed up, a new one from its first day.
+- An overview of every project's backups for organization administrators, and an alert when one fails or is late.
+- A deleted project can be restored for 90 days, exactly as it was, by an administrator of its organization or an instance admin (Organization settings and Server admin › Deleted projects). Its website and API stop at once
+- **Delete for good** removes a deleted project at any time, with its snapshots if you want; how long projects are kept is a setting of the server (0 = delete at once)
+- An administrator of the organization makes a new project from a snapshot: of a project, of a deleted project, or of one deleted for good whose snapshots remain. It starts with webhooks, automations and scheduled publishing off, and the dialog lists what to set up again
+
+### Changed
+- The default limits of AI agents and the assistant fit writing an article or translating a post.
+- With a spent AI budget or no model, the assistant stays readable and says until when and who can change it.
+- When the AI provider fails, people read what to do next in plain words; the cause is for instance admins only.
+- The input of the AI steps in automations is a text field with the value picker.
+- A call an AI asks you to decide says in words what will happen, to which documents and with which values, everywhere it waits.
+- Separe makes the dry run itself before it asks, and its result is on the card: you decide once.
+- **Reject undoes only the agent's change.** What people wrote in the same draft stays, and the review shows exactly what the agent changed.
+- **One look for the Studio's controls.** Notes, unsaved changes, counts, back buttons and confirmation dialogs are the same on every screen.
+
+### Fixed
+- The Studio no longer stops loading when it is open in several browser tabs.
+- The logo of the demo organization is readable in the dark theme, and `separe-server demo --organization … --refresh` no longer prints failures although it succeeded.
+- **A publish waits for the change it belongs to.** The assistant's card reads **Apply and publish**, and a newer proposal replaces the older one.
+- The project switcher shows long project names in full.
+
+### Security
+- Callers without access get the same `404` for a real and an unknown project, whatever they send.
+- An agent whose changes need approval could restore deleted comments, notes and discussions without it, by adding `dryRun: true`.
+
+[Detailed notes for 0.213.0](docs/releases/0.213.0.md)
+
 ## [0.212.0] - 2026-12-21
 
 ### Changed

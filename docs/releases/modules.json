@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.212.0",
-  "date": "2026-12-21",
+  "version": "0.213.0",
+  "date": "2026-12-22",
   "categories": [
     {
       "id": "ai",
@@ -53,7 +53,51 @@
         "path": "docs/guides/ai.md",
         "url": "https://separe.dev/docs/guides/ai"
       },
-      "changelog": []
+      "changelog": [
+        {
+          "version": "0.213.0",
+          "date": "2026-12-22",
+          "notes": "docs/releases/0.213.0.md",
+          "entries": [
+            {
+              "kind": "Security",
+              "text": "An agent whose changes need approval could restore deleted comments, notes and discussions without it, by adding `dryRun: true`."
+            },
+            {
+              "kind": "Breaking",
+              "text": "An AI agent's run that reaches a limit before its task is done is `failed` with `ai_run_limit`, not `succeeded`."
+            },
+            {
+              "kind": "Added",
+              "text": "**Continue** goes on with a run that stopped at a limit, in the Studio, over HTTP and over MCP, without repeating its changes."
+            },
+            {
+              "kind": "Changed",
+              "text": "The default limits of AI agents and the assistant fit writing an article or translating a post."
+            },
+            {
+              "kind": "Changed",
+              "text": "With a spent AI budget or no model, the assistant stays readable and says until when and who can change it."
+            },
+            {
+              "kind": "Changed",
+              "text": "When the AI provider fails, people read what to do next in plain words; the cause is for instance admins only."
+            },
+            {
+              "kind": "Changed",
+              "text": "The input of the AI steps in automations is a text field with the value picker."
+            },
+            {
+              "kind": "Changed",
+              "text": "A call an AI asks you to decide says in words what will happen, to which documents and with which values, everywhere it waits."
+            },
+            {
+              "kind": "Changed",
+              "text": "Separe makes the dry run itself before it asks, and its result is on the card: you decide once."
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "agents",
@@ -74,7 +118,39 @@
         "path": "docs/guides/ai-agents.md",
         "url": "https://separe.dev/docs/guides/ai-agents"
       },
-      "changelog": []
+      "changelog": [
+        {
+          "version": "0.213.0",
+          "date": "2026-12-22",
+          "notes": "docs/releases/0.213.0.md",
+          "entries": [
+            {
+              "kind": "Security",
+              "text": "An agent whose changes need approval could restore deleted comments, notes and discussions without it, by adding `dryRun: true`."
+            },
+            {
+              "kind": "Breaking",
+              "text": "An AI agent's run that reaches a limit before its task is done is `failed` with `ai_run_limit`, not `succeeded`."
+            },
+            {
+              "kind": "Added",
+              "text": "**Continue** goes on with a run that stopped at a limit, in the Studio, over HTTP and over MCP, without repeating its changes."
+            },
+            {
+              "kind": "Changed",
+              "text": "The default limits of AI agents and the assistant fit writing an article or translating a post."
+            },
+            {
+              "kind": "Changed",
+              "text": "A call an AI asks you to decide says in words what will happen, to which documents and with which values, everywhere it waits."
+            },
+            {
+              "kind": "Changed",
+              "text": "Separe makes the dry run itself before it asks, and its result is on the card: you decide once."
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "forms",
@@ -125,6 +201,25 @@
         "url": "https://separe.dev/docs/guides/automations"
       },
       "changelog": [
+        {
+          "version": "0.213.0",
+          "date": "2026-12-22",
+          "notes": "docs/releases/0.213.0.md",
+          "entries": [
+            {
+              "kind": "Changed",
+              "text": "With a spent AI budget or no model, the assistant stays readable and says until when and who can change it."
+            },
+            {
+              "kind": "Changed",
+              "text": "When the AI provider fails, people read what to do next in plain words; the cause is for instance admins only."
+            },
+            {
+              "kind": "Changed",
+              "text": "The input of the AI steps in automations is a text field with the value picker."
+            }
+          ]
+        },
         {
           "version": "0.206.0",
           "date": "2026-12-19",
