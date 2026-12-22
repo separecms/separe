@@ -1,19 +1,20 @@
 // 0.19 (WS-Q): Server admin › Email. The server's email transport (account emails: invitations, password resets, security
 // notices, and every project on "Server default"), configured here and stored in the database. Test connection (verify, never sends),
-// Check and save, the tests of the transport in use in the Transport card (TransportTest.tsx); the account-email log with filters, the rendered dev-inbox body and Send again
-// for failed emails. API: GET|PUT|DELETE /v1/instance/email, GET /v1/instance/email/messages[/:id], POST …/:id/resend.
-// 2026-11-16: an account email opens on its own page, /instance/email/<message-id> (../email/EmailMessagePage); the log's
-// status, kind and search are in the address, so the back link returns to the same list.
+// Check and save, the tests of the transport in use in the Transport card (TransportTest.tsx), and a link to the server's
+// own mail in the message log (./MessageLog). API: GET|PATCH|DELETE /v1/instance/email, GET /v1/instance/email/messages/:id, POST …/:id/resend.
+// 2026-11-16: an account email opens on its own page, /instance/email/<message-id> (../email/EmailMessagePage).
 import { useState } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { Inbox, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { fullDate } from '@/lib/time'
 import {
   instanceEmailApi, instanceEmailKeys, useInstanceEmail, KIND_INFO, logSummary, providerLabel, mailKindOf,
   type InstanceEmailView, type InstanceKind,
 } from '@/lib/email'
+import { ACCOUNT_MAIL_LOG, messageKeys } from '@/lib/messages'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState, PageHeader } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
@@ -21,7 +22,6 @@ import { Section } from '@/screens/identity/Shell'
 import { SettingRow } from '@/screens/settings/shared'
 import { Switch } from '@/components/ui/switch'
 import { EmailMessageView } from '@/screens/email/EmailMessagePage'
-import { MailLog } from '@/screens/email/MailLog' // TES-530 (0.77): shared with Organization settings › Email
 import { SMTP_PRESETS, TransportForm, type TransportOutcome } from '@/screens/email/TransportForm'
 import { TransportTest } from '@/screens/email/TransportTest'
 import { TransportStatusCard } from '@/screens/email/TransportStatusCard' // TES-823: shared with the organization and project screens
@@ -68,7 +68,7 @@ function InstanceEmailSettingsPanel() {
             <OrganizationTransports view={v} />
           </>
         )}
-      <AccountLog />
+      <LogLink />
     </>
   )
 }
@@ -87,7 +87,7 @@ function StatusCard({ view: v }: { view: InstanceEmailView }) {
       problem={v.problem && { message: v.problem.message, hint: v.problem.hint }}>
       <TransportTest prefix="instance" send={(to) => instanceEmailApi.test(to)}
         check={async () => (await instanceEmailApi.put({ dryRun: true, verify: true })).verify ?? null}
-        onDone={() => { void qc.invalidateQueries({ queryKey: ['instance-email', 'log'] }); void qc.invalidateQueries({ queryKey: instanceEmailKeys.settings }) }}
+        onDone={() => { void qc.invalidateQueries({ queryKey: messageKeys.all }); void qc.invalidateQueries({ queryKey: instanceEmailKeys.settings }) }}
         note={v.effective.delivers ? 'Both act on the transport in use, shown above. Nothing is saved.' : `${label} delivers nothing: a test email is kept on this server. Choose SMTP or a provider under Settings to send for real.`} />
     </TransportStatusCard>
   )
@@ -103,7 +103,7 @@ function SettingsForm({ view, outcome, setOutcome }: { view: InstanceEmailView; 
   const onSaved = (r: InstanceEmailView) => {
     const { dryRun: _d, verify: _v, test: _t, ...saved } = r
     qc.setQueryData(instanceEmailKeys.settings, saved)
-    void qc.invalidateQueries({ queryKey: ['instance-email', 'log'] })
+    void qc.invalidateQueries({ queryKey: messageKeys.all })
     void qc.invalidateQueries({ queryKey: ['instance-email-status'] })
     toast.success('Email settings saved', { description: `Sending with ${KIND_INFO[r.settings.kind]?.label ?? r.settings.kind} as ${r.effective.from}` })
   }
@@ -158,15 +158,12 @@ function OrganizationTransports({ view }: { view: InstanceEmailView }) {
   )
 }
 
-// ------------------------------------------------------------------------------------------------ account-email log
-const LOG_SOURCES = ['account', 'invite', 'system', 'notification', 'test', 'resend'] // TES-530: system = server and organization notices; notification = daily digests
-
-function AccountLog() {
+/** TES-941: the server's own mail is part of the message log of the whole server. */
+function LogLink() {
   return (
-    <MailLog title="Account emails" description="Invitations, password resets, security notices, server notices, daily digests and test emails sent by the server in the last 30 days. Invitations to a project are in that project's email log."
-      sources={LOG_SOURCES} queryKey={instanceEmailKeys.log} load={instanceEmailApi.log} detailBase="/instance/email" searchLabel="Search account emails"
-      empty={{ title: 'No account emails yet', text: 'Invitations, password resets and test emails appear here with their status.' }}
-      testIds={{ root: 'instance-email-log', list: 'instance-email-list' }} />
+    <Section title="Sent emails" description="Invitations, password resets, security notices, server notices, daily digests and test emails are in the message log, with the mail of every project."
+      actions={<Button variant="outline" size="sm" asChild><Link to={ACCOUNT_MAIL_LOG} data-testid="instance-email-log"><Inbox />Open the message log</Link></Button>}>
+      {null}
+    </Section>
   )
 }
-

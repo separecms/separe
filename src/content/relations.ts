@@ -29,8 +29,6 @@ export interface Relation {
   field: string
   /** The field's title; extra: the property's name. */
   title: string
-  /** A reference inside an inline object of a text block (backlinks do not list these). */
-  inline?: true
   /** With `detail`: mention, link: the `_key` of the block it is in; synced: the synced block's own `_key`. */
   block?: string
   /** With `detail`: mention, link, synced: its keyed path (works in patch set/unset). */
@@ -69,32 +67,32 @@ export function eachRelation(doc: Doc, type: TypeDef | undefined, visit: (r: Rel
       }
       continue
     }
-    const emit = (r: Pick<Relation, 'target' | 'kind'> & Partial<Relation>, inline: boolean) => visit({ field: name, title, ...r, ...(inline ? { inline: true as const } : {}) })
-    const walk = (v: unknown, path: string, depth: number, inline: boolean): void => {
+    const emit = (r: Pick<Relation, 'target' | 'kind'> & Partial<Relation>) => visit({ field: name, title, ...r })
+    const walk = (v: unknown, path: string, depth: number): void => {
       if (depth > MAX_DEPTH || v === null || typeof v !== 'object') return
-      if (Array.isArray(v)) { v.forEach((x, i) => walk(x, detail ? `${path}${step(x, i)}` : '', depth + 1, inline)); return }
+      if (Array.isArray(v)) { v.forEach((x, i) => walk(x, detail ? `${path}${step(x, i)}` : '', depth + 1)); return }
       const o = v as Record<string, unknown>
       if (isBlock(o)) {
         const block = keyOf(o)
         const place = (at: string, text: Omit<RelationText, 'block'>) => (detail ? { ...(block ? { block } : {}), path: `${path}.${at}`, text: { block: o, ...text } } : {})
         o.children.forEach((c, i) => {
           if (!isObj(c)) return
-          if (c._type !== 'mention') { if (c._type !== 'span') walk(c, detail ? `${path}.children${step(c, i)}` : '', depth + 1, true); return }
+          if (c._type !== 'mention') { if (c._type !== 'span') walk(c, detail ? `${path}.children${step(c, i)}` : '', depth + 1); return }
           const target = refOf(c)
-          if (target) emit({ target, kind: 'mention', ...place(`children${step(c, i)}`, { child: i }), ...(typeof c.block === 'string' ? { targetBlock: c.block } : {}) }, inline)
+          if (target) emit({ target, kind: 'mention', ...place(`children${step(c, i)}`, { child: i }), ...(typeof c.block === 'string' ? { targetBlock: c.block } : {}) })
         })
         ;(Array.isArray(o.markDefs) ? o.markDefs : []).forEach((d, i) => {
           if (!isObj(d)) return
           const target = refOf(d.reference)
-          if (target) emit({ target, kind: 'link', ...place(`markDefs${step(d, i)}`, { mark: keyOf(d) }), ...(typeof d.block === 'string' ? { targetBlock: d.block } : {}) }, inline)
+          if (target) emit({ target, kind: 'link', ...place(`markDefs${step(d, i)}`, { mark: keyOf(d) }), ...(typeof d.block === 'string' ? { targetBlock: d.block } : {}) })
         })
         return
       }
       const target = refOf(o)
-      if (target && o._type === 'syncedBlock') { emit({ target, kind: 'synced', ...(detail ? { ...(keyOf(o) !== undefined ? { block: keyOf(o) } : {}), path } : {}) }, inline); return } // TES-482 (N4)
-      if (target) emit({ target, kind: 'field' }, inline)
-      for (const k in o) if (k !== '_ref') walk(o[k], detail ? `${path}.${k}` : '', depth + 1, inline)
+      if (target && o._type === 'syncedBlock') { emit({ target, kind: 'synced', ...(detail ? { ...(keyOf(o) !== undefined ? { block: keyOf(o) } : {}), path } : {}) }); return } // TES-482 (N4)
+      if (target) emit({ target, kind: 'field' })
+      for (const k in o) if (k !== '_ref') walk(o[k], detail ? `${path}.${k}` : '', depth + 1)
     }
-    walk(value, name, 0, false)
+    walk(value, name, 0)
   }
 }

@@ -33,6 +33,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
   const isParentField = f.typeDef?.name === taxonomy && field.name === 'parent'
   const taxType = f.schema.types.find((t) => t.name === taxonomy)
   const label = (taxType?.title ?? taxonomy).toLowerCase()
+  const labels = /[^s]s$/.test(label) ? label : `${label}s` // a taxonomy is often named in the plural (Topics)
 
   const refs: Ref[] = multiple ? (Array.isArray(value) ? value : []) : value?._ref ? [value] : []
   const [search, setSearch] = useState('')
@@ -77,7 +78,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
     if (leafOnly && !idx.isLeaf(t.id)) { toggle(t.id); return }
     if (multiple) {
       if (selected.has(t.id)) emit(refs.filter((r) => r._ref !== t.id))
-      else if (max !== undefined && refs.length >= max) toast.warning(`At most ${max} ${label}${max === 1 ? '' : 's'}`)
+      else if (max !== undefined && refs.length >= max) toast.warning(`At most ${max} ${max === 1 ? label : labels}`)
       else emit([...refs, { _type: 'reference', _ref: t.id, _key: newKey() }])
       setSearch('')
     } else {
@@ -219,7 +220,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
                 className={cn('inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50',
                   refs.length === 0 && 'flex-1 justify-start')}
                 onClick={(e) => { e.stopPropagation(); setOpen(true) }}>
-                {refs.length === 0 ? <><Tags className="size-4" />Select {label}{multiple ? 's' : ''}…<ChevronsUpDown className="ml-auto size-3.5 opacity-50" /></> : <><Plus className="size-3.5" />{full ? `Max ${max}` : 'Add'}</>}
+                {refs.length === 0 ? <><Tags className="size-4" />Select {multiple ? labels : label}…<ChevronsUpDown className="ml-auto size-3.5 opacity-50" /></> : <><Plus className="size-3.5" />{full ? `Max ${max}` : 'Add'}</>}
               </button>
             )}
             {readOnly && refs.length === 0 && <span className="px-2 text-sm text-muted-foreground">None</span>}
@@ -227,10 +228,10 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
         </PopoverAnchor>
         <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
           <Command shouldFilter={false} loop onKeyDown={onKeyDown}>
-            <CommandInput value={search} onValueChange={setSearch} placeholder={treeQ.data?.taxonomy.hierarchical && allowCreate ? `Search or create (Parent / New)…` : `Search ${label}s…`} />
+            <CommandInput value={search} onValueChange={setSearch} placeholder={treeQ.data?.taxonomy.hierarchical && allowCreate ? `Search or create (Parent / New)…` : `Search ${labels}…`} />
             <CommandList ref={listRef} className="max-h-80">
               {treeQ.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
-                : !createPlan && <CommandEmpty>{treeQ.searching ? 'Searching…' : terms.length ? 'No matching terms.' : `No ${label}s yet.`}</CommandEmpty>}
+                : !createPlan && <CommandEmpty>{treeQ.searching ? 'Searching…' : terms.length ? 'No matching terms.' : `No ${labels} yet.`}</CommandEmpty>}
               {visible.length > 0 && <CommandGroup>{visible.map((t) => row(t, !!q))}</CommandGroup>}
               {createPlan && <>
                 {visible.length > 0 && <CommandSeparator />}

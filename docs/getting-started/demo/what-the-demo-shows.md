@@ -335,6 +335,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Published posts to the team*, on: published posts, collected for a minute, to *Editorial team inbox*, an email channel to a sample address. **Delivery log** has its sent message about the latest published post; on a local server the email is in the dev inbox, and nothing leaves the server.
   - *Night digest (sample)*, off: publishes, unpublishes and deletions, quiet from 22:00 to 07:00, to *Team chat (sample)* (signed JSON to a sample URL, on a server with `SEPARE_SECRET_KEY`) or to the email channel.
   - Click **Preview** in a rule to see what it would have sent; add your own Google Chat or Slack channel to try it.
+- **Message log:** **Server admin › Message log** has a week of messages of several projects and both organizations ([Message log](../../self-hosting/email.md#message-log)):
+  - *Shop content* fails most: the mail server refused some order confirmations. Click it under **Where messages fail**, then open one to see the error and its hint.
+  - *Careers site* has an email that bounced. *Acme website* has a channel message that failed.
+  - The entries are samples. Nothing was sent.
 - **Digests:** **Settings › Notifications › Digests** has two digests ([Digests](../../guides/digests.md)):
   - *Weekly editorial digest*, every Monday at 08:00 to the owner, the admins and the editors: tasks, recent edits, documents that cannot be published, form submissions and a note from the editor. It was sent once: its **History** has a run with every recipient. Open it to see the live preview, and **Preview as** an editor to compare. Under **Channels** it also goes to the email channel *Editorial team inbox*, as a viewer sees it (no private types, no form submissions): the preview shows that copy's Markdown under **Channels get**, and the history has the channel's delivery. **Open with an AI summary** is off, so the demo calls no model.
   - *Daily agent report*, on working days at 07:00, for members who subscribe (owners, admins and developers may): AI runs that failed or wait for a person, the agents' goals that found work, the AI spend, AI activity and project health. The demo admin subscribed in **Account › Notifications › Digests**.
@@ -498,12 +502,13 @@ The careers site of Fennick Robotics ([Careers](../../guides/careers.md)).
 
 The product content of Harrow & Peak, an outdoor clothing brand, beside its shop ([Commerce content](../../guides/commerce-content.md)).
 
-- **Types:** `product` (titled *Product content*, keyed to the shop's handle), `collection`, `sizeGuide`, `economicOperator`, `lookbook` and `filterPage`.
+- **Types:** `product` (titled *Product content*, keyed to the shop's handle), `collection`, `sizeGuide`, `economicOperator`, `lookbook`, `filterPage` and the taxonomy `activity`.
 - **Three storefronts, three languages:** English, German and French, translated field by field. A product needs only the languages of the storefronts that list it ([Localization](../../guides/localization.md)).
 - **Product safety (GPSR):** manufacturers and EU responsible persons are written once and picked on each product.
 - **A campaign as a release:** *Autumn layers*, scheduled twelve days after the seed, with a new lookbook, a landing page and the parka's German and French texts.
 - **The dashboard:** **Content at a glance** for the catalogue, products without a story, recent edits, your tasks and comments.
 - **AI enrichment, set up:** brand and product instructions, a glossary, the saved action *Write the product story* and the automation *Enrich products with AI*, off, with a test run on two products that have only a title ([AI product enrichment](../../guides/ai-product-enrichment.md)).
+- **The assistant changed the model:** the admin's conversation *Make a taxonomy of activities and let products pick from it*, set to **Do it**. The assistant made the taxonomy `activity` with five terms and the product's field **Activities**. **Undo** on its card works ([Ask or Do it](../../guides/ai-assistant.md#ask-or-do-it)).
 
 ### Real estate
 

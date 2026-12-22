@@ -21,8 +21,11 @@
 //   POST    /v1/organizations/:oid/email/test                organization administrators: a test email through the transport in use
 //   GET     /v1/organizations/:oid/email/messages[/:id]      organization administrators: the organization's own mail
 //                                                            (invitations and notices; TES-530, 0.77)
+//   GET     /v1/instance/messages[/stats|/:id]                instance admins: every email and channel message of the server
+//                                                            (TES-941; ./message-log.ts, with the body and masking rules of this file)
 //   GET|POST /v1/email/unsubscribe/:token                    public: the one-click unsubscribe page and action (TES-530)
 import { guardRetention } from './retention.ts' // TES-517 (B14)
+import { registerMessageLog, type Reader } from './message-log.ts' // TES-941
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
@@ -90,6 +93,15 @@ function bodyReadable(a: Access, r: Pick<MessageRow, 'source' | 'ref' | 'sensiti
     case 'test': case 'plugin': return { ok: true }
     default: return can(a, 'admin') ? { ok: true } : { ok: false, reason: 'Only project admins see the body of this email' }
   }
+}
+
+/** TES-941: the person a digest was written for (null: unknown), undefined for every other email. The tag also finds one that was sent again. */
+function digestPerson(r: Pick<MessageRow, 'source' | 'ref' | 'tag'>): string | null | undefined {
+  const ref = (r.ref ?? {}) as Record<string, unknown>
+  const source = r.source === 'resend' && typeof ref.source === 'string' ? ref.source : r.source
+  const personal = r.tag === 'notifications.digest' || (source === 'notification' && ref.digest !== undefined)
+  if (personal || (source === 'digest' && ref.userId !== undefined)) return typeof ref.userId === 'string' ? ref.userId : null
+  return undefined
 }
 
 function filterOf(c: Context<Env>, projectId: string | null): MessageFilter & { paging: Paging } {
@@ -166,20 +178,28 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
   /**
    * 0.19 (WS-Q): the body of mail that belongs to no project (Server admin › Email, an organization's log). Account emails
    * carry sign-in links: shown only when nothing was delivered (the dev inbox, the server log), not the kept body of a
-   * failed email (which exists so it can be sent again); TES-530: and never to an agent.
+   * failed email (which exists so it can be sent again); TES-530: and never to an agent. TES-941: a digest to a person
+   * names what they follow, their private notes included: its body is theirs alone.
    */
-  const serverBodyRule = (agent: boolean) => (r: Pick<MessageRow, 'sensitive' | 'provider'>): { ok: boolean; reason?: string } =>
-    !r.sensitive ? { ok: true }
-      : agent ? { ok: false, reason: 'Account emails carry sign-in links: agents never see their body' }
-      : ['capture', 'log', 'memory'].includes(r.provider) ? { ok: true } : { ok: false, reason: 'Account emails carry sign-in links: their body is shown only in the dev inbox' }
+  const serverBodyRule = (who: Reader) => (r: Pick<MessageRow, 'sensitive' | 'provider' | 'source' | 'ref' | 'tag'>): { ok: boolean; reason?: string } => {
+    if (r.sensitive) {
+      if (who.agent) return { ok: false, reason: 'Account emails carry sign-in links: agents never see their body' }
+      return ['capture', 'log', 'memory'].includes(r.provider) ? { ok: true } : { ok: false, reason: 'Account emails carry sign-in links: their body is shown only in the dev inbox' }
+    }
+    const person = digestPerson(r)
+    if (person !== undefined && (who.agent || !who.userId || person !== who.userId)) return { ok: false, reason: 'A digest names what its person follows, their private notes too: only that person reads its body' }
+    return { ok: true }
+  }
   /** Is the caller an agent (a token, or a person's agent credential)? */
   const isAgent = (c: Context<Env>) => { const p = c.get('principal'); return p.kind !== 'user' || !!p.agent }
+  const reader = (c: Context<Env>): Reader => { const p = c.get('principal'); return { agent: isAgent(c), userId: p.kind === 'user' ? p.user.id : null } }
   /**
    * One email of a log. `a`: the project log's rules; null: mail of no project (serverBodyRule). TES-530: the body as
-   * the log shows it never has the recipient's unsubscribe link (text, HTML or headers: redactBody).
+   * the log shows it never has the recipient's unsubscribe link (text, HTML or headers: redactBody). `body`: the decision
+   * about the body when the log has its own (the message log of the server: both rules).
    */
-  const detail = (a: Access | null, r: MessageRow, o: { agent: boolean; message?: unknown } = { agent: false }) => {
-    const access = a ? bodyReadable(a, r, readsWith(a), readsNoteWith(a)) : serverBodyRule(o.agent)(r)
+  const detail = (a: Access | null, r: MessageRow, o: Partial<Reader> & { message?: unknown; body?: { ok: boolean; reason?: string } } = {}) => {
+    const access = o.body ?? (a ? bodyReadable(a, r, readsWith(a), readsNoteWith(a)) : serverBodyRule({ agent: o.agent !== false, userId: o.userId ?? null })(r))
     const message = o.message ?? (a ? shown(a, r) : svc().messageView(r))
     // TES-604: masked recipients stay masked in the delivery events and the SMTP transcript too.
     const hide = (message as { recipientsHidden?: boolean }).recipientsHidden ? hideAddresses(r) : null
@@ -344,7 +364,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     const r = svc().store.message(c.req.param('id')!)
     if (!r || r.projectId !== null) throw new SepareError(404, 'not_found', 'Email not found', { hint: 'Project emails are under /v1/projects/:pid/email/messages' })
-    return c.json(detail(null, r, { agent: isAgent(c) }))
+    return c.json(detail(null, r, reader(c)))
   }
   instanceEmail.resend = async (c) => {
     h.instanceAdmin(c)
@@ -540,7 +560,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     if (!r || r.projectId !== null || r.organizationId !== caller.organization.id) throw new SepareError(404, 'not_found', 'Email not found', { hint: 'GET /v1/organizations/:oid/email/messages lists the organization\'s mail; project mail is in the project\'s log' })
     // The server log's rule for the body (an invitation's only in the dev inbox, never to an agent); recipients are
     // masked only for agents (administrators manage the people they invite).
-    return c.json(detail(null, r, { agent: !!caller.agent, message: orgShown(!!caller.agent, r) }))
+    return c.json(detail(null, r, { agent: !!caller.agent, userId: caller.user?.id ?? null, message: orgShown(!!caller.agent, r) }))
   }
 
   // ---------------------------------------------------------------- one-click unsubscribe (TES-530, 0.77; public)
@@ -627,4 +647,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     http.get(`${base}/messages/:id`, l.message)
     if (l.resend) http.post(`${base}/messages/:id/resend`, l.resend)
   }
+
+  // TES-941: the message log of the whole server reads emails with the rules above.
+  registerMessageLog(http, app, h, { reader, projectBody: (a, r) => bodyReadable(a, r, readsWith(a), readsNoteWith(a)), serverBody: serverBodyRule, masked, detail })
 }

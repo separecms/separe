@@ -194,7 +194,7 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
       const available = new Set((app.schemas.pluginTypes?.(project.id) ?? []).map((t) => t.name))
       app.schemas.save(project.id, withPluginTypes(def, available), { author: owner.id, force: true, via: 'code' })
     },
-    structure(s) { structureService(app).save(project.id, s, { author: owner.id, via: 'code' }) },
+    structure(s) { structureService(app).save(project.id, s, { author: owner.id, via: app.schemas.owner(project.id) }) }, // TES-945: the shop's schema is edited in the Studio
     views(views, headers = {}) {
       const svc = new ViewService(app)
       for (const [id, v] of Object.entries(views)) svc.put(ctx, id, v)

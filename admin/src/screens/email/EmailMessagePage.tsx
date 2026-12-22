@@ -38,6 +38,8 @@ export interface EmailMessageViewProps {
   resend?: (d: EmailDetail) => { run: () => Promise<{ message: EmailMessage }>; confirm: ReactNode; label: string; disabledReason?: string | null } | null
   /** Links to where the email came from (the automation run, the form submission). */
   origin?: (m: EmailMessage) => { to: string; label: string } | null
+  /** TES-941: more facts above the transport (the organization and the project of a message of the server's log). */
+  facts?: (d: EmailDetail) => ReactNode
   /** Why there is no body, when the server does not say. */
   noBody: (d: EmailDetail) => string
   /** Query keys to refresh after a resend. */
@@ -60,7 +62,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
   return <Body d={q.data} back={back} {...props} />
 }
 
-function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMessageViewProps & { d: EmailDetail; back: ReactNode }) {
+function Body({ d, back, kindOf, resend, origin, facts, noBody, invalidate }: EmailMessageViewProps & { d: EmailDetail; back: ReactNode }) {
   const qc = useQueryClient()
   const loc = useLocation()
   const [busy, setBusy] = useState(false)
@@ -116,7 +118,8 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
               <Fact label="Subject" wide>{m.subject || '(no subject)'}</Fact>
               <Fact label="Date"><When iso={m.createdAt} exact={fullDate(m.createdAt)} /></Fact>
               <Fact label="Sent">{m.sentAt ? <When iso={m.sentAt} exact={fullDate(m.sentAt)} /> : <span className="text-muted-foreground">Not yet</span>}</Fact>
-              <Fact label="Transport" testId="email-level">{m.level ? `${LEVEL_LABEL[m.level]} (${providerLabel(m.provider)})` : providerLabel(m.provider)}{m.organizationId && <span className="block font-mono text-xs text-muted-foreground">{m.organizationId}</span>}</Fact>
+              {facts?.(d)}
+              <Fact label="Transport" testId="email-level">{m.level ? `${LEVEL_LABEL[m.level]} (${providerLabel(m.provider)})` : providerLabel(m.provider)}{m.organizationId && !facts && <span className="block font-mono text-xs text-muted-foreground">{m.organizationId}</span>}</Fact>
               <Fact label="Attempts"><span className="tabular-nums">{m.attempts}</span>{m.nextAttemptAt && <span className="block text-xs text-muted-foreground">next <TimeAgo date={m.nextAttemptAt} /></span>}</Fact>
               {m.providerMessageId && <Fact label="Provider message id" mono wide>{m.providerMessageId}</Fact>}
               <Fact label="Log id" mono wide>{m.id}</Fact>
@@ -156,7 +159,8 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
 }
 
 const DOT: Record<TimelineEntry['tone'], string> = { ok: 'bg-emerald-500', bad: 'bg-red-500', warn: 'bg-amber-500', muted: 'bg-muted-foreground/50' }
-function Timeline({ entries }: { entries: TimelineEntry[] }) {
+/** What happened to a message, oldest first (an email, a channel message). */
+export function Timeline({ entries }: { entries: TimelineEntry[] }) {
   return (
     <ol className="relative space-y-4 border-l pl-5" data-testid="email-timeline">
       {entries.map((e) => (

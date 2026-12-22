@@ -106,7 +106,7 @@ export function backlinkVia(doc: Doc, type: TypeDef | undefined, target: string,
   const fields = new Map<string, { places: BacklinkVia[]; plain?: BacklinkVia }>()
   eachRelation(doc, type, (r) => {
     // The page tree's parent is structure, not a link (listed only on request).
-    if (r.target !== target || r.inline || (r.kind === 'parent' && !opts.includeTree)) return
+    if (r.target !== target || (r.kind === 'parent' && !opts.includeTree)) return
     let f = fields.get(r.field)
     if (!f) fields.set(r.field, (f = { places: [] }))
     if (r.kind === 'field') { f.plain ??= { kind: 'field', field: r.field, title: r.title }; return }

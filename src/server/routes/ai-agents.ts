@@ -367,7 +367,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
         approvals: calls.map(({ preview, ...x }) => ({ ...x, because: heldBecause(app, a, runs(), x), args: redactWhole(x.args), ...(preview ? { preview } : {}), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),
         // TES-771: what became of its proposals: applied (some fields, some edited by the reviewer) or rejected with a reason.
-        proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision })),
+        proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision ? { ...x.decision, schema: undefined } : null })),
         children: children.map((x) => ({ ...listView(x, names), treeCostUsd: runs().treeSpend(x.id).spentUsd })),
         // TES-772: the runs that replay this one (newest first).
         replays: runs().list(a.projectId, { replayOf: r.id, limit: 20 }).filter((x) => mayRead(a, x.starter)).map((x) => ({ ...listView(x, names), report: reportLine(runReport(app.admin.db, runs(), x)) })),

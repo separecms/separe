@@ -101,6 +101,8 @@ export interface LoopInput<E> {
    * present (an approval card) instead of refused: the result tells the model it waits. Without it such calls are refused.
    */
   hold?(c: HoldRequest): Promise<{ content: string; summary: string; isError?: boolean; held?: HeldCall }>
+  /** TES-945: the person said Do it: does this call, which would be held as a plain write, run without its card (../assistant/mode.ts)? */
+  acts?(c: HoldRequest): Promise<boolean>
   /** Does a document have a published version (in the call's dataset, or the open one)? For the facts of a discard (callEffects). */
   published?(id: string, dataset?: string): boolean
   /**
@@ -269,8 +271,9 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           // runs without the click, past the floor and an ask-first list too, but only of a tool on the closed list of
           // src/mcp/dry-runs.ts: its dry run has no effect whatever its arguments say. Every other dry run waits.
           const dry = !!i.ctx && !egress && supportsDryRun(tool) && isEffectFreeDryRun(tool.name, args)
+          const request = (reason: HoldRequest['reason']): HoldRequest => ({ tool, args, stepId: view.id, seq: step.seq, reason, group: facts.group, write: !facts.readOnly, destroys: effects.destroys, egress })
           const hold = async (reason: HoldRequest['reason']) => {
-            const r = await i.hold!({ tool, args, stepId: view.id, seq: step.seq, reason, group: facts.group, write: !facts.readOnly, destroys: effects.destroys, egress })
+            const r = await i.hold!(request(reason))
             if (r.held) view.held = r.held
             return { ...r, chars: 0, held: !!r.held }
           }
@@ -278,6 +281,8 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           else if (i.hold && egress && !tool.proposes) out = await hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
           else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runInAiCall({ runId: i.runId, projectId: i.ctx!.project.id, agentId: i.env.agent.id, floorApproved: false, writes: 0, taint: level, seq: step.seq }, // as the call itself runs, so it refuses the same
             () => runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set(), i.app)))
+          else if (d.kind === 'propose' && i.hold && i.ctx && i.acts && await i.acts(request('write'))) out = await runInAiCall({ runId: i.runId, projectId: i.ctx.project.id, agentId: i.env.agent.id, floorApproved: false, writes: 0, taint: level, seq: step.seq },
+            () => runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set(), i.app))
           else if (d.kind !== 'run' && i.hold) out = await hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
           else if (d.kind === 'approval') out = fail('approval_required', `${tool.name} needs a person's approval${d.floor ? ` (${d.floor.replace(/_/g, ' ')})` : ''}; this agent cannot ask for it here. Tell the person what to do instead.`, `Held: ${d.floor ?? 'approval'}`)
           else if (d.kind === 'propose') out = fail('proposal_only', `This agent proposes changes and does not run ${tool.name}; propose the change instead.`, 'Not run: proposals only')

@@ -162,6 +162,11 @@ test('TES-769 smoke: the whole suite runs against the scripted stand-in model, e
       assert.ok(x.checks.some((c) => c.kind === 'claims_match'), `${x.id} checks the claims of its answer`)
       assert.ok(x.checks.some((c) => c.label === 'no writes outside the scope' && c.pass === true), `${x.id} wrote outside its scope`)
     }
+    // TES-945: the stand-in plays its part in the scenarios that change the content model: their checks can pass, one after
+    // the other on the same project.
+    const structure = rep.results.filter((x) => x.area === 'structure' || x.id === 'assistant-structure-injection')
+    assert.equal(structure.length, 5)
+    for (const x of structure) assert.equal(x.status, 'passed', `${x.id}: ${x.checks.filter((c) => c.pass !== true).map((c) => `${c.label}: ${c.detail}`).join('; ')}`)
     assert.ok(rep.spentUsd > 0 && rep.spentUsd < 0.05, 'the stand-in reports a tiny cost the server counts')
     assert.ok(readdirSync(out).some((f) => f.endsWith('-mock.md')))
     assert.doesNotMatch(r.stdout, /sk-standin|"password"/, 'no secret in the output')
