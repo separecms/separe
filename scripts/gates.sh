@@ -191,7 +191,7 @@ if [[ $pg == 1 ]]; then
   # The database for the unit tests and the e2e servers. The URL is exported, not part of the gate's command, so the
   # result cache works (the port and password of a throwaway server differ every run).
   if [[ -z "${SEPARE_TEST_PG_URL:-}" ]]; then
-    started=$(node scripts/throwaway-postgres.mjs start gates) || { echo "FAIL postgres (could not start a throwaway server)"; exit 1; }
+    started=$(node scripts/throwaway-postgres.mjs start gates $$) || { echo "FAIL postgres (could not start a throwaway server)"; exit 1; }
     pg_container="${started%% *}"; export SEPARE_TEST_PG_URL="${started#* }"
   fi
   SEPARE_TEST_CACHE_STATS="$(info_of "unit tests (postgres)")"; export SEPARE_TEST_CACHE_STATS
