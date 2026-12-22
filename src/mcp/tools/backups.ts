@@ -38,7 +38,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       '- projects: every project grouped by organization with its targets, schedules, snapshots, last failure and a status (ok, failing, paused: every schedule is turned off, unscheduled: none, off: backups turned off).\n' +
       '- history: one timeline of server backups and project snapshots, newest first; filters kind, project, status, source, from, to; paged (pageSize default 50, max 200).\n' +
       '- usage: the space backups use per target and project, the disk, bytes written per day, and what retention deletes next.\n' +
-      '- kept: the snapshots of projects that were deleted for good, per project and target: size, age, the date each goes (goesAt; null: a person deletes it) and what is wrong with the target. Only a person deletes them, in the Studio.',
+      '- kept: snapshots of projects deleted for good: size, age, state of the target, goesAt (null: until a person deletes it in the Studio).',
       toolHelpers.obj({ part: { type: 'string', enum: [...PARTS], description: `${PARTS.join(', ')} (default status)` },
         kind: { type: 'string', enum: ['server', 'project'], description: 'history: only this kind' }, projectId: str('history: only this project id'), status: { type: 'string', enum: ['running', 'ok', 'error', 'skipped'], description: 'history: only this status' },
         source: str('history: schedule, manual, cli, scheduled, safety, deploy or migration'), from: str('history: start date (2026-11-01 or ISO time)'), to: str('history: end date'), ...pagingProps(HISTORY_SORTS, 50, 200) }),
