@@ -368,11 +368,12 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await expect(page.getByTestId('view-tab')).toHaveText(['Table', 'Board'])
     await expect(page.getByTestId('view-row')).toHaveCount(5)
     const headers = () => page.getByTestId('view-column').evaluateAll((els) => els.map((e) => e.getAttribute('data-field')))
-    await expect.poll(headers).toEqual(['stage', 'points', 'urgent', 'due', 'labels', 'summary'])
+    await expect.poll(headers).toEqual(['status', 'stage', 'points', 'urgent', 'due', 'labels', 'summary']) // TES-883: the status first
 
-    // Columns: hide Summary, show Status, move Points left.
+    // Columns: hide Summary and Status, show Status again (now last), move Points left.
     const menu = await openDisplay(page)
     await menu.getByRole('button', { name: 'Hide Summary' }).click()
+    await menu.getByRole('button', { name: 'Hide Status' }).click()
     await menu.getByRole('button', { name: 'Show Status' }).click()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('list-display')).toBeFocused()
