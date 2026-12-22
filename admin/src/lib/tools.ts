@@ -201,7 +201,7 @@ export function sidebarTools(who: { perms: ReadonlySet<string>; can: (perm: stri
   return TOOLS.filter((t) => t.sidebar?.includes(role)).map((t) => t.id)
 }
 
-/** What a plugin's Studio module says about a tool (components/plugins/types.ts Tool), with its plugin. */
+/** What a plugin's Studio module says about a tool (`Tool` of sdk/studio.d.ts), with its plugin. */
 export interface PluginToolRef extends ToolRef { title: string; section?: unknown; icon?: unknown }
 /** A plugin's tool as a tool of the project; `all` are the tools of every plugin that is on (its tabs are among them). */
 export const pluginTool = (t: PluginToolRef, all: PluginToolRef[], icon: (v: unknown) => Icon): ProjectTool => defineTool(

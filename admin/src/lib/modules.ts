@@ -6,16 +6,12 @@ import { useAuth } from './auth'
 import { BarChart3, Blocks, Bot, BrickWallShield, Inbox, Languages, MessageSquare, MessagesSquare, NotebookPen, Rss, Sparkles, UserRound, Workflow, type LucideIcon, BellRing, Newspaper } from 'lucide-react'
 import type { ModuleName, ModuleState } from './types'
 
-export const MODULE_TITLES: Record<ModuleName, string> = {
-  ai: 'AI', agents: 'AI agents', forms: 'Forms and submissions', automations: 'Automations', notifications: 'Notifications', digests: 'Digests', firewall: 'Firewall', translation: 'Translation workflow', analytics: 'Analytics', profiles: 'User profiles', comments: 'Comments', discussions: 'Discussions', notes: 'Notes', feeds: 'Feeds', chat: 'Chat channels',
-}
-
-/** modules-ui: an icon per module for the Modules lists; a module the Studio does not know gets the generic one. */
-const MODULE_ICONS: Record<string, LucideIcon> = {
+/** modules-ui: an icon per module for the Modules lists (titles and texts come from the server); a module the Studio does not know gets the generic one. */
+const MODULE_ICONS: Record<ModuleName, LucideIcon> = {
   ai: Sparkles, agents: Bot, forms: Inbox, automations: Workflow, notifications: BellRing, digests: Newspaper, firewall: BrickWallShield, translation: Languages, analytics: BarChart3, profiles: UserRound,
   comments: MessageSquare, discussions: MessagesSquare, notes: NotebookPen, feeds: Rss, chat: MessagesSquare,
 }
-export const moduleIcon = (name: string): LucideIcon => MODULE_ICONS[name] ?? Blocks
+export const moduleIcon = (name: string): LucideIcon => (MODULE_ICONS as Record<string, LucideIcon>)[name] ?? Blocks
 
 /** modules-ui: a group of the Modules lists (GET /v1/instance/modules `categories`, in display order). */
 export interface ModuleCategory { id: string; title: string; description: string }

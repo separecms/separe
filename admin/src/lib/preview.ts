@@ -1,5 +1,5 @@
 // GROQ-lite projections built from a type's preview.select, with fallbacks.
-import type { TypeDef } from './types'
+import type { PreviewSelect, TypeDef } from './types'
 import { featuredImageField, isObj } from './schema'
 import { bylineSubtitleExpr } from './byline'
 
@@ -7,7 +7,7 @@ import { bylineSubtitleExpr } from './byline'
 export const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
 
 export function previewExprs(type?: TypeDef) {
-  const sel = type?.preview?.select ?? {}
+  const sel: PreviewSelect = type?.preview?.select ?? {}
   const fields = type?.fields ?? []
   const has = (n: string) => fields.some((f) => f.name === n)
   let title = sel.title

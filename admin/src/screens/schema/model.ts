@@ -7,32 +7,15 @@
 //     compact, nested members, fieldsets and groups as sections).
 //   - builtinSources / typeTraits: fields the type's options add (page tree, Notion-style page, featured image…) and
 //     the chips of the header.
-// Only import-free relative imports: the shapes below are the parts of lib/types.ts (TypeDef, FieldDef, MemberDef) this
-// file reads, so node loads it without the Studio's aliases.
+// Only import-free relative imports, so node loads it without the Studio's aliases.
 import { fieldGroups, inGroup } from '../../../../src/schema/groups.ts' // TES-859 (Node runs this file in test/schema-screen.test.ts)
 import { treeRows, typeTree, type Structure, type TypeTreeNode } from '../../components/structure/typeTree.ts'
 import { sentenceCase } from '../../lib/labels.ts'
+import type { FieldDef as NamedField, Fieldset, MemberDef, Rule, SchemaDef, TypeDef } from '../../lib/schema-types.ts'
 
-interface Rule { required?: unknown; min?: number | string; max?: number | string; length?: number; regex?: string; regexName?: string; integer?: boolean; unique?: boolean; level?: 'error' | 'warning' }
-/** A field or an array member (lib/types.ts FieldDef / MemberDef). */
-export interface FieldDef {
-  name?: string; type: string; title?: string; description?: string; group?: string | string[]; fieldset?: string; visibility?: string
-  options?: Record<string, any>; validation?: unknown; fields?: NamedField[]; of?: FieldDef[]; to?: { type: string }[]; taxonomy?: string
-  localized?: boolean; hidden?: unknown; readOnly?: unknown; deprecated?: unknown
-}
-type MemberDef = FieldDef
-/** A field of a type or an object (always named). */
-export type NamedField = FieldDef & { name: string }
-export interface Fieldset { name: string; title?: string; collapsed?: boolean; visibility?: string }
-/** A schema type (lib/types.ts TypeDef). */
-export interface TypeDef {
-  name: string; type: 'document' | 'object'; title?: string; description?: string; icon?: string; fields: NamedField[]; plugin?: string
-  taxonomy?: { hierarchical?: boolean; maxDepth?: number }; tree?: { maxDepth?: number }; editor?: { mode?: string; icon?: boolean; cover?: boolean }; singleton?: boolean | 'perSite'
-  form?: { enabled?: boolean }; i18n?: 'field' | 'document'; siteScoped?: boolean; visibility?: string; perDocumentVisibility?: boolean
-  featuredImage?: boolean | string | { field?: string }; options?: { dates?: { published?: string; updated?: string; planned?: string }; schedule?: boolean; comments?: boolean | { discussion?: boolean }; [key: string]: unknown }
-  groups?: { name: string; title: string; default?: boolean; visibility?: string }[]; fieldsets?: Fieldset[]
-}
-export interface SchemaDef { types: TypeDef[] }
+/** A field, or an array member (which may have no name). */
+export type FieldDef = MemberDef
+export type { Fieldset, NamedField, SchemaDef, TypeDef }
 
 /** "publishedAt" → "Published at" (sentence case, like the Studio's copy; TES-472: lib/labels.ts). */
 export { sentenceCase }

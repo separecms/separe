@@ -2,11 +2,7 @@
 // import-free apart from sentenceCase, so test/plugin-blocks.test.ts runs it under plain Node. Mirrors arrayFields in
 // src/schema/members.ts, which the server uses for the same list in its hints.
 
-// Structural types (the Studio's FieldDef and SchemaDef fit them).
-interface MemberDef { type: string; name?: string }
-interface FieldDef { name: string; type: string; title?: string; fields?: FieldDef[]; of?: MemberDef[] }
-interface TypeDef { name: string; title?: string; plugin?: string; fields?: FieldDef[] }
-interface SchemaDef { types?: TypeDef[] }
+import type { FieldDef, SchemaDef, TypeDef } from '../../lib/schema-types.ts'
 import { sentenceCase } from '../../lib/labels.ts'
 
 /** An array field of the project's own types that holds objects (mirrors arrayFields in src/schema/members.ts). */

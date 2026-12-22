@@ -9,7 +9,7 @@ import { ChevronRight, EyeOff, Globe, PenOff, Puzzle, Rows3, Sparkles, Split } f
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { childNodes, describeField, sentenceCase, fieldFlags, fieldLayout, fieldNode, pluginOf, typeTitle, type BuiltinSource, type FieldDef, type Fieldset, type FieldNode, type LayoutSection, type NamedField, type SchemaDef } from './model'
+import { childNodes, describeField, sentenceCase, fieldFlags, fieldLayout, fieldNode, pluginOf, typeTitle, type BuiltinSource, type FieldDef, type Fieldset, type FieldNode, type LayoutSection, type NamedField, type SchemaDef, type TypeDef } from './model'
 import { fieldIcon } from './icons'
 import { PrivateBadge } from '@/components/app/Private' // TES-858
 import { isPrivateField } from '@separecms/groups'
@@ -170,7 +170,7 @@ function Section({ section, depth }: { section: LayoutSection; depth: number }) 
 
 /** The fields of a type (or the extra fields of a taxonomy), grouped by the type's groups and fieldsets. */
 export function FieldTree({ type, fields, schema, builtins, hrefOf, expand = 'auto' }: {
-  type: { type?: string; fields: NamedField[]; fieldsets?: Fieldset[]; groups?: { name: string; title: string; default?: boolean; visibility?: string }[] }
+  type: { type?: string; fields: NamedField[]; fieldsets?: Fieldset[]; groups?: TypeDef['groups'] }
   fields: NamedField[]; schema: SchemaDef; builtins: Map<string, BuiltinSource>; hrefOf: (type: string) => string; expand?: TreeCtx['expand']
 }) {
   const sections = fieldLayout(type, fields)

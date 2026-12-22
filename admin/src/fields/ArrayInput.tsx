@@ -36,7 +36,7 @@ import { RefImage } from '@/components/media/RefImage'
 import { EmptyState } from '@/components/app/common'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
 import { pluginIcon, usePluginArrayItemPreview } from '@/components/plugins/PluginsProvider'
-import type { ArrayItemPreview } from '@/components/plugins/types'
+import type { ArrayItemPreview } from '@separecms/studio'
 import { ToneBadge } from '@/components/app/ToneBadge'
 
 export function ArrayInput(props: WidgetProps) {

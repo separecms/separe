@@ -9,7 +9,7 @@ import { useOptionalProject } from '@/lib/project'
 import { WidgetCard } from './WidgetCard'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
 import { loadStudioModule, pluginIcon } from '@/components/plugins/PluginsProvider'
-import type { DashboardWidget } from '@/components/plugins/types'
+import type { DashboardWidget } from '@separecms/studio'
 
 type Found = { status: 'loading' } | { status: 'ready'; widget: DashboardWidget | null } | { status: 'error'; error: unknown }
 

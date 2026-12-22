@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { useInvalidateMedia } from '@/components/media/api'
 import { PluginBoundary } from './PluginBoundary'
 import { pluginIcon, usePluginMediaActions } from './PluginsProvider'
-import type { MediaAction, MediaActionContext, StudioAsset } from './types'
+import type { MediaAction, MediaActionContext, StudioAsset } from '@separecms/studio'
 
 type Action = MediaAction & { plugin: string; pluginTitle: string }
 

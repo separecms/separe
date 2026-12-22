@@ -7,28 +7,8 @@ import { assetUrl, imageVariant } from './schema'
 import { optimistic } from './optimistic'
 import { groupByValue } from './instant-core'
 
-export interface FormStatus { value: string; title?: string | Record<string, string>; color?: string }
-/** The `form` block as the server reads it: the schema keys plus (0.17) the settings from the project (merged). */
-export interface FormOptions {
-  enabled: boolean
-  fields?: string[]
-  statuses?: FormStatus[]
-  captcha?: { provider: 'turnstile' | 'hcaptcha' | 'recaptcha'; secretEnv: string; minScore?: number }
-  honeypot?: string
-  rateLimit?: { perMinute?: number; perHour?: number }
-  origins?: string[]
-  maxFileMb?: number
-  accept?: string
-  maxFiles?: number
-  notify?: { emails?: string[]; webhook?: boolean; includeData?: boolean }
-  retentionDays?: number
-  successRedirect?: string
-  errorRedirect?: string
-  publishOnSubmit?: boolean
-  requireToken?: boolean
-  /** TES-826: project admins may add a submission by hand in the Studio. */
-  studioCreate?: boolean
-}
+export type { FormOptions, FormStatus } from './form-types'
+import type { FormOptions, FormStatus } from './form-types'
 /** 0.17: a form's operational settings: project settings (PATCH …/forms/:type), never in the schema. */
 export const FORM_SETTING_KEYS = ['notify', 'origins', 'retentionDays', 'captcha', 'statuses', 'rateLimit', 'successRedirect', 'errorRedirect'] as const
 export type FormSettings = Pick<FormOptions, (typeof FORM_SETTING_KEYS)[number]>

@@ -20,7 +20,7 @@ import { mediaApi, useInvalidateMedia, type AssetDetail, type LibraryAsset } fro
 import { HotspotDialog, type CropT, type Hotspot } from './HotspotDialog'
 import { KIND_ICONS, KIND_LABELS, TagInput, assetKind, formatDuration } from './shared'
 import { errorReason, toastError } from '@/lib/toast'
-import type { AssetPanelPending } from '@/components/plugins/types'
+import type { AssetPanelPending } from '@separecms/studio'
 import { formatBytes } from '@/lib/format'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'

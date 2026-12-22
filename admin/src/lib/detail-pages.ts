@@ -141,7 +141,7 @@ export function eventSentence(e: SentenceInput): SentencePart[] {
 /** The sentence as plain text (for titles and tests). */
 export const sentenceText = (parts: SentencePart[]) => parts.map((p) => p.text).join('')
 
-/** The parts of a schema (lib/types.ts SchemaDef) a field label reads. */
+/** The parts of a schema (lib/schema-types.ts SchemaDef) a field label reads. */
 export interface LabelField { name?: string; type: string; title?: string; fields?: LabelField[]; of?: LabelField[] }
 export interface LabelSchema { types: { name: string; title?: string; fields?: LabelField[] }[] }
 /** Readable names of the system fields a document carries. */

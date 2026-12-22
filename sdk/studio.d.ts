@@ -463,7 +463,10 @@ export function usePluginApi(plugin: string): {
 }
 export function pluginFetch<T = any>(plugin: string, path: string, opts?: RequestOptions): Promise<T>
 export function api<T = any>(path: string, opts?: RequestOptions): Promise<T>
-export class ApiError extends Error { status: number; code: string; hint?: string; details?: any }
+export class ApiError extends Error {
+  status: number; code: string; hint?: string; details?: any
+  constructor(status: number, error?: { code?: string; message?: string; hint?: string; details?: any })
+}
 export function describeError(err: unknown): { title: string; description?: string }
 
 // TanStack Query v5 (the Studio's instance and cache).

@@ -2,132 +2,9 @@
 export type Json = string | number | boolean | null | Json[] | { [k: string]: Json }
 export type Obj = Record<string, any>
 
-/** TES-517 C8: `hidden`, `readOnly` and `required` are `true` or a condition (on while it holds). */
-export type ConditionalFlag = boolean | Record<string, unknown>
-export interface Rule {
-  required?: ConditionalFlag; min?: number | string; max?: number | string; length?: number
-  regex?: string; regexName?: string; invert?: boolean; integer?: boolean; unique?: boolean
-  level?: 'error' | 'warning'; message?: string; expr?: string
-}
-export interface FieldDef {
-  name: string
-  type: string
-  title?: string
-  description?: string
-  /** TES-859: the tab (group) the field shows on, or a list of tabs (one value, shown on each). */
-  group?: string | string[]
-  /** TES-858: "private": only people and tokens with content:private-fields read and write it (top-level fields of document types). */
-  visibility?: 'public' | 'private'
-  /** `true`: never shown (still validated); a condition: hidden, and not validated, while it holds. */
-  hidden?: ConditionalFlag
-  /** `true`, or a condition: read-only while it holds. */
-  readOnly?: ConditionalFlag
-  deprecated?: { reason: string }
-  initialValue?: unknown
-  localized?: boolean
-  /** TES-483: fields of the profile type: who reads the value (default: members). */
-  audience?: 'public' | 'members' | 'private'
-  options?: Record<string, any>
-  validation?: Rule | Rule[]
-  fields?: FieldDef[]
-  of?: MemberDef[]
-  to?: { type: string }[]
-  /** TES-482 (N3), the `mention` member of a block: people can be mentioned too ({ _type: "mention", user }). */
-  people?: boolean
-  weak?: boolean
-  /** TES-482: on a reference field (or an array of references): show the relation on each target type too. */
-  inverse?: { name: string; title?: string }
-  /** TES-482: a field of type `inverse` (resolved schema only): the reference field it is the other side of, and its GROQ. */
-  from?: { type: string; path: string; multiple?: boolean; /** TES-569: a byline: the reference sits in each item's `person` */ via?: string }
-  groq?: string
-  /** TES-482 (N2): rollups and formulas (resolved schema only): what the computed value is; `groq` is then its compiled expression. */
-  returns?: 'string' | 'number' | 'boolean' | 'date' | 'list'
-  // WS-H taxonomies: `terms` fields as stored, and the reference fields they resolve to.
-  taxonomy?: string
-  multiple?: boolean
-  allowCreate?: boolean
-  leafOnly?: boolean
-  min?: number
-  max?: number
-  /** WS-I: allow a strong reference from a public type to a private one */
-  allowPrivateRef?: boolean
-  // L2 (0.3 field-level additions): layout on every field.
-  /** Editor grid width; full width below 40rem. */
-  width?: '1/4' | '1/3' | '1/2' | '2/3' | '3/4' | 'full'
-  /** Name of a fieldset (accordion) declared on the type or object. */
-  fieldset?: string
-  placeholder?: string
-  /** Fieldsets of an inline object (like TypeDef.fieldsets). */
-  fieldsets?: Fieldset[]
-  // Type options (read with `opt()` from lib/fieldtypes: they may also sit in `options`).
-  layout?: string
-  kinds?: string[]
-  roles?: string[]
-  step?: number
-  tone?: 'info' | 'warning' | 'success'
-}
-/** L2: a collapsible group of fields on a type or object. */
-export interface Fieldset { name: string; title?: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number; visibility?: 'public' | 'private' }
-// WS-G page builder: presentation metadata on array members (see components/pagebuilder).
-export interface MemberPreview { image?: string; description?: string; category?: string }
-/** 0.17: a page-builder variant is an item of the `options.list` of a member's string field (usually `variant`). */
-export interface MemberVariant { value: string; title?: string; image?: string; description?: string }
-export interface MemberPreset { title: string; value: Record<string, any>; description?: string; image?: string }
-export type MemberDef = Omit<FieldDef, 'name'> & { name?: string; preview?: MemberPreview; presets?: MemberPreset[] }
-export interface TypeDef {
-  name: string
-  type: 'document' | 'object'
-  title?: string
-  description?: string
-  /** WS-C: "perSite" = one document per site (id `<type>--<site>`) */
-  singleton?: boolean | 'perSite'
-  /** WS-C: documents carry `_sites` */
-  siteScoped?: boolean
-  /** WS-C: "document" = one document per language (`_lang`, `_translationOf`) */
-  i18n?: 'field' | 'document'
-  /** TES-247: copy fields of translations follow the source document. */
-  translationSync?: boolean
-  icon?: string
-  groups?: { name: string; title: string; default?: boolean; visibility?: 'public' | 'private' }[]
-  /** L2: collapsible fieldsets (accordions) that fields join with `fieldset`. */
-  fieldsets?: Fieldset[]
-  fields: FieldDef[]
-  /** 2026-11-22, object types: `image`, `description` and `category` for the section picker, inherited by members. */
-  preview?: { select?: { title?: string; subtitle?: string; media?: string } } & MemberPreview
-  /** 2026-11-22, object types: section picker presets, inherited by every member that lists the type. */
-  presets?: MemberPreset[]
-  orderings?: { name: string; title: string; by: { field: string; direction: 'asc' | 'desc' }[] }[]
-  validation?: Rule[]
-  /** TES-483: the object type that holds the project's custom profile fields (the profiles module). */
-  profile?: boolean
-  /** TES-866: how the type builder offers the object type under Add a field (false: not at all). */
-  palette?: false | { description?: string; keywords?: string; tab?: string; singleton?: boolean }
-  /** WS-I: private documents never reach anonymous readers. TES-455: with perDocumentVisibility, the default of its documents */
-  visibility?: 'public' | 'private'
-  /** TES-455: each document is public or private on its own (`_visibility`) */
-  perDocumentVisibility?: boolean
-  /** WS-I: public form intake (see lib/forms.ts) */
-  form?: import('./forms').FormOptions
-  /** Set on types contributed by a plugin (read-only). */
-  plugin?: string
-  /** WS-H, 0.17: a taxonomy (categories, code lists): a document type option. */
-  taxonomy?: { hierarchical?: boolean; maxDepth?: number }
-  /** 0.37 (K1, TES-375): a page tree: built-in parent (same type) and order (expanded schema). */
-  tree?: { maxDepth?: number; orderable?: boolean }
-  /** 0.43 (TES-413): the featured image; the resolved schema carries `{ field }` (src/schema/featured.ts). */
-  featuredImage?: boolean | string | { field?: string; required?: boolean; title?: string }
-  /**
-   * 0.54 (TES-443): Notion-style pages (src/editor/expand.ts). The resolved schema carries every key with its default
-   * resolved: `title`/`body` are field names or null, `properties` the fields shown as properties, in order.
-   */
-  editor?: EditorOption
-  /** 0.29: publishing dates the publish action maintains, and whether single-document scheduling is offered (default true). */
-  options?: { dates?: { published?: string; updated?: string; planned?: string }; schedule?: boolean; /** TES-623: false turns comments off for the type */ comments?: boolean; /** TES-684: the schema locks the type */ locked?: boolean; /** TES-567: the corrections log (resolved: { field }) */ corrections?: boolean | { field?: string }; /** TES-559: the datetime field of the embargo */ embargo?: string; /** TES-569: the type's authorship field */ byline?: string; [key: string]: unknown }
-}
-// 0.54 (TES-443, TES-449): defined next to the page editor's model (pure, tested under node).
-export type { EditorOption, ExtraProperty, ExtraPropertyKind } from '@/fields/properties/model'
-import type { EditorOption } from '@/fields/properties/model'
-export interface SchemaDef { types: TypeDef[] }
+// The schema: the public format of sdk/schema.d.ts plus what the resolved schema adds.
+export type { ConditionalFlag, EditorOption, FieldDef, Fieldset, MemberDef, MemberPreset, MemberPreview, MemberVariant, PreviewSelect, Rule, SchemaDef, TypeDef } from './schema-types'
+export type { ExtraProperty, ExtraPropertyKind } from '@/fields/properties/model'
 
 // 0.54 (N): Notion-style pages and saved database views. Server contract: internal/PLAN-0.54.md §§ 1–3,
 // src/editor/expand.ts, src/editor/properties.ts, src/views/types.ts.
@@ -312,7 +189,8 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
   /** TES-830: the project's own brand and the effective one (its organization's fills the gaps). */
   brand?: import('./branding').BrandView }
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
-export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'notifications' | 'digests' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'chat'
+export type { ModuleName } from '@separecms/module-names'
+import type { ModuleName } from '@separecms/module-names'
 export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }

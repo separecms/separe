@@ -23,7 +23,7 @@ import { assetUrl, baseId, kindOf, memberTitle, memberTypeName, namedType, resol
 import { display, mediaRef } from '@/lib/preview'
 import { isPrivateRef, useAssetHref, useRefUrl } from '@/lib/forms'
 import { typeIcon } from '@/lib/icons'
-import type { FieldDef, MemberDef } from '@/lib/types'
+import type { PreviewSelect, FieldDef, MemberDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -533,7 +533,7 @@ function CalloutPreview({ tone, value, fields, title }: { tone: Tone; value: Obj
 
 function CardPreview({ member, value, fields, icon: Icon, title }: { member: MemberDef; value: Obj; fields: FieldDef[]; icon: IconC; title: string }) {
   const f = useForm()
-  const select = namedType(f.schema, member.type)?.preview?.select ?? {}
+  const select: PreviewSelect = namedType(f.schema, member.type)?.preview?.select ?? {}
   const heading = textOf(selectPath(value, select.title), f.locale) || firstText(value, fields, f)
   const subtitle = textOf(selectPath(value, select.subtitle), f.locale) || (heading ? firstText(value, fields, f, fields.filter((fd) => textOf(value?.[fd.name], f.locale) === heading).map((fd) => fd.name)) : '')
   const mediaValue = selectPath(value, select.media) ?? fields.filter((fd) => kindOf(fd, f.schema) === 'image').map((fd) => value?.[fd.name]).find((v) => v?.asset?._ref)

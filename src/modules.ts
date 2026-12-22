@@ -22,10 +22,10 @@
 import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
 import { isObj } from './lib/json.ts'
+import { MODULES, type ModuleName } from './module-names.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
-export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'digests', 'firewall', 'translation', 'analytics', 'profiles', 'comments', 'discussions', 'notes', 'feeds', 'chat'] as const
-export type ModuleName = (typeof MODULES)[number]
+export { MODULES, type ModuleName }
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
 export interface ModuleState extends SwitchState { name: ModuleName; /** 0.121: on by its own switches, but off because this required module is off */ missing?: ModuleName }

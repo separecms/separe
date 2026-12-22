@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Blocks } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useOptionalProject } from '@/lib/project'
-import { MODULE_TITLES } from '@/lib/modules'
+import { useInstanceModules } from '@/lib/modules'
 import type { ModuleName } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { StatePanel } from './StateScreen'
@@ -12,13 +12,15 @@ import { StatePanel } from './StateScreen'
 export function ModuleOff({ module, className }: { module: ModuleName; className?: string }) {
   const { me } = useAuth()
   const p = useOptionalProject()
-  const title = MODULE_TITLES[module]
+  const modules = useInstanceModules()
+  const title = modules.data?.modules.find((m) => m.name === module)?.title ?? 'This module'
   // Off for this project only (an override in settings.modules): a project admin turns it back on in Settings › Modules & plugins.
   const projectOff = !!p && p.moduleSource(module) === 'project'
   const org = !!p && p.moduleSource(module) === 'organization'
   const action = projectOff
     ? p!.can('admin') && <Button asChild size="sm"><Link to={`${p!.to('settings', 'plugins')}#modules`}>Turn on</Link></Button>
     : !org && me?.user.isInstanceAdmin && <Button asChild size="sm"><Link to="/instance/modules">Turn on</Link></Button>
+  if (modules.isLoading) return null
   // TES-808: the state family's layout; the way back to the dashboard for everyone, Turn on (last) for those who can.
   return (
     <StatePanel icon={Blocks} title={`${title} is off`} className={className} data-state="module_off"

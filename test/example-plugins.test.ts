@@ -95,7 +95,7 @@ test('Studio modules only import the shared modules or relative files, and only 
   const shim = readFileSync(join(ROOT, 'admin/public/plugin-shims/studio.js'), 'utf8')
   const exported = new Set(shim.slice(shim.indexOf('export const {') + 14, shim.indexOf('} = M')).split(',').map((s) => s.trim()).filter(Boolean))
   const sdk = readFileSync(join(ROOT, 'admin/src/components/plugins/sdk.ts'), 'utf8')
-  const studioKeys = sdk.slice(sdk.indexOf('export const studio = {') + 23, sdk.indexOf('\n}\n', sdk.indexOf('export const studio = {')))
+  const studioKeys = sdk.slice(sdk.indexOf('export const studio = {') + 23, sdk.indexOf('\n} satisfies ', sdk.indexOf('export const studio = {')))
     .replace(/\/\/.*$/gm, '').split(',').map((s) => s.split(':')[0].trim()).filter(Boolean)
   assert.deepEqual([...exported].sort(), [...new Set(studioKeys)].sort(), 'plugin-shims/studio.js and sdk.ts must export the same names')
   for (const name of ['reading-time', 'seo-insights', 'color-palette']) {

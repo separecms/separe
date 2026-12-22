@@ -1,5 +1,7 @@
 // `@separecms/studio`: the API runtime-loaded Studio plugins import (through the import map in index.html and the
-// shims in public/plugin-shims/). Keep the export list in sync with public/plugin-shims/studio.js and sdk/studio.d.ts.
+// shims in public/plugin-shims/). `satisfies typeof StudioApi` checks the object below against
+// sdk/studio.d.ts, the contract plugins are typed with: a missing, extra or different export fails the typecheck.
+// public/plugin-shims/studio.js re-exports the same names (test/example-plugins.test.ts).
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
@@ -48,7 +50,8 @@ import { Code, CodeBlock, CopyButton, EmptyState, ErrorState, Kbd, PageHeader, S
 import { usePluginsContext } from './context'
 import { BarList, ChangeBadge, Sparkline, StatGrid, StatTile } from '@/components/dashboard/stats' // TES-817
 import { useAssistRunner } from '@/components/agent/AgentAssist' // 0.20 (TES-328)
-import { STUDIO_API_VERSION, type StudioPluginDefinition } from './types'
+import type * as StudioApi from '@separecms/studio'
+import type { AssistItem, StudioPluginDefinition } from '@separecms/studio'
 
 export { icons }
 
@@ -69,7 +72,7 @@ export function useDocument() {
  * edits are saved, the proposal is shown as a diff, accept writes the draft and reloads. Null outside the editor or
  * when the person cannot write the document.
  */
-export function useAssist(): { run(item: import('./types').AssistItem): void } | null {
+export function useAssist(): { run(item: AssistItem): void } | null {
   return useAssistRunner()
 }
 
@@ -115,7 +118,7 @@ export function usePluginApi(name: string) {
 }
 
 export const studio = {
-  apiVersion: STUDIO_API_VERSION,
+  apiVersion: 1,
   defineStudioPlugin,
   // hooks
   useProject, useDocument, usePluginOptions, usePluginApi, useQuery, useMutation, useQueryClient, useAssist,
@@ -126,7 +129,7 @@ export const studio = {
   // data
   api, pluginFetch, ApiError, describeError,
   // feedback & utilities
-  toast, confirmDialog, cn, ago, fullDate, shortDate, icons,
+  toast, confirmDialog, cn: cn as typeof StudioApi.cn, ago, fullDate, shortDate, icons,
   // UI primitives (shadcn/ui, same styling as the Studio)
   Button, Badge, Input, Textarea, Label, Switch, Checkbox, Separator, Skeleton,
   Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
@@ -140,7 +143,7 @@ export const studio = {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuGroup, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, Progress,
   // 0.32: side sheets and the Studio's paged table (admin/src/components/app/data-table/index.ts)
   Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter, SheetClose,
-  DataTable, Pagination, useTableState, pageRows,
+  DataTable: DataTable as typeof StudioApi.DataTable, Pagination, useTableState, pageRows,
   // 0.54: the lock of private document types (admin/src/components/app/Private.tsx)
   PrivateBadge, PrivateIcon,
   // 0.54 (Schema screen): inline highlighted code; CodeBlock highlights with `lang` (admin/src/components/app/common.tsx)
@@ -152,12 +155,12 @@ export const studio = {
   // TES-547: which documents a new version of a file updates (the replace scope; admin/src/components/media/dialogs.tsx)
   AssetScopeChoice: ScopeChoice,
   // TES-688: who wrote a document, read like the server reads it (ctx.schema.authorsOf): a plugin checks the live document
-  authorsOf, authorshipField,
+  authorsOf: authorsOf as typeof StudioApi.authorsOf, authorshipField: authorshipField as typeof StudioApi.authorshipField,
   // TES-817: the dashboard's figures (admin/src/components/dashboard/stats.tsx), for plugin widgets
   StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
   // TES-727: a tree of nested items with drag between levels and keyboard moves (admin/src/components/tree/SortableTree.tsx)
   SortableTree,
-}
+} satisfies typeof StudioApi
 
 declare global {
   // eslint-disable-next-line no-var

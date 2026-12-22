@@ -282,10 +282,10 @@ export interface EditorOption {
    * and the body in a reading column) with a sidebar. `'document'`: a Notion-style page.
    */
   mode?: 'form' | 'article' | 'document'
-  /** Article and document mode: the title field (a string field). */
-  title?: string
-  /** Article and document mode: the Portable Text field that is the text. */
-  body?: string
+  /** Article and document mode: the title field (a string field). The resolved schema has `null` when the type has none. */
+  title?: string | null
+  /** Article and document mode: the Portable Text field that is the text (`null` in the resolved schema: none). */
+  body?: string | null
   /** Article mode: the standfirst under the title (a string or text field); `null` for none (the default). */
   lead?: string | null
   /** Article mode: the image at the top of the sidebar (an image field). Default: the featured image; `null` for none. */
@@ -426,7 +426,8 @@ export interface TypeDef {
   /** WS-L: collapsible fieldsets (fields join one with `fieldset`). */
   fieldsets?: Fieldset[]
   fields: FieldDef[]
-  preview?: { select: { title: string; subtitle?: string; media?: string } }
+  /** `select` builds list rows and cards. Object types: `image`, `description` and `category` for the page builder's section picker. */
+  preview?: { select?: { title: string; subtitle?: string; media?: string }; image?: string; description?: string; category?: string }
   orderings?: { name: string; title: string; by: { field: string; direction: 'asc' | 'desc' }[] }[]
   validation?: (CustomRule | PluginRule)[]
   /** Read-only marker on types contributed by a plugin (set by the server, ignored on save). */

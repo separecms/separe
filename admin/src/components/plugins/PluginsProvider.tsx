@@ -10,7 +10,8 @@ import { useOptionalProject } from '@/lib/project'
 import { icons } from './icons'
 import { PluginsContext as Ctx, usePluginsContext, type PluginsCtx } from './context'
 import type { PluginLoadError } from '@/lib/plugins'
-import type { ArrayItemPreview, AssetAiAction, AssetPanel, AssetSource, AssistAction, DocumentAction, DocumentBadge, DocumentPanel, DocumentView, FieldComponentProps, LoadedStudioPlugin, MediaAction, MediaAssetKind, PortableTextBlock, ServerPlugin, StudioPluginDefinition, Tool, TypesFilter } from './types'
+import type { ArrayItemPreview, AssetAiAction, AssetPanel, AssetSource, AssistAction, DocumentAction, DocumentBadge, DocumentPanel, DocumentView, FieldComponentProps, MediaAction, MediaAssetKind, PortableTextBlock, StudioPluginDefinition, Tool, TypesFilter } from '@separecms/studio'
+import type { LoadedStudioPlugin, ServerPlugin } from './types'
 
 export { pluginsKey, usePluginsContext } from './context'
 

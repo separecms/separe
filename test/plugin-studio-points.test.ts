@@ -5,17 +5,21 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { EXTENSION_POINTS, checkManifest } from '../src/plugins/manifest.ts'
+import type { StudioPluginDefinition } from '../sdk/studio.d.ts'
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
-const POINTS = ['mediaActions', 'assetPanels', 'assetSources', 'documentBadges', 'documentViews']
 
-test('the 0.30 Studio slots are extension points with typings', () => {
-  for (const p of POINTS) assert.ok((EXTENSION_POINTS as readonly string[]).includes(`studio.${p}`), p)
-  const dts = read('sdk/studio.d.ts')
-  for (const s of ['mediaActions?: MediaAction[]', 'assetPanels?: AssetPanel[]', 'assetSources?: AssetSource[]', 'documentBadges?: DocumentBadge[]', 'documentViews?: DocumentView[]',
-    'export interface MediaActionContext', 'export interface AssetSourceProps', 'useBadge(props: DocumentBadgeProps)', 'export const Progress: C']) assert.ok(dts.includes(s), s)
-  const admin = read('admin/src/components/plugins/types.ts')
-  for (const p of POINTS) assert.ok(admin.includes(`${p}?:`), `admin types: ${p}`)
+// The contract has one definition, sdk/studio.d.ts: the Studio imports its types (`@separecms/studio`), and
+// components/plugins/sdk.ts `satisfies` it, so the Studio's typecheck fails when they differ. Here the server's list of
+// extension points must name exactly the slots of StudioPluginDefinition; `npm run typecheck` fails when one is missing.
+type Slot = Exclude<keyof StudioPluginDefinition, 'name' | 'apiVersion' | 'settings'>
+type StudioPoint = Extract<(typeof EXTENSION_POINTS)[number], `studio.${string}`>
+type Same<A, B> = [Exclude<A, B>, Exclude<B, A>] extends [never, never] ? true : false
+const samePoints: Same<StudioPoint, `studio.${Slot}`> = true
+
+test('every Studio slot of the plugin contract is an extension point', () => {
+  assert.ok(samePoints)
+  assert.ok(EXTENSION_POINTS.includes('studio.assetAiActions'))
 })
 
 test('@separecms/studio exports the shadcn Dialog, DropdownMenu and Progress components', () => {
@@ -43,9 +47,7 @@ test('AI Assets and SEO use the new points; the image field wrapper is gone', ()
   assert.deepEqual(checkManifest(seoManifest).errors, [])
 })
 
-test('TES-803: a document panel may give its own count (useBadge), typed in both places and used by the fixture', () => {
-  const panel = (src: string) => { const at = src.indexOf('export interface DocumentPanel {'); return src.slice(at, src.indexOf('\n}', at)) }
-  for (const f of ['sdk/studio.d.ts', 'admin/src/components/plugins/types.ts']) assert.match(panel(read(f)), /useBadge\?\(props: DocumentBadgeProps\): DocumentBadgeDescription \| null/, f)
+test('TES-803: a document panel may give its own count (useBadge), used by the fixture', () => {
   // Optional: a panel without it keeps working (the first-party panels have none).
   assert.ok(!read('plugins/seo-insights/studio/index.js').includes('useBadge'))
   // The Document panels menu shows it beside the panel's item, inside a silent plugin boundary.
@@ -56,14 +58,7 @@ test('TES-803: a document panel may give its own count (useBadge), typed in both
   assert.match(read('docs/reference/plugin-api/studio.md'), /documentPanels: \[\{ name, title, icon\?, types\?, component, useBadge\? \}\]/)
 })
 
-test('TES-837: asset panels have a placement and an order; asset AI actions are an extension point with typings', () => {
-  assert.ok((EXTENSION_POINTS as readonly string[]).includes('studio.assetAiActions'))
-  for (const f of ['sdk/studio.d.ts', 'admin/src/components/plugins/types.ts']) {
-    const src = read(f)
-    assert.ok(src.includes('assetAiActions?: AssetAiAction[]'), `${f}: assetAiActions`)
-    assert.match(src, /placement\?: 'tab' \| 'side'/, `${f}: AssetPanel.placement`)
-    for (const s of ['export interface AssetAiAction', 'export interface AssetAiTarget', 'export interface AssetAiProposal']) assert.ok(src.includes(s), `${f}: ${s}`)
-  }
+test('TES-837: AI Assets registers its asset AI actions', () => {
   // AI Assets registers its alt text, tags and focal point there (results come back for review; nothing is saved).
   const ai = read('plugins/ai-assets/studio/index.js')
   assert.ok(ai.includes('assetAiActions:'))

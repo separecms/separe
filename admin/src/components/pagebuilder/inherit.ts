@@ -1,14 +1,7 @@
 // 2026-11-22: what a page-builder member inherits from the named object type it lists. Pure and import-free (structural
 // types only), so test/plugin-blocks.test.ts runs it under plain Node. Mirrors effectiveMember in src/schema/pagebuilder.ts.
 
-// Structural types (the Studio's FieldDef, MemberDef and SchemaDef fit them).
-interface FieldDef { name: string; type: string; initialValue?: unknown; options?: Record<string, any>; [k: string]: any }
-interface MemberPreview { image?: string; description?: string; category?: string }
-interface MemberPreset { title: string; value: Record<string, any>; description?: string; image?: string }
-interface MemberDef { type: string; name?: string; fields?: FieldDef[]; preview?: MemberPreview; presets?: MemberPreset[]; [k: string]: any }
-interface MemberVariant { value: string; title?: string; image?: string; description?: string }
-interface TypeLike { name: string; type: string; fields?: FieldDef[]; preview?: MemberPreview & { select?: unknown }; presets?: MemberPreset[] }
-interface SchemaDef { types: TypeLike[] }
+import type { FieldDef, MemberDef, MemberVariant, SchemaDef } from '../../lib/schema-types.ts'
 
 /** The `variant` field: a string with an `options.list` turns into the section's layout switcher. */
 export const VARIANT_FIELD = 'variant'

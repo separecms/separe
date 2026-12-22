@@ -15,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AI_OFF_TEXT, AI_TINT, JobView, type Job, type Produced } from '@/components/agent/AgentAssist'
 import { pluginIcon, usePluginAssetAiActions } from '@/components/plugins/PluginsProvider'
-import type { AssetAiProposal, AssetAiTarget, AssetAiValues, AssetMetadataField } from '@/components/plugins/types'
+import type { AssetAiProposal, AssetAiTarget, AssetAiValues, AssetMetadataField } from '@separecms/studio'
 import type { ModuleName } from '@/lib/types'
 import type { AssetKind } from './api'
 import { FieldActionsProvider, hotspotText, useAssetMetadata, type AssetMetadataValue, type MetaForm } from './AssetMetadata'

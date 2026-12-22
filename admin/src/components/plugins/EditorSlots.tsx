@@ -13,7 +13,7 @@ import { useDeskEditorExtra } from '@/components/structure/paneControls' // TES-
 import { PluginBoundary } from './PluginBoundary'
 import { TabsTrigger } from '@/components/ui/tabs'
 import { pluginIcon, usePluginDocumentActions, usePluginDocumentBadges, usePluginDocumentPanels } from './PluginsProvider'
-import type { DocumentActionContext, DocumentBadge, DocumentBadgeDescription, DocumentBadgeProps, DocumentPanel, DocumentView, DocumentViewProps } from './types'
+import type { DocumentActionContext, DocumentBadge, DocumentBadgeDescription, DocumentBadgeProps, DocumentPanel, DocumentView, DocumentViewProps } from '@separecms/studio'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 
 /** Menu items for plugin document actions (renders nothing when no plugin contributes one). */

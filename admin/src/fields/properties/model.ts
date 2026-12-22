@@ -1,40 +1,14 @@
 // 0.54 (TES-443, TES-449): the page editor's model. Which fields a document-mode type shows as its title, body and
 // properties, what compact input each property gets, and a note's own properties (`extraProperties`, the built-in note
-// type only; TES-650: a project's pages have only their type's fields): kinds, names, retyping and order. Pure (no imports), so test/page-editor.test.ts runs it under node; the field and type
-// shapes below are the parts of lib/types.ts it reads (lib/types.ts re-exports the option and property types).
+// type only; TES-650: a project's pages have only their type's fields): kinds, names, retyping and order. Pure (types only from lib/schema-types.ts), so
+// test/page-editor.test.ts runs it under node; lib/types.ts re-exports the property types.
 
-/** 0.54 (TES-443): the `editor` type option (plan 0.54 § 1). */
-export interface EditorOption {
-  /** 'article': a writing canvas (title, lead, body) with panels in a sidebar or below (src/editor/layout.ts). */
-  mode?: 'form' | 'document' | 'article'
-  /** A string field; default: the field named title. */
-  title?: string | null
-  /** A Portable Text field; default: the first one. */
-  body?: string | null
-  /** Fields shown as properties, in this order; default: every other field. */
-  properties?: string[]
-  /** Built-in fields the server adds: `icon` (emoji), `cover` (image with hotspot). */
-  icon?: boolean
-  cover?: boolean
-  /** The built-in note type only: the note's own properties (the field `extraProperties`). */
-  noteProperties?: boolean
-  /** TES-482: mentions and internal links in the body (the resolved schema carries them on the body's block member). */
-  mentions?: boolean | { to?: { type: string }[] }
-  /** Article mode: the standfirst under the title (a string or text field). */
-  lead?: string | null
-  /** Article mode: the image at the top of the sidebar's summary. */
-  image?: string | null
-  /** Titled groups of fields in the sidebar or below the article or the form. */
-  panels?: { name: string; title?: string; position?: 'sidebar' | 'below'; group?: string | string[]; fields: string[]; collapsed?: boolean; description?: string }[]
-}
+import type { EditorOption, FieldDef, MemberDef, TypeDef } from '../../lib/schema-types.ts'
+
 /** 0.54 (TES-449): a note's own property (`extraProperties[]`). */
 /** TES-482: `relation` holds weak references ([{ _key, _type: "reference", _ref, _weak: true }]); `to` lists the allowed types (empty: any). */
 export type ExtraPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'url' | 'select' | 'multiSelect' | 'person' | 'relation'
 export interface ExtraProperty { _key: string; _type?: string; name: string; kind: ExtraPropertyKind; value?: unknown; options?: string[]; to?: string[] }
-
-interface MemberDef { type: string; name?: string; options?: Record<string, any>; to?: { type: string }[]; taxonomy?: string; of?: MemberDef[] }
-interface FieldDef extends MemberDef { name: string; title?: string; hidden?: unknown; inverse?: { name: string; title?: string } }
-interface TypeDef { name: string; type: string; fields: FieldDef[]; editor?: EditorOption }
 
 /** Built-in fields of a document-mode type (src/editor/expand.ts) and of a page tree (src/tree/expand.ts). */
 export const BUILTIN_PAGE_FIELDS = ['icon', 'cover', 'extraProperties'] as const
