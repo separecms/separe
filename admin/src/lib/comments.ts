@@ -1,5 +1,5 @@
 // TES-521: comments in the Studio (server: src/comments/service.ts, src/server/routes/comments.ts): types, the API
-// client, query keys and hooks. Comments exist when the `comments` module is on for the project and the document's
+// client, query keys and hooks. Comments exist when the `workspace.comments` part is on for the project and the document's
 // type has `options.comments: true` (commentsOn). The panel is components/comments/CommentsPanel.tsx. A person's
 // notifications are the Inbox's Updates (lib/inbox.ts, TES-879).
 //

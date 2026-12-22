@@ -1,4 +1,4 @@
-// TES-521: comments (the `comments` module; src/comments/service.ts has the rules, docs/guides/comments.md the guide).
+// TES-521: comments (the `workspace.comments` part; src/comments/service.ts has the rules, docs/guides/comments.md the guide).
 // Comments are private: every route needs a person (Studio session, a person's agent credential) with content:read, or
 // a project token with content:write, and read access to the document. Data-plane routes of a dataset:
 //   GET    /p/:pid/:ver/comments/:dataset                  threads: documentId?, status? (open|resolved|all), awaiting?, page?, pageSize?, sort? (time), order?

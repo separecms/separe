@@ -1,4 +1,4 @@
-// TES-586: project notes, the `notes` module (docs/guides/notes.md). The data model: two built-in system document
+// TES-586: project notes, the `workspace.notes` part (docs/guides/notes.md). The data model: two built-in system document
 // types, present in every schema (src/schema/builtins.ts SchemaIndex) but never part of the project's own schema (its
 // definition, the schema editor, typegen, `GET …/schema`, the digest, llms.txt):
 //   - separe.note: a Notion-style page (editor.mode "document"): a title and a rich-text body with images and mentions

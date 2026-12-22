@@ -42,7 +42,7 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   // 0.37 (TES-372): use the server's LLM in this project (AI actions, the assistant, AI translation, plugins' ctx.llm).
   // Granted per project by settings.ai (src/ai/access.ts): never by a role list alone, see resolveAccess.
   | 'ai:use'
-  // TES-585: project discussions (the `discussions` module). read = the threads and their posts; write = start
+  // TES-585: project discussions (the `workspace.discussions` part). read = the threads and their posts; write = start
   // discussions, reply, edit and trash your own posts, react, follow. Moderation (pin, lock, categories, others' posts) is admin.
   | 'discussions:read' | 'discussions:write'
   // TES-561: preview links: share a document's draft or a release with someone who has no

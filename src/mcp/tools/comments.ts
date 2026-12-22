@@ -1,4 +1,4 @@
-// TES-521: comments for agents (the `comments` module; src/comments/service.ts, docs/guides/comments.md). The tools
+// TES-521: comments for agents (the `workspace.comments` part; src/comments/service.ts, docs/guides/comments.md). The tools
 // call the comment routes in-process as the agent (src/server/routes/comments.ts), so the rules are exactly those of
 // the HTTP API: comments are private, a person's agent credential acts as that person (edits and trashes only their
 // comments), a project token needs content:write, and every document is checked with the caller's read access.

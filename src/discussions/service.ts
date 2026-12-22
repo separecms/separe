@@ -1,4 +1,4 @@
-// TES-585: project discussions, the `discussions` module (docs/guides/discussions.md). A forum per project: a
+// TES-585: project discussions, the `workspace.discussions` part (docs/guides/discussions.md). A forum per project: a
 // discussion has a title and a first post, replies, an optional category, pinned and locked states, an answer, followers
 // and a read state per person, and "Waiting for me".
 //

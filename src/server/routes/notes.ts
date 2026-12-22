@@ -1,4 +1,4 @@
-// TES-586: project notes (the `notes` module; src/notes/service.ts has the rules, docs/guides/notes.md the guide).
+// TES-586: project notes (the `workspace.notes` part; src/notes/service.ts has the rules, docs/guides/notes.md the guide).
 // Notes are private: every route needs a person (a Studio session, a person's agent credential) with content:read, or
 // a project token with content:write. Personal notes exist for their author only (404 note_not_found for everyone else).
 // Data-plane routes of a dataset:

@@ -1,4 +1,4 @@
-// TES-585: project discussions (the `discussions` module; src/discussions/service.ts has the rules,
+// TES-585: project discussions (the `workspace.discussions` part; src/discussions/service.ts has the rules,
 // docs/guides/discussions.md the guide). Project-level routes: every one needs a person with discussions:read (a Studio
 // session, a person's agent credential) or a project token with discussions:write. While the module is off they answer
 // 404 module_disabled (its scope in src/server/http.ts).

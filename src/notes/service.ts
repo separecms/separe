@@ -1,4 +1,4 @@
-// TES-586: project notes, the `notes` module (docs/guides/notes.md). Notes and notebooks are documents of the built-in
+// TES-586: project notes, the `workspace.notes` part (docs/guides/notes.md). Notes and notebooks are documents of the built-in
 // private types separe.note and separe.notebook (src/notes/model.ts), written here only: the document routes refuse
 // them (403 notes_api_only), so the rules below hold for the Studio, the HTTP API and agents alike.
 //

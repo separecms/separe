@@ -1,4 +1,4 @@
-// TES-585: project discussions for agents (the `discussions` module, the toolset "collaboration"; src/discussions/service.ts,
+// TES-585: project discussions for agents (the `workspace.discussions` part, the toolset "collaboration"; src/discussions/service.ts,
 // docs/guides/discussions.md). The tools call the discussion routes in-process as the agent
 // (src/server/routes/discussions.ts), so the rules are exactly those of the HTTP API: a person's agent credential acts
 // as that person (edits and trashes only their posts), a project token needs discussions:write, and moderation (pin,

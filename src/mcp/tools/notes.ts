@@ -1,4 +1,4 @@
-// TES-586: project notes for agents (the `notes` module, the toolset "collaboration"; src/notes/service.ts,
+// TES-586: project notes for agents (the `workspace.notes` part, the toolset "collaboration"; src/notes/service.ts,
 // docs/guides/notes.md). The tools call the notes routes in-process as the agent (src/server/routes/notes.ts), so the
 // rules are those of the HTTP API: a person's agent credential acts as that person (and reads that person's personal
 // notes); a project token needs content:write and writes shared notes only; personal notes of others never exist for

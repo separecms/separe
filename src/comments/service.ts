@@ -1,4 +1,4 @@
-// TES-521: comments, the `comments` module (docs/guides/comments.md). Threads on a document of any type except forms
+// TES-521: comments, the `workspace.comments` part (docs/guides/comments.md). Threads on a document of any type except forms
 // (TES-623: `options.comments: false` turns them off for a type), on the whole document or anchored to a field, a Portable Text block and a quoted text;
 // replies, @mentions of people, resolve and reopen, edit your own, the Trash, in-app notifications and emails.
 //
