@@ -8,19 +8,18 @@
 import type { ContentService, Ctx } from './service.ts'
 import type { Doc, DatasetView } from '../query/index.ts'
 import type { SchemaIndex } from '../schema/builtins.ts'
-import type { FieldDef, TypeDef } from '../schema/types.ts'
+import type { TypeDef } from '../schema/types.ts'
 import type { Perspective } from '../store/types.ts'
 import { SepareError, documentNotFound } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { documentTitle } from '../schema/title.ts'
 import { canReadPrivate } from './visibility.ts'
-import { editorOptions } from '../editor/expand.ts'
+import { eachRelation, RELATION_KINDS, type RelationKind, type RelationText } from './relations.ts' // TES-911
 import { offsetCursor, readOffsetCursor } from '../lib/cursor.ts' // TES-638
 import { baseOf } from '../lib/names.ts'
 
-/** TES-482 (N4): `synced`: a synced block that shows the target (the target is its original). */
-export type BacklinkKind = 'field' | 'mention' | 'link' | 'extra' | 'parent' | 'synced'
-const KINDS: BacklinkKind[] = ['field', 'mention', 'link', 'extra', 'parent', 'synced']
+export type BacklinkKind = RelationKind
+const KINDS = RELATION_KINDS
 
 /** One place a document points at the target. */
 export interface BacklinkVia {
@@ -69,8 +68,6 @@ export const BACKLINK_LIMITS = { default: 50, max: 200, snippet: 160 } as const
 const bad = (message: string, hint: string, details?: Record<string, unknown>) => new SepareError(400, 'bad_request', message, { hint, ...(details ? { details } : {}) })
 
 
-const isBlock = (v: unknown): v is { _key?: string; children: unknown[]; markDefs?: unknown[] } => isObj(v) && v._type === 'block' && Array.isArray(v.children)
-
 /** A document as the view holds it: by its published id, or the draft of a never-published document. */
 const inView = (view: DatasetView, base: string): Doc | undefined => view.byId(base) ?? view.byId(`drafts.${base}`)
 
@@ -79,7 +76,7 @@ const inView = (view: DatasetView, base: string): Doc | undefined => view.byId(b
  * BACKLINK_LIMITS.snippet characters, cut at word boundaries, mentions written @Title (titles as the caller may see
  * them; a mention of a document it cannot read is "@…").
  */
-function snippetOf(block: { children: unknown[] }, focus: { child?: number; mark?: string }, title: (id: string) => string | null): string {
+function snippetOf(block: { children: unknown[] }, focus: Pick<RelationText, 'child' | 'mark'>, title: (id: string) => string | null): string {
   let text = ''
   let start = -1, end = -1
   block.children.forEach((c, i) => {
@@ -103,58 +100,20 @@ function snippetOf(block: { children: unknown[] }, focus: { child?: number; mark
   return `${a > 0 ? '… ' : ''}${text.slice(a, b).trim()}${b < text.length ? ' …' : ''}`
 }
 
-/** Every place `doc` points at `target`, walking the document with its type. */
+/** Every place `doc` points at `target`, read with the one walker of relations (src/content/relations.ts). */
 export function backlinkVia(doc: Doc, type: TypeDef | undefined, target: string, title: (id: string) => string | null, opts: { includeTree?: boolean } = {}): BacklinkVia[] {
-  const out: BacklinkVia[] = []
-  const fields = new Map((type?.fields ?? []).map((f) => [f.name, f] as const))
-  const ed = editorOptions(type)
-  const isTarget = (ref: unknown) => typeof ref === 'string' && baseOf(ref) === target
-  for (const [name, value] of Object.entries(doc)) {
-    if (name.startsWith('_') || value === null || typeof value !== 'object') continue
-    const f: FieldDef | undefined = fields.get(name)
-    const fieldTitle = f?.title ?? name
-    // The page tree's parent: structure, not a link (listed only on request).
-    if (name === 'parent' && type?.tree && isObj(value) && isTarget(value._ref)) {
-      if (opts.includeTree) out.push({ kind: 'parent', field: name, title: fieldTitle })
-      continue
-    }
-    // Relation properties of a note's own (the note type's extraProperties).
-    if (name === 'extraProperties' && ed?.noteProperties && Array.isArray(value)) {
-      for (const p of value) {
-        if (isObj(p) && Array.isArray(p.value) && p.value.some((r) => isObj(r) && isTarget(r._ref))) out.push({ kind: 'extra', field: name, title: typeof p.name === 'string' ? p.name : '' })
-      }
-      continue
-    }
-    let plain = false
-    const walk = (v: unknown, path: string, depth: number) => {
-      if (depth > 32 || v === null || typeof v !== 'object') return
-      if (Array.isArray(v)) {
-        v.forEach((x, i) => walk(x, `${path}${isObj(x) && typeof x._key === 'string' ? `[_key==${JSON.stringify(x._key)}]` : `[${i}]`}`, depth + 1))
-        return
-      }
-      const o = v as Record<string, unknown>
-      if (isBlock(o)) {
-        const key = typeof o._key === 'string' ? o._key : undefined
-        o.children.forEach((c, i) => {
-          if (!isObj(c) || c._type !== 'mention' || !isTarget(c._ref)) return
-          out.push({ kind: 'mention', field: name, ...(key ? { block: key } : {}), path: `${path}.children${typeof c._key === 'string' ? `[_key==${JSON.stringify(c._key)}]` : `[${i}]`}`,
-            snippet: snippetOf(o, { child: i }, title), ...(typeof c.block === 'string' ? { targetBlock: c.block } : {}) })
-        })
-        ;(Array.isArray(o.markDefs) ? o.markDefs : []).forEach((d, i) => {
-          if (!isObj(d) || !isObj(d.reference) || !isTarget(d.reference._ref)) return
-          out.push({ kind: 'link', field: name, ...(key ? { block: key } : {}), path: `${path}.markDefs${typeof d._key === 'string' ? `[_key==${JSON.stringify(d._key)}]` : `[${i}]`}`,
-            snippet: snippetOf(o, { mark: typeof d._key === 'string' ? d._key : undefined }, title), ...(typeof d.block === 'string' ? { targetBlock: d.block } : {}) })
-        })
-        return
-      }
-      if (o._type === 'syncedBlock' && isTarget(o._ref)) { out.push({ kind: 'synced', field: name, ...(typeof o._key === 'string' ? { block: o._key } : {}), path }); return } // TES-482 (N4)
-      if (isTarget(o._ref)) { plain = true; return }
-      for (const [k, x] of Object.entries(o)) if (k !== '_ref') walk(x, `${path}.${k}`, depth + 1)
-    }
-    walk(value, name, 0)
-    if (plain) out.push({ kind: 'field', field: name, title: fieldTitle })
-  }
-  return out
+  // Per top-level field: the places in its text first, then the field itself once, however often it names the target.
+  const fields = new Map<string, { places: BacklinkVia[]; plain?: BacklinkVia }>()
+  eachRelation(doc, type, (r) => {
+    // The page tree's parent is structure, not a link (listed only on request).
+    if (r.target !== target || r.inline || (r.kind === 'parent' && !opts.includeTree)) return
+    let f = fields.get(r.field)
+    if (!f) fields.set(r.field, (f = { places: [] }))
+    if (r.kind === 'field') { f.plain ??= { kind: 'field', field: r.field, title: r.title }; return }
+    f.places.push({ kind: r.kind, field: r.field, ...(r.kind === 'parent' || r.kind === 'extra' ? { title: r.title } : {}), ...(r.block ? { block: r.block } : {}), ...(r.path ? { path: r.path } : {}),
+      ...(r.text ? { snippet: snippetOf(r.text.block, r.text, title) } : {}), ...(r.targetBlock !== undefined ? { targetBlock: r.targetBlock } : {}) })
+  }, { detail: true })
+  return [...fields.values()].flatMap((f) => (f.plain ? [...f.places, f.plain] : f.places))
 }
 
 function readOptions(ctx: Ctx, opts: BacklinksOptions) {

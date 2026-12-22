@@ -414,7 +414,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'run_document_actions', 'publish', 'unpublish', 'delete_document', 'add_correction', 'resolve_embed', 'update_redirects', 'list_redirects', 'get_profile', 'list_profiles',
   'update_profile', 'list_calendar', 'reschedule_calendar_entry', 'create_preview_link', 'update_preview_link', 'list_preview_links', 'revoke_preview_links',
   // pages, views, templates, terms, passages
-  'get_page_tree', 'move_page', 'sync_page_structure', 'get_backlinks', 'get_passages', 'list_synced_block_usages', 'add_synced_block', 'unsync_block', 'list_terms', 'upsert_terms',
+  'get_page_tree', 'move_page', 'sync_page_structure', 'get_backlinks', 'get_relation_map', 'get_passages', 'list_synced_block_usages', 'add_synced_block', 'unsync_block', 'list_terms', 'upsert_terms',
   'merge_terms', 'list_views', 'query_view', 'upsert_view', 'delete_view', 'export_csv', 'list_templates', 'create_template',
   // data
   'export_dataset', 'get_dataset', 'check_data_integrity', 'clean_up_document_data', 'list_deleted_documents', 'restore_deleted_document', 'upsert_documents', 'run_bulk_action',
