@@ -60,6 +60,7 @@ import { DEMO_SITE_PINS, seedPins } from './seed/pins.ts' // TES-779
 import { seedAgentWork } from './seed/agent-work.ts' // TES-772, TES-773
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedRestricted, seedLocked } from './seed/restricted.ts' // TES-556, TES-852
+import { seedMessageLog } from './seed/message-log.ts' // TES-941
 import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedAutomationRecipes } from './seed/automation-recipes.ts' // TES-857
 import { seedDigests } from './seed/digests.ts' // TES-819
@@ -1399,6 +1400,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const useCaseOrg = ownOrg ?? demoOrg
   const useCases: SeededUseCase[] = opts.useCases !== false && useCaseOrg && showcase ? await seedUseCases(app, { organizationId: useCaseOrg.id, owner }) : []
   if (useCaseOrg && useCases.length) await seedOrganizationBackups(app, { organizationId: useCaseOrg.id, demoProjectId: project.id, ownerId: owner.id }) // TES-925: one policy backs them up
+  // TES-941: a week of messages of several projects and both organizations (Server admin › Message log).
+  if (showcase && demoOrg && useCases.length && moduleEnabled(app, 'notifications')) seedMessageLog(app, { owner, demoOrganizationId: demoOrg.id, shop: useCases.find((u) => u.key === 'shop')?.projectId,
+    careers: useCases.find((u) => u.key === 'careers')?.projectId, ...(acmeInfo ? { acme: { organizationId: acmeInfo.id, projectId: acmeInfo.projectId } } : {}) })
   if (connections) acmeRows.push(['Both organizations:', `${DEMO_CROSS_ORG.email} edits the Acme website and writes drafts (${DEMO_CROSS_ORG.demoRole}) in the Demo site`],
     ['Connections:', `agent tokens of ${DEMO_PERSONAL_TOKENS.map((t) => `${t.email} (${t.label})`).join(', ')}; ${DEMO_OAUTH_GRANT.email} connected ${DEMO_OAUTH_GRANT.client} with OAuth (Account › Connections)`])
 

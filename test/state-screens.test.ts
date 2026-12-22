@@ -211,6 +211,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/firewall/ListsCard.tsx': [1, 'the sources that failed, inside an update’s result'],
   'screens/i18n/RedirectsSettings.tsx': [1, 'a redirect loop found in the rules (validation)'],
   'screens/instance/LlmConnections.tsx': [1, 'a status: the saved model cannot answer'],
+  'screens/instance/MessageLog.tsx': [1, 'the error column of a failed message'],
   'screens/instance/UpdatesPage.tsx': [1, 'a status: the running version is deprecated'],
   'screens/instance/UpdaterPanel.tsx': [1, 'a status: the updater does not answer (with the steps to start it)'],
   'screens/organizations/OrgMembers.tsx': [1, 'a rule: the last admin cannot leave'],

@@ -12,6 +12,7 @@ import type { Paging } from '../../lib/paging.ts'
 import { proposalStore, type StoredProposal } from '../proposals.ts'
 import type { SchemaCard } from '../schema-change.ts'
 import { parseJsonColumn, num } from '../../lib/json.ts'
+import type { Asks, AssistantMode } from './mode.ts'
 import type { StoredLocation } from './location.ts'
 import type { CallCheck } from '../../agent/call-check.ts'
 import type { CallPreview } from '../../agent/call-preview.ts'
@@ -99,7 +100,16 @@ export interface ProposalView {
   /** TES-931: the older proposals for the same document this one replaced, and the newer one that replaced this. */
   replaces?: string[]
   replacedBy?: string
+  /** TES-945: the assistant applied it itself (the conversation says Do it, ./mode.ts). */
+  auto?: true
+  /** TES-945: why it waits for a click although the conversation says Do it. */
+  asks?: Asks
+  /** TES-945, an applied schema change: the version it saved and what became of the first terms. */
+  outcome?: SchemaOutcome
+  /** TES-945: the person undid the applied schema change. */
+  undone?: { at: string; version: number }
 }
+export interface SchemaOutcome { version: number; terms: { taxonomy: string; title: string; written: number; published: boolean; error?: { code: string; message: string } }[] }
 export type { StoredProposal }
 /**
  * 0.43 (TES-378): how a turn fitted the history into the context budget: the oldest turns were summarized (stored on
@@ -129,6 +139,8 @@ export interface Conversation extends Totals {
   clearedSeq: number | null
   /** TES-777: the persona the assistant answers as (its id); null: the default of the scope. */
   persona: string | null
+  /** TES-945: `ask`: every change waits for a click; `do`: the assistant makes safe changes itself (./mode.ts). */
+  mode: AssistantMode
   /** TES-770: an earlier turn read untrusted input (the "Remember this?" card warns and offers no direct save for everyone). */
   tainted: boolean
   /**
@@ -160,6 +172,7 @@ const toConversation = (r: Row): Conversation => ({
   summary: typeof r.summary === 'string' && r.summary ? { text: r.summary, throughSeq: num(r.summary_seq), at: r.summary_at ?? r.updated_at } : null,
   clearedSeq: r.cleared_seq === null || r.cleared_seq === undefined ? null : num(r.cleared_seq),
   persona: r.persona ?? null,
+  mode: r.mode === 'do' ? 'do' : 'ask',
   tainted: num(r.tainted) === 1,
   titleSource: r.title_source === 'auto' || r.title_source === 'kept' || r.title_source === 'person' ? r.title_source : 'first',
 })
@@ -188,15 +201,17 @@ export class ConversationStore {
   constructor(db: DatabaseSync) { this.db = db }
 
   /** TES-781: projectId null starts a conversation of the instance scope (dataset ''). */
-  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null; persona?: string | null }): Conversation {
+  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null; persona?: string | null; mode?: AssistantMode }): Conversation {
     const now = nowIso()
     const id = `conv_${randomUUID().replace(/-/g, '').slice(0, 20)}`
-    this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, persona, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, c.projectId, c.userId, c.agentId ?? null, c.dataset, c.title.slice(0, 200), c.documentId ?? null, c.persona ?? null, now, now)
+    this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, persona, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, c.projectId, c.userId, c.agentId ?? null, c.dataset, c.title.slice(0, 200), c.documentId ?? null, c.persona ?? null, c.mode === 'do' ? 'do' : null, now, now)
     return this.get(id)!
   }
   /** TES-777: the persona of a conversation from its next message on. */
   setPersona(id: string, persona: string) { this.db.prepare('UPDATE ai_threads SET persona = ? WHERE id = ?').run(persona, id) }
+  /** TES-945: whether the assistant asks or acts in a conversation, from now on. */
+  setMode(id: string, mode: AssistantMode) { this.db.prepare('UPDATE ai_threads SET mode = ? WHERE id = ?').run(mode === 'do' ? 'do' : null, id) }
   /** TES-777: the persona of the person's latest conversation in a scope (a project, or null for outside projects): their default for a new one. */
   lastPersona(userId: string, projectId: string | null): string | null {
     const r = (projectId === null
@@ -303,7 +318,7 @@ export class ConversationStore {
   proposal(id: string): StoredProposal | null { return proposalStore(this.db).get(id) }
 
   /** Update one proposal's status inside the message that holds it. */
-  setProposalStatus(conversationId: string, proposalId: string, status: ProposalView['status'], extra: Partial<Pick<ProposalView, 'sentToTasks' | 'appliedPaths' | 'replacedBy'>> = {}): ProposalView | null {
+  setProposalStatus(conversationId: string, proposalId: string, status: ProposalView['status'], extra: Partial<Pick<ProposalView, 'sentToTasks' | 'appliedPaths' | 'replacedBy' | 'outcome' | 'undone'>> = {}): ProposalView | null {
     for (const m of (this.db.prepare('SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(conversationId) as Row[]).map(toMessage)) {
       const p = m.proposals.find((x) => x.id === proposalId)
       if (!p) continue

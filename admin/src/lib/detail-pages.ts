@@ -235,6 +235,17 @@ export function emailTimeline(m: TimelineMessage, events: TimelineEvent[]): Time
   return sorted
 }
 
+/** TES-941: the timeline of a channel message (a notification delivery): queued, how it ended, the next attempt. */
+export function deliveryTimeline(d: { id: string; status: string; createdAt: string; completedAt?: string | null; attempts: number; nextAttemptAt: string | null; lastError: string | null; lastResponse: string | null }): TimelineEntry[] {
+  const out: TimelineEntry[] = [{ id: `${d.id}:created`, at: d.createdAt, kind: 'created', label: 'Queued', detail: null, tone: 'muted' }]
+  const attempts = d.attempts > 1 ? `after ${d.attempts} attempts` : null
+  if (d.status === 'sent') out.push({ id: `${d.id}:sent`, at: d.completedAt ?? d.createdAt, kind: 'sent', label: 'Sent', detail: [attempts, d.lastResponse].filter(Boolean).join(' · ') || null, tone: 'ok' })
+  if (d.status === 'failed') out.push({ id: `${d.id}:failed`, at: d.completedAt ?? d.createdAt, kind: 'failed', label: 'Failed', detail: [attempts, d.lastError].filter(Boolean).join(' · ') || null, tone: 'bad' })
+  if (d.status === 'skipped') out.push({ id: `${d.id}:skipped`, at: d.completedAt ?? d.createdAt, kind: 'failed', label: 'Skipped', detail: d.lastError, tone: 'warn' })
+  if (d.status === 'pending' && d.nextAttemptAt) out.push({ id: `${d.id}:retry`, at: d.nextAttemptAt, kind: 'retry', label: 'Next attempt', detail: d.lastError, tone: 'warn' })
+  return out
+}
+
 // ------------------------------------------------------------------------------------------------ AI conversations
 export interface ConversationStats { turns: number; steps: number; failedSteps: number; proposals: Record<string, number>; models: string[]; errors: number; firstAt: string | null; lastAt: string | null }
 

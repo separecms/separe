@@ -451,7 +451,6 @@ export const ROUTE_SHAPES: Record<string, { about?: string; body?: string; query
   'POST /v1/projects/:pid/schema/types/:name/computed-preview': { body: '{ definition?: a type definition with the computed field (default: the saved type), id?: a document id, dataset? }' },
   'POST /v1/projects/:pid/schema/typescript/queries': { body: '{ queries: [{ name?: "POSTS_QUERY", query: "<GROQ-lite>" }] } (up to 500)', example: { queries: [{ name: 'POSTS_QUERY', query: '*[_type == "post"]{title}' }] } },
   'POST /v1/projects/:pid/translation/glossary': { body: '{ term, sourceLocale?, translations?: { <locale>: text }, doNotTranslate?: boolean, caseSensitive?: boolean, note?, dryRun? }' },
-  'PUT /v1/projects/:pid/automation-secrets/:name': { body: '{ value: "<secret>", hosts?: ["api.example.com"] } (the hosts a step may send it to)' },
   'PATCH /v1/projects/:pid/datasets/:dataset/types/:type/header': { body: '{ cover?: "<image asset id>" | null, description?: text | null } (null removes a part; content:write on the type)', query: 'dryRun' },
   'POST /p/:pid/:ver/assets/:dataset/bulk': { body: '{ ids: [asset ids, at most 500], action: "update" (with addTags, removeTags, creditLine, license, source and/or folder) | "delete" (force?), dryRun? }' },
 }

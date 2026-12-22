@@ -6,10 +6,12 @@ updated: 2026-12-22
 
 The assistant is a chat panel in the Studio. It reads your content, answers questions about it, searches the project's knowledge base and proposes changes. It reaches every other feature you may use too: notes, comments, tasks, releases, forms, media and settings. It is the project's built-in `assistant` agent ([The assistant agent](#the-assistant-agent)).
 
-It only sees and does what you may. Nothing changes until you say so:
+It only sees and does what you may. A conversation starts with **Ask**: nothing changes until you say so.
 
 - **Edits to documents and the content model are proposals.** You see a diff and apply it to the draft, or discard it.
 - **Every other change waits for your click.** Publishing, a comment, a note or a release shows as a card with **Run** and **Cancel** ([Other changes](#other-changes-run-or-cancel)).
+
+Switch a conversation to **Do it** and the assistant makes safe changes itself ([Ask or Do it](#ask-or-do-it)).
 
 For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-agents.md). Your own agent can talk to the assistant too ([Ask it from your agent](#ask-it-from-your-agent)).
 
@@ -29,6 +31,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - [All of Separe: toolsets](#all-of-separe-toolsets)
 - [Proposals](#proposals)
 - [Other changes: Run or Cancel](#other-changes-run-or-cancel)
+- [Ask or Do it](#ask-or-do-it)
 - [Schema changes](#schema-changes)
 - [Long conversations](#long-conversations)
 - [Your preferences and memory](#your-preferences-and-memory)
@@ -278,7 +281,7 @@ Your own agent (a personal agent token or an OAuth connection) asks the assistan
 
 - **One answer:** the tool waits for the turn and returns `answer`, `citations`, `proposals`, `waiting`, `title`, `usage` and `error`.
 - **Your conversation:** it is in your list in the Studio. Leave out `conversationId` to start one.
-- **Nothing changes without you:** proposals and calls in `waiting` wait for your click in the Studio panel.
+- **Nothing changes without you:** a turn from an agent always asks, also in a conversation set to **Do it**. Proposals and calls in `waiting` wait for your click in the Studio panel.
 - **A run as context:** `run: { "kind": "agent" | "automation", "id": "…" }`, as [Continue a run in the chat](#continue-a-run-in-the-chat). A run started by another credential is `404` unless you are a project admin.
 - **Attachments:** `attachments` takes up to 4 media asset ids. They get the same checks as an upload: the kind, the limits, and what the model reads. Private files are never sent (`422 ai_private_media`), and a private dataset's files only when the project allows it.
 - **Who may ask:** a person's own connection only. A project token, or an AI agent's own credential, gets `403 forbidden` with a hint.
@@ -294,6 +297,7 @@ Things to ask:
 - "Write a post announcing the new pricing page, in our tone." A proposal for a new draft.
 - "What is our refund policy?" A knowledge search, then an answer with citations.
 - "Add a Status field with Draft, Review and Done to Projects." A [schema change](#schema-changes) to review and apply.
+- "Make a taxonomy of topics with these ten terms and let posts pick from it." The taxonomy, its terms and the field in one change.
 - "In which notes am I mentioned and waiting for my reply?" It loads the notes and notification tools, then lists them.
 - "What's waiting for me?" Your open tasks and unread notifications.
 - "Which forms got submissions today?" Submissions, filtered.
@@ -310,7 +314,7 @@ The assistant works in steps. Each step is a tool call, shown under the answer a
 - **`list_child_pages`**: The child pages of a page, or the top-level pages of a dataset.
 - **`propose_edit`**: A proposed change to fields of an existing document.
 - **`propose_create`**: A proposed new draft document.
-- **`propose_schema_change`**: A proposed change to the content model: types and fields. See [Schema changes](#schema-changes).
+- **`propose_schema_change`**: A proposed change to the content model: types, taxonomies with their first terms, and fields. See [Schema changes](#schema-changes).
 - **`read_instruction`**: The full text of an [on-request instruction](ai-instructions.md#activation). Offered when the project has one.
 - **`load_tools`**: Loads more of your tools into the conversation. See [toolsets](#all-of-separe-toolsets).
 - **`read_result`**: The rest of a result that was too long for the model. See [Long conversations](#long-conversations).
@@ -528,11 +532,44 @@ Rules:
 - A settings change that tests its transport (`testTo`, `verify`) reaches outside Separe and is marked so.
 - Each card runs once. A second **Run**, for example from another tab, answers `409 call_decided` and the panel shows the stored outcome.
 - Only you can run your cards. They are not tasks: they never appear in **All tasks**, and nobody else can decide them. The model has no tool to approve anything.
-- Deleting, admin changes and the rest of the [fixed floor](custom-agents.md) always need the click, at every setting.
+- Deleting, admin changes and the rest of the [fixed floor](custom-agents.md) always need the click, also in **Do it**.
 - After the assistant read outside input (form submissions, comments, notes of other people, imports, fetched pages), also in later messages, a call that sends data out or publishes says so on the card, with what was read ("because it read the form submission “Eva”"). After private content your members wrote, only calls that send data out say it. It is the same rule as for custom agents ([Untrusted content](custom-agents.md#untrusted-content)).
 - At most 5 calls wait per answer.
 - A cancelled call is not repeated unless you ask.
 - The history of a change names you and the assistant ("<you> via AI"). The activity log records `ai.call_approved` (with `details.via: "assistant"` and the outcome) or `ai.call_rejected`.
+
+## Ask or Do it
+
+**Changes** below the message box says whether the assistant waits for you in this conversation:
+
+- **Ask** (the default): every change waits for your click.
+- **Do it:** the assistant makes safe changes itself and reports what it did.
+
+Without a click, **Do it** makes:
+
+- new document types, taxonomies, fields and choices, and changes to titles and descriptions of types and fields;
+- new drafts, and edits of drafts that clear no value;
+- new terms of a taxonomy.
+
+It still asks before it:
+
+- deletes or publishes a document;
+- removes or renames a field, or changes its kind;
+- changes who sees or edits a field;
+- makes a rule stricter, such as required or a maximum length;
+- clears a value, or changes a term that exists;
+- reaches outside Separe, or changes settings, people or automations.
+
+The card says why it asks. The server decides which changes are safe, from the change itself. Neither the model nor a text it reads has a say.
+
+Rules:
+
+- **It is yours and this conversation's.** A new conversation starts with **Ask**.
+- **It gives no permissions.** Every change is made with your access and needs what your own click needs.
+- **Approval rules win.** A change an [approval rule](approvals.md) covers, or a tool on the assistant's ask-first list, keeps its card.
+- **Text from outside ends it.** Once the conversation read a form submission, a file or a web page, every change asks.
+- **Only a person signed in to the Studio can turn it on.** Tokens, connected agents, team chats and "see as" get `403 assistant_mode_person_only`. The assistant has no tool for it.
+- The activity log records each switch as `ai.assistant_mode_changed`.
 
 ## Schema changes
 
@@ -541,24 +578,29 @@ Ask for a change to the content model in words:
 - "Add a Status field with Draft, Review and Done to Projects."
 - "Rename the Subtitle field of posts to Teaser."
 - "Add an Events type with a title, a date and a venue."
+- "Make a taxonomy of topics: Design with Branding and Interfaces below it, and Engineering. Let projects pick from it."
 - "Make the SEO title of pages at most 60 characters."
 
 The assistant reads the type, then calls `propose_schema_change`. It describes the change; the server builds it on the schema as it is stored, with the same pieces as the [type builder](content-modeling/studio.md#the-type-builder). The model never writes the schema.
 
 What it can change:
 
-- Add a type with its fields.
+- Add a type with its fields: a document type, a singleton, a tree of pages or Notion-style pages.
+- Add a taxonomy, flat or hierarchical, with its first terms.
 - Change a type's title and description.
 - Add a field, also inside a group of fields (`seo`) or the items of a list (`steps[]`).
 - Change a field: title, description, required, the choices of a select, validation rules (min, max, length, pattern, unique) and the kind of field. A new kind keeps the settings that decide who sees or edits the field: the audience of a profile field, hidden, read-only, the AI exclusion and a reference's private targets. When a setting cannot stay (a reference that becomes text), the card says so.
 - Remove a field.
 - Rename a field. The values move to the new name, as with `rename_field`. A rename is never a removal plus a new field.
 
+One proposal holds up to 30 changes and saves them as one schema version. New types may point at each other in any order.
+
 ### The card
 
 A schema change shows as a card, not as a document diff:
 
-- **The diff, grouped by type.** Each change has a label (**Projects › Status**), what happens (**Added**, **Removed**, **Options added**, **Kind changed**) and the field before and after in a few words, such as *Select: Draft, Review, Done · required*. A new type is marked **New type**.
+- **What it does, in words.** One line per change, and what happens to stored content: *Makes the taxonomy “Topics”; its terms nest. It starts with 4 terms: …*
+- **Every change, grouped by type.** Each change has a label (**Projects › Status**), what happens (**Added**, **Removed**, **Options added**, **Kind changed**) and the field before and after in a few words, such as *Select: Draft, Review, Done · required*. A new type is marked **New type**.
 - **The impact.** How many documents the change affects, how many would no longer validate (with sample ids), and how many documents hold a value of a removed field. The badges sum it up: **3 documents affected**, **Check passed**, **Destructive**, **2 would not validate**.
   - The impact counts every stored document, so only people who could apply the change see it: `schema:write`, every type and every dataset. Everyone else sees the diff and the check.
   - The model never gets the impact: no counts, document ids or what would fail. It learns the diff and whether the check passed.
@@ -594,6 +636,9 @@ Who can apply:
 2. It checks that no type the change touches was changed since the proposal. If one was, it answers `409 schema_proposal_stale` and writes nothing. Ask the assistant again: it proposes the change on the schema as it is now.
 3. It runs the server's check and a dry run on the current schema. When documents would no longer validate, it needs your confirmation (**Apply anyway**, `force: true` over HTTP), or it answers `409 schema_breaking_change`.
 4. It runs each rename through `rename_field` (a snapshot first, then the values move), then saves the types.
+5. It writes the first terms of new taxonomies. They are published when you may publish, else they are drafts. If they cannot be written, the types stay and the card says why.
+
+Then the assistant goes on with the task by itself, once, and ends with what it did. You do not type "go on".
 
 The rules of proposals apply: a schema proposal is applied once (`409 proposal_decided` after that), for 30 minutes. A failed apply writes nothing and the proposal stays open.
 
@@ -603,6 +648,18 @@ What is recorded:
 
 - A new schema version with its change list (Schema › history, `get_schema { format: "versions" }`), as a save in the type builder.
 - The activity log: `schema.saved`, `schema.rename_field` for each rename, and `ai.proposal_applied` (or `ai.proposal_discarded`) with the target type.
+
+### Undo
+
+**Undo** on the card of an applied schema change puts the types back as they were:
+
+- New types and fields leave the schema. The terms the change wrote are deleted, except terms somebody changed since and terms in use.
+- Renamed values move back.
+- When content has used the change since, a dialog says what would be lost, such as *The values of “Topics” in 3 documents of “Projects” are no longer shown*. **Undo anyway** goes on.
+- Undo deletes nothing people wrote. Their documents and values stay stored, and are back when the type or field is.
+- If a type was changed again since, or other types use the new one, Undo is refused (`409 schema_undo_refused`). Change the type by hand.
+
+It needs the same permissions as **Apply** and is recorded as `ai.proposal_undone`. A document edit has no Undo here: use the document's version history. A change applied from **All tasks** has none either.
 
 ### Custom agents
 
@@ -945,7 +1002,15 @@ data: {"id":"call_…","name":"query","args":"query: *[_type == \"post\" && !def
 
 A message cannot start with `[Separe]` (`400 bad_request`): that prefix marks messages from Separe.
 
-To continue after a call ran, send `{ conversationId, continueAfter: "<approvalId>" }` without a message. The model gets a message from Separe with the outcome; it is stored, but the panel does not show it as yours. Each call continues once (`409 call_continued` after that, also for two requests at the same time). A call not run, or cancelled, answers `400`: after Cancel the person writes the next message.
+To switch a conversation, send `mode` with a message (`"ask"` or `"do"`), or:
+
+```http
+PATCH /p/:projectId/v1/ai/assistant/conversations/:id
+
+{ "mode": "do" }
+```
+
+To continue after a call ran, or after a schema change was applied, send `{ conversationId, continueAfter: "<approvalId or proposalId>" }` without a message. The model gets a message from Separe with the outcome; it is stored, but the panel does not show it as yours. Each call continues once (`409 call_continued` after that, also for two requests at the same time). A call not run, or cancelled, answers `400`: after Cancel the person writes the next message.
 
 The events:
 
@@ -970,7 +1035,8 @@ The events:
   ```text
   { proposal: { id, documentId, dataset, type, title, created,
                 changes: [{ path, label, before, after }],
-                summary, valid, errors, status, expiresAt } }
+                summary, valid, errors, status, expiresAt,
+                auto?, asks?: { reason, text }, outcome?, undone? } }
   ```
 
 - **`call`**: a tool call that waits for the person's click. `stepId` is the step's `id`.
@@ -1015,7 +1081,15 @@ POST /p/:projectId/v1/ai/assistant/:dataset/proposals/:id/apply
 POST /p/:projectId/v1/ai/assistant/:dataset/proposals/:id/discard
 ```
 
-A schema change (`kind: "schema"`) takes `{ conversationId, force: true }` to apply a change that leaves documents invalid. Its answer has `types`, `schemaVersion` and `renamed`.
+A schema change (`kind: "schema"`) takes `{ conversationId, force: true }` to apply a change that leaves documents invalid. Its answer has `types`, `schemaVersion`, `renamed` and `terms`.
+
+Undo it:
+
+```http
+POST /p/:projectId/v1/ai/assistant/:dataset/proposals/:id/undo
+```
+
+With `{ conversationId }` it answers `409 schema_undo_loses_content` when content uses the change. Send `confirm: true` to go on.
 
 Run or cancel a held call with `{ conversationId }`:
 

@@ -22,6 +22,8 @@ import { Dashboards } from '../src/dashboards/service.ts'
 import { discussions as discussionService } from '../src/discussions/service.ts'
 import { NOTE_TYPE, NOTEBOOK_TYPE } from '../src/notes/model.ts'
 import { Pins } from '../src/views/pins.ts'
+import { assistant } from '../src/ai/assistant/service.ts'
+import { SHOP_STRUCTURE_TALK } from '../src/cli/seed/use-cases/shop.ts'
 import { DEMO_SITE_PINS, demoPinToolOn } from '../src/cli/seed/pins.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
@@ -196,4 +198,26 @@ test('TES-779: the owner has one to three tools pinned in each project, tools th
   const kb = seeded.useCases.find((u) => u.key === 'agent-knowledge')!.projectId
   assert.equal(demoPinToolOn(app, app.project(kb), 'submissions'), false)
   assert.equal(demoPinToolOn(app, app.project(kb), 'discussions'), false)
+})
+
+test('TES-945: Shop content has a conversation in which the assistant made a taxonomy and its field; its Undo works', async () => {
+  const pid = seeded.useCases.find((u) => u.key === 'shop')!.projectId
+  const ctx = ctxOf(pid)
+  const svc = assistant(app)
+  const conv = svc.store.list({ projectId: pid, userId: owner.id }, { page: 1, pageSize: 20, offset: 0, sort: 'updated', order: 'desc' }).conversations.find((c) => c.title === SHOP_STRUCTURE_TALK.ask)!
+  assert.equal(conv.mode, 'do')
+  const [asked, answer] = svc.store.messages(conv.id)
+  assert.deepEqual([asked.content, answer.content], [SHOP_STRUCTURE_TALK.ask, SHOP_STRUCTURE_TALK.answer])
+  const [card] = answer.proposals
+  assert.deepEqual([card.status, card.auto, card.schema!.owner, card.schema!.problems], ['applied', true, 'live', []])
+  assert.deepEqual(card.outcome!.terms, [{ taxonomy: 'activity', title: 'Activities', written: 5, published: true }])
+  const fields = () => app.schemas.get(pid).get('product')!.fields!.map((f) => f.name)
+  const terms = () => [...app.content.view(ctx.ds, 'published').byType('activity')] as { parent?: unknown }[]
+  assert.ok(fields().includes('activities'))
+  assert.deepEqual([terms().length, terms().filter((t) => t.parent).length], [5, 2])
+  // Last: the copy of the demo this file has goes back to before the change.
+  await svc.undo(ctx, conv.id, card.id)
+  assert.ok(!fields().includes('activities'))
+  assert.equal(app.schemas.get(pid).get('activity'), undefined)
+  assert.equal(terms().length, 0)
 })

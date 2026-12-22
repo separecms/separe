@@ -582,12 +582,16 @@ export class ViewService {
     return out
   }
 
-  /** The type's properties (editor option), else its visible top-level fields after the title; at most 8. */
+  /**
+   * The type's properties (editor option), else its visible top-level fields after the title; at most 8. Long texts (a
+   * summary, a meta description) are left out: they are read in the document, and Display adds them. With nothing left,
+   * when a document was edited.
+   */
   defaultColumns(t: TypeDef): string[] {
     const r = editorOptions(t)
     const title = r?.title ?? this.titleField(t) ?? 'title' // C14: the title shows as the row's title, not as a column too
-    const list = r ? r.properties : (t.fields ?? []).filter((f) => f.hidden !== true && f.name !== title && !['parent', 'order'].includes(f.name) && this.kindOf(f) !== 'other').map((f) => f.name)
-    return list.slice(0, 8)
+    const list = r ? r.properties : (t.fields ?? []).filter((f) => f.hidden !== true && f.name !== title && !['parent', 'order'].includes(f.name) && f.type !== 'text' && this.kindOf(f) !== 'other').map((f) => f.name)
+    return !r && !list.length ? ['_updatedAt'] : list.slice(0, 8)
   }
 
   toView(v: StoredView): DocumentView {

@@ -119,6 +119,9 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 400 | `invalid_persona` | A persona of a personas change has the wrong shape, a built-in's or a taken id, an unknown toolset, or Separe is switched off (`details.field` names it). |
 | 422 | `schema_change_invalid` | The assistant's or an agent's `propose_schema_change` describes a change that does not fit the schema (an unknown type or field, a field that exists, a kind that is not offered). |
 | 409 | `schema_proposal_stale` | Applying a schema proposal after a type it touches changed (`details: { types, baseVersion, version }`). Nothing is written. Ask the assistant again for the change on the current schema. |
+| 409 | `schema_undo_refused` | Undoing a schema change that cannot be undone alone: a type changed again since, or other types use it. |
+| 409 | `schema_undo_loses_content` | Undoing a schema change that content has used since (`details.losses`). Nothing is changed. |
+| 403 | `assistant_mode_person_only` | Someone other than the person signed in to the Studio sets an assistant conversation to `mode: "do"`. |
 | 400 | `invalid_location` | An assistant message's `location` has the wrong shape, an unknown key or a value over its cap (`details.field` names it). Fix it as the hint says, or leave `location` out ([the assistant API](../ai.md#the-persons-location)). |
 | 409 | `call_continued` | Continuing an assistant conversation after a call it already continued after (`continueAfter`). Send a message to go on. |
 | 409 | `call_decided` | Running or cancelling an assistant call that already ran or was cancelled (also from another tab). Nothing to do; ask the assistant again for another change. |
@@ -172,6 +175,9 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Access). `422`: a private file (form upload), which is never sent.
 - **`invalid_ai_instruction`**: Also an entry of `ai.instructions` in settings as code.
 - **`schema_change_invalid`**: `details: { change, op }` names the operation; the hint lists what exists. The model gets it as the tool's result.
+- **`schema_undo_refused`**: `details.types` names the types that changed since. Change them in the type builder, or ask the assistant for the change you need now.
+- **`schema_undo_loses_content`**: send `confirm: true` to undo anyway. The documents and values stay stored.
+- **`assistant_mode_person_only`**: agents, tokens, team chats and "see as" always ask. The person turns on **Do it** in the Studio.
 
 - **`path_not_allowed`**: `call_api` with a path outside the project's routes (`/v1/projects/<project>/…`, `/p/<project>/<version>/…`, its saved views, dashboards and plugin routes) and its organization's routes (`/v1/organizations/<organization>/…`). Other projects and other organizations are not reachable, and project tokens cannot reach organization routes. The instance routes (`/v1/instance/…`) are reachable only for an instance admin's personal agent token or connection with `admin` and no limit to some projects or an organization; anyone else gets this code, before any approval.
 - **`stream_not_supported`**: `call_api` returns one response, so it refuses the live streams at once. `describe_api` marks them `stream: true, callable: false`. Read the same data with the tool or route the hint names (`wait_for_changes`, `list_activity`, `get_analytics_overview`, `list_ai_runs`).

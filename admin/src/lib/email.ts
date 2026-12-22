@@ -99,7 +99,7 @@ export const statusLabel = (m: { status: EmailStatus; provider?: string }) => (m
 /** The emails of the last 24 hours by status, as one line: `3 delivered · 1 failed`. */
 export const logSummary = (log: Record<string, number> | undefined) => Object.entries(log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ') || 'No emails'
 export const SOURCE_LABEL: Record<string, string> = {
-  automation: 'Automation', form: 'Form', alert: 'Automation alert', analytics: 'Analytics alert', invite: 'Invitation', account: 'Account', test: 'Test', plugin: 'Plugin', resend: 'Resent', system: 'Server notice', notification: 'Notification', // TES-530
+  automation: 'Automation', form: 'Form', alert: 'Automation alert', analytics: 'Analytics alert', invite: 'Invitation', account: 'Account', test: 'Test', plugin: 'Plugin', resend: 'Resent', system: 'Server notice', notification: 'Notification', channel: 'Notification rule', digest: 'Digest', // TES-530
 }
 
 /** What a logged email is, by its tag (account emails and server, organization and person notices), else its source. */
@@ -177,7 +177,7 @@ export interface InstanceEmailView {
 
 export const KIND_INFO: Record<InstanceKind, { label: string; description: string }> = {
   smtp: { label: 'SMTP', description: 'Any mail server or relay: Gmail and Google Workspace, Microsoft 365, Mailgun, your host, a local relay.' },
-  capture: { label: 'Dev inbox', description: 'Keep every email in the log below; nothing is delivered. For development.' },
+  capture: { label: 'Dev inbox', description: 'Keep every email in the message log; nothing is delivered. For development.' },
   log: { label: 'Server log', description: 'Print emails to the server log; nothing is delivered.' },
   resend: { label: 'Resend', description: 'Resend API key.' },
   postmark: { label: 'Postmark', description: 'Postmark server token and message stream.' },
@@ -189,7 +189,6 @@ export const KIND_INFO: Record<InstanceKind, { label: string; description: strin
 
 export const instanceEmailKeys = {
   settings: ['instance-email'] as const,
-  log: (filter: Record<string, string>) => ['instance-email', 'log', filter] as const,
   message: (id: string) => ['instance-email', 'message', id] as const,
 }
 
@@ -199,7 +198,6 @@ export const instanceEmailApi = {
   reset: (proof: { currentPassword?: string; code?: string } = {}) => api<InstanceEmailView>('/v1/instance/email', { method: 'DELETE', body: proof }),
   /** A test email through the saved transport; nothing is saved. */
   test: (to: string) => api<TestResult>('/v1/instance/email/test', { method: 'POST', body: { to } }),
-  log: (filter: Record<string, string | undefined>) => api<LogPage>('/v1/instance/email/messages', { query: filter }),
   message: (id: string) => api<EmailDetail>(`/v1/instance/email/messages/${encodeURIComponent(id)}`),
   resend: (id: string) => api<{ message: EmailMessage }>(`/v1/instance/email/messages/${encodeURIComponent(id)}/resend`, { method: 'POST' }),
 }

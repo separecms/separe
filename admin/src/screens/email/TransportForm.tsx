@@ -189,7 +189,7 @@ export function TransportForm<V extends TransportView>({ view, readOnly = false,
       )}
       {(kind === 'capture' || kind === 'log') && (
         <SettingRow label={KIND_INFO[kind].label}>
-          <p className="text-sm text-muted-foreground">{kind === 'capture' ? 'Emails stay on this server: open them in the log below. Invitation and reset links still work when you copy them. Choose SMTP or a provider before people rely on email.' : 'Emails are printed to the server log (with their text, so sign-in links appear there). Nothing is delivered.'}</p>
+          <p className="text-sm text-muted-foreground">{kind === 'capture' ? 'Emails stay on this server: open them in Monitoring › Message log. Invitation and reset links still work when you copy them. Choose SMTP or a provider before people rely on email.' : 'Emails are printed to the server log (with their text, so sign-in links appear there). Nothing is delivered.'}</p>
         </SettingRow>
       )}
       {!readOnly && (

@@ -106,7 +106,9 @@ Each row of the pane shows:
 - **Language**, for translated types: the document's language. Its tooltip names the source language, or the document it translates. A translated type's default table shows it.
 - **Sites**, for types published per site: **All sites** or the names of the sites. The default table shows it when the project has more than one site.
 
-The title gets the room the other columns leave. A column of chips (categories, tags, sites) shows the chips that fit, then **+N**; the tooltip of **+N** lists the rest. Drag a column's edge to resize it; the widths are kept for you.
+The default table shows the status and the type's short fields. It leaves out long texts, such as a summary or a meta description; add one in **Display**. A type with nothing else to show gets **Last edited**.
+
+The title gets the room the other columns leave, and shares it with the long texts you add. A column of chips (categories, tags, sites) shows the chips that fit, then **+N**; the tooltip of **+N** lists the rest. Drag a column's edge to resize it; the widths are kept for you. Double-click the edge to reset it.
 
 **The toolbar** is one row, in the pane and wide, from left to right:
 

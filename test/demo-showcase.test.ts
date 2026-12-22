@@ -1938,3 +1938,30 @@ test('TES-779: the demo admin finds Presentation, Translations and Submissions p
   for (const t of DEMO_SITE_PINS) assert.ok(demoPinToolOn(app, app.project(pid), t), `${t} is on in the Demo site`)
   assert.deepEqual(await pinsOf('mira@example.com'), [], 'pins are the admin\'s own')
 })
+
+test('TES-941: the message log of the server: emails and channel messages of several projects and both organizations, some failed', async () => {
+  const http = createHttpApp(app)
+  const res = await http.request('http://localhost:4400/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: DEMO_ADMIN.email, password: DEMO_ADMIN.password }) })
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]
+  const get = async (path: string) => (await http.request(`http://localhost:4400/v1/instance/messages${path}`, { headers: { cookie } })).json() as Promise<any>
+  const stats = await get('/stats?range=7d')
+  assert.ok(stats.byStatus.sent >= 10 && stats.byStatus.failed >= 5, JSON.stringify(stats.byStatus))
+  assert.equal(stats.places[0].project.name, 'Shop content', 'the project that fails most comes first')
+  const names = stats.places.map((p: any) => p.project?.name ?? p.organization?.name ?? 'Server')
+  for (const n of ['Shop content', 'Careers site', 'Acme website', 'Acme Agency', 'Server']) assert.ok(names.includes(n), n)
+  const acme = await get(`?range=7d&project=${seeded.organizations.acme!.projectId}&status=failed`)
+  assert.deepEqual(acme.messages.map((m: any) => m.kind).sort(), ['channel', 'email'])
+  const channel = await get(`/${acme.messages.find((m: any) => m.kind === 'channel').id}`)
+  assert.ok(!JSON.stringify(channel).includes('hooks.example.com'), 'a channel message never shows the URL')
+})
+
+test('TES-911: the relation map of the demo: linked documents, three relations to drafts, nothing missing', () => {
+  const ctx = { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: app.admin.userByEmail(DEMO_ADMIN.email)! }, pid, () => 'owner') } as Ctx
+  const g = app.content.relationGraph(ctx, { findings: true })
+  assert.deepEqual(g.findings!.mostLinked.slice(0, 2).map((d) => d.title), ['Ada Lovelace', 'Content strategy'])
+  assert.deepEqual([g.findings!.missing.checked, g.findings!.missing.total], [true, 0])
+  assert.deepEqual([...new Set(g.findings!.unpublished.relations.map((r) => r.to!.title))].sort(), ['Buddy system', 'Writing for translation'])
+  for (const k of ['field', 'mention', 'link', 'synced', 'parent'] as const) assert.ok(g.kinds[k], k)
+  const near = app.content.relationGraph(ctx, { id: 'topic-content-strategy' })
+  assert.ok(near.documents!.some((d) => d.type === 'post' && d.step === 1))
+})
