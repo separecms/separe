@@ -224,7 +224,7 @@ function Outcome({ proposal: p, termsHref }: { proposal: Proposal; termsHref: (t
       {p.outcome.terms.map((t) => (
         <li key={t.taxonomy}>
           {t.written > 0 && <><Link to={termsHref(t.taxonomy)} className="text-foreground underline-offset-2 hover:underline">{plural(t.written, 'term')} in {t.title}</Link>{t.published ? '' : ': drafts until someone publishes them'}</>}
-          {t.error && <span className="flex items-start gap-1.5 text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />The terms of {t.title} were not all written: {t.error.message}</span>}
+          {t.error && <ActionError framed={false} error={t.error.message} title={`The terms of ${t.title} were not all written`} className="text-xs" />}
         </li>
       ))}
     </ul>
