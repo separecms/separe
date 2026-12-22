@@ -53,6 +53,8 @@ import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { coreSettingsKeys, registerSettingsKeys } from '../content/settings-keys.ts'
 import { registerFileSections } from '../setup/settings-file-section.ts'
 import { RETENTION_FILE_SECTION, VIEWS_FILE_SECTION } from '../setup/settings-file.ts'
+import { PUBLISH_REVIEW_TASKS } from '../agent/publish-review.ts' // TES-584
+import { installDocumentReviews, type DocumentReviews } from '../inbox/document-reviews.ts' // TES-584
 import { registerTaskSources } from '../agent/task-types.ts'
 import { DRAFT_REVIEW_TASKS } from '../agent/draft-review.ts'
 import { TOOL_CALL_TASKS } from '../agent/tool-call-tasks.ts'
@@ -107,6 +109,8 @@ export class App {
   dictionary: DictionaryService
   /** TES-556: restricted documents (src/sharing/service.ts), the read rule installed on `content.sharing`. */
   sharing: SharingService
+  /** TES-584: the review before a document goes live (src/inbox/document-reviews.ts), the gate installed on `content.reviews`. */
+  reviews: DocumentReviews
 
   constructor(config: Config) {
     this.config = config
@@ -173,8 +177,9 @@ export class App {
     installLiveHooks(this) // TES-008: live content events
     fileFollow(this) // TES-477: files follow the visibility of their documents
     installBranding(this) // TES-830: brand files go with the project or organization deleted
+    this.reviews = installDocumentReviews(this) // TES-584: the review before a document goes live
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
-    registerTaskSources([DRAFT_REVIEW_TASKS, TOOL_CALL_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
+    registerTaskSources([DRAFT_REVIEW_TASKS, PUBLISH_REVIEW_TASKS, TOOL_CALL_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
     registerSettingsKeys(coreSettingsKeys())
     registerFileSections([RETENTION_FILE_SECTION, VIEWS_FILE_SECTION])
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state

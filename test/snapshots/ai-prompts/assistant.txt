@@ -718,6 +718,7 @@ Document types:
       "type": "string",
       "enum": [
        "draft_review",
+       "publish_review",
        "tool_call",
        "automation_step",
        "schedule_failed",
@@ -1212,7 +1213,7 @@ Document types:
  },
  {
   "name": "run_document_actions",
-  "description": "Several Sanity actions in one call (POST /data/actions): document actions that commit together, release actions (sanity.action.release.publish | schedule | unschedule | archive | unarchive | delete | edit), version actions (sanity.action.document.version.*), separe.action.document.duplicate, separe.action.document.translate (a linked translation draft), separe.action.document.visibility ({ publishedId, visibility: public | private | null }; get_schema { format: \"guide\" }) and separe.action.release.revert. Single steps have their own tools. Examples: {\"actionType\":\"sanity.action.release.publish\",\"releaseId\":\"spring\"} · {\"actionType\":\"separe.action.document.translate\",\"publishedId\":\"post-1\",\"lang\":\"de\",\"attributes\":{\"title\":\"Hallo\"}} (copyTranslatable: true copies the other text fields). dryRun: true checks (document and version actions, release publish).",
+  "description": "Several actions in one call (POST /data/actions): document actions that commit together, release actions (sanity.action.release.publish | schedule | unschedule | archive | unarchive | delete | edit), version actions (sanity.action.document.version.*), separe.action.document.duplicate | translate (a linked draft) | visibility ({ publishedId, visibility: public | private | null }; get_schema { format: \"guide\" }) | requestReview ({ publishedId, releaseId?, note? }: on 409 review_required) and separe.action.release.revert. Single steps have own tools. {\"actionType\":\"sanity.action.release.publish\",\"releaseId\":\"spring\"} · {\"actionType\":\"separe.action.document.translate\",\"publishedId\":\"post-1\",\"lang\":\"de\",\"attributes\":{\"title\":\"Hallo\"}} (copyTranslatable: true copies the other text fields). dryRun: true checks (document and version actions, release publish).",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1248,7 +1249,8 @@ Document types:
          "separe.action.document.translate",
          "separe.action.document.visibility",
          "separe.action.release.revert",
-         "separe.action.document.correction"
+         "separe.action.document.correction",
+         "separe.action.document.requestReview"
         ]
        }
       },

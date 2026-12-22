@@ -197,7 +197,9 @@ function newOrders(ids: string[], orderOf: (id: string) => unknown): Map<string,
 /** Patches (and deletes) applied to every existing version (can publish) or to drafts through edit actions. */
 export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches: Patch[], deletes: string[], dryRun?: boolean): WriteResult {
   const spec = (p: { set: Obj; unset: string[] }) => ({ ...(Object.keys(p.set).length ? { set: p.set } : {}), ...(p.unset.length ? { unset: p.unset } : {}) })
-  if (can(ctx.access, 'content:publish', ctx.ds.name) || deletes.length) {
+  // TES-584: pages a review rule covers change in their drafts, as for someone who may not publish.
+  const reviewed = patches.some((p) => { const d = raw.get(p.id); return !!d && app.reviews.covering(ctx, d._type).length > 0 })
+  if ((can(ctx.access, 'content:publish', ctx.ds.name) && !reviewed) || deletes.length) {
     const mutations: Mutation[] = []
     for (const p of patches) {
       if (raw.has(p.id)) mutations.push({ patch: { id: p.id, ...spec(p) } })

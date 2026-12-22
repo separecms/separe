@@ -6,7 +6,7 @@
 // reason offered as a proposed instruction).
 import { api, ApiError } from './api'
 
-export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal' | 'ai_instruction'
+export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal' | 'ai_instruction' | 'publish_review'
 export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
 export interface Task {
   id: string
@@ -28,7 +28,7 @@ export interface Task {
 }
 export interface TaskApproval {
   need: number; by: { id: string; name: string; at: string }[]; rules: string[]; approvers: string | null; mayApprove: boolean
-  reason?: 'not_a_person' | 'not_an_approver' | 'already_approved'
+  reason?: 'not_a_person' | 'not_an_approver' | 'already_approved' | 'author'
 }
 export interface TaskList { tasks: Task[]; open: number }
 export interface TaskQuery { status?: 'open' | 'closed' | 'all'; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number

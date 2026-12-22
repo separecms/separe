@@ -50,10 +50,10 @@ export interface TaskFilter { status?: TaskView; kind?: string[]; dataset?: stri
 /** TES-364: sort keys of the task list. */
 export const TASK_SORTS = ['time', 'kind', 'status', 'title'] as const
 export type TaskSort = typeof TASK_SORTS[number]
-/** `publish` is for draft reviews only: approving one keeps the change in the draft (TES-931). */
+/** `publish` is for draft reviews (approving one keeps the change in the draft; TES-931) and document reviews (TES-584). */
 export const TASK_DECISIONS = ['approve', 'reject', 'publish', 'cancel'] as const
 export type TaskDecision = (typeof TASK_DECISIONS)[number]
-export const DECISION_WORDS = 'decision must be "approve", "reject", "publish" (draft reviews) or "cancel"'
+export const DECISION_WORDS = 'decision must be "approve", "reject", "publish" (draft reviews and document reviews) or "cancel"'
 export interface TaskDecisionInput { decision: TaskDecision; comment?: string; input?: unknown
   /** TES-931: the draft revision the caller looked at (details.rev of a draft review); a draft changed since is not decided. */
   rev?: string
@@ -97,6 +97,10 @@ export interface TaskSource {
   ownPermissions?: 'dry run' | 'approval'
   /** Drafts: a kind that can be published (a decision of its own). It answers the whole dry run. */
   publishing?: { check(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): string }
+  /** TES-584: approve and publish count the same approvals (a vote for either is a vote for both). */
+  oneApproval?: true
+  /** TES-584: who made what is decided: their approvals do not count. */
+  authors?(app: App, access: Access, task: Task, decision: 'approve' | 'publish'): ReadonlySet<string> | undefined
   decide(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): Task | Promise<Task>
 }
 

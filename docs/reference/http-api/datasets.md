@@ -483,7 +483,7 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
 | PATCH, DELETE | `/v1/projects/:projectId/backup/schedules/:id` | Change or remove a schedule. |
 | POST | `/v1/projects/:projectId/backup/schedules/:id/run` | Run it now. |
 | GET | `/v1/projects/:projectId/backup/policy` | `{ enabled, policy, hint, organization, organizationAdmin }`: who decides about the project's backups ([below](#project-backup-policy)). |
-| POST | `/v1/projects/:projectId/datasets/:name/promote` | Copy `:name` into another dataset: `{ to, mode?: "published" \| "all" (default published), deleteMissing?, ids?, dryRun?, createTarget?, redirects? }`. `redirects` (default `true` without `ids`) carries the managed redirects. |
+| POST | `/v1/projects/:projectId/datasets/:name/promote` | Copy `:name` into another dataset: `{ to, mode?: "published" \| "all" (default published), deleteMissing?, ids?, dryRun?, createTarget?, redirects?, reviewException? }`. `redirects` (default `true` without `ids`) carries the managed redirects. |
 | POST | `/v1/projects/:projectId/copy-to-server` | Copy to another server: push a snapshot to another Separe server and restore it there: `{ target (a "separe" target), datasets?, snapshotId?, schema?, settings?, dryRun? }`. |
 | POST | `/v1/projects/:projectId/migrate/rename-field` | `{ type, from, to, datasets?, schema?, dryRun? }`: rename a field in every document (and the schema), after a snapshot. |
 | GET | `/v1/projects/:projectId/backup/store` | `?prefix=` → `{ items }`: the project's object store, which a remote `separe` target writes to during deploys. |

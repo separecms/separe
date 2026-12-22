@@ -1414,6 +1414,17 @@ test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a follo
   assert.deepEqual(inheritedRules(app, { scope: 'project', projectId: pid }).map((r) => [r.level, r.id, r.hold]), [['organization', 'agents-ask-for-policies', true]])
 })
 
+test('TES-584: client projects are reviewed before they are published, and the editor\'s request waits for the owner', async () => {
+  const { DEMO_PROJECTS } = await import('../src/cli/seed/projects.ts')
+  const rule = app.project(pid).settings.approvals?.rules.find((r) => r.review)
+  assert.deepEqual([rule?.id, rule?.types], ['review-client-projects', ['project']])
+  const t = listTasks(app, ctx.access, { status: 'open' }).tasks.find((x) => x.kind === 'publish_review')!
+  assert.deepEqual([t.document?.id, t.canDecide, t.requestedBy?.label], [DEMO_PROJECTS[1], true, 'Mira Novak'])
+  assert.deepEqual((t.details as { changedFields: string[] }).changedFields.sort(), ['summary', 'title', 'year'])
+  assert.equal((app.content.documentInfo(ctx, DEMO_PROJECTS[1]).review as { state: string }).state, 'open')
+  assert.throws(() => app.content.actions(ctx, [{ actionType: 'publish', id: DEMO_PROJECTS[1] }], { dryRun: true }), (e: any) => e.code === 'review_required')
+})
+
 test('TES-879: one count on the demo: Needs you is its list (tasks, threads and direct asks), Updates have no number', async () => {
   const { inboxCounts, myWork } = await import('../src/inbox/service.ts')
   const counts = inboxCounts(app, ctx.access)

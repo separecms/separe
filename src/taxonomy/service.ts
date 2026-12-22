@@ -235,7 +235,7 @@ class TaxonomyService {
    * document type, including child terms' parent refs) is rewritten to the target, duplicate picks collapse, and the
    * source is deleted (`mode: "delete"`) or kept as a redirect alias (`mode: "redirect"`, sets `mergedInto`).
    */
-  merge(ctx: Ctx, input: { source: string; target: string; mode?: 'delete' | 'redirect'; dryRun?: boolean }) {
+  merge(ctx: Ctx, input: { source: string; target: string; mode?: 'delete' | 'redirect'; dryRun?: boolean; /** TES-584 */ reviewException?: { reason: unknown } }) {
     const source = baseOf(String(input.source ?? '')), target = baseOf(String(input.target ?? ''))
     const mode = input.mode ?? 'delete'
     if (!source || !target) throw new SepareError(400, 'bad_request', 'merge needs source and target term ids')
@@ -305,7 +305,7 @@ class TaxonomyService {
     // A dry run the pipeline would refuse is the plan alone: the documents it changes, not their validation.
     const result: WriteResult = blocked.length
       ? { transactionId: null, dryRun: true, results: mutations.map((m) => ('delete' in m ? { id: (m.delete as { id: string }).id, operation: 'delete' } : { id: String(((m as { createOrReplace: Obj }).createOrReplace)._id), operation: 'update' })) } as unknown as WriteResult
-      : this.app.content.mutate(ctx, mutations, { dryRun: input.dryRun })
+      : this.app.content.mutate(ctx, mutations, { dryRun: input.dryRun, ...(input.reviewException ? { review: { exception: input.reviewException } } : {}) })
     return {
       ...result, source, target, mode, ...(blocked.length ? { humanReview: { required: true, documents: blocked, hint: reviewHint } } : {}),
       summary: {
@@ -350,7 +350,8 @@ class TaxonomyService {
     const hierarchical = !!tax.taxonomy?.hierarchical
     const custom = new Map(tax.fields.filter((f) => !['title', 'slug', 'code', 'description', 'parent', 'order', 'mergedInto'].includes(f.name)).map((f) => [f.name, f]))
     const errors: ImportIssue[] = [], warnings: ImportIssue[] = []
-    const publish = input.publish ?? can(ctx.access, 'content:publish', ctx.ds.name)
+    // TES-584: terms a review rule covers are imported as drafts unless the caller asks to publish them.
+    const publish = input.publish ?? (can(ctx.access, 'content:publish', ctx.ds.name) && !this.app.reviews.covering(ctx, tax.name).length)
     if (publish && !can(ctx.access, 'content:publish', ctx.ds.name)) throw forbidden('content:publish')
     assertDatasetWritable(this.app.admin, ctx.project.id, ctx.ds.name) // TES-744: 409 dataset_frozen like every write (dry runs too)
 

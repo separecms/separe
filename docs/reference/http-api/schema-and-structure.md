@@ -330,7 +330,7 @@ The Studio's navigation as data. Guide: [Structure](../../guides/structure.md).
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/usage/:id` | `content:read` | Documents that use a term. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/export` | `content:read` | CSV, or JSON with `?format=json`. |
 | POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/import` | `content:write` | `{ csv \| rows, dryRun?, publish?, skipErrors? }`, or a raw `text/csv` body with the options in the query. |
-| POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/merge` | `content:publish` | `{ source, target, mode?, dryRun? }`: move every use of `source` to `target` (`422 merge_*`). |
+| POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/merge` | `content:publish` | `{ source, target, mode?, dryRun?, reviewException? }`: move every use of `source` to `target` (`422 merge_*`). |
 | POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/move` | `content:write` | `{ id, parent?, index? \| before? \| after?, dryRun? }`: re-parent or reorder a term (`422 not_hierarchical`; `400` when `before`/`after` is not a sibling under the new parent or `index` is not a number). |
 | GET | `/p/:projectId/v1/tree/:dataset/:type` | `content:read` | The pages of a [tree type](../../guides/knowledge-base.md) in display order. |
 | POST | `/p/:projectId/v1/tree/:dataset/:type/move` | `content:write` | `{ id, parent?, before? \| after? \| index?, dryRun? }`: move and/or reorder a page; its subtree follows. |

@@ -103,4 +103,6 @@ The [Inbox](../collaboration.md#inbox) and the approval rules ([Approvals](../..
 - **`400 invalid_approval_rules`**: an approval rule is not valid. `details.field` names it (`rules[0].count`, `rules[1].id`, …), and the hint says what fits.
 - **`409 already_approved`**: you approved this task already; it waits for another approver.
 - **`403 approval_rule_forbids`**: an approval rule names other approvers for this task. The hint names them.
+- **`403 review_own_change`**: you changed the draft, so somebody else approves it ([Who counts as an author](../../../guides/approvals.md#who-counts-as-an-author)).
+- **`409 review_required`**, **`403 review_exception_forbidden`**, **`400 review_reason_required`**, **`409 review_nothing_to_publish`**, **`409 review_not_needed`**: the [review before publishing](../../mutations-and-actions.md#errors).
 

@@ -1,5 +1,6 @@
 // WS-E data ops API: export/import, snapshots, backup targets + schedules, promote, deploy, field rename,
 // and the object store other Separe instances push snapshots into (internal/ARCHITECTURE.md §18.5).
+import { exceptionOf } from '../../inbox/document-reviews.ts' // TES-584
 import { isNoteDoc } from '../../notes/model.ts' // TES-586
 import type { Doc } from '../../query/index.ts'
 import { othersPersonalNote } from '../../notes/access.ts' // TES-586
@@ -297,7 +298,7 @@ export function registerDataops(http: Http, app: App, h: Helpers) {
     const a = admin(c)
     const b = await body(c)
     if (!b.to || typeof b.to !== 'string') throw new SepareError(400, 'bad_request', 'to (target dataset) is required', { hint: 'Send { "to": "<dataset>", "dryRun": true } first to see the diff; createTarget: true creates a new target dataset' })
-    const r = await ops().promote(a.projectId, c.req.param('name'), b.to, { mode: b.mode, deleteMissing: !!b.deleteMissing, ids: b.ids, dryRun: !!b.dryRun, createTarget: !!b.createTarget, notify: b.notify, author: a.author, by: freezeBy(a),
+    const r = await ops().promote(a.projectId, c.req.param('name'), b.to, { mode: b.mode, deleteMissing: !!b.deleteMissing, ids: b.ids, dryRun: !!b.dryRun, createTarget: !!b.createTarget, notify: b.notify, author: a.author, by: freezeBy(a), review: { access: a, ...exceptionOf(b) },
       ...(typeof b.redirects === 'boolean' ? { redirects: b.redirects } : {}) }) // TES-744
     const rd = r.redirects
     if (!r.dryRun) app.activity.record({ action: 'dataset.promote', projectId: a.projectId, dataset: b.to, target: { type: 'dataset', id: b.to }, details: { from: c.req.param('name'), mode: r.mode, added: r.diff.added, changed: r.diff.changed, removed: r.diff.removed, safetySnapshot: (r as { safetySnapshot?: string }).safetySnapshot,

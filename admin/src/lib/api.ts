@@ -92,6 +92,8 @@ export function describeError(err: unknown): { title: string; description?: stri
   if (!(err instanceof ApiError)) return { title: (err as Error)?.message ?? String(err) }
   const quota = quotaMessage(err) // 0.18: 409 / 429 quota_exceeded in words, with the limit and the usage
   if (quota) return quota
+  // TES-584: the server's hint names the action an agent sends; a person asks in the editor.
+  if (err.code === 'review_required') return { title: err.message, description: 'Nothing was published. Open the document and choose Request review; it can be published once it is approved.' }
   const parts: string[] = []
   // Lists of issues come bare (details: [...]) or wrapped (details: { issues: [...] }, e.g. invalid automations).
   const list = Array.isArray(err.details) ? err.details : Array.isArray(err.details?.issues) ? err.details.issues : null

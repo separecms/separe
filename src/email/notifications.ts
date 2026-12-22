@@ -31,8 +31,9 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: 'automations.alert', label: 'Automation alerts', description: 'An automation that names you or your role keeps failing, or was paused', audience: 'everyone' },
   { id: 'publishing.failed', label: 'Scheduled publishing', description: 'A publish you scheduled (a document or a release) failed', audience: 'everyone' },
   // TES-771: the Inbox's own kinds (in the Studio's Inbox always; these switches are for email).
-  { id: 'review.waiting', label: 'New in Needs you', description: 'Something new waits for your decision: an AI agent\'s proposal or held call, a proposed instruction, a draft an agent wrote', audience: 'everyone' },
+  { id: 'review.waiting', label: 'New in Needs you', description: 'Something new waits for your decision: an AI agent\'s proposal or held call, a proposed instruction, a draft an agent wrote, a document to review before it is published', audience: 'everyone' },
   { id: 'review.requested', label: 'Review requests', description: 'Someone asks you to review a document', audience: 'everyone' },
+  { id: 'review.decided', label: 'Review decisions', description: 'Someone approves or rejects a review you requested', audience: 'everyone' }, // TES-584
   { id: 'review.reminder', label: 'Needs you reminders', description: 'An item in Needs you still waits for you, or expires within a day', audience: 'everyone' },
   { id: 'agents.escalated', label: 'Agent questions', description: 'An AI agent asks you, or your role, to decide or answer something', audience: 'everyone' },
   { id: 'agents.goals', label: 'Agent goal reports', description: 'A standing goal of an AI agent found issues', audience: 'everyone' },
@@ -62,13 +63,13 @@ const KNOWN = new Set(NOTIFICATION_KINDS.map((k) => k.id))
  * neither does the approval reminder (a day before the deadline: the digest could arrive after it).
  */
 export const DIGEST_KINDS = ['submissions.assigned', 'tasks.approval', 'comments.mention', 'comments.reply', 'content.mention', 'discussions.reply', 'discussions.mention', 'notes.updated',
-  'review.waiting', 'review.requested', 'agents.escalated', 'agents.goals', 'automations.failed', 'automations.message', 'views.matched'] as const // TES-771, TES-857
+  'review.waiting', 'review.requested', 'review.decided', 'agents.escalated', 'agents.goals', 'automations.failed', 'automations.message', 'views.matched'] as const // TES-771, TES-857
 const DIGESTIBLE = new Set<string>(DIGEST_KINDS)
 /**
  * TES-833: kinds a person can also get as a direct message from a chat app they linked (the chat app). Off until the
  * person turns one on, except the decisions that wait for them (CHAT_DEFAULT_ON), which are on once they link an account.
  */
-export const CHAT_KINDS = ['review.waiting', 'review.reminder', 'review.requested', 'agents.escalated', 'agents.run', 'agents.goals', 'automations.failed', 'automations.message'] as const
+export const CHAT_KINDS = ['review.waiting', 'review.reminder', 'review.requested', 'review.decided', 'agents.escalated', 'agents.run', 'agents.goals', 'automations.failed', 'automations.message'] as const
 const CHATTABLE = new Set<string>(CHAT_KINDS)
 export const CHAT_DEFAULT_ON = new Set<string>(['review.waiting', 'review.reminder', 'agents.escalated'])
 /** The hour of the digest when the person chose none (in their time zone). */

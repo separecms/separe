@@ -23,7 +23,7 @@ import { can } from '../auth/permissions.ts'
 import { privateRefs, revisionFiles } from '../notes/files.ts' // security review (notes-pages): files the notes' Trash and history hold
 import { inheritedFrom, versionInherited } from '../tree/visibility.ts' // TES-477
 import { isReleasePerspective, releaseStack, overlayView } from '../releases/perspective.ts' // TES-010
-import { baseOf, draftOf, isDraftId, type CachedQueryResult, type QueryCacheOpts, type Ctx, type DocumentVisibility, type QueryObservation, type ReleaseHooks, type RouteHooks, type SharingRule } from './types.ts'
+import { baseOf, draftOf, isDraftId, type CachedQueryResult, type QueryCacheOpts, type Ctx, type DocumentVisibility, type QueryObservation, type ReleaseHooks, type ReviewHook, type RouteHooks, type SharingRule } from './types.ts'
 
 /**
  * TES-450: the refusals of reads that need a credential, each with how to get one. Shared by every delivery path
@@ -82,6 +82,8 @@ export class ContentViews {
    * caller is not invited to. Unset: no document is restricted.
    */
   sharing?: SharingRule
+  /** TES-584: the review before publishing (src/inbox/document-reviews.ts), asked by the write pipeline and the store guard. */
+  reviews?: ReviewHook
   /** TES-477: the schema a dataset's inherited visibility was last checked against (see ContentCommits.ensureInherited). */
   protected inheritedFor = new Map<string, SchemaIndex>()
   /** When a repair that failed is tried again (by dataset id). */

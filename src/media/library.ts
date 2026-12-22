@@ -584,6 +584,12 @@ class MediaLibrary {
       const schema = this.app.schemas.get(ctx.project.id)
       const tag = writeTag(ctx.access)
       const review = isAiTag(tag) && !approvalFor(tag) ? touched.filter((t) => !t.draft && requiresHumanReview(schema.get(t.type))) : []
+      // TES-584: and published documents a review rule covers change in their drafts, then ask for the review.
+      const covered = review.length ? [] : touched.filter((t) => !t.draft && this.app.reviews.covering(ctx, t.type).length)
+      if (covered.length) {
+        return { needs, allowed: false as const, required: 'review', denied: covered.map((t) => t.id),
+          hint: `${[...new Set(covered.map((t) => t.type))].join(', ')} documents are published only after a review: use scope "drafts", then request the review of each draft` }
+      }
       if (!review.length) return { needs, allowed: true as const }
       return { needs, allowed: false as const, required: 'human_review', denied: review.map((t) => t.id),
         hint: `${[...new Set(review.map((t) => t.type))].join(', ')} documents are published only after a person's review: use scope "drafts" (each document changes when a person publishes it)` }
@@ -597,6 +603,7 @@ class MediaLibrary {
   /** Refuse a plan the caller may not carry out (before an upload or a write). */
   #assertAllowed(p: { allowed: boolean; required?: string; denied?: string[]; hint?: string }) {
     if (p.allowed) return
+    if (p.required === 'review') throw new SepareError(409, 'review_required', `${p.denied!.length} published document(s) that use the file are published only after a review`, { details: { documents: p.denied!.map((id) => ({ id })) }, hint: p.hint })
     if (p.required === 'human_review') {
       throw new SepareError(409, 'human_review_required', `${p.denied!.length} published document(s) that use the file are published only after a person's review`, { details: { rule: 'ai.requireHumanReview', documents: p.denied }, hint: p.hint })
     }

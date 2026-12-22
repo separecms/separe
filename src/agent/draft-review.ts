@@ -25,6 +25,7 @@ import { privateFieldsOf, readsPrivateFields } from '../content/private-fields.t
 import { isPrivateType } from '../content/visibility.ts'
 import { docName } from '../activity/summary.ts'
 import { isPerson } from '../ai/provenance.ts'
+import { votersOf } from '../inbox/rules.ts'
 import { agents } from './index.ts'
 import type { Proposal } from './store.ts'
 import { changedFields, stateOf, undoChange, valueAt } from './draft-change.ts'
@@ -162,7 +163,7 @@ function checkReview(app: App, access: Access, dataset: string, id: string, d: T
   }
   if (d.decision === 'publish') {
     if (!mayPublish(access, item, dataset)) throw forbidden('content:publish')
-    app.content.actions(ctx, [{ actionType: 'publish', id }], { dryRun: true }) // validation, embargo, locks: as the publish answers
+    app.content.actions(ctx, [{ actionType: 'publish', id }], { dryRun: true, review: { approvedBy: approvers(app, access, task.id), pending: true } }) // validation, embargo, locks: as the publish answers
     return { task, outcome: publishText(item, false) }
   }
   if (item.hiddenFields) throw new SepareError(403, 'forbidden', 'The agent changed private fields that you may not see', { hint: 'Ask someone whose role reads private fields (content:private-fields) to decide it' })
@@ -178,6 +179,9 @@ function checkReview(app: App, access: Access, dataset: string, id: string, d: T
   return { task, outcome: item.reject.text }
 }
 
+/** TES-584: publishing here is the approval of a review rule too: by the people who approved the publish, and whoever completes it. */
+const approvers = (app: App, access: Access, taskId: string) => [...votersOf(app, access.projectId, taskId, 'publish'), access.author]
+
 /** Decide a draft review (see the file header); the returned task says in `outcome` what happened. */
 function decideReview(app: App, access: Access, dataset: string, id: string, d: TaskDecisionInput, taskNotFound: () => SepareError): Task {
   const { task, outcome } = checkReview(app, access, dataset, id, d, taskNotFound)
@@ -185,7 +189,7 @@ function decideReview(app: App, access: Access, dataset: string, id: string, d: 
   const store = agents(app).store
   const done = (status: Task['status'], text: string): Task => ({ ...task, status, canDecide: false, publish: undefined, outcome: text })
   if (d.decision === 'publish') {
-    app.content.actions(ctx, [{ actionType: 'publish', id, ifDraftRevisionId: String(item.rev) }]) // the commit listener closes the review and records it
+    app.content.actions(ctx, [{ actionType: 'publish', id, ifDraftRevisionId: String(item.rev) }], { review: { approvedBy: approvers(app, access, task.id) } }) // the commit listener closes the review and records it
     return done('approved', publishText(item, true))
   }
   const p = store.proposalsOf(ctx.ds.id, [id]).get(id)!
@@ -225,6 +229,11 @@ export const DRAFT_REVIEW_TASKS: TaskSource = {
     const t = getReview(app, access, ...refOf(id, ref))
     if (!t) throw reviewGone(id)
     return t
+  },
+  authors: (app, access, task, decision) => { // TES-584: who changed the draft does not approve what a review rule covers
+    const doc = task.document!
+    const ctx = decision === 'publish' ? { project: app.project(access.projectId), ds: app.dataset(app.project(access.projectId), doc.dataset) } : null
+    return ctx && app.reviews.covering(ctx, doc.type).length ? new Set(app.reviews.authorsOf(ctx, doc.id)) : undefined
   },
   publishing: { check: (app, access, id, ref, d) => checkReview(app, access, ...refOf(id, ref), d, () => reviewGone(id)).outcome },
   decide: (app, access, id, ref, d) => decideReview(app, access, ...refOf(id, ref), d, () => reviewGone(id)),

@@ -19,9 +19,10 @@ import { ApprovalRequests } from '@/components/agent/ApprovalRequests'
 import { AutomationTasks } from '@/components/automations/AutomationTasks'
 import { FailedSchedules } from '@/components/tasks/FailedSchedules' // TES-528
 import { ReviewInbox, REVIEW_KINDS } from '@/components/tasks/ReviewInbox' // TES-771
+import { PublishReviews } from '@/components/tasks/PublishReviews' // TES-584
 import { AllTasks } from '@/components/tasks/AllTasks' // TES-779
 
-const VIEWS: TasksView[] = ['all', 'review', 'drafts', 'requests', 'automations', 'schedules']
+const VIEWS: TasksView[] = ['all', 'review', 'drafts', 'requests', 'automations', 'schedules', 'publishing']
 
 export function InboxTasks() {
   const p = useProject()
@@ -39,9 +40,12 @@ export function InboxTasks() {
   // A link to an automation task (/inbox/tasks/:taskId) opens the Automations view; else All.
   const requested: TasksView = asked && VIEWS.includes(asked) ? asked : taskId ? 'automations' : 'all'
   const view: TasksView = requested === 'automations' && !automationsOn ? 'all' : requested
-  const kinds: TaskKind[] = ['draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
+  // TES-584: only where a rule asked for a review (or somebody opens its address).
+  const publishing = count('publish_review') > 0 || view === 'publishing'
+  const kinds: TaskKind[] = [...(publishing ? ['publish_review'] as const : []), 'draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
   const options: { id: TasksView; label: string; count?: number }[] = [
     { id: 'all', label: 'All', count: counts.data?.tasks.length },
+    ...(publishing ? [{ id: 'publishing' as const, label: 'Reviews before publishing', count: count('publish_review') }] : []),
     { id: 'review', label: 'AI proposals', count: reviewCount },
     { id: 'drafts', label: 'Agent drafts', count: count('draft_review') },
     { id: 'requests', label: 'Requests', count: count('tool_call') },
@@ -69,7 +73,7 @@ export function InboxTasks() {
           </SelectContent>
         </Select>
       </div>
-      {view === 'all' ? <AllTasks kinds={kinds} open={counts.data?.tasks} /> : view === 'drafts' ? <ReviewQueue q={reviews} /> : view === 'requests' ? <ApprovalRequests /> : view === 'schedules' ? <FailedSchedules /> : view === 'review' ? <ReviewInbox /> : <AutomationTasks />}
+      {view === 'all' ? <AllTasks kinds={kinds} open={counts.data?.tasks} /> : view === 'drafts' ? <ReviewQueue q={reviews} /> : view === 'requests' ? <ApprovalRequests /> : view === 'schedules' ? <FailedSchedules /> : view === 'publishing' ? <PublishReviews /> : view === 'review' ? <ReviewInbox /> : <AutomationTasks />}
       {!automationsOn && requested === 'automations' && <p className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="size-4" />Automation approvals appear here when the automations module is on.</p>}
     </div>
   )

@@ -402,7 +402,7 @@ The sections:
   - Who: administrators.
 - **Two-factor** (in the **Access** group): require two-factor authentication of every member or of some organization roles, with the days to set it up. The page counts who has it and lists those without it, with **Send a reminder** ([Two-factor authentication required by policy](access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - Who: administrators.
-- **Approvals** (in the **Access** group): the [approval rules](approvals.md#approval-rules) for every project of the organization and for agents' calls on the organization itself. Projects can add rules, never take one of these away.
+- **Approvals** (in the **Access** group): the [approval rules](approvals.md#approval-rules) for every project of the organization and for agents' calls on the organization itself. Projects can add rules and change a [recommended](approvals.md#required-and-recommended) one, never take one of these away.
   - **What waits now** opens the Inbox with the agent calls that wait for an administrator, such as an agent's `create_project` ([Approvals outside projects](approvals.md#approvals-outside-projects)). Administrators get an email for each new one.
   - Who: administrators and instance admins.
 - **AI**: four tabs, as in Server admin › AI.

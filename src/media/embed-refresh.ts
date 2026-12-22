@@ -134,7 +134,7 @@ export async function refreshEmbeds(app: App, ctx: Ctx, opts: RefreshOptions, de
   // One transaction per document: a conflict or validation problem in one never blocks the others.
   if (!opts.dryRun) {
     for (const [id, set] of patches) {
-      try { app.content.mutate(ctx, [{ patch: { id, set } } as never], { strict: false }) } catch (e) {
+      try { app.content.mutate(ctx, [{ patch: { id, set } } as never], { strict: false, review: { exempt: true } }) } catch (e) {
         const err = e instanceof SepareError ? { code: e.code, message: e.message } : { code: 'internal_error', message: clientError(e, 'embed refresh').message } // WS-Y (Y-08)
         for (const r of refreshed.filter((x) => x.id === id)) failed.push({ id, path: r.path, url: r.url, error: err })
         for (let i = refreshed.length - 1; i >= 0; i--) if (refreshed[i].id === id) refreshed.splice(i, 1)

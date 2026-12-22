@@ -392,6 +392,7 @@ The views per kind:
   - **Approve** keeps the agent's change in the draft and closes the task. Nothing is published.
   - **Reject** undoes the agent's change and nothing else.
   - **Publish** is a separate step.
+- **Reviews before publishing** (kind `publish_review`): a document that an approval rule lets go live only after a review ([Review before publishing](approvals.md#approve-or-reject)). **Approve**, **Approve and publish** or **Reject** with a comment.
 - **Requests** (kind `tool_call`): a tool call the agent's policy holds for approval, with its arguments ([Approvals](#approvals)).
   - **Approve** runs the call as the agent. A person who may run the tool decides.
   - **Reject** drops the call.

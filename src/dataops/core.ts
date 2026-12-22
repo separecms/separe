@@ -382,11 +382,22 @@ function normalizeIncoming(d: Doc, txId: string, now: string): Doc {
   return out as Doc
 }
 
+/** TES-584: who promotes, and their exception. */
+export interface PromotionReview { access?: Access; exception?: { reason: unknown } }
+/** The review gate of a promotion: every published version that changes, against the rules of the target. Throws 409 review_required. */
+export function promotionReview(app: App, project: Project, ds: Dataset, changed: Doc[], current: ReadonlyMap<string, Doc>, o: PromotionReview, author: string, dryRun = false) {
+  const base = systemCtx(app, project, ds, author)
+  const versions = changed.filter((d) => !isDraft(d._id) && !isAssetDoc(d)).map((d) => ({ id: d._id, type: d._type, before: current.get(d._id), after: d, source: d, draft: false }))
+  const r = app.reviews.check(o.access ? { ...base, access: o.access } : base, versions, { review: o.exception ? { exception: o.exception } : {}, dryRun })
+  if (r.error) throw r.error
+  return r
+}
+
 /**
  * Make a dataset contain exactly `next` (atomically): one transaction with history rows of kind `kind`. Validation results are refreshed afterwards.
  * With notify, published changes are fanned out like normal commits (webhooks).
  */
-export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs: Doc[], opts: { author: string; kind: string; notify?: boolean; label?: string; /** TES-560: an AI agent imports (every document it changes is AI content) */ aiImporter?: boolean
+export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs: Doc[], opts: { author: string; kind: string; notify?: boolean; /** TES-584: a promotion meets the review rules of the target */ review?: PromotionReview; label?: string; /** TES-560: an AI agent imports (every document it changes is AI content) */ aiImporter?: boolean
   /** TES-684: a restore of selected documents (not the dataset as it was): locked types refuse it like any edit. */ selected?: boolean }): ReplaceResult {
   const txId = newTxId()
   const now = nowIso()
@@ -449,8 +460,11 @@ export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs
     if (!asItWas) assertTypesUnlocked(app, project.id, [...upserts.flatMap((d) => [d._type, current.get(d._id)?._type]), ...deletes.map((id) => current.get(id)?._type)])
     // TES-559: a promotion or an import may not publish an embargoed version; a restore brings the data back as it was.
     if (opts.kind !== 'restore') { const schema = app.schemas.get(project.id); assertNotEmbargoed((t) => schema.get(t), upserts, (id) => current.get(id)) }
+    // TES-584: a promotion publishes: what a review rule covers was approved with exactly this content. A restore brings the data back as it was.
+    const reviewed = opts.kind === 'restore' ? null : promotionReview(app, project, ds, upserts, current, opts.review ?? {}, opts.author)
     const kinds = new Map<string, string>([...upserts.map((d) => [d._id, opts.kind] as const), ...deletes.map((id) => [id, opts.kind] as const)])
     const w: PreparedWrite = { transactionId: txId, author: opts.author, upserts, deletes, validation: new Map(), mutations: [{ system: opts.kind, label: opts.label ?? '' }], kinds, schemaVersion: app.schemas.get(project.id).version,
+      reviewed: reviewed ? { sources: reviewed.sources, record: reviewed.record } : 'exempt',
       previous: new Map([...upserts.map((d) => [d._id, current.get(d._id) ?? null] as const), ...deletes.map((id) => [id, current.get(id) ?? null] as const)]), // TES-450: for the commit listeners
       ...(asItWas ? { typeLocks: 'restore' as const } : {}), ...(opts.kind === 'restore' ? { embargo: 'restore' as const } : {}) }
     // TES-509: files follow the documents whose visibility the replace changes (their own switch, or what a page
@@ -459,6 +473,7 @@ export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs
     // TES-147: with notify, webhook deliveries are enqueued in the same transaction; without, no listener is told.
     const ctx = systemCtx(app, project, ds, opts.author)
     app.content.commit(ctx, w, { ...(opts.notify ? { events: events(upserts, deletes, (id) => next.has(`drafts.${id}`)) } : { quiet: true }), visibility })
+    reviewed?.afterCommit?.()
     if (upserts.some((d) => !isDraft(d._id)) || deletes.some((id) => !isDraft(id))) app.admin.bumpContentVersion(ds.id)
     if (deletes.length) comments(app).forgetMissing(ds) // TES-521: comments go with documents a replace removes for good
   }

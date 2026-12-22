@@ -49,6 +49,7 @@ export const SKIP_REASONS: Record<string, string> = {
   ai_action_wrong_type: 'Action is for another type',
   path_conflict: 'URL already taken',
   revision_mismatch: 'Changed meanwhile',
+  review_required: 'Needs a review first',
   stopped: 'Not run (stopped)',
 }
 export const reasonLabel = (code: string | undefined) => (code && SKIP_REASONS[code]) || (code ? code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Skipped')

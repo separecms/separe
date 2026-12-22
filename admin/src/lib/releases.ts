@@ -98,7 +98,7 @@ export function releasesApi(pid: string, ds: string) {
       api<Acted<{ added: number; updated: number; release: Release }>>(`/p/${pid}/v1/data/actions/${encodeURIComponent(ds)}`, { method: 'POST',
         body: { actions: ids.map((d) => ({ actionType: 'sanity.action.document.version.create', publishedId: d, versionId: `versions.${id}.${d}` })) } }).then((r) => r.releases[0]),
     removeVersion: (id: string, d: string) => act({ actionType: 'sanity.action.document.version.discard', versionId: `versions.${id}.${d}` }),
-    publish: (id: string, dryRun = false) => api<Acted<{ release: Release; transactionId: string } & Partial<ReleaseReport>>>(`/p/${pid}/v1/data/actions/${encodeURIComponent(ds)}`, { method: 'POST', body: { actions: [{ actionType: 'sanity.action.release.publish', releaseId: id }], dryRun } }).then((r) => r.releases[0]),
+    publish: (id: string, reviewException?: { reason: string }) => api<Acted<{ release: Release; transactionId: string } & Partial<ReleaseReport>>>(`/p/${pid}/v1/data/actions/${encodeURIComponent(ds)}`, { method: 'POST', body: { actions: [{ actionType: 'sanity.action.release.publish', releaseId: id }], ...(reviewException ? { reviewException } : {}) } }).then((r) => r.releases[0]),
     schedule: (id: string, publishAt: string, timezone: string) => release('sanity.action.release.schedule', id, { publishAt, timezone }),
     unschedule: (id: string) => release('sanity.action.release.unschedule', id),
     archive: (id: string) => release('sanity.action.release.archive', id),
@@ -107,8 +107,8 @@ export function releasesApi(pid: string, ds: string) {
     documentReleases: (d: string) => api<{ id: string; releases: { release: Release; action: string; rev: string; updatedAt: string }[]; schedules: DocSchedule[] }>(`${base}/documents/${encodeURIComponent(d)}`),
     membership: () => api<Membership>(`${base}/membership`),
     // TES-688: an optional note for readers goes to the draft's corrections log with the schedule (one request).
-    scheduleDocument: (documentId: string, action: 'publish' | 'unpublish', at: string, timezone: string, correction?: { kind: string; text: string } | null) =>
-      api<DocSchedule & { correction?: { kind: string; text: string; date: string } }>(sched, { method: 'POST', body: { documentId, action, at, timezone, ...(correction ? { correction } : {}) } }),
+    scheduleDocument: (documentId: string, action: 'publish' | 'unpublish', at: string, timezone: string, correction?: { kind: string; text: string } | null, reviewException?: { reason: string }) =>
+      api<DocSchedule & { correction?: { kind: string; text: string; date: string } }>(sched, { method: 'POST', body: { documentId, action, at, timezone, ...(correction ? { correction } : {}), ...(reviewException ? { reviewException } : {}) } }),
     cancelSchedule: (id: string) => api<DocSchedule>(`${sched}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   }
 }

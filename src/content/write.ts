@@ -43,14 +43,15 @@ import { collectRefs, queryError } from './views.ts'
 import { guardPrivateFields, redactFor, redactIssues } from './private-fields.ts' // TES-858
 import { isTemplate, templatesAllowed, noTemplates, MAX_TEMPLATE_DESCRIPTION } from './templates.ts' // TES-482 (N1)
 import type { ContentService } from './service.ts'
-import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
+import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type ReviewHook, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
 
 /** What the service's own callers add to a write (actions, release publishes, restores, clean-ups, asset swaps). */
 export type WriteInternals = WriteOptions & { strictIds: Set<string>; publishIds: Set<string>; kinds: Map<string, string>; minorIds?: Set<string>; /** TES-482 (N3) */ copiedIds?: Set<string>; fromActions?: boolean; /** Drafts only edit actions write: left alone when the edit changes nothing */ editIds?: Set<string>; report?: boolean; /** TES-514: a clean-up may store a published version that was already invalid, when it adds no error at a new path */ notWorse?: boolean; /** TES-387 */ restoring?: boolean
     /** TES-477: asset documents stored and removed as they are, in the same transaction (swapAssets). */ system?: { upserts: Doc[]; deletes: string[] }
     /** TES-560: the AI stamp of the content a version receives when it is not the version's own (a release version, a revision, a copy, the Trash); server data only. */ aiBase?: Map<string, AiStamp | undefined>
     /** TES-560: versions whose write by a person is not a review (copies made from a template). */ notReviewIds?: Set<string>
-    /** TES-709: the document whose content a version copies (a duplicate, a translation, a template, a revision): its stored unknown fields are not the caller's. */ contentFrom?: Map<string, Obj> }
+    /** TES-709: the document whose content a version copies (a duplicate, a translation, a template, a revision): its stored unknown fields are not the caller's. */ contentFrom?: Map<string, Obj>
+    /** TES-584: what each published version is made from (a release's versions), for the review gate. */ versions?: Map<string, Doc> }
 
 type Operation = WriteResult['results'][number]['operation']
 
@@ -105,6 +106,10 @@ interface WriteRun {
   preHook?: Map<string, Doc>
   /** TES-744: Markdown the normalization flattened, per document (validation warnings `markdown_flattened`); TES-750: and datetimes without a zone (`datetime_without_zone`). */
   markdownNotes: Map<string, ValidationIssue[]>
+  /** TES-584: published versions that are a copy of another version (a publish: of the draft), as it was copied. */
+  copiedFrom: Map<string, Doc>
+  /** TES-584: the answer of the review gate. */
+  review?: ReturnType<ReviewHook['check']>
 }
 
 /**
@@ -127,6 +132,7 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
   stampProvenance(w)
   validate(svc, w)
   checkIntegrity(svc, w)
+  checkReview(svc, w)
   return commit(svc, w, mutations)
 }
 
@@ -205,7 +211,7 @@ function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
   }
   return { ctx, opts, raw, schema, txId, now, ws, get, results, touched, record, checkPerm, writeOnly, privSet, hidden, rawView, all, ofTypeAll, ofType,
     warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), queryPatched: new Set(),
-    refuseUnknown: refusesUnknownFields(opts), markdownNotes: new Map() }
+    refuseUnknown: refusesUnknownFields(opts), markdownNotes: new Map(), copiedFrom: new Map() }
 }
 
 // ------------------------------------------------------------------ TES-556: restricted documents
@@ -420,6 +426,7 @@ function applyMutations(svc: ContentService, w: WriteRun, mutations: (Mutation |
       else delete copied._ai
       stampVersion(w, copied)
       ws.set(m.copy.to, copied)
+      if (!isDraftId(m.copy.to)) w.copiedFrom.set(m.copy.to, clone(src) as Doc)
       record(m.copy.to, existing ? 'update' : 'create')
     } else if ('create' in m) {
       const doc = operand(m, 'create')
@@ -435,6 +442,7 @@ function applyMutations(svc: ContentService, w: WriteRun, mutations: (Mutation |
       const id = checkId(doc._id)
       const existing = get(id)
       ws.set(id, stampVersion(w, prepare(doc, existing), isDraftId(id)))
+      w.copiedFrom.delete(id)
       record(id, existing ? 'update' : 'create')
     } else if ('createIfNotExists' in m) {
       const doc = operand(m, 'createIfNotExists')
@@ -463,6 +471,7 @@ function applyMutations(svc: ContentService, w: WriteRun, mutations: (Mutation |
           next = applyPatch(normalizeDocument(clone(existing) as Obj, svc.normalizeCtx(project)), ops)
         }
         if (p.query) w.queryPatched.add(id) // TES-560
+        w.copiedFrom.delete(id)
         ws.set(id, stampVersion(w, prepare({ ...next, _id: id, _type: existing._type }, existing, false, true), true))
         record(id, 'update')
       }
@@ -883,6 +892,29 @@ function checkIntegrity(svc: ContentService, w: WriteRun) {
   svc.routes?.checkWrite(ctx, { upserts, deletes }) // WS-K: 409 path_conflict when a published URL is taken
 }
 
+// ------------------------------------------------------------------ review
+/**
+ * TES-584: what a review rule covers goes live only with an approval of exactly that content (409 review_required). After
+ * validation, so what is broken is said first, and in dry runs too; a report lists it with each document's errors. Pages
+ * that inherit visibility and translations that follow their source change with what was approved.
+ */
+function checkReview(svc: ContentService, w: WriteRun) {
+  if (!svc.reviews) return
+  const { ctx, opts, raw } = w
+  const versions = w.upserts.filter((d) => !isDraftId(d._id) && !ASSET_TYPES.has(d._type) && !w.derivedIds.has(d._id) && !w.syncIds.has(d._id)).map((d) => {
+    const from = w.copiedFrom.get(d._id)
+    const version = opts.versions?.get(d._id)
+    return { id: d._id, type: d._type, before: raw.get(d._id), after: d, source: from ?? version ?? d, draft: !!from, direct: !from && !version }
+  })
+  const r = (w.review = svc.reviews.check(ctx, versions, { review: opts.notWorse ? { exempt: true } : opts.review, restoring: opts.restoring, dryRun: opts.dryRun, agent: opts.agent }))
+  if (!r.error) return
+  if (!opts.report) throw r.error
+  for (const m of r.missing) {
+    const v = w.validation.get(m.id) ?? { valid: true, errors: [], warnings: [] }
+    w.validation.set(m.id, { ...v, valid: false, errors: [...v.errors, { path: '', keyedPath: '', code: r.error.code, level: 'error', message: `${m.id} is published only after a review`, hint: r.error.hint }] } as ValidationResult)
+  }
+}
+
 // ------------------------------------------------------------------ commit
 /** Store the write with its history, Trash entries and events, and answer the caller. */
 function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMutation)[]): WriteResult {
@@ -897,7 +929,7 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
   } : undefined
   for (const id of touched) if (!kinds.has(id)) kinds.set(id, ws.get(id) === null ? 'delete' : 'edit')
   const tag = writeTag(access, opts.agent) // TES-560: the assistant's route calls record their agent too
-  const write: PreparedWrite = { transactionId: txId, author: access.author, upserts, deletes, validation, mutations, kinds, schemaVersion: schema.version, agent: tag && w.approvedBy ? { ...tag, approvedBy: w.approvedBy } : tag, // TES-560
+  const write: PreparedWrite = { reviewed: { sources: w.review?.sources, record: w.review?.record }, transactionId: txId, author: access.author, upserts, deletes, validation, mutations, kinds, schemaVersion: schema.version, agent: tag && w.approvedBy ? { ...tag, approvedBy: w.approvedBy } : tag, // TES-560
     ...(opts.copiedIds?.size ? { copied: opts.copiedIds } : {}), ...(opts.quietEmails ? { quietEmails: true } : {}), ...(opts.mentionsBy ? { mentionsBy: opts.mentionsBy } : {}) } // TES-482 (N3)
   if (!opts.dryRun && (upserts.length || deletes.length)) {
     // 0.40 (TES-387): documents this write deletes completely go to the Trash (with their last versions).
@@ -931,6 +963,7 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
       : []
     const inTransaction = copies.length ? () => { opts.inTransaction?.(); svc.sharing!.copy(ctx, copies) } : opts.inTransaction
     svc.commit(ctx, write, { events, visibility: visChanges, inTransaction, publicChange })
+    w.review?.afterCommit?.()
   }
   // TES-858: what comes back is what the caller may read: no private field values without content:private-fields.
   const redact = <T extends object>(d: T): T => redactFor(ctx.access, ctx.ds.name, w.schema, d)

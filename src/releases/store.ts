@@ -59,6 +59,8 @@ export interface ReleaseVersion {
   previousRev: string | null
   publishedRev: string | null
   createdBy: string
+  /** TES-584: who wrote what the version holds (the draft it started from included); they do not approve it. */
+  editors?: string[] | null
   createdAt: string
   updatedAt: string
 }
@@ -88,7 +90,7 @@ const toRelease = (r: Row): Release => ({
 })
 const toVersion = (r: Row): ReleaseVersion => ({
   releaseId: r.release_id, documentId: r.document_id, action: r.action, type: r.doc_type, document: json(r.doc), rev: r.rev, baseRev: r.base_rev ?? null,
-  previousRev: r.previous_rev ?? null, publishedRev: r.published_rev ?? null, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
+  previousRev: r.previous_rev ?? null, publishedRev: r.published_rev ?? null, createdBy: r.created_by, editors: json(r.editors ?? null), createdAt: r.created_at, updatedAt: r.updated_at,
 })
 const toSchedule = (r: Row): DocumentSchedule => ({
   id: r.id, projectId: r.project_id, datasetId: r.dataset_id, documentId: r.document_id, action: r.action, runAt: r.run_at, timezone: r.timezone ?? null,
@@ -204,9 +206,9 @@ export class ReleaseStore {
 
   putVersion(datasetId: string, v: Omit<ReleaseVersion, 'createdAt' | 'updatedAt' | 'previousRev' | 'publishedRev'>) {
     const now = nowIso()
-    this.#run(`INSERT INTO release_documents (dataset_id,release_id,document_id,action,doc_type,doc,rev,base_rev,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT (dataset_id,release_id,document_id) DO UPDATE SET action=excluded.action, doc_type=excluded.doc_type, doc=excluded.doc, rev=excluded.rev, updated_at=excluded.updated_at`,
-    datasetId, v.releaseId, v.documentId, v.action, v.type, v.document ? JSON.stringify(v.document) : null, v.rev, v.baseRev, v.createdBy, now, now)
+    this.#run(`INSERT INTO release_documents (dataset_id,release_id,document_id,action,doc_type,doc,rev,base_rev,created_by,editors,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (dataset_id,release_id,document_id) DO UPDATE SET action=excluded.action, doc_type=excluded.doc_type, doc=excluded.doc, rev=excluded.rev, editors=excluded.editors, updated_at=excluded.updated_at`,
+    datasetId, v.releaseId, v.documentId, v.action, v.type, v.document ? JSON.stringify(v.document) : null, v.rev, v.baseRev, v.createdBy, v.editors ? JSON.stringify(v.editors) : null, now, now)
     this.#run('UPDATE releases SET updated_at = ? WHERE dataset_id = ? AND id = ?', now, datasetId, v.releaseId)
     this.#bump(datasetId)
   }
@@ -215,9 +217,9 @@ export class ReleaseStore {
   putVersions(datasetId: string, releaseId: string, list: Omit<ReleaseVersion, 'createdAt' | 'updatedAt' | 'previousRev' | 'publishedRev'>[]) {
     if (!list.length) return
     const now = nowIso()
-    const items: [string, unknown[]][] = list.map((v) => [`INSERT INTO release_documents (dataset_id,release_id,document_id,action,doc_type,doc,rev,base_rev,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT (dataset_id,release_id,document_id) DO UPDATE SET action=excluded.action, doc_type=excluded.doc_type, doc=excluded.doc, rev=excluded.rev, updated_at=excluded.updated_at`,
-    [datasetId, releaseId, v.documentId, v.action, v.type, v.document ? JSON.stringify(v.document) : null, v.rev, v.baseRev, v.createdBy, now, now]])
+    const items: [string, unknown[]][] = list.map((v) => [`INSERT INTO release_documents (dataset_id,release_id,document_id,action,doc_type,doc,rev,base_rev,created_by,editors,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (dataset_id,release_id,document_id) DO UPDATE SET action=excluded.action, doc_type=excluded.doc_type, doc=excluded.doc, rev=excluded.rev, editors=excluded.editors, updated_at=excluded.updated_at`,
+    [datasetId, releaseId, v.documentId, v.action, v.type, v.document ? JSON.stringify(v.document) : null, v.rev, v.baseRev, v.createdBy, v.editors ? JSON.stringify(v.editors) : null, now, now]])
     items.push(['UPDATE releases SET updated_at = ? WHERE dataset_id = ? AND id = ?', [now, datasetId, releaseId]])
     runQueued(this.db, items)
     this.#bump(datasetId)

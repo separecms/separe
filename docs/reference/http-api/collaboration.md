@@ -517,7 +517,7 @@ An event carries the person's own counts only, never an item, an id or anything 
 
 ## Approval rules
 
-Who must approve what, how many people, and which calls of agents wait ([Approval rules](../../guides/approvals.md#approval-rules)). Each level has its own list. The rules of all levels hold together.
+Who must approve what, how many people, and which calls of agents wait ([Approval rules](../../guides/approvals.md#approval-rules)). Each level has its own list. The rules of all levels hold together; a recommended review rule may be replaced or switched off below.
 
 | Method | Path | Who |
 |---|---|---|
@@ -526,7 +526,7 @@ Who must approve what, how many people, and which calls of agents wait ([Approva
 | GET, PUT | `/v1/organizations/:oid/approval-rules` | the organization's administrators, instance admins |
 | GET, PUT | `/v1/instance/approval-rules` | instance admins |
 
-- `GET` answers `{ approvals: { rules, remindAfterHours? }, inherited, actions, risks, defaultRemindAfterHours }`. `inherited` lists the rules of the levels above, each with its `level` (`instance` or `organization`). They hold too.
+- `GET` answers `{ approvals: { rules, remindAfterHours? }, inherited, actions, risks, defaultRemindAfterHours }`. `inherited` lists the rules of the levels above, each with its `level` (`instance` or `organization`) and `state`: `on` (it holds here), `off` or `replaced`.
 - `PUT` takes the whole list of the level and answers `{ dryRun, approvals, affected, inherited, … }`. An agent gets `403 studio_only`.
 - `remindAfterHours` belongs to a project.
 
@@ -536,7 +536,13 @@ Who must approve what, how many people, and which calls of agents wait ([Approva
 ```
 
 - A rule: `id` (lower case, digits and dashes), `title?`, `kinds?` (task kinds), `actions?` (`publish`, `schema`, `content`, `call`, `instruction`, `automation`), `types?`, `datasets?`, `risk?` (`low`, `medium`, `high`), `approvers?: { roles?, users? }`, `count?` (1 to 5), `hold?` (`true`: agents' calls the rule covers wait, whatever the agent's policy).
-- At most 50 rules. A rule with `count` 1 must name approvers or set `hold`.
+- A [review rule](../../guides/approvals.md#review-before-publishing) has more fields:
+  - `review: true`: what the rule covers is published only after its approval, whoever publishes. Leave out `kinds`; `actions` includes `publish` when it lists any.
+  - `exception: false`: no administrator publishes without the approval. Default `true`.
+  - `enforcement`: `required` (the default) or `recommended`, for a rule of the server or an organization. A rule with `hold` is always required.
+  - `replaces`: the recommended rule of a level above that this one stands in for (`instance:<id>`, `organization:<id>`).
+- `off` next to `rules`: the recommended rules of the levels above that this level switches off, by the same keys.
+- At most 50 rules. A rule with `count` 1 must name approvers, or set `hold` or `review`.
 - `approvers.roles` of an organization's or the server's rule are built-in roles, `organization:administrator`, `instance:admin`, and at an organization the ids of its own roles. A role made in a project is refused there.
 - `dryRun: true` stores nothing and lists in `affected` the open tasks each rule covers now.
 - Errors: `400 invalid_approval_rules` with `details.field`.
