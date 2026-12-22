@@ -120,7 +120,7 @@ export const NOT_MODULES: Record<string, string> = {
   reach_probe: 'Answering other servers\' Check from outside is switched in Server admin › Site address (PUT /v1/instance/site-address/serve-probe { "enabled": true | false })',
   client_details: 'Client details are switched by their areas: Server admin › Client details, then the organization\'s and the project\'s Client details settings (PATCH /v1/<instance | organizations/<id> | projects/<project>>/client-details { "forms": true | false, "security": true | false }; MCP update_settings { section: "clientDetails" })',
   // TES-763: the knowledge module is removed (owner, 2026-12-20); passages and file text stay in the core
-  knowledge: 'Knowledge bases are removed: search with search_documents { passages: true }, read and cite passages with get_passages, and filter with query',
+  knowledge: 'A knowledge base is ordinary content, a document type with the tree option: search it with search_documents { passages: true }, read and cite passages with get_passages, and filter with query',
 }
 
 /**
