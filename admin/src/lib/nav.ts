@@ -1,81 +1,7 @@
-// One source for the project's navigation and the settings sections. The sidebar, the settings page and the ⌘K
-// palette all read these lists, so a screen added here is reachable by mouse, keyboard and search at once.
-// 0.17 (simplify the Sanity way): a tool appears in the sidebar only when it is used. Content, Media, Releases and Trash
-// are always there (for people who may open them); Submissions, Presentation and Translations appear when the
-// project has forms the person may read, a preview or several languages. A tool of an optional
-// module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
-// 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
-import { BarChart3, Bell, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
-  Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2, BellRing, Newspaper } from 'lucide-react'
+// The settings sections of a project, read by the settings page, its search, ⌘K and the assistant's location.
+import { BrickWallShield, Database, Image, KeyRound, Languages, Mail, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, Timer, Users, type LucideIcon, Fingerprint, Link2, BellRing, Newspaper } from 'lucide-react'
 import type { ProjectCtxValue } from './project'
 import type { ModuleName } from './types'
-import { formTypes } from './forms'
-import type { NavSectionId } from './nav-sections'
-
-/** What the sidebar knows besides the project: how many things need this person (the Inbox's Needs you count). */
-export interface NavState { waiting: number }
-
-export interface NavItem {
-  /** Path segment under /p/:pid/:ds */
-  id: string
-  label: string
-  icon: LucideIcon
-  /** Needed permission; undefined = every member. */
-  perm?: string
-  /** Optional module the tool belongs to: hidden everywhere while it is off. */
-  module?: ModuleName
-  /** Shown in the sidebar only when true (the palette lists the tool whenever the person may open it). */
-  when?: (p: ProjectCtxValue, s: NavState) => boolean
-  /** One line for the palette and tooltips. */
-  hint: string
-  /** The sidebar section (lib/nav-sections.ts). */
-  section: NavSectionId
-}
-
-/** Does the project have a preview route (the project's or a site's)? Presentation needs one. */
-export const hasPreview = (p: Pick<ProjectCtxValue, 'project'>) => !!(p.project.settings.preview?.url || p.project.settings.sites?.some((s) => s.previewUrl))
-
-/** The project's tools, in sidebar order, each in its section (Dashboard sits above them, Help and Settings below). */
-export const PROJECT_NAV: NavItem[] = [
-  { id: 'content', label: 'Content', icon: FileStack, section: 'content', hint: 'Write and publish documents' },
-  { id: 'media', label: 'Media', icon: Image, section: 'content', hint: 'Images, files and video' },
-  { id: 'releases', label: 'Releases', icon: Layers2, section: 'content', perm: 'content:read', hint: 'Publish several changes together' },
-  // TES-501: the publishing calendar sits with Releases: both are about when content goes live.
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays, section: 'content', perm: 'content:read', hint: 'What is scheduled, planned and published, day by day' },
-  { id: 'presentation', label: 'Presentation', icon: MonitorPlay, section: 'content', perm: 'content:read', when: (p) => hasPreview(p), hint: 'Edit on a live preview of the website' },
-  { id: 'translations', label: 'Translations', icon: Languages, section: 'content', when: (p) => p.locales.length > 1, hint: 'Translation status, jobs and the website\'s UI strings' },
-  // 0.40 (TES-387): like Sanity's trash plugin.
-  { id: 'trash', label: 'Trash', icon: Trash2, section: 'content', perm: 'content:read', hint: 'Deleted documents, media files, comments, notes and discussions: restore them or delete them permanently' },
-  { id: 'submissions', label: 'Submissions', icon: Inbox, section: 'work', perm: 'content:read', module: 'forms', when: (p) => formTypes(p.schema).some((t) => p.canReadType(t.name)), hint: 'Submissions from your website\'s forms, private to your team' },
-  // TES-586: project notes (the notes module): the team's notes next to the content, personal or shared.
-  { id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', perm: 'content:read', module: 'notes', hint: 'Team notes in notebooks: personal or shared, linked to documents, with subscribers, reminders and a discussion' },
-  // TES-771: the person's one Inbox (Needs you, Updates, My work, All tasks), the starting point: in every role's sidebar;
-  // the bell in the top bar opens it too and carries its one count, Needs you (TES-879). Tasks is its All tasks tab.
-  { id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', hint: 'What needs your decision, your notifications, your work in flight and every task of the project' },
-  // TES-585: the project's discussions (the discussions module), a forum for the team; the badge is the unread count.
-  { id: 'discussions', label: 'Discussions', icon: MessagesSquare, section: 'work', perm: 'discussions:read', module: 'discussions', hint: 'Talk with your team: announcements, questions and ideas, with replies, mentions and files' },
-  { id: 'automations', label: 'Automations', icon: Workflow, section: 'work', perm: 'automations:read', module: 'automations', hint: 'Run steps when content changes' },
-  // 0.32 (TES-362): the project's analytics as its own page (it was Settings › Traffic).
-  { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'insights', perm: 'analytics:read', module: 'analytics', hint: 'API calls: requests by endpoint, source or caller, queries, errors and monthly usage' },
-  // 0.34 (TES-365): who did what, where and how (people, agents, tokens, automations). It replaces the Agent activity
-  // feed and Settings › Members › Audit log.
-  { id: 'activity', label: 'Activity', icon: History, section: 'insights', perm: 'activity:read', hint: 'Who did what and when: content, media, schema, members, tokens and settings, by people, agents and automations' },
-  // TES-517 (A3): the email log and the suppression list (they were tabs of Settings › Email). A report, so it sits
-  // with Analytics and Activity; its own entry and not a tab of Activity because it has its own permission (email:read).
-  { id: 'email', label: 'Email log', icon: MailSearch, section: 'insights', perm: 'email:read', hint: 'Every email this project sent and what happened to it, and the addresses it no longer writes to' },
-  { id: 'schema', label: 'Schema', icon: Layers, section: 'developer', perm: 'schema:write', hint: 'Document types and their fields' },
-  { id: 'query', label: 'Query', icon: SquareTerminal, section: 'developer', perm: 'content:read', hint: 'Run GROQ queries against a dataset (like Sanity\'s Vision)' },
-]
-
-/** Top of the sidebar, above the sections (Help and Settings sit at the bottom, rendered by the sidebar itself). */
-export const DASHBOARD_NAV: NavItem = { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'content', hint: 'Getting started, Submissions at a glance and recent edits' }
-
-/** May this person open the tool at all (permission and module)? */
-export const navAllowed = (p: ProjectCtxValue, t: { perm?: string; module?: ModuleName }) => (!t.perm || p.can(t.perm)) && (!t.module || p.moduleOn(t.module))
-/** Is the tool in the sidebar right now? */
-export const navShown = (p: ProjectCtxValue, s: NavState, t: NavItem) => navAllowed(p, t) && (!t.when || t.when(p, s))
-/** Every tool this person may open, for the palette. */
-export const allTools = (p: ProjectCtxValue) => [DASHBOARD_NAV, ...PROJECT_NAV].filter((t) => navAllowed(p, t))
 
 /** TES-822: the settings sections grouped by task, one grouping for every look (the settings page and its search). */
 export type SettingsGroup = 'Project' | 'Content and AI' | 'People and access' | 'Data and safety' | 'Delivery and extensions'
@@ -122,7 +48,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
   { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',
     tabs: [{ id: 'tokens', label: 'Tokens', use: 'admin' }, { id: 'connections', label: 'Connections' }, { id: 'cors', label: 'CORS origins', use: 'admin' }, { id: 'webhooks', label: 'Webhooks', use: 'admin' }] },
-  // TES-517 (A3): delivery only. The log and the suppression list are Insights › Email log (PROJECT_NAV).
+  // TES-517 (A3): delivery only. The log and the suppression list are Insights › Email log (lib/tools.ts).
   { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, branding and the domain check' },
   // TES-517 (A4): the project's module switches (they were at the bottom of General) and its plugins on one page, as in
   // Admin and the organization; a plugin's settings open with Configure on its card (settings/plugin-settings/<name>).
@@ -154,9 +80,3 @@ export const visibleSettings = (p: ProjectCtxValue): SettingsSection[] => SETTIN
   .filter((t) => (!t.perm || p.can(t.perm)) && usable(p, t.use) && (!t.module || p.moduleOn(t.module)) && (!t.when || t.when(p)))
   .map((t) => (t.tabs ? { ...t, tabs: t.tabs.filter((x) => tabAllowed(p, x)) } : t))
   .filter((t) => !t.tabs || t.tabs.length > 0)
-
-/**
- * Path segments of the first-level project sections (the `:ds` slot of a URL that left out the dataset): every tool of
- * the sidebar, plus Settings, Help and plugin tools. TES-870: read from PROJECT_NAV, so a new tool cannot be left out.
- */
-export const PROJECT_SECTIONS: ReadonlySet<string> = new Set([DASHBOARD_NAV.id, ...PROJECT_NAV.map((t) => t.id), 'settings', 'help', 'plugins'])

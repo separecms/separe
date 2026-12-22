@@ -1,5 +1,5 @@
 // TES-776: where the person is, sent to the assistant with every message (POST …/ai/assistant/:dataset { location }).
-// Every screen gets a location from its route: the path, a screen id and label from the navigation lists (lib/nav.ts)
+// Every screen gets a location from its route: the path, a screen id and label from the navigation lists (lib/tools.ts, lib/nav.ts)
 // and the URL's query, which holds the filters, search and sort the screens keep there. A screen adds what the route
 // does not say through one hook, useAssistantLocation: a better label, the type, filters kept outside the URL and the
 // selected rows. Several parts of a screen can declare at once (the desk's list and the editor beside it): the params
@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react'
 import { create } from '@/components/app/store'
 import { sentenceCase } from './labels'
-import { DASHBOARD_NAV, PROJECT_NAV, SETTINGS_SECTIONS } from './nav'
+import { toolOf } from './tools'
+import { SETTINGS_SECTIONS } from './nav'
 import { ORG_SECTIONS } from './organizations'
 import { findAdminItem } from '@/screens/instance/nav'
 
@@ -91,7 +92,7 @@ export function routeScreen(pathname: string): { id: string; label: string } {
     if (!sec) return { id: 'settings', label: 'Settings' }
     return { id: screenId(['settings', sec.id, ...(tab ? [tab.id] : [])].join('.')), label: ['Settings', sec.label, ...(tab ? [tab.label] : [])].join(' › ') }
   }
-  const item = [DASHBOARD_NAV, ...PROJECT_NAV].find((x) => x.id === section)
+  const item = toolOf(section)
   if (item) return { id: item.id, label: item.label }
   return { id: screenId(section), label: section === 'help' ? 'Help' : section === 'plugins' ? 'Plugin tool' : sentenceCase(section) }
 }

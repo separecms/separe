@@ -15,6 +15,5 @@ export declare function expandBraces(path: string): string[]
 export declare function documentedPaths(md: string): string[]
 export declare function pathCovers(doc: string, route: string): boolean
 export declare function cliDocumented(md: string, command: string, sub?: string): boolean
-export declare function navIds(src: string): string[]
-export declare function toolHelp(src: string): Map<string, string>
+export declare function studioTools(src: string): Map<string, string | undefined>
 export declare function runtimeSurface(): Promise<{ routes: (Route & { file: string })[]; tools: { name: string; file: string }[] }>

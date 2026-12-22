@@ -77,30 +77,6 @@ export function repoPathOf(fromPath: string, href: string): string {
   return decodeURIComponent(parts.join('/'))
 }
 
-/** Which guide explains each Studio tool (contextual help from the top bar). */
-export const TOOL_HELP: Record<string, string> = {
-  dashboard: 'guides/dashboards.md',
-  content: 'guides/studio/lists-and-views.md', // TES-721: Content, its lists and views
-  media: 'guides/images-and-media.md',
-  schema: 'guides/content-modeling.md',
-  settings: 'guides/studio/settings.md', // TES-721
-  translations: 'guides/localization.md',
-  discussions: 'guides/discussions.md', // TES-585
-  query: 'guides/querying.md', // WS-A: query playground
-  submissions: 'guides/forms/submissions.md', // TES-721
-  plugins: 'extending/plugins.md',
-  releases: 'guides/releases.md', // TES-010
-  calendar: 'guides/calendar.md', // TES-501
-  notes: 'guides/notes.md', // TES-586
-  presentation: 'guides/visual-editing.md', // TES-009
-  automations: 'guides/automations.md', // TES-281
-  analytics: 'self-hosting/analytics.md', // 0.32 (TES-362): was Settings › Traffic
-  inbox: 'guides/inbox.md', // TES-771: the one Inbox (Needs you, Updates, My work; TES-879: All tasks)
-  activity: 'guides/activity.md', // 0.34 (TES-365): replaces the Agent activity feed
-  email: 'self-hosting/email.md', // TES-517: Insights › Email log
-  trash: 'guides/drafts-and-publishing/trash.md', // 0.40 (TES-387); TES-721: its own page
-}
-
 /** `notes`: the docs path of the release's detailed notes ("releases/0.54.0.md"), null when the section links none. */
 export interface Release { version: string; date: string; anchor: string; highlights: string[]; total: number; notes: string | null }
 

@@ -189,8 +189,8 @@
  "help": {
   "settings": "guides/studio/settings.md",
   "plugins": "extending/plugins.md",
-  "help": null,
-  "nothing": null
+  "help": "README.md",
+  "nothing": "README.md"
  },
  "tabsOfSeo": [
   "seo/seo",

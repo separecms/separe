@@ -14,9 +14,10 @@ const FILE = join(import.meta.dirname, 'snapshots/studio-navigation.json')
 const ROOT = join(import.meta.dirname, '..')
 type Any = any
 const nav = await studioModule('lib/nav')
-const { TOOL_HELP } = await studioModule('lib/docs')
-const { roleDefaults, searchSettings } = await studioModule('lib/nav-rules')
-const { groupNav, topTools, toolTabs } = await studioModule('lib/nav-sections')
+const { TOOLS, allowedTools, isProjectSection, pluginTool, sectionHelp, sidebarTools, toolInUse } = await studioModule('lib/tools')
+const { refusal } = await studioModule('lib/nav-tree')
+const { searchSettings } = await studioModule('lib/nav-rules')
+const { groupNav, topTools } = await studioModule('lib/nav-sections')
 const orgs = await studioModule('lib/organizations')
 const admin = await studioModule('screens/instance/nav')
 const { routeScreen } = await studioModule('lib/assistant-location')
@@ -51,24 +52,20 @@ const PLUGINS = [
 ]
 
 // ------------------------------------------------------------------------------------------------ the project's tools
-/** The project's routes: the pattern, the tool it belongs to, its guards and its screen. */
-const ROUTES = (() => {
-  const src = readFileSync(join(ROOT, 'admin/src/App.tsx'), 'utf8').replace(/^\/\/.*$/gm, '')
-  const screens = new Map<string, string>()
-  for (const m of src.matchAll(/^const (\w+) = (?:named|lazy)\(\(\) => import\('([^']+)'\)(?:, '(\w+)'|\.then\(\(m\) => \(\{ default: m\.(\w+) \}\)\))/gm)) screens.set(m[1], `${m[2]}#${m[3] ?? m[4]}`)
-  return [...src.matchAll(/<Route path=":ds\/([^"]+)" element=\{page\((.*?)\)\} \/>/g)].map((m) => ({
-    path: m[1], module: /RequireModule module="(\w+)"/.exec(m[2])?.[1], tool: /RequireTool id="(\w+)"/.exec(m[2])?.[1], note: /note="([^"]+)"/.exec(m[2])?.[1],
-    screen: screens.get([...m[2].matchAll(/<(\w+)/g)].map((x) => x[1]).find((x) => screens.has(x))!)!,
-  })).sort((a, b) => (a.path < b.path ? -1 : 1))
-})()
-const BADGE: Record<string, string> = { submissions: 'new', discussions: 'unread' }
-const toolList = (): Any[] => [nav.DASHBOARD_NAV, ...nav.PROJECT_NAV].map((t: Any) => ({ id: t.id, label: t.label, icon: icon(t.icon), section: t.section, hint: t.hint, help: TOOL_HELP[t.id], ...(BADGE[t.id] ? { badge: BADGE[t.id] } : {}) }))
-const routeOutcome = (p: Any, r: Any) => (r.module && !p.moduleOn(r.module) ? `module ${r.module} is off` : r.tool && !nav.navAllowed(p, { perm: nav.PROJECT_NAV.find((t: Any) => t.id === r.tool).perm }) ? 'role' : 'ok')
-const sidebar = (p: Any) => groupNav(nav.PROJECT_NAV.filter((t: Any) => nav.navShown(p, { waiting: 0 }, t)), topTools(PLUGINS)).map((g: Any) => `${g.section.label}: ${g.items.map((x: Any) => x.id ?? `${x.plugin}/${x.name}`).join(' ')}`)
-const palette = (p: Any) => nav.allTools(p).map((t: Any) => t.id).join(' ')
-const defaults = (p: Any) => roleDefaults({ admin: p.perms.has('admin'), can: p.can }).join(' ')
-const helpOf = (section: string) => TOOL_HELP[section]
-const isProjectSection = (s: string) => nav.PROJECT_SECTIONS.has(s)
+/** The project's routes: the pattern, its tool and its screen (a lazy import: read from the source, never loaded). */
+const APP = readFileSync(join(ROOT, 'admin/src/App.tsx'), 'utf8')
+const imported = (src: string) => /import\((['"])(.+?)\1\)/.exec(src)![2]
+const placeOf = (name: string) => `${imported(new RegExp(`^const ${name} = .*`, 'm').exec(APP)![0])}#${name}`
+const ROUTES: Any[] = [
+  ...TOOLS.flatMap((tool: Any) => tool.routes.map((r: Any) => ({ path: r.path, tool, note: tool.refusedNote, screen: `${imported(String(r.screen.load))}#${r.screen.name}` }))),
+  ...[...APP.matchAll(/<Route path=":ds\/([^"]+)" element=\{page\(<(\w+)/g)].map((m) => ({ path: m[1], screen: placeOf(m[2]) })),
+].sort((a, b) => (a.path < b.path ? -1 : 1))
+const plugin = (t: Any) => pluginTool(t, PLUGINS, () => null)
+const toolList = (): Any[] => TOOLS.map((t: Any) => ({ id: t.id, label: t.label, icon: icon(t.icon), section: t.section, hint: t.hint, help: t.help, ...(t.badge ? { badge: t.badge.word } : {}) }))
+const routeOutcome = (p: Any, r: Any) => { const why = r.tool && refusal(r.tool, p); return why === 'module' ? `module ${r.tool.module} is off` : why ? 'role' : 'ok' }
+const sidebar = (p: Any) => groupNav(allowedTools(p).filter((t: Any) => t.id !== 'dashboard' && toolInUse(p, t)), topTools(PLUGINS).map(plugin)).map((g: Any) => `${g.section.label}: ${g.items.map((x: Any) => x.id).join(' ')}`)
+const palette = (p: Any) => allowedTools(p).map((t: Any) => t.id).join(' ')
+const defaults = (p: Any) => sidebarTools(p).join(' ')
 
 // ------------------------------------------------------------------------------------------------ settings
 const ITEM_TABS = ['data/datasets', 'data/backups', 'ai/instructions', 'ai/calls', 'ai/agents', 'members/members', 'members/profiles']
@@ -160,8 +157,8 @@ const actual = JSON.parse(JSON.stringify({
   tools: toolList(),
   routes: ROUTES.map((r) => `${r.path} → ${r.screen}${r.note ? ` (${r.note})` : ''}`),
   projectSections: ['dashboard', 'content', 'inbox', 'query', 'settings', 'help', 'plugins', 'tasks', 'nothing'].filter(isProjectSection),
-  help: Object.fromEntries(['settings', 'plugins', 'help', 'nothing'].map((s) => [s, helpOf(s) ?? null])),
-  tabsOfSeo: toolTabs(PLUGINS[2], PLUGINS).map((t: Any) => `${t.plugin}/${t.name}`),
+  help: Object.fromEntries(['settings', 'plugins', 'help', 'nothing'].map((s) => [s, sectionHelp(s)])),
+  tabsOfSeo: [plugin(PLUGINS[2]), ...plugin(PLUGINS[2]).tabs].map((t: Any) => t.id),
   settings: settingsList(),
   serverAdmin: adminList(),
   organization: orgList(),

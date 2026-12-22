@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -14,7 +14,7 @@ import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ProjectNavTools } from '@/components/app/ProjectNavTools' // TES-779, TES-822
+import { ProjectNavTools, type NavToolEntry } from '@/components/app/ProjectNavTools' // TES-779, TES-822
 import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar'
 import { CommandPalette } from '@/components/app/CommandPalette'
 import { TopbarSearch } from '@/components/app/TopbarSearch' // TES-881
@@ -31,24 +31,21 @@ import { HomeLogo } from '@/components/app/HomeLogo'
 import { UserMenu } from '@/components/app/UserMenu'
 import { ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
 import { InboxButton } from '@/components/inbox/InboxButton' // TES-879: the bell opens the Inbox; the only Needs you badge
-import { TOOL_HELP, docSlug } from '@/lib/docs'
+import { docSlug } from '@/lib/docs'
 import { ConnectionBar, FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808, TES-809
 import { cn } from '@/lib/utils'
 import { PluginsProvider } from '@/components/plugins/PluginsProvider' // WS-A
-import { toolPath } from '@/components/plugins/Slots' // WS-A
-import { pluginIcon, usePluginTools } from '@/components/plugins/PluginsProvider' // WS-A
+import { useProjectTools, useToolCounts } from '@/components/plugins/useProjectTools'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { siteStore } from '@/lib/sites'
 import { SiteSwitcher } from '@/components/sites/SiteSwitcher'
 import { useLiveUpdates } from '@/lib/live' // TES-008
 import { useLinksLive } from '@/lib/links' // TES-482
 import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // TES-287, TES-311
-import { useInboxCounts, useInboxStream } from '@/lib/inbox' // TES-771: Needs you; TES-843: its live stream
-import { useNewLeadCount } from '@/lib/forms' // WS-C 0.12: the Submissions badge
-import { useUnreadDiscussions } from '@/lib/discussions' // TES-585: the Discussions badge
-import { DASHBOARD_NAV, PROJECT_NAV, PROJECT_SECTIONS, SETTINGS_SECTIONS, navShown } from '@/lib/nav' // shared with the ⌘K palette
+import { useInboxStream } from '@/lib/inbox' // TES-843
+import { DASHBOARD, isProjectSection, sectionHelp, toolInUse, toolOpen, type ProjectTool } from '@/lib/tools'
+import { SETTINGS_SECTIONS } from '@/lib/nav'
 import { PageTrail, type Crumb } from '@/components/app/layout' // TES-880
-import { groupNav, toolTabs, topTools, type NavSectionId } from '@/lib/nav-sections' // 2026-11-16: the tools' sections (sidebar order, More); TES-517: tools with tabs
 import { SkipLink } from '@/components/app/SkipLink'
 import { PanelToggle } from '@/components/app/PanelToggle'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher' // 0.18 (WS-O2)
@@ -147,7 +144,7 @@ export function ProjectLayout() {
   if (!info || !schemaQ.data || cspReload) return <FullPageLoading inline={false} />
   if (!dsParam) return <Navigate to={`/p/${pid}/${datasets.some((d) => d.name === lastDs) ? lastDs : defaultDs}`} replace />
   // A link without the dataset (/p/<project>/submissions/…, as in form notification emails) opens that screen in the default dataset.
-  if (!datasets.some((d) => d.name === dsParam)) return <Navigate to={`/p/${pid}/${defaultDs}${PROJECT_SECTIONS.has(dsParam) ? loc.pathname.slice(`/p/${pid}`.length) + loc.search : ''}`} replace />
+  if (!datasets.some((d) => d.name === dsParam)) return <Navigate to={`/p/${pid}/${defaultDs}${isProjectSection(dsParam) ? loc.pathname.slice(`/p/${pid}`.length) + loc.search : ''}`} replace />
   return (
     <ProjectCtx.Provider value={ctx}>
       <PluginsProvider>
@@ -184,7 +181,7 @@ function ProjectTrail({ children }: { children: ReactNode }) {
   const [, , , , section, sub] = useLocation().pathname.split('/')
   const name = p.brand?.name ?? p.project.name
   const trail = useMemo<Crumb[]>(() => {
-    if (!section || section === DASHBOARD_NAV.id) return []
+    if (!section || section === DASHBOARD.id) return []
     const out: Crumb[] = [{ label: name, to: p.to('dashboard'), testId: 'crumb-project' }]
     if (section !== 'settings') return out
     out.push({ label: 'Settings', to: p.to('settings'), testId: 'crumb-settings' })
@@ -255,53 +252,33 @@ function useSection() {
 function useHelpHref() {
   const { pid, ds } = useProject()
   const section = useSection()
-  return { href: `/p/${pid}/${ds}/help${section === 'help' ? '' : '/' + docSlug(TOOL_HELP[section] ?? 'README.md')}`.replace(/\/$/, ''), active: section === 'help' }
+  return { href: `/p/${pid}/${ds}/help${section === 'help' ? '' : '/' + docSlug(sectionHelp(section))}`.replace(/\/$/, ''), active: section === 'help' }
 }
-
-/** How many things need this person: the Inbox's Needs you count (one rule on the server, src/inbox/service.ts inboxCounts). */
-function useWaiting() {
-  const { pid } = useProject()
-  // Every signed-in member may be an assignee: TES-843: the live Inbox stream keeps the count (and the Inbox, the bell
-  // and All tasks) current; while it is down the count polls (60 s and on focus).
-  useInboxStream(pid)
-  return useInboxCounts(pid).data?.needs ?? 0
-}
-
-/** One sidebar entry: a built-in tool or a plugin's tool. */
-interface NavEntry { key: string; href: string; label: string; icon: ComponentType<{ className?: string }>; active: boolean; badge: number }
-type CoreEntry = NavEntry & { section: NavSectionId }
-type PluginEntry = NavEntry & { plugin: string; name: string; section?: unknown }
 
 /**
  * The project's navigation (TES-779, TES-822: one sidebar in every look): Dashboard, the tools of the person's role,
  * their pins and More (components/app/ProjectNavTools.tsx), then Settings. The tools keep the order of their sections
- * (lib/nav-sections.ts), which More groups them by. Icons only when collapsed. Help is on the right of the top bar's
+ * (lib/tools.ts, lib/nav-sections.ts), which More groups them by. Icons only when collapsed. Help is on the right of the top bar's
  * account menu, `?` and ⌘K.
  */
 function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: boolean; onNavigate?: () => void; /** The desktop sidebar's collapse button (not in the sheet) */ onToggle?: () => void }) {
   const p = useProject()
-  const { pid, ds, can, to, papi } = p
-  const leadCount = useNewLeadCount(papi, pid, ds, can('content:read')) // WS-C (0.12): new form submissions
-  const pluginTools = usePluginTools()
+  const { pid, to } = p
   const loc = useLocation()
-  const section = useSection()
-  const waiting = useWaiting()
-  const state = { waiting }
-  const base = `/p/${pid}/${ds}`
-  const unreadDiscussions = useUnreadDiscussions() // TES-585
-  const badges: Record<string, number> = { submissions: leadCount, discussions: unreadDiscussions } // TES-879: the Inbox's count is on the bell only
-  const core: CoreEntry[] = PROJECT_NAV.filter((t) => navShown(p, state, t))
-    .map((t) => ({ key: t.id, href: `${base}/${t.id}`, label: t.label, icon: t.icon, active: section === t.id, badge: badges[t.id] ?? 0, section: t.section }))
-  // TES-517 (C1): a tool that is a tab of another tool has no entry; its parent's entry is active on every tab.
-  const plugins: PluginEntry[] = topTools(pluginTools).map((t) => {
-    const href = to(...toolPath(t.plugin, t.name))
-    const active = toolTabs(t, pluginTools).some((x) => loc.pathname.startsWith(to(...toolPath(x.plugin, x.name))))
-    return { key: href, href, label: t.title, icon: pluginIcon(t.icon), active, badge: 0, plugin: t.plugin, name: t.name, section: t.section }
-  })
-  const groups = groupNav<CoreEntry, PluginEntry>(core, plugins)
+  const segments = loc.pathname.split('/').slice(4) // /p/:pid/:ds/<segments>
+  // Every signed-in member may be an assignee: TES-843: the live Inbox stream keeps the Inbox, the bell and All tasks
+  // current; while it is down the count polls (60 s and on focus).
+  useInboxStream(pid)
+  const counts = useToolCounts()
+  const entry = (t: ProjectTool): NavToolEntry => {
+    const href = to(...t.path)
+    // A plugin's entry is keyed by its address: two plugins may name a tool alike.
+    return { key: t.plugin ? href : t.id, id: t.id, href, label: t.label, icon: t.icon, active: toolOpen(t, segments), badge: counts.get(t.id) ?? 0, badgeWord: t.badge?.word, section: t.section, hint: t.hint }
+  }
+  const tools = useProjectTools().flatMap((g) => g.items.filter((t) => toolInUse(p, t)).map(entry))
 
   /** One row; `extra` sits in the row after the link (a pin's ⋯ menu). */
-  const item = (e: NavEntry & { quiet?: boolean }, extra?: ReactNode) => {
+  const item = (e: NavToolEntry, extra?: ReactNode) => {
     const cls = cn('relative flex h-8 items-center gap-2.5 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
       collapsed ? 'w-8 justify-center' : 'w-full px-2.5', e.active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
     const { icon: Icon, badge, label, key } = e
@@ -311,24 +288,20 @@ function ProjectNav({ collapsed = false, onNavigate, onToggle }: { collapsed?: b
       {badge > 0 && (collapsed
         ? <span className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background" aria-hidden data-calm-hide={e.quiet ? '' : undefined} />
         : <CountPill count={badge} max={99} tone="primary" className="ml-auto" aria-hidden data-testid={`nav-badge-${key}`} data-quiet-count={e.quiet ? '' : undefined} />)}
-      {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'need you'}</span>}</>
+      {badge > 0 && <span className="sr-only">, {badge} {e.badgeWord}</span>}</>
     const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key} data-tour={`nav-${key}`}>{body}</Link>
     if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>
     return <li key={key}><Tooltip><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{label}{badge > 0 ? ` (${badge})` : ''}</TooltipContent></Tooltip></li>
   }
-  const list = (entries: NavEntry[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries.map((e) => item(e))}</ul>
-  const dashboard: NavEntry = { key: DASHBOARD_NAV.id, href: `${base}/${DASHBOARD_NAV.id}`, label: DASHBOARD_NAV.label, icon: DASHBOARD_NAV.icon, active: section === DASHBOARD_NAV.id, badge: 0 }
-  const hints = useMemo(() => new Map(PROJECT_NAV.map((t) => [t.id, t.hint])), [])
-  const tools = groups.flatMap((g) => g.items.map((x) => ({ ...x, section: g.section.id, hint: hints.get(x.key) })))
   return (
     <nav aria-label="Project" className="flex min-h-0 flex-1 flex-col">
       {/* The tools scroll; Settings stays in view below them. */}
-      <ProjectNavTools collapsed={collapsed} dashboard={dashboard} tools={tools} renderItem={item} onNavigate={onNavigate} />
+      <ProjectNavTools collapsed={collapsed} dashboard={entry(DASHBOARD)} tools={tools} renderItem={item} onNavigate={onNavigate} />
       <div className={cn('border-t py-2', collapsed ? 'flex flex-col items-center gap-0.5 px-2' : 'flex items-center gap-1 px-2.5')}>
         <div className={collapsed ? undefined : 'min-w-0 flex-1'}>
-          {list([
-            { key: 'settings', href: `${base}/settings`, label: 'Settings', icon: Settings, active: section === 'settings', badge: 0 },
-          ])}
+          <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')}>
+            {item({ key: 'settings', id: 'settings', href: to('settings'), label: 'Settings', icon: Settings, active: segments[0] === 'settings', badge: 0 })}
+          </ul>
         </div>
         {/* As a Content pane's in its header. */}
         {onToggle && <PanelToggle open={!collapsed} label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} tooltipSide="right" onClick={onToggle} data-testid="sidebar-toggle" />}
