@@ -19,6 +19,7 @@ import {
   AUTONOMY_HINT, AUTONOMY_LABEL, ROLE_LABEL, agentTemplateKeys, agentTemplatesApi, aiAgentKeys,
   type AgentGalleryParam, type AgentGalleryTemplate, type AgentTemplate,
 } from '@/lib/ai-agents'
+import { AbilityList } from './Abilities'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -187,7 +188,8 @@ function PickedForm({ pid, picked, onBack, onDone }: { pid: string; picked: Pick
                 : (
                   <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
                     <dt className="text-xs text-muted-foreground">Role</dt><dd>{agent.role ? ROLE_LABEL[agent.role] : '—'}</dd>
-                    <dt className="text-xs text-muted-foreground">Autonomy</dt><dd>{AUTONOMY_LABEL[agent.autonomy]} <span className="block text-xs text-muted-foreground">{AUTONOMY_HINT[agent.autonomy]}</span></dd>
+                    <dt className="text-xs text-muted-foreground">On its own</dt><dd>{AUTONOMY_LABEL[agent.autonomy]} <span className="block text-xs text-muted-foreground">{AUTONOMY_HINT[agent.autonomy]}</span></dd>
+                    {agent.abilities && <dd className="sm:col-span-2"><AbilityList abilities={agent.abilities} /></dd>}
                     <dt className="text-xs text-muted-foreground">Tools</dt><dd className="font-mono text-xs">{agent.tools.toolsets.join(', ')}{agent.tools.deny?.length ? <span className="block font-sans text-muted-foreground">Never: {agent.tools.deny.join(', ')}</span> : null}</dd>
                     <dt className="text-xs text-muted-foreground">Writes</dt><dd className="text-xs">{agent.role === 'viewer' ? 'Nothing: it only reads' : agent.scope?.types?.write?.length ? <span className="font-mono">{agent.scope.types.write.join(', ')}</span> : 'Every type its role allows'}</dd>
                     <dt className="text-xs text-muted-foreground">Instructions</dt><dd className="text-xs whitespace-pre-wrap text-muted-foreground" data-testid="agent-gallery-instructions">{agent.instructions}</dd>

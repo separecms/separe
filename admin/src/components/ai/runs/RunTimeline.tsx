@@ -11,7 +11,7 @@ import { Bot, ChevronRight, Cpu, Eye, FileDiff, Hand, Minimize2, ShieldAlert, St
 import { useOptionalProject, useProject } from '@/lib/project'
 import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 import { fullDate } from '@/lib/time'
-import { aiAgentKeys, aiRunsApi, fmtDuration, isActive, type RunChild, type RunDetail, type RunStepRow } from '@/lib/ai-agents'
+import { READ_BADGE, aiAgentKeys, aiRunsApi, fmtDuration, isActive, type RunChild, type RunDetail, type RunStepRow } from '@/lib/ai-agents'
 import { STEP_STATUS, stepLabel } from '@/components/ai/StepCards'
 import { ErrorState } from '@/components/app/common'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,10 +26,10 @@ const FOLD_FROM = 3
 export const runPath = (to: (...parts: string[]) => string, id: string) => to('settings', 'ai', 'calls', id)
 
 /** What a step is called in the timeline: a model call, a tool in plain words, a compaction, a note. */
-export function stepName(s: Pick<RunStepRow, 'kind' | 'name'>): { label: string; mono: boolean } {
+export function stepName(s: Pick<RunStepRow, 'kind' | 'name' | 'taint'>): { label: string; mono: boolean } {
   if (s.kind === 'model') return { label: 'Model call', mono: false }
   if (s.kind === 'compaction') return { label: s.name === 'clear_tool_results' ? 'Cleared old tool results' : 'Summarized earlier rounds', mono: false }
-  if (s.kind === 'note') return { label: s.name === 'tainted' ? 'Read untrusted input' : s.name === 'step_limit' ? 'Stopped at the step limit' : s.name, mono: false }
+  if (s.kind === 'note') return { label: s.name === 'tainted' ? READ_BADGE[s.taint ?? 'outside'] : s.name === 'step_limit' ? 'Stopped at the step limit' : s.name, mono: false }
   const label = stepLabel({ tool: s.name })
   return { label, mono: label === s.name }
 }
@@ -39,7 +39,7 @@ const isDelegation = (s: RunStepRow) => s.kind === 'tool' && !!s.childRunId
 function stepIcon(s: RunStepRow) {
   if (s.kind === 'model') return Cpu
   if (s.kind === 'compaction') return Minimize2
-  if (s.kind === 'note') return s.name === 'tainted' ? ShieldAlert : StickyNote
+  if (s.kind === 'note') return s.name === 'tainted' && s.taint !== 'team' ? ShieldAlert : StickyNote
   if (s.status === 'held') return Hand
   if (isDelegation(s)) return Workflow
   if (isProposal(s)) return FileDiff

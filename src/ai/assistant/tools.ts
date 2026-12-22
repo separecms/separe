@@ -26,7 +26,7 @@ import { RunStore } from '../runtime/store.ts'
 import { proposalStore, type StoredProposal } from '../proposals.ts' // TES-931
 import { continuesFrom } from '../runtime/continue.ts' // TES-932
 import { READ_RESULT_PAGE } from '../runtime/results.ts'
-import { noteUntrusted } from '../../lib/read-tracker.ts'
+import { noteMark } from '../runtime/taint.ts'
 
 export const MAX_TOOL_RESULT_CHARS = 12_000
 export const MAX_QUERY_ROWS = 50
@@ -281,7 +281,7 @@ export function readStoredResult(app: ToolContext['app'], ctx: Ctx, env: ToolRun
   const sameThread = !!own.threadId && of.threadId === own.threadId && own.starter === of.starter && !!own.userId && own.userId === of.userId
   if (!sameRun && !sameThread) throw notFound()
   // TES-551 (M3, security review): a stored result that was untrusted taints its reader too (the read tracker).
-  if (art.taint) noteUntrusted(art.taint)
+  if (art.taint) noteMark(art.taint)
   if (offset !== undefined && (!Number.isInteger(offset) || (offset as number) < 0)) throw new SepareError(400, 'bad_request', 'offset must be a whole number from 0', { hint: 'Start at 0 and use the next offset the previous page returned' })
   const from = Math.min((offset as number | undefined) ?? 0, art.chars)
   const page = art.content.slice(from, from + READ_RESULT_PAGE)

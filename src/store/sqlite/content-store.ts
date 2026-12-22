@@ -9,7 +9,7 @@
 // `revision_mismatch`, as an `ifRevisionID` mismatch does.
 import type { DatabaseSync } from 'node:sqlite'
 import type { Doc } from '../../query/index.ts'
-import type { ContentStore, Dataset, DatasetStoreStats, PreparedWrite, RetentionCandidate, RevisionMeta, TrashQuery, TrashRow, TrashReleaseVersion } from '../types.ts'
+import type { ContentStore, Dataset, DatasetStoreStats, PreparedWrite, RetentionCandidate, RevisionMeta, TrashQuery, TrashRow, TrashReleaseVersion, WriteLogEntry } from '../types.ts'
 import { ASSET_TYPES } from '../../schema/builtins.ts'
 import type { ValidationResult } from '../../schema/types.ts'
 import { tx, stmt, runQueued, inJson } from './db.ts'
@@ -21,6 +21,8 @@ import { baseOf } from '../../lib/names.ts'
 import { StoreHooks } from '../hooks.ts' // TES-878
 
 const COALESCE_MS = 60_000
+/** TES-935: rows of the write log one look at who wrote a document reads. */
+const MAX_LOG_ROWS = 200_000
 /** TES-290: rows per page of the Postgres mirror load (a few MB per round trip at typical document sizes). */
 const MIRROR_PAGE = 2000
 const UPSERT = `INSERT INTO documents (dataset_id,id,base_id,is_draft,type,rev,created_at,updated_at,doc,schema_version,error_count,warning_count,issues)
@@ -358,6 +360,21 @@ export class SqliteContentStore implements ContentStore {
         .all(ds.id, id, limit, ds.id, draft, limit, limit)) as any[]
     return rows.map((r) => ({ rev: r.rev, transactionId: r.transaction_id, author: r.author, kind: r.kind, createdAt: r.created_at, deleted: !!r.deleted, agent: r.agent ? JSON.parse(r.agent) : null,
       version: String(r.document_id).startsWith('drafts.') ? 'draft' as const : 'published' as const }))
+  }
+
+  writesTo(ds: Dataset, ids: readonly string[], from: string): Map<string, WriteLogEntry[]> | null {
+    // One index range (transactions_dataset: dataset, time). A few ids are matched in SQL first; the ids of each write
+    // are compared exactly.
+    const few = ids.length <= 20
+    const rows = this.db.prepare(`SELECT id, author, agent, created_at, document_ids FROM transactions WHERE dataset_id = ? AND created_at >= ?${few ? ` AND (${ids.map(() => `document_ids LIKE ? ${LIKE_ESCAPE}`).join(' OR ')})` : ''} ORDER BY created_at LIMIT ?`)
+      .all(ds.id, from, ...(few ? ids.map((id) => `%${likeEscape(id)}"%`) : []), MAX_LOG_ROWS + 1) as { id: string; author: string; agent: string | null; created_at: string; document_ids: string }[]
+    if (rows.length > MAX_LOG_ROWS) return null
+    const out = new Map<string, WriteLogEntry[]>(ids.map((id) => [id, []]))
+    for (const r of rows) {
+      const entry: WriteLogEntry = { transactionId: r.id, author: r.author, agent: r.agent ? JSON.parse(r.agent) : null, createdAt: r.created_at }
+      for (const id of new Set((JSON.parse(r.document_ids) as string[]).map(baseOf))) out.get(id)?.push(entry)
+    }
+    return out
   }
 
   revision(ds: Dataset, id: string, rev: string): Doc | null {

@@ -27,6 +27,7 @@
 //   POST            /v1/projects/:pid/ai/agents/:id/update-from-template   admin  { take?, dryRun? }: the template's current fields, the project's overrides kept (src/ai/agent-templates.ts)
 //   GET             /v1/projects/:pid/ai/recipes                     admin, agents module: the workflow recipes (src/ai/recipes.ts)
 //   POST            /v1/projects/:pid/ai/recipes/:id/install         admin (+ automations:write), not an agent  { dryRun? } → 201
+import { heldBecause, taintView } from '../../ai/runtime/taint-view.ts' // TES-935
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
@@ -34,11 +35,12 @@ import { can, principalKey } from '../../auth/permissions.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
 import { moduleEnabled, requireModule } from '../../modules.ts'
 import { getAgent, listAgents, updateAgent, type AgentProfile } from '../../ai/agents.ts'
-import { agentAccess, createAgent, customView, deleteAgent, updateCustomAgent, agentTokenOf } from '../../ai/custom-agents.ts'
+import { agentAccess, createAgent, customView, deleteAgent, updateCustomAgent, agentTokenOf, wouldHave } from '../../ai/custom-agents.ts'
 import { createTemplate, deleteTemplate, getTemplate, instantiateTemplate, listTemplates, projectTemplates, templateView, updateFromTemplate, updateTemplate } from '../../ai/agent-templates.ts' // TES-551 (M6)
 import { TEAM_RECIPES, getRecipe, installRecipe, recipeView } from '../../ai/recipes.ts' // TES-551 (M6)
 import { createFromAgentTemplate, getAgentTemplate, listAgentTemplates } from '../../ai/agent-gallery.ts' // TES-844
 import { agentToolList, MAX_AGENT_TOOLS } from '../../mcp/server.ts'
+import { agentAbilities } from '../../ai/abilities.ts' // TES-935
 import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai/kill.ts'
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
 import { revertRun } from '../../ai/runtime/revert.ts'
@@ -95,6 +97,12 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     return { toolList: { offered: r.tools.length, max: MAX_AGENT_TOOLS, leftOut: r.leftOut } }
   }
 
+  /** TES-935: a custom agent's Can / Asks first / Cannot and the private types it gets nothing from, as its settings (saved or checked) give them. */
+  const withAbilities = <T extends { agent: object }>(pid: string, r: T): T => {
+    const a = r.agent as Pick<AgentProfile, 'kind' | 'role' | 'scope' | 'tools' | 'autonomy' | 'requireApproval' | 'trust'>
+    return a.kind === 'custom' && a.role ? { ...r, agent: { ...r.agent, abilities: agentAbilities(app, wouldHave(app, pid, a.role, a.scope), { ...a, projectId: pid }) } } : r
+  }
+
   // ---------------------------------------------------------------------------------------------- kill switches
   const pauseBody = async (c: Context<Env>) => {
     const b = await body(c)
@@ -144,13 +152,13 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
     const r = createAgent(app, a, rest, { dryRun: dry })
-    return c.json(r, dry ? 200 : 201)
+    return c.json(withAbilities(a.projectId, r), dry ? 200 : 201)
   })
   http.get('/v1/projects/:pid/ai/agents/:id', (c) => {
     const a = projectAccess(c); h.need(a, 'content:read')
     nocache(c)
     const agent = agentOf(a, c.req.param('id')!)
-    return c.json({ agent: { ...viewOf(agent, a, true), ...toolListOf(agent), ...activityOf(agent, a) } })
+    return c.json(withAbilities(a.projectId, { agent: { ...viewOf(agent, a, true), ...toolListOf(agent), ...activityOf(agent, a) } }))
   })
   http.put('/v1/projects/:pid/ai/agents/:id', async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
@@ -159,7 +167,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     if (agent.kind === 'custom') {
       const r = updateCustomAgent(app, a, agent, rest, { dryRun: dry })
       if (!dry && r.changed.includes('enabled') && !r.agent.enabled) runner().stopActive({ code: 'ai_agent_disabled', message: `The ${agent.name} agent was turned off` }, { projectId: a.projectId, agentId: agent.id })
-      return c.json(r)
+      return c.json(withAbilities(a.projectId, r))
     }
     if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agents', { hint: 'A person does this' })
     const r = updateAgent(app, a, agent.id, rest, { dryRun: dry })
@@ -222,10 +230,10 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     if (builtIn && !projectTemplates(app, a.projectId).some((t) => t.id === id || t.slug === id)) {
       const extra = Object.keys(rest).filter((k) => !['template', 'params', 'slug', 'name', 'enabled'].includes(k))
       if (extra.length) throw new SepareError(400, 'bad_request', `Unknown field ${extra[0]}`, { hint: 'template, params, slug, name, enabled; change the rest on the agent afterwards' })
-      return c.json(createFromAgentTemplate(app, a, builtIn, rest, { dryRun: dry }), dry ? 200 : 201)
+      return c.json(withAbilities(a.projectId, createFromAgentTemplate(app, a, builtIn, rest, { dryRun: dry })), dry ? 200 : 201)
     }
     const r = instantiateTemplate(app, a, rest, { dryRun: dry })
-    return c.json(r, dry ? 200 : 201)
+    return c.json(withAbilities(a.projectId, r), dry ? 200 : 201)
   })
   http.post('/v1/projects/:pid/ai/agents/:id/update-from-template', async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
@@ -290,10 +298,10 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     })
   }
   /** A run as GET …/runs/:id and the events stream show it (without the lease holder and the starter reference). */
-  const runOut = (r: Run, names: Map<string, AgentProfile>) => {
+  const runOut = (r: Run, names: Map<string, AgentProfile>, reader: Access) => {
     const { leaseHolder: _l, starterAs: _s, delegationKey: _k, ...run } = r
     const agent = r.agentId ? names.get(r.agentId) : undefined
-    return { ...run, stopped: stopOf(r), agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
+    return { ...run, taintSource: taintView(app, reader, runs(), r), stopped: stopOf(r), agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
   }
   const listView = (r: Run, names: Map<string, AgentProfile>) => {
     const { task: _t, input: _i, result: _r, leaseHolder: _l, starterAs: _s, delegationKey: _k, ...rest } = r
@@ -352,11 +360,11 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const calls = r.background ? runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, preview: aiCallPreview(app, a, x, true) })) : []
     const callOf = (id: string) => ((p) => p?.headline ?? p?.title ?? null)(calls.find((x) => x.id === id)?.preview)
     return c.json({
-      run: runOut(r, names),
+      run: runOut(r, names, a),
       steps: stepsOut(r, steps, titleOf),
       report: withTitles(runReport(app.admin.db, runs(), r, steps), titleOf, callOf), // TES-772
       ...(r.background ? {
-        approvals: calls.map(({ preview, ...x }) => ({ ...x, args: redactWhole(x.args), ...(preview ? { preview } : {}), taskId: `aicall:${x.id}` })),
+        approvals: calls.map(({ preview, ...x }) => ({ ...x, because: heldBecause(app, a, runs(), x), args: redactWhole(x.args), ...(preview ? { preview } : {}), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),
         // TES-771: what became of its proposals: applied (some fields, some edited by the reviewer) or rejected with a reason.
         proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision })),
@@ -396,7 +404,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     return sseStream(c, {
       slot, maxAgeMs: RUN_EVENTS.maxAgeMs, check, closeEvent: 'reconnect',
       open: (sink) => {
-        const sub: RunSubscriber = { runId: id, send: sink.send, end: sink.end, beat: sink.beat, close: sink.close, top: 0, open: new Set(), sig: '', view: (run) => runOut(run, names()) }
+        const sub: RunSubscriber = { runId: id, send: sink.send, end: sink.end, beat: sink.beat, close: sink.close, top: 0, open: new Set(), sig: '', view: (run) => runOut(run, names(), a) }
         const unsubscribe = hub.subscribe(sub)
         hub.open(sub, from)
         return unsubscribe

@@ -11,19 +11,19 @@ import { ProviderError, callErrorFor, modelCallError, publicErrorCode } from '..
 import type { AgentLimits } from '../agents.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { wrapData } from '../assistant/prompt.ts'
-import { decideCall, type Autonomy, type FloorReason } from '../autonomy.ts'
+import type { Autonomy, FloorReason } from '../autonomy.ts'
 import { argsSummary } from '../assistant/tools.ts'
 import type { RunStore } from './store.ts'
 import { shapeToolResult, type ArtifactTarget } from './results.ts'
 import { runInAiCall } from './scope.ts'
-import { publishes, recordTaint, sendsOut, taintMark, taintOf, type TaintSource } from './taint.ts'
+import { recordTaint, stricter, taintMark, taintOf, type TaintLevel, type TaintSource } from './taint.ts'
 import { ToolOutput } from './output.ts'
 import { trackReads } from '../../lib/read-tracker.ts'
+import { originJudge } from '../content-origin.ts' // TES-935
 import { prefixVersionOf } from './cache.ts'
-import { callEffects } from './classify.ts' // feat/comment-attachments: an attachment by URL is egress
-import { callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
+import { judgeCall } from './decide.ts' // TES-935
+import { callRefusal, supportsDryRun } from '../../mcp/server.ts'
 import { isEffectFreeDryRun } from '../../mcp/dry-runs.ts'
-import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import type { App } from '../../server/context.ts'
 import { isObj } from '../../lib/json.ts'
 import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, leftOf, limitError, noTries, roundsLeftNote, type RunLimit } from './turn-end.ts' // TES-932
@@ -107,7 +107,7 @@ export interface LoopInput<E> {
    * TES-551 (M3): the run starts tainted (the conversation read untrusted input in an earlier turn), and the fully
    * private types whose documents taint it when a tool returns one (src/ai/runtime/taint.ts).
    */
-  tainted?: boolean
+  taint?: TaintLevel | null
   taintTypes?: ReadonlySet<string>
 }
 
@@ -160,7 +160,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
   let error: LoopResult['error'] = null
   let cause: unknown
   let toolCalls = 0, rounds = 0
-  let tainted = !!i.tainted
+  let level = i.taint ?? null
   // TES-932: turns that did not finish, the limit the run hit first, and whether the model was told that the end is near.
   const tries = noTries()
   let hit: { limit: RunLimit; max: number } | null = null
@@ -261,13 +261,9 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           // Decided in code, never by the model: the floor holds at every autonomy level. The facts are the call's
           // (2026-11-24: a call-dependent tool reads when its arguments only read).
           const args = isObj(tc.arguments) ? tc.arguments as Record<string, unknown> : {}
-          const facts = callFacts(tool, args)
+          const { decision: d, facts, effects, egress } = judgeCall(i.app, tool, args, { autonomy: i.autonomy, requireApproval: i.requireApproval, taint: level },
+            i.published ? (id) => i.published!(id, typeof args.dataset === 'string' ? args.dataset : undefined) : () => true)
           if (facts.readOnly) view.read = true
-          const effects = callEffects(i.published ? (id) => i.published!(id, typeof args.dataset === 'string' ? args.dataset : undefined) : () => true, tool.name, args)
-          // A tool that reaches outside Separe (egress, or annotated open-world: it fetches an address or calls an outside
-          // service), from its marks and this call's arguments: the one rule of src/ai/runtime/taint.ts.
-          const egress = sendsOut(tool, effects)
-          const d = decideCall(i.autonomy, { approval: toolBoundary(tool.name, args, i.app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress, exposes: effects.exposes, destroys: effects.destroys, untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, publishes: publishes(facts), launches: effects.launches }, { tainted }, i.requireApproval)
           // With a person present (the assistant): every call that can send data out or fetch an address waits for the
           // click, read or not, tainted or not (untrusted text of an earlier turn stays in the history). TES-933: a dry run
           // runs without the click, past the floor and an ask-first list too, but only of a tool on the closed list of
@@ -280,15 +276,15 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           }
           if (i.hold && args.dryRun === true && !supportsDryRun(tool)) out = fail('dry_run_unsupported', `${tool.name} has no dry run; call it without dryRun`, 'Not run: no dry run')
           else if (i.hold && egress && !tool.proposes) out = await hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
-          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runInAiCall({ runId: i.runId, projectId: i.ctx!.project.id, agentId: i.env.agent.id, floorApproved: false, writes: 0, tainted, seq: step.seq }, // as the call itself runs, so it refuses the same
-            () => runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())))
+          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runInAiCall({ runId: i.runId, projectId: i.ctx!.project.id, agentId: i.env.agent.id, floorApproved: false, writes: 0, taint: level, seq: step.seq }, // as the call itself runs, so it refuses the same
+            () => runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set(), i.app)))
           else if (d.kind !== 'run' && i.hold) out = await hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
           else if (d.kind === 'approval') out = fail('approval_required', `${tool.name} needs a person's approval${d.floor ? ` (${d.floor.replace(/_/g, ' ')})` : ''}; this agent cannot ask for it here. Tell the person what to do instead.`, `Held: ${d.floor ?? 'approval'}`)
           else if (d.kind === 'propose') out = fail('proposal_only', `This agent proposes changes and does not run ${tool.name}; propose the change instead.`, 'Not run: proposals only')
-          else out = await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())
+          else out = await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set(), i.app)
           // TES-551 (M3): an untrusted tool taints the run whatever happened to the call; a result with a document of a
           // fully private type does too. Later calls that send data out or publish wait for a person.
-          if (!tainted) taint = out.taint !== undefined ? out.taint : taintOf(tool, undefined, i.taintTypes ?? new Set())
+          if (level !== 'outside') taint = out.taint !== undefined ? out.taint : taintOf(tool, undefined, i.taintTypes ?? new Set())
         }
         view.status = out.isError ? 'error' : out.held ? 'held' : 'ok'
         view.summary = out.summary
@@ -299,7 +295,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         if (!out.held) view.output = stepOutput(out.content)
         i.runs.finishStep(i.runId, step.seq, { status: out.isError ? 'error' : out.held ? 'held' : 'ok', resultChars: out.chars || out.content.length, resultRef: out.ref ?? null, ...(out.isError ? { error: out.summary.slice(0, 200) } : {}),
           detail: { summary: out.summary, target: view.target, read: view.read } }) // TES-772: the run timeline
-        if (taint) { tainted = true; recordTaint(i.runs, i.runId, taint) }
+        if (taint) { level = stricter(level, taint.level ?? 'outside'); recordTaint(i.runs, i.runId, taint) }
         transcript.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: out.content, ...(out.isError ? { isError: true } : {}) })
         toolResults.push({ toolCallId: tc.id, name: tc.name, content: out.content, isError: !!out.isError })
         for (const ev of i.drain()) { extras = true; yield { type: 'extra', event: ev } }
@@ -355,17 +351,17 @@ export function dryRunDone<T extends { content: string; summary: string; isError
  * Run one registry tool for the model: its result shaped to its limit and wrapped as data (stored whole as a run
  * artifact when it is longer and the model has read_result), or its error as data.
  */
-async function runTool(tool: Tool, args: Record<string, unknown>, ctx: Ctx | null, env: ToolRunEnv, store: ArtifactTarget, types: ReadonlySet<string>): Promise<{ content: string; summary: string; isError?: boolean; chars: number; ref?: string; data?: unknown; taint: TaintSource | null }> {
+async function runTool(tool: Tool, args: Record<string, unknown>, ctx: Ctx | null, env: ToolRunEnv, store: ArtifactTarget, types: ReadonlySet<string>, app: App | undefined): Promise<{ content: string; summary: string; isError?: boolean; chars: number; ref?: string; data?: unknown; taint: TaintSource | null }> {
   // TES-551 (M3, security review): the call runs inside a read tracker, so the run is tainted by what it read.
   // TES-781: the instance-scope tools (src/ai/assistant/instance.ts) run without a project context.
-  const { result, tracker } = trackReads(types, async () => tool.run(args, ctx as Ctx, env))
+  const { result, tracker } = trackReads(types, async () => tool.run(args, ctx as Ctx, env), ctx && app ? originJudge(app, ctx.project.id) : undefined)
   try {
     const r = await result
-    const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, tracker.touched)
+    const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, tracker)
     return { ...shapeToolResult(tool, r, { ...store, taint: taintMark(taint) }), taint }
   } catch (e) {
     const se = e as SepareError
     const err = { error: publicErrorCode(se) ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
-    return { content: wrapData(`tool:${tool.name}`, JSON.stringify(err)), summary: `${err.error}: ${err.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker.touched) }
+    return { content: wrapData(`tool:${tool.name}`, JSON.stringify(err)), summary: `${err.error}: ${err.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker) }
   }
 }

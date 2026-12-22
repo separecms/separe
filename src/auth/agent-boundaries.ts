@@ -248,7 +248,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${P}/embed/settings`, studio('social-embeds')],
   // AI governance: agents, their goals and eval cases, instructions, personas, AI settings, the kill switch
   ['PUT', `${P}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
-  ['POST', `${P}/ai/agents/:id/goals/:goal/check`, A], ['POST', `${P}/ai/agents/:id/goals/:goal/fix`, A],
+  ['POST', `${P}/ai/agents/:id/goals/:goal/check`, A], ['POST', `${P}/ai/agents/:id/goals/try`, A], ['POST', `${P}/ai/agents/:id/goals/:goal/fix`, A],
   [W, `${P}/ai/agents/**`, studio('ai-agents')], [W, `${P}/ai/recipes/**`, studio('ai-agents')],
   ['POST', `${P}/ai/instructions/propose`, A],
   [W, `${P}/ai/instructions/**`, studio('ai-instructions')], [W, `${P}/ai/personas`, studio('ai-personas')],

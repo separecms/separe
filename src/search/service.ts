@@ -1003,7 +1003,7 @@ export class SearchService {
     for (const h of hits) {
       const doc = readable(h.base)
       if (!doc) continue // the index is ahead of the view, or the caller may not read it: never returned
-      noteDoc(doc) // TES-551 (M3): a hit of a fully private type taints an AI run (src/lib/read-tracker.ts)
+      noteDoc(doc, ctx.ds) // TES-551 (M3): a hit of a fully private type taints an AI run (src/lib/read-tracker.ts)
       let best: { lang: string; title: string; highlights: { path: string; snippet: string }[]; marks: number } | null = null
       for (const r of rows.get(h.base) ?? []) {
         if (q.filters.langs && !q.filters.langs.includes(r.lang)) continue

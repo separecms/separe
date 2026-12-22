@@ -2,6 +2,7 @@
 // SQL on the admin database, the same text on SQLite and Postgres. The service (./service.ts) decides who may do what.
 import type { AiEstimate } from '../estimate.ts'
 import type { DatabaseSync } from 'node:sqlite'
+import type { GoalMatch, GoalRule } from './rules.ts'
 import { newId, nowIso } from '../../lib/ids.ts'
 import { parseJsonColumn, str as s } from '../../lib/json.ts'
 import { stmt } from '../../store/sqlite/db.ts'
@@ -9,7 +10,8 @@ import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing ru
 
 /** What a check looks for: the documents that miss the goal. */
 export type GoalSpec =
-  | { kind: 'query'; filter: string; types?: string[] }
+  /** TES-935: `rules` are what a person or an agent picked instead of writing the filter; the filter is compiled from them (./rules.ts). */
+  | { kind: 'query'; filter: string; types?: string[]; rules?: GoalRule[]; match?: GoalMatch }
   | { kind: 'validation'; types?: string[] }
   | { kind: 'references'; types?: string[] }
   | { kind: 'translations'; types?: string[] }

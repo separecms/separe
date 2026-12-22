@@ -1,13 +1,12 @@
 // TES-772: "What it did" on an agent's page: its runs of the last 7 days (how many, the share that succeeded among the
 // finished ones, what they cost) and its latest runs, each with its status, report line and cost, linking to the run.
 // From GET …/ai/agents/:id (activity): project admins see every run of the agent, other people the runs they started.
-// Also the plain one-line summary of what the agent may do (role, autonomy and actions, quiet hours, budget) at the top
-// of its status strip.
+// Also the one line of its role, quiet hours and budget at the top of its status strip.
 import { Link } from 'react-router'
 import { ChevronRight, History } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { fmtUsd } from '@/lib/ai-governance'
-import { AUTONOMY_LABEL, ROLE_LABEL, TRUST_ACTIONS, actionEffect, type AgentView } from '@/lib/ai-agents'
+import { ROLE_LABEL, type AgentView } from '@/lib/ai-agents'
 import { EmptyState, SectionCard } from '@/components/app/common'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
@@ -15,29 +14,10 @@ import { RunStatusBadge } from './parts'
 import { ReportLine } from '../runs/RunReport'
 import { runPath } from '../runs/RunTimeline'
 
-/**
- * What the agent may do, in one line: its role, its autonomy and what each action comes to (actionEffect, the server's
- * order, so trust per action counts), its other ask-first entries, its quiet hours and its budget.
- */
-export function mayDoLine(a: Pick<AgentView, 'role' | 'autonomy' | 'requireApproval' | 'budget' | 'limits' | 'trust' | 'quietHours' | 'tools'>): string {
-  const role = a.role ? `${ROLE_LABEL[a.role]} role` : null
-  const by = new Map<string, string[]>()
-  for (const x of TRUST_ACTIONS) {
-    const e = actionEffect({ role: a.role, autonomy: a.autonomy, requireApproval: a.requireApproval, trust: a.trust, deny: a.tools.deny }, x.entry)
-    if (e.outcome !== 'never') by.set(e.outcome, [...(by.get(e.outcome) ?? []), x.label.toLowerCase()])
-  }
-  const list = (o: string) => (by.get(o) ?? []).join(', ')
-  const actions = [
-    by.has('act') || by.has('silent') ? `acts: ${[list('act'), list('silent')].filter(Boolean).join(', ')}` : null,
-    by.has('notify') ? `acts and tells the starter: ${list('notify')}` : null,
-    by.has('propose') ? `proposes: ${list('propose')}` : null,
-    by.has('ask') ? `asks a person first: ${list('ask')}` : null,
-  ].filter(Boolean).join('; ')
-  const more = a.requireApproval.filter((e) => !TRUST_ACTIONS.some((x) => x.entry === e)).length
-  const autonomy = `${AUTONOMY_LABEL[a.autonomy]}${actions ? `: ${actions}` : ''}${more ? `; ${more} more ${more === 1 ? 'tool or group asks' : 'tools or groups ask'} first` : ''}`
-  const quiet = a.quietHours ? `quiet ${a.quietHours.from}–${a.quietHours.to}` : null
+/** What the Can / Asks first / Cannot list (./Abilities.tsx) does not say: its role, its quiet hours and its budget. */
+export function settingsLine(a: Pick<AgentView, 'role' | 'budget' | 'limits' | 'quietHours'>): string {
   const budget = a.budget ? `${fmtUsd(a.budget.limitUsd)} a ${a.budget.period}` : 'the project’s budget'
-  return [role, autonomy, quiet, `${budget}, at most ${fmtUsd(a.limits.maxRunUsd)} a run`].filter(Boolean).join(' · ')
+  return [a.role ? `${ROLE_LABEL[a.role]} role` : null, a.quietHours ? `quiet ${a.quietHours.from}–${a.quietHours.to}` : null, `${budget}, at most ${fmtUsd(a.limits.maxRunUsd)} a run`].filter(Boolean).join(' · ')
 }
 
 export function AgentActivity({ agent }: { agent: AgentView }) {

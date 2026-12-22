@@ -33,7 +33,12 @@ export interface AiStamp { generated: AiGenerated; writtenAt: string; reviewedAt
    * wrote this content, and no person reviewed it since. A run that reads it is tainted; no version with it is
    * published without a person's review, on any path (untrusted_ai_content). A review drops it.
    */
-  untrusted?: true }
+  untrusted?: true
+  /**
+   * TES-935: the AI run that wrote this draft had read private content of the project's members (nothing from outside).
+   * It may be published; a run that reads it cannot send data out without a person. A review or a publish drops it.
+   */
+  internal?: true }
 
 const GENERATED = new Set(['generated', 'assisted'])
 const REVIEWS = new Set(['edit', 'publish', 'mark', 'approval'])
@@ -47,12 +52,13 @@ export function stampOf(v: unknown): AiStamp | undefined {
     out.reviewedAt = v.reviewedAt
     if (REVIEWS.has(v.review as string)) out.review = v.review as AiReview
   } else if (v.untrusted === true) out.untrusted = true
+  else if (v.internal === true) out.internal = true
   return out
 }
 
 /** A stamp without its review: an imported review is never trusted (an archive can say anything). */
 export function unreviewed(s: AiStamp | undefined): AiStamp | undefined {
-  return s ? { generated: s.generated, writtenAt: s.writtenAt, ...(s.untrusted ? { untrusted: true as const } : {}) } : undefined
+  return s ? { generated: s.generated, writtenAt: s.writtenAt, ...(s.untrusted ? { untrusted: true as const } : s.internal ? { internal: true as const } : {}) } : undefined
 }
 
 /**
@@ -128,6 +134,8 @@ export interface Writer {
   heldAt?: string
   /** TES-551 (M3): the AI writer had read untrusted input (its run is tainted, or this very call read some). */
   untrusted?: boolean
+  /** TES-935: the AI writer had read private content of the project's members, and nothing from outside. */
+  internal?: boolean
 }
 
 /** Whether ISO time `a` is at or before `b` (formats of the stores may differ; unparsable is never before). */
@@ -161,12 +169,14 @@ const NEUTRAL = new Set(['sync', 'visibility', 'cleanup'])
  */
 export function nextStamp(base: AiStamp | undefined, w: Writer, o: { kind: string; created: boolean; now: string; restoring?: boolean; /** a person's single-document edit of this version (not a query patch, a bulk change, a copy) */ personEdit?: boolean }): AiStamp | undefined {
   // TES-551 (M3): a review drops the untrusted mark with the rest of what it settles.
-  const reviewed = (b: AiStamp, review: AiReview): AiStamp => { const { untrusted: _u, ...rest } = b; return { ...rest, reviewedAt: o.now, review } }
+  const reviewed = (b: AiStamp, review: AiReview): AiStamp => { const { untrusted: _u, internal: _i, ...rest } = b; return { ...rest, reviewedAt: o.now, review } }
   if (o.kind === 'publish' || o.kind === 'review' || o.kind === 'unpublish') {
     if (!base || base.reviewedAt || o.kind === 'unpublish') return base
     if (w.person) return reviewed(base, o.kind === 'publish' ? 'publish' : 'mark')
     // An approved publish covers the content as it was when the call was held (isStaleApproval refuses the rest).
     if (w.approved && (!w.heldAt || atOrBefore(base.writtenAt, w.heldAt))) return reviewed(base, 'approval')
+    // TES-935: published content is what everyone may read: the mark of an internal draft goes (it is not for visitors).
+    if (o.kind === 'publish' && base.internal) { const { internal: _i, ...rest } = base; return rest }
     return base
   }
   // A restore (of a revision, a field, a block, the Trash) brings stored content back: it writes nothing new, whoever
@@ -179,6 +189,7 @@ export function nextStamp(base: AiStamp | undefined, w: Writer, o: { kind: strin
     // TES-551 (M3): a tainted run's write is untrusted, and stays so under a later AI write until a person reviews it
     // (a clean run cannot launder it).
     else if (w.untrusted || (base?.untrusted && !base.reviewedAt)) s.untrusted = true
+    else if (w.internal || (base?.internal && !base.reviewedAt)) s.internal = true
     return s
   }
   // Only a person's edit of this very document is a review (a duplicate, translation, template copy, restored revision,

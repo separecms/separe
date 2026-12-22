@@ -184,6 +184,7 @@ test('an organization template with locked instructions, copied into the project
     await expect(editor.getByTestId('agent-template')).toHaveAttribute('data-locked', 'true')
     await expect(editor.getByTestId('agent-instructions')).toBeDisabled()
     await expect(editor.getByTestId('agent-update-from-template')).toBeVisible()
+    await editor.getByTestId('agent-advanced-toggle').click()
     await expect(editor.getByTestId('agent-budget')).toHaveValue('3')
     await noOverflow(page)
 
@@ -206,6 +207,7 @@ test('an organization template with locked instructions, copied into the project
     await upd.getByTestId('template-update-apply').click()
     await expect(upd).toBeHidden()
     await expect(editor.getByTestId('agent-instructions')).toHaveValue('Short sentences, version two.')
+    if (!(await editor.getByTestId('agent-budget').isVisible())) await editor.getByTestId('agent-advanced-toggle').click()
     await expect(editor.getByTestId('agent-budget')).toHaveValue('1')
   } finally {
     await context.close()

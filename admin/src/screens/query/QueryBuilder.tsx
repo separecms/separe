@@ -185,7 +185,8 @@ export function FilterRow({ n, row, fields, field, lang, onChange, onRemove, ops
 }
 
 
-function ValueInput({ n, field, op, value, lang, onChange }: { n: number; field: BuilderField; op: Op; value: string; lang: string; onChange: (v: string) => void }) {
+/** The value of a condition for its field's kind; standing goals use it too (components/ai/agents/GoalRules.tsx). */
+export function ValueInput({ n, field, op, value, lang, onChange }: { n: number; field: BuilderField; op: Op; value: string; lang: string; onChange: (v: string) => void }) {
   const label = `Filter ${n} value`
   if (field.kind === 'reference' || field.kind === 'references' || field.kind === 'byline') return <DocumentPicker types={field.refTypes ?? []} value={value} lang={lang} onChange={onChange} label={label} />
   if (field.list) return (

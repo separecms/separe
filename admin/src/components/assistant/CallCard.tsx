@@ -8,6 +8,7 @@ import { CallPreview, callHeadline, type To } from '@/components/agent/CallPrevi
 import { plainResult, type HeldCall, type Proposal } from '@/lib/assistant'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { holdReason } from '@/lib/ai-agents'
 import { cn } from '@/lib/utils'
 import { CopyButton, SecretOnce } from '@/components/app/common'
 import { timeOnly } from '@/lib/time'
@@ -16,7 +17,7 @@ import { timeOnly } from '@/lib/time'
 const REASON: Record<string, string> = {
   write: 'Changes something in this project', policy: 'Needs your approval', delete: 'Deletes data', admin: 'An admin change', people: 'Changes members or roles',
   tokens: 'Changes API tokens', agents: 'Changes AI agents', snapshots: 'Backups and restores', copy: 'Copies data to another server', organization: 'Changes the organization',
-  instance: 'Changes the server', ai: 'Changes AI settings or instructions', egress_after_untrusted: 'Publishes or sends data out after reading outside input', exposes_private: 'Makes a private file public',
+  instance: 'Changes the server', ai: 'Changes AI settings or instructions', egress_after_untrusted: 'Publishes or sends data out after reading text from outside', egress_after_internal: 'Sends data out after reading private content', exposes_private: 'Makes a private file public',
   egress: 'Reaches outside Separe: fetches an address or sends data out',
   boundary: 'Always waits for a person (modules, plugins, webhooks, CORS, promoting data)',
 }
@@ -40,7 +41,7 @@ export function CallCard({ call: c, to, dataset, onNavigate, busy, appliesFirst 
             <span className="text-sm font-medium break-words" data-testid="approval-headline">{callHeadline(c.preview, c.title)}</span>
             {c.dryRun && <Badge variant="secondary" className="text-[10px]" data-testid="call-dry-run">Dry run</Badge>}
           </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">{REASON[c.reason] ?? 'Needs your approval'}{c.dryRun && '. The change itself needs another card.'}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{holdReason(c.reason, c.because, { [c.reason]: 'Needs your approval', ...REASON })}{c.dryRun && '. The change itself needs another card.'}</p>
         </div>
       </header>
       {c.preview ? <>

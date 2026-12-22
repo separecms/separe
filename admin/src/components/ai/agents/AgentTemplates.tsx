@@ -11,7 +11,7 @@ import { ArrowRight, Bot, ChevronRight, Loader2, Lock, Pencil, Plus, Puzzle, Ref
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import {
-  AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TEMPLATE_FIELD_LABEL, agentTemplateKeys, agentTemplatesApi,
+  AUTONOMY_LABEL, AUTONOMY_QUESTION, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TEMPLATE_FIELD_LABEL, agentTemplateKeys, agentTemplatesApi,
   type AgentLimits, type AgentRole, type AgentTemplate, type AgentTemplateInput, type AgentTools, type AgentView, type Autonomy, type TemplateChange, type TemplateField, type TemplateUpdate,
 } from '@/lib/ai-agents'
 import { SPECIAL_TOOLSETS } from '@/lib/agent'
@@ -73,7 +73,7 @@ export function OrgAgentTemplates({ oid, canWrite }: { oid: string; canWrite: bo
                   {t.description && <p className="line-clamp-2 text-xs text-muted-foreground">{t.description}</p>}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">{ROLE_LABEL[t.role]}</Badge>
-                    <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">Autonomy: {AUTONOMY_LABEL[t.autonomy]}</Badge>
+                    <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{AUTONOMY_LABEL[t.autonomy]}</Badge>
                     {t.instructionsLocked && <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal" title="Projects cannot change the copies' instructions"><Lock className="size-3" aria-hidden />Locked instructions</Badge>}
                     <span className="text-[11px] text-muted-foreground tabular-nums">Version {t.version}{t.copies !== undefined ? ` · ${t.copies} cop${t.copies === 1 ? 'y' : 'ies'}` : ''}</span>
                   </div>
@@ -160,7 +160,7 @@ function TemplateDialog({ oid, template: t, onClose, onSaved }: { oid: string; t
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
-              <Label htmlFor="tpl-autonomy">Autonomy</Label>
+              <Label htmlFor="tpl-autonomy">{AUTONOMY_QUESTION}</Label>
               <Select value={d.autonomy} onValueChange={(v) => set({ autonomy: v as Autonomy })}>
                 <SelectTrigger id="tpl-autonomy" className="w-full" aria-invalid={!!err('autonomy') || undefined} data-testid="tpl-autonomy"><SelectValue /></SelectTrigger>
                 <SelectContent position="popper">{AUTONOMIES.map((a) => <SelectItem key={a} value={a} disabled={a === 'auto' && d.role !== 'editor'}>{AUTONOMY_LABEL[a]}{a === 'auto' && d.role !== 'editor' ? ' (needs Editor)' : ''}</SelectItem>)}</SelectContent>

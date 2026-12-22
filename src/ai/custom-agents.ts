@@ -155,8 +155,8 @@ export function beyond(app: App, projectId: string, inner: Access, outer: Access
   return [...new Set(out)]
 }
 
-/** The access a credential with this role and scope would have (for the checks before it exists). */
-function wouldHave(app: App, projectId: string, role: AgentRole, scope: AgentProfile['scope']): Access {
+/** The access a credential with this role and scope would have (for the checks before it exists, and src/ai/abilities.ts). */
+export function wouldHave(app: App, projectId: string, role: AgentRole, scope: AgentProfile['scope']): Access {
   const token = { id: 'tok_agent_check', projectId, label: 'check', prefix: '', role, permissions: tokenRolePermissions(role), datasets: scope.datasets ?? null,
     createdBy: null, createdAt: nowIso(), lastUsedAt: null, types: scopeTypes(scope) } as ApiToken
   return resolveAccess({ kind: 'token', token }, projectId, () => undefined)

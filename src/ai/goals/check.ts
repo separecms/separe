@@ -3,6 +3,7 @@
 // model is called and nothing is written: what the agent would do about them is the plan of the report (./service.ts).
 //
 //   query          a GROQ-lite filter, true for each document that misses the goal ("!defined(description)")
+//                  (TES-935: or rules picked from the schema, which compile to one, ./rules.ts)
 //   validation     documents with validation errors (the stored result of the schema's rules)
 //   references     documents that reference a document or asset that does not exist (weak references skipped)
 //   translations   translation groups with an outdated or missing translation
@@ -16,6 +17,7 @@ import { translationsReport } from '../../content/i18n.ts'
 import { baseOf } from '../../lib/names.ts'
 import { isObj } from '../../lib/json.ts'
 import type { GoalSpec, ReportDocument } from './store.ts'
+import { filterParams } from './rules.ts'
 
 export const GOAL_CHECK_KINDS = ['query', 'validation', 'references', 'translations'] as const
 export type GoalCheckKind = (typeof GOAL_CHECK_KINDS)[number]
@@ -70,7 +72,7 @@ export function runCheck(app: App, ctx: Ctx, spec: GoalSpec, max: number): Check
   }
   const docs = candidates(app, ctx, spec.types)
   if (spec.kind === 'query') {
-    const hits = app.content.evaluateEach(ctx, 'drafts', spec.filter, {}, docs)
+    const hits = app.content.evaluateEach(ctx, 'drafts', spec.filter, filterParams(spec.filter, Date.now()), docs)
     docs.forEach((d, i) => { if (hits[i] === true) add({ id: baseOf(d._id), type: String(d._type), title: titleOf(d) }) })
   } else if (spec.kind === 'validation') {
     const byId = new Map(docs.map((d) => [baseOf(d._id), d]))

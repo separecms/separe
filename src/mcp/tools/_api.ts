@@ -26,7 +26,7 @@ interface ApiToolDef {
   confirmFor?: Tool['confirmFor']
   /** TES-551: runtime facts for the autonomy floor (src/ai/autonomy.ts). */
   egress?: boolean
-  untrustedOutput?: boolean
+  untrustedOutput?: boolean | 'documents'
   /** TES-699: one call in a person's words, for the approver (Tool.explain). */
   explain?: Tool['explain']
   /** The HTTP call for the arguments; `pid` is the project id. */
@@ -41,7 +41,7 @@ const saysDryRun = (c: ApiCall) => c.method === 'GET' || c.path.endsWith('/dry-r
 export function apiTool(tc: ToolContext, d: ApiToolDef): Tool {
   const ann = typeof d.ann === 'string' ? ANN[d.ann] : d.ann
   return {
-    name: d.name, title: d.title, group: d.group, toolset: d.toolset, perm: d.perm, confirm: d.confirm, description: d.description, ...(d.sensitiveArgs ? { sensitiveArgs: d.sensitiveArgs } : {}), ...(d.module ? { module: d.module } : {}), ...(d.policyFor ? { policyFor: d.policyFor } : {}), ...(d.confirmFor ? { confirmFor: d.confirmFor } : {}), ...(d.egress ? { egress: true } : {}), ...(d.untrustedOutput ? { untrustedOutput: true } : {}), ...(d.explain ? { explain: d.explain } : {}),
+    name: d.name, title: d.title, group: d.group, toolset: d.toolset, perm: d.perm, confirm: d.confirm, description: d.description, ...(d.sensitiveArgs ? { sensitiveArgs: d.sensitiveArgs } : {}), ...(d.module ? { module: d.module } : {}), ...(d.policyFor ? { policyFor: d.policyFor } : {}), ...(d.confirmFor ? { confirmFor: d.confirmFor } : {}), ...(d.egress ? { egress: true } : {}), ...(d.untrustedOutput ? { untrustedOutput: d.untrustedOutput } : {}), ...(d.explain ? { explain: d.explain } : {}),
     annotations: { title: d.title, ...ann },
     inputSchema: toolHelpers.obj(d.props ?? {}, d.required ?? []),
     run: async (a) => {

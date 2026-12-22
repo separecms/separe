@@ -22,7 +22,7 @@ import { agentInstructions } from '../custom-agents.ts'
 import { projectAiSettings } from '../access.ts'
 import { describeProjectModels, instanceModelKeys } from '../instance.ts'
 import { agentRunner, runNotFound } from './runner.ts'
-import { recordTaint } from './taint.ts'
+import { inheritTaint } from './taint.ts'
 import { REPLAY_MODES, RunStore, type ReplayMode, type Run } from './store.ts'
 
 const ACTIVE = ['queued', 'running', 'waiting']
@@ -105,7 +105,7 @@ export function replayRun(app: App, access: Access, runId: string, body: Record<
     autonomy: mode === 'proposals' ? 'suggest' : run.autonomy, budgetUsd: typeof body.budgetUsd === 'number' ? body.budgetUsd : undefined,
     origin: { kind: 'replay', runId: run.id, mode, ...(model ? { model } : {}), ...(instructions !== null ? { instructions } : {}), ...(dropped.length ? { dropped } : {}) },
   })
-  if (run.tainted) recordTaint(agentRunner(app).runs, r.id, { tool: run.id, reason: 'replay' })
+  inheritTaint(agentRunner(app).runs, r.id, run.taint, { tool: run.id, reason: 'replay', of: { runId: run.id } })
   app.activity.record({ action: 'ai.run_replayed', category: 'agents', projectId: run.projectId, dataset: dsName, actor: access, target: { type: 'ai_run', id: r.id, label: agent.name },
     summary: `Replayed a run of the ${agent.name} agent (${mode.replace('_', ' ')}${model ? `, ${model.model}` : ''}${instructions !== null ? ', other instructions' : ''})`,
     details: { runId: r.id, replayOf: run.id, mode, model: model ? `${model.provider}/${model.model}` : null, instructions: instructions !== null, ...(dropped.length ? { dropped } : {}) } })

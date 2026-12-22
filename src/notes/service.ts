@@ -34,6 +34,7 @@ import { SepareError, badRequest, unauthorized } from '../lib/errors.ts'
 import { pageInfo, readPaging, type PageInfo } from '../lib/paging.ts'
 import { newKey } from '../lib/ids.ts'
 import { isObj, type Obj } from '../lib/json.ts'
+import { noteDoc, noteDocs, noteUntrusted } from '../lib/read-tracker.ts' // TES-935
 import { can, personOf, uploaderKey } from '../auth/permissions.ts'
 import { assetUploader } from '../media/uploads.ts'
 import { dropUnusedPrivateFiles } from './files.ts'
@@ -211,6 +212,7 @@ export class NotesService {
   }
 
   view(ctx: Ctx, d: NoteDoc, extras: { counts?: Record<string, { open: number; resolved: number; comments: number }>; labels?: People; notebooks?: Map<string, { title: string; icon: string | null }> } = {}): NoteView {
+    noteDoc(d, ctx.ds) // TES-935: inside an AI tool call: who wrote the note decides what the run may do next
     const labels = extras.labels ?? this.#people(ctx)
     const nb = d.notebook?._ref
     const nbDoc = nb ? extras.notebooks?.get(nb) ?? (() => { const x = this.#raw(ctx).get(nb); return x?._type === NOTEBOOK_TYPE ? { title: String(x.title ?? ''), icon: iconOf(x) } : undefined })() : undefined
@@ -274,6 +276,7 @@ export class NotesService {
       return true
     }).sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true) || dir * (String(b._createdAt ?? '').localeCompare(String(a._createdAt ?? '')) || a._id.localeCompare(b._id)))
     const page = hit.slice(paging.offset, paging.offset + paging.pageSize)
+    noteDocs(page, ctx.ds) // TES-935: also when there are none
     const labels = this.#people(ctx)
     const books = this.notebooks(ctx, all)
     const names = new Map(books.map((b) => [b.id, { title: b.title, icon: b.icon }]))
@@ -287,6 +290,7 @@ export class NotesService {
     const d = this.note(ctx, id)
     const labels = this.#people(ctx)
     const state = noteState(this.app, ctx, d._id, this.#me(ctx), { detail: true })
+    if (state.reminders?.some((r) => r.text)) noteUntrusted(NOTE_TYPE) // TES-935: nothing records whether an agent wrote a reminder's text
     return {
       ...this.view(ctx, d, { counts: this.#counts(ctx, [d._id]), labels }),
       body: Array.isArray(d.body) ? d.body : [],

@@ -18,8 +18,8 @@ export interface AiCallScope {
   floorApproved: boolean
   /** Documents the call wrote (filled by the commit listener). */
   writes: number
-  /** TES-551 (M3): the run had read untrusted input before this call: its writes are marked untrusted (src/ai/provenance.ts). */
-  tainted?: boolean
+  /** TES-551 (M3): what the run had read before this call (TES-935: how strict it is): its writes carry the mark (src/ai/provenance.ts). */
+  taint?: 'outside' | 'team' | null
   /** TES-772: the step (tool call) of a background run: its writes are recorded per step too (revert per step). */
   seq?: number
 }

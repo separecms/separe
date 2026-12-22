@@ -1542,7 +1542,7 @@ export function seedGoals(app: App, projectId: string, owner: User) {
   if (!agent || new GoalStore(app.admin.db).ofAgent(agent.id).some((g) => g.title === DEMO_GOAL)) return
   const access = resolveAccess({ kind: 'user', user: owner }, projectId, () => 'owner')
   const { goal } = createGoal(app, access, agent, {
-    title: DEMO_GOAL, check: { kind: 'query', types: ['post'], filter: '!defined(seo.metaDescription) || length(seo.metaDescription) < 120' },
+    title: DEMO_GOAL, check: { kind: 'query', types: ['post'], rules: [{ field: 'seo.metaDescription', op: 'empty' }, { field: 'seo.metaDescription', op: 'shorter_than', value: 120 }] },
     fix: 'Write an SEO description of 120 to 158 characters in the post\'s language, from its title and excerpt. Keep the facts of the post.',
     schedule: { cron: '0 7 * * 1', timezone: 'Europe/Bratislava' }, events: ['document.published'], enabled: false,
   })

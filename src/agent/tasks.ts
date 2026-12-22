@@ -15,6 +15,7 @@
 // Routes: src/server/routes/tasks.ts. MCP: list_tasks, decide_task (src/mcp/tools/tasks.ts). Studio: Tasks.
 // The three stores stay as they are; this module lists and decides across them with one id scheme:
 //   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>   aiinstr:<id>
+import { heldBecause } from '../ai/runtime/taint-view.ts' // TES-935
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can, inDatasetScope, limitsReads, personOf, assertCan } from '../auth/permissions.ts'
@@ -414,7 +415,7 @@ function aiCallTask(app: App, access: Access, r: RunApproval): Task {
     requestedBy: { kind: 'agent', id: r.agentId, label: agent?.name ?? 'AI agent' },
     ...callDocument(preview),
     canDecide: status === 'open' && isPerson(access) && shown && !!run && ['waiting', 'queued', 'running'].includes(run.status) && mayApprove(app, access, r),
-    details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, dataset: r.dataset,
+    details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, because: heldBecause(app, access, new RunStore(app.admin.db), r), dataset: r.dataset,
       args: shown ? redactWhole(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(preview ? { preview } : {}), ...(shown ? {} : { hidden: true }),
       run: runRef(app, access, r.runId) },
   }
