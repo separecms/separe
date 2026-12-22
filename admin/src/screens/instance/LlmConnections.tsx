@@ -164,7 +164,7 @@ function SpendingCap({ view, draft, onChange }: { view: InstanceAiView; draft?: 
           {draft && onChange && <BudgetFields value={draft} onChange={onChange} idPrefix="org-ai-cap" />}
           <div className="min-w-0 rounded-lg border bg-muted/20 p-3" data-testid="org-ai-cap-usage">
             <BudgetBar spent={u.spentUsd} limit={u.limitUsd} period={u.period} resetsAt={u.resetsAt} />
-            <p className="mt-1 text-xs text-muted-foreground tabular-nums">{u.calls.toLocaleString('en')} calls {u.period === 'day' ? 'today' : `this ${u.period}`}</p>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">{u.calls.toLocaleString('en')} {u.calls === 1 ? 'call' : 'calls'} {u.period === 'day' ? 'today' : `this ${u.period}`}</p>
           </div>
         </div>
         {unpriced.length > 0 && <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="org-ai-cap-unpriced"><TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" />No price is known for {unpriced.join(', ')}: its calls count as $0. Enter the prices of the model above so the cap can hold them.</p>}
