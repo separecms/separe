@@ -84,6 +84,14 @@ Every tool is in exactly one toolset. A core tool is listed with `core` and with
 - **A plugin name**, such as `seo` or `ai-assets` (Plugin seo, …): the MCP tools of that plugin, while it is enabled in the project.
 - **`all`**: every tool the credential may call.
 
+Name the toolsets a task needs instead of `all`. The model reads the whole list with every request, and picks worse from a long one:
+
+<!-- toolsets-all:start -->
+`toolsets=all` on a server with every module and bundled plugin on is about **270 tools** and **107,000 tokens** (at four characters a token) for an instance admin.
+<!-- toolsets-all:end -->
+
+A tool outside the list is still one call away, through `call_tool`.
+
 [Tools by toolset](#tools-by-toolset) names the tools of each one. A toolset is only a list: [modules](../self-hosting/modules.md) still switch tools on and off, and [policy groups](mcp-tools/policies.md#agent-policies) decide approvals and what the limited `call_api` of the assistant and custom agents may write. A policy group or module name is not a toolset.
 
 A name that is not a toolset is refused:

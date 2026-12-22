@@ -25,6 +25,7 @@ export const registerTranslationTools = () => registerToolProvider(({ app, proje
   const list: Tool[] = [
     {
       name: 'start_translation_job', toolset: 'i18n', egress: true, perm: 'content:write', title: 'Start translation job', group: 'content.write', annotations: { ...ANN.write, openWorldHint: true },
+      covers: ['POST /v1/projects/:pid/translation/jobs'],
       description: `Translate many documents in the background ("translate everything"): a type, a list of ids, into one or more locales. Providers: ${providers.join(', ')} (default ${svc.defaultProvider(project)}). ` +
         'Glossary terms are given to the translator and the results are checked against them. Results are drafts in the review queue (list_translation_reviews). With provider "agent" the job waits for you: ' +
         'read the work with get_translation_work and submit it with submit_translations. Use dryRun:true first to see the item count and characters. ' +
@@ -51,6 +52,7 @@ export const registerTranslationTools = () => registerToolProvider(({ app, proje
     },
     {
       name: 'submit_translations', toolset: 'i18n', perm: 'content:write', title: 'Submit translations', group: 'content.write', annotations: ANN.write,
+      covers: ['POST /v1/projects/:pid/translation/jobs/:id/submit'],
       description: 'Submit the translations of one waiting item (from get_translation_work): translations maps each segment id to its translated text. ' +
         'Writes a draft and puts it in the review queue; dryRun:true only checks completeness and the glossary.',
       inputSchema: obj({ jobId: { type: 'string' }, documentId: { type: 'string' }, lang: { ...loc, description: 'The work item\'s targetLocale' }, translations: { type: 'object', additionalProperties: { type: 'string' }, description: '{ "<segment id>": "translated text" }' }, dryRun, dataset }, ['jobId', 'documentId', 'lang', 'translations']),
@@ -65,6 +67,7 @@ export const registerTranslationTools = () => registerToolProvider(({ app, proje
     {
       // TES-517: one tool with a decision (was accept_translation and reject_translation).
       name: 'review_translation', toolset: 'i18n', perm: 'content:write', title: 'Accept, publish or reject translations', group: 'content.write', annotations: { ...ANN.destructive, idempotentHint: false },
+      covers: ['POST /v1/projects/:pid/translation/review'],
       policyFor: (a) => ({ group: a.decision === 'publish' ? 'content.publish' : 'content.write', readOnly: a.dryRun === true }),
       description: 'Decide translated drafts that wait for review. decision "accept" keeps them as drafts and closes the review (tokens need content:publish). "publish" makes the whole drafts live, also of items accepted before (content:publish; only when the user asked; dryRun: true first). ' +
         '"reject": a new translation document is discarded, localized values written by the job are reverted (dryRun: true first).',

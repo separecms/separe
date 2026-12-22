@@ -39,12 +39,12 @@ Arguments:
 - **`body`**: the JSON body. Request bodies are documented in the [HTTP API reference](../http-api.md).
 - **`dryRun`**: check a write without saving. Only routes that support it. Others fail with `400 dry_run_unsupported`. A read with `dryRun` returns a note and runs nothing.
 - **`confirm`**: must be `true` for `DELETE` and for destructive writes. Without it, the call fails with `400 confirmation_required`. The destructive writes:
-  - restoring a snapshot, a deploy, and `PUT …/schema` (the whole schema);
+  - restoring a snapshot, copying the project to another server, and `PUT …/schema` (the whole schema);
   - an import with `conflict=overwrite`, `schema` or `settings`;
   - promoting or copying a dataset, renaming a field, pruning revisions, rewriting asset URLs;
   - rotating a webhook secret, or an automation's hook key or secret;
   - sending a test email and resending an email;
-  - deleting submissions or redirects;
+  - deleting submissions, redirects or a page of a tree;
   - archiving the project, and transferring it to another organization;
   - every instance `DELETE`, `PUT` and `PATCH`, and the instance `POST`s that are hard to take back: installing or uninstalling a plugin, database maintenance, a test email or a resend, a restore of a server backup.
 

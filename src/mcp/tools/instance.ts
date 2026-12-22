@@ -76,6 +76,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
   if (creatable.length || catalog) {
     list.push({
       name: 'create_project', toolset: 'organizations', title: 'Create project', group: 'organizations', perm: 'admin', annotations: { title: 'Create project', ...ANN.write },
+      covers: ['POST /v1/organizations/:oid/projects'],
       description: 'Create a new, empty project in an organization: a name and, optionally, the name of its first dataset (default "production", public). ' +
         `organizationId names the organization (needed when you can create projects in several; list_organizations lists them${creatable.length ? `; you can create in: ${creatable.map((o) => `${o.name} (${o.id})`).join(', ')}` : ''}). The organization's project quota applies (409 quota_exceeded). ` +
         'Then build it for the website: read the site\'s code (or ask the person), model the content in its separe.config.ts and run `separe schema deploy` (or, for a live schema, upsert_type; get_schema format "field-types" lists the field types), ' +

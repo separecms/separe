@@ -28,6 +28,7 @@ registerToolProvider(({ app, project }): Tool[] => {
     },
     {
       name: 'get_document_urls', toolset: 'content', group: 'content.read', title: 'Get a document\'s URLs',
+      covers: ['POST /p/:pid/:ver/routes/:dataset/urls'],
       annotations: { title: 'Get a document\'s URLs', ...ANN.read },
       description: 'The published URL of a document in every language (any member id of a translation group works). Use it to write correct internal links; ' +
         'in GROQ, separe::url(ref, $lang) returns the same path. Empty when the type has no permalink or the document is not published. ' +

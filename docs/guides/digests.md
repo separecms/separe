@@ -215,7 +215,7 @@ Every part has an agent path. The MCP tools take `scope` (`project`, `organizati
 - `delete_digest`
 - `preview_digest`: the email as you get it, or `as` one recipient.
 - `send_digest`: `test: true` to you, `dryRun: true` for who would get it, otherwise a real send (`confirm: true`).
-- Pausing every digest is a route an agent calls with `call_api`: `PUT …/notification-pauses` with `{ "part": "digests", "paused": true, "until": "<ISO time>" }` (`until` optional), `"paused": false` to resume. `GET …/notification-pauses` answers the pause in force.
+- Pausing every digest is the settings section `notificationPauses`: `update_settings` with the value `{ part: "digests", paused: true, until: "<ISO time>" }` (`until` optional), `paused: false` to resume. `get_settings` answers the pause in force.
 
 A good order for an agent:
 
