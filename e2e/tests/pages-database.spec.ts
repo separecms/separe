@@ -490,6 +490,20 @@ test('table: inline edits of several kinds, fields shown as columns, open a row,
     await expect(page.getByTestId('view-row').first()).toBeVisible()
     const editor = page.getByTestId('cell-editor')
 
+    // A narrower title leaves no empty strip: another column takes the room. Double-click gives the width back.
+    if (!mobile) {
+      const frame = page.getByTestId('view-table-frame')
+      const free = () => frame.evaluate((el) => { const last = [...el.querySelectorAll('[data-testid=view-column]')].at(-1)!; return Math.round(el.getBoundingClientRect().right - last.getBoundingClientRect().right) })
+      const title = page.getByRole('separator', { name: 'Resize Title' })
+      const before = await title.getAttribute('aria-valuenow')
+      await title.focus()
+      await title.press('ArrowLeft')
+      await expect(title).not.toHaveAttribute('aria-valuenow', before!)
+      expect(await free()).toBeLessThanOrEqual(1)
+      await title.dblclick()
+      await expect(title).toHaveAttribute('aria-valuenow', before!)
+    }
+
     // Text: type, Enter commits and closes.
     await cell(page, 'Onboarding', 'summary').click()
     await editor.getByRole('textbox').fill(`Start here ${tag}`)

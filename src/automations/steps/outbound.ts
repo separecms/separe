@@ -85,7 +85,7 @@ defineStepRunner('http.request', async (ctx, input) => {
 defineStepRunner('webhook.send', async (ctx, input) => {
   const secrets = secretsIn(input)
   const raw = reveal(input) as Record<string, unknown>
-  if (typeof raw.secret !== 'string' || raw.secret.length < 8) throw new SepareError(422, 'invalid_input', 'webhook.send needs with.secret (at least 8 characters, usually { "secret": "NAME" })', { hint: 'Store it with PUT /v1/projects/:pid/automation-secrets/NAME' })
+  if (typeof raw.secret !== 'string' || raw.secret.length < 8) throw new SepareError(422, 'invalid_input', 'webhook.send needs with.secret (at least 8 characters, usually { "secret": "NAME" })', { hint: 'A person stores it in the Studio: Automations › Secrets' })
   const url = urlOf(raw.url)
   assertSecretHosts(secrets, url, 'webhook.send') // TES-450: the signing secret too (signatures of chosen payloads)
   const body = JSON.stringify(raw.payload ?? null)

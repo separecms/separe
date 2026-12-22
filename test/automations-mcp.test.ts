@@ -202,7 +202,6 @@ test('policy: automation tool groups; a builder whose enabling and running wait 
   assert.equal((await api('DELETE', '/automations/builder-made')).status, 'approval_required')
   assert.equal((await api('POST', '/automations/builder-made/run', {})).status, 'approval_required')
   assert.equal((await api('POST', '/automation-runs/nope/cancel', {})).status, 'approval_required')
-  assert.equal((await api('PUT', '/automation-secrets/BUILDER_KEY', { value: 'not-a-real-secret-123' })).status, 'approval_required')
   assert.equal((await api('POST', '/automations/validate', { definition: lead })).valid, true, 'validation is a read')
   assert.equal((await api('PUT', '/automations/builder-made', { definition: { ...lead, id: 'builder-made', title: 'Builder 2' } })).draftVersion, 2, 'saving a draft is "write": not held')
   // A policy can name the whole area.

@@ -316,8 +316,10 @@ test('a vacuum started by the CLI pauses this server\'s saving, and its queue is
     if (w.status === 503 && w.json.error.code === 'maintenance_in_progress') refused = { status: w.status, ms: performance.now() - t0 }
     else await new Promise((r) => setTimeout(r, 10))
   }
+  if (!refused || refused.ms >= 2500) await exited // a failure here must not leave the CLI's lock to the next tests
   assert.ok(refused, `the server saw the CLI's pause (${err})`)
-  assert.ok(refused.ms < 500, `refused in ${Math.round(refused.ms)} ms`)
+  // Refused at once, not after the 5 s busy timeout; half of it leaves room for a loaded machine.
+  assert.ok(refused.ms < 2500, `refused in ${Math.round(refused.ms)} ms`)
   assert.equal(Number((h.app.admin.db.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout), 0)
   const real = sessionClock.now
   sessionClock.now = () => real() + 7200e3

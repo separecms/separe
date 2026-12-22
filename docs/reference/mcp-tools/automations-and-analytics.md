@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # MCP: automations, analytics and email
@@ -77,7 +77,7 @@ Plain route calls have no tool: use `call_api`. Each route is judged in the grou
   DELETE /v1/projects/<project>/automations/<id>
   ```
 
-- Secrets (`automations.manage`): `GET …/automation-secrets`, `PUT …/automation-secrets/<NAME> { value, hosts? }`, `DELETE …/automation-secrets/<NAME>`.
+- Secrets: `GET …/automation-secrets` lists names, hints and hosts. Setting and deleting them is [Studio only](../permissions.md#studio-only).
 - Failure alerts: `GET …/automation-alerts?state=open,acknowledged,resolved` (`automations.read`) and `POST …/automation-alerts/<automationId>/acknowledge` (`automations.manage`; `409 no_open_alert` when there is none).
 - Validation alone, for a credential that may only read: `POST …/automations/validate { definition }` (`automations.read`).
 
