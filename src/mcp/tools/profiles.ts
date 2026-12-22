@@ -3,7 +3,7 @@
 import { registerToolProvider, toolHelpers } from '../registry.ts'
 import { apiTool, bool, enc, objectArg, str, pagingProps, pagingQuery } from './_api.ts'
 
-registerToolProvider((tc) => {
+export const registerProfileTools = () => registerToolProvider((tc) => {
   const p = (path: string) => `/v1/projects/${tc.project.id}/profiles${path}`
   const who = (user: unknown) => enc(typeof user === 'string' && user ? user : 'me')
   return [

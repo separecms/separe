@@ -8,7 +8,7 @@ import { SCOPES } from '../../i18n/translation/service.ts'
 
 const { obj, dataset, dryRun } = toolHelpers
 
-registerToolProvider(({ app, project }): Tool[] => {
+export const registerTranslationTools = () => registerToolProvider(({ app, project }): Tool[] => {
   // The tools carry module "translation": while it is off they are not listed and a call answers 404 module_disabled.
   const svc = translation(app)
   const locales = project.settings.i18n.languages.map((l) => l.id)

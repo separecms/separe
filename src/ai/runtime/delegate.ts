@@ -231,7 +231,7 @@ export const PARENT_ENDED = (parent: Pick<Run, 'id' | 'status'>) => ({ code: 'ai
  * to a run of an agent whose limits.maxDelegations is above 0, when another custom agent of the project is on. The
  * runner runs it (runner.ts): this definition is the schema and the description the model reads.
  */
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerDelegateTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   const { app } = tc
   const p = tc.access.principal
   const selfId = p.kind === 'token' ? p.token.agentId ?? null : null

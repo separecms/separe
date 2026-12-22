@@ -29,7 +29,7 @@ const LEVEL = ['scope', 'organizationId']
 
 const FILTERS = 'filters { action (required: names, prefix.*, or *), docType, dataset, actorKind, actor, project, outcome, via, category }: lists; !value leaves it out.'
 
-registerScopedTools((env): ScopedTool[] => [
+export const registerNotificationTools = () => registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_notification_channels', toolset: 'automations', module: 'notifications', title: 'List notification channels', group: GROUP, perm: 'admin', annotations: ann('List notification channels', ANN.read), policyFor: policy(true),
     description: 'Channels of a level (scope): id, name, kind (webhook | email | sms | chat), config, target (a URL by its host only), secrets (set or not), state (active | failing | paused | off), lastError, usedBy (rules).',

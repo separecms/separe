@@ -1,11 +1,15 @@
 import { DATASET_REQUESTS } from '../analytics/dataset-requests.ts'
 import { normalizeAnalyticsSettings } from '../analytics/settings.ts'
 import { ANALYTICS_WIDGETS } from '../dashboards/widgets/analytics.ts'
+import { analytics as collector, installAnalytics } from '../analytics/index.ts'
+import { registerAnalytics } from '../server/routes/analytics.ts'
+import { registerAnalyticsTools } from '../mcp/tools/analytics.ts'
 import { defineModule } from './define.ts'
 
 export const analytics = defineModule({
   name: 'analytics',
   adds: () => ({
+    tools: [registerAnalyticsTools],
     widgets: ANALYTICS_WIDGETS,
     datasetFields: [DATASET_REQUESTS],
     settings: [
@@ -15,4 +19,7 @@ export const analytics = defineModule({
         inFile: true },
     ],
   }),
+  middleware: installAnalytics,
+  routes: [registerAnalytics],
+  stop: (app) => collector(app).close(),
 })

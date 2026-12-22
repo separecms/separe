@@ -8,6 +8,7 @@ import { SepareError, badRequest, unauthorized, forbidden, isSqliteBusy, databas
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { holdsNul } from '../lib/names.ts' // TES-509
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
+import { installModuleMiddleware, registerModuleRoutes } from '../modules/index.ts' // TES-894
 import { Routes, assertRouteFacts, routeOf } from './route-facts.ts' // TES-894
 import { cookieMaxAge, sessionEndedError } from '../auth/sessions.ts' // TES-429
 import type { SessionRow } from '../store/sqlite/admin-store.ts'
@@ -24,9 +25,6 @@ import { registerSearchEngines } from './routes/search-engines.ts' // TES-765
 import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
-import { registerNotificationChannels } from './routes/notification-channels.ts' // the notifications module
-import { registerDigests } from './routes/digests.ts' // TES-819: the digests module
-import { registerChat } from './routes/chat.ts' // TES-833: the chat module
 import { safeEqual } from '../auth/crypto.ts'
 
 
@@ -40,7 +38,7 @@ import { registerData } from './routes/data.ts'
 import { registerLive } from './routes/live.ts' // TES-008
 import { fileFollow } from '../media/follow.ts' // TES-477
 import { registerDelivery } from './routes/delivery.ts'
-import { registerForms, FORM_INTAKE_PATH } from './routes/forms.ts'
+import { FORM_INTAKE_PATH } from './routes/forms.ts'
 import { registerStructure } from './routes/structure.ts'
 import { registerIdentity } from './routes/identity.ts'
 import { requestHost, hostOfRequest, PLATFORM_CLIENT_HEADERS } from '../identity/request.ts' // TES-464: trusted proxies
@@ -52,7 +50,6 @@ import { registerTemplates } from './routes/templates.ts' // TES-482 (N1): page 
 import { registerI18n } from './routes/i18n.ts'
 import { registerAgents } from './routes/agents.ts'
 import { registerRoutes } from './routes/routes.ts' // WS-K
-import { registerFeeds } from './routes/feeds.ts' // 0.99 (TES-557): the feeds module
 import { registerRedirects } from './routes/redirects.ts' // WS-K 0.5 (TES-248)
 import { registerDictionary } from './routes/dictionary.ts' // WS-K 0.5 (TES-247)
 import { agents } from '../agent/index.ts'
@@ -64,16 +61,12 @@ import { registerFields } from './routes/fields.ts' // WS-L
 import { registerAgentAccess } from './routes/agent-access.ts' // WS-O
 import { registerInternalHttp, internalPrincipal } from '../mcp/dispatch.ts' // WS-O
 import { registerCache, isMetricsToken } from './routes/cache.ts' // WS-M
-import { registerAutomationSecrets } from './routes/automation-secrets.ts' // TES-281 (WS-E)
-import { registerAutomationAlerts } from './routes/automation-alerts.ts' // TES-281 (0.10, WS-K)
 import { registerMedia } from './routes/media.ts' // WS-P
 import { registerSkills } from './routes/skills.ts' // TES-270
-import { installAnalytics } from '../analytics/index.ts' // WS-N
 import { securityLog } from '../security/log.ts' // TES-767
 import { registerSecurity } from './routes/security.ts' // TES-767
 import { noteError, phase } from '../analytics/collector.ts' // TES-357
 import { requestIdMiddleware } from './request-id.ts' // TES-357
-import { registerAnalytics } from './routes/analytics.ts' // WS-N
 import { registerActivity } from './routes/activity.ts' // 0.34 (TES-365)
 import { registerSavedViews } from './routes/saved-views.ts' // TES-517 (B8): one route set for saved views
 import { registerDashboards } from './routes/dashboards.ts' // TES-518: dashboards, layouts per person, widget data
@@ -86,8 +79,6 @@ import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
 import { registerInbox } from './routes/inbox.ts' // TES-771: the one Inbox, review requests, view subscriptions, approval rules
 import { registerApprovals } from './routes/approvals.ts' // TES-694
-import { registerFirewall } from './routes/firewall.ts' // WS-W
-import { registerTranslation } from './routes/translation.ts' // WS-T
 import { registerReleases } from './routes/releases.ts' // TES-010
 import { registerHistory } from './routes/history.ts' // WS-R (TES-014)
 import { registerRetention } from './routes/retention.ts' // TES-517 (B14)
@@ -98,17 +89,7 @@ import { registerBackups } from './routes/backups.ts' // TES-430
 import { registerOrganizationBackups } from './routes/organization-backups.ts' // TES-925
 import { firewall } from '../firewall/index.ts' // WS-W
 import { registerPreview } from './routes/preview.ts' // TES-009
-import { registerAutomations } from './routes/automations.ts' // TES-281 (WS-M)
 import { registerEmail } from './routes/email.ts' // WS-N
-import { registerInstanceAi } from './routes/ai.ts' // 0.21 (WS-W): Server admin › AI
-import { registerAssistant } from './routes/assistant.ts' // 0.37 (A1, TES-373): the AI assistant
-import { registerProjectAi } from './routes/project-ai.ts' // 0.37 (TES-372)
-import { registerAiInstructions } from './routes/ai-instructions.ts' // TES-551: instructions, preview
-import { registerAiMemory } from './routes/ai-memory.ts' // TES-551 (M4): preferences, proposals
-import { registerAiEvals } from './routes/ai-evals.ts' // TES-551 (M5): feedback, evals, usage per agent, trace export
-import { registerAiAgents } from './routes/ai-agents.ts' // TES-551: agents, runs, approvals, revert, kill switches
-import { registerAiGoals } from './routes/ai-goals.ts' // TES-773: standing goals of agents (dry run: reports, fixes as proposals)
-import { registerAiPersonas } from './routes/ai-personas.ts' // TES-777: the assistant's personas at the three levels
 import { registerOnboarding } from './routes/onboarding.ts' // WS-O: instance doctor, getting started checklist
 import { registerFileMoves } from './routes/file-moves.ts' // TES-509: file moves that wait (files follow their documents)
 import { registerUpdates } from './routes/updates.ts' // TES-355: the update check
@@ -119,14 +100,10 @@ import { registerMembersBulk } from './routes/members-bulk.ts' // feat/org-roles
 import { registerMemberDetail } from './routes/members-detail.ts' // 2026-12-04: one member, the member export
 import { registerInstanceTokens } from './routes/instance-tokens.ts' // TES-475
 import { registerSeeAs } from './routes/see-as.ts' // TES-493
-import { registerProfiles } from './routes/profiles.ts' // TES-483
 import { registerBrand } from './routes/brand.ts' // TES-830
 import { registerCalendar } from './routes/calendar.ts' // TES-501
 import { registerPreviewLinks } from './routes/preview-links.ts' // TES-561
-import { registerComments } from './routes/comments.ts' // TES-521
 import { registerSharing } from './routes/sharing.ts' // TES-556
-import { registerNotes } from './routes/notes.ts' // TES-586
-import { registerDiscussions } from './routes/discussions.ts' // TES-585
 import { registerFiles } from './routes/files.ts' // TES-587: Other files
 import { registerMentions } from './routes/mentions.ts' // TES-482 (N3)
 import { registerSearch } from './routes/search.ts' // TES-432
@@ -488,7 +465,7 @@ export function createHttpApp(app: App) {
   // TES-460: keep the server's busy_timeout in step with a write pause before anything (the session touch) writes.
   http.use('*', (c, next) => { writePause(app); return next() })
   // WS-N: analytics is the outermost middleware (N/W contract): it times every request, including rejected ones.
-  installAnalytics(app, http)
+  installModuleMiddleware(app, http)
   // TES-767: security-related traffic (firewall decisions, probes of secret paths, refused anonymous requests) into the
   // security log, with the firewall module on. It reads the answer, so it sits outside the firewall and the routes.
   http.use('*', async (c, next) => {
@@ -913,7 +890,7 @@ export function createHttpApp(app: App) {
   registerData(core, app, h)
   registerLive(core, app, h) // TES-008: live content (SSE)
   registerMedia(core, app, h) // WS-P: media library (after data: uploads and DELETE stay there)
-  registerForms(core.scope({ module: 'forms' }), app, h) // WS-I (before delivery: /files/private/* must win over /files/:pid/:dataset/:file)
+  registerModuleRoutes(core, app, h) // TES-894: the optional modules (src/modules/index.ts). Before delivery: /files/private/* (forms) must win over /files/:pid/:dataset/:file
   registerStructure(core, app, h)
   registerPlugins(core, app, h) // WS-A: before delivery (its /admin/* SPA fallback would shadow /admin/plugins/*)
   registerDataops(core, app, h) // WS-E: export/import, snapshots, backups, deploy
@@ -924,24 +901,17 @@ export function createHttpApp(app: App) {
   registerTemplates(core, app, h) // TES-482 (N1)
   registerI18n(core, app, h)
   registerRoutes(core, app, h) // WS-K
-  registerFeeds(core.scope({ module: 'feeds' }), app, h) // 0.99 (TES-557)
   registerRedirects(core, app, h) // WS-K 0.5: redirect manager
   registerDictionary(core, app, h) // WS-K 0.5: UI dictionary
   registerFields(core, app, h) // WS-L
   registerAgentAccess(core, app, h) // WS-O: personal agent tokens, agent policies, approval requests
   registerInternalHttp(app, http) // WS-O: MCP management tools dispatch to these routes in-process
   registerCache(core, app, h) // WS-M: metrics, cache status and invalidation
-  registerAnalytics(core.scope({ module: 'analytics' }), app, h) // WS-N: analytics API (project and instance)
   registerActivity(core, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
   registerClientDetails(core, app, h) // TES-700: the client details settings (instance, organization, project)
-  registerNotificationChannels(core.scope({ module: 'notifications' }), app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
-  registerDigests(core.scope({ module: 'digests' }), app, h) // TES-819: the digests module: digests of a project or organization, and a person's subscriptions
-  registerChat(core.scope({ module: 'chat' }), app, h) // TES-833: chat channels: connections, the platform's events, a person's chat accounts
   registerSavedViews(core, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
   registerDashboards(core, app, h) // TES-518: the instance, organization and project dashboards
-  registerFirewall(core.scope({ module: 'firewall' }), app, h) // WS-W: firewall settings, test console, events, bans, website snapshot
   registerSecurity(core, app, h) // TES-767: Security › Sign-ins (core) and Live traffic (firewall module)
-  registerTranslation(core.scope({ module: 'translation' }), app, h) // WS-T: glossary, providers, bulk jobs, review
   registerReleases(core, app, h) // TES-010: releases, release versions, scheduled publishing
   registerHistory(core, app, h) // WS-R (TES-014): revision retention
   registerRetention(core, app, h) // TES-517 (B14): every log's retention in one list
@@ -951,19 +921,7 @@ export function createHttpApp(app: App) {
   registerBackups(core, app, h) // TES-430: server backups (instance admins)
   registerOrganizationBackups(core, app, h) // TES-925: the organization's backup policy
   registerPreview(core, app, h) // TES-009: preview origins, document preview targets, draft-mode tokens
-  registerAutomations(core.scope({ module: 'automations' }), app, h) // TES-281 (WS-M): automations API and incoming hooks
-  registerAutomationSecrets(core.scope({ module: 'automations' }), app, h) // TES-281: automation secrets (write-only values)
-  registerAutomationAlerts(core.scope({ module: 'automations' }), app, h) // TES-281 (0.10, WS-K): automation failure alerts
   registerEmail(core, app, h) // WS-N: email settings, log, test, suppressions, delivery events
-  registerInstanceAi(core.scope({ module: 'ai' }), app, h) // 0.21 (WS-W): the server's LLM
-  registerAssistant(core.scope({ module: 'ai' }), app, h) // 0.37 (A1, TES-373): the AI assistant and its conversations
-  registerProjectAi(core.scope({ module: 'ai' }), app, h) // 0.37 (TES-372): AI governance per project and the AI log
-  registerAiInstructions(core.scope({ module: 'ai' }), app, h) // TES-551: instructions at every level, the prompt preview
-  registerAiAgents(core.scope({ module: 'ai' }), app, h) // TES-551: agents (custom agents with the agents module), runs, approvals, revert, kill switches
-  registerAiGoals(core.scope({ module: 'ai' }), app, h) // TES-773: standing goals
-  registerAiPersonas(core.scope({ module: 'ai' }), app, h) // TES-777
-  registerAiMemory(core.scope({ module: 'ai' }), app, h) // TES-551 (M4): your AI preferences, proposed instructions and their review
-  registerAiEvals(core.scope({ module: 'ai' }), app, h) // TES-551 (M5): feedback on answers, eval cases and runs, usage per agent, the OTLP trace export
   registerModules(core, app, h) // 0.17 (WS-C): optional modules (instance switch)
   registerTypeLocks(core, app, h) // TES-684: type locks
   registerTasks(core, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
@@ -982,14 +940,10 @@ export function createHttpApp(app: App) {
   registerMemberDetail(core, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
   registerInstanceTokens(core, app, h) // TES-475: instance tokens (Server admin › Security › API)
   registerSeeAs(core, app, h) // TES-493: See as another user
-  registerProfiles(core.scope({ module: 'profiles' }), app, h) // TES-483: user profiles (the profiles module)
   registerBrand(core, app, h) // TES-830: brand images of organizations and projects
   registerCalendar(core, app, h) // TES-501: the publishing calendar
   registerPreviewLinks(core, app, h) // TES-561: preview links hosted by this server and their public page /preview/<token>
-  registerComments(core.scope({ module: 'comments', openedBy: ['notes'] }), app, h) // TES-521: comments (the comments module)
   registerSharing(core, app, h) // TES-556: restricted documents, who has access to a document
-  registerNotes(core.scope({ module: 'notes' }), app, h) // TES-586: project notes (the notes module)
-  registerDiscussions(core.scope({ module: 'discussions' }), app, h) // TES-585: project discussions (the discussions module)
   registerFiles(core, app, h) // TES-587: Other files (files:manage), the orphans report, storage by source
   registerMentions(core, app, h) // TES-482 (N3): who may be mentioned in page text
   registerSearch(core, app, h) // TES-432: full-text search and the search index

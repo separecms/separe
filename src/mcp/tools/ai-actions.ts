@@ -10,7 +10,7 @@ import { enc, str } from './_api.ts'
 const { obj, dataset, dryRun } = toolHelpers
 const PLACEHOLDERS = 'The prompt may use {{field:<path>}} (also "author->name" through references), {{value}} (the current value of the field it writes), {{document}}, {{instruction:<slug>}} (an instruction of the project, list_ai_instructions: its text joins the task\'s instructions), {{locale}} and {{input}} (text passed when it runs).'
 
-registerToolProvider((tc: ToolContext) => {
+export const registerAiActionTools = () => registerToolProvider((tc: ToolContext) => {
   const base = `/v1/projects/${tc.project.id}/ai/actions`
   const tools: Tool[] = [
     {

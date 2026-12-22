@@ -1,4 +1,6 @@
 import { normalizeFeedSettings } from '../feeds/config.ts'
+import { installFeedHooks } from '../feeds/websub.ts'
+import { registerFeeds } from '../server/routes/feeds.ts'
 import { defineModule } from './define.ts'
 
 export const feeds = defineModule({
@@ -9,4 +11,6 @@ export const feeds = defineModule({
       { key: 'feeds', normalize: normalizeFeedSettings },
     ],
   }),
+  install: installFeedHooks,
+  routes: [registerFeeds],
 })

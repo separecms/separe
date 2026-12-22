@@ -3,20 +3,19 @@ import { env } from './config.ts'
 import { loadConfig, type Config } from './config.ts'
 import { App } from './server/context.ts'
 import { createHttpApp } from './server/http.ts'
+import { startModuleJobs, stopModules } from './modules/index.ts' // TES-894
 import { startWebhookWorker } from './webhooks/worker.ts'
 import { allowPrivateNetwork } from './lib/outbound.ts'
 import { assessSecret, generateSetupToken, isLocalUrl } from './setup/secrets.ts' // WS-O
 import { ensureSecretKey } from './setup/secret-key.ts'
 import { warnHeapAtStart } from './setup/heap-estimate.ts' // TES-570
 import { SepareError } from './lib/errors.ts'
-import { startRetentionJob } from './forms/retention.ts'
 import { startClientRetentionJob } from './client-details/record.ts' // TES-700
 import { startPreviewLinkCleanUp } from './preview-links/service.ts' // TES-561
 import { startProjectTrash } from './projects/trash.ts' // TES-925
 import { startFileHygiene } from './files/orphans.ts' // TES-587
 import { startRevisionRetentionJob } from './content/retention.ts' // WS-R (TES-014)
 import { startActivityArchiveJob } from './activity/archive.ts' // 0.34 (TES-365)
-import { startAiRetentionJob } from './ai/retention.ts' // 0.37 (TES-372), 0.43 (TES-378)
 import { startSessionCleanup } from './identity/session-settings.ts' // TES-429
 import { startInstanceTokenRetention } from './identity/instance-tokens.ts' // TES-528
 import { serverBackups } from './backups/service.ts' // TES-430
@@ -24,32 +23,21 @@ import { recoverMaintenance } from './store/maintenance/index.ts' // TES-460
 import { flushOnStop } from './store/maintenance/pause.ts' // TES-460
 import { openAppWithRestore } from './backups/studio-restore.ts' // TES-441
 import { dataops } from './dataops/service.ts' // WS-E
-import { analytics } from './analytics/index.ts' // WS-N
-import { firewall } from './firewall/index.ts' // WS-F: shared sync, lists updates
 import { startSecurityLog } from './security/log.ts' // TES-767
-import { startNotesJobs } from './notes/install.ts' // TES-586
 import { startReleaseScheduler } from './releases/scheduler.ts' // TES-010
 import { search } from './search/service.ts' // TES-432
 import { live } from './live/index.ts' // TES-008
 import { closeSubscriptions } from './mcp/subscriptions.ts' // TES-728
-import { automations } from './automations/service.ts' // TES-281
 import { emailService } from './email/service.ts' // WS-N
-import { notifications } from './notifications/service.ts' // the notifications module
 import { fileFollow } from './media/follow.ts' // TES-477
 import { imageWarm } from './media/warm.ts' // TES-707
 import { startSiteAddressSync } from './setup/site-address.ts' // TES-396
 import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
 import { startNotices } from './email/notices.ts' // TES-530
-import { startDigests } from './digest/service.ts' // TES-819: the digests module
 import { startInbox } from './inbox/jobs.ts' // TES-771
-import { startChat } from './chat/service.ts' // TES-833
 import { inboxLive } from './inbox/live.ts' // TES-843: the live Inbox streams end with the server
 import { startUpdaterResults } from './updates/updater.ts' // TES-775
 import { backfillImageHashes } from './media/similar.ts' // TES-548
-import { agentRunner } from './ai/runtime/runner.ts' // TES-551 (M2): background runs of AI agents
-import { startAiGoalChecks } from './ai/goals/service.ts' // TES-773
-import { startAiMemoryJobs } from './ai/memory.ts' // TES-551 (M4): expired proposals
-import { startTelemetryExport } from './ai/evals/otel.ts' // TES-551 (M5)
 
 /**
  * 0.31.1: Node's default limit for request headers is 16 KB, and a larger request gets HTTP 431 before Separe sees it.
@@ -62,35 +50,24 @@ export const SERVER_OPTIONS = { maxHeaderSize: 64 * 1024 }
 export function startJobs(app: App) {
   // TES-517 (B5): every periodic job registers with app.jobs (src/lib/jobs.ts: one overlap guard, one log format,
   // the module gate); `app.jobs.stopAll()` ends them at shutdown and `app.jobs.list()` says what runs.
+  startModuleJobs(app) // TES-894: the jobs and workers of the optional modules (src/modules/index.ts)
   startWebhookWorker(app.jobs, app.admin, 2000, { allowPrivate: allowPrivateNetwork(app.config.publicUrl) }) // TES-212
-  startRetentionJob(app) // WS-I: daily deletion of submissions past form.retentionDays
   startClientRetentionJob(app) // TES-700: daily deletion of client details past their retention
   startPreviewLinkCleanUp(app) // TES-561: daily deletion of expired and revoked preview links past their retention
   startRevisionRetentionJob(app) // WS-R (TES-014): daily revision retention (settings.history)
   startActivityArchiveJob(app) // 0.34 (TES-365): daily activity retention and archive
-  startAiRetentionJob(app) // 0.37 (TES-372), 0.43 (TES-378): daily AI log and assistant conversation retention (settings.ai.logRetentionDays)
   dataops(app).startScheduler() // WS-E: scheduled snapshots
   serverBackups(app).startScheduler() // TES-430: server backups (nothing runs while the frequency is off)
   recoverMaintenance(app) // TES-460: a maintenance lock, pause or run that a crashed process of this host left behind
   startReleaseScheduler(app) // TES-010: scheduled releases and document schedules (catch-up on start)
-  automations(app).start() // TES-281: automation runs (resumes runs and waits left by a previous process)
-  agentRunner(app).start() // TES-551 (M2): background runs of AI agents (resumes runs a previous process left)
-  startAiGoalChecks(app) // TES-773: standing goals of agents, checked on their schedule and after events (reports only)
-  startAiMemoryJobs(app) // TES-551 (M4): proposed instructions nobody decided expire after 30 days
-  startTelemetryExport(app) // TES-551 (M5): the optional OTLP trace export of the AI log (off by default)
   emailService(app).start() // WS-N: email outbox (retries, retention)
-  notifications(app).start() // the notifications module: deliveries to channels (retries, auto-pause, retention)
-  firewall(app).start() // WS-F (TES-269): shared buckets/bans sync, curated-list updates
   startSecurityLog(app) // TES-767: hourly retention of the security log (default 7 days)
   startSiteAddressSync(app) // TES-396: a change by another process (CLI, a second server) takes effect within 10 s
   startSessionCleanup(app) // TES-429: hourly, sessions that ended more than a day ago
   startInstanceTokenRetention(app) // TES-528: daily, instance tokens revoked or expired more than 90 days ago
   app.jobs.every('plugin-jobs', { intervalMs: JOB_LIMITS.tickMs, firstMs: JOB_LIMITS.tickMs, run: () => app.plugins.runDueJobs(Date.now(), { wait: false }) }) // the worker does not wait for slow runs // TES-534: ctx.jobs of plugins
-  startNotesJobs(app) // TES-586: note reminders (due rows of note_reminders) and the grouped emails about note changes
   startUpdaterResults(app) // TES-775: with the opt-in updater, record each finished update once (activity, email to instance admins)
   startInbox(app) // TES-771: new Needs you items, reminders and saved view subscriptions (every minute; reminders hourly)
-  startDigests(app) // TES-819: digests administrators defined, every 5 minutes (each digest's own schedule; skipped while the module is off there)
-  startChat(app) // TES-833: chat events a stopped process left, and their retention (every 30 seconds)
   startNotices(app) // TES-530: hourly notices (tokens, disk, quotas, failing webhooks, approval reminders, security releases, certificate and site address) and the daily digests every 15 minutes
   startProjectTrash(app) // TES-925: hourly, deleted projects whose time in the trash is over go for good
   startFileHygiene(app) // TES-587: daily expiry of unsent uploads and the orphans scan; queued scans every 15 seconds
@@ -116,8 +93,6 @@ export async function start(overrides: Partial<Config> = {}) {
   if (app.plugins.plugins.size) console.log(`  Plugins: ${[...app.plugins.plugins.values()].map((p) => `${p.name}@${p.version}`).join(', ')}`)
   const http = createHttpApp(app)
   startJobs(app)
-  const shared = firewall(app).sharedInfo()
-  if (shared.backend === 'sqlite') console.log(`  Firewall: buckets and bans shared via ${shared.file} (sync every ${shared.intervalMs} ms)`)
   const server = serve({ fetch: http.fetch, port: config.port, hostname: config.host, serverOptions: SERVER_OPTIONS }, (info) => {
     console.log(`  Separe on http://${info.address === '0.0.0.0' ? 'localhost' : info.address}:${info.port}`)
     console.log(`  Admin  ${config.publicUrl}/admin/   ·   MCP  ${app.mcpUrl}   ·   Guide  ${config.publicUrl}/llms.txt`)
@@ -130,7 +105,7 @@ export async function start(overrides: Partial<Config> = {}) {
   node.keepAliveTimeout = 65_000
   node.headersTimeout = 66_000
   const stop = () => {
-    closeSubscriptions(app); live(app).close(); inboxLive(app).close(); app.jobs.stopAll(); app.activity.hub.close(); server.close(); analytics(app).close(); void app.plugins.dispose()
+    closeSubscriptions(app); live(app).close(); inboxLive(app).close(); app.jobs.stopAll(); app.activity.hub.close(); server.close(); stopModules(app); void app.plugins.dispose()
     ;(app.admin.db as unknown as { flush?: () => void }).flush?.() // WS-X: Postgres write-behind (audit log, activity) lands before exit
     flushOnStop(app) // TES-460: SQLite writes that waited for a locked file (heavy maintenance) land too, if the file is free
   }

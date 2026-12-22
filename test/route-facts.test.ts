@@ -15,7 +15,7 @@ import { MODULES, onlyModules, setInstanceModules } from '../src/modules.ts'
 import { routeBoundary, routeRule, toolBoundary, type Boundary } from '../src/auth/agent-boundaries.ts'
 import type { Env } from '../src/server/routes/shared.ts'
 import { Routes, assertRouteFacts, factsOf } from '../src/server/route-facts.ts'
-import { providers, globalProviders, type GlobalTool, type Tool } from '../src/mcp/registry.ts'
+import { providers, globalProviders, onSurface, type GlobalTool, type Tool } from '../src/mcp/registry.ts'
 import type { McpCredential } from '../src/mcp/credential.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 
@@ -98,15 +98,17 @@ test('the facts of every MCP tool', () => {
   const credential: McpCredential = { kind: 'local', id: 'x', label: 'x', user: null, client: null, policy: { requireApproval: [] }, multi: false, projects: () => [project], access: () => access,
     defaultProjectId: () => pid, instancePrincipal: () => access.principal, organizationPrincipal: () => access.principal, organizationId: oid, ref: { kind: 'token', id: 'x' } }
   const seen = new Map<string, string>()
+  // The assistant and MCP may each have a tool of one name (search_documents): both are listed.
+  const key = (t: Tool) => `${t.name}${onSurface(t, 'mcp') ? '' : ` surfaces=${t.surfaces!.join(',')}`}`
   const line = (t: Tool | GlobalTool) => {
     const a = t.annotations
     const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}
-    return [`${t.name} `, ...(t.module ? [`module=${t.module}`] : []), `tier=${toolTiers(t.name)}`, `group=${t.group}`, `perm=${t.perm ?? 'content:read'}`, `toolset=${t.toolset}`,
+    return [`${t.name} `, ...('surfaces' in t && t.surfaces && !t.surfaces.includes('mcp') ? [`surfaces=${t.surfaces.join(',')}`] : []), ...(t.module ? [`module=${t.module}`] : []), `tier=${toolTiers(t.name)}`, `group=${t.group}`, `perm=${t.perm ?? 'content:read'}`, `toolset=${t.toolset}`,
       ...('dryRun' in props ? ['dry'] : []), ...(a.readOnlyHint ? ['read'] : []), ...(a.destructiveHint ? ['destructive'] : []), ...(t.confirm ? ['confirm'] : [])].join(' ')
   }
   const toolTiers = (name: string) => [...new Set([tierOf(toolBoundary(name)), ...['project', 'organization', 'instance'].flatMap((scope) => SECTIONS.flatMap((section) => PROBES.map((v) => tierOf(toolBoundary(name, { scope, section, value: v, ...(v as object ?? {}) }, app)))))])].sort().join('|')
   const SECTIONS = ['project', 'brand', 'email', 'ai', 'ai.personas', 'twoFactor', 'approvals', 'embeds', 'cors', 'modules', 'plugins', 'previewLinks', 'clientDetails', 'sessions', 'signin', 'security', 'sites']
-  for (const p of providers) for (const t of p({ app, project, access, digest: '' })) if (!seen.has(t.name)) seen.set(t.name, line(t))
+  for (const p of providers) for (const t of p({ app, project, access, digest: '' })) if (!seen.has(key(t))) seen.set(key(t), line(t))
   for (const p of globalProviders) for (const t of p({ app, credential, catalog: true })) if (!seen.has(t.name)) seen.set(t.name, line(t))
   compare('tool-facts.txt', [...seen.keys()].sort().map((k) => seen.get(k)!))
 })

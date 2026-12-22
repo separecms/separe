@@ -74,7 +74,7 @@ get_discussion  module=discussions tier=agent group=content.read perm=discussion
 get_document  tier=agent group=content.read perm=content:read toolset=content read
 get_document_access  tier=agent group=content.read perm=content:read toolset=collaboration read
 get_document_urls  tier=agent group=content.read perm=content:read toolset=content read
-get_documents  module=ai tier=agent group=content.read perm=content:read toolset=content read
+get_documents  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=content read
 get_email_message  tier=agent group=email.read perm=email:read toolset=email read
 get_form  module=forms tier=agent group=forms perm=content:read toolset=forms read
 get_history  tier=agent group=content.read perm=content:read toolset=content read
@@ -91,6 +91,7 @@ get_project_context  tier=agent group=context perm=content:read toolset=content 
 get_release  tier=agent group=content.read perm=content:read toolset=releases read
 get_revision_diff  tier=agent group=content.read perm=content:read toolset=content read
 get_schema  tier=agent group=content.read perm=content:read toolset=content read
+get_schema  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=content read
 get_server_backups  tier=agent group=instance perm=admin toolset=instance read
 get_settings  tier=agent group=content.read perm=content:read toolset=content read
 get_snapshot  tier=agent group=ops.backups perm=admin toolset=admin read
@@ -122,7 +123,7 @@ list_automation_step_types  module=automations tier=agent group=automations.read
 list_automation_templates  module=automations tier=agent group=automations.read perm=automations:read toolset=automations read
 list_automations  module=automations tier=agent group=automations.read perm=automations:read toolset=automations read
 list_calendar  tier=agent group=content.read perm=content:read toolset=content read
-list_child_pages  module=ai tier=agent group=content.read perm=content:read toolset=pages read
+list_child_pages  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=pages read
 list_comments  module=comments tier=agent group=content.read perm=content:read toolset=collaboration read
 list_dashboard_templates  tier=agent group=dashboards perm=admin toolset=analytics read
 list_deleted_documents  tier=agent group=content.read perm=content:read toolset=data read
@@ -159,7 +160,7 @@ list_tokens  tier=agent group=admin.tokens perm=admin toolset=admin read
 list_translation_jobs  module=translation tier=agent group=content.read perm=content:read toolset=i18n read
 list_translation_reviews  module=translation tier=agent group=reviews perm=content:read toolset=i18n read
 list_views  tier=agent group=content.read perm=content:read toolset=pages read
-load_tools  module=ai tier=agent group=context perm=content:read toolset=content read
+load_tools  surfaces=assistant module=ai tier=agent group=context perm=content:read toolset=content read
 menus_location  tier=agent group=plugins.tools perm=content:read toolset=menus read
 menus_overview  tier=agent group=plugins.tools perm=content:read toolset=menus read
 merge_terms  tier=agent group=content.publish perm=content:publish toolset=pages dry destructive
@@ -174,19 +175,20 @@ preview_ai_prompt  module=ai tier=agent group=ai perm=admin toolset=ai read
 preview_digest  module=digests tier=agent group=admin.integrations perm=admin toolset=email read
 preview_server_backup_retention  tier=agent group=instance perm=admin toolset=instance read
 promote_dataset  tier=approval:promote group=ops.copy perm=admin toolset=admin dry destructive confirm
-propose_create  module=ai tier=agent group=content.write perm=content:write toolset=content
-propose_edit  module=ai tier=agent group=content.write perm=content:write toolset=content
+propose_create  surfaces=assistant,agent_run module=ai tier=agent group=content.write perm=content:write toolset=content
+propose_edit  surfaces=assistant,agent_run module=ai tier=agent group=content.write perm=content:write toolset=content
 propose_instruction  module=ai tier=agent group=ai perm=content:read toolset=ai dry
-propose_schema_change  module=ai tier=agent group=schema perm=content:write toolset=schema
+propose_schema_change  surfaces=assistant,agent_run module=ai tier=agent group=schema perm=content:write toolset=schema
 publish  tier=agent group=content.publish perm=content:publish toolset=content dry destructive
 query  tier=agent group=content.read perm=content:read toolset=content read
+query  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=content read
 query_analytics  module=analytics tier=agent group=analytics perm=analytics:read toolset=analytics read
 query_view  tier=agent group=content.read perm=content:read toolset=pages read
 react_to_comment  module=comments tier=agent group=content.write perm=content:read toolset=collaboration
 read_docs  tier=agent group=context perm=content:read toolset=content read
-read_instruction  module=ai tier=agent group=context perm=content:read toolset=ai read
-read_page  module=ai tier=agent group=content.read perm=content:read toolset=pages read
-read_result  module=ai tier=agent group=context perm=content:read toolset=content read
+read_instruction  surfaces=assistant,agent_run module=ai tier=agent group=context perm=content:read toolset=ai read
+read_page  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=pages read
+read_result  surfaces=assistant,agent_run module=ai tier=agent group=context perm=content:read toolset=content read
 refresh_search_index  tier=agent group=admin perm=admin toolset=admin
 register_dictionary_keys  tier=agent group=content.write perm=dictionary:register toolset=i18n dry
 rename_field  tier=agent group=schema perm=admin toolset=schema dry destructive confirm
@@ -213,9 +215,10 @@ run_document_actions  tier=agent group=content.write perm=content:write toolset=
 run_server_backup  tier=agent group=instance perm=admin toolset=instance
 schedule_document  tier=agent group=content.publish perm=content:publish toolset=releases
 search_docs  tier=agent group=context perm=content:read toolset=content read
-search_documents  module=ai tier=agent group=content.read perm=content:read toolset=content read
+search_documents  tier=agent group=content.read perm=content:read toolset=content read
+search_documents  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=content read
 search_everywhere  tier=agent group=content.read perm=content:read toolset=content read
-search_knowledge  module=ai tier=agent group=content.read perm=content:read toolset=pages read
+search_knowledge  surfaces=assistant module=ai tier=agent group=content.read perm=content:read toolset=pages read
 send_digest  module=digests tier=agent group=admin.integrations perm=admin toolset=email dry destructive
 send_test_email  tier=agent group=email.manage perm=email:manage toolset=email destructive confirm
 send_test_submission  module=forms tier=agent group=forms perm=content:write toolset=forms

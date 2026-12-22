@@ -8,7 +8,7 @@ import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.t
 import { callApi } from '../dispatch.ts'
 import { apiTool, bool, enc, objectArg, str, pagingProps, pagingQuery } from './_api.ts'
 
-registerToolProvider((tc): Tool[] => {
+export const registerCommentTools = () => registerToolProvider((tc): Tool[] => {
   const base = (dataset?: string) => `/p/${tc.project.id}/v1/comments/${enc(dataset || tc.project.settings.defaultDataset)}`
   const dataset = str('Dataset name (default: the project default dataset)')
   const commentId = str('Comment id (cmt_…); for a thread, the id of any of its comments')

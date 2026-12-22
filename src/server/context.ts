@@ -13,7 +13,6 @@ import { ContentService, systemCommit, type Ctx } from '../content/service.ts'
 import { ingest, fetchUrl, blobPut, forcedDeleteRefused, type BlobStorage } from '../media/media.ts'
 import { enqueueEvents } from '../webhooks/worker.ts'
 import { installAssetWebhooks } from '../webhooks/assets.ts' // TES-544
-import { installRunWrites } from '../ai/runtime/writes.ts' // TES-551 (M2)
 import { SepareError, notFound } from '../lib/errors.ts'
 import { datasetNotFound, projectNotFound } from '../auth/project-boundary.ts' // TES-743
 import { can, uploaderKey, assertCan } from '../auth/permissions.ts'
@@ -23,13 +22,11 @@ import { AGENT_DEFAULT_PERMISSIONS } from '../auth/permissions.ts'
 import { privateBlobKey } from '../forms/signed.ts' // WS-I
 import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // WS-I
 import { fileFollow } from '../media/follow.ts' // TES-477
-import { installForms } from '../forms/wire.ts' // WS-I
 import { Identity } from '../identity/service.ts' // WS-B
 import { aiAccessContext } from '../ai/access.ts' // 0.37 (TES-372)
 import { agentLinkProblem, linkedAccess, linkedAgent } from '../ai/agent-link.ts' // TES-551 (M3)
 import { recoverAccess } from '../auth/credential-recovery.ts' // TES-597
 import { installActivity } from '../activity/index.ts' // 0.34 (TES-365)
-import { installNotifications } from '../notifications/service.ts' // the notifications module
 import { installSecurityLog } from '../security/log.ts' // TES-767
 import type { ActivityLog } from '../activity/log.ts'
 import { PluginRuntime } from '../plugins/runtime.ts' // WS-A
@@ -38,7 +35,6 @@ import { RedirectService } from '../i18n/redirects.ts' // WS-K 0.5 (TES-248)
 import { DictionaryService } from '../i18n/dictionary.ts' // WS-K 0.5 (TES-247)
 import { installLiveHooks } from '../live/index.ts' // TES-008
 import { installCacheHooks } from '../cache/index.ts' // WS-M
-import { installFeedHooks } from '../feeds/websub.ts' // 0.99 (TES-557): WebSub pings on publish
 import { recordAssetUpload, assetUploader } from '../media/uploads.ts' // WS-P
 import { uploadSimilar, installHashCleanup } from '../media/similar.ts' // TES-548
 import { uploadLimit, ingestSettings } from '../media/settings.ts' // QQ
@@ -49,8 +45,6 @@ import { assertContentWritable, installWriteGate } from '../content/gate.ts' // 
 import { trashAssetFiles } from '../content/trash.ts' // 0.40 (TES-387)
 import { repairChain } from '../media/versions.ts' // TES-545
 import { openMainDatabase, openBlobStorage } from '../store/backends.ts' // P (TES-013)
-import { automations } from '../automations/service.ts' // TES-281
-import { installAiGoals } from '../ai/goals/service.ts' // TES-773: events mark standing goals for a check
 import { emailService, type EmailService } from '../email/service.ts' // WS-N
 import { installInstanceEmail } from '../email/instance.ts' // 0.19 (WS-Q)
 import { installSessionSettings } from '../identity/session-settings.ts' // TES-429
@@ -63,18 +57,12 @@ import { DRAFT_REVIEW_TASKS } from '../agent/draft-review.ts'
 import { TOOL_CALL_TASKS } from '../agent/tool-call-tasks.ts'
 import { SCHEDULE_TASKS } from '../releases/schedule-tasks.ts'
 import { installModules } from '../modules/index.ts' // TES-894
-import { installNotes } from '../notes/install.ts' // TES-586
 import { installInbox } from '../inbox/jobs.ts' // TES-771
-import { installChat } from '../chat/service.ts' // TES-833
-import { installAiMemory } from '../ai/memory.ts' // TES-551 (M4)
 import { installWelcome } from '../setup/welcome.ts' // TES-778
 import { Jobs } from '../lib/jobs.ts'
 import { writePause } from '../store/maintenance/pause.ts' // TES-460
-import { installProfiles } from '../profiles/service.ts' // TES-483
 import { installBranding } from '../branding/brand.ts' // TES-830
 import { reserveStorage } from '../organizations/usage.ts' // 0.18 (WS-O1); 0.20 (WS-V): storage reservations
-import { installComments } from '../comments/service.ts' // TES-521
-import { installDiscussions } from '../discussions/service.ts' // TES-585
 import { installSearch } from '../search/service.ts' // TES-432
 import { installPassages } from '../knowledge/passages.ts' // TES-763
 
@@ -177,35 +165,23 @@ export class App {
     this.identity.mailer.pipeline = (m, meta) => emailService(this).sendViaMailer(m, meta) // WS-N: account mail is logged too
     installInstanceEmail(this, { dev: devEmail }) // 0.19 (WS-Q): the transport configured in Server admin › Email
     installActivity(this) // 0.34 (TES-365): content and media events, IP privacy, plugin origin
-    installNotifications(this) // the notifications module hears new activity entries (rules send them to channels)
     installSecurityLog(this) // TES-767: sign-in events and firewall bans into the security log (src/security/log.ts)
     installCacheHooks(this) // WS-M: CDN purge on publish
-    installFeedHooks(this) // 0.99 (TES-557): WebSub (only with the feeds module on and a hub set)
     installHashCleanup(this) // TES-548: deleted images drop their perceptual hash
     installLiveHooks(this) // TES-008: live content events
     fileFollow(this) // TES-477: files follow the visibility of their documents
-    installForms() // WS-I: form emails via the WS-B mailer, erasures into the audit log
-    installProfiles(this) // TES-483: -> on user references in GROQ, the query cache stamp
-    installComments(this) // TES-521: comments go with documents deleted for good
     installBranding(this) // TES-830: brand files go with the project or organization deleted
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
     registerTaskSources([DRAFT_REVIEW_TASKS, TOOL_CALL_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
     registerSettingsKeys(coreSettingsKeys())
     registerFileSections([RETENTION_FILE_SECTION, VIEWS_FILE_SECTION])
-    installModules(this) // TES-894: the optional modules (src/modules/index.ts)
-    installNotes(this) // TES-586: who reads a note, the Inbox's note notices, subscribers hearing about changes and comments
-    installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state
-    installDiscussions(this) // TES-585, TES-879: discussion posts in the Inbox's Updates
     installInbox(this) // TES-771: the Inbox's notifications join its Updates; mapped activity entries notify people
-    installChat() // TES-833: new Inbox rows a person wants in chat go to their direct message with the app
     installSearch(this) // TES-432: the search index follows every commit
     installPassages(this) // TES-763: passages of documents and the text of files follow every commit
-    installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)
-    installAiGoals(this) // TES-773: a published document or a new asset marks the standing goals that listen for it
     this.plugins = new PluginRuntime(this) // WS-A: after content/schemas so it can attach its hooks
     releases(this) // TES-010: release perspectives (release:<id>) for queries
-    automations(this) // TES-281: automation triggers (commit, release and schema hooks); the worker starts in main.ts
+    installModules(this) // TES-894: the optional modules (src/modules/index.ts): what they add, their hooks and listeners
   }
 
   /** The first instance admin, created as "Local owner" when there is none (local CLI commands need no login). */

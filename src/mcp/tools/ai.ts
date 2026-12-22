@@ -39,7 +39,7 @@ const MODEL_ENTRY = { type: 'object', additionalProperties: false, required: ['p
 const query = (a: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== '').map((k) => [k, String(a[k])]))
 
 // TES-517: one test tool with scope (was test_project_ai for the project and test_ai for the server).
-registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
+export const registerAiKeyTools = () => registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
   name: 'test_ai', toolset: 'ai', title: 'Test the AI models', group: 'ai', perm: 'admin', module: 'ai', annotations: { title: 'Test the AI models', ...ANN.read, openWorldHint: true },
   policyFor: (a) => (a.scope === 'instance' ? { group: 'instance', readOnly: true } : undefined),
   description: 'Make one tiny call to each model and report, per model, the time it took and its short answer (results[]). Nothing is saved. Instance admins only (403 forbidden otherwise). ' +
@@ -53,7 +53,7 @@ registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
   },
 }] : []))
 
-registerToolProvider((tc: ToolContext) => {
+export const registerAiSettingsTools = () => registerToolProvider((tc: ToolContext) => {
   const pid = tc.project.id
   const base = `/v1/projects/${pid}/ai`
   const tools: Tool[] = [
