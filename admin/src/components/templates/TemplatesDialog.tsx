@@ -74,8 +74,8 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
   const edit = (t: TemplateSummary) => { onOpenChange(false); navigate(hrefFor(t.id)) }
   const createNew = () => run('new', async () => onCreated(await actions.createBlank()))
 
-  const useButton = (t: TemplateSummary) => (
-    <Button size="sm" onClick={() => run(`use:${t.id}`, () => onUse(t))} disabled={!!busy} data-testid="template-use">{busy === `use:${t.id}` ? <Loader2 className="animate-spin" /> : <LayoutTemplate />}Use template</Button>
+  const useButton = (t: TemplateSummary, variant?: 'outline') => (
+    <Button size="sm" variant={variant} onClick={() => run(`use:${t.id}`, () => onUse(t))} disabled={!!busy} data-testid="template-use">{busy === `use:${t.id}` ? <Loader2 className="animate-spin" /> : <LayoutTemplate />}Use template</Button>
   )
   const facts = (t: TemplateSummary) => {
     const own = [
@@ -93,7 +93,7 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
       description={<>A {unit} created from a template starts as a copy of it{typeDef.tree ? ', child pages included' : ''}. Templates are private: they never appear on the website, in lists or in search.</>}
       groups={q.data && [{ cards: all.map((t) => ({
         id: t.id, title: t.title, description: t.description, icon: <TemplateIcon t={t} />, facts: facts(t),
-        actions: <>{useButton(t)}<Button size="sm" variant="ghost" onClick={() => setPicked(t.id)} aria-label={`Preview ${t.title}`} data-testid="template-open">Preview</Button></>,
+        actions: <>{useButton(t, 'outline')}<Button size="sm" variant="ghost" onClick={() => setPicked(t.id)} aria-label={`Preview ${t.title}`} data-testid="template-open">Preview</Button></>,
       })) }]}
       empty={(
         <EmptyState icon={LayoutTemplate} title={`No ${typeTitle} templates yet`} action={newButton}>
@@ -101,7 +101,7 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
         </EmptyState>
       )}
       footer={all.length > 0 && newButton}
-      detail={current && { title: current.title, description: `A template of ${typeTitle}.`, content: (
+      detail={current && { title: 'Template preview', description: `A template of ${typeTitle}.`, content: (
         <TemplateDetail id={current.id} testId="template-detail" onBack={() => setPicked(null)} actions={useButton(current)}>
           <div className="flex flex-wrap items-center gap-0.5 border-b pb-3">
             <Button variant="ghost" size="sm" onClick={() => edit(current)} data-testid="template-edit"><Pencil />Edit</Button>
