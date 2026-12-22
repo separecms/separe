@@ -260,7 +260,7 @@ alert: { state, since, failures, error, lastRunId, lastFailureAt, acknowledgedBy
 
 ### The alert webhook
 
-1. Set the automation secret **`ALERTS_WEBHOOK_SECRET`**, under **Automations › Secrets**, or with `PUT /v1/projects/:pid/automation-secrets/ALERTS_WEBHOOK_SECRET` ([Secrets](#secrets)).
+1. Set the automation secret **`ALERTS_WEBHOOK_SECRET`**, under **Automations › Secrets** ([Secrets](#secrets)).
 2. Set `settings.alerts.webhook` to your `https://` URL.
 3. Verify the signature on your side, as for [project webhooks](../webhooks.md).
 
@@ -358,30 +358,15 @@ Automations enabled by a project token (not by a person) have nobody to check, a
 
 Secrets are referenced as `{ "secret": "SLACK_WEBHOOK_URL" }`, in fields that accept them: URLs, headers and signing keys.
 
-Set them under **Automations › Secrets** in the Studio, or over the API with `automations:write`:
+A person with `automations:write` sets them in the Studio, under **Automations › Secrets**. Agents and API tokens cannot set or delete them ([Agent boundaries](../../reference/permissions.md#agent-boundaries)). They read the list, with names, hints and hosts only:
 
 ```bash
-# A URL secret: it may be sent to its own host
-curl -X PUT "$SEPARE/v1/projects/$PROJECT/automation-secrets/SLACK_WEBHOOK_URL" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{ "value": "https://hooks.slack.com/services/…" }'
-
-# An API key, with the hosts it may be sent to
-curl -X PUT "$SEPARE/v1/projects/$PROJECT/automation-secrets/ERP_API_KEY" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{ "value": "sk_live_…", "hosts": ["erp.example.com"] }'
-
-# List: names and hints only
 curl "$SEPARE/v1/projects/$PROJECT/automation-secrets" -H "Authorization: Bearer $TOKEN"
-
-# Delete
-curl -X DELETE "$SEPARE/v1/projects/$PROJECT/automation-secrets/SLACK_WEBHOOK_URL" \
-  -H "Authorization: Bearer $TOKEN"
 ```
 
 - **Stored encrypted** per project, with the server's [secret key](../../self-hosting/install-and-configure.md#the-secret-key).
 - **Write-only.** No API, export, run log or MCP response returns a value. An echoed value is scrubbed from step outputs.
-- **Missing secrets.** Saving warns about a missing secret. Enabling refuses it (`secret_missing`), with the `PUT` to run in the hint.
+- **Missing secrets.** Saving warns about a missing secret. Enabling refuses it (`secret_missing`).
 - **Contained.** Secrets cannot flow into content, emails or variables (`secret_not_allowed`).
 - **Names** are `UPPER_SNAKE_CASE`.
 - **People only.** There are no MCP tools for secrets. A person sets them.

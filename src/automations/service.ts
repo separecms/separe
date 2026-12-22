@@ -355,7 +355,7 @@ export class AutomationServiceImpl implements AutomationService {
     // TES-551 (security review): an AI agent's credential acts only inside its runs.
     if (cred && this.app.admin.tokens(project.id).some((tk) => tk.id === cred && tk.agentId)) add('runAs.credential', 'run_as_agent_credential', `Credential ${cred} belongs to an AI agent`, 'Run the agent from the automation with an ai.agent step instead; omit runAs to have a credential created on enable')
     if (cred && !this.app.admin.tokens(project.id).some((tk) => tk.id === cred)) add('runAs.credential', 'unknown_credential', `Credential ${cred} is not an agent token of this project`, 'Omit runAs to have one created on enable, or use the id of a project token (Settings › API › Connections)')
-    for (const name of secretNames(def?.steps)) if (!this.secrets.has(project.id, name)) add('steps', 'secret_missing', `Secret ${name} is not set in this project`, `PUT /v1/projects/${project.id}/automation-secrets/${name}`, opts.strict ? 'error' : 'warning')
+    for (const name of secretNames(def?.steps)) if (!this.secrets.has(project.id, name)) add('steps', 'secret_missing', `Secret ${name} is not set in this project`, 'A person sets it in the Studio: Automations › Secrets', opts.strict ? 'error' : 'warning')
     for (const i of this.#secretHostIssues(project, def?.steps)) issues.push(i) // TES-450
     const needs = new Set([...r.needs, ...this.#needs(def, project)])
     // TES-912: a chosen credential that lacks what the steps need (form triggers: content:private-fields) is refused on
@@ -388,7 +388,7 @@ export class AutomationServiceImpl implements AutomationService {
           const hosts = this.secrets.hosts(project.id, name)
           if (secretHostAllowed(hosts, value, host)) continue
           out.push({ path: `${at}.with`, code: 'secret_host_not_allowed', level: 'warning', message: `The secret ${name} may not be sent to ${host}${hosts.length ? ` (it allows ${hosts.join(', ')})` : ' (it allows no hosts yet)'}`,
-            hint: `Add ${host} to the hosts of ${name}: Automations › Secrets, or PUT /v1/projects/${project.id}/automation-secrets/${name} { "hosts": [...] } (with the value, or as a project admin)` })
+            hint: `Add ${host} to the hosts of ${name}: a person does it in the Studio, Automations › Secrets` })
         }
       }
       for (const [k, v] of Object.entries(step)) if (k !== 'with' && Array.isArray(v)) this.#secretHostIssues(project, v, `${at}.${k}`, out, depth + 1)
@@ -1103,7 +1103,7 @@ export class AutomationServiceImpl implements AutomationService {
     assertWritable(this.app.admin, project.id)
     const list = hosts === undefined ? undefined : checkSecretHosts(hosts)
     if (value === undefined && list) {
-      if (!can(access, 'admin')) throw new SepareError(403, 'forbidden', 'Changing the hosts of a stored secret needs project admin, or the value', { details: { required: ['admin'] }, hint: `Send the value again with the hosts: PUT …/automation-secrets/${name} { "value": "…", "hosts": [...] }` })
+      if (!can(access, 'admin')) throw new SepareError(403, 'forbidden', 'Changing the hosts of a stored secret needs project admin, or the value', { details: { required: ['admin'] }, hint: 'Enter the value again together with the hosts, or ask a project admin' })
       if (!this.secrets.setHosts(project.id, name, list)) throw new SepareError(404, 'not_found', `Secret ${name} not found`, { hint: 'Create it with a value first' })
       this.#audit(access, project, 'automation_secret.updated', name, { name, hosts: list })
       return { name, status: 'updated' as const }
