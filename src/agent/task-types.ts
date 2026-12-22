@@ -73,6 +73,8 @@ export interface TaskSource {
   prefix: string
   /** What follows the prefix, for messages. Default <id>. */
   refShape?: string
+  /** The kind of another module it stands before in lists of kinds. Default: at the end. */
+  before?: string
   /** What it needs, in a row that names several tasks about one document (./task-rows.ts). */
   need: string
   /** The caller's tasks of the kind; [] while its module is off. */
@@ -101,7 +103,11 @@ export interface TaskSource {
 const sources: TaskSource[] = []
 /** Add kinds (once per kind; they are process-wide, each call names its App). */
 export function registerTaskSources(list: readonly TaskSource[]): void {
-  for (const s of list) if (!sources.some((x) => x.kind === s.kind)) sources.push(s)
+  for (const s of list) {
+    if (sources.some((x) => x.kind === s.kind)) continue
+    const at = s.before ? sources.findIndex((x) => x.kind === s.before) : -1
+    if (at < 0) sources.push(s); else sources.splice(at, 0, s)
+  }
 }
 export const taskSources = (): readonly TaskSource[] => sources
 export const taskKinds = (): string[] => sources.map((s) => s.kind)

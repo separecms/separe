@@ -366,6 +366,8 @@ const INSTANCE: Record<string, Section> = {
 }
 
 const SCOPES: Record<Scope, Record<string, Section>> = { project: PROJECT, organization: ORGANIZATION, instance: INSTANCE }
+/** TES-894: every section, for the startup check of their tiers (src/server/http.ts). */
+export const settingsSections = (): { scope: string; section: string }[] => Object.entries(SCOPES).flatMap(([scope, list]) => Object.keys(list).map((section) => ({ scope, section })))
 /** get_settings without a section: a section up to this many characters of JSON comes whole, a larger one as its keys. */
 const SUMMARY_SECTION_CHARS = 2_000
 const ALL_NAMES = [...new Set(Object.values(SCOPES).flatMap((s) => Object.keys(s)))]

@@ -33,6 +33,7 @@ import { readPaging, MAX_PAGE_SIZE, pageInfo, pageArray } from '../../lib/paging
 import { DELIVERY_SORTS } from '../../store/sqlite/admin-store.ts'
 import { siteIds } from '../../content/i18n.ts'
 import { assetFolders } from '../../media/folders.ts' // TES-546
+import { settingsKey, settingsKeys } from '../../content/settings-keys.ts' // TES-894
 import { prepareSettingsPatch, deepMergeSettingsPatch } from '../../content/project-settings.ts' // WS-S (TES-240), TES-016
 import { REMOVED_LANGUAGE_KEYS } from '../../i18n/settings.ts'
 import { isPrivateType, privateTypes } from '../../content/visibility.ts'
@@ -64,37 +65,8 @@ import { setTokenAgent } from '../../ai/agent-link.ts' // TES-551 (M3)
 import { agentOfProject } from '../../ai/agents.ts'
 import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
 
-/**
- * TES-677: the project settings with their own route (validation, dry run, audit entry of their own). PATCH
- * /v1/projects/:pid refuses them (400 bad_request) with the route and the MCP call in the hint; a settings file push
- * (src/setup/settings-file.ts) sends its sites and languages to those routes too.
- */
 /** TES-830: where the brand of a project changes. */
 const BRAND_HINT = 'PATCH /v1/projects/<project> { "settings": { "brand": { "name": "Acme" } } } sets the display name (null clears it); images: PUT /v1/projects/<project>/brand/<logo | logoDark | mark> with the image as the body, DELETE to clear (a person in the Studio: agents get 403 studio_only)'
-const OWN_ROUTE: Record<string, string> = {
-  // 0.17: the schema owner changes only through its own route (a dry run, a takeover note, admins only).
-  schemaOwner: 'PUT /v1/projects/<project>/schema/owner { "owner": "live" | "code", "dryRun": true } (CLI `separe api PUT schema/owner`, MCP set_schema_owner)',
-  ai: 'Change AI settings with PATCH /v1/projects/<project>/ai (MCP update_settings section "ai"); enabled, models and the budget need an instance admin',
-  forms: 'Change form settings with PATCH /v1/projects/<project>/forms/<type> (MCP update_form)',
-  firewall: 'PATCH /v1/projects/<project>/firewall { "mode"?, "presets"?, "rules"?, "autoBan"?, "dryRun": true } (a person in the Studio: the firewall is Studio only for agents)',
-  modules: 'PATCH /v1/projects/<project>/modules { "modules": { "<module>": false } } (true turns it on where the server and the organization allow it, null takes the default again; MCP update_settings { section: "modules" })',
-  plugins: 'Switch plugins with PATCH /v1/projects/<project>/plugins { "plugins": { "<plugin>": true | false } } (MCP update_settings { section: "plugins" }); change their options with PUT /v1/projects/<project>/plugins/<plugin>/settings/<page> { "values": { … } } (MCP update_plugin_settings)',
-  i18n: 'PATCH /v1/projects/<project>/i18n { "i18n": { "languages": [{ "id": "en", "title": "English" }, { "id": "sk", "title": "Slovak" }], "defaultLanguage": "en", "fallbacks": { "sk": ["en"] } }, "dryRun": true } (MCP update_settings { section: "i18n" })',
-  clientDetails: 'PATCH /v1/projects/<project>/client-details { "forms"?: false, "security"?: false, "ip"?: "truncated" | "hashed" | "none" } (false turns an area off for the project, null takes the organization\'s or the server\'s value; MCP update_settings { section: "clientDetails" }); the days: PATCH /v1/projects/<project>/retention { "clientDetails": <days> }',
-  // TES-684: type locks change only through their own route (admins, an activity entry).
-  typeLocks: 'Lock or unlock a document type with PUT /v1/projects/<project>/type-locks/<type> { "locked": true | false, "until"?: "<ISO time>", "note"?: "…", "dryRun": true }; DELETE …/type-locks/<type> returns to the schema\'s options.locked (MCP set_type_locked)',
-  // TES-771: approval rules and Needs you reminders (admins, a dry run, an activity entry).
-  approvals: 'PUT /v1/projects/<project>/approval-rules { "rules": [{ "id": "two-for-publish", "actions": ["publish", "schema"], "count": 2 }], "remindAfterHours": 24, "dryRun": true } (the whole list; MCP update_settings { section: "approvals" })',
-  // TES-561: the preview link settings (TES-888: share is who may make links).
-  previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "share"?: "nobody" | "editors" | "admins", "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" })',
-  // TES-725: the project dashboard's definition (admins, a dry run, an activity entry, every widget and its settings checked).
-  dashboard: 'PUT /v1/dashboards/project/<project>/definition { "sections": [{ "title"?: "…", "widgets": [{ "widget": "recently-edited", "width": 6 }] }], "dryRun": true } replaces the dashboard; DELETE …/definition returns to the default (MCP update_settings { section: "dashboard" })',
-  // TES-777: the assistant's personas (admins, a dry run, an activity entry, every persona checked).
-  personas: 'PATCH /v1/projects/<project>/ai/personas { "personas"?: [{ "id": "seo-writer", "name": "SEO writer", "description": "…" }], "enabled"?: { "short": false }, "default"?: "seo-writer", "dryRun": true } (MCP update_settings { section: "ai.personas" })',
-  // TES-835: the project's two-factor policy (admins, a dry run listing who is affected, an activity entry).
-  twoFactor: 'PATCH /v1/projects/<project>/two-factor { "required": true, "roles": ["admin", "editor"], "graceDays": 7, "dryRun": true } (MCP update_settings { section: "twoFactor" })',
-  sites: 'PUT /v1/projects/<project>/sites { "sites": [{ "id": "main", "name": "Main site", "url": "https://example.com" }], "dryRun": true } (the whole list; "force": true removes a site that is in use; MCP update_settings { section: "sites" })',
-}
 
 /** A URL for the activity log: without its query, which may carry a key. */
 const urlSafe = (u: unknown) => { try { const x = new URL(String(u)); return x.origin + x.pathname } catch { return undefined } }
@@ -208,7 +180,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const settingKeys = b.settings ? Object.keys(b.settings) : undefined // for the activity event
     // TES-677: one write path per section. A section with its own route is refused here, before anything is checked
     // or written, with the route and the MCP call to use instead.
-    if (b.settings) for (const [k, hint] of Object.entries(OWN_ROUTE)) if (k in b.settings) throw new SepareError(400, 'bad_request', `settings.${k} cannot be changed here`, { details: { section: k }, hint })
+    if (b.settings) for (const { key: k, ownRoute: hint } of settingsKeys()) if (hint && k in b.settings) throw new SepareError(400, 'bad_request', `settings.${k} cannot be changed here`, { details: { section: k }, hint })
     // TES-517 (B14): log retention is set on PATCH …/retention (the value in effect may be repeated).
     if (b.settings?.analytics && typeof b.settings.analytics === 'object') guardRetention(c, a.projectId, 'analytics', 'settings.analytics.retentionDays', b.settings.analytics.retentionDays, effectiveAnalytics(app.project(a.projectId).settings.analytics, loggingLimits(app.admin.db)).retentionDays)
     if (b.settings?.activity && typeof b.settings.activity === 'object') guardRetention(c, a.projectId, 'activity', 'settings.activity.retentionDays', b.settings.activity.retentionDays, effectiveActivity(app.project(a.projectId).settings.activity, loggingLimits(app.admin.db)).retentionDays)
@@ -217,7 +189,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     for (const k of REMOVED_LANGUAGE_KEYS) if (b.settings && k in b.settings) {
       throw new SepareError(422, 'invalid_settings', `settings.${k} is not a setting: languages are in settings.i18n`, {
         details: [{ path: k, message: 'Languages, the default language and fallback chains are settings.i18n (languages, defaultLanguage, fallbacks)' }],
-        hint: OWN_ROUTE.i18n,
+        hint: settingsKey('i18n')?.ownRoute,
       })
     }
     // Review of 0.79: every key is checked first and nothing is written until all passed, so a refused patch

@@ -4,5 +4,8 @@ import { defineModule } from './define.ts'
 
 export const automations = defineModule({
   name: 'automations',
-  adds: () => ({ widgets: AUTOMATION_WIDGETS, tasks: [STEP_TASKS] }),
+  adds: () => ({
+    widgets: AUTOMATION_WIDGETS,
+    tasks: [STEP_TASKS],
+  }),
 })

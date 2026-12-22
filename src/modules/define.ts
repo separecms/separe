@@ -8,6 +8,9 @@ import type { App } from '../server/context.ts'
 import type { ModuleName } from '../modules.ts'
 import type { DashboardWidgetDef } from '../dashboards/types.ts'
 import type { DatasetField } from '../content/dataset-fields.ts'
+import type { SettingsKey } from '../content/settings-keys.ts'
+import type { SettingsFileSection } from '../setup/settings-file-section.ts'
+import type { DoctorCheck } from '../setup/doctor.ts'
 import type { TaskSource } from '../agent/task-types.ts'
 
 /** What a module adds to the core's registries. Each registry asks the module's switch itself when it is read. */
@@ -18,6 +21,12 @@ export interface ModuleContributions {
   datasetFields?: readonly DatasetField[]
   /** Its kinds of tasks in the Inbox (src/agent/task-types.ts); `list` is empty while the module is off. */
   tasks?: readonly TaskSource[]
+  /** Its checks of `separe doctor` (src/setup/doctor.ts), which run on or off, with and without a server. */
+  doctorChecks?: readonly DoctorCheck[]
+  /** Its keys of project.settings: how a value is checked and what changes it (src/content/settings-keys.ts). */
+  settings?: readonly SettingsKey[]
+  /** Its sections of a project's settings file (src/setup/settings-file-section.ts). */
+  fileSections?: readonly SettingsFileSection[]
 }
 
 export interface ModuleDefinition {

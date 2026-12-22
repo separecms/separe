@@ -139,7 +139,8 @@ import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials
 import { personalTokenFor } from '../mcp/credential.ts' // TES-344
 import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
 import { isEmptyPolicy } from '../mcp/policy.ts' // TES-344
-import { isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
+import { settingsSections } from '../mcp/tools/settings.ts' // TES-894
+import { hasSettingsTier, isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
 import { holdApiCall } from '../mcp/server.ts' // TES-856: an agent's HTTP call of an approval-tier route is held as call_api
 import { INSTANCE_TOKEN_PREFIX, instanceTokenStatus, instanceTokenView, ipAllowed, ipNotAllowed, recordInstanceTokenDenial } from '../identity/instance-tokens.ts' // TES-475
 import { clientIp, geoCountry } from '../identity/request.ts'
@@ -996,5 +997,7 @@ export function createHttpApp(app: App) {
   registerTranscripts(core, app, h) // TES-457: transcribe audio and video, transcripts as WebVTT
 
   assertRouteFacts(http, (method, path) => routeRule(method, path) !== null) // TES-894: a route without facts, or a write route without an agent tier, does not start the server
+  const untiered = settingsSections().filter((x) => !hasSettingsTier(x.scope, x.section)) // TES-894: the same for the sections of update_settings
+  if (untiered.length) throw new Error(`Settings sections without an agent tier (SETTINGS_SECTIONS, src/auth/agent-boundaries.ts): ${untiered.map((x) => `${x.scope}/${x.section}`).join(', ')}`)
   return http
 }

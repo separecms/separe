@@ -11,12 +11,13 @@
 //     …/notification-rules), so their checks, permissions and activity entries apply.
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
-import { isObj, stableStringify, type Obj } from '../lib/json.ts'
+import { isObj, type Obj } from '../lib/json.ts'
 import { isEnvRef } from '../lib/secrets.ts'
 import { notifications } from './service.ts'
 import { checkRule } from './rules.ts'
 import { SECRET_KEYS, type Channel, type Owner, type Rule } from './types.ts'
-import type { SettingsChange, SettingsPlan, SettingsProblem } from '../setup/settings-file.ts'
+import { fail as failed, moduleOff, same, type SettingsChange, type SettingsFileSection, type SettingsPlan, type SettingsProblem } from '../setup/settings-file-section.ts'
+import { moduleEnabled } from '../modules.ts'
 
 /** The settings of a channel the file carries (besides the secret fields, as env: references only). */
 const CHANNEL_CONFIG_KEYS = ['format', 'threads', 'addresses', 'provider', 'sender', 'numbers', 'dailyCap', 'accountSid', 'shortLinks'] as const
@@ -26,7 +27,6 @@ const RULE_KEYS = ['name', 'enabled', 'filters', 'channels', 'template', 'batchS
 export interface NotificationsSection { channels: Obj[]; rules: Obj[] }
 
 const ownerOf = (projectId: string): Owner => ({ level: 'project', projectId, organizationId: null })
-const same = (a: unknown, b: unknown) => stableStringify(a ?? null) === stableStringify(b ?? null)
 
 function channelEntry(c: Channel): Obj {
   const out: Obj = { name: c.name, kind: c.kind, enabled: c.enabled }
@@ -40,7 +40,7 @@ function ruleEntry(r: Rule, names: Map<string, string>): Obj {
 }
 
 /** The section of the pulled file, by name. */
-export function exportableNotifications(app: App, projectId: string): NotificationsSection {
+function exportableNotifications(app: App, projectId: string): NotificationsSection {
   const svc = notifications(app)
   const owner = ownerOf(projectId)
   const channels = svc.store.channels(owner)
@@ -52,16 +52,12 @@ export function exportableNotifications(app: App, projectId: string): Notificati
 }
 
 type Out = Pick<SettingsPlan, 'changes' | 'problems' | 'steps'>
-const failed = (problems: SettingsProblem[], path: string, e: unknown) => {
-  const x = e as { code?: string; message?: string; hint?: string }
-  problems.push({ path, code: typeof x?.code === 'string' ? x.code : 'invalid', message: x?.message ?? String(e), ...(x?.hint ? { hint: x.hint } : {}) })
-}
 
 /**
  * Plan the section: the problems of its shape and of each entry (each checked with the routes' own dry run), the
  * changes and the steps. `moduleOn`: the notifications module is on once the file's settings are saved.
  */
-export function planNotifications(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, moduleOn: boolean, out: Out & { moduleOff: () => Omit<SettingsProblem, 'path'> }) {
+function planNotifications(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, moduleOn: boolean, out: Out & { moduleOff: () => Omit<SettingsProblem, 'path'> }) {
   if (file === undefined) return
   if (!isObj(file)) { out.problems.push({ path: 'notifications', code: 'invalid', message: 'notifications must be { "channels": [ … ], "rules": [ … ] }' }); return }
   for (const k of Object.keys(file)) if (k !== 'channels' && k !== 'rules') out.problems.push({ path: `notifications.${k}`, code: 'unknown_key', message: `Unknown key "${k}"`, hint: 'The section has channels and rules' })
@@ -153,4 +149,11 @@ export function planNotifications(app: App, projectId: string, file: unknown, ba
   if (!moduleOn) { problems.push({ path: 'notifications', ...out.moduleOff() }); return }
   out.changes.push(...changes)
   out.steps.push(...steps)
+}
+
+export const NOTIFICATIONS_FILE_SECTION: SettingsFileSection = {
+  key: 'notifications', is: 'object',
+  export: (app, projectId) => (moduleEnabled(app, 'notifications', projectId) ? exportableNotifications(app, projectId) : null),
+  plan: ({ app, projectId, value, base, principal, mods, out }) =>
+    planNotifications(app, projectId, value, base, principal, mods.after('notifications'), { ...out, moduleOff: () => moduleOff('notifications', 'the "notifications" section', mods) }),
 }

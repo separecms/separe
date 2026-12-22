@@ -55,6 +55,9 @@ import { emailService, type EmailService } from '../email/service.ts' // WS-N
 import { installInstanceEmail } from '../email/instance.ts' // 0.19 (WS-Q)
 import { installSessionSettings } from '../identity/session-settings.ts' // TES-429
 import { moduleEnabled, type ModuleName } from '../modules.ts'
+import { coreSettingsKeys, registerSettingsKeys } from '../content/settings-keys.ts'
+import { registerFileSections } from '../setup/settings-file-section.ts'
+import { RETENTION_FILE_SECTION, VIEWS_FILE_SECTION } from '../setup/settings-file.ts'
 import { registerTaskSources } from '../agent/task-types.ts'
 import { DRAFT_REVIEW_TASKS } from '../agent/draft-review.ts'
 import { TOOL_CALL_TASKS } from '../agent/tool-call-tasks.ts'
@@ -187,6 +190,8 @@ export class App {
     installBranding(this) // TES-830: brand files go with the project or organization deleted
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
     registerTaskSources([DRAFT_REVIEW_TASKS, TOOL_CALL_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
+    registerSettingsKeys(coreSettingsKeys())
+    registerFileSections([RETENTION_FILE_SECTION, VIEWS_FILE_SECTION])
     installModules(this) // TES-894: the optional modules (src/modules/index.ts)
     installNotes(this) // TES-586: who reads a note, the Inbox's note notices, subscribers hearing about changes and comments
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals

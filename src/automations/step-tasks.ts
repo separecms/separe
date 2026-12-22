@@ -89,7 +89,7 @@ async function decideStep(app: App, access: Access, id: string, ref: string, d: 
 }
 
 export const STEP_TASKS: TaskSource = {
-  kind: 'automation_step', prefix: 'step', need: 'Approval step',
+  kind: 'automation_step', prefix: 'step', before: 'schedule_failed', need: 'Approval step',
   outcome: { approve: 'The automation run continues', reject: 'The automation run takes the rejected path', cancel: '' },
   ownPermissions: 'approval', // the assignees of the step, and agents when it allows them
   list: stepTasks, get: getStepTask, decide: decideStep,

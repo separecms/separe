@@ -4,5 +4,8 @@ import { defineModule } from './define.ts'
 
 export const agents = defineModule({
   name: 'agents',
-  adds: () => ({ widgets: AGENT_WIDGETS, tasks: [AI_CALL_TASKS] }),
+  adds: () => ({
+    widgets: AGENT_WIDGETS,
+    tasks: [AI_CALL_TASKS],
+  }),
 })

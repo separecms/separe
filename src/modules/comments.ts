@@ -3,5 +3,7 @@ import { defineModule } from './define.ts'
 
 export const comments = defineModule({
   name: 'comments',
-  adds: () => ({ widgets: COMMENT_WIDGETS }),
+  adds: () => ({
+    widgets: COMMENT_WIDGETS,
+  }),
 })

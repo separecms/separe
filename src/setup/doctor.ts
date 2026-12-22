@@ -6,8 +6,7 @@
 import { trustedProxies } from '../identity/request.ts' // TES-464
 import { readSiteAddress, siteAddressFromRows } from './site-address.ts' // TES-396
 import { settingFromRows } from '../store/settings.ts' // TES-517 (B4)
-import { existsSync, statSync, accessSync, constants, readFileSync, statfsSync } from 'node:fs'
-import { MmdbReader } from '../firewall/geoip.ts' // TES-695
+import { existsSync, statSync, accessSync, constants, statfsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -35,8 +34,6 @@ import { rcloneVersion, RCLONE_IMAGE_VERSION } from '../dataops/targets/rclone.t
 import { redactUrl, PgDatabase } from '../store/postgres/db.ts'
 import { migrationStatus, migrationsDir, describeApplied } from '../store/migrations.ts'
 import { schemaChecksum, schemaDump } from '../store/schema-dump.ts'
-import { readStoredLlm, storedLlmFrom, describeStoredLlm, plainSecrets as llmPlainSecrets, listTarget, llmFetch, PROVIDER_INFO, type StoredInstanceLlm } from '../ai/instance.ts' // 0.22 (TES-339)
-import { listModels } from '../ai/models.ts'
 import { checkForUpdates, updateCheckEnabled, type UpdateCheck } from '../updates/check.ts' // TES-355
 import { detectInstall, upgradeHint } from '../updates/install.ts'
 import { updaterEndpoint, updaterSupported } from '../updates/updater.ts' // TES-775
@@ -83,6 +80,21 @@ export interface DoctorOptions {
   /** TES-745: whether doctor runs in a container (default: /.dockerenv or /run/.containerenv exists; tests). */
   container?: boolean
   now?: () => number
+}
+
+/** TES-894: a check an optional module adds (`doctorChecks` in src/modules/); its title, area and docs are in ./doctor-checks.ts. */
+export interface DoctorCheck {
+  id: string
+  /** Runs without a server too: `app` is absent in the CLI, `setting` reads a stored instance setting in both. */
+  run(ctx: {
+    app?: App
+    env: NodeJS.ProcessEnv
+    offline: boolean
+    fetch?: typeof fetch
+    now: () => number
+    setting<T>(key: string): T | undefined
+    add(status: CheckStatus, message: string, extra?: { hint?: string; details?: Record<string, unknown> }): void
+  }): Promise<void> | void
 }
 
 const ROOT = resolve(import.meta.dirname, '../..')
@@ -668,36 +680,9 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     })
   }
 
-  // ai
-  if (want('ai')) {
-    await timed('ai', async () => {
-      // 0.22 (TES-339): the setting saved in Server admin › AI decides.
-      {
-        let stored: StoredInstanceLlm | null = null
-        if (opts.app) stored = readStoredLlm(opts.app)
-        else stored = storedLlmFrom(setting('instance.llm'))
-        if (!stored || !stored.settings.models.length) { add('ai', 'skip', 'No AI provider: AI actions, AI automation steps and AI plugins are off', { hint: 'An instance admin sets one up in Server admin › AI (docs/guides/ai.md)' }); return }
-        const { summary, details } = describeStoredLlm(stored)
-        if (opts.offline) { add('ai', 'skip', `${summary} (not verified: offline)`, { details }); return }
-        let plain: ReturnType<typeof llmPlainSecrets>
-        try { plain = llmPlainSecrets(stored.settings, stored.secrets) } catch (e) { add('ai', 'fail', `${summary}: ${(e as Error).message}`, { hint: 'Enter the keys again in Server admin › AI', details }); return }
-        // A free call per provider (its model list) proves the key and the base URL.
-        const used = stored.settings.providers.filter((c) => stored.settings.models.some((m) => m.provider === c.id))
-        const problems: { id: string; message: string; soft: boolean }[] = []
-        for (const c of used) {
-          try { await listModels(listTarget(c, plain[c.id]), { fetch: (u, i) => opts.fetch ? f(String(u), i) : llmFetch(u, i), timeoutMs: 8000, fresh: true }) } catch (e) {
-            const status = Number((e as { details?: { status?: number } }).details?.status ?? 0)
-            problems.push({ id: c.id, message: `${c.label ?? PROVIDER_INFO[c.kind].label}: ${(e as Error).message}`, soft: status === 404 && c.kind === 'openai-compatible' })
-          }
-        }
-        const hard = problems.filter((p) => !p.soft)
-        if (hard.length) add('ai', 'fail', `${summary}: ${hard.map((p) => p.message).join('; ')}`, { hint: 'Check the key and the base URL in Server admin › AI, then use Test connection', details })
-        else if (problems.length) add('ai', 'warn', `${summary}: ${problems.map((p) => p.message).join('; ')}`, { hint: 'Test connection in Server admin › AI makes a real call', details })
-        else add('ai', 'ok', `${summary}: ${used.length === 1 ? 'the provider accepted the key' : `${used.length} providers accepted their keys`}`, { details })
-        return
-      }
-    })
-  }
+  // the checks of the optional modules (TES-894). Loaded here: doctor also runs in the CLI, without a server.
+  const { moduleDoctorChecks } = await import('../modules/index.ts')
+  for (const check of moduleDoctorChecks()) await timed(check.id, () => check.run({ app: opts.app, env, offline: !!opts.offline, fetch: opts.fetch, now, setting, add: (...a) => add(check.id, ...a) }))
 
   // public_url (+ a time source for clock)
   let remoteDate: { source: string; ms: number } | null = null
@@ -941,25 +926,6 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     const badProxies = trustedProxies(table.raw('SEPARE_TRUSTED_PROXIES', env) ?? '').invalid
     if (badProxies.length) { issues.push(`SEPARE_TRUSTED_PROXIES ignores ${badProxies.join(', ')}`); hint ??= 'Use IP addresses, CIDR ranges (10.0.0.0/8), loopback or private, separated by commas' }
     add('network', issues.length ? 'warn' : 'ok', issues.length ? issues.join('; ') : local ? `Local (${config.host}:${config.port})` : `Listening on ${config.host}:${config.port}${table.raw('SEPARE_TRUSTED_PROXIES', env) ? `, proxies trusted: ${table.raw('SEPARE_TRUSTED_PROXIES', env)}` : ''}`, { hint })
-  }
-
-  // geoip (TES-695): SEPARE_GEOIP_DB is optional. When set: readable, a MaxMind-format database, and how old it is
-  // (DB-IP Lite and GeoLite2 change monthly; the operator replaces the file, Separe never downloads it).
-  if (want('geoip')) {
-    const path = table.raw('SEPARE_GEOIP_DB', env)
-    if (!path) add('geoip', 'ok', 'Not set: countries come only from a trusted proxy\'s geo header (email details and client details); firewall country rules on the CMS layer are unavailable', { hint: 'Optional: a free country database such as DB-IP Lite (docs/self-hosting/deployment.md#country-database)' })
-    else {
-      try {
-        const reader = new MmdbReader(readFileSync(path))
-        const built = Number(reader.metadata.build_epoch) * 1000
-        const days = Number.isFinite(built) && built > 0 ? Math.floor((now() - built) / 864e5) : null
-        const what = `${String(reader.metadata.database_type ?? 'MaxMind DB')}${days !== null ? `, built ${days} day${days === 1 ? '' : 's'} ago` : ''}`
-        if (days !== null && days > 62) add('geoip', 'warn', `${path}: ${what}`, { hint: 'Download this month\'s file and replace it (docs/self-hosting/deployment.md#country-database); countries of moved address blocks are wrong until then', details: { path, days } })
-        else add('geoip', 'ok', `${path}: ${what}`, { details: { path, days } })
-      } catch (e) {
-        add('geoip', 'warn', `SEPARE_GEOIP_DB (${path}) cannot be read: ${(e as Error).message}`, { hint: 'Point it at a country database in MaxMind format (.mmdb), e.g. dbip-country-lite.mmdb (docs/self-hosting/deployment.md#country-database)' })
-      }
-    }
   }
 
   // version

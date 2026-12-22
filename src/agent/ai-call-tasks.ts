@@ -144,7 +144,7 @@ async function decideAiCall(app: App, access: Access, id: string, ref: string, d
 }
 
 export const AI_CALL_TASKS: TaskSource = {
-  kind: 'ai_call', prefix: 'aicall', need: 'AI agent call to approve',
+  kind: 'ai_call', prefix: 'aicall', before: 'ai_proposal', need: 'AI agent call to approve',
   outcome: { approve: 'The held call runs and the agent goes on', reject: 'The call is refused and the agent goes on without it', cancel: '' },
   needsPerson: true, forAi: true,
   list: aiCallTasks, get: (app, access, id, ref) => aiCallTask(app, access, aiCallOf(app, access, id, ref)), decide: decideAiCall,
