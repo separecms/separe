@@ -35,7 +35,7 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
   const approve = async (it: ReviewItem) => {
     setBusy(it.id)
     try {
-      const t = await tasksApi(p.pid).decide(it.task.id, 'approve', { rev: it.rev })
+      const t = await tasksApi(p.pid).decide(it.task.id, 'approve', { rev: it.rev, reviewed: true })
       toast.success(t.status === 'open' ? 'Your approval is recorded' : `Approved “${it.title || it.id}”`, { description: t.outcome })
     } catch (e) { toastError(e) } finally {
       setBusy(null)
@@ -135,10 +135,21 @@ function Draft({ it, busy, onApprove, onReject, onPublish }: { it: ReviewItem; b
       {it.changes.length > 0 && (
         <div className="pt-1" data-testid="review-changes">
           {!it.recorded && <p className="pb-1 text-xs text-muted-foreground">The whole draft against the published version:</p>}
-          <FieldChangeList idPrefix={`draft-${it.id}`} refs={it.refs} max={12} changes={it.changes.map((c) => ({ key: c.path, label: c.label, path: c.label !== c.path ? c.path : undefined, before: c.before, after: c.after,
+          <FieldChangeList idPrefix={`draft-${it.id}`} refs={it.refs} max={100} changes={it.changes.map((c) => ({ key: c.path, label: c.label, path: c.label !== c.path ? c.path : undefined, before: c.before, after: c.after,
             badge: c.edited ? <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">Changed again since</span> : undefined }))} />
+          {!!it.review?.texts.length && (
+            <dl className="mt-2.5 space-y-1 text-xs" data-testid="review-texts">
+              {it.review.texts.map((t) => (
+                <div key={t.path}>
+                  <dt className="font-medium text-muted-foreground">Also in {t.label}</dt>
+                  {t.texts.map((x, i) => <dd key={i} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{x}</dd>)}
+                </div>
+              ))}
+            </dl>
+          )}
         </div>
       )}
+      {it.review?.counts === false && it.private && <p className="pt-1 text-xs text-muted-foreground" data-testid="review-no-count">After your approval this document still counts as text from outside for agents: {it.review.reason}.</p>}
     </ApprovalCard>
   )
 }

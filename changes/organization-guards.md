@@ -3,6 +3,7 @@
 Summary:
 - Changed: administrators of a suspended organization can still take access away: revoke tokens, connections, invitations and preview links, and remove members
 - Added: a spending cap an organization sets on its own AI connection
+- Added: a private document an agent wrote counts as your members' text once a person approved exactly what the agent wrote
 
 ### Added
 
@@ -11,6 +12,12 @@ Summary:
   - A project's own budget holds on the organization's connection as well; the stricter one stops the call.
   - HTTP: `budget` in `PATCH /v1/organizations/:oid/ai`, `usage` in its `GET`. Changing it is a person's.
   - Migration `125_organization_ai_budget` adds an index to the AI log.
+
+- **A review makes an agent's text your members' own** (TES-935, [guide](../guides/custom-agents.md#a-review-makes-it-your-members-text)). When a person approves or publishes an agent's draft of a private type from its card in **Agent drafts**, agents that read the document no longer have to ask before they publish. Sending data out still waits.
+  - It covers the revision the card showed and the writes in it. A later write by an agent, a token, an import or an automation marks the document again; copies and restored revisions are not covered.
+  - Approving several drafts at once, chat buttons, the editor's publish and **Mark as reviewed**, agents, tokens and **See as** sessions do not count.
+  - The card also lists link addresses, alt texts and other texts the before and after leave out.
+  - HTTP: `reviewed: true` in `POST …/tasks/decide`, `details.review` on a draft review. Migration `126_content_reviews`.
 
 ### Changed
 

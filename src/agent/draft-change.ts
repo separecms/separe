@@ -18,12 +18,19 @@ export interface ChangedField { before?: unknown; after: string[] }
 export interface DraftChange {
   /** The agent created the document: it had neither a draft nor a published version before. */
   created?: true
+  /**
+   * TES-935: the writes the change is made of, for the review that settles them (src/ai/content-reviews.ts). Absent: not all
+   * of them are known.
+   */
+  writes?: string[]
   fields: Record<string, ChangedField>
 }
 export type FieldState = 'holds' | 'gone' | 'edited'
 
 /** The agent's values of one field that are remembered (its newest ones). */
 const MAX_AFTER = 20
+/** More writes than this in one waiting change are not listed. */
+const MAX_WRITES = 200
 const same = (a: unknown, b: unknown) => fieldHash(a) === fieldHash(b)
 const mapOrNone = (v: unknown): v is Obj | undefined | null => v === undefined || v === null || isObj(v)
 
@@ -53,9 +60,10 @@ export function changedFields(schema: SchemaIndex, type: string, before: Obj | n
 
 /**
  * The agent's change after one more of its writes (`before` → `after`, the draft on both sides). A field somebody else
- * changed in between starts again from their value: that is what a rejection brings back.
+ * changed in between starts again from their value: that is what a rejection brings back. `write`: the write's id, when
+ * the draft is all of the document that it changed (null: it is not listed, so no review settles it).
  */
-export function addChange(prev: DraftChange | null, diff: ReturnType<typeof changedFields>, created: boolean): DraftChange {
+export function addChange(prev: DraftChange | null, diff: ReturnType<typeof changedFields>, created: boolean, write: string | null = null): DraftChange {
   const fields = { ...prev?.fields }
   for (const [path, d] of diff) {
     const had = fields[path]
@@ -64,7 +72,8 @@ export function addChange(prev: DraftChange | null, diff: ReturnType<typeof chan
     if (same(before, d.after)) { delete fields[path]; continue }
     fields[path] = { ...(before === undefined || before === null ? {} : { before }), after: [...(goesOn ? had.after : []), fieldHash(d.after)].slice(-MAX_AFTER) }
   }
-  return { ...(created || prev?.created ? { created: true as const } : {}), fields }
+  const writes = prev && !prev.writes ? undefined : [...(prev?.writes ?? []), ...(write ? [write] : [])]
+  return { ...(created || prev?.created ? { created: true as const } : {}), ...(writes && writes.length <= MAX_WRITES ? { writes } : {}), fields }
 }
 
 export const valueAt = (doc: Obj | null | undefined, path: string): unknown => { try { return doc ? getPath(doc, parsePath(path)) : undefined } catch { return undefined } }

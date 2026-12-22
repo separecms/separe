@@ -61,7 +61,7 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
  * 0.121: a task in a list: its record without the parts that describe it for a person deciding it (a held call's
  * approval preview, an AI proposal's view, the values an agent changed in a draft). They are the largest part of a list; GET …/tasks/:id and full: true have them.
  */
-const LIST_OMIT = ['preview', 'view', 'refs', 'changes']
+const LIST_OMIT = ['preview', 'view', 'refs', 'changes', 'review']
 function shortTask(t: Task): Task {
   if (!LIST_OMIT.some((k) => k in t.details) && !isObj(t.details.args)) return t
   return { ...t, details: Object.fromEntries(Object.entries(t.details).filter(([k]) => !LIST_OMIT.includes(k)).map(([k, v]) => [k, k === 'args' && isObj(v) ? redact(v) : v])) }
@@ -120,6 +120,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   if (!d || !TASK_DECISIONS.includes(d.decision)) throw badRequest(DECISION_WORDS)
   const { source, ref } = sourceOf(id)
   const task = getTask(app, access, id)
+  onlyForDrafts(source, d)
   if (task.status !== 'open') throw taskClosed(`This task is ${task.status}`)
   if (!source.whileArchived?.includes(d.decision)) assertWritable(app.admin, access.projectId)
   if (source.publishing) {
@@ -144,6 +145,10 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   return { task, outcome: d.decision === 'approve' ? gateOutcome(app, access, task, d, outcome) : outcome }
 }
 
+/** TES-935: `reviewed` says that a person read an agent's change to a draft; no other kind has one. */
+function onlyForDrafts(source: TaskSource, d: TaskDecisionInput) {
+  if (d.reviewed && !source.publishing) throw badRequest(`reviewed is for draft reviews, not ${source.kind}`, undefined, 'Leave it out')
+}
 const notPublishable = (kind: string) => new SepareError(400, 'bad_request', `A task of kind ${kind} cannot be published`, { hint: 'publish is for draft reviews (review:<dataset>:<id>); approve or reject this one' })
 /** TES-771: what an approval does under the approval rules (throws when the caller may not approve). */
 function gateOutcome(app: App, access: Access, task: Task, d: TaskDecisionInput, outcome: string): string {
@@ -166,6 +171,7 @@ const recorded = (need: number, have: number) => `Your approval is recorded (${h
  */
 export async function decideTask(app: App, access: Access, id: string, d: TaskDecisionInput): Promise<Task> {
   if (!d || !TASK_DECISIONS.includes(d.decision)) throw badRequest(DECISION_WORDS)
+  onlyForDrafts(sourceOf(id).source, d)
   // TES-771: approval rules. An approval that does not complete what the rules ask is recorded and the task stays open.
   const gated = d.decision === 'publish' ? 'publish' : 'approve'
   if ((d.decision === 'approve' || d.decision === 'publish') && rulesAt(app, projectPlace(access.projectId)).length) {

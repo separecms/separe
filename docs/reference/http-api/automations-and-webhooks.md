@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -459,15 +459,16 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
   - `requestedBy`: a comma list of `requestedBy.id` values: the agents, tokens or people that asked;
   - `olderThanDays`: only tasks that have waited at least this many days (`0` to `3650`; anything else is `400 bad_request`);
   - `sort`: `time` (the default), `kind`, `status` or `title`, with `order`;
-  - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview`, an AI proposal's `view` and `refs`, and a draft review's `changes` and `refs` (`GET …/tasks/:id` always has them);
+  - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview`, an AI proposal's `view` and `refs`, and a draft review's `changes`, `review` and `refs` (`GET …/tasks/:id` always has them);
   - [paging](../http-api.md#paged-lists): `pageSize` defaults to 100.
 
   Agents see only their own tool calls. Automation steps appear only while the automations module is on: all of them with `automations:read`, otherwise the ones you may decide.
 
-- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, revs?, dryRun? }`.
+- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, revs?, reviewed?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
   - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews only).
   - `revs`: `{ "<task id>": "<details.rev>" }`, for draft reviews: the revision you looked at. A draft that changed since answers `409 revision_mismatch`.
+  - `reviewed: true`: a person read the whole change at that revision, so the agent's text [counts as the members' own](../../guides/custom-agents.md#a-review-makes-it-your-members-text). For `approve` and `publish` of one draft review, with its `revs` entry (`400 bad_request` otherwise). Only a person signed in to the Studio sends it (`403 human_required`). `details.review` says first whether it will count (`counts`, `reason`), and lists the `texts` that `changes` holds outside its visible text. The `outcome` says whether it did.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
   - `fields`, `values` and `learn` are for AI work (`ai_proposal`, `ai_call`, `ai_instruction`, below). On other kinds they answer `400 bad_request`.
   - `dryRun: true` (or `?dryRun=true`) decides nothing. Each result says what the decision would do (`outcome`, such as `The agent's change stays in the draft. Nothing is published.`) or carries the error it would answer. The Studio's bulk Approve and Reject show this before you confirm.

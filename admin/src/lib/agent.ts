@@ -69,6 +69,9 @@ export interface ReviewDetails {
   /** What Publish makes public (every field that differs from the published version), and what Reject does. */
   publishes: string[]; reject: { does: 'undo' | 'discard' | 'trash' | 'delete' | 'none'; text: string }
   problems: { path: string; label: string; message: string }[]; refs?: DiffRefs
+  /** TES-935: does a person's approval settle where the text comes from, or why not; `texts`: what the before and after of a field leave out. */
+  private?: boolean
+  review?: { counts: boolean; reason?: string; texts: { path: string; label: string; texts: string[] }[] }
 }
 export interface ReviewItem extends ReviewDetails { task: Task }
 export interface OAuthGrant {

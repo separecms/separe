@@ -413,12 +413,39 @@ The stricter one wins, and a run never goes back to a milder one.
 A private document counts as your members' own only when Separe's records show all of this:
 
 - The run read its current draft or published version, not a release version, an old revision or an item in the Trash.
-- Every write since it was created was made in the Studio by a person who can write content in the project today. A write by an API token, an MCP client, an AI agent, an automation or a visitor makes the document text from outside.
+- Every write since it was created was made in the Studio by a person who can write content in the project today, or [a person reviewed what it wrote](#a-review-makes-it-your-members-text). Any other write by an API token, an MCP client, an AI agent, an automation or a visitor makes the document text from outside.
 - Nothing in it came as a copy: an import, a restore, a duplicate, a template, a release, another dataset.
 - The history of every write is still there. [Data retention](drafts-and-publishing.md#history-and-restore) can remove it.
 - It is no form submission and no note, holds no embed, and repeats no passage of a form submission of the project.
 
 When one of these is not known, the document is text from outside.
+
+#### A review makes it your members' text
+
+An agent's draft of a private document counts as your members' own once a person reviewed exactly what it wrote:
+
+1. Open **Inbox › All tasks › Agent drafts**. The card shows every text the agent changed, link addresses and alt texts too.
+2. Read it, then choose **Approve** on the card, or **Publish…**.
+
+The approval covers the revision the card showed. When the draft changed since, nothing is approved (`409 revision_mismatch`).
+
+What does **not** count:
+
+- approving several drafts at once, or from a chat message;
+- editing, publishing or **Mark as reviewed** in the editor, accepting a translation, and approving a held call: Separe cannot know that you read the whole change;
+- an approval by an agent, an API token, the assistant or a **See as** session.
+
+The review settles the writes it showed, nothing else:
+
+- The next write by an agent, a token, an import or an automation makes the document text from outside again, until its own review.
+- Text that was there before and that nobody reviewed (an import, a version an agent published itself) keeps the document outside.
+- Copies do not inherit it: a duplicate, a translation, a template, an import. A restored revision is not covered either.
+- The reviewer must still be a member who can write content.
+- Embeds and passages of a form submission still count as text from outside.
+
+When the card cannot show everything (private fields you may not see, invisible characters, over 100 fields), it says that the document still counts as text from outside. You can approve the change anyway.
+
+A rejected change leaves the document outside: the agent's write stays in its history, and no review covers it.
 
 **What Separe cannot see.** Text that a member typed or pasted from an email or a web page counts as that member's text. The passage check finds text pasted from a form submission while the submission still exists. Sending data out waits in both cases. If your members often paste outsiders' text, keep `content.publish` on the ask-first list.
 
@@ -440,7 +467,7 @@ What such a run writes is marked until a person reviews it ([The AI stamp](ai-di
 - **`_ai.untrusted`** (the run read text from outside): a run that reads the draft has read text from outside. No version with it is published without a person: every publish path answers `409 untrusted_ai_content`, including scheduled publishes, releases and automations, for every document type.
 - **`_ai.internal`** (the run read your members' private content): the draft can be published. A run that reads it holds sending data out.
 
-A person reviews a draft by editing it, marking it reviewed, or publishing it. Approving the agent's held publish in All tasks counts too. A private document that an agent ever wrote stays text from outside, also after the review.
+A person reviews a draft by editing it, marking it reviewed, or publishing it. Approving the agent's held publish in All tasks counts too. That review settles the marks of the draft. Whether a private document counts as your members' text is stricter: only [a review of exactly what the agent wrote](#a-review-makes-it-your-members-text) does that.
 
 **Runs started by runs.** A run started from another run or an assistant conversation (`start_ai_run`, `delegate_to_agent`) starts with what that one read. An assistant turn with an open document counts that document as read.
 
