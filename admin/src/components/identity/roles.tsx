@@ -3,7 +3,7 @@
 // AlertDialog: who gets what, and what blocks it), the multi-address field of bulk invitations with its preview, and
 // the dialog that edits a custom role in a project or an organization.
 import type { ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Building2, Check, CheckCircle2, CircleSlash, FolderKanban, Loader2, MailCheck, MailPlus, MailWarning, Minus, UserCheck, UserMinus, UserPlus } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Building2, Check, CheckCircle2, CircleSlash, FolderKanban, Loader2, MailCheck, MailPlus, MailWarning, Minus, MoreHorizontal, Pencil, Trash2, UserCheck, UserMinus, UserPlus } from 'lucide-react'
 import { PERMISSION_INFO, MAX_BULK_INVITES, parseEmailList, type CustomRole, type InviteLine, type MemberChange, type MemberPlan, type RoleSource } from '@/lib/identity'
 import { describeError } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -67,12 +68,29 @@ export function RoleCell({ name, source, builtin, used, description, datasets, t
   )
 }
 
+/** Edit and Delete of a custom role: the last column of a roles table. */
+export function RoleActions({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onEdit}><Pencil />Edit</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 />Delete</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The permissions a type scope limits: a role that writes only some types shows them as "scoped". */
+const TYPE_SCOPED = ['content:write', 'content:publish']
+
 /** TES-824: the permission columns of a roles table, one per permission; `mark` draws a cell (PermissionMark by default). */
-export function permissionColumns<R extends { permissions: string[] }>(opts: { only?: string[]; mark?: (r: R, perm: string) => ReactNode; scoped?: (r: R, perm: string) => boolean } = {}): Column<R>[] {
+export function permissionColumns<R extends { permissions: string[]; types?: { write: string[] | null } }>(opts: { only?: string[]; mark?: (r: R, perm: string) => ReactNode } = {}): Column<R>[] {
   const has = (r: R, id: string) => r.permissions.includes(id) || r.permissions.includes('admin')
   return PERMISSION_INFO.filter((x) => !opts.only || opts.only.includes(x.id)).map((x) => ({
     id: `perm:${x.id}`, header: <span title={x.desc}>{x.label}</span>, align: 'center' as const, className: 'align-top', headerClassName: 'text-xs',
-    cell: (r: R) => <span data-perm={x.id}>{opts.mark?.(r, x.id) ?? <PermissionMark on={has(r, x.id)} scoped={opts.scoped?.(r, x.id)} />}</span>,
+    cell: (r: R) => <span data-perm={x.id}>{opts.mark?.(r, x.id) ?? <PermissionMark on={has(r, x.id)} scoped={!!r.types?.write && TYPE_SCOPED.includes(x.id)} />}</span>,
   }))
 }
 

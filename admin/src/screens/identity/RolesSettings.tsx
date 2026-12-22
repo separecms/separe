@@ -2,21 +2,20 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Minus, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } from 'lucide-react'
+import { Check, Minus, Pencil, Plus, ShieldPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { TypeScopeEditor, allTypes } from '@/components/access/TypeScopeEditor' // C15
 import type { TypeScope } from '@/lib/types'
 import { type BuiltinRole, type CustomRole } from '@/lib/identity'
 import { orgSettingsPath } from '@/lib/organizations'
-import { RoleCell, RoleEditorDialog, permissionColumns } from '@/components/identity/roles' // feat/org-roles; TES-824 the shared role row
+import { RoleActions, RoleCell, RoleEditorDialog, permissionColumns } from '@/components/identity/roles' // feat/org-roles; TES-824 the shared role row
 import { useProjectAi } from '@/lib/ai-governance' // 0.37 (TES-374)
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { DataTable, type Column } from '@/components/app/data-table'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReadOnlyNotice, SettingsHeader } from '../settings/shared'
@@ -66,10 +65,9 @@ export function RolesSettings() {
             columns={[
               { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => r.builtin ? <RoleCell name={r.name} builtin />
                 : <RoleCell name={r.name} source={r.source} used={r.members ? `${r.members} member${r.members === 1 ? '' : 's'}` : ''} description={r.description} datasets={r.datasets} types={r.types} /> },
-              ...permissionColumns<RoleRow>({ mark: (r, id) => id === 'ai:use' ? aiCell(r) : undefined, scoped: (r, id) => !r.builtin && !!r.types.write && ['content:write', 'content:publish'].includes(id) }),
+              ...permissionColumns<RoleRow>({ mark: (r, id) => id === 'ai:use' ? aiCell(r) : undefined }),
               { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => isOrgRole(r) ? (oid ? <Button variant="ghost" size="icon-sm" asChild title="Change it in the organization's settings"><Link to={orgSettingsPath(oid, 'roles')} aria-label={`${r.name}: open the organization's roles`}><Pencil /></Link></Button> : null) : !r.builtin && !ro && (
-                <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${r.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-                  <DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setEditing(r)}><Pencil />Edit</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => remove(r)}><Trash2 />Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+                <RoleActions name={r.name} onEdit={() => setEditing(r)} onDelete={() => remove(r)} />
               ) },
             ] satisfies Column<RoleRow>[]} />
           {q.data.roles.length === 0 && orgRoles.length === 0 && (

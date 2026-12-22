@@ -5,21 +5,20 @@
 // projects and people first). Administrators edit; everyone else in the organization reads the roles.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } from 'lucide-react'
+import { Building2, Plus, ShieldPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { orgApi, orgKeys } from '@/lib/organizations'
 import { type OrgRoleDef } from '@/lib/identity'
 import { ANY_TYPE, type TypeScope } from '@/lib/types'
 import { TypeScopeFields, allTypes } from '@/components/access/TypeScopeEditor'
-import { RoleCell, RoleEditorDialog, permissionColumns, roleTitle } from '@/components/identity/roles' // TES-824: the role row of project Roles
+import { RoleActions, RoleCell, RoleEditorDialog, permissionColumns, roleTitle } from '@/components/identity/roles' // TES-824: the role row of project Roles
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/app/confirm'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { SettingsHeader } from '@/screens/settings/shared'
@@ -42,17 +41,8 @@ export function OrgRoles() {
   const roles = q.data?.roles ?? []
   const columns: Column<OrgRoleDef>[] = [
     { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => <RoleCell name={r.name} used={used(r)} description={r.description} types={r.types} /> },
-    ...permissionColumns<OrgRoleDef>({ only: q.data?.permissions, scoped: (r, id) => !!r.types.write && ['content:write', 'content:publish'].includes(id) }),
-    { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => canManage && (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${r.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setEditing(r)}><Pencil />Edit</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Delete</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) },
+    ...permissionColumns<OrgRoleDef>({ only: q.data?.permissions }),
+    { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => canManage && <RoleActions name={r.name} onEdit={() => setEditing(r)} onDelete={() => setDeleting(r)} /> },
   ]
   return (
     <>
