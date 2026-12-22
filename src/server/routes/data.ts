@@ -209,6 +209,16 @@ export function registerData(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(answer)
   })
+  // TES-911: the relation graph of a dataset: by type, by document, around one type or one document, with findings.
+  // For callers with content:read only (it reads the whole dataset); everything goes through the caller's own view.
+  p.get('/data/graph/:dataset', (c) => {
+    const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
+    const q = c.req.query()
+    const answer = app.content.relationGraph(ctx, { by: q.by, id: q.id, depth: q.depth, focus: q.focus, types: q.types, kinds: q.kinds, perspective: q.perspective, limit: q.limit, findings: q.findings })
+    noteTypes(c, answer.documents ? [...new Set(answer.documents.map((d) => d.type))] : [])
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(answer)
+  })
   /**
    * The context of a write route: anonymous callers get 401, and TES-743 (F10) a caller with no permission in the
    * project at all gets its refusal before the body is read, so no type name, validation message or document id of the

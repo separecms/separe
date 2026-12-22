@@ -60,8 +60,11 @@ export default defineConfig({
             { name: 'ui', test: /admin[\\/]src[\\/]components[\\/]ui[\\/](?!chart|calendar|resizable)|node_modules[\\/](@radix-ui|radix-ui|@floating-ui|cmdk|class-variance-authority|tailwind-merge|sonner)[\\/]/, priority: 37 },
             // d3 and es-toolkit are shared by the charts and Mermaid: their own chunk, so diagrams do not load the charts.
             { name: 'vendor-d3', test: /node_modules[\\/](d3|d3-[^\\/]+|internmap|delaunator|robust-predicates|es-toolkit)[\\/]/, priority: 35 },
+            // TES-911: the layout of the relation map (d3-force and the three small parts it needs, two of them shared with
+            // React Flow): its own chunk, so the map loads neither the charts' d3 nor React Flow.
+            { name: 'vendor-force', test: /node_modules[\\/]d3-(force|quadtree|dispatch|timer)[\\/]/, priority: 37 },
             // TES-281: the automation canvas (React Flow and its store); only the builder's lazy Canvas module imports it.
-            { name: 'vendor-flow', test: /node_modules[\\/](@xyflow|zustand|classcat|d3-zoom|d3-drag|d3-transition|d3-dispatch|d3-timer|d3-ease)[\\/]/, priority: 36, includeDependenciesRecursively: false },
+            { name: 'vendor-flow', test: /node_modules[\\/](@xyflow|zustand|classcat|d3-zoom|d3-drag|d3-transition|d3-ease)[\\/]/, priority: 36, includeDependenciesRecursively: false },
             { name: 'vendor-editor', test: /node_modules[\\/](@portabletext|xstate|@xstate|@sanity[\\/]diff-match-patch)[\\/]/, priority: 30 },
             { name: 'vendor-charts', test: /node_modules[\\/](recharts|victory-vendor|immer|redux|@reduxjs|react-redux|reselect|decimal\.js-light)[\\/]/, priority: 30 },
             { name: 'vendor-mermaid', test: /node_modules[\\/]mermaid[\\/]dist[\\/]mermaid\.core\.mjs$/, priority: 30 },

@@ -28,7 +28,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `list_redirects` | `site?`, `q?`, `dataset?` | `{ redirects, settings, loops, chains, shadowed }`. |
 | `list_terms` | see [Taxonomies: agents](../../guides/taxonomies.md#agents-mcp) | A taxonomy tree. |
 | `get_page_tree` | `dataset?`, `root?`, `depth?`, `page?`, `pageSize?`, `lang?`, `types?` | The nested pages of a dataset. |
-| `get_backlinks` | `id`, `dataset?`, `types?`, `perspective?`, `limit?`, `cursor?`, `includeTree?` | The documents that link to a document, and how. |
+| `get_backlinks` | `id`, `dataset?`, `types?`, `perspective?`, `limit?`, `cursor?`, `includeTree?`; or `map` | The documents that link to a document, and how. With `map`: the relation map. |
 | `add_synced_block` | `pageId`, `original`, `field?`, `after?`, `before?`, `dryRun?`, `dataset?` | Put a synced block into a page's draft. A write: group `content.write`. |
 | `list_synced_block_usages` | `id?`, `limit?`, `cursor?`, `dataset?` | The pages that show an original, or the originals with their use counts. |
 | `unsync_block` | `pageId`, `key`, `field?`, `dryRun?`, `dataset?` | Replace a synced block with a copy of the original's blocks. A write: group `content.write`. |
@@ -87,6 +87,17 @@ Every tool in the table is read-only, except the two synced block tools. `geocod
   - `perspective`: `drafts` (default) or `published`. `types` narrows the source types. `limit`: 1–200 (default 50); pass `cursor: next` for the next page.
   - Only documents the credential may read are listed. A target it may not read answers `not_found`.
   - Over HTTP: [`GET …/data/backlinks/:dataset/:id`](../http-api/documents.md#backlinks).
+- **`get_backlinks { map }`**: the [relation map](../../guides/relation-map.md) as data, in both directions. `map` is an object; `{}` takes the defaults.
+  - `{ map: {} }`: the types and the relations between them.
+  - `{ id, map: { depth? } }`: what is around one document, `depth` 1 (default) or 2 relations away.
+  - `{ map: { focus: "<type>" } }`: the documents of one type and what they relate to.
+  - `{ map: { by: "document" } }`: every document, the most linked first.
+  - `map.kinds` (`field`, `mention`, `link`, `parent`, `synced`) and `types` narrow it. `perspective` works as above. `limit`: documents per answer, 1–200 (default 100). `truncated: true` means more matched.
+  - `cursor` and `includeTree` belong to the list: with `map` they answer `invalid_arguments`.
+  - `map.findings: true` adds the documents nothing points at, the most linked ones, and the relations to a missing or unpublished document.
+  - Only documents the credential may read are counted. `findings.missing.checked` is `false` when it does not read every document.
+  - `studioUrl` opens the same view in the Studio.
+  - Over HTTP, with up to 2,000 documents: [`GET …/data/graph/:dataset`](../http-api/documents.md#relation-graph).
   - A Notion-style page also returns `icon`, `cover` (`{ asset }`) and `properties`: `[{ name, title, kind, value, text, options? }]`, the type's properties in order.
   - A page the credential cannot read answers `404 not_found` with a hint (wrong id, a private type not granted, a type or dataset outside its scope).
 - **`list_profiles`**, **`get_profile`** (the `profiles` module; hidden while it is off): [user profiles](../../guides/profiles.md).

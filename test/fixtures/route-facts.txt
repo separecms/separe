@@ -104,6 +104,7 @@ GET /p/:pid/:ver/data/backlinks/:dataset/:id  tier=open anonymous=404:not_found 
 POST /p/:pid/:ver/data/bulk/:dataset  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/data/doc/:dataset  tier=agent whilePaused anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/data/doc/:dataset/:ids  tier=open anonymous=ok reader=ok
+GET /p/:pid/:ver/data/graph/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/data/history/:dataset/documents/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/history/:dataset/documents/:id/diff  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/info/:dataset/:id  tier=open anonymous=401:unauthorized reader=404:not_found
