@@ -442,6 +442,14 @@
      "hint": "API traffic of every project on this server",
      "keywords": "traffic requests usage",
      "wide": true
+    },
+    {
+     "id": "messages",
+     "label": "Message log",
+     "icon": "MailSearch",
+     "hint": "Every email and channel message of the server, its organizations and projects: what failed, where and why",
+     "keywords": "email emails mail notifications sent failed bounced delivery deliveries slack webhook sms log account",
+     "wide": true
     }
    ]
   },
@@ -2284,7 +2292,7 @@
   "organizations, modules all": {
    "groups": [
     "People: users organizations",
-    "Monitoring: activity health database[overview maintenance files] analytics",
+    "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2306,6 +2314,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "analytics (wide)",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2324,7 +2333,7 @@
    "groups": [
     "People: users organizations",
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
-    "Monitoring: activity health database[overview maintenance files] analytics",
+    "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2346,6 +2355,7 @@
     "Server admin › Database & storage › Maintenance → /instance/database/maintenance",
     "Server admin › Database & storage › Stored files → /instance/database/files",
     "Server admin › Analytics → /instance/analytics",
+    "Server admin › Message log → /instance/messages",
     "Server admin › Site address → /instance/site",
     "Server admin › Site address › Search engines → /instance/site#search-engines",
     "Server admin › Site address › Address search → /instance/site#address-search",
@@ -2396,6 +2406,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "analytics (wide)",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2413,7 +2424,7 @@
   "organizations, modules none": {
    "groups": [
     "People: users organizations",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: email backups[server projects history space settings]"
@@ -2435,6 +2446,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2460,7 +2472,7 @@
    "groups": [
     "People: users organizations",
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: email backups[server projects history space settings]"
@@ -2481,6 +2493,7 @@
     "Server admin › Database & storage › Overview → /instance/database/overview",
     "Server admin › Database & storage › Maintenance → /instance/database/maintenance",
     "Server admin › Database & storage › Stored files → /instance/database/files",
+    "Server admin › Message log → /instance/messages",
     "Server admin › Site address → /instance/site",
     "Server admin › Site address › Search engines → /instance/site#search-engines",
     "Server admin › Site address › Address search → /instance/site#address-search",
@@ -2517,6 +2530,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2541,7 +2555,7 @@
   "organizations, modules some": {
    "groups": [
     "People: users organizations",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2560,6 +2574,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2579,7 +2594,7 @@
    "groups": [
     "People: users organizations",
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
-    "Monitoring: activity health database[overview maintenance files]",
+    "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2598,6 +2613,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "module analytics is off",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",
@@ -2616,7 +2632,7 @@
   "no organizations, modules all": {
    "groups": [
     "People: users",
-    "Monitoring: activity health database[overview maintenance files] analytics",
+    "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
@@ -2638,6 +2654,7 @@
     "database": "database/overview",
     "database/nothing": "→ database",
     "analytics": "analytics (wide)",
+    "messages": "messages (wide)",
     "modules": "modules (wide)",
     "deleted-projects": "deleted-projects (wide)",
     "traffic": "traffic (wide)",

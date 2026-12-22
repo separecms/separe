@@ -13,6 +13,9 @@ import { MESSAGE_STATUSES, type MessageRow } from '../src/email/store.ts'
 import { DELIVERY_STATUSES, type DeliveryStatus } from '../src/notifications/types.ts'
 import type { ChannelKind, Message } from '../src/channels/types.ts'
 import { newId } from '../src/lib/ids.ts'
+import { agents } from '../src/agent/index.ts'
+import { fromPersonal } from '../src/mcp/credential.ts'
+import { callApi } from '../src/mcp/dispatch.ts'
 import './all-modules.ts'
 
 const h = await securityHarness()
@@ -292,6 +295,34 @@ test('an agent whose connection an organization turned off sees nothing of it', 
   assert.ok((await tool('get_email_message', { scope: 'instance', everywhere: true, id: ids.shopFail1 })).error)
   assert.equal((await list(`organization=${org2}`)).length, 10, 'the person still sees it')
   await call('PATCH', `/v1/organizations/${org2}`, { body: { settings: { personalAgentAccess: true } } })
+})
+
+test('a connection limited to some projects of an organization is not an instance admin: refused everywhere', async () => {
+  const organizations = [{ id: org2, projects: [pid2] }]
+  const made = await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'Limited', scope: 'instance', organizations } })
+  assert.equal(made.status, 201, made.text)
+  // An OAuth connection is the same row with another kind; the limit is read from the row.
+  const limits = { userId: me.id, scope: 'instance' as const, organizations: [{ organizationId: org2, projects: [pid2] }] }
+  const oauth = agents(app).credentials.createPersonal({ ...limits, kind: 'oauth', label: 'Limited (OAuth)' })
+  const wide = agents(app).credentials.createPersonal({ userId: me.id, scope: 'instance', kind: 'oauth', label: 'Wide (OAuth)' })
+  // The same grant without the project limit reads the log, so the limit is what refuses.
+  assert.equal(fromPersonal(app, me, agents(app).credentials.personal(wide.token.id)!, null).instancePrincipal() !== null, true)
+  for (const id of [made.json.token.id as string, oauth.token.id]) {
+    assert.equal(fromPersonal(app, me, agents(app).credentials.personal(id)!, null).instancePrincipal(), null, 'no way to act as the instance admin')
+  }
+  // Its own project and the one it may not enter alike: list, statistics and one message.
+  for (const [name, args] of [['list_email_messages', {}], ['list_email_messages', { stats: true }], ['list_email_messages', { projects: [pid] }], ['get_email_message', { id: ids.shopFail1 }], ['get_email_message', { id: ids.queued }], ['get_email_message', { id: ids.slackFail }]] as const) {
+    const r = await tool(name, { scope: 'instance', everywhere: true, ...args }, made.json.secret)
+    assert.ok(r.error && r.text.includes('forbidden'), `${name} ${JSON.stringify(args)}: ${r.text}`)
+    assert.ok(!/@example\.test|Your order|Second house|"total"/.test(r.text), r.text)
+  }
+  // The routes refuse the limited principal too, should one ever reach them.
+  for (const path of [L, `${L}/stats`, `${L}/${ids.shopFail1}`, `${L}/${ids.queued}`]) {
+    for (const id of [made.json.token.id as string, oauth.token.id]) {
+      const principal = { kind: 'user' as const, user: me, agent: { kind: 'token' as const, tokenId: id, label: 'Limited', via: 'mcp' }, organizationProjects: { [org2]: [pid2] } }
+      await assert.rejects(async () => callApi(app, principal as never, { method: 'GET', path }), (e: { status?: number }) => e.status === 403, path)
+    }
+  }
 })
 
 // ------------------------------------------------------------------------------------------------ switches, trash, plans
