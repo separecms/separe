@@ -71,7 +71,13 @@ test('folders: create and nest, move by selection and by drag or keyboard, renam
     await page.getByTestId('move-to-dialog').getByPlaceholder('Find a folder…').fill(tag)
     await page.keyboard.press('Enter')
   } else {
-    await tile.dragTo((await tree(page)).locator(`[data-folder="${folderId}"]`))
+    // Two moves over the folder: a page takes a drop only after a dragover, and one move may not send it in a busy browser (TES-937).
+    const target = (await tree(page)).locator(`[data-folder="${folderId}"]`)
+    await tile.hover()
+    await page.mouse.down()
+    await target.hover()
+    await target.hover({ position: { x: 24, y: 8 } })
+    await page.mouse.up()
   }
   await expect(page.getByText(`Moved 1 file to “${name}”`)).toBeVisible()
   await expect.poll(() => folderOf(api, b._id)).toBe(folderId)
