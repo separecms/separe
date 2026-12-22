@@ -60,7 +60,7 @@ function Head({ icon, title, sub, onClear, children }: { icon: ReactNode; title:
 
 const FIRST = 12
 /** A titled list in the panel; long ones open further. */
-function Group<T>({ title, total, items, empty, row, open: start = true, note, testId }: { title: string; total: number; items: T[]; empty: string; row: (item: T, i: number) => ReactNode; open?: boolean; note?: ReactNode; testId?: string }) {
+function Group<T>({ title, total, whole = total, items, empty, row, open: start = true, note, testId }: { title: string; total: number; /** Entries there are, when `total` counts something else. */ whole?: number; items: T[]; empty: string; row: (item: T, i: number) => ReactNode; open?: boolean; note?: ReactNode; testId?: string }) {
   const [open, setOpen] = useState(start)
   const [all, setAll] = useState(false)
   const shown = all ? items : items.slice(0, FIRST)
@@ -77,7 +77,7 @@ function Group<T>({ title, total, items, empty, row, open: start = true, note, t
           {note && <p className="px-2 pt-0.5 pb-1.5 text-xs text-muted-foreground">{note}</p>}
           {items.length ? <ul>{shown.map((x, i) => <li key={i}>{row(x, i)}</li>)}</ul> : <p className="px-2 py-1 text-xs text-muted-foreground">{empty}</p>}
           {items.length > shown.length && <Button type="button" variant="ghost" size="xs" className="ml-1 text-muted-foreground" onClick={() => setAll(true)}>Show {items.length - shown.length} more</Button>}
-          {shown.length === items.length && total > items.length && <p className="px-2 py-1 text-xs text-muted-foreground">The first {items.length} of {total.toLocaleString('en')}.</p>}
+          {shown.length === items.length && whole > items.length && <p className="px-2 py-1 text-xs text-muted-foreground">The first {items.length} of {whole.toLocaleString('en')}.</p>}
         </div>
       )}
     </section>
@@ -140,8 +140,8 @@ function TypeRelations({ type, whole, colour, onClear, onType, onSelectType }: R
       <Head icon={<Icon className="size-4" style={{ color: colour(type) }} />} title={t.title} sub={plural(t.documents, 'document')} onClear={onClear}>
         <Button type="button" size="sm" onClick={() => onType(type)} data-testid="relations-show-type">Show its documents</Button>
       </Head>
-      <Group title="Points at" total={sum(out)} items={out} empty="Nothing." row={row('to')} testId="relations-out" />
-      <Group title="Pointed at by" total={sum(into)} items={into} empty="No type points at it." row={row('from')} testId="relations-in" />
+      <Group title="Points at" total={sum(out)} whole={out.length} items={out} empty="Nothing." row={row('to')} testId="relations-out" />
+      <Group title="Pointed at by" total={sum(into)} whole={into.length} items={into} empty="No type points at it." row={row('from')} testId="relations-in" />
     </>
   )
 }

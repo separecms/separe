@@ -8,7 +8,7 @@ import { linksKey, type DocStatus } from './links'
 import { sentenceCase } from './labels'
 import { useProject, type ProjectCtxValue } from './project'
 
-export type RelationKind = 'field' | 'mention' | 'link' | 'extra' | 'parent' | 'synced'
+export type RelationKind = 'field' | 'mention' | 'link' | 'parent' | 'synced'
 export interface GraphDocument { id: string; type: string; title: string; icon: string | null; status: DocStatus; in: number; out: number; step?: number }
 export interface GraphRelation { from: string; to: string; kind: RelationKind; field: string; title: string; count?: number }
 export interface GraphTypeRelation { from: string; to: string; relations: number; fields: { field: string; title: string; kind: RelationKind; relations: number }[] }
@@ -57,7 +57,6 @@ export const KINDS: { kind: RelationKind; label: string }[] = [
   { kind: 'mention', label: 'Mentions in text' },
   { kind: 'link', label: 'Links in text' },
   { kind: 'synced', label: 'Synced blocks' },
-  { kind: 'extra', label: 'Page properties' },
   { kind: 'parent', label: 'Parent pages' },
 ]
 /** How a relation is said next to a document: the field's name, or where in the text it is. */

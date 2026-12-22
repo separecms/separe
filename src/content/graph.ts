@@ -23,6 +23,9 @@ import { eachRelation, RELATION_KINDS, type RelationKind } from './relations.ts'
 
 export const GRAPH_LIMITS = { documents: 500, maxDocuments: 2000, relations: 10_000, maxDepth: 2, findings: 50, mostLinked: 20 } as const
 
+/** The kinds in the graph: a note's own properties are not among them, as notes are not in it. */
+export const GRAPH_KINDS = RELATION_KINDS.filter((k) => k !== 'extra')
+
 export interface GraphDocument {
   id: string
   type: string
@@ -93,8 +96,8 @@ function readOptions(o: GraphOptions) {
   const perspective = given(o.perspective) ? o.perspective : 'drafts'
   if (perspective !== 'drafts' && perspective !== 'published') throw bad('perspective must be drafts or published', 'drafts: the draft when one exists, else the published version; published: published documents only', { perspective })
   const kinds = names(o.kinds)
-  const unknown = kinds.filter((k) => !(RELATION_KINDS as readonly string[]).includes(k))
-  if (unknown.length) throw bad(`Unknown relation kind: ${unknown.join(', ')}`, `kinds are ${RELATION_KINDS.join(', ')}`, { kinds })
+  const unknown = kinds.filter((k) => !(GRAPH_KINDS as readonly string[]).includes(k))
+  if (unknown.length) throw bad(`Unknown relation kind: ${unknown.join(', ')}`, `kinds are ${GRAPH_KINDS.join(', ')}`, { kinds })
   const id = given(o.id) ? baseOf(String(o.id)) : null
   const focus = given(o.focus) ? String(o.focus) : null
   if (id && focus) throw bad('Pass id or focus, not both', 'id: the neighbourhood of one document; focus: the documents of one type and what they relate to')
@@ -111,13 +114,13 @@ function readOptions(o: GraphOptions) {
 
 interface Edge { target: string; kind: RelationKind; field: string; title: string; count: number }
 
-/** The relations of a document, one per target, kind and field (or note property). */
+/** The relations of a document, one per target, kind and field. */
 function edgesOf(doc: Doc, type: TypeDef | undefined): readonly Edge[] {
   const out = new Map<string, Edge>()
   const self = baseOf(doc._id)
   eachRelation(doc, type, (r) => {
     if (r.target === self) return
-    const key = `${r.target}\0${r.kind}\0${r.field}\0${r.kind === 'extra' ? r.title : ''}`
+    const key = `${r.target}\0${r.kind}\0${r.field}`
     const e = out.get(key)
     if (e) e.count++; else out.set(key, { target: r.target, kind: r.kind, field: r.field, title: r.title, count: 1 })
   })
@@ -181,7 +184,7 @@ export function relationGraph(svc: ContentService, ctx: Ctx, options: GraphOptio
       if (!p) pairs.set(key, (p = { from: a, to: b, relations: 0, fields: [] }))
       p.relations++
       const f = p.fields.find((x) => x.field === edge.field && x.kind === edge.kind)
-      if (f) f.relations++; else p.fields.push({ field: edge.field, title: edge.kind === 'extra' ? 'Properties' : edge.title, kind: edge.kind, relations: 1 })
+      if (f) f.relations++; else p.fields.push({ field: edge.field, title: edge.title, kind: edge.kind, relations: 1 })
     }
     for (const p of pairs.values()) p.fields.sort((a, b) => b.relations - a.relations)
     const shown = answer.types.filter((t) => !o.types || o.types.has(t.type))

@@ -84,6 +84,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.
   - **Backlinks:** open *Alt text*, *Templates* or *Meeting notes* in the handbook and look at **Backlinks** at the end of the page.
   - **Two-way relations:** a post's **Byline** shows on each person in it as **Posts**. A handbook page's **Related pages** shows on the other page as **Related from**.
+- **Relation map:** **Relations** shows every document of the demo and how they point at each other ([Relation map](../../guides/relation-map.md)):
+  - *Ada Lovelace* and the topic *Content strategy* are among the most linked. **Show around it** shows their posts.
+  - **Target is not published:** three published handbook pages link the drafts *Writing for translation* and *Buddy system*.
+  - **Types** shows the content model: posts point at authors, topics and categories.
 - **Comments:** every type has [comments](../../guides/comments.md) in the editor's side panel, except the site settings, which turn them off (`options.comments: false`).
   - *Onboarding* (handbook): a thread on a block of the body that mentions the developer, with a reply; a thread on the page that mentions the editor, with 👍 reactions; a thread on the plan table (an object block); and a resolved thread on the summary. Sign in as the editor to see the mention in the Inbox.
   - *Accounts and access* (handbook): a thread on the words "Asking for more" (highlighted in the page) with a screenshot, a numbered list, a link and code, which mentions the demo admin; and an edited comment on the warning callout, shown by a marker.

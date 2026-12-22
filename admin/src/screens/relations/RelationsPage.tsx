@@ -181,8 +181,8 @@ export function RelationsPage() {
               </Suspense>
             )}
         </div>
-        <RelationsPanel whole={whole.data} loading={whole.isLoading} error={whole.error} onRetry={() => whole.refetch()} byType={byType} selected={selected} centre={doc} colour={colour}
-          onClear={() => setSelected(null)} onFind={find} onType={(t) => patch({ focus: t, doc: null, by: null }, true)} onSelectType={setSelected} onAround={(id) => patch({ doc: id, focus: null, by: null, depth: null }, true)} />
+        {!empty && <RelationsPanel whole={whole.data} loading={whole.isLoading} error={whole.error} onRetry={() => whole.refetch()} byType={byType} selected={selected} centre={doc} colour={colour}
+          onClear={() => setSelected(null)} onFind={find} onType={(t) => patch({ focus: t, doc: null, by: null }, true)} onSelectType={setSelected} onAround={(id) => patch({ doc: id, focus: null, by: null, depth: null }, true)} />}
       </div>
     </div>
   )

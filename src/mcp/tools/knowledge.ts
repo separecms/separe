@@ -13,8 +13,7 @@ import { readPaging } from '../../lib/paging.ts'
 import { treeService } from '../../tree/service.ts'
 import { taxonomyService } from '../../taxonomy/service.ts'
 import { can } from '../../auth/permissions.ts'
-import { GRAPH_LIMITS } from '../../content/graph.ts' // TES-911
-import { RELATION_KINDS } from '../../content/relations.ts'
+import { GRAPH_KINDS, GRAPH_LIMITS } from '../../content/graph.ts' // TES-911
 
 /** Documents of a relation map for an agent (the Studio asks for more). */
 const AGENT_GRAPH_DOCUMENTS = 100
@@ -75,7 +74,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
       // TES-911
       name: 'get_relation_map', toolset: 'pages', group: 'content.read', perm: 'content:read', title: 'Map of relations',
       annotations: { title: 'Map of relations', ...ANN.read },
-      description: 'How the documents of a dataset relate to each other: reference fields, mentions, links in text, note properties, the page tree and synced blocks. Start without arguments: the types and how many relations go between them. ' +
+      description: 'How the documents of a dataset relate to each other: reference fields, mentions, links in text, the page tree and synced blocks. Start without arguments: the types and how many relations go between them. ' +
         'focus: a type name: its documents and what they relate to. id: one document and what is depth (1 or 2) relations away. by: "document": every document, the most linked first. ' +
         'findings: true adds what stands out: documents nothing points at, the most linked ones, and relations to a document that is missing or not published. ' +
         'types and kinds narrow the answer. Only documents you may read are counted; findings.missing.checked is false when you do not read every document. truncated: true means more matched than limit: narrow it. Use get_backlinks for one document with the sentence around each link.',
@@ -83,13 +82,13 @@ registerToolProvider(({ app, project, access }): Tool[] => {
         id: { type: 'string', description: 'The neighbourhood of this document' }, depth: { type: 'integer', minimum: 1, maximum: GRAPH_LIMITS.maxDepth, description: 'With id: how many relations away (default 1)' },
         focus: { type: 'string', description: 'The documents of this type and what they relate to' },
         types: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'Only documents of these types' },
-        kinds: { type: 'array', items: { type: 'string', enum: [...RELATION_KINDS] }, description: 'Only relations of these kinds. field: any reference field; extra: a note property; parent: the page tree' },
+        kinds: { type: 'array', items: { type: 'string', enum: [...GRAPH_KINDS] }, description: 'Only relations of these kinds. field: any reference field; parent: the page tree' },
         perspective: { type: 'string', enum: ['drafts', 'published'], description: 'drafts (default) or published' },
         findings: { type: 'boolean', description: 'Add the findings. Default false' },
         limit: { type: 'integer', minimum: 1, maximum: GRAPH_LIMITS.maxDocuments, description: `Documents per answer (default ${AGENT_GRAPH_DOCUMENTS})` } }),
       run: (a, ctx) => {
         const r = app.content.relationGraph(ctx, { ...a, limit: a.limit ?? AGENT_GRAPH_DOCUMENTS })
-        return { ...r, studioUrl: studio(`/p/${project.id}/${ctx.ds.name}/relations`) }
+        return { ...r, studioUrl: studio(`/p/${project.id}/${ctx.ds.name}/relations${a.id ? `?doc=${encodeURIComponent(String(a.id).replace(/^drafts\./, ''))}${a.depth === 2 ? '&depth=2' : ''}` : a.focus ? `?focus=${encodeURIComponent(String(a.focus))}` : ''}`) }
       },
     },
     {
