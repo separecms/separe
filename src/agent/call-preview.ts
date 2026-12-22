@@ -1,5 +1,5 @@
 // TES-699, TES-933: what a held tool call would do, for the person who decides it. One description for every place that
-// shows a held call (the assistant's card, the Inbox, a run's page, the approvals outside projects, chat channels), made
+// shows a held call (the assistant's card, the Inbox, a run's page, the approvals outside projects, the chat app), made
 // here from the tool and its arguments and drawn by one Studio component. Universal: the tool's title, what it does, how
 // strong it is and its arguments as labelled values come from the tool registry, so every tool has one without code of
 // its own; the document tools have words in ./call-words.ts, and a tool adds what only it knows with `explain`

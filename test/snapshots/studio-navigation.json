@@ -248,15 +248,14 @@
    "label": "AI",
    "icon": "Sparkles",
    "group": "Content and AI",
-   "hint": "Who may use AI, instructions, the assistant's personas, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, the calls, conversations and runs, and chat channels",
+   "hint": "Who may use AI, instructions, the assistant's personas, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, and the calls, conversations and runs",
    "tabs": [
     "settings: Settings",
     "instructions: Instructions",
     "personas: Personas",
     "agents: Agents",
     "usage: Usage",
-    "calls: Calls",
-    "chat: Chat channels"
+    "calls: Calls"
    ]
   },
   {
@@ -310,14 +309,14 @@
    "label": "Notifications",
    "icon": "BellRing",
    "group": "Delivery and extensions",
-   "hint": "Send chosen activity to Google Chat, Slack, Teams, Discord, a webhook, email addresses or SMS"
-  },
-  {
-   "id": "digests",
-   "label": "Digests",
-   "icon": "Newspaper",
-   "group": "Delivery and extensions",
-   "hint": "Scheduled emails with what happened: recent edits, tasks, submissions, activity, project health"
+   "hint": "Send activity to Google Chat, Slack, Teams, Discord, a webhook, email addresses or SMS, as it happens or as a scheduled digest",
+   "tabs": [
+    "rules: Rules",
+    "channels: Channels",
+    "digests: Digests",
+    "chat: Chat app",
+    "log: Delivery log"
+   ]
   },
   {
    "id": "plugins",
@@ -571,15 +570,34 @@
      "id": "notifications",
      "label": "Notifications",
      "icon": "BellRing",
-     "hint": "Send chosen activity of the whole server to a team chat, email addresses or phones",
-     "keywords": "google chat slack teams discord webhook sms twilio vonage alerts channels rules"
-    },
-    {
-     "id": "digests",
-     "label": "Digests",
-     "icon": "Newspaper",
-     "hint": "Scheduled emails about this server for its instance admins: health, backups, disk, updates",
-     "keywords": "digest weekly report summary email schedule pause health backups disk updates"
+     "hint": "Send chosen activity of the whole server to a team chat, email addresses or phones, as it happens or as a scheduled digest",
+     "keywords": "alerts google chat slack teams discord webhook sms",
+     "tabs": [
+      {
+       "id": "rules",
+       "label": "Rules",
+       "hint": "Which activity goes to which channel",
+       "keywords": "alerts activity template quiet hours"
+      },
+      {
+       "id": "channels",
+       "label": "Channels",
+       "hint": "Where rules and digests send: a team chat, any URL, email addresses or phones",
+       "keywords": "google chat slack teams discord webhook email sms twilio vonage"
+      },
+      {
+       "id": "digests",
+       "label": "Digests",
+       "hint": "Scheduled emails about this server for its instance admins: health, backups, disk, updates",
+       "keywords": "digest weekly report summary email schedule pause health backups disk updates"
+      },
+      {
+       "id": "log",
+       "label": "Delivery log",
+       "hint": "Every message to a channel, with its attempts and the answer",
+       "keywords": "deliveries failed retry"
+      }
+     ]
     },
     {
      "id": "email",
@@ -794,14 +812,7 @@
    "label": "Notifications",
    "icon": "BellRing",
    "group": "Resources",
-   "hint": "Send chosen activity of the organization and its projects to a team chat, email addresses or phones"
-  },
-  {
-   "id": "digests",
-   "label": "Digests",
-   "icon": "Newspaper",
-   "group": "Resources",
-   "hint": "Scheduled emails about the organization: projects that need attention, usage and activity"
+   "hint": "Send activity of the organization and its projects to a team chat, email addresses or phones, as it happens or as a scheduled digest"
   },
   {
    "id": "ai",
@@ -868,14 +879,10 @@
   "client-details/settings": "/instance/organization/client-details/settings",
   "client-details/personas": "/instance/organization/client-details/personas",
   "client-details/one": "/instance/organization/client-details/one",
-  "notifications": "/instance/notifications#organization",
+  "notifications": "/instance/notifications/rules#organization",
   "notifications/settings": "/instance/organization/notifications/settings",
   "notifications/personas": "/instance/organization/notifications/personas",
   "notifications/one": "/instance/organization/notifications/one",
-  "digests": "/instance/digests#organization",
-  "digests/settings": "/instance/organization/digests/settings",
-  "digests/personas": "/instance/organization/digests/personas",
-  "digests/one": "/instance/organization/digests/one",
   "ai": "/instance/ai/instructions#organization",
   "ai/settings": "/instance/organization/ai/settings",
   "ai/personas": "/instance/ai/personas#organization",
@@ -1023,8 +1030,6 @@
     "ai/usage": "→ ai",
     "ai/usage/one": "→ ai",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "→ ai",
-    "ai/chat/one": "→ ai",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1053,9 +1058,17 @@
     "email": "→ ai",
     "email/one": "→ ai",
     "notifications": "→ ai",
-    "notifications/one": "→ ai",
-    "digests": "→ ai",
-    "digests/one": "→ ai",
+    "notifications/nothing": "→ ai",
+    "notifications/rules": "→ ai",
+    "notifications/rules/one": "→ ai",
+    "notifications/channels": "→ ai",
+    "notifications/channels/one": "→ ai",
+    "notifications/digests": "→ ai",
+    "notifications/digests/one": "→ ai",
+    "notifications/chat": "→ ai",
+    "notifications/chat/one": "→ ai",
+    "notifications/log": "→ ai",
+    "notifications/log/one": "→ ai",
     "plugins": "→ ai",
     "plugins/one": "→ ai",
     "data": "data/transfer",
@@ -1140,8 +1153,6 @@
     "ai/usage": "→ ai",
     "ai/usage/one": "→ ai",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "→ ai",
-    "ai/chat/one": "→ ai",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1170,9 +1181,17 @@
     "email": "→ ai",
     "email/one": "→ ai",
     "notifications": "→ ai",
-    "notifications/one": "→ ai",
-    "digests": "→ ai",
-    "digests/one": "→ ai",
+    "notifications/nothing": "→ ai",
+    "notifications/rules": "→ ai",
+    "notifications/rules/one": "→ ai",
+    "notifications/channels": "→ ai",
+    "notifications/channels/one": "→ ai",
+    "notifications/digests": "→ ai",
+    "notifications/digests/one": "→ ai",
+    "notifications/chat": "→ ai",
+    "notifications/chat/one": "→ ai",
+    "notifications/log": "→ ai",
+    "notifications/log/one": "→ ai",
     "plugins": "→ ai",
     "plugins/one": "→ ai",
     "data": "data/transfer",
@@ -1254,8 +1273,6 @@
     "ai/usage": "→ ai",
     "ai/usage/one": "→ ai",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "→ ai",
-    "ai/chat/one": "→ ai",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1283,9 +1300,17 @@
     "email": "→ languages",
     "email/one": "→ languages",
     "notifications": "→ languages",
-    "notifications/one": "→ languages",
-    "digests": "→ languages",
-    "digests/one": "→ languages",
+    "notifications/nothing": "→ languages",
+    "notifications/rules": "→ languages",
+    "notifications/rules/one": "→ languages",
+    "notifications/channels": "→ languages",
+    "notifications/channels/one": "→ languages",
+    "notifications/digests": "→ languages",
+    "notifications/digests/one": "→ languages",
+    "notifications/chat": "→ languages",
+    "notifications/chat/one": "→ languages",
+    "notifications/log": "→ languages",
+    "notifications/log/one": "→ languages",
     "plugins": "→ languages",
     "plugins/one": "→ languages",
     "data": "data/transfer",
@@ -1359,8 +1384,6 @@
     "ai/agents/one": "ai/agents (item)",
     "ai/usage/one": "→ ai/usage",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "→ ai",
-    "ai/chat/one": "→ ai",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1387,9 +1410,17 @@
     "api/webhooks/one": "→ api",
     "email/one": "email",
     "notifications": "→ general",
-    "notifications/one": "→ general",
-    "digests": "→ general",
-    "digests/one": "→ general",
+    "notifications/nothing": "→ general",
+    "notifications/rules": "→ general",
+    "notifications/rules/one": "→ general",
+    "notifications/channels": "→ general",
+    "notifications/channels/one": "→ general",
+    "notifications/digests": "→ general",
+    "notifications/digests/one": "→ general",
+    "notifications/chat": "→ general",
+    "notifications/chat/one": "→ general",
+    "notifications/log": "→ general",
+    "notifications/log/one": "→ general",
     "plugins": "→ general",
     "plugins/one": "→ general",
     "data": "data/transfer",
@@ -1427,10 +1458,10 @@
    "refused": {},
    "settings": [
     "Project: general websites languages[languages redirects] structure",
-    "Content and AI: media feeds ai[settings instructions personas agents usage calls chat]",
+    "Content and AI: media feeds ai[settings instructions personas agents usage calls]",
     "People and access: members[members invitations roles two-factor approvals profiles] preview-links[links settings] api[tokens connections cors webhooks]",
     "Data and safety: data[datasets backups transfer promote] retention client-details firewall",
-    "Delivery and extensions: email notifications digests plugins"
+    "Delivery and extensions: email notifications[rules channels digests chat log] plugins"
    ],
    "settingsAnswers": {
     "(none)": "→ general",
@@ -1456,7 +1487,6 @@
     "ai/agents/one": "ai/agents (item)",
     "ai/usage/one": "→ ai/usage",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat/one": "→ ai/chat",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1476,8 +1506,13 @@
     "api/cors/one": "→ api/cors",
     "api/webhooks/one": "→ api/webhooks",
     "email/one": "email",
-    "notifications/one": "notifications",
-    "digests/one": "digests",
+    "notifications": "notifications/rules",
+    "notifications/nothing": "→ notifications",
+    "notifications/rules/one": "→ notifications/rules",
+    "notifications/channels/one": "→ notifications/channels",
+    "notifications/digests/one": "notifications/digests (item)",
+    "notifications/chat/one": "→ notifications/chat",
+    "notifications/log/one": "→ notifications/log",
     "plugins/one": "plugins",
     "data": "data/datasets",
     "data/nothing": "→ data",
@@ -1562,8 +1597,6 @@
     "ai/usage/one": "module ai is off",
     "ai/calls": "module ai is off",
     "ai/calls/one": "module ai is off",
-    "ai/chat": "module ai is off",
-    "ai/chat/one": "module ai is off",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1592,9 +1625,17 @@
     "email": "→ languages",
     "email/one": "→ languages",
     "notifications": "module notifications is off",
-    "notifications/one": "module notifications is off",
-    "digests": "module digests is off",
-    "digests/one": "module digests is off",
+    "notifications/nothing": "module notifications is off",
+    "notifications/rules": "module notifications is off",
+    "notifications/rules/one": "module notifications is off",
+    "notifications/channels": "module notifications is off",
+    "notifications/channels/one": "module notifications is off",
+    "notifications/digests": "module notifications is off",
+    "notifications/digests/one": "module notifications is off",
+    "notifications/chat": "module notifications is off",
+    "notifications/chat/one": "module notifications is off",
+    "notifications/log": "module notifications is off",
+    "notifications/log/one": "module notifications is off",
     "plugins": "→ languages",
     "plugins/one": "→ languages",
     "data": "data/transfer",
@@ -1682,8 +1723,6 @@
     "ai/usage": "→ ai",
     "ai/usage/one": "→ ai",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "module chat is off",
-    "ai/chat/one": "module chat is off",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1712,9 +1751,17 @@
     "email": "→ languages",
     "email/one": "→ languages",
     "notifications": "→ languages",
-    "notifications/one": "→ languages",
-    "digests": "module digests is off",
-    "digests/one": "module digests is off",
+    "notifications/nothing": "→ languages",
+    "notifications/rules": "→ languages",
+    "notifications/rules/one": "→ languages",
+    "notifications/channels": "→ languages",
+    "notifications/channels/one": "→ languages",
+    "notifications/digests": "→ languages",
+    "notifications/digests/one": "→ languages",
+    "notifications/chat": "→ languages",
+    "notifications/chat/one": "→ languages",
+    "notifications/log": "→ languages",
+    "notifications/log/one": "→ languages",
     "plugins": "→ languages",
     "plugins/one": "→ languages",
     "data": "data/transfer",
@@ -1798,8 +1845,6 @@
     "ai/usage/one": "module ai is off",
     "ai/calls": "module ai is off",
     "ai/calls/one": "module ai is off",
-    "ai/chat": "module ai is off",
-    "ai/chat/one": "module ai is off",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1821,9 +1866,17 @@
     "api/webhooks/one": "→ api/webhooks",
     "email/one": "email",
     "notifications": "module notifications is off",
-    "notifications/one": "module notifications is off",
-    "digests": "module digests is off",
-    "digests/one": "module digests is off",
+    "notifications/nothing": "module notifications is off",
+    "notifications/rules": "module notifications is off",
+    "notifications/rules/one": "module notifications is off",
+    "notifications/channels": "module notifications is off",
+    "notifications/channels/one": "module notifications is off",
+    "notifications/digests": "module notifications is off",
+    "notifications/digests/one": "module notifications is off",
+    "notifications/chat": "module notifications is off",
+    "notifications/chat/one": "module notifications is off",
+    "notifications/log": "module notifications is off",
+    "notifications/log/one": "module notifications is off",
     "plugins/one": "plugins",
     "data": "data/datasets",
     "data/nothing": "→ data",
@@ -1867,7 +1920,7 @@
     "Content and AI: media ai[settings instructions personas agents usage calls]",
     "People and access: members[members invitations roles two-factor approvals] preview-links[links settings] api[tokens connections cors webhooks]",
     "Data and safety: data[datasets backups transfer promote] retention client-details",
-    "Delivery and extensions: email notifications plugins"
+    "Delivery and extensions: email notifications[rules channels digests chat log] plugins"
    ],
    "settingsAnswers": {
     "(none)": "→ general",
@@ -1894,8 +1947,6 @@
     "ai/agents/one": "ai/agents (item)",
     "ai/usage/one": "→ ai/usage",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "module chat is off",
-    "ai/chat/one": "module chat is off",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -1916,9 +1967,13 @@
     "api/cors/one": "→ api/cors",
     "api/webhooks/one": "→ api/webhooks",
     "email/one": "email",
-    "notifications/one": "notifications",
-    "digests": "module digests is off",
-    "digests/one": "module digests is off",
+    "notifications": "notifications/rules",
+    "notifications/nothing": "→ notifications",
+    "notifications/rules/one": "→ notifications/rules",
+    "notifications/channels/one": "→ notifications/channels",
+    "notifications/digests/one": "notifications/digests (item)",
+    "notifications/chat/one": "→ notifications/chat",
+    "notifications/log/one": "→ notifications/log",
     "plugins/one": "plugins",
     "data": "data/datasets",
     "data/nothing": "→ data",
@@ -1955,7 +2010,7 @@
    },
    "settings": [
     "Project: general websites languages[languages redirects] structure",
-    "Content and AI: media feeds ai[settings instructions personas agents usage calls chat]",
+    "Content and AI: media feeds ai[settings instructions personas agents usage calls]",
     "People and access: members[members roles approvals profiles] api[tokens connections cors webhooks]",
     "Data and safety: data[datasets backups transfer promote] firewall",
     "Delivery and extensions: email plugins"
@@ -1984,7 +2039,6 @@
     "ai/agents/one": "ai/agents (item)",
     "ai/usage/one": "→ ai/usage",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat/one": "→ ai/chat",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -2009,9 +2063,17 @@
     "api/webhooks/one": "→ api/webhooks",
     "email/one": "email",
     "notifications": "→ general",
-    "notifications/one": "→ general",
-    "digests": "→ general",
-    "digests/one": "→ general",
+    "notifications/nothing": "→ general",
+    "notifications/rules": "→ general",
+    "notifications/rules/one": "→ general",
+    "notifications/channels": "→ general",
+    "notifications/channels/one": "→ general",
+    "notifications/digests": "→ general",
+    "notifications/digests/one": "→ general",
+    "notifications/chat": "→ general",
+    "notifications/chat/one": "→ general",
+    "notifications/log": "→ general",
+    "notifications/log/one": "→ general",
     "plugins/one": "plugins",
     "data": "data/datasets",
     "data/nothing": "→ data",
@@ -2088,8 +2150,6 @@
     "ai/usage": "→ ai",
     "ai/usage/one": "→ ai",
     "ai/calls/one": "ai/calls (item)",
-    "ai/chat": "→ ai",
-    "ai/chat/one": "→ ai",
     "members": "members/members",
     "members/nothing": "→ members",
     "members/members/one": "members/members (item)",
@@ -2117,9 +2177,17 @@
     "email": "→ languages",
     "email/one": "→ languages",
     "notifications": "→ languages",
-    "notifications/one": "→ languages",
-    "digests": "→ languages",
-    "digests/one": "→ languages",
+    "notifications/nothing": "→ languages",
+    "notifications/rules": "→ languages",
+    "notifications/rules/one": "→ languages",
+    "notifications/channels": "→ languages",
+    "notifications/channels/one": "→ languages",
+    "notifications/digests": "→ languages",
+    "notifications/digests/one": "→ languages",
+    "notifications/chat": "→ languages",
+    "notifications/chat/one": "→ languages",
+    "notifications/log": "→ languages",
+    "notifications/log/one": "→ languages",
     "plugins": "→ languages",
     "plugins/one": "→ languages",
     "data": "data/transfer",
@@ -2154,7 +2222,7 @@
     "Monitoring: activity health database[overview maintenance files] analytics",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
-    "Services: notifications digests email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
+    "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "goTo": [
     "Server admin › Users → /instance/users"
@@ -2195,7 +2263,7 @@
     "Monitoring: activity health database[overview maintenance files] analytics",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
-    "Services: notifications digests email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
+    "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "goTo": [
     "Server admin › Users → /instance/users",
@@ -2230,7 +2298,10 @@
     "Server admin › Approvals → /instance/approvals",
     "Server admin › Client details → /instance/client-details",
     "Server admin › Notifications → /instance/notifications",
-    "Server admin › Digests → /instance/digests",
+    "Server admin › Notifications › Rules → /instance/notifications/rules",
+    "Server admin › Notifications › Channels → /instance/notifications/channels",
+    "Server admin › Notifications › Digests → /instance/notifications/digests",
+    "Server admin › Notifications › Delivery log → /instance/notifications/log",
     "Server admin › Email → /instance/email",
     "Server admin › AI → /instance/ai",
     "Server admin › AI › Providers → /instance/ai/providers",
@@ -2307,7 +2378,6 @@
     "firewall": "module firewall is off",
     "approvals": "approvals (wide)",
     "notifications": "module notifications is off",
-    "digests": "module digests is off",
     "ai": "module ai is off",
     "ai/providers": "module ai is off",
     "ai/projects": "module ai is off",
@@ -2391,7 +2461,6 @@
     "firewall": "module firewall is off",
     "approvals": "approvals (wide)",
     "notifications": "module notifications is off",
-    "digests": "module digests is off",
     "ai": "module ai is off",
     "ai/providers": "module ai is off",
     "ai/projects": "module ai is off",
@@ -2435,7 +2504,6 @@
     "traffic": "traffic (wide)",
     "firewall": "module firewall is off",
     "approvals": "approvals (wide)",
-    "digests": "module digests is off",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
     "ai/calls": "ai/calls (wide)",
@@ -2475,7 +2543,6 @@
     "traffic": "traffic (wide)",
     "firewall": "module firewall is off",
     "approvals": "approvals (wide)",
-    "digests": "module digests is off",
     "ai": "ai/providers",
     "ai/usage": "ai/usage (wide)",
     "ai/calls": "ai/calls (wide)",
@@ -2493,7 +2560,7 @@
     "Monitoring: activity health database[overview maintenance files] analytics",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in tokens approvals client-details",
-    "Services: notifications digests email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
+    "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "goTo": [
     "Server admin › Users → /instance/users"
@@ -2534,7 +2601,7 @@
     "tools: projects usage activity",
     "Organization: general deleted-projects",
     "Access: members roles tokens approvals two-factor",
-    "Resources: modules email backups client-details notifications digests ai"
+    "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
     "(none)": "→ general",
@@ -2551,8 +2618,7 @@
    "answers": {
     "(none)": "→ general",
     "nothing": "unknown",
-    "notifications": "→ general",
-    "digests": "→ general"
+    "notifications": "→ general"
    }
   },
   "administrator, modules some": {
@@ -2564,8 +2630,7 @@
    ],
    "answers": {
     "(none)": "→ general",
-    "nothing": "unknown",
-    "digests": "→ general"
+    "nothing": "unknown"
    }
   },
   "developer, modules all": {
@@ -2588,8 +2653,7 @@
     "email": "→ general",
     "backups": "→ general",
     "client-details": "→ general",
-    "notifications": "→ general",
-    "digests": "→ general"
+    "notifications": "→ general"
    }
   },
   "developer, modules none": {
@@ -2612,8 +2676,7 @@
     "email": "→ general",
     "backups": "→ general",
     "client-details": "→ general",
-    "notifications": "→ general",
-    "digests": "→ general"
+    "notifications": "→ general"
    }
   },
   "developer, modules some": {
@@ -2636,8 +2699,7 @@
     "email": "→ general",
     "backups": "→ general",
     "client-details": "→ general",
-    "notifications": "→ general",
-    "digests": "→ general"
+    "notifications": "→ general"
    }
   },
   "member, modules all": {
@@ -2661,8 +2723,7 @@
     "email": "→ roles",
     "backups": "→ roles",
     "client-details": "→ roles",
-    "notifications": "→ roles",
-    "digests": "→ roles"
+    "notifications": "→ roles"
    }
   },
   "member, modules none": {
@@ -2686,8 +2747,7 @@
     "email": "→ roles",
     "backups": "→ roles",
     "client-details": "→ roles",
-    "notifications": "→ roles",
-    "digests": "→ roles"
+    "notifications": "→ roles"
    }
   },
   "member, modules some": {
@@ -2711,8 +2771,7 @@
     "email": "→ roles",
     "backups": "→ roles",
     "client-details": "→ roles",
-    "notifications": "→ roles",
-    "digests": "→ roles"
+    "notifications": "→ roles"
    }
   },
   "project member, modules all": {
@@ -2736,8 +2795,7 @@
     "email": "→ roles",
     "backups": "→ roles",
     "client-details": "→ roles",
-    "notifications": "→ roles",
-    "digests": "→ roles"
+    "notifications": "→ roles"
    }
   },
   "project member, modules none": {
@@ -2761,8 +2819,7 @@
     "email": "→ roles",
     "backups": "→ roles",
     "client-details": "→ roles",
-    "notifications": "→ roles",
-    "digests": "→ roles"
+    "notifications": "→ roles"
    }
   },
   "project member, modules some": {
@@ -2786,8 +2843,7 @@
     "email": "→ roles",
     "backups": "→ roles",
     "client-details": "→ roles",
-    "notifications": "→ roles",
-    "digests": "→ roles"
+    "notifications": "→ roles"
    }
   },
   "instance admin, modules all": {
@@ -2795,7 +2851,7 @@
     "tools: projects usage activity",
     "Organization: general deleted-projects",
     "Access: members roles tokens approvals two-factor",
-    "Resources: modules email backups client-details notifications digests ai"
+    "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
     "(none)": "→ general",
@@ -2812,8 +2868,7 @@
    "answers": {
     "(none)": "→ general",
     "nothing": "unknown",
-    "notifications": "→ general",
-    "digests": "→ general"
+    "notifications": "→ general"
    }
   },
   "instance admin, modules some": {
@@ -2825,8 +2880,7 @@
    ],
    "answers": {
     "(none)": "→ general",
-    "nothing": "unknown",
-    "digests": "→ general"
+    "nothing": "unknown"
    }
   }
  },

@@ -1,18 +1,16 @@
-// TES-819: the digests module (src/digest/) in the Studio: one page for a project (Settings › Digests), an
-// organization (Organization settings › Digests) and the server (Server admin › Digests, instance admins). A digest is a name, sections (the dashboard widgets that can tell
-// what happened in a period, with their settings form), recipients and a schedule. The editor shows the email live as
-// the person editing gets it, the next runs, a preview as any recipient, a test to yourself and the history of runs.
-// The page pauses every digest of its place at once (PUT …/digests/pause); a pause of a level above shows as a note.
-// Agents use the digest tools (list_digests, upsert_digest with dryRun as the preview, send_digest, …) on the same routes.
-// TES-819: a digest can open with an AI summary and go to notification channels besides people (a project's also to
-// chat spaces): Targets, rendered as an audience role (none for the server's), with a preview of the Markdown the
-// channels get. Targets are set here only: agents are refused (403 studio_only). An organization's or the server's
-// summary uses the server's models, with no budget. The next runs show in the zone each goes out in.
+// Notifications › Digests (src/digest/): one page for a project, an organization and the server (instance admins). A
+// digest is a name, sections (the dashboard widgets that can tell what happened in a period, with their settings form),
+// recipients and a schedule. The editor shows the email live as the person editing gets it, the next runs, a preview as
+// any recipient, a test to yourself and the history of runs. Agents use the digest tools (list_digests, upsert_digest
+// with dryRun as the preview, send_digest, …) on the same routes.
+// A digest can open with an AI summary and go to channels of its level besides people, rendered as an audience role
+// (none for the server's), with a preview of the Markdown the channels get. Channels are set here only: agents are
+// refused (403 studio_only). An organization's or the server's summary uses the server's models, with no budget.
 import { useAuth } from '@/lib/auth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, Hash, Loader2, MessageSquare, MoreHorizontal, Newspaper, Pause, Pencil, Play, Plus, Power, Send, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, Loader2, MoreHorizontal, Newspaper, Pencil, Plus, Power, Send, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
@@ -26,11 +24,12 @@ import { TOGGLE_CHIP, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggl
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Notice } from '@/components/app/Notice'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { PauseButton, PauseNotice, usePause } from '@/components/notifications/pause'
+import { channelKind } from '@/components/notifications/kinds'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PageHeader, EmptyState } from '@/components/app/layout'
 import { PageTabs } from '@/components/app/PageTabs'
@@ -50,22 +49,19 @@ interface Schedule { preset: Preset; hour: number; weekday: number; monthDay: nu
 interface Section { key?: string; source: string; title: string | null; settings: Record<string, unknown> }
 interface Recipients { mode: 'assigned' | 'subscribe'; people: string[]; roles: string[] }
 interface Run { id: string; kind: 'scheduled' | 'manual'; startedAt: string; finishedAt: string | null; recipients: number; sent: number; skipped: number; failed: number; aiCalls?: number }
-/** A target as the API shows it (name null: the channel or connection was deleted). */
-interface TargetView { key: string; kind: 'channel' | 'chat'; channel?: string; chat?: string; space?: string; name: string | null; detail: string | null; state: string }
-type Target = { channel: string } | { chat: string; space: string }
+/** A target as the API shows it (name null: the channel was deleted). */
+interface TargetView { key: string; channel: string; name: string | null; kind: string | null; kindTitle: string | null; state: string }
+type Target = { channel: string }
 type AudienceRole = 'viewer' | 'contributor' | 'editor' | 'developer'
 interface Digest {
   id: string; name: string; description: string | null; enabled: boolean; dataset: string | null; sections: Section[]; recipients: Recipients; schedule: Schedule
   scheduleLabel: string; skipWhenEmpty: boolean; nextRunAt: string | null; lastRun: Run | null; paused?: boolean
   aiSummary?: { enabled: boolean }; targets?: TargetView[]; audienceRole?: AudienceRole
 }
-/** A pause of every digest of a place: this level's own, or one above it (effective). */
-interface DigestPause { level: DigestLevel; id: string | null; until: string | null; by: string | null; at: string }
-interface PauseState { own: DigestPause | null; effective: DigestPause | null }
 interface Source { id: string; title: string; description: string; category: string; settingsSchema: JsonSchema | null; repeatable: boolean; visibleToYou: boolean }
 /** What a digest can go to besides people, and whether it can have an AI summary now (GET …/digest-sources). */
 interface Catalog {
-  targets?: { notifications: boolean; chat: boolean; audienceRoles: AudienceRole[]; channels: { id: string; name: string; kind: string; format: string | null; target: string | null; state: string }[]; chatConnections: { id: string; name: string; platform: string; state: string }[] }
+  targets?: { audienceRoles: AudienceRole[]; channels: { id: string; name: string; kind: string; kindTitle: string; target: string | null; state: string }[] }
   aiSummary?: { available: boolean; reason: string | null; message: string | null; hint: string | null }
 }
 type Outcome = 'shown' | 'empty' | 'hidden' | 'unavailable' | 'error'
@@ -78,21 +74,18 @@ interface PreviewOut {
 }
 interface Delivery {
   id: string; userId: string; status: 'sent' | 'skipped_empty' | 'opted_out' | 'unreachable' | 'failed'; error: string | null; periodFrom: string | null; periodTo: string; user: { name: string | null; email: string } | null
-  target?: { key: string; kind: string; name: string | null; detail: string | null } | null; summary?: string | null
+  target?: { key: string; name: string | null; kind: string | null; kindTitle: string | null } | null; summary?: string | null
 }
 
 const DIGEST_STATUS: Record<string, StatusInfo> = { on: { label: 'On', tone: 'ok' }, off: { label: 'Off', tone: 'muted' }, paused: { label: 'Paused', tone: 'warn' } }
 const DELIVERY_STATUS: Record<string, StatusInfo> = { sent: { label: 'Sent', tone: 'ok' }, skipped_empty: { label: 'Nothing new', tone: 'muted' }, opted_out: { label: 'Unsubscribed', tone: 'muted' }, unreachable: { label: 'No address', tone: 'warn' }, failed: { label: 'Failed', tone: 'bad' } }
 const OUTCOME: Record<Outcome, StatusInfo> = { shown: { label: 'Shown', tone: 'ok' }, empty: { label: 'Nothing new', tone: 'muted' }, hidden: { label: 'Not visible', tone: 'warn' }, unavailable: { label: 'Unavailable', tone: 'warn' }, error: { label: 'Failed', tone: 'bad' } }
 const ROLE_LABEL: Record<AudienceRole, string> = { viewer: 'Viewer', contributor: 'Contributor', editor: 'Editor', developer: 'Developer' }
-const TARGET_STATE: Record<string, StatusInfo> = { off: { label: 'Off', tone: 'muted' }, paused: { label: 'Paused', tone: 'warn' }, failing: { label: 'Failing', tone: 'bad' }, setup: { label: 'Not set up', tone: 'warn' }, missing: { label: 'Deleted', tone: 'bad' } }
-const targetOf = (t: TargetView): Target => (t.kind === 'chat' ? { chat: t.chat!, space: t.space ?? '' } : { channel: t.channel! })
+const TARGET_STATE: Record<string, StatusInfo> = { off: { label: 'Off', tone: 'muted' }, paused: { label: 'Paused', tone: 'warn' }, failing: { label: 'Failing', tone: 'bad' }, missing: { label: 'Deleted', tone: 'bad' } }
+const targetOf = (t: TargetView): Target => ({ channel: t.channel })
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const ORG_ROLES = [{ id: 'administrator', label: 'Administrator' }, { id: 'developer', label: 'Developer' }, { id: 'member', label: 'Member' }]
 const INSTANCE_ROLES = [{ id: 'admin', label: 'Instance admins' }]
-const LEVEL_WORD: Record<DigestLevel, string> = { project: 'project', organization: 'organization', instance: 'server' }
-/** How long a pause lasts: until someone resumes, or for a while (hours). */
-const PAUSE_FOR = [{ label: 'Until I resume them', hours: 0 }, { label: 'For a day', hours: 24 }, { label: 'For a week', hours: 7 * 24 }, { label: 'For 30 days', hours: 30 * 24 }]
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
 const recipientsLabel = (r: Recipients) => (r.mode === 'subscribe'
   ? `Members who subscribe${r.roles.length ? ` (${r.roles.join(', ')})` : ''}`
@@ -106,18 +99,21 @@ export interface DigestsSettingsProps {
   /** The digest open in the editor (the page's sub path), and the page's own path to change it. */
   openId?: string
   pagePath: string
+  /** The level's Channels page. */
+  channelsTo: string
   /** Project digests: the project and its dataset (saved views for the View and Query sections). */
   project?: { id: string; dataset: string }
   /** Organization digests: its members for the people picker; the server's: its instance admins. */
   members?: RolesPeopleSource['people']
 }
 
-export function DigestsSettings({ base, level, description, openId, pagePath, project, members }: DigestsSettingsProps) {
+export function DigestsSettings({ base, level, description, openId, pagePath, channelsTo, project, members }: DigestsSettingsProps) {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
-  const q = useQuery({ queryKey: ['digests', base], queryFn: () => api<{ canManage: boolean; digests: Digest[]; pause?: PauseState }>(`${base}/digests`) })
+  const q = useQuery({ queryKey: ['digests', base], queryFn: () => api<{ canManage: boolean; digests: Digest[] }>(`${base}/digests`) })
   const sources = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] } & Catalog>(`${base}/digest-sources`), staleTime: 300_000, select: (r) => r.sources })
   const canManage = q.data?.canManage ?? false
+  const pause = usePause(base, 'digests')
   const refresh = useRefresh(base)
   const open = (id: string | null) => navigate(id ? `${pagePath}/${encodeURIComponent(id)}` : pagePath)
   const editing = creating ? 'new' : openId ? q.data?.digests.find((d) => d.id === openId) ?? null : null
@@ -151,12 +147,9 @@ export function DigestsSettings({ base, level, description, openId, pagePath, pr
     <div className="space-y-6" data-testid="digests-settings" data-level={level}>
       <PageHeader title="Digests" description={description}
         actions={canManage && (q.data?.digests.length ?? 0) > 0 ? (
-          <div className="flex items-center gap-2">
-            <PauseMenu base={base} level={level} pause={q.data?.pause ?? null} onChange={refresh} />
-            <Button onClick={() => setCreating(true)} data-testid="digests-new"><Plus />New digest</Button>
-          </div>
+          <><PauseButton control={pause} /><Button onClick={() => setCreating(true)} data-testid="digests-new"><Plus />New digest</Button></>
         ) : null} />
-      {q.data?.pause?.effective && <PauseNotice base={base} level={level} pause={q.data.pause} canManage={canManage} onChange={refresh} />}
+      <PauseNotice control={pause} level={level} />
       <DataTable label="Digests" columns={columns} rows={q.data?.digests} rowKey={(d) => d.id} loading={q.isLoading} error={q.error} onRetry={() => q.refetch()} maxHeight={null}
         onRowClick={canManage ? (d) => open(d.id) : undefined} rowLabel={(d) => `Edit the digest ${d.name}`} rowProps={(d) => ({ 'data-digest': d.id })} itemLabel="digests" hidePager testId="digests-list"
         empty={<EmptyState icon={Newspaper} title="No digests yet" variant="card" action={canManage ? <Button onClick={() => setCreating(true)} data-testid="digests-new-empty"><Plus />New digest</Button> : undefined}>
@@ -167,7 +160,7 @@ export function DigestsSettings({ base, level, description, openId, pagePath, pr
               : 'A digest is one email on a schedule with what happened: recent edits, tasks, submissions, activity, project health. Each recipient sees only what they may read.'}</EmptyState>} />
       {openId && q.isSuccess && !editing && <EmptyState icon={Newspaper} title="This digest does not exist" variant="card" action={<Button variant="outline" onClick={() => open(null)}>Back to Digests</Button>}>It may have been deleted.</EmptyState>}
       {editing && (
-        <DigestSheet key={editing === 'new' ? 'new' : editing.id} base={base} level={level} digest={editing === 'new' ? null : editing} sources={sources} canManage={canManage} project={project} members={members} paused={!!q.data?.pause?.effective}
+        <DigestSheet key={editing === 'new' ? 'new' : editing.id} base={base} level={level} digest={editing === 'new' ? null : editing} sources={sources} canManage={canManage} project={project} members={members} paused={!!pause.state?.effective} channelsTo={channelsTo}
           onClose={() => { setCreating(false); if (openId) open(null) }} onSaved={(id) => { refresh(); if (creating) { setCreating(false); open(id) } }} />
       )}
     </div>
@@ -179,53 +172,12 @@ const useRefresh = (base: string) => {
   return () => qc.invalidateQueries({ queryKey: ['digests', base] })
 }
 
-// ------------------------------------------------------------------------------------------------------------- pause
-const untilLabel = (until: string | null) => (until ? `until ${fullDate(until)}` : 'until someone resumes them')
-
-/** Pause every digest of this place at once (a holiday, an incident), for a while or until resumed. */
-function PauseMenu({ base, level, pause, onChange }: { base: string; level: DigestLevel; pause: PauseState | null; onChange: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const set = async (body: { paused: boolean; until?: string }) => {
-    setBusy(true)
-    try {
-      await api(`${base}/digests/pause`, { method: 'PUT', body })
-      toast.success(body.paused ? 'Digests paused' : 'Digests resumed', { description: body.paused ? `Every digest of this ${LEVEL_WORD[level]} ${untilLabel(body.until ?? null)}.` : `Every digest of this ${LEVEL_WORD[level]} goes out on its schedule again.` })
-      onChange()
-    } catch (e) { toastError(e) } finally { setBusy(false) }
-  }
-  if (pause?.own) return <Button variant="outline" onClick={() => void set({ paused: false })} disabled={busy} data-testid="digests-resume">{busy ? <Loader2 className="animate-spin" /> : <Play />}Resume all</Button>
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="outline" disabled={busy} data-testid="digests-pause">{busy ? <Loader2 className="animate-spin" /> : <Pause />}Pause all</Button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {PAUSE_FOR.map((p) => <DropdownMenuItem key={p.hours} onSelect={() => void set({ paused: true, ...(p.hours ? { until: new Date(Date.now() + p.hours * 3600e3).toISOString() } : {}) })}>{p.label}</DropdownMenuItem>)}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-/** The pause in force: this level's own (Resume), or one of the organization or the server (only they lift it). */
-function PauseNotice({ base, level, pause, canManage, onChange }: { base: string; level: DigestLevel; pause: PauseState; canManage: boolean; onChange: () => void }) {
-  const p = pause.effective!
-  const own = !!pause.own && p.level === level
-  const resume = async () => {
-    try { await api(`${base}/digests/pause`, { method: 'PUT', body: { paused: false } }); toast.success('Digests resumed'); onChange() } catch (e) { toastError(e) }
-  }
-  return (
-    <Notice icon={Pause} title={<>Every digest {own ? 'here' : `of the ${LEVEL_WORD[p.level]}`} is paused {untilLabel(p.until)}</>} data-testid="digests-paused"
-      actions={own && canManage && <Button size="sm" variant="outline" onClick={() => void resume()}><Play />Resume now</Button>}>
-      Scheduled digests are skipped and each person's next digest covers the time since their last one. Sending now is refused; a test to yourself still works.
-          {!own && ` An ${p.level === 'instance' ? 'instance admin' : 'administrator of the organization'} resumes them.`}
-    </Notice>
-  )
-}
-
 // ------------------------------------------------------------------------------------------------------------ the editor
 const NEW_SCHEDULE = (): Schedule => ({ preset: 'weekly', hour: 8, weekday: 1, monthDay: 1, cron: '0 8 * * 1', timeZone: '', quietWeekdays: [] })
 
-function DigestSheet({ base, level, digest, sources, canManage, project, members, paused, onClose, onSaved }: {
+function DigestSheet({ base, level, digest, sources, canManage, project, members, paused, channelsTo, onClose, onSaved }: {
   base: string; level: DigestLevel; digest: Digest | null; sources: ReturnType<typeof useQuery<Source[]>>; canManage: boolean
-  project?: DigestsSettingsProps['project']; members?: DigestsSettingsProps['members']; paused: boolean; onClose: () => void; onSaved: (id: string) => void
+  project?: DigestsSettingsProps['project']; members?: DigestsSettingsProps['members']; paused: boolean; channelsTo: string; onClose: () => void; onSaved: (id: string) => void
 }) {
   const [tab, setTab] = useState<'edit' | 'history'>('edit')
   const [name, setName] = useState(digest?.name ?? '')
@@ -238,7 +190,7 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
   const [aiSummary, setAiSummary] = useState(digest?.aiSummary?.enabled ?? false)
   const [targets, setTargets] = useState<Target[]>((digest?.targets ?? []).map(targetOf))
   const [audienceRole, setAudienceRole] = useState<AudienceRole>(digest?.audienceRole ?? 'viewer')
-  // The same request as the sections' catalogue (one fetch): the channels, chat connections and the AI summary's state.
+  // The same request as the sections' catalogue (one fetch): the channels and the AI summary's state.
   const catalog = useQuery({ queryKey: ['digests', base, 'sources'], queryFn: () => api<{ sources: Source[] } & Catalog>(`${base}/digest-sources`), staleTime: 300_000, select: (r): Catalog => ({ targets: r.targets, aiSummary: r.aiSummary }) })
   const [busy, setBusy] = useState<'save' | 'test' | 'send' | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -280,7 +232,6 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const ready = !!name.trim() && sections.length > 0 && (recipients.mode === 'subscribe' || recipients.roles.length + recipients.people.length > 0 || targets.length > 0)
-    && targets.every((t) => !('chat' in t) || /^spaces\/[A-Za-z0-9_-]+$/.test(t.space))
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose() }}>
       <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-6xl" data-testid="digest-sheet">
@@ -311,7 +262,7 @@ function DigestSheet({ base, level, digest, sources, canManage, project, members
                     : level === 'instance' ? { roles: INSTANCE_ROLES, people: members?.map((m) => ({ id: m.id, name: m.name, email: m.email })) } : undefined} />
               </Block>
               <Block title="Channels" description={CHANNELS_ABOUT[level]}>
-                <TargetsEditor level={level} catalog={catalog} value={targets} onChange={setTargets} role={audienceRole} onRole={setAudienceRole} known={digest?.targets ?? []} />
+                <TargetsEditor level={level} channelsTo={channelsTo} catalog={catalog} value={targets} onChange={setTargets} role={audienceRole} onRole={setAudienceRole} known={digest?.targets ?? []} />
               </Block>
               <Block title="Schedule"><ScheduleEditor value={schedule} onChange={setSchedule} level={level} /></Block>
               <div className="flex items-start gap-3 rounded-md border p-3">
@@ -417,87 +368,55 @@ function SectionsEditor({ sources, value, onChange, project }: { sources: Return
 const sentence = (t: string | null) => (t ? (/[.!?)]$/.test(t) ? t : `${t}.`) : '')
 
 const CHANNELS_ABOUT: Record<DigestLevel, string> = {
-  project: 'Besides people, the digest can go to the project\'s notification channels and chat spaces. They get it as the role you choose sees it, without private types and form submissions.',
-  organization: 'Besides people, the digest can go to the organization\'s notification channels. They get it as the role you choose sees it in each project, in public datasets only.',
-  instance: 'Besides people, the digest can go to the server\'s notification channels. They get the copy an instance admin gets.',
+  project: 'Besides people, the digest can go to the project\'s channels. They get it as the role you choose sees it, without private types and form submissions.',
+  organization: 'Besides people, the digest can go to the organization\'s channels. They get it as the role you choose sees it in each project, in public datasets only.',
+  instance: 'Besides people, the digest can go to the server\'s channels. They get the copy an instance admin gets.',
 }
 const SUMMARY_ABOUT: Record<DigestLevel, string> = {
   project: '2 to 4 sentences on the period, written from each copy\'s own sections. One model call per distinct copy, paid from the project\'s AI budget. Over the budget or on an error, the digest goes out with one plain line instead.',
   organization: '2 to 4 sentences on the period, written from each copy\'s own sections by the server\'s AI models. One model call per distinct copy; no project\'s budget pays it. On an error, the digest goes out with one plain line instead.',
   instance: '2 to 4 sentences on the period, written from each copy\'s own sections by the server\'s AI models. One model call per distinct copy. On an error, the digest goes out with one plain line instead.',
 }
-const NO_CHANNELS: Record<DigestLevel, { off: string; none: string }> = {
-  project: { off: 'Turn on Notifications to channels or Chat channels for this project to send the digest to a team chat or a webhook.', none: 'This project has no notification channel or chat connection yet. Add one in Settings › Notifications or Settings › AI › Chat channels.' },
-  organization: { off: 'Turn on Notifications to channels for this organization to send the digest to a team chat or a webhook.', none: 'This organization has no notification channel yet. Add one in Organization settings › Notifications.' },
-  instance: { off: 'Turn on Notifications to channels in Server admin › Modules to send the digest to a team chat or a webhook.', none: 'The server has no notification channel yet. Add one in Server admin › Notifications.' },
-}
-
-function TargetsEditor({ level, catalog, value, onChange, role, onRole, known }: {
-  level: DigestLevel; catalog: ReturnType<typeof useQuery<Catalog>>; value: Target[]; onChange: (v: Target[]) => void; role: AudienceRole; onRole: (r: AudienceRole) => void; known: TargetView[]
+function TargetsEditor({ level, channelsTo, catalog, value, onChange, role, onRole, known }: {
+  level: DigestLevel; channelsTo: string; catalog: ReturnType<typeof useQuery<Catalog>>; value: Target[]; onChange: (v: Target[]) => void; role: AudienceRole; onRole: (r: AudienceRole) => void; known: TargetView[]
 }) {
   if (catalog.isLoading) return <Skeleton className="h-16 w-full" />
   if (catalog.error) return <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} size="compact" />
   const c = catalog.data?.targets
   if (!c) return null
   const channels = new Map(c.channels.map((x) => [x.id, x]))
-  const conns = new Map(c.chatConnections.map((x) => [x.id, x]))
-  const knownBy = new Map(known.map((k) => [k.key, k]))
-  const keyOf = (t: Target) => ('channel' in t ? `channel:${t.channel}` : `chat:${t.chat}:${t.space}`)
-  const usedChannels = new Set(value.flatMap((t) => ('channel' in t ? [t.channel] : [])))
-  const addable = c.channels.filter((x) => !usedChannels.has(x.id))
-  const setAt = (i: number, t: Target) => onChange(value.map((x, j) => (j === i ? t : x)))
-  if (!c.notifications && !c.chat && !value.length) {
-    return <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{NO_CHANNELS[level].off}</p>
-  }
+  const knownBy = new Map(known.map((k) => [k.channel, k]))
+  const used = new Set(value.map((t) => t.channel))
+  const addable = c.channels.filter((x) => !used.has(x.id))
   return (
     <div className="space-y-3" data-testid="digest-targets">
       {value.length > 0 && (
         <ul className="space-y-2" aria-label="Channels">
-          {value.map((t, i) => {
-            const k = knownBy.get(keyOf(t))
-            if ('channel' in t) {
-              const ch = channels.get(t.channel)
-              const state = ch?.state ?? (k?.name ? k.state : 'missing')
-              return (
-                <li key={`ch-${t.channel}`} className="flex items-center gap-2 rounded-md border p-2" data-target={t.channel}>
-                  <Hash className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{ch?.name ?? k?.name ?? 'A deleted channel'}</p>{ch?.target && <p className="truncate text-xs text-muted-foreground">{ch.target}</p>}</div>
-                  {state !== 'active' && <StatusChip status={state} map={TARGET_STATE} />}
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${ch?.name ?? 'the channel'}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 /></Button>
-                </li>
-              )
-            }
-            const conn = conns.get(t.chat)
-            const bad = !!t.space && !/^spaces\/[A-Za-z0-9_-]+$/.test(t.space)
+          {value.map((t) => {
+            const ch = channels.get(t.channel), k = knownBy.get(t.channel)
+            const state = ch?.state ?? (k?.name ? k.state : 'missing')
+            const Icon = channelKind(ch?.kind ?? k?.kind ?? '').icon
             return (
-              <li key={`chat-${i}`} className="space-y-2 rounded-md border p-2" data-target={t.chat}>
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <p className="min-w-0 flex-1 truncate text-sm font-medium">{conn?.name ?? k?.name ?? 'A deleted chat connection'}</p>
-                  {(conn?.state ?? 'missing') !== 'active' && <StatusChip status={conn?.state ?? 'missing'} map={TARGET_STATE} />}
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${conn?.name ?? 'the chat space'}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 /></Button>
-                </div>
-                <div className="space-y-1 pl-6">
-                  <Label htmlFor={`digest-space-${i}`} className="text-xs">Space</Label>
-                  <Input id={`digest-space-${i}`} value={t.space} onChange={(e) => setAt(i, { chat: t.chat, space: e.target.value.trim() })} placeholder="spaces/AAAA…" className="font-mono" aria-invalid={bad || !t.space} aria-describedby={`digest-space-${i}-hint`} />
-                  <p id={`digest-space-${i}-hint`} className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{bad ? 'A Google Chat space is spaces/<id>.' : 'Open the space in Google Chat: its address ends with /space/<id>. Add the app to the space first.'}</p>
-                </div>
+              <li key={t.channel} className="flex items-center gap-2 rounded-md border p-2" data-target={t.channel}>
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{ch?.name ?? k?.name ?? 'A deleted channel'}</p>{ch && <p className="truncate text-xs text-muted-foreground">{ch.kindTitle}{ch.target ? ` · ${ch.target}` : ''}</p>}</div>
+                {state !== 'active' && <StatusChip status={state} map={TARGET_STATE} />}
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${ch?.name ?? 'the channel'}`} onClick={() => onChange(value.filter((x) => x.channel !== t.channel))}><Trash2 /></Button>
               </li>
             )
           })}
         </ul>
       )}
-      {(addable.length > 0 || c.chatConnections.length > 0) && value.length < 10 && (
-        <Select value="" onValueChange={(v) => onChange([...value, v.startsWith('chat:') ? { chat: v.slice(5), space: '' } : { channel: v }])}>
+      {addable.length > 0 && value.length < 10 && (
+        <Select value="" onValueChange={(v) => onChange([...value, { channel: v }])}>
           <SelectTrigger className="w-full" aria-label="Add a channel" data-testid="digest-add-target"><span className="flex items-center gap-2 text-muted-foreground"><Plus className="size-4" />Add a channel</span></SelectTrigger>
           <SelectContent position="popper" className="max-h-80 w-(--radix-select-trigger-width)">
-            {addable.map((x) => <SelectItem key={x.id} value={x.id}><span className="flex flex-col"><span>{x.name}</span><span className="text-xs text-muted-foreground">{x.target ?? x.kind}</span></span></SelectItem>)}
-            {c.chatConnections.map((x) => <SelectItem key={x.id} value={`chat:${x.id}`}><span className="flex flex-col"><span>{x.name}</span><span className="text-xs text-muted-foreground">A space of this chat connection</span></span></SelectItem>)}
+            {addable.map((x) => <SelectItem key={x.id} value={x.id}><span className="flex flex-col"><span>{x.name}</span><span className="text-xs text-muted-foreground">{x.kindTitle}{x.target ? ` · ${x.target}` : ''}</span></span></SelectItem>)}
           </SelectContent>
         </Select>
       )}
-      {!addable.length && !c.chatConnections.length && !value.length && (
-        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{NO_CHANNELS[level].none}</p>
+      {!c.channels.length && !value.length && (
+        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">This {level === 'instance' ? 'server' : level} has no channel yet. Add one in <Link className="underline underline-offset-4 hover:text-foreground" to={channelsTo}>Channels</Link>.</p>
       )}
       {value.length > 0 && c.audienceRoles.length > 0 && (
         <div className="grid gap-1.5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-3">
@@ -711,7 +630,7 @@ function History({ base, digestId }: { base: string; digestId: string }) {
               <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0">
                   {d.target
-                    ? <span className="flex items-center gap-1.5 truncate">{d.target.kind === 'chat' ? <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hash className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}{d.target.name ?? 'A deleted channel'}{d.target.detail && <span className="truncate text-xs text-muted-foreground">{d.target.detail}</span>}</span>
+                    ? <span className="flex items-center gap-1.5 truncate"><ChannelIcon kind={d.target.kind} />{d.target.name ?? 'A deleted channel'}{d.target.kindTitle && <span className="truncate text-xs text-muted-foreground">{d.target.kindTitle}</span>}</span>
                     : <span className="block truncate">{d.user?.name || d.user?.email || 'A former member'}</span>}
                   {d.error && <span className="block truncate text-xs text-destructive" title={d.error}>{d.error}</span>}
                   {d.summary && d.summary !== 'written' && <span className="block truncate text-xs text-muted-foreground" title={d.summary}>{d.summary}</span>}
@@ -731,4 +650,9 @@ function History({ base, digestId }: { base: string; digestId: string }) {
       )}
     </div>
   )
+}
+
+function ChannelIcon({ kind }: { kind: string | null }) {
+  const Icon = channelKind(kind ?? '').icon
+  return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
 }

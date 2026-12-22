@@ -190,7 +190,7 @@ interface DefinedDigest {
 const DIGESTS_KEY = ['account', 'digests']
 
 /**
- * The digests of the digests module that the person gets or may subscribe to (GET /v1/auth/digests): a switch each.
+ * The digests (the notifications module) that the person gets or may subscribe to (GET /v1/auth/digests): a switch each.
  * Turning one off unsubscribes them; only they can turn it on again (an administrator who names them cannot).
  */
 export function DefinedDigestsSection() {

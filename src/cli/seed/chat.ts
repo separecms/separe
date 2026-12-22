@@ -1,4 +1,4 @@
-// TES-833: the demo's chat channels (docs/getting-started/demo/what-the-demo-shows.md, checked by
+// TES-833: the demo's chat app (docs/getting-started/demo/what-the-demo-shows.md, checked by
 // test/demo-showcase.test.ts):
 //   - a Google Chat connection in its setup state: no Cloud project number and no key, so Settings › Notifications › Chat app
 //     shows the events URL and the setup steps, and nothing ever reaches Google;
