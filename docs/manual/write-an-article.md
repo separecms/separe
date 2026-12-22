@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Write an article with images, video and blocks
 
 Build a long text from headings, lists, images, video and other blocks.

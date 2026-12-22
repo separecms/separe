@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Publish, unpublish and take back changes
 
 Make a post visible on the website, take it off again, or drop changes you do not want.

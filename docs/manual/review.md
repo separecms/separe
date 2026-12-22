@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Ask for a review and approve
 
 Let a second person check a text before it goes live.

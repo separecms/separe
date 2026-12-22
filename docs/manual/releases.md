@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Publish several things together
 
 Put the posts and pages of a campaign or a launch into one release. They all go live in the same moment.

@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # The Inbox and tasks
 
 One place for everything that waits for you: comments, reviews, and work that AI or colleagues prepared.

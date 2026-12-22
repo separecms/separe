@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Sign in, two-factor and your account
 
 Sign in to the Studio, protect your account with a code from your phone, and set your name and picture.

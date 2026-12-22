@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Read and answer form submissions
 
 Read what visitors sent through the forms on your website, and keep track of who answers.

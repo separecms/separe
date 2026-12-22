@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Share a preview
 
 Send a draft to a client or a colleague who has no account. They open a link and read it. They cannot change anything.

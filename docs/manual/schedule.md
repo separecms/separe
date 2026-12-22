@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Schedule a post
 
 Choose a day and time, and the post goes live by itself. You do not have to be at your computer.

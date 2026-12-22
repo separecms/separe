@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Find something
 
 Find a post, a file, a tool or a setting in a few seconds.

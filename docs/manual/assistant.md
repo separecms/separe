@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Ask the assistant
 
 Ask questions about your content and let the AI assistant prepare changes. It sees and does only what you may.

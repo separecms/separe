@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Work with lists, filters and views
 
 Show only the posts you need, save that list for later, and change several posts at once.

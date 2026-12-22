@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # See what changed and restore an older version
 
 See who changed a post, what they changed and when, and bring back an older version.

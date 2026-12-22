@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Create and edit content
 
 Write a new post or page, or change one that exists. The Studio saves while you type, and visitors see nothing until you publish.

@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Check what an AI agent wrote
 
 AI agents can prepare drafts and suggest changes. A person reads them before visitors do.

@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # What each role can do and see
 
 Your role decides what you can change and which tools you see. Everybody has one role in each project.

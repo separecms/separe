@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Upload and organize files
 
 Put images, videos and documents into the media library, so the whole team can use them.

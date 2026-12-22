@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Translate content
 
 Write a post or a page in another language, and see what is not translated yet.

@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Titles, descriptions and share images
 
 Choose how a page looks in Google and when somebody shares it on social networks.

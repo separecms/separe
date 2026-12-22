@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Comments and mentions
 
 Talk about a text right next to it. Visitors of your website never see comments.

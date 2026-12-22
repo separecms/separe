@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Edit an image, alt text and focus point
 
 Crop or turn an image, describe it for people who cannot see it, and choose the part that must always stay visible.

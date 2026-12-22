@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Invite people and change roles
 
 Give a colleague access to the project, change what they can do, or take the access away.

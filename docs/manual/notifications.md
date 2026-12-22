@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Set up notifications
 
 Tell your team by email or in a team chat when something happens in the project, for example when a post is published.

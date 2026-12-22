@@ -1,3 +1,7 @@
+---
+updated: 2026-12-22
+---
+
 # Find your way around the Studio
 
 The Studio is where your team writes, checks and publishes. This page shows where things are, so you can start working.
