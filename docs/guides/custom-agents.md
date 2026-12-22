@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Custom AI agents and background runs
@@ -16,6 +16,7 @@ Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-ag
 - [Start a run](#start-a-run)
 - [What an agent may do](#what-an-agent-may-do)
 - [The HTTP API for agents](#the-http-api-for-agents)
+- [How much may it do alone?](#how-much-may-it-do-alone)
 - [Autonomy and approvals](#autonomy-and-approvals)
 - [Budgets and limits](#budgets-and-limits)
 - [Kill switches](#kill-switches)
@@ -50,7 +51,16 @@ Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-ag
 
 ## Create an agent
 
-Project admins create agents. In the Studio: **Settings › AI › Agents › New agent**. Over HTTP:
+Project admins create agents. In the Studio: **Settings › AI › Agents › New agent**.
+
+1. **About**: its name and what it is for.
+2. **Instructions**: its job.
+3. **How much may it do alone?**: pick a level and read the list under it ([the levels](#how-much-may-it-do-alone)).
+4. **Create agent**. The page then shows the new agent, with **Run** at the top.
+
+Everything else has a default and is under **Advanced**: access, tools, single actions, quiet hours, budget and limits.
+
+Over HTTP:
 
 ```http
 POST /v1/projects/<project>/ai/agents
@@ -117,12 +127,12 @@ Over MCP, `list_ai_agents { "templates": true }` lists them. Creating an agent i
 - **`tools`**: `{ toolsets, allow?, deny? }`.
   - `toolsets` are the MCP [toolsets](../reference/mcp-tools.md#toolsets): `core`, `all`, a toolset such as `content`, `releases`, `media`, `i18n` or `collaboration`, or a plugin name. Each tool is in exactly one toolset.
   - A name that is not a toolset (a policy group such as `content.write`, a module such as `translation`, a typo) is refused with `422 unknown_toolset`; the hint names the closest toolset. The Studio marks such a name on the agent's page.
-  - `allow` adds single tools; `deny` removes tools.
+  - `allow` adds single tools. `deny` (**Never allow**) removes tools: a tool name, a [policy group](../reference/mcp-tools.md) such as `content.publish`, or `writes`. A group also refuses the calls of other tools that do the same, such as a publish through `run_document_actions`.
   - `decide_task` and `call_tool` are never offered.
   - At most 80 tools are offered, sorted by name. Each toolset fits on its own; several together can go over. The agent's read (`GET …/ai/agents/:id`, MCP `list_ai_agents { agent }`) names the tools left out in `toolList.leftOut`, and its page in the Studio warns about them.
   - `call_api` is offered limited. See [The HTTP API for agents](#the-http-api-for-agents).
 - **`scope`**: `{ datasets?, types? }`. The datasets and document types its credential reaches.
-- **`autonomy`**: `suggest`, `approve` (the default) or `auto`. See [Autonomy and approvals](#autonomy-and-approvals).
+- **`autonomy`**: `suggest` (**Suggest changes** in the Studio), `approve` (**Write drafts**, the default) or `auto` (**Publish too**). See [How much may it do alone?](#how-much-may-it-do-alone).
 - **`requireApproval`**: the ask-first list: tools or policy groups that wait for a person, at `approve` and `auto`. Default: `["content.publish", "admin", "media", "automations"]`.
 - **`trust`**: how it handles each kind of change, as `{ "<tool or policy group>": "propose" | "notify" | "silent" }` (at most 50 entries). See [Trust per action](#trust-per-action).
 - **`quietHours`**: `{ from, to, timezone }` (`"20:00"`, `"07:00"`, an IANA zone) or `null`. See [Quiet hours](#quiet-hours).
@@ -226,9 +236,51 @@ Each `call_api` call is judged by its route, like a tool:
 
 - **The ask-first list** matches the route's policy group (`content.write`, `automations.manage`, …), or `call_api` by name.
 - **The fixed floor** holds a `DELETE` and the writes that need `confirm: true` (replacing the schema, for example), and the floor's groups (members, tokens, agents, AI settings, …).
-- **Untrusted content**: an answer that is not the team's own configuration or content taints the run. This covers comments, discussions, notes, tasks, the activity log, analytics, email, form submissions, AI runs, automation runs and plugin routes.
+- **Untrusted content**: an answer that is not the team's own configuration or content is text from outside. This covers comments, discussions, notes, tasks, the activity log, analytics, email, form submissions, AI runs, automation runs and plugin routes.
 - **Sending data out**: a write counts as sending data out unless its route is known to stay inside Separe. This covers webhooks, CORS, email, translation jobs, invitations, imports and uploads by URL, running or saving an automation, backups, project settings and plugin routes. In a tainted run such a call waits for a person (`egress_after_untrusted`).
 - **Its role** still decides. An agent's role never has `schema:write` or `automations:write`, so those routes answer `403 forbidden` even with their toolset.
+
+## How much may it do alone?
+
+The agent's page asks this question, with three levels:
+
+- **Suggest changes** (`autonomy: "suggest"`): it proposes changes, and a person applies them.
+- **Write drafts** (`"approve"`, the default): it writes drafts. Publishing waits for a person.
+- **Publish too** (`"auto"`): it also publishes. Picking it sets the role `editor` and takes publishing off the ask-first list.
+
+Under the level is a list of what this agent does, in three parts:
+
+- **Can**: it does it alone.
+- **Asks first**: each call waits for a person.
+- **Cannot**: its role, its tools, **Never allow** or its level rule it out.
+
+Each line says why when the level alone does not. The list changes with the form, before you save.
+
+The list is not a description of the settings. The server asks the function that decides every call of a run, so the list and the run cannot disagree. Two things can still make a run do less: the ask-first policy of whoever starts it, and a start at a lower level (a delegation, a replay, a goal's proposals).
+
+Read it over HTTP or MCP as `abilities`, on one custom agent and on the answer of a create, an update or a dry run:
+
+```json
+{
+  "list": [
+    { "id": "content.write", "title": "Write and change drafts", "outcome": "can", "by": "level" },
+    { "id": "content.publish", "title": "Publish and unpublish", "outcome": "asks", "by": "ask_first" },
+    { "id": "delete", "title": "Delete content", "outcome": "asks", "by": "always" }
+  ],
+  "unreadable": [{ "type": "contact", "title": "Contact requests", "form": true }]
+}
+```
+
+- `by` is the setting that decides: `level`, `role`, `tools`, `never_allow`, `ask_first`, `trust` or `always` (a rule for every agent).
+- `via` names a wider entry that decides, such as `writes`.
+- `after` says what a read changes later in the run: `outside` after text from outside, `team` after private content ([Untrusted content](#untrusted-content)).
+- `except` lists tools of the action that end differently.
+
+### Types it cannot read
+
+An agent reads a private type only when **Reads types** names it. The form lists the private types it gets nothing from, and warns when its instructions name one. **Run** warns too when the task names one. **Let it read …** adds the type.
+
+Reading a form's submissions also needs the role `contributor` or `editor`.
 
 ## Autonomy and approvals
 
@@ -246,7 +298,7 @@ Each `call_api` call is judged by its route, like a tool:
 - members, roles, tokens, agents, organization and instance settings;
 - snapshots and copies to another server;
 - AI configuration and agent runs;
-- sending data out or publishing after the run read untrusted content (see [Untrusted content](#untrusted-content));
+- sending data out after the run read private content or text from outside, and publishing after text from outside (see [Untrusted content](#untrusted-content));
 - making a private file public: `copy_file_to_library` with `visibility: "library"` of a form upload or a comment attachment ([Other files](images-and-media/other-files-and-privacy.md#copy-to-the-library)). A private copy is not held.
 
 Publishing, unpublishing and restoring a revision are not on the floor: the ask-first list decides them.
@@ -265,13 +317,17 @@ An agent's credential is never an automation's run-as credential (`run_as_agent_
 
 ### Trust per action
 
-Trust says how the agent handles one kind of change. Set it under **What this agent may do › Per action** on the agent's page, one choice per action (**Edit drafts**, **Publish and unpublish**, **Upload and change media**, **Run automations**). Each action shows what the agent does with it now and which setting decides that, in this order: the role and the fixed floor, then the autonomy `suggest`, then the ask-first list, then trust, then the autonomy. An action a wider ask-first entry covers (such as `writes`) shows **Ask a person first** and names that entry; its choice is locked until you remove the entry.
+Trust says how the agent handles one kind of change. Set it under **Advanced › Per action** on the agent's page, one choice per action (**Edit drafts**, **Publish and unpublish**, **Upload and change media**, **Run automations**). Each action shows what the agent does with it now, from the same list as [How much may it do alone?](#how-much-may-it-do-alone).
+
+- The settings decide in this order: the role, **Never allow** and the fixed floor, then the level `suggest`, then the ask-first list, then trust, then the level.
+- An action the role or the tools rule out shows only the reason, no choice.
+- An action a wider ask-first entry covers (such as `writes`) shows **Ask a person first** and names that entry. Its choice is locked until you remove the entry.
 
 **Also ask a person first** in the same section holds the ask-first entries that are not one of the four actions, such as project administration or a single tool. The fixed floor is listed once, in the section's description.
 
 The choices per action:
 
-- **As its autonomy says**: no entry; the autonomy level decides.
+- **As its level says**: no entry; the level decides.
 - **Ask a person first**: the action is on the ask-first list (`requireApproval`).
 - **Propose** (`propose`): each change becomes a proposal a person applies, also when the autonomy would write. A call that cannot be a proposal, such as a publish, is not run; the agent is told to propose an edit instead.
 - **Act and notify** (`notify`): it acts, and the person who started the run gets an update in the [Inbox](inbox.md) (activity `ai.agent.acted`).
@@ -323,46 +379,72 @@ Content-Type: application/json
 - The rules cover the runs of **custom agents** only. The Studio assistant and the AI actions always show their suggestions as proposals.
 - `agent` is one custom agent's slug, or `*` for every custom agent (the default). A name that is not a custom agent of the project answers `400 invalid_ai_settings`, and its hint lists the agents.
 - `type` is a document type or `*`; `field` a field path (`seo` covers `seo.title`) or `*`. The most specific rule wins: the type first, then the field, then one agent over every agent. At most 50 rules.
-- **Apply** writes only when the agent may write the type, the run read no untrusted content, and the edit is not on the agent's ask-first list (`content.write` or `edit_document`). Otherwise the suggestion is shown.
+- **Apply** writes only when the agent may write the type, the run read no text from outside, and the edit is not on the agent's ask-first list (`content.write` or `edit_document`). Otherwise the suggestion is shown.
 - New documents (`propose_create`), schema changes and the proposals of a replay are always shown.
 
 ### Untrusted content
 
-Separe has private data, content from outsiders and ways to send data out. Text from an outsider can try to make a model leak private data. One rule stops that from working. It is enforced in code, the same on every surface: the Studio assistant, background runs, and runs started over MCP, HTTP or by an automation.
+Text from an outsider can try to make a model leak private data or publish something. One rule stops that. It is enforced in code, the same on every surface: the Studio assistant, background runs, and runs started over MCP, HTTP or by an automation.
 
-A run is **tainted** once it
+What a run has read decides what waits for a person, at every autonomy level:
 
-- calls a tool whose output is untrusted, or
-- reads documents of a fully private type, such as form submissions. What counts is what the tool read, not what its answer shows: a query that projects away `_type`, a search hit, a knowledge page and a stored result read with `read_result` count. A result too large to check counts too.
-- is started by an automation, unless all of these hold: the trigger is `manual` or `schedule`, no other automation's write and no AI run started it, it has no `http.request`, `approval` or `waitFor` step, and the `ai.agent` step's task and input are constants (no `{ "expr": … }`: a query step's results, `$trigger` or `$steps` can carry outside text). The run starts tainted.
-- is an eval run of a case made from a run: it replays that run's task and input.
-- resolves a person's public profile (`->` on a user field, `list_profiles`).
+- **Text from outside**: publishing, sending data out and starting other runs wait (reason `egress_after_untrusted`).
+- **Private content your members wrote**: sending data out and starting other runs wait (reason `egress_after_internal`). Publishing does not.
+- **Nothing of the two**: only the agent's own settings and the [fixed floor](#autonomy-and-approvals) decide.
 
-Tools with untrusted output (marked `untrustedOutput` in the tool registry):
+The stricter one wins, and a run never goes back to a milder one.
 
-- form submissions and other files: `list_submissions`, `list_other_files`;
-- comments, discussions and notes of other people: `list_comments`, `list_inbox`, `list_discussions`, `get_discussion`, `list_notes`, `get_note`;
-- fetched addresses and imports: `upload_asset`, `replace_asset`, `resolve_embed`, `geocode_address`, `check_preview`, `import_notion`, `import_archive`, and `call_api` calls that reach outside (the embed refresh, the email domain check);
-- what visitors and other people sent: the analytics request log and facets, the activity log, email messages and suppressions, user profiles, tasks, other people's assistant conversations, AI runs, AI log calls, eval runs, proposed instructions, AI feedback, automation runs and dashboard widgets.
+**The Studio names the source.** The run page, the card in **All tasks** and the assistant's card say why, for example *because it read the form submission “Eva”*. A reader who may not open that document sees its kind only: *a form submission*. Over HTTP it is `taintSource` on the run.
 
-In a tainted run, these calls **wait for a person at every autonomy level** (reason `egress_after_untrusted`):
+#### What is text from outside
 
-- tools that send data out (marked `egress`, or annotated open-world; tools of plugins with outbound network access by default, except the plugin tools that only read stored data, such as `ai_assets_status`, the GEO tools other than `geo_llms_txt_check_site` and `geo_llms_txt_update`, and the share card tools other than `og_install_font`): `upload_asset` and `replace_asset` from a URL, the email tools, `send_test_submission`, the embed and geocoding tools, `check_preview`, `start_translation_job`, `update_plugin_settings`, `promote_dataset`, and the automation tools (`run_automation`, `test_automation`, `retry_automation_run`, `upsert_automation`);
-- calls that send data out by their arguments: attachments given by URL, a settings change that sends a test email or connects to a server, turning an automation on, and a settings file that saves webhooks;
-- **publishing**: any call that changes what is live (`publish`, `unpublish`, `schedule_document`, the visibility action (`run_document_actions`), a `run_document_actions` call that publishes);
+- **Outputs of tools that return outsiders' or other people's text** (marked `untrustedOutput` in the tool registry):
+  - form submissions and other files: `list_submissions`, `list_other_files`;
+  - comments, discussions and notes of other people: `list_comments`, `list_inbox`, `list_discussions`, `get_discussion`, `list_notes`, `get_note`;
+  - fetched addresses and imports: `upload_asset`, `replace_asset`, `resolve_embed`, `geocode_address`, `check_preview`, `import_notion`, `import_archive`, and `call_api` calls that reach outside (the embed refresh, the email domain check);
+  - what visitors and other people sent: the analytics request log and facets, the activity log, email messages and suppressions, user profiles, tasks, other people's assistant conversations, AI runs, AI log calls, eval runs, proposed instructions, AI feedback, automation runs and dashboard widgets.
+- **Documents of a private type**, unless Separe knows that members wrote them (below). What counts is what the tool read, not what its answer shows: a projection without `_type`, a search hit, a knowledge page and a stored result read with `read_result` count. A result too large to check counts too.
+- **The start of a run by an automation**, unless all of these hold: the trigger is `manual` or `schedule`, no other automation's write and no AI run started it, it has no `http.request`, `approval` or `waitFor` step, and the `ai.agent` step's task and input are constants (no `{ "expr": … }`).
+- **An eval run** of a case made from a run: it replays that run's task and input.
+- **A person's public profile** (`->` on a user field, `list_profiles`).
+
+#### What counts as written by your members
+
+A private document counts as your members' own only when Separe's records show all of this:
+
+- The run read its current draft or published version, not a release version, an old revision or an item in the Trash.
+- Every write since it was created was made in the Studio by a person who can write content in the project today. A write by an API token, an MCP client, an AI agent, an automation or a visitor makes the document text from outside.
+- Nothing in it came as a copy: an import, a restore, a duplicate, a template, a release, another dataset.
+- The history of every write is still there. [Data retention](drafts-and-publishing.md#history-and-restore) can remove it.
+- It is no form submission and no note, holds no embed, and repeats no passage of a form submission of the project.
+
+When one of these is not known, the document is text from outside.
+
+**What Separe cannot see.** Text that a member typed or pasted from an email or a web page counts as that member's text. The passage check finds text pasted from a form submission while the submission still exists. Sending data out waits in both cases. If your members often paste outsiders' text, keep `content.publish` on the ask-first list.
+
+#### What waits
+
+- Tools that **send data out** (marked `egress`, or annotated open-world; tools of plugins with outbound network access by default, except the plugin tools that only read stored data, such as `ai_assets_status`, the GEO tools other than `geo_llms_txt_check_site` and `geo_llms_txt_update`, and the share card tools other than `og_install_font`): `upload_asset` and `replace_asset` from a URL, the email tools, `send_test_submission`, the embed and geocoding tools, `check_preview`, `start_translation_job`, `update_plugin_settings`, `promote_dataset`, and the automation tools (`run_automation`, `test_automation`, `retry_automation_run`, `upsert_automation`).
+- Calls that send data out by their arguments: attachments given by URL, a settings change that sends a test email or connects to a server, turning an automation on, and a settings file that saves webhooks.
 - `call_api` writes to routes outside Separe's own data ([The HTTP API for agents](#the-http-api-for-agents)).
+- **Publishing**, after text from outside only: any call that changes what is live (`publish`, `unpublish`, `schedule_document`, the visibility action, a `run_document_actions` call that publishes).
 
-The run records the taint: `tainted: true`, and a step `tainted` that names what tainted it. The run page shows both.
+A publish that runs alone has the effects of any publish: the webhooks and automations your admins set up for it run. An AI step of such an automation starts as a run that read text from outside.
 
-**Drafts carry the taint.** What a tainted run writes is marked untrusted (`_ai.untrusted`, [The AI stamp](ai-disclosure.md#the-ai-stamp)) until a person reviews it:
+The run records it: `tainted: true`, `taintSource`, and a step `tainted` for each source.
 
-- A run that reads such a draft (a query, a search, `get_document`) is tainted too, so the text cannot be laundered through a draft into a clean run.
-- No version with untrusted content is published without a person: every publish path answers `409 untrusted_ai_content`, including scheduled publishes, releases and automations, for every document type.
-- A person reviews it by editing the draft, marking it reviewed, or publishing it. Approving the agent's held publish in All tasks counts too.
+#### Drafts carry it
 
-**Runs started by runs.** A run started from a tainted run or assistant conversation (`start_ai_run`) starts tainted, and `start_ai_run` itself waits for a person in a tainted run. An assistant turn with an open document of a fully private type, or one with untrusted content, is tainted from its start.
+What such a run writes is marked until a person reviews it ([The AI stamp](ai-disclosure.md#the-ai-stamp)), so text cannot be laundered through a draft into a clean run:
 
-**In the assistant**, a conversation stays tainted: a later turn of a conversation that read untrusted input starts tainted (its text is still in the history). The assistant holds every change for a click anyway; a tainted conversation's cards say why.
+- **`_ai.untrusted`** (the run read text from outside): a run that reads the draft has read text from outside. No version with it is published without a person: every publish path answers `409 untrusted_ai_content`, including scheduled publishes, releases and automations, for every document type.
+- **`_ai.internal`** (the run read your members' private content): the draft can be published. A run that reads it holds sending data out.
+
+A person reviews a draft by editing it, marking it reviewed, or publishing it. Approving the agent's held publish in All tasks counts too. A private document that an agent ever wrote stays text from outside, also after the review.
+
+**Runs started by runs.** A run started from another run or an assistant conversation (`start_ai_run`, `delegate_to_agent`) starts with what that one read. An assistant turn with an open document counts that document as read.
+
+**In the assistant**, a conversation keeps what it read: a later turn starts with it, since the text is still in the history. The assistant holds every change for a click anyway; the cards say why.
 
 An MCP client that calls tools directly is not a run: its own agent decides. Give such a token a `requireApproval` policy, or [link it to an agent](#tokens-that-act-as-an-agent).
 
@@ -515,7 +597,7 @@ Near its last rounds the agent hears how many are left and that they are for wri
 - It does not repeat what is saved or proposed. A call that had not run is not run by itself; the agent decides again.
 - Its new proposal for a document replaces the first run's undecided one, and a publish it asks for waits until the first run's proposal for that document is decided.
 - It needs what starting a run needs: `ai:use`, an agent within your access, and room in the budgets and in the runs per day. Only the run's starter or a project admin continues it.
-- What held for the first run still holds: a dry run stays a dry run, and a run that read untrusted input stays tainted.
+- What held for the first run still holds: a dry run stays a dry run, and what the first run read still makes calls wait.
 - A run is continued once. To go further, continue the new run.
 - A run another agent delegated is not continued: its report went back to that agent. Continue the top-level run.
 
@@ -586,7 +668,7 @@ Content-Type: application/json
 
 The timeline lists the steps of a run in order. Each step shows:
 
-- **What it is:** a model call (with the model), a tool call, a held call, a compaction of old rounds, or a note such as *Read untrusted input*.
+- **What it is:** a model call (with the model), a tool call, a held call, a compaction of old rounds, or a note that says what it read, such as *the form submission “Eva”*.
 - **What it worked on:** the document it read or wrote, by its title (the id is in the tooltip, and in `targetId` over HTTP), or the words it searched.
 - **What came back:** one line, such as *3 documents*, *Created drafts.ab12* or the error.
 - **Its time:** from the start of the run, and how long it took.
@@ -705,7 +787,7 @@ An agent can hand a bounded task to another custom agent of the project and wait
 - The activity entry of the delegation (`ai.run_delegated`) lists what the cap took away in `details.narrowed`.
 - It works at the **lower autonomy** of the two agents.
 - Its ask-first list is its own, plus every agent's above it, plus the starter's policy. The fixed floor holds as for any run.
-- A tainted run taints the runs it starts, and a tainted report taints the run that reads it. In a tainted run the delegation itself waits for a project admin in **All tasks** (as `start_ai_run` does).
+- What a run read counts for the runs it starts, and a report counts for the run that reads it. After private content or text from outside, the delegation itself waits for a project admin in **All tasks** (as `start_ai_run` does).
 - Calls the other agent holds wait in **All tasks** like any other.
 - The starter gets one email about the tree, not one per delegated run ([Notifications and webhooks](#notifications-and-webhooks)).
 
@@ -878,7 +960,8 @@ Goals belong to custom agents. Only project admins see and change them, and an a
 Open **Settings › AI › Agents › <agent>**. Under **Standing goals**, click **New goal**:
 
 - **Goal**: the statement, in plain words.
-- **Finds**: the kind of check, and **Document types** to narrow it.
+- **Finds**: the kind of check, and **In types**: the document types it looks at. **Rules** is the first kind: pick a field and what is wrong with it ([Rules](#rules)).
+- **Try it** shows how many documents miss the goal now, before you save.
 - **How to fix it**: optional. It becomes part of the fix run's task.
 - **When it is checked**: a schedule, the events, and **Check it on its own**.
 - **After an automatic check**: the goal's [mode](#modes).
@@ -891,7 +974,12 @@ Content-Type: application/json
 
 {
   "title": "Every blog post has an SEO description",
-  "check": { "kind": "query", "types": ["post"], "filter": "!defined(seo.metaDescription) || length(seo.metaDescription) < 120" },
+  "check": {
+    "kind": "query",
+    "types": ["post"],
+    "match": "any",
+    "rules": [{ "field": "seo.metaDescription", "op": "empty" }, { "field": "seo.metaDescription", "op": "shorter_than", "value": 120 }]
+  },
   "fix": "Write an SEO description of 120 to 158 characters from the post's title and excerpt.",
   "schedule": { "cron": "0 7 * * 1", "timezone": "Europe/Bratislava" },
   "events": ["document.published"],
@@ -903,12 +991,49 @@ Content-Type: application/json
 
 ### The checks
 
-- **`query`**: a GROQ filter that is true for a document that misses the goal, such as `!defined(description)`.
+- **`query`**: [rules](#rules) about the fields of a document, or a GROQ filter. A document they are true for misses the goal.
 - **`validation`**: documents with validation errors. The report names the first error.
 - **`references`**: documents that reference a document or asset that does not exist (weak references are skipped).
 - **`translations`**: translation groups with a translation that is missing or older than its source. It needs document-level translation.
 
 Each check reads the current content (drafts over published) with the **agent's** access: its datasets, its types and its role. A document the agent cannot read is never in a report. `types` narrows any check to some document types.
+
+### Rules
+
+A rule says what a document that **misses** the goal looks like: a field, and what is wrong with it. No GROQ is needed. The form offers the fields of the types you picked, and for each field the rules that fit it.
+
+- **Is empty**, **is not empty** (`empty`, `not_empty`): any field.
+- **Is shorter than**, **is longer than** (`shorter_than`, `longer_than`): a text field; `value` is a number of characters.
+- **Is older than**, **is newer than** (`older_than`, `newer_than`): a date, also **Last changed** (`_updatedAt`) and **Created** (`_createdAt`); `value` is a number of days.
+- **Is**, **is not**, **contains**, **is on**, **is off** and comparisons (`==`, `!=`, `match`, `in`, `!in`, `<`, `>`, `true`, `false`): as the field's kind allows.
+
+`match` is `any` (the default: one rule is enough) or `all`. A check has at most 10 rules, about fields that all its types have.
+
+Products that nobody changed for 90 days:
+
+```json
+{ "kind": "query", "types": ["product"], "rules": [{ "field": "_updatedAt", "op": "older_than", "value": 90 }] }
+```
+
+- The server checks each rule against the schema and compiles the rules to the check's `filter`. The goal's answer has both.
+- A field that does not exist, or an operator the field does not offer, answers `400 invalid_ai_goal`. The hint lists what fits.
+- Rules need `types`. Send rules or a filter, not both.
+- Rules that you do not change keep working when a field leaves the schema.
+
+**With a GROQ filter.** Turn on **Write the check as a GROQ filter** under **Advanced**. The filter starts as what your rules compile to. A goal saved with a filter opens as a filter. `$daysAgo_<n>` is the time n days before the check:
+
+```groq
+status == "review" && _updatedAt < $daysAgo_14
+```
+
+**Try a check** without saving it. The answer has `missing`, `examined`, the first documents and the compiled filter:
+
+```http
+POST /v1/projects/<project>/ai/agents/seo-reviewer/goals/try
+Content-Type: application/json
+
+{ "check": { "kind": "query", "types": ["post"], "rules": [{ "field": "excerpt", "op": "empty" }] } }
+```
 
 ### When a goal is checked
 
@@ -973,7 +1098,7 @@ A goal's `mode` says what an automatic check (its schedule or an event) does whe
 ### Goals over MCP
 
 - `list_ai_goals { agent }`: the goals with their newest report; `goal` for one goal, `goal` and `report` for one report.
-- `check_ai_goal`: check a goal now (a report, no writes).
+- `check_ai_goal`: check a goal now (a report, no writes). With `check` instead of `goal` it tries a check nobody saved, with the same rules: an agent can work out a check and hand it to a person to save.
 - `run_ai_goal_fixes`: run the fixes of a report as proposals.
 
 Creating, changing and deleting goals is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).

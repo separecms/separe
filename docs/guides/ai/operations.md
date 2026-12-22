@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Server AI: security, agents and troubleshooting
@@ -20,6 +20,7 @@ Where the setting comes from, setting it up in the Studio and what AI stores are
 ## Security
 
 - **Instance admins only.** The page, the API and the MCP tools are for instance admins. Organization administrators, project admins, and API, project and organization tokens are refused (`401` or `403`). Agents need an instance admin's personal agent token.
+- **An organization's connections** are for its administrators and instance admins, with public addresses only ([Connections of an organization](projects.md#connections-of-an-organization)).
 - **Keys and header values are sealed.** They are encrypted with `SEPARE_SECRET_KEY` (AES-256-GCM) before they are stored, and never returned.
   - `secrets.providers.<id>.apiKey` and `.headers.<name>` show only `set`, `hint` (the first and last four characters, such as `sk-o…9550`), and when they changed.
   - The audit log entry `instance.ai_updated` records the main provider and model, the changed fields, the fallbacks, `apiKey: "set" | "removed" | "kept"`, and which secrets changed by name (`openrouter.apiKey:set`). Never a value.
@@ -33,7 +34,7 @@ Where the setting comes from, setting it up in the Studio and what AI stores are
   - A base URL may not contain credentials.
 - **What is sent.** AI features send the document fields they work on (and, for alt text, the image) to the provider of the model that answers, including a fallback's provider.
 
-Audit actions: `instance.ai_updated` and `instance.ai_reset`.
+Audit actions: `instance.ai_updated` and `instance.ai_reset`, and for an organization's connections `organization.ai_updated` and `organization.ai_reset`.
 
 ## For agents
 

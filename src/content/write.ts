@@ -707,9 +707,12 @@ function writerOf(w: WriteRun): Writer {
   const approval = ai ? approvalFor(tag) : null
   if (approval) w.approvedBy = approval.userId
   // TES-551 (M3, security review 3): an AI write of a tainted run (or of a call that read untrusted input itself) marks
-  // the content untrusted until a person reviews it.
-  const untrusted = ai && (!!aiCall()?.tainted || !!readTracker()?.touched)
-  return (w.writer = { ai, person: !ai && isPerson(ctx.access), approved: !!approval, heldAt: approval?.heldAt, untrusted })
+  // the content untrusted until a person reviews it. TES-935: one that read private content of the project's members
+  // marks it internal: it may go live, and a run that reads it still sends nothing out without a person.
+  const read = readTracker()
+  const untrusted = ai && (aiCall()?.taint === 'outside' || !!read?.touched)
+  const internal = ai && !untrusted && (aiCall()?.taint === 'team' || !!read?.team.size)
+  return (w.writer = { ai, person: !ai && isPerson(ctx.access), approved: !!approval, heldAt: approval?.heldAt, untrusted, internal })
 }
 
 /**

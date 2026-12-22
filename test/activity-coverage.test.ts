@@ -177,7 +177,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST (\/v1\/projects\/:pid)?\/v1\/instance\/email\/messages\/:id\/resend$|^POST \/v1\/(projects\/:pid\/|instance\/)?email\/messages\/:id\/resend$/, "'email.resent'"],
   [/^POST \/v1\/projects\/:pid\/email\/suppressions$/, "'email.suppression_added'"], [/^DELETE \/v1\/projects\/:pid\/email\/suppressions\/:address$/, "'email.suppression_removed'"],
   [/^PATCH \/v1\/instance\/email$/, "'instance.email_updated'"], [/^DELETE \/v1\/instance\/email$/, "'instance.email_reset'"], [/^PATCH \/v1\/organizations\/:oid\/email$/, "'organization.email_updated'"], [/^POST \/v1\/organizations\/:oid\/email\/test$/, "'email.test_sent'"], [/^DELETE \/v1\/organizations\/:oid\/email$/, "'organization.email_reset'"],
-  [/^PATCH \/v1\/instance\/ai$/, "'instance.ai_updated'"], [/^DELETE \/v1\/instance\/ai$/, "'instance.ai_reset'"], [/^PATCH \/v1\/projects\/:pid\/ai$/, "'ai.settings_updated'"],
+  [/^PATCH \/v1\/instance\/ai$/, "'instance.ai_updated'"], [/^DELETE \/v1\/instance\/ai$/, "'instance.ai_reset'"], [/^PATCH \/v1\/organizations\/:oid\/ai$/, "'organization.ai_updated'"], [/^DELETE \/v1\/organizations\/:oid\/ai$/, "'organization.ai_reset'"], [/^PATCH \/v1\/projects\/:pid\/ai$/, "'ai.settings_updated'"],
   // TES-517 (C5), TES-551: saved AI actions (src/ai/saved-actions.ts).
   [/^POST \/v1\/projects\/:pid\/ai\/actions$/, "'ai.action_created'"], [/^PUT \/v1\/projects\/:pid\/ai\/actions\/:id$/, "'ai.action_updated'"],
   [/^DELETE \/v1\/projects\/:pid\/ai\/actions\/:id$/, "'ai.action_deleted'"], [/^POST \/v1\/projects\/:pid\/ai\/actions\/:id\/run$/, "'ai.action_run'"],
@@ -249,6 +249,7 @@ const RECORDED: [RegExp, string][] = [
 ]
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
+  [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/try$/, 'TES-935: a read: what a check of a goal nobody saved would find; nothing is stored'],
   [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests(\/:id)?\/preview$/, 'TES-819: a read: the digest rendered for the caller (or a definition not saved yet); a preview as one recipient records digest.previewed'],
   [/^POST \/v1\/auth\/chat-link-codes$/, 'TES-833: a one-time code for the person\'s own chat account, valid 10 minutes; linking with it records chat.account_linked'],
   [/^POST \/p\/:pid\/:ver\/chat\/:id\/events$/, 'TES-833: the chat platform\'s events; what they cause records its own entry (chat.account_linked, chat.account_unlinked, the assistant\'s AI calls and writes, the decisions of tasks, calls and proposals)'],
@@ -301,7 +302,7 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/p\/:pid\/:ver\/automations\/:id\/hooks\/:key$/, 'an incoming webhook; the run is in the automation\'s history and its writes are events with via automation'],
   [/^POST \/v1\/(projects\/:pid\/|organizations\/:oid\/|instance\/)?email\/domain-check$/, 'a DNS check'],
   [/^POST \/p\/:pid\/:ver\/email\/events\/:provider$/, 'provider delivery events (the email log)'],
-  [/^POST \/v1\/instance\/ai\/(test|models)$|^POST \/v1\/projects\/:pid\/ai\/test$/, 'calls to the AI provider without a change; the AI log records AI calls'],
+  [/^POST \/v1\/(instance|organizations\/:oid)\/ai\/(test|models)$|^POST \/v1\/projects\/:pid\/ai\/test$/, 'calls to the AI provider without a change; the AI log records AI calls'],
   [/^PATCH \/p\/:pid\/:ver\/ai\/assistant\/conversations\/:id$/, 'renames or pins the caller\'s own conversation'],
   [/^PATCH \/v1\/ai\/assistant\/conversations\/:id$/, 'renames the caller\'s own conversation (TES-781: outside projects)'],
   [/^PUT \/v1\/projects\/:pid\/onboarding$|^PATCH \/v1\/instance\/setup$/, 'the Studio\'s onboarding and setup checklist state'],

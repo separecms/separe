@@ -20,20 +20,25 @@ import { requireModule } from '../../modules.ts'
 import { agentOfProject, type AgentProfile } from '../agents.ts'
 import { agentInstructions } from '../custom-agents.ts'
 import { projectAiSettings } from '../access.ts'
+import { projectConnection } from '../connection.ts'
 import { describeProjectModels, instanceModelKeys } from '../instance.ts'
 import { agentRunner, runNotFound } from './runner.ts'
-import { recordTaint } from './taint.ts'
+import { inheritTaint } from './taint.ts'
 import { REPLAY_MODES, RunStore, type ReplayMode, type Run } from './store.ts'
 
 const ACTIVE = ['queued', 'running', 'waiting']
 const FIELDS = ['mode', 'model', 'instructions', 'budgetUsd', 'options']
 
-/** The models a replay may pick: the project's own set, else the server's chain, and the agent's own models. */
+/**
+ * The models a replay may pick: the project's own set, else the server's chain, and the agent's own models. TES-864: on the
+ * organization's connection only that connection's models.
+ */
 export function replayModels(app: App, projectId: string, agent: AgentProfile | null): { key: string; provider: string; model: string; role: string }[] {
   const s = projectAiSettings(app, projectId)
-  const base = s.models ? describeProjectModels(app, s.models).filter((m) => !m.missing).map((m) => ({ key: m.key, provider: m.providerId, model: m.model, role: m.role as string }))
-    : instanceModelKeys(app).filter((m) => m.model).map((m) => ({ key: m.key, provider: m.providerId, model: m.model!, role: m.role as string }))
-  const own = (Array.isArray(agent?.models) ? agent!.models : []).filter(isObj).filter((m) => typeof m.provider === 'string' && typeof m.model === 'string')
+  const org = projectConnection(app, projectId, s).organizationId
+  const base = s.models && !org ? describeProjectModels(app, s.models).filter((m) => !m.missing).map((m) => ({ key: m.key, provider: m.providerId, model: m.model, role: m.role as string }))
+    : instanceModelKeys(app, org).filter((m) => m.model).map((m) => ({ key: m.key, provider: m.providerId, model: m.model!, role: m.role as string }))
+  const own = (Array.isArray(agent?.models) && !org ? agent!.models : []).filter(isObj).filter((m) => typeof m.provider === 'string' && typeof m.model === 'string')
     .map((m) => ({ key: `${m.provider}/${m.model}`, provider: String(m.provider), model: String(m.model), role: 'agent' }))
   const out = new Map<string, { key: string; provider: string; model: string; role: string }>()
   for (const m of [...own, ...base]) if (!out.has(m.key)) out.set(m.key, m)
@@ -105,7 +110,7 @@ export function replayRun(app: App, access: Access, runId: string, body: Record<
     autonomy: mode === 'proposals' ? 'suggest' : run.autonomy, budgetUsd: typeof body.budgetUsd === 'number' ? body.budgetUsd : undefined,
     origin: { kind: 'replay', runId: run.id, mode, ...(model ? { model } : {}), ...(instructions !== null ? { instructions } : {}), ...(dropped.length ? { dropped } : {}) },
   })
-  if (run.tainted) recordTaint(agentRunner(app).runs, r.id, { tool: run.id, reason: 'replay' })
+  inheritTaint(agentRunner(app).runs, r.id, run.taint, { tool: run.id, reason: 'replay', of: { runId: run.id } })
   app.activity.record({ action: 'ai.run_replayed', category: 'agents', projectId: run.projectId, dataset: dsName, actor: access, target: { type: 'ai_run', id: r.id, label: agent.name },
     summary: `Replayed a run of the ${agent.name} agent (${mode.replace('_', ' ')}${model ? `, ${model.model}` : ''}${instructions !== null ? ', other instructions' : ''})`,
     details: { runId: r.id, replayOf: run.id, mode, model: model ? `${model.provider}/${model.model}` : null, instructions: instructions !== null, ...(dropped.length ? { dropped } : {}) } })

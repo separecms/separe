@@ -2,6 +2,7 @@
 // user and project; the routes decide who may read what (the owner, or project / instance admins read-only for audit).
 // TES-551: a conversation is a thread of the assistant agent (agent_id); each answer records the run that made it
 // (run_id), and its proposals live in the one proposal store (src/ai/proposals.ts).
+import type { TaintView } from '../runtime/taint-view.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { nowIso } from '../../lib/ids.ts'
@@ -73,6 +74,8 @@ export interface HeldCall {
   check?: CallCheck
   /** TES-933: what the call would do, in words, for who reads it now (never stored: src/agent/call-preview.ts). */
   preview?: CallPreview
+  /** TES-935: what the conversation read that makes it wait, for who reads it now (never stored). */
+  because?: TaintView
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
   expiresAt: string
   /** After Run: what the tool returned, in one line, or its error. */

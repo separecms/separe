@@ -1,16 +1,23 @@
-// 0.21 (WS-W): Server admin › AI, the server's LLM (src/ai/instance.ts), built like Server admin › Email. Instance admins only.
+// 0.21 (WS-W): the AI connections of Server admin › AI (src/ai/instance.ts), built like Server admin › Email. Instance admins only.
+// TES-864: the same routes for an organization's own connections (Organization settings › AI): its administrators and
+// instance admins. Agents read them and test them; changing them is a person's (src/auth/agent-boundaries.ts, 'ai-providers').
 //
-//   GET    /v1/instance/ai          the settings (the API key never: set, last four characters) and their source
-//   PATCH  /v1/instance/ai          { providers, models, secrets: { <provider id>: { apiKey, headers } } };
-//                                   TES-520: purposes { assistant?, translation?: [models] | null }; dryRun?, verify?
-//   DELETE /v1/instance/ai          back to no LLM
-//   POST   /v1/instance/ai/test     one tiny call per model of the LLM in effect (the default chain and the purpose chains)
-//   POST   /v1/instance/ai/models   0.22: a provider's model list (saved, or from the form before saving)
+//   GET    …/ai          the settings (the API key never: set, last four characters) and their source; for an
+//                        organization also its projects and whose connection each uses
+//   PATCH  …/ai          { providers, models, secrets: { <provider id>: { apiKey, headers } } };
+//                        TES-520: purposes { assistant?, translation?: [models] | null }; dryRun?, verify?
+//   DELETE …/ai          back to no LLM (an organization's projects fall back to the server's connection)
+//   POST   …/ai/test     one tiny call per model of the LLM in effect (the default chain and the purpose chains)
+//   POST   …/ai/models   0.22: a provider's model list (saved, or from the form before saving)
+//
+// under /v1/instance and /v1/organizations/:oid.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { instanceLlmView, listInstanceModels, putInstanceLlm, resetInstanceLlm, testCurrentLlm } from '../../ai/instance.ts'
+import { allowPrivateNetwork } from '../../lib/outbound.ts'
+import { connectionsOfProjects } from '../../ai/connection.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 
 export function registerInstanceAi(http: Http, app: App, h: Helpers) {
@@ -20,41 +27,44 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
     if (typeof v !== 'boolean') throw new SepareError(400, 'bad_request', `${name} must be true or false`)
     return v
   }
-  http.get('/v1/instance/ai', (c) => {
-    h.instanceAdmin(c)
+  /** Who asks, and whose settings: an organization's id, or null for the server's. */
+  const owner = (c: Context<Env>, level: 'instance' | 'organization', write: boolean): { org: string | null; by: string | null } => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(instanceLlmView(app))
-  })
-  http.patch('/v1/instance/ai', { dryRun: true }, async (c) => { // TES-517: PATCH merges (the lists it sends replace)
-    const me = h.instanceAdmin(c)
-    c.header('Cache-Control', 'private, no-store')
-    const { dryRun, verify, ...patch } = await json(c)
-    const dry = flag(dryRun, 'dryRun') || c.req.query('dryRun') === 'true'
-    const r = await putInstanceLlm(app, patch, { dryRun: dry, verify: flag(verify, 'verify'), by: me.id })
-    if (r.saved) {
-      const main = r.settings.models[0]
-      app.activity.record({ action: 'instance.ai_updated', actor: c.get('principal'), target: { type: 'llm', id: 'instance' },
-        details: { provider: main ? r.settings.providers.find((p) => p.id === main.provider)?.kind ?? null : 'none', model: main?.model ?? null, fields: r.fields, apiKey: r.key, secrets: r.secretsChanged, verified: !!r.verify,
-          fallbacks: r.settings.models.slice(1).map((m) => `${m.provider}:${m.model ?? 'default'}`),
-          purposes: Object.fromEntries(Object.entries(r.settings.purposes).map(([p, list]) => [p, list.map((m) => `${m.provider}:${m.model ?? 'default'}`)])) } })
-    }
-    return c.json({ ...instanceLlmView(app), ...(dry ? { dryRun: true, preview: { settings: r.settings } } : {}), verify: r.verify })
-  })
-  http.delete('/v1/instance/ai', (c) => {
-    h.instanceAdmin(c)
-    c.header('Cache-Control', 'private, no-store')
-    resetInstanceLlm(app)
-    app.activity.record({ action: 'instance.ai_reset', actor: c.get('principal'), target: { type: 'llm', id: 'instance' } })
-    return c.json(instanceLlmView(app))
-  })
-  http.post('/v1/instance/ai/test', async (c) => {
-    h.instanceAdmin(c)
-    c.header('Cache-Control', 'private, no-store')
-    return c.json(await testCurrentLlm(app))
-  })
-  http.post('/v1/instance/ai/models', async (c) => {
-    h.instanceAdmin(c)
-    c.header('Cache-Control', 'private, no-store')
-    return c.json(await listInstanceModels(app, await json(c)))
-  })
+    if (level === 'instance') return { org: null, by: h.instanceAdmin(c).id }
+    const t = h.levelCaller(c, 'organization', { write, limited: false, module: 'ai' }).org! // the whole organization's settings: not for a connection limited to some projects
+    return { org: t.organization.id, by: t.user?.id ?? (t.token ? `token:${t.token.label}` : null) }
+  }
+  const view = (org: string | null) => (org ? { ...instanceLlmView(app, org), privateAddresses: allowPrivateNetwork(app.config.publicUrl), projects: connectionsOfProjects(app, org) } : instanceLlmView(app))
+  const record = (c: Context<Env>, org: string | null, what: 'updated' | 'reset', details?: Record<string, unknown>) => app.activity.record({
+    action: what === 'updated' ? (org ? 'organization.ai_updated' : 'instance.ai_updated') : (org ? 'organization.ai_reset' : 'instance.ai_reset'), ...(org ? { organizationId: org } : {}), actor: c.get('principal'), target: { type: 'llm', id: org ?? 'instance' }, ...(details ? { details } : {}) })
+
+  for (const level of ['instance', 'organization'] as const) {
+    const base = level === 'instance' ? '/v1/instance/ai' : '/v1/organizations/:oid/ai'
+    const r = http.scope({ moduleCheck: level === 'organization' ? 'route' : 'gate' }) // an organization's is checked by `owner`, after who asks
+    r.get(base, (c) => c.json(view(owner(c, level, false).org)))
+    r.patch(base, { dryRun: true }, async (c) => { // TES-517: PATCH merges (the lists it sends replace)
+      const { org, by } = owner(c, level, true)
+      const { dryRun, verify, ...patch } = await json(c)
+      const dry = flag(dryRun, 'dryRun') || c.req.query('dryRun') === 'true'
+      const saved = await putInstanceLlm(app, patch, { dryRun: dry, verify: flag(verify, 'verify'), by }, org)
+      if (saved.saved) {
+        const main = saved.settings.models[0]
+        record(c, org, 'updated', { provider: main ? saved.settings.providers.find((p) => p.id === main.provider)?.kind ?? null : 'none', model: main?.model ?? null, fields: saved.fields, apiKey: saved.key, secrets: saved.secretsChanged, verified: !!saved.verify,
+          fallbacks: saved.settings.models.slice(1).map((m) => `${m.provider}:${m.model ?? 'default'}`),
+          purposes: Object.fromEntries(Object.entries(saved.settings.purposes).map(([p, list]) => [p, list.map((m) => `${m.provider}:${m.model ?? 'default'}`)])) })
+      }
+      return c.json({ ...view(org), ...(dry ? { dryRun: true, preview: { settings: saved.settings } } : {}), verify: saved.verify })
+    })
+    r.delete(base, (c) => {
+      const { org } = owner(c, level, true)
+      resetInstanceLlm(app, org)
+      record(c, org, 'reset')
+      return c.json(view(org))
+    })
+    r.post(`${base}/test`, async (c) => c.json(await testCurrentLlm(app, owner(c, level, true).org)))
+    r.post(`${base}/models`, async (c) => {
+      const { org } = owner(c, level, true)
+      return c.json(await listInstanceModels(app, await json(c), org))
+    })
+  }
 }

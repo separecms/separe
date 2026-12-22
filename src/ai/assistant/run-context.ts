@@ -16,6 +16,7 @@ import { isObj } from '../../lib/json.ts'
 import { moduleEnabled } from '../../modules.ts'
 import { automations } from '../../automations/service.ts'
 import { agentOfProject } from '../agents.ts'
+import { stricter } from '../runtime/taint.ts'
 import { RunStore } from '../runtime/store.ts'
 import { RUN_KINDS, type RunContext, type RunKind, type RunRef } from './run-text.ts'
 
@@ -74,7 +75,7 @@ function agentRun(app: App, ctx: Ctx, ref: RunRef): RunContext {
     `Steps (oldest first${steps.length > STEPS ? `, the last ${STEPS} of ${steps.length}` : ''}):`,
     ...steps.slice(-STEPS).map((s) => `- ${s.kind} ${s.name}: ${s.status}${s.argsSummary ? ` (${cut(s.argsSummary, 200)})` : ''}${s.error ? `, error: ${cut(s.error, 300)}` : ''}`),
   ]
-  return { ...ref, label: `${name} run`, status: r.status, text: cut(lines.join('\n'), RUN_CONTEXT_CHARS), tainted: r.tainted || (!!r.threadId && runs.threadTainted(r.threadId)) }
+  return { ...ref, label: `${name} run`, status: r.status, text: cut(lines.join('\n'), RUN_CONTEXT_CHARS), taint: stricter(r.taint, r.threadId ? runs.threadTaint(r.threadId) : null) }
 }
 
 function automationRun(app: App, ctx: Ctx, ref: RunRef): RunContext {
@@ -99,5 +100,5 @@ function automationRun(app: App, ctx: Ctx, ref: RunRef): RunContext {
   ]
   // A run an outside event started (a form, an incoming hook, a content change) carries input nobody here wrote.
   const outside = run.trigger.type !== 'manual' && run.trigger.type !== 'schedule'
-  return { ...ref, label: `${title} run`, status: run.status, text: cut(lines.join('\n'), RUN_CONTEXT_CHARS), tainted: outside }
+  return { ...ref, label: `${title} run`, status: run.status, text: cut(lines.join('\n'), RUN_CONTEXT_CHARS), taint: outside ? 'outside' : null }
 }

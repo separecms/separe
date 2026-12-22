@@ -36,7 +36,7 @@ export type { Tool, ToolContext, ToolProvider } from './registry.ts'
 export { registerToolProvider, toolHelpers } from './registry.ts'
 import type { McpCredential } from './credential.ts'
 import { credentialFromRef, fromToken, mcpCredential } from './credential.ts'
-import { decide, describePolicy } from './policy.ts'
+import { covers, decide, describePolicy } from './policy.ts'
 import { CORE, coreToolsFor, globalListed, inToolsets, moduleOf, offModuleOf, parseToolsets, projectDigest, projectTools as tools, normalizeTool, policyTool, listingFacts, AGENT_CORE_EXTRA } from './toolsets.ts' // TES-644
 export { CORE_TOOLS, CORE_LIST_BUDGET, CORE_TOOL_MAX, AGENT_CORE_EXTRA, PAGE_CORE_TOOLS, coreToolsFor, moduleOf, parseToolsets, inToolsets } from './toolsets.ts'
 import { projectApi } from '../setup/project-hosts.ts' // TES-417
@@ -139,6 +139,8 @@ function lazyLimit(surface: ApiLimit['surface'], compute: () => Set<string>, eve
 export function agentRunTools(app: App, project: Project, access: Access, spec: { toolsets: string[]; allow?: string[]; deny?: string[] }): Tool[] {
   return agentToolList(app, project, access, spec).tools
 }
+/** TES-935: does an agent's Never allow list (tool names and policy groups) cover this tool? */
+const denies = (deny: readonly string[] | undefined, t: Tool, args: Record<string, unknown> = {}): boolean => !!deny?.length && (deny.includes(t.name) || deny.some((e) => covers(e, policyTool(t, args))))
 /**
  * TES-713: the tools a custom agent is offered (agentRunTools) and the names its toolsets, allow and deny would add
  * beyond MAX_AGENT_TOOLS (cut by name). The agent's read reports them and the Studio warns, so the cut is never silent.
@@ -146,7 +148,6 @@ export function agentRunTools(app: App, project: Project, access: Access, spec: 
 export function agentToolList(app: App, project: Project, access: Access, spec: { toolsets: string[]; allow?: string[]; deny?: string[] }): { tools: Tool[]; leftOut: string[] } {
   const toolsets = new Set(spec.toolsets.length ? spec.toolsets : ['core'])
   const core = new Set([...coreToolsFor(app, project.id), ...AGENT_CORE_EXTRA])
-  const deny = new Set(spec.deny ?? [])
   const allow = new Set(spec.allow ?? [])
   let list: Tool[] = []
   let every: Tool[] = []
@@ -154,7 +155,7 @@ export function agentToolList(app: App, project: Project, access: Access, spec: 
   every = tools(app, project, access, fromAccess(app, access), undefined, limit)
   const mcp = every.filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name) && (inToolsets(toolsets, t, core) || allow.has(t.name)))
   const own = surfaceTools(app, project, access, 'agent_run').filter((t) => !mcp.some((x) => x.name === t.name))
-  const sorted = [...mcp, ...own].filter((t) => !deny.has(t.name) && mayUse(access, t)).sort((a, b) => a.name.localeCompare(b.name))
+  const sorted = [...mcp, ...own].filter((t) => !denies(spec.deny, t) && mayUse(access, t)).sort((a, b) => a.name.localeCompare(b.name))
   list = sorted.slice(0, MAX_AGENT_TOOLS)
   return { tools: list, leftOut: sorted.slice(MAX_AGENT_TOOLS).map((t) => t.name) }
 }
@@ -407,7 +408,8 @@ function resolveTool(app: App, cred: McpCredential, name: string, args: Record<s
     if (held) return { outcome: { error: held } }
     return { outcome: { unknownTool: true } }
   }
-  if (!agentOffers(cred, tool, new Set([...coreToolsFor(app, project.id), ...AGENT_CORE_EXTRA]))) {
+  // TES-935: a denied group also covers a tool that acts in it only with these arguments (run_document_actions that publishes).
+  if (!agentOffers(cred, tool, new Set([...coreToolsFor(app, project.id), ...AGENT_CORE_EXTRA])) || (cred.agent && denies(cred.agent.tools.deny, tool, args))) {
     return { outcome: { error: { code: 'tool_not_allowed', message: `${name} is not one of the tools of the ${cred.agent!.name} agent this token acts as`, details: { agent: cred.agent!.slug },
       hint: 'Use the agent\'s tools (tools/list), or ask a project admin to add the tool or its toolset to the agent (Settings › AI › Agents)' } } }
   }
@@ -580,7 +582,7 @@ async function runByName(app: App, cred: McpCredential, args: Record<string, any
 function agentOffers(cred: McpCredential, t: Tool, core: Set<string>): boolean {
   const a = cred.agent
   if (!a) return true
-  if (NEVER_FOR_AGENTS.has(t.name) || a.tools.deny?.includes(t.name)) return false
+  if (NEVER_FOR_AGENTS.has(t.name) || denies(a.tools.deny, t)) return false
   return inToolsets(new Set(a.tools.toolsets.length ? a.tools.toolsets : ['core']), t, core) || !!a.tools.allow?.includes(t.name)
 }
 function fromAccess(app: App, a: Access): McpCredential {

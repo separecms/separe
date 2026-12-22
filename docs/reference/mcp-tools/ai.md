@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # MCP: AI tools
@@ -30,16 +30,16 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|
 | `get_ai_usage` | `analytics:read` | read-only | `by?`, `compare?`, period, filters |
-| `test_ai` | `admin` (instance admin) | read-only, open-world | `scope?`, `models?` |
+| `test_ai` | `admin` (instance admin) | read-only, open-world | `scope?`, `organizationId?`, `models?` |
 | `list_ai_calls` | `activity:read` (`id`: `admin`) | read-only | `id?`, period, filters, `sort?`, `order?`, `page?`, `pageSize?` |
 
 - **Settings**: the `ai` section of [`get_settings` / `update_settings`](settings.md#settings), as [`GET` and `PATCH …/ai`](../http-api/ai.md#project-ai-and-the-ai-log). Reading returns:
-  - the settings: `enabled`, `models`, `budget`, `roles`, `knowledge`, `logRetentionDays` and `privateMedia`;
-  - what is in effect for you: `effective.available`, `canUse`, `reason`, `models`, and `instanceModels` and `connections` for admins;
+  - the settings: `enabled`, `models`, `connection`, `budget`, `roles`, `knowledge`, `logRetentionDays` and `privateMedia`;
+  - what is in effect for you: `effective.available`, `canUse`, `reason`, `source` (whose connection answers: `project`, `organization` or `instance`), `models`, and `instanceModels` and `connections` for admins;
   - the budget period's spend: `usage` with `period`, `spentUsd`, `limitUsd` and `resetsAt`.
 - **Changing the settings**: `update_settings { section: "ai", value, dryRun? }`. Always call with `dryRun: true` first: it returns `preview` and `changed`. `400 invalid_ai_settings` names the field.
   - Keys left out keep their value.
-  - `enabled`, `models`, `budget` and `roles` decide who may use AI, the models and the budget. They are Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
+  - `enabled`, `models`, `connection`, `budget` and `roles` decide who may use AI, the models, whose connection and the budget. They are Studio only (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)).
   - Agents may change `knowledge`, `privateMedia` and `logRetentionDays`. `logRetentionDays` needs an instance admin's credential.
   - `assistant` and `contexts` are refused with `400 invalid_ai_settings`. The assistant is an agent, and its persona and AI context are instructions: a person changes them in the Studio.
 - **Period and filters** of both AI log tools, as the [filters of the AI log](../http-api/ai.md#filters-of-the-ai-log):
@@ -53,7 +53,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `compare: "previous"` adds `previous`: the totals of the period of the same length before, under the same filters.
   - A period of 72 hours or less adds `byHour`.
   - `by: "agent"`: the usage per agent instead (and per feature for calls without one), as [`GET …/ai/usage/agents`](../http-api/ai.md#feedback-evals-and-traces): calls, failed, tokens, `tokensCached`, `cacheRatio`, cost, runs, `avgRunUsd`; `cache.reported` says whether any provider reported cache use. Only the period arguments apply.
-- **`test_ai`** `{ scope?, models? }`: one tiny call per model, without saving. Returns `results[]` with each model's time and answer.
+- **`test_ai`** `{ scope?, models? }`: one tiny call per model, without saving. `scope: "organization"` tests the [organization's connection](../../guides/ai/projects.md#connections-of-an-organization) (its administrators, with `organizationId?`). Returns `results[]` with each model's time and answer.
   - `scope: "project"` (the default): the project's set, or a draft `models` (`null` = the server's chain). As [`POST …/ai/test`](../http-api/ai.md#project-ai-and-the-ai-log).
   - `scope: "instance"`: the server's LLM in effect, the main model and every fallback. Policy group `instance`.
   - `409 llm_not_configured` when no model has a connection.
@@ -107,7 +107,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `surface`: `assistant` (default), `agent_run` (a custom agent's run: pass `agent`), `action`, `automation`, `translation`, `plugin` or `mcp`.
   - `asUser`: a member's user id or email (not for `agent_run`).
 - **`ask_assistant`** (group `ai.runs`, the `ai` module): one turn of the Studio assistant as yourself, answered as one JSON object: `answer`, `citations`, `proposals`, `waiting` (calls that wait for your click in the Studio), `title`, `usage`, `error`. Only a person's own connection (a personal agent token or an OAuth connection); a project token or an agent's own credential gets `403 forbidden`. The conversation is yours in the Studio; `conversationId` continues one. `run: { kind: "agent" | "automation", id }` asks about a run you may read. `attachments`: up to 4 media asset ids, with the upload's checks (`ai_attachment_limit`, `ai_attachment_too_large`, `ai_attachment_type`, `llm_vision_unavailable`, `llm_pdf_unavailable`, `ai_private_media`). Spends the project's AI budget ([Ask it from your agent](../../guides/ai-assistant.md#ask-it-from-your-agent)).
-- **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`), `actions` (AI actions and saved actions) and, while the digests module is on, `digest` (the AI summary of digests), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions and spend. `templates: true` (project admins) answers the templates instead: the organization's (`templates`) and the ready agents (`builtIn`, with their params filled for this project).
+- **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`), `actions` (AI actions and saved actions) and, while the digests module is on, `digest` (the AI summary of digests), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions, its spend and `abilities` (what it can do alone, asks a person first and cannot do, and the private types it cannot read; [How much may it do alone?](../../guides/custom-agents.md#how-much-may-it-do-alone)). `templates: true` (project admins) answers the templates instead: the organization's (`templates`) and the ready agents (`builtIn`, with their params filled for this project).
 - **Custom agents** (the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), toolset `ai`): see [Custom AI agents](../../guides/custom-agents.md). Agents read them with `list_ai_agents` and run them; a person creates and changes them in the Studio.
   - **`set_ai_agents_paused`** (group `admin.agents`): the kill switch of every custom agent in the project, its organization or the server. The assistant and AI actions are not affected. Only `paused: true` is open to agents; resuming (`paused: false`) is Studio only (`403 studio_only`).
   - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. `documents` hands the run up to 50 documents you can read; its task names them ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`, `document_not_found`, `too_many_documents`.
@@ -117,7 +117,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - **`escalate_to_person`** (group `escalation`): offered only inside a custom agent's background run. It asks a person (`question`, `reason?`, `to`: `starter`, `admins` or `editors`) and waits for the answer ([Ask a person](../../guides/custom-agents.md#ask-a-person)). At most 3 per run.
   - **Standing goals** (group `admin.agents`; [Standing goals](../../guides/custom-agents.md#standing-goals)): a goal is a plain statement with a check (`query`, `validation`, `references`, `translations`) that finds the documents missing it. Checks are dry runs: a report, no writes, no model call. A person creates, changes and deletes goals in the Studio.
     - **`list_ai_goals { agent }`**: the goals with their newest report; `goal`: one goal and its newest reports; `goal` and `report`: one report with all its documents, the plan and the estimated cost.
-    - **`check_ai_goal`**: checks it now with the agent's access and returns the report. `ai_goal_check_rate_limited` within 10 seconds.
+    - **`check_ai_goal`**: checks it now with the agent's access and returns the report. `ai_goal_check_rate_limited` within 10 seconds. `check` (and `dataset`) instead of `goal`: tries a check nobody saved, with `rules` or a `filter`, and returns how many documents miss it, the first of them and the compiled filter ([Rules](../../guides/custom-agents.md#rules)).
     - **`run_ai_goal_fixes`**: a run of the agent at autonomy suggest, handed the report's documents; every change is a proposal in All tasks. Errors: `ai_goal_not_checked`, `ai_goal_nothing_to_fix`, `ai_goal_fix_started`, `ai_goal_document_not_in_report`, and those of `start_ai_run`.
   - Every tool of runs is on the fixed floor for agents' own runs: an agent never starts, cancels or reverts runs without a person.
 - **Creating, changing and deleting AI agents** (custom and built-in, their tools, autonomy, budgets and the `enabled` switch), their goals and eval cases, and resuming paused agents are Studio only. Their routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)).

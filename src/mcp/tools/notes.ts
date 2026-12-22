@@ -21,13 +21,13 @@ export const registerNoteTools = () => registerToolProvider((tc): Tool[] => {
   const shape = '{ id, title, icon, excerpt, notebook: { id, title, icon } | null, visibility, pinned, author: { id, name }, createdAt, updatedAt, rev, comments: { open, resolved, comments }, links: [{ id, type, title }], subscribed, subscribers, reminder: { next, pending }, studioUrl, can }'
   return [
     apiTool(tc, {
-      name: 'list_notes', toolset: 'collaboration', title: 'List notes', group: 'content.read', perm: 'content:read', ann: 'read', module: 'notes', untrustedOutput: true,
+      name: 'list_notes', toolset: 'collaboration', title: 'List notes', group: 'content.read', perm: 'content:read', ann: 'read', module: 'notes', untrustedOutput: 'documents',
       description: `The project's notes you may read: your personal notes and the notes shared with the project, pinned first, then the newest. Notes are private team notes (never on a website or in GROQ). Filters: notebook (an id from notebooks in the answer, or "none"), visibility, pinned, q (words in the title or text), linkedTo (a document id: the notes linked to it). Paged with page and pageSize (default 20, max 200); order asc lists the oldest first. { notes: [${shape}], notebooks, page, pageSize, total, pages, sort, order }.`,
       props: { dataset, notebook: str('Notebook id, or "none"'), visibility: VIS, pinned: bool('Only pinned (true) or unpinned (false) notes'), q: str('Words in the title or text'), linkedTo: str('Notes linked to this document id'), ...pagingProps(['created'], 20, 200) },
       call: (a) => ({ method: 'GET', path: base(a.dataset), query: { notebook: a.notebook, visibility: a.visibility, pinned: a.pinned === undefined ? undefined : String(a.pinned), q: a.q, linkedTo: a.linkedTo, ...pagingQuery(a), pageSize: a.pageSize ?? 20 } }),
     }),
     {
-      name: 'get_note', toolset: 'collaboration', title: 'Read a note', group: 'content.read', perm: 'content:read', module: 'notes', untrustedOutput: true,
+      name: 'get_note', toolset: 'collaboration', title: 'Read a note', group: 'content.read', perm: 'content:read', module: 'notes', untrustedOutput: 'documents',
       annotations: { title: 'Read a note', ...ANN.read },
       description: `One note with its page and its people: ${shape.slice(0, -2)}, body (Portable Text), cover: { asset: { _ref }, hotspot? } | null, properties: [{ name, kind, value, options? }], subscriberList: [{ id, name }], reminders: [{ id, at, text, by, sentAt }] }. people: true adds people: who may be added as subscribers. Its discussion: list_comments { documentId: <note id> }. Its versions: get_history and get_revision_diff with the note id.`,
       inputSchema: toolHelpers.obj({ dataset, id, people: bool('Also return the people who may follow it') }, ['id']),

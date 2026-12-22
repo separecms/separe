@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # AI disclosure and human review
@@ -55,7 +55,8 @@ The fields:
 - **`writtenAt`:** the last AI write.
 - **`reviewedAt`:** the first review by a person after that write. Absent while nobody reviewed it.
 - **`review`:** how the person reviewed it: `edit`, `publish`, `mark` or `approval`.
-- **`untrusted`:** `true` while the last AI write came from an AI run that had read untrusted input (a form submission, an outsider's comment, a fetched page), and no person reviewed it since. A later AI write keeps it; a review removes it. Such content is never published unreviewed, on any type ([Untrusted content](custom-agents.md#untrusted-content)).
+- **`untrusted`:** `true` while the last AI write came from an AI run that had read untrusted input (a form submission, an outsider's comment, a fetched page, [a private document members did not provably write](custom-agents.md#what-counts-as-written-by-your-members)), and no person reviewed it since. A later AI write keeps it; a review removes it. Such content is never published unreviewed, on any type ([Untrusted content](custom-agents.md#untrusted-content)).
+- **`internal`:** `true` while the last AI write came from a run that had read private content your members wrote, and no person reviewed it since. It can be published. An AI run that reads it asks a person before it sends data out.
 
 A document no AI agent touched has no `_ai`. The stamp holds no names: it is part of the published document, and anonymous readers of a public dataset see it.
 

@@ -2,6 +2,8 @@
 // src/server/routes/ai-goals.ts (in-process, as the caller): project admins, the agents module on. The writes are in the
 // policy group admin.agents, on the fixed floor for agents' own runs: an agent never sets its own goals.
 import { registerToolProvider, type Tool, type ToolContext } from '../registry.ts'
+import { badRequest } from '../../lib/errors.ts'
+import { GOAL_RULE_OPS } from '../../ai/goals/rules.ts'
 import { apiTool, enc, str, strs } from './_api.ts'
 
 
@@ -16,10 +18,20 @@ export const registerAiGoalTools = () => registerToolProvider((tc: ToolContext):
       call: (a) => ({ method: 'GET', path: a.goal ? (a.report ? `${base(a.agent)}/${enc(a.goal)}/reports/${enc(a.report)}` : `${base(a.agent)}/${enc(a.goal)}`) : base(a.agent) }),
     }),
     apiTool(tc, {
-      name: 'check_ai_goal', toolset: 'ai', untrustedOutput: true, title: 'Check a standing goal now', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'write',
-      description: 'Check a goal now with the agent\'s access: a report of the documents that miss it, the plan (canFix or blocked) and the estimated cost. A dry run: no writes, no model call.',
-      props: { agent: str('Agent id or slug'), goal: str('Goal id') }, required: ['agent', 'goal'],
-      call: (a) => ({ method: 'POST', path: `${base(a.agent)}/${enc(a.goal)}/check` }),
+      name: 'check_ai_goal', toolset: 'ai', untrustedOutput: true, title: 'Check a goal now', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'write',
+      description: 'Check a goal with the agent\'s access: the documents that miss it, the plan (canFix or blocked) and estimated cost. No writes, no model call. check: try an unsaved one.',
+      props: {
+        agent: str('Agent id or slug'), goal: str('Goal id'), dataset: str('With check'),
+        check: { type: 'object', description: 'query: types and rules (or a filter)', properties: {
+          kind: { type: 'string', enum: ['query', 'validation', 'references', 'translations'] }, types: strs('Document types'), filter: str('GROQ, true for a document that misses it; $daysAgo_90: 90 days ago'),
+          rules: { type: 'array', description: 'e.g. { "field": "excerpt", "op": "empty" }', items: { type: 'object', required: ['field', 'op'], properties: { field: { type: 'string' }, op: { type: 'string', enum: [...GOAL_RULE_OPS] }, value: { type: ['string', 'number'], description: 'Characters (shorter, longer), days (older, newer)' } } } },
+          match: { type: 'string', enum: ['any', 'all'] },
+        }, required: ['kind'] },
+      }, required: ['agent'],
+      call: (a) => {
+        if (!!a.goal === !!a.check) throw badRequest('Pass goal (a saved goal) or check (one to try)', undefined, 'list_ai_goals lists the saved goals')
+        return a.goal ? { method: 'POST', path: `${base(a.agent)}/${enc(a.goal)}/check` } : { method: 'POST', path: `${base(a.agent)}/try`, body: { check: a.check, ...(a.dataset ? { dataset: a.dataset } : {}) } }
+      },
     }),
     apiTool(tc, {
       name: 'run_ai_goal_fixes', toolset: 'ai', title: 'Run the fixes of a goal as proposals', group: 'admin.agents', module: 'agents', perm: 'admin', ann: 'write',

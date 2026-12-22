@@ -29,6 +29,7 @@ import { promptUser } from '../../ai/memory.ts' // TES-551 (M4): a person's pref
 import { projectApi } from '../../setup/project-hosts.ts' // TES-417
 import { agents } from '../../agent/index.ts'
 import { callApi } from '../dispatch.ts'
+import { untracked } from '../../lib/read-tracker.ts' // TES-935
 import { pageOf, pageProps } from './_api.ts' // TES-715: page and pageSize
 /** TES-715: get_history pages over a document's newest revisions. */
 const HISTORY_ROWS = 1000
@@ -375,7 +376,8 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
         // TES-713: a name of the connection that is not a toolset lists nothing: say so, with the closest one.
         const unknown = unknownToolsets(app, toolsets)
         const documents: Record<string, { published: number; drafts: number }> = {}
-        for (const d of app.content.viewFor(ctx, 'raw').all()) { // TES-217: only what this principal can read
+        // TES-217: only what this principal can read. TES-935: a count per type is not a read of what the documents say.
+        for (const d of untracked(() => app.content.viewFor(ctx, 'raw').all())) {
           const r = (documents[d._type] ??= { published: 0, drafts: 0 })
           if (d._id.startsWith('drafts.')) r.drafts++
           else r.published++

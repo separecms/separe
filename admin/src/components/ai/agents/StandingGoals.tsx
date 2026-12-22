@@ -20,11 +20,15 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import {
   GOAL_CHECK_HINT, GOAL_CHECK_LABEL, GOAL_EVENT_LABEL, GOAL_MODE_HINT, GOAL_MODE_LABEL, GOAL_TRIGGER_LABEL, goalKeys, goalsApi,
-  type AgentView, type Goal, type GoalCheckKind, type GoalEvent, type GoalMode, type GoalInput, type GoalReport, type GoalReportSummary, type GoalSchedule,
+  type AgentView, type Goal, type GoalCheck, type GoalCheckKind, type GoalEvent, type GoalMode, type GoalInput, type GoalReport, type GoalReportSummary, type GoalSchedule,
 } from '@/lib/ai-agents'
+import type { BuilderField } from '@/screens/query/builder'
+import type { GoalMatch } from '../../../../../src/ai/goals/rules.ts'
+import { CheckPreview, GoalRules, ruleDrafts, rulesOf, rulesText, useRuleFields, type RuleDraft } from './GoalRules' // TES-935
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -132,6 +136,8 @@ function GoalRow({ goal: g, canWrite, onEdit, onReport, onChanged }: { goal: Goa
     try { await goalsApi(p.pid, g.agent.id).update(g.id, { enabled: on }); onChanged(); toast.success(on ? `“${g.title}” is checked on its own` : `“${g.title}” is checked only on demand`) }
     catch (e) { toastError(e) } finally { setToggling(false) }
   }
+  const rules = g.check.kind === 'query' && g.check.rules ? { list: g.check.rules, match: g.check.match } : null
+  const ruleFields = useRuleFields(useMemo(() => g.check.types ?? [], [g.check.types]))
   const when = [g.schedule ? scheduleText(g.schedule) : null, ...g.events.map((e) => GOAL_EVENT_LABEL[e].replace(/^After a/, 'after a'))].filter(Boolean).join(', ')
   return (
     <li className={cn('space-y-3 px-4 py-3', !g.enabled && 'bg-muted/30')} data-testid="goal-row" data-goal={g.id} data-enabled={g.enabled}>
@@ -139,10 +145,11 @@ function GoalRow({ goal: g, canWrite, onEdit, onReport, onChanged }: { goal: Goa
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-sm font-medium [overflow-wrap:anywhere]" data-testid="goal-title">{g.title}</span>
-            <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{GOAL_CHECK_LABEL[g.check.kind]}</Badge>
+            <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal" data-testid="goal-check-kind">{g.check.kind === 'query' && !g.check.rules ? 'GROQ filter' : GOAL_CHECK_LABEL[g.check.kind]}</Badge>
             {!g.enabled && <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">Off</Badge>}
             <Badge variant={g.mode === 'dry_run' ? 'outline' : 'secondary'} className="h-5 px-1.5 text-[11px] font-normal" title={GOAL_MODE_HINT[g.mode ?? 'dry_run']} data-testid="goal-mode">{GOAL_MODE_LABEL[g.mode ?? 'dry_run']}</Badge>
           </div>
+          {rules && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid="goal-rules-text">Missed when {rulesText(rules.list, rules.match, ruleFields)}</p>}
           <p className="text-xs text-muted-foreground" data-testid="goal-when">
             {g.enabled ? (when ? `Checked ${when.charAt(0).toLowerCase()}${when.slice(1)}` : 'Checked only on demand') : 'Off: checked only on demand'}
             {g.enabled && g.nextCheckAt && <> · next <TimeAgo date={g.nextCheckAt} /></>}
@@ -188,22 +195,30 @@ function LastReport({ report: r, onOpen }: { report: GoalReportSummary | null; o
 }
 
 // ------------------------------------------------------------------------------------------------ add and edit
-interface Draft { title: string; kind: GoalCheckKind; filter: string; types: string[]; fix: string; dataset: string; preset: SchedulePreset; cron: string; zone: string; events: GoalEvent[]; enabled: boolean; mode: GoalMode }
+interface Draft { title: string; kind: GoalCheckKind; /** TES-935: a query check by its rules, or by a filter written by hand (Advanced). */ by: 'rules' | 'filter'; rules: RuleDraft[]; match: GoalMatch; filter: string; types: string[]; fix: string; dataset: string; preset: SchedulePreset; cron: string; zone: string; events: GoalEvent[]; enabled: boolean; mode: GoalMode }
 const DEFAULT_DATASET = '__default'
 function draftOf(g: Goal | null): Draft {
-  if (!g) return { title: '', kind: 'query', filter: '', types: [], fix: '', dataset: DEFAULT_DATASET, preset: 'none', cron: '0 7 * * 1-5', zone: browserZone(), events: [], enabled: false, mode: 'dry_run' }
+  if (!g) return { title: '', kind: 'query', by: 'rules', rules: [], match: 'any', filter: '', types: [], fix: '', dataset: DEFAULT_DATASET, preset: 'none', cron: '0 7 * * 1-5', zone: browserZone(), events: [], enabled: false, mode: 'dry_run' }
   const preset = presetOf(g.schedule)
+  const query = g.check.kind === 'query' ? g.check : null
   return {
-    title: g.title, kind: g.check.kind, filter: g.check.kind === 'query' ? g.check.filter : '', types: g.check.types ?? [], fix: g.fix, dataset: g.dataset ?? DEFAULT_DATASET,
+    title: g.title, kind: g.check.kind, by: query && !query.rules ? 'filter' : 'rules', rules: ruleDrafts(query?.rules), match: query?.match ?? 'any', filter: query?.filter ?? '', types: g.check.types ?? [], fix: g.fix, dataset: g.dataset ?? DEFAULT_DATASET,
     preset, cron: g.schedule?.cron ?? '0 7 * * 1-5', zone: g.schedule?.timezone ?? browserZone(), events: g.events, enabled: g.enabled, mode: g.mode ?? 'dry_run',
   }
 }
-function inputOf(d: Draft): GoalInput {
-  const types = d.types.length ? d.types : undefined
+/** The check as the API takes it; null while it is not complete. */
+function checkOf(d: Draft, fields: BuilderField[]): GoalCheck | null {
+  const types = d.types.length ? { types: d.types } : {}
+  if (d.kind !== 'query') return { kind: d.kind, ...types }
+  if (d.by === 'filter') return d.filter.trim() ? { kind: 'query', filter: d.filter.trim(), ...types } : null
+  const rules = d.types.length ? rulesOf(d.rules, fields) : null
+  return rules && { kind: 'query', ...types, rules, ...(rules.length > 1 ? { match: d.match } : {}) }
+}
+function inputOf(d: Draft, check: GoalCheck): GoalInput {
   const schedule: GoalSchedule | null = d.preset === 'none' ? null : d.preset === 'hourly' ? { everyMinutes: 60 }
     : { cron: d.preset === 'custom' ? d.cron.trim() : PRESET_CRON[d.preset]!, timezone: d.zone }
   return {
-    title: d.title.trim(), check: d.kind === 'query' ? { kind: 'query', filter: d.filter.trim(), ...(types ? { types } : {}) } : { kind: d.kind, ...(types ? { types } : {}) },
+    title: d.title.trim(), check,
     fix: d.fix.trim(), dataset: d.dataset === DEFAULT_DATASET ? null : d.dataset, schedule, events: d.events, enabled: d.enabled, mode: d.mode,
   }
 }
@@ -220,15 +235,26 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
   const typeOptions: PickOption[] = useMemo(() => documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name })), [p.schema])
   const field = error instanceof ApiError ? String(error.details?.field ?? '') : ''
   const errAt = (f: string) => (field === f || field.startsWith(`${f}.`) ? (error as ApiError).message : null)
-  const missing = !d.title.trim() || (d.kind === 'query' && !d.filter.trim()) || (d.preset === 'custom' && !d.cron.trim())
+  const fields = useRuleFields(d.types)
+  const check = checkOf(d, fields)
+  const missing = !d.title.trim() || !check || (d.preset === 'custom' && !d.cron.trim())
+
+  const rulesOn = d.kind === 'query' && d.by === 'rules'
+  const setTypes = (types: string[]) => set({ types, ...(rulesOn && types.length && !d.rules.length ? { rules: [{ field: '', op: 'empty', value: '' }] } : {}) })
+  // The rules' own filter, as the server wrote it, is where a filter by hand starts; back to the rules keeps them.
+  const setByFilter = async (on: boolean) => {
+    if (!on) { set({ by: 'rules', ...(!d.rules.length && d.types.length ? { rules: [{ field: '', op: 'empty', value: '' }] } : {}) }); return }
+    const made = check ? await goalsApi(p.pid, agent.id).try(check, d.dataset === DEFAULT_DATASET ? null : d.dataset).then((r) => (r.check.kind === 'query' ? r.check.filter : undefined), () => undefined) : undefined
+    set({ by: 'filter', ...(made ? { filter: made } : {}) })
+  }
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (missing) return
+    if (missing || !check) return
     setSaving(true); setError(null)
     try {
       const api = goalsApi(p.pid, agent.id)
-      if (existing) await api.update(existing.id, inputOf(d)); else await api.create(inputOf(d))
+      if (existing) await api.update(existing.id, inputOf(d, check)); else await api.create(inputOf(d, check))
       onSaved()
       toast.success(existing ? 'Goal saved' : `${agent.name} has a new goal`, { description: existing ? undefined : 'Check it now to see the first report.' })
       onClose()
@@ -268,15 +294,31 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
                 </div>
                 <div className="grid content-start gap-1.5">
                   <Label htmlFor={`${id}-types`} className="text-xs text-muted-foreground">In types</Label>
-                  <MultiPicker id={`${id}-types`} label="Document types" fill values={d.types} options={typeOptions} onChange={(v) => set({ types: v })} placeholder="Every type" />
+                  <MultiPicker id={`${id}-types`} label="Document types" fill values={d.types} options={typeOptions} onChange={setTypes} placeholder={rulesOn ? 'Pick a type' : 'Every type'} />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">{GOAL_CHECK_HINT[d.kind]}</p>
-              {d.kind === 'query' && (
+              {rulesOn && <GoalRules rows={d.rules} match={d.match} types={d.types} onChange={(rules) => set({ rules })} onMatch={(match) => set({ match })} />}
+              {d.kind === 'query' && d.by === 'filter' && (
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${id}-filter`} className="text-xs text-muted-foreground">Misses the goal when</Label>
+                  <Label htmlFor={`${id}-filter`} className="text-xs text-muted-foreground">Misses the goal when this GROQ filter is true</Label>
                   <Textarea id={`${id}-filter`} value={d.filter} onChange={(e) => set({ filter: e.target.value })} rows={2} className="font-mono text-xs" placeholder='e.g. !defined(description) || length(description) < 40' aria-invalid={!!errAt('check')} data-testid="goal-filter" />
                 </div>
+              )}
+              <CheckPreview agentId={agent.id} check={check} dataset={d.dataset === DEFAULT_DATASET ? null : d.dataset} />
+              {d.kind === 'query' && (
+                <Collapsible defaultOpen={d.by === 'filter'}>
+                  <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50" data-testid="goal-advanced"><ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />Advanced</CollapsibleTrigger>
+                  <CollapsibleContent className="pt-2">
+                    <label className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
+                      <Switch checked={d.by === 'filter'} onCheckedChange={setByFilter} className="mt-0.5" data-testid="goal-by-filter" />
+                      <span className="space-y-0.5">
+                        <span className="block text-sm font-medium">Write the check as a GROQ filter</span>
+                        <span className="block text-xs text-muted-foreground">For what the rules cannot say. It starts from the filter your rules make.</span>
+                      </span>
+                    </label>
+                  </CollapsibleContent>
+                </Collapsible>
               )}
               {errAt('check') && <p className="text-xs text-destructive">{errAt('check')}</p>}
             </fieldset>

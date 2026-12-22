@@ -43,7 +43,7 @@ export function seedAgentWork(app: App, { projectId, owner }: { projectId: strin
   const r2 = agent('seo-reviewer')
   if (r2 && !new GoalStore(app.admin.db).ofAgent(r2.id).some((g) => g.title === DEMO_PROPOSE_GOAL)) {
     createGoal(app, access, r2, {
-      title: DEMO_PROPOSE_GOAL, check: { kind: 'query', types: ['post'], filter: '!defined(excerpt) || length(excerpt) < 40' },
+      title: DEMO_PROPOSE_GOAL, check: { kind: 'query', types: ['post'], rules: [{ field: 'excerpt', op: 'empty' }, { field: 'excerpt', op: 'shorter_than', value: 40 }] },
       fix: 'Write an excerpt of one or two sentences from the post\'s first paragraphs, in its language.',
       schedule: { cron: '0 8 * * 1-5', timezone: 'Europe/Bratislava' }, events: ['document.published', 'goal.issues_found'], mode: 'propose', enabled: false,
     })

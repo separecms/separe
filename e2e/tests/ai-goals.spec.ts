@@ -27,11 +27,29 @@ test('standing goals: the seeded report, a new goal checked now, the full report
   await page.keyboard.press('Escape')
   await expect(report).toBeHidden()
 
-  // A new goal: a query, off by default.
+  // TES-935: the seeded goal's rules in plain words, no GROQ.
+  await expect(seeded.getByTestId('goal-rules-text')).toContainText('is shorter than 120 characters')
+
+  // A new goal: a rule picked from the type's fields, off by default. What it finds shows before it is saved.
   await card.getByTestId('goal-new').click()
   const dialog = page.getByTestId('goal-dialog')
   await dialog.getByLabel('Goal', { exact: true }).fill(title)
-  await dialog.getByTestId('goal-filter').fill('!defined(title)')
+  await expect(dialog.getByTestId('goal-rules-no-types')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Document types: add' }).click()
+  await page.getByPlaceholder('Search…').fill('Blog')
+  await page.getByRole('option').first().click()
+  await page.keyboard.press('Escape')
+  await dialog.getByTestId('goal-rule-field').click()
+  await page.getByRole('option', { name: 'Title', exact: true }).click()
+  await expect(dialog.getByTestId('goal-rule-op')).toContainText('is empty')
+  await expect(dialog.getByTestId('goal-preview')).toHaveAttribute('data-missing', '0')
+  // Advanced: the same check as a GROQ filter, and back to the rules.
+  await expect(dialog.getByTestId('goal-filter')).toHaveCount(0)
+  await dialog.getByTestId('goal-advanced').click()
+  await dialog.getByTestId('goal-by-filter').click()
+  await expect(dialog.getByTestId('goal-filter')).toHaveValue('!defined(title) || title == ""')
+  await dialog.getByTestId('goal-by-filter').click()
+  await expect(dialog.getByTestId('goal-rule-field')).toContainText('Title')
   await expect(dialog.getByTestId('goal-enabled')).not.toBeChecked()
   await dialog.getByTestId('goal-save').click()
   await expect(dialog).toBeHidden()

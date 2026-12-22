@@ -45,7 +45,7 @@ export interface RunSubscriber extends HubSubscriber {
   view: RunView
 }
 
-const sigOf = (r: Run) => JSON.stringify([r.status, r.waiting, r.steps, r.toolCalls, r.tokensIn, r.tokensOut, r.costUsd, r.tainted, r.updatedAt])
+const sigOf = (r: Run) => JSON.stringify([r.status, r.waiting, r.steps, r.toolCalls, r.tokensIn, r.tokensOut, r.costUsd, r.taint, r.updatedAt])
 
 export class RunEvents extends StreamHub<RunSubscriber> {
   readonly runs: RunStore

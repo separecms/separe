@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Security
@@ -482,7 +482,7 @@ HTTP: `GET` and `PATCH /v1/instance/search-engines` ([reference](../reference/ht
 - **The MCP endpoint is stateless** and does not set cookies. Browser-originated calls must come from a CORS origin with **Allow credentials**.
 - **OAuth consent** requires a signed-in Studio user, who picks the projects, datasets and permissions. The answer needs the session's CSRF token. The screen shows whether the app is verified and where the browser returns before **Allow access**. Publishing, schema changes and `admin` are never chosen for the user, and an `admin` grant can ask before admin changes.
 - **Tool annotations** (`readOnlyHint`, `destructiveHint`) describe the real effect. Tools that change live content (publish, delete, schema, term and asset metadata changes) are destructive.
-- **Treat agent output as untrusted.** An agent that reads web pages can be prompt-injected. Keep agent tokens draft-only, and review before publishing.
+- **Treat agent output as untrusted.** An agent that reads web pages can be prompt-injected. Keep agent tokens draft-only, and review before publishing. Separe's own agents wait for a person before they publish after reading text from outside, and before they send data out after reading any private content ([Untrusted content](../guides/custom-agents.md#untrusted-content)).
 
 ## Asset URL privacy
 
@@ -570,6 +570,7 @@ Every request to a URL that a user, agent or admin entered goes through one guar
   - Private addresses with `SEPARE_ALLOW_PRIVATE_NETWORK=1`, for example MinIO on the internal network. Allowed by default only when `SEPARE_PUBLIC_URL` is a loopback URL.
 - **AI providers** (the base URLs in Server admin › AI, which only instance admins set).
   - Private and loopback addresses are always allowed: a model server may run on your network.
+  - The base URLs of an organization's own connections must be public, unless `SEPARE_ALLOW_PRIVATE_NETWORK=1` (or a loopback `SEPARE_PUBLIC_URL`) allows private addresses.
   - Link-local addresses (cloud metadata) are always refused, in every IPv6 form that embeds one. `SEPARE_ALLOW_PRIVATE_NETWORK` does not change this.
   - Checked at connect time on every call (DNS-rebinding safe). Redirects only within the same origin ([AI › Security](../guides/ai/operations.md#security)).
 - **Firewall list downloads** (`SEPARE_FIREWALL_LISTS_URL`).

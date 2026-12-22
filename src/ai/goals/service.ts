@@ -38,6 +38,8 @@ import { moduleEnabled, requireModule } from '../../modules.ts'
 import { prepareQuery } from '../../query/index.ts'
 import { ASSET_TYPES } from '../../schema/builtins.ts'
 import { isDocI18n } from '../../schema/i18n.ts'
+import type { SchemaIndex } from '../../schema/builtins.ts'
+import type { TypeDef } from '../../schema/types.ts'
 import { nextScheduleFire } from '../../automations/time.ts'
 import { getAgent, agentOfProject, type AgentProfile } from '../agents.ts'
 import { agentAccess, agentTokenOf, parseRef, refAccess } from '../custom-agents.ts'
@@ -46,6 +48,9 @@ import { estimateCost, plainText } from '../estimate.ts'
 import { agentRunner, MAX_RUN_DOCUMENTS } from '../runtime/runner.ts'
 import type { RunStatus } from '../runtime/store.ts'
 import { stopOf } from '../runtime/turn-end.ts' // TES-932
+import { MAX_GOAL_RULES, MAX_RULE_DAYS, goalRuleOps, joinRules, ruleCondition, ruleCounts, ruleNeedsValue, type GoalRule, type GoalRuleOp } from './rules.ts'
+import { ViewService } from '../../views/service.ts'
+import type { FilterKind } from '../../query/filter-ops.ts'
 import { GoalStore, type Goal, type GoalEvent, type GoalFields, type GoalMode, type GoalSchedule, type GoalSpec, type GoalTrigger, type Report } from './store.ts'
 import { GOAL_CHECK_KINDS, runCheck } from './check.ts'
 
@@ -126,15 +131,103 @@ function checkTypes(app: App, projectId: string, v: unknown, kind: string): stri
   return v.length ? [...new Set(v as string[])] : undefined
 }
 
-function readSpec(app: App, projectId: string, v: unknown): GoalSpec {
-  if (!isObj(v)) throw bad('check', 'must be { kind, filter?, types? }', 'For example { "kind": "query", "types": ["product"], "filter": "!defined(description)" }')
-  const extra = Object.keys(v).filter((k) => !['kind', 'filter', 'types'].includes(k))
-  if (extra.length) throw bad(`check.${extra[0]}`, 'unknown field (kind, filter, types)')
+/**
+ * TES-935: rules picked from the schema, checked and compiled to the filter the check runs. Every type the goal names
+ * must have the fields (the filter is one text for all of them); a localized field is its value in the project's
+ * default language.
+ */
+function readRules(app: App, projectId: string, v: Record<string, unknown>, types: string[] | undefined): Extract<GoalSpec, { kind: 'query' }> {
+  const match = v.match ?? 'any'
+  if (match !== 'any' && match !== 'all') throw bad('check.match', 'must be any or all', 'any: a document misses the goal when one of the rules holds; all: when every rule holds')
+  const list = v.rules
+  if (!Array.isArray(list) || !list.length || list.length > MAX_GOAL_RULES) throw bad('check.rules', `must be a list of 1 to ${MAX_GOAL_RULES} rules { field, op, value? }`, 'For example [{ "field": "description", "op": "empty" }]')
+  if (!types?.length) throw bad('check.types', 'is required with rules: the fields are looked up in it', 'For example ["product"]')
+  const schema = app.schemas.get(projectId)
+  const lang = JSON.stringify(app.project(projectId).settings.i18n.defaultLanguage)
+  const views = new ViewService(app)
+  const conditions: string[] = []
+  const rules = list.map((x, i): GoalRule => {
+    const at = `check.rules[${i}]`
+    if (!isObj(x)) throw bad(at, 'must be { field, op, value? }')
+    const extra = Object.keys(x).find((k) => !['field', 'op', 'value'].includes(k))
+    if (extra) throw bad(`${at}.${extra}`, 'unknown field (field, op, value)')
+    let rule: GoalRule | null = null
+    const texts = new Set<string>()
+    for (const name of types) {
+      const t = schema.get(name)
+      const f = t ? ruleField(views, schema, t, x.field) : `${name} is a file type`
+      if (typeof f === 'string') throw bad(`${at}.field`, f, 'A field path of every type the goal names (seo.title), _updatedAt or _createdAt. Anything else fits a filter: { "kind": "query", "filter": "…" }')
+      const ops = goalRuleOps(f)
+      if (!ops.includes(x.op as GoalRuleOp)) throw bad(`${at}.op`, `must be one of ${ops.join(', ')} for ${name}.${f.field}`)
+      const op = x.op as GoalRuleOp
+      rule = { field: f.field, op, ...(ruleNeedsValue(op) ? { value: ruleValue(at, op, f, x.value) } : {}) }
+      texts.add(ruleCondition({ kind: f.kind, path: f.path, expr: f.expr.replaceAll('$lang', lang) }, rule))
+    }
+    if (texts.size > 1) throw bad(`${at}.field`, `${String(x.field)} is not the same kind of field in ${types.join(', ')}`, 'Make one goal per type')
+    conditions.push([...texts][0])
+    return rule!
+  })
+  const filter = joinRules(conditions, match)
+  try { prepareQuery(filter) } catch (e) { throw bad('check.rules', `do not make a filter: ${(e as Error).message}`, 'Use fewer rules, or shorter values without control characters') }
+  return { kind: 'query', filter, types, rules, ...(rules.length > 1 ? { match } : {}) }
+}
+
+type RuleField = { field: string; kind: FilterKind; path: string; expr: string; list?: { value: string | number }[] }
+/** A field a rule can use (stored values only: a computed field's formula may change after the filter was written). */
+function ruleField(views: ViewService, schema: SchemaIndex, t: TypeDef, field: unknown): RuleField | string {
+  const r = views.resolve(schema, t, field)
+  if (typeof r === 'string') return r
+  if (r.computed || r.kind === 'inverse' || r.kind === 'status' || r.field === '_sites') return `"${r.field}" has no stored value a rule can check`
+  const kind = r.kind === 'person' || r.kind === 'persons' ? 'other' as const : r.kind
+  const path = r.path ?? r.expr!
+  return { field: r.field, kind, path, expr: kind === 'other' && isLocalizedPath(schema, t, r.field) ? `separe::locale(${path}, $lang)` : r.expr!, ...(r.list ? { list: r.list } : {}) }
+}
+/** Is the field at this path (or an object on the way to it) localized field by field? */
+function isLocalizedPath(schema: SchemaIndex, t: TypeDef, path: string): boolean {
+  let fields = t.fields
+  for (const p of path.split('.')) {
+    const f = fields?.find((x) => x.name === p)
+    if (!f) return false
+    if (f.localized) return true
+    fields = (f.fields ?? schema.get(f.type)?.fields) as typeof fields
+  }
+  return false
+}
+function ruleValue(at: string, op: GoalRuleOp, f: RuleField, v: unknown): string | number {
+  const counts = ruleCounts(op)
+  if (counts) {
+    const max = counts === 'days' ? MAX_RULE_DAYS : 100_000
+    if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > max) throw bad(`${at}.value`, `must be a whole number of ${counts}, 1 to ${max.toLocaleString('en')}`)
+    return v as number
+  }
+  if (f.kind === 'number' || (f.list && typeof f.list[0]?.value === 'number')) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(`${at}.value`, 'must be a number')
+  } else if (typeof v !== 'string' || !v.trim() || v.length > 200) throw bad(`${at}.value`, 'must be a text of 1 to 200 characters')
+  if ((f.kind === 'date' || f.kind === 'datetime') && Number.isNaN(Date.parse(v as string))) throw bad(`${at}.value`, 'must be a date, for example "2026-01-31"')
+  if (f.list && !f.list.some((x) => x.value === v)) throw bad(`${at}.value`, `is not a value of ${f.field}`, `Values: ${f.list.slice(0, 20).map((x) => x.value).join(', ')}`)
+  return v as string | number
+}
+
+/** Check a goal's `check`. `prev`: the stored one; rules that come back unchanged keep their filter, whatever the schema became since. */
+function readSpec(app: App, projectId: string, v: unknown, prev?: GoalSpec): GoalSpec {
+  if (!isObj(v)) throw bad('check', 'must be { kind, filter?, types? }', 'For example { "kind": "query", "types": ["product"], "rules": [{ "field": "description", "op": "empty" }] }')
+  const extra = Object.keys(v).filter((k) => !['kind', 'filter', 'types', 'rules', 'match'].includes(k))
+  if (extra.length) throw bad(`check.${extra[0]}`, 'unknown field (kind, types, rules, match, filter)')
   const kind = v.kind
   if (!(GOAL_CHECK_KINDS as readonly unknown[]).includes(kind)) {
-    throw bad('check.kind', `must be one of ${GOAL_CHECK_KINDS.join(', ')}`, 'query: a GROQ-lite filter true for each document that misses the goal; validation: documents with validation errors; references: documents that reference missing documents; translations: outdated or missing translations')
+    throw bad('check.kind', `must be one of ${GOAL_CHECK_KINDS.join(', ')}`, 'query: rules (or a GROQ-lite filter) true for each document that misses the goal; validation: documents with validation errors; references: documents that reference missing documents; translations: outdated or missing translations')
   }
+  const was = prev?.kind === 'query' && prev.rules ? prev : null
+  if (was && JSON.stringify([was.rules, was.match ?? 'any', was.types]) === JSON.stringify([v.rules, v.match ?? 'any', v.types]) && (v.filter === undefined || v.filter === was.filter)) return was
   const types = checkTypes(app, projectId, v.types, kind as string)
+  if (kind === 'query' && v.rules !== undefined && v.rules !== null) {
+    const spec = readRules(app, projectId, v, types)
+    // The filter comes back with a goal that was read and sent again; another one would be dropped without a word.
+    if (v.filter !== undefined && v.filter !== null && v.filter !== spec.filter && v.filter !== was?.filter) throw bad('check.filter', 'cannot be set together with rules: the rules write it', 'Send rules, or a filter without rules')
+    return spec
+  }
+  if (v.rules !== undefined && v.rules !== null) throw bad('check.rules', `only a query check has rules (this is ${String(kind)})`)
+  if (v.match !== undefined && v.match !== null) throw bad('check.match', 'goes with rules')
   if (kind === 'query') {
     const filter = typeof v.filter === 'string' ? v.filter.trim() : ''
     if (!filter || filter.length > 2000) throw bad('check.filter', 'must be a GROQ-lite filter of 1 to 2,000 characters, true for a document that misses the goal', 'For example "!defined(description) || length(description) < 50"')
@@ -168,8 +261,8 @@ export function validateGoal(app: App, agent: AgentProfile, b: Record<string, un
   const has = (k: string) => k in b && b[k] !== undefined
   const title = has('title') ? (typeof b.title === 'string' ? b.title.trim() : '') : prev?.title ?? ''
   if (!title || title.length > 200) throw bad('title', 'must be the goal in plain words, 1 to 200 characters', 'For example "Every product has a description and alt texts"')
-  const spec = has('check') ? readSpec(app, agent.projectId, b.check) : prev?.spec
-  if (!spec) throw bad('check', 'is required: what finds the documents that miss the goal', 'For example { "kind": "query", "types": ["product"], "filter": "!defined(description)" }')
+  const spec = has('check') ? readSpec(app, agent.projectId, b.check, prev?.spec) : prev?.spec
+  if (!spec) throw bad('check', 'is required: what finds the documents that miss the goal', 'For example { "kind": "query", "types": ["product"], "rules": [{ "field": "description", "op": "empty" }] }')
   const fix = has('fix') ? b.fix : prev?.fix ?? ''
   if (typeof fix !== 'string' || fix.length > 2000) throw bad('fix', 'must be a text of at most 2,000 characters: how the agent fixes a document')
   let dataset = prev?.dataset ?? null
@@ -403,6 +496,25 @@ export function checkGoal(app: App, agent: AgentProfile, g: Goal, trigger: GoalT
   const ms = Math.round(performance.now() - t0)
   return store(app).addReport({ goalId: g.id, projectId: g.projectId, trigger, status: error ? 'error' : 'ok', examined: result.examined, missing: result.missing,
     data: { documents: result.documents, truncated: result.missing > result.documents.length, plan, estimate, error, dataset: dsName, ms } }, GOALS.reportsKept)
+}
+
+/**
+ * TES-935: what a check would find, before a goal is saved (the goal form, MCP check_ai_goal { check }): the checked
+ * check with its compiled filter, the counts and the first documents. Nothing is stored and no model is called. For
+ * the people who read the goal's reports: project admins, whose access is never limited to some types or datasets.
+ */
+export function tryCheck(app: App, access: Access, agent: AgentProfile, body: Record<string, unknown>) {
+  assertManager(app, access, agent)
+  const extra = Object.keys(body).find((k) => !['check', 'dataset'].includes(k))
+  if (extra) throw bad(extra, 'unknown field (check, dataset)')
+  const spec = readSpec(app, agent.projectId, body.check)
+  const project = app.project(agent.projectId)
+  const dsName = typeof body.dataset === 'string' && body.dataset ? body.dataset : project.settings.defaultDataset
+  const acc = agentAccess(app, agent)
+  if (!acc) throw new SepareError(409, 'ai_agent_credential_missing', `The ${agent.name} agent has no credential`, { hint: 'A project admin saves the agent again, which creates a new one' })
+  if (!app.admin.dataset(agent.projectId, dsName) || !inDatasetScope(acc, dsName) || !inDatasetScope(access, dsName)) throw bad('dataset', `cannot be read by you and the ${agent.name} agent`)
+  const r = runCheck(app, { project, ds: app.dataset(project, dsName), access: acc }, spec, GOALS.sample)
+  return { check: spec, dataset: dsName, ...r }
 }
 
 /** A check on demand (HTTP, MCP): project admins, on or off, at most once per GOALS.manualGapMs. */

@@ -6,12 +6,13 @@
 // off by itself (no Off chip).
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, ChevronDown, ChevronRight, Copy, Workflow, Loader2, Play, Plus, Puzzle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { fmtUsd, PERIOD_LABEL } from '@/lib/ai-governance'
+import { UnreadableTypes } from './Abilities'
 import { AUTONOMY_LABEL, ROLE_LABEL, aiAgentKeys, aiRunsApi, customAgentsApi, useAgentList, type AgentView } from '@/lib/ai-agents'
 import { instructionKeys } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
@@ -121,7 +122,7 @@ function AgentCard({ agent: a, canWrite, onRun }: { agent: AgentView; canWrite: 
           {a.description && <p className="line-clamp-2 text-xs text-muted-foreground">{a.description}</p>}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {a.role && <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal dark:bg-input/60">{ROLE_LABEL[a.role]}</Badge>}
-            <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">Autonomy: {AUTONOMY_LABEL[a.autonomy]}</Badge>
+            <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{AUTONOMY_LABEL[a.autonomy]}</Badge>
             <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">{a.budget ? `${fmtUsd(a.budget.limitUsd)} per ${PERIOD_LABEL[a.budget.period].toLowerCase()}` : 'Project budget only'}</Badge>
           </div>
         </div>
@@ -163,6 +164,8 @@ export function RunAgentDialog({ agent, onClose, initialTask, documents, choices
   const datasets = agent?.scope.datasets?.length ? agent.scope.datasets : p.datasets.map((d) => d.name)
   const ds = datasets.includes(dataset) ? dataset : datasets[0] ?? p.ds
   const max = agent?.limits.maxRunUsd
+  // TES-935: what it gets nothing from, before the run instead of an empty report after it.
+  const one = useQuery({ queryKey: aiAgentKeys.one(p.pid, agent?.slug ?? ''), queryFn: () => customAgentsApi(p.pid).get(agent!.slug), enabled: !!agent, retry: false, staleTime: 5_000 })
   const budgetNum = budget.trim() ? Number(budget.trim().replace(/^\$/, '').replace(',', '.')) : null
   const budgetBad = budgetNum !== null && (!Number.isFinite(budgetNum) || budgetNum <= 0 || (max !== undefined && budgetNum > max))
   const close = () => { if (!busy) { onClose(); setTask(''); setBudget(''); setDryRun(false); setError(null) } }
@@ -211,6 +214,7 @@ export function RunAgentDialog({ agent, onClose, initialTask, documents, choices
             <Textarea id="run-task" rows={5} maxLength={8000} value={task} onChange={(e) => setTask(e.target.value)} placeholder="What should it do? For example: review the SEO fields of the five newest posts and fix the missing descriptions." autoFocus data-testid="run-task" />
             <p className="text-right text-[11px] text-muted-foreground tabular-nums">{task.length.toLocaleString('en')} / 8,000</p>
           </div>
+          <UnreadableTypes types={one.data?.abilities?.unreadable} text={`${task} ${agent?.instructions ?? ''}`} />
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
               <Label htmlFor="run-dataset">Dataset</Label>

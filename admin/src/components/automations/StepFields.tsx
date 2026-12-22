@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { WAIT_EVENT_TYPES, type TriggerTypeMeta } from '@/lib/automations'
-import { useAgentList } from '@/lib/ai-agents'
+import { AUTONOMY_LABEL, ROLE_LABEL, useAgentList, type AgentRole, type Autonomy } from '@/lib/ai-agents'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -30,7 +30,7 @@ export const AgentField: CustomField = ({ name, value, onChange, ctx, required, 
   const custom = (list.data?.agents ?? []).filter((a) => a.kind === 'custom')
   const v = typeof value === 'string' ? value : ''
   const current = custom.find((a) => a.slug === v || a.id === v)
-  const description = current ? `${current.description ? `${current.description} ` : ''}Role ${current.role ?? '–'}, autonomy ${current.autonomy}.${current.enabled ? '' : ' It is off: runs fail until it is on.'}` : schema.description
+  const description = current ? `${current.description ? `${current.description} ` : ''}${AUTONOMY_LABEL[current.autonomy as Autonomy] ?? current.autonomy}${current.role ? `, ${ROLE_LABEL[current.role as AgentRole] ?? current.role} role` : ''}.${current.enabled ? '' : ' It is off: runs fail until it is on.'}` : schema.description
   return (
     <FieldShell path={path} id={id} label="Agent" required={required} issues={issuesAt(ctx.issues, path)} description={description}>
       {list.data && custom.length > 0 ? (

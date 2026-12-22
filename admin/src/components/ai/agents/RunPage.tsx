@@ -29,7 +29,7 @@ import { fmtFull, displayTz } from '@/lib/analytics-filters'
 import { aiActivityList } from '@/lib/detail-pages'
 import { docPath } from '@/lib/links'
 import {
-  HOLD_REASON, REPLAY_MODE_HINT, REPLAY_MODE_LABEL, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
+  READ_BADGE, holdReason, readBadgeHint, REPLAY_MODE_HINT, REPLAY_MODE_LABEL, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
   type ReplayMode, type RevertPlan, type RunApprovalRow, type RunDetail, type RunHandover, type RunWriteRow,
 } from '@/lib/ai-agents'
 import { stepLabel } from '@/components/ai/StepCards'
@@ -151,7 +151,9 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
         badges={<>
           <RunStatusBadge status={r.status} waiting={r.waiting} stopped={r.stopped} />
           {r.dryRun && <Badge variant="outline" className="font-normal">Dry run</Badge>}
-          {r.tainted && <ToneBadge tone="warn" className="font-normal" title="It read untrusted input (a form submission, a fetched page); sending data out now waits for a person">Read untrusted input</ToneBadge>}
+          {/* TES-935: text from outside is a warning; the team's own private content is only a fact. */}
+          {r.taintSource?.level === 'team' ? <Badge variant="outline" className="font-normal" title={readBadgeHint(r.taintSource)} data-testid="run-read" data-level="team">{READ_BADGE.team}</Badge>
+            : (r.taintSource || r.tainted) && <ToneBadge tone="warn" className="font-normal" title={r.taintSource ? readBadgeHint(r.taintSource) : undefined} data-testid="run-read" data-level="outside">{READ_BADGE.outside}</ToneBadge>}
           {!r.background && <Badge variant="secondary" className="font-normal">Assistant turn</Badge>}
         </>}
         subtitle={<>{RUN_TRIGGER_LABEL[r.trigger] ?? r.trigger} · {starterLabel(r.starter, members)} · <TimeAgo date={r.createdAt} title={`${fmtFull(r.createdAt)} (${displayTz()})`} /></>}
@@ -234,7 +236,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           )}
 
           {r.background && (
-            <SectionCard title={<>Calls held for a person <span className="font-normal text-muted-foreground tabular-nums">{d.approvals?.length ?? 0}</span></>} description="Calls its autonomy or the fixed floor held. Each is decided once, in All tasks, for exactly these arguments." bodyClassName="px-0 py-0 sm:px-0">
+            <SectionCard title={<>Calls held for a person <span className="font-normal text-muted-foreground tabular-nums">{d.approvals?.length ?? 0}</span></>} description="Calls it may not make alone. Each is decided once, in All tasks, for exactly these arguments." bodyClassName="px-0 py-0 sm:px-0">
               {!d.approvals?.length ? <EmptyState size="compact" title="None: nothing had to wait" /> : (
                 <ul className="divide-y" data-testid="run-approvals">{d.approvals.map((a) => <ApprovalRow key={a.id} a={a} members={members} />)}</ul>
               )}
@@ -293,7 +295,7 @@ function ApprovalRow({ a, members }: { a: RunApprovalRow; members?: Map<string, 
           {a.preview && <EffectBadges preview={a.preview} />}
           <ApprovalBadge status={a.status} />
         </div>
-        <p className="text-xs text-muted-foreground">{HOLD_REASON[a.reason] ?? a.reason}.</p>
+        <p className="text-xs text-muted-foreground">{holdReason(a.reason, a.because)}.</p>
         {a.preview && <CallPreview preview={a.preview} to={p.to} dataset={p.ds} />}
         {a.decidedBy && <p className="text-xs text-muted-foreground">{a.status === 'rejected' ? 'Rejected' : 'Decided'} by {starterLabel(a.decidedBy, members)}{a.decidedAt && <> <TimeAgo date={a.decidedAt} /></>}{a.comment && <>: “{a.comment}”</>}</p>}
         {a.status === 'pending' && <p className="text-xs text-muted-foreground">Expires <TimeAgo date={a.expiresAt} /></p>}

@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { newId, nowIso } from '../../lib/ids.ts'
 import { stmt } from '../../store/sqlite/db.ts'
 import type { Autonomy } from '../autonomy.ts'
+import type { TaintLevel, TaintSource } from './taint.ts'
 import { parseJsonColumn, str as s, num as n } from '../../lib/json.ts'
 import { LIKE_ESCAPE, likeEscape } from '../../store/like.ts' // TES-772: runs on a document
 import { notInTrash } from '../../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
@@ -27,7 +28,11 @@ export interface Run {
   trigger: RunTrigger; automationRunId: string | null; starter: string; userId: string | null; identity: 'delegated' | 'own'
   task: string; input: unknown; autonomy: Autonomy; dryRun: boolean; status: RunStatus
   /** What a waiting run waits for: an approval, a delegated run, or (TES-844) `paused` by a person (`by`, `at`); a running run with `paused` parks at its next step. */
-  waiting: { kind: string; id: string; by?: string; at?: string } | null; tainted: boolean
+  waiting: { kind: string; id: string; by?: string; at?: string } | null
+  /** It read text from outside (a form submission, a web page, an email, …): publishing and sending data out wait for a person. */
+  tainted: boolean
+  /** TES-935: the strictest content it read: `outside`, `team` (private content of project members: only sending data out waits), or null. */
+  taint: TaintLevel | null
   steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; budgetUsd: number | null; prefixVersion: string | null
   leaseHolder: string | null; leaseUntil: string | null; attempts: number; result: unknown; error: { code: string; message: string; hint?: string; details?: unknown } | null
   createdAt: string; startedAt: string | null; finishedAt: string | null; updatedAt: string
@@ -74,9 +79,11 @@ export interface RunStep {
   argsSummary: string | null; resultRef: string | null; resultChars: number | null; error: string | null; startedAt: string; finishedAt: string | null
   /** TES-772 (the run timeline): the one-line result, what it worked on, whether it only read, the run a delegation started. */
   summary: string | null; target: string | null; read: boolean; childRunId: string | null
+  /** TES-935: a `tainted` note: how strict it made the run. */
+  taint?: TaintLevel
 }
 /** TES-772: what a step's end may add for the run timeline (saved as JSON in ai_run_steps.detail). TES-933: `check` is the dry run of a held call (heldCheck); it is not part of RunStep, because its messages are for readers of the documents only. */
-export interface StepDetail { summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null; check?: CallCheck | null }
+export interface StepDetail { summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null; check?: CallCheck | null; /** TES-935: what tainted the run (a `tainted` note), for taintSource; not part of RunStep: it names a document. */ taint?: TaintSource | null }
 
 /** TES-844: a paused run's `waiting` (`{"kind":"paused",…}`, JSON.stringify keeps that order). */
 const PAUSED = `COALESCE(waiting, '') LIKE '{"kind":"paused"%'`
@@ -92,11 +99,14 @@ type Row = Record<string, unknown>
 /** The run a run is linked to: the one it replays or (TES-932) goes on with. The column replay_of holds it, for the lookups. */
 const linkOf = (origin: RunOrigin | null): Pick<Run, 'replayOf' | 'continues' | 'origin'> =>
   ({ replayOf: origin?.kind === 'replay' ? origin.runId : null, continues: origin?.kind === 'continue' ? origin.runId : null, origin })
+/** ai_runs.tainted and ai_threads.tainted: 0 nothing, 1 text from outside, 2 private content of project members (TES-935). */
+const levelOf = (v: unknown): TaintLevel | null => (n(v) === 1 ? 'outside' : n(v) === 2 ? 'team' : null)
+const RAISE = 'tainted = CASE WHEN tainted = 1 THEN 1 ELSE ? END' // never lowered
 const toRun = (r: Row): Run => ({
   id: String(r.id), projectId: s(r.project_id) ?? '', dataset: s(r.dataset), agentId: s(r.agent_id), agentVersion: r.agent_version === null || r.agent_version === undefined ? null : n(r.agent_version),
   threadId: s(r.thread_id), parentRunId: s(r.parent_run_id), trigger: r.trigger as RunTrigger, automationRunId: s(r.automation_run_id), starter: String(r.starter), userId: s(r.user_id),
   identity: r.identity === 'own' ? 'own' : 'delegated', task: String(r.task ?? ''), input: parseJsonColumn(r.input, null), autonomy: r.autonomy as Autonomy, dryRun: n(r.dry_run) === 1,
-  status: r.status as RunStatus, waiting: parseJsonColumn(r.waiting, null), tainted: n(r.tainted) === 1, steps: n(r.steps), toolCalls: n(r.tool_calls), tokensIn: n(r.tokens_in), tokensOut: n(r.tokens_out),
+  status: r.status as RunStatus, waiting: parseJsonColumn(r.waiting, null), tainted: n(r.tainted) === 1, taint: levelOf(r.tainted), steps: n(r.steps), toolCalls: n(r.tool_calls), tokensIn: n(r.tokens_in), tokensOut: n(r.tokens_out),
   tokensCached: n(r.tokens_cached), costUsd: Math.round(n(r.cost_usd) * 1e6) / 1e6, budgetUsd: r.budget_usd === null || r.budget_usd === undefined ? null : Number(r.budget_usd), prefixVersion: s(r.prefix_version),
   leaseHolder: s(r.lease_holder), leaseUntil: s(r.lease_until), attempts: n(r.attempts), result: parseJsonColumn(r.result, null), error: parseJsonColumn(r.error, null),
   createdAt: String(r.created_at), startedAt: s(r.started_at), finishedAt: s(r.finished_at), updatedAt: String(r.updated_at),
@@ -113,6 +123,7 @@ const toStep = (r: Row): RunStep => {
     callId: s(r.call_id), argsSummary: s(r.args_summary), resultRef: s(r.result_ref), resultChars: r.result_chars === null || r.result_chars === undefined ? null : n(r.result_chars),
     error: s(r.error), startedAt: String(r.started_at), finishedAt: s(r.finished_at),
     summary: s(d.summary), target: s(d.target), read: d.read === true, childRunId: s(d.childRunId),
+    ...(r.name === 'tainted' ? { taint: d.taint?.level ?? 'outside' } : {}),
   }
 }
 /** The detail column of a step: only what is set, each text capped; null when there is nothing. */
@@ -124,6 +135,7 @@ const detailJson = (d: StepDetail | undefined): string | null => {
   if (d.read) o.read = true
   if (d.childRunId) o.childRunId = String(d.childRunId)
   if (d.check) o.check = d.check
+  if (d.taint) o.taint = d.taint
   return Object.keys(o).length ? JSON.stringify(o) : null
 }
 const leaseUntil = () => new Date(Date.now() + LEASE_MS).toISOString()
@@ -243,14 +255,25 @@ export class RunStore {
       .run(Math.round(u.inputTokens ?? 0), Math.round(u.outputTokens ?? 0), Math.round(u.cachedInputTokens ?? 0), typeof u.costUsd === 'number' ? u.costUsd : 0, nowIso(), runId)
   }
   /** Mark a run tainted, and its thread (an assistant conversation keeps the taint after its old runs are pruned). */
-  markTainted(runId: string) {
-    stmt(this.db, 'UPDATE ai_runs SET tainted = 1 WHERE id = ?').run(runId)
-    stmt(this.db, 'UPDATE ai_threads SET tainted = 1 WHERE id = (SELECT thread_id FROM ai_runs WHERE id = ?)').run(runId)
+  markTainted(runId: string, level: TaintLevel = 'outside') {
+    const v = level === 'team' ? 2 : 1
+    stmt(this.db, `UPDATE ai_runs SET ${RAISE} WHERE id = ?`).run(v, runId)
+    stmt(this.db, `UPDATE ai_threads SET ${RAISE} WHERE id = (SELECT thread_id FROM ai_runs WHERE id = ?)`).run(v, runId)
+  }
+  /** TES-935: the strictest content an earlier turn of this thread read (its text stays in the conversation). */
+  threadTaint(threadId: string): TaintLevel | null {
+    const seen = new Set((stmt(this.db, 'SELECT tainted FROM ai_threads WHERE id = ? UNION SELECT tainted FROM ai_runs WHERE thread_id = ? AND tainted > 0').all(threadId, threadId) as Row[]).map((r) => levelOf(r.tainted)))
+    return seen.has('outside') ? 'outside' : seen.has('team') ? 'team' : null
+  }
+  /** TES-935: what tainted a run (its last `tainted` note), or the runs of a thread; null when nothing did or it is not known. */
+  taintSource(of: { runId: string } | { threadId: string }): TaintSource | null {
+    const rows = ('runId' in of ? stmt(this.db, "SELECT detail FROM ai_run_steps WHERE run_id = ? AND kind = 'note' AND name = 'tainted' ORDER BY seq DESC").all(of.runId)
+      : stmt(this.db, "SELECT s.detail FROM ai_run_steps s JOIN ai_runs r ON r.id = s.run_id WHERE r.thread_id = ? AND s.kind = 'note' AND s.name = 'tainted' ORDER BY s.started_at DESC").all(of.threadId)) as Row[]
+    const all = rows.map((r) => parseJsonColumn<StepDetail>(r.detail, {})?.taint ?? null).filter((t): t is TaintSource => !!t)
+    return all.find((t) => t.level !== 'team') ?? all[0] ?? null
   }
   /** TES-551 (M3): did an earlier turn of this thread read untrusted input (its text stays in the conversation)? */
-  threadTainted(threadId: string): boolean {
-    return !!stmt(this.db, 'SELECT 1 AS x FROM ai_threads WHERE id = ? AND tainted = 1').get(threadId) || !!stmt(this.db, 'SELECT 1 AS x FROM ai_runs WHERE thread_id = ? AND tainted = 1 LIMIT 1').get(threadId)
-  }
+  threadTainted(threadId: string): boolean { return this.threadTaint(threadId) === 'outside' }
 
   // ---------------------------------------------------------------------------------------------- result artifacts (M3)
 

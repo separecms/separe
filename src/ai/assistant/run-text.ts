@@ -8,7 +8,7 @@ export type RunKind = (typeof RUN_KINDS)[number]
 /** The run a message is about: an AI agent run or an automation run of the project. */
 export interface RunRef { kind: RunKind; id: string }
 /** The run as the model reads it, and its label for the chip and the transcript. */
-export interface RunContext extends RunRef { label: string; status: string; text: string; tainted: boolean }
+export interface RunContext extends RunRef { label: string; status: string; text: string; taint: 'outside' | 'team' | null }
 
 /** The context part's text: what the run is, and its data block. */
 export function runContextText(r: RunContext): string {

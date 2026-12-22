@@ -13,6 +13,7 @@ import { agentAccess, agentTokenOf } from '../ai/custom-agents.ts'
 import { callEffects } from '../ai/runtime/classify.ts'
 import { runApprovals, type RunApproval } from '../ai/runtime/approvals.ts'
 import { RunStore } from '../ai/runtime/store.ts'
+import { heldBecause } from '../ai/runtime/taint-view.ts' // TES-935
 import { agentRunner } from '../ai/runtime/runner.ts'
 import { blockingProposals, publishBlocked, publishTargets } from '../ai/publish-order.ts' // TES-931
 import { describeCall, type CallPreview, type PreviewTool } from './call-preview.ts' // TES-933
@@ -89,7 +90,7 @@ function aiCallTask(app: App, access: Access, r: RunApproval): Task {
     requestedBy: { kind: 'agent', id: r.agentId, label: agent?.name ?? 'AI agent' },
     ...callDocument(preview),
     canDecide: status === 'open' && isPerson(access) && shown && !!run && ['waiting', 'queued', 'running'].includes(run.status) && mayApprove(app, access, r),
-    details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, dataset: r.dataset,
+    details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, because: heldBecause(app, access, new RunStore(app.admin.db), r), dataset: r.dataset,
       args: shown ? redactWhole(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(preview ? { preview } : {}), ...(shown ? {} : { hidden: true }),
       run: runRef(app, access, r.runId) },
   }

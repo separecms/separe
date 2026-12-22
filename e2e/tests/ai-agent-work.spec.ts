@@ -11,11 +11,15 @@ const studio = (path: string) => `/admin/p/${PID}/production${path}`
 
 test('trust per action and quiet hours on the agent page; a goal that proposes fixes', async ({ page }) => {
   await page.goto(studio('/settings/ai/agents/seo-reviewer'))
+  // TES-935: what it does alone, from the server; the choices per action are under Advanced.
+  await expect(page.getByTestId('agent-abilities').first().locator('[data-id="delete"]')).toHaveAttribute('data-outcome', /asks|cannot/)
+  await page.getByTestId('agent-advanced-toggle').click()
   const trust = page.getByTestId('agent-trust')
   await expect(trust).toBeVisible()
   await expect(trust.locator('[data-entry="content.write"]')).toHaveAttribute('data-choice', 'notify')
-  await expect(trust.locator('[data-entry="content.publish"]')).toHaveAttribute('data-choice', 'propose')
-  await expect(trust.locator('[data-entry="content.write"]')).toContainText('It acts and tells the person who started the run.')
+  await expect(trust.locator('[data-entry="content.publish"]')).toHaveAttribute('data-choice', 'none') // its role may not publish, whatever is chosen
+  await expect(trust.locator('[data-entry="content.publish"]')).toContainText('Its role may not.')
+  await expect(trust.locator('[data-entry="content.write"]')).toContainText('It tells the person who started the run.')
 
   // A change shows the save bar; Undo puts it back.
   await page.getByTestId('agent-trust-media').click()

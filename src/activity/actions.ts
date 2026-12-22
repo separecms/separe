@@ -292,6 +292,9 @@ const SUMMARIES = {
   'organization.modules': (d) => `Changed the modules of the organization${switched(d.changes)}`,
   'organization.plugins': (d) => `Changed the plugins of the organization${switched(d.changes)}`,
   'organization.email_updated': (d) => `Changed the organization's email settings${fields(d.fields)}`,
+  // TES-864: the organization's AI connections (never a key's value)
+  'organization.ai_updated': (d) => `Changed the organization's AI connections${fields(d.fields)}`,
+  'organization.ai_reset': () => 'Removed the organization\'s AI connections',
   'organization.email_reset': () => 'Reset the organization\'s email settings',
   // TES-925: the organization backup policy
   'organization.backup.policy': (d) => d.enabled === false ? 'Turned the organization\'s backup policy off' : d.turnedOn ? 'Turned the organization\'s backup policy on' : `Changed the organization's backup policy${fields(d.fields)}`,

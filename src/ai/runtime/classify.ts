@@ -13,7 +13,8 @@
 //              visitor's form upload, a comment attachment) a public address. It is held for a person at every level,
 //              and counts as egress too (after untrusted input it is the trifecta rule's case as well)
 //   call_api   TES-711: the route decides (src/mcp/api.ts callApiEffects): a DELETE or destructive POST destroys; a
-//              write egresses unless its route is known to stay inside Separe, a read when it reaches outside
+//              write egresses unless its route is known to stay inside Separe, a read when it reaches outside; its body
+//              on the document actions and mutations routes destroys what the same actions and mutations would
 import { isObj } from '../../lib/json.ts'
 import { callApiEffects } from '../../mcp/api.ts'
 
@@ -30,7 +31,13 @@ const base = (id: unknown) => (typeof id === 'string' ? id.replace(/^drafts\./, 
 export function callEffects(published: (id: string) => boolean, tool: string, args: Record<string, unknown>): { destroys: boolean; egress: boolean; exposes: boolean; launches: boolean } {
   /** Discarding the draft of a document without a published version deletes the document. */
   const discardDeletes = (id: unknown) => { const b = base(id); return !b || !published(b) }
-  if (tool === 'call_api') return { ...callApiEffects(args), exposes: false, launches: false }
+  if (tool === 'call_api') {
+    const e = callApiEffects(args)
+    // TES-935: the document actions and mutations routes delete by their body, as run_document_actions and mutate do.
+    const route = /\/data\/(actions|mutate)\/[^/?]+(\?|$)/.exec(typeof args.path === 'string' ? args.path : '')?.[1]
+    const inner = route && isObj(args.body) ? callEffects(published, route === 'actions' ? 'run_document_actions' : 'mutate', args.body) : null
+    return { egress: e.egress, destroys: e.destroys || !!inner?.destroys, exposes: false, launches: false }
+  }
   let destroys = false
   if (tool === 'discard_draft') destroys = (Array.isArray(args.ids) ? args.ids : []).some((id) => discardDeletes(id))
   else if (tool === 'run_document_actions') {

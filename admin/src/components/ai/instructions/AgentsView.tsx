@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { ACTIVATION_ICON, ActivationBadge, StateBadge, agentIcon } from './parts'
 import { InstructionSheet, type SheetTarget } from './InstructionSheet'
 import { useProjectInfo } from './project'
+import { AUTONOMY_LABEL, type Autonomy } from '@/lib/ai-agents'
 
 const ABOUT: Record<string, { does: string; off: string; autonomy: string }> = {
   assistant: {
@@ -89,7 +90,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
   const p = useProject()
   const qc = useQueryClient()
   const fixed = ABOUT[a.slug] ?? ABOUT[a.kind] // a module's built-in agent has its own entry (digest), before its kind's
-  const about = fixed ?? { does: a.description, off: 'It stops at once.', autonomy: a.autonomy }
+  const about = fixed ?? { does: a.description, off: 'It stops at once.', autonomy: AUTONOMY_LABEL[a.autonomy as Autonomy] ?? a.autonomy }
   const [name, setName] = useState(a.name)
   const [description, setDescription] = useState(a.description)
   useEffect(() => { setName(a.name); setDescription(a.description) }, [a.name, a.description])
@@ -138,7 +139,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
         {!a.enabled && <Notice size="sm" data-testid="agent-off-note"><span className="font-medium">Off.</span> {about.off}</Notice>}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
           <dt className="text-muted-foreground">Acts as</dt><dd>{a.slug === 'digest' ? 'The digest: it reads only the copy it summarizes' : 'The person who uses it, with their access'}</dd>
-          <dt className="text-muted-foreground">Autonomy</dt><dd>{about.autonomy}</dd>
+          <dt className="text-muted-foreground">On its own</dt><dd>{about.autonomy}</dd>
           <dt className="text-muted-foreground">Version</dt><dd className="tabular-nums">v{a.version}</dd>
         </dl>
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (dirty && !nameBad) void save() }} aria-label={fixed ? `${a.name}: name` : `${a.name}: name and description`}>

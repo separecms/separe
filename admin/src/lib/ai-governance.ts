@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from './api'
 import { formatDate } from './time'
-import type { LlmTestResult } from './ai'
+import type { ConnectionChoice, ConnectionSource, LlmTestResult } from './ai'
 import type { SentLocation } from './assistant-context'
 
 // ------------------------------------------------------------------------------------------------ settings
@@ -15,11 +15,13 @@ export type BudgetPeriod = 'day' | 'week' | 'month'
 /** 0.38 (TES-383): a spend limit per period (UTC); a limit of 0 is unlimited. */
 export interface AiBudget { limitUsd: number; period: BudgetPeriod }
 /** The budget's current period: spend, limit (null = unlimited) and when it resets. */
-export interface BudgetState { period: BudgetPeriod; start: string; resetsAt: string; spentUsd: number; calls: number; limitUsd: number | null; remainingUsd: number | null; over: boolean }
+export interface BudgetState { period: BudgetPeriod; start: string; resetsAt: string; spentUsd: number; calls: number; limitUsd: number | null; remainingUsd: number | null; over: boolean; /** TES-864: whose money it is. */ paidBy?: 'organization' | 'instance' }
 
 export interface ProjectAiSettings {
   enabled: boolean
   models: ProjectAiModel[] | null
+  /** TES-864: whose connection the project uses. Project admin. */
+  connection?: ConnectionChoice
   budget: AiBudget | null
   roles: string[]
   knowledge: { sources: { dataset: string; types?: string[] }[] }
@@ -48,7 +50,10 @@ export interface ProjectAiView {
   effective: {
     available: boolean; canUse: boolean; reason: string | null; message: string | null; hint: string | null
     canConfigure: boolean; canConfigureInstance: boolean; isInstanceAdmin: boolean
-    source: 'project' | 'instance'; models: EffectiveModel[]; instanceModels?: InstanceModelKey[]; connections?: AiConnection[]
+    source: ConnectionSource; models: EffectiveModel[]
+    /** TES-864 (project admins): the project's organization and whether it has a connection. */
+    organization?: { id: string; name: string; available: boolean; model: string | null; provider: string | null; working: boolean } | null
+    instanceModels?: InstanceModelKey[]; connections?: AiConnection[]
   }
   usage: BudgetState
   changed?: string[]
@@ -57,7 +62,7 @@ export interface ProjectAiView {
 /** One row of GET /v1/instance/ai/projects */
 export interface InstanceAiProject {
   id: string; name: string; organizationId: string | null; archived: boolean
-  enabled: boolean; models: ProjectAiModel[] | null; budget: AiBudget | null; logRetentionDays: number; roles: string[]
+  enabled: boolean; models: ProjectAiModel[] | null; source?: ConnectionSource; budget: AiBudget | null; logRetentionDays: number; roles: string[]
   assistant: { enabled: boolean; name: string }; knowledge: number
   spend: BudgetState
 }
@@ -76,7 +81,7 @@ export const projectAiApi = {
     api<ProjectAiView & { changed: string[]; dryRun?: boolean }>(`/v1/projects/${pid}/ai`, { method: 'PATCH', body: { ...patch, ...(dryRun ? { dryRun: true } : {}) } }),
   projects: () => api<InstanceAiProjects>('/v1/instance/ai/projects'),
   /** 0.38: one tiny call per model of the saved set, or of a draft (instance admins). */
-  test: (pid: string, models?: ProjectAiModel[] | null) => api<LlmTestResult & { source: 'project' | 'instance' }>(`/v1/projects/${pid}/ai/test`, { method: 'POST', body: models === undefined ? {} : { models } }),
+  test: (pid: string, models?: ProjectAiModel[] | null) => api<LlmTestResult & { source: ConnectionSource }>(`/v1/projects/${pid}/ai/test`, { method: 'POST', body: models === undefined ? {} : { models } }),
 }
 export const useProjectAi = (pid: string, enabled = true) => useQuery({ queryKey: aiKeys.project(pid), queryFn: () => projectAiApi.get(pid), enabled, staleTime: 15_000 })
 export const useInstanceAiProjects = () => useQuery({ queryKey: aiKeys.projects, queryFn: projectAiApi.projects, staleTime: 10_000 })

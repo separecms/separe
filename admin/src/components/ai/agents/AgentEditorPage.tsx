@@ -8,11 +8,13 @@
 // below, project admins find the agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView;
 // ?evalRun=<id>, ?fromRun=<run id>). TES-772: the strip starts with what the agent may do in one line; under the strip,
 // "What it did" (AgentActivity: its last 7 days and latest runs with their report line).
-// TES-773: "What this agent may do", one section: the autonomy (the preset), per action its choice and what it comes to
-// (lib/ai-agents.ts actionEffect, the server's order), and the other ask-first entries; then Quiet hours (automatic
-// runs wait until they end). No icon before the title.
+// TES-935: the form asks one question, "How much may it do alone?" (Suggest changes, Write drafts, Publish too), and shows
+// what the answer comes to as Can / Asks first / Cannot: the server's list from the dry run (./Abilities.tsx,
+// src/ai/abilities.ts), so it is what a run meets. Everything else (slug, role and scope, tools, the choice per action,
+// quiet hours, budget and limits) sits under Advanced, which opens by itself when a field in it needs a fix. After Create
+// the page starts at the top with Run in focus. No icon before the title.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, CheckCircle2, ChevronRight, Copy, Eye, FlaskConical, ListTree, Loader2, Lock, MoreHorizontal, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
@@ -32,8 +34,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { instructionKeys } from '@/lib/instructions'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import {
-  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_LABEL, ACTION_OUTCOME_TEXT, actionEffect, aiAgentKeys, customAgentsApi, withoutOverriddenTrust,
-  type ActionEffect, type AgentInput, type AgentRole, type AgentView, type Autonomy, type TrustChoice, type TrustLevel,
+  AUTONOMY_HINT, AUTONOMY_LABEL, AUTONOMY_QUESTION, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, TRUST_ACTIONS, TRUST_CHOICE_LABEL, abilityReason, aiAgentKeys, coversAction, customAgentsApi, withLevel, withoutOverriddenTrust,
+  type AgentAbilities, type AgentInput, type AgentRole, type AgentView, type Autonomy, type TrustChoice, type TrustLevel,
 } from '@/lib/ai-agents'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
@@ -43,6 +45,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SectionCard } from '@/components/app/common'
@@ -55,7 +58,8 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { RunAgentDialog } from './CustomAgents'
 import { TemplateUpdateDialog } from './AgentTemplates'
-import { AgentActivity, mayDoLine } from './AgentActivity' // TES-772
+import { AgentActivity, settingsLine } from './AgentActivity' // TES-772
+import { AbilityList, UnreadableTypes } from './Abilities' // TES-935
 import { slugify } from '@/lib/slug'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
@@ -64,27 +68,33 @@ interface Draft {
   toolsets: string[]; allow: string[]; deny: string[]; datasets: string[]; readTypes: string[]; writeTypes: string[]
   autonomy: Autonomy; requireApproval: string[]; ownBudget: boolean; budgetLimit: string; budgetPeriod: BudgetPeriod
   limits: LimitsText
+  /** TES-935: the role before “Publish too” made it Editor (lib/ai-agents.ts withLevel). */ roleBefore: AgentRole | null
   /** TES-773 */ trust: Record<string, TrustLevel>; quietOn: boolean; quietFrom: string; quietTo: string; quietTz: string
 }
 const localTz = () => browserZone()
 const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
 /** Fields a fresh form leaves empty: their errors wait until the field was left or a Create was tried. */
 const GATED = new Set(['name', 'slug'])
+/** The fields of the first two sections; every other one is under Advanced. */
+const BASIC = new Set(['name', 'description', 'instructions', 'autonomy'])
+const isPrivate = (t: { visibility?: string }) => t.visibility === 'private'
 const slugOf = (name: string) => slugify(name, 40)
 
 function draftOf(a: AgentView | null): Draft {
   if (!a) {
     return { slug: '', slugTouched: false, name: '', description: '', enabled: true, role: 'contributor', instructions: '', toolsets: ['core'], allow: [], deny: [], datasets: [], readTypes: [], writeTypes: [],
       autonomy: 'approve', requireApproval: [...DEFAULT_REQUIRE_APPROVAL], ownBudget: true, budgetLimit: '5', budgetPeriod: 'day', limits: limitsText(DEFAULT_LIMITS),
-      trust: {}, quietOn: false, quietFrom: '20:00', quietTo: '07:00', quietTz: localTz() }
+      roleBefore: null, trust: {}, quietOn: false, quietFrom: '20:00', quietTo: '07:00', quietTz: localTz() }
   }
-  const read = a.scope.types?.read?.filter((t) => t !== '*') ?? []
+  // "*" is every type without its private content: alone it is the empty choice, next to private types it stays.
+  const stored = a.scope.types?.read ?? []
+  const read = stored.length === 1 && stored[0] === '*' ? [] : stored
   return {
     slug: a.slug, slugTouched: true, name: a.name, description: a.description, enabled: a.enabled, role: a.role ?? 'contributor', instructions: a.instructions ?? '',
     toolsets: a.tools.toolsets, allow: a.tools.allow ?? [], deny: a.tools.deny ?? [], datasets: a.scope.datasets ?? [], readTypes: read, writeTypes: a.scope.types?.write ?? [],
     autonomy: a.autonomy, requireApproval: a.requireApproval, ...budgetText(a.budget),
     limits: limitsText({ ...DEFAULT_LIMITS, ...a.limits }),
-    trust: a.trust ?? {}, quietOn: !!a.quietHours, quietFrom: a.quietHours?.from ?? '20:00', quietTo: a.quietHours?.to ?? '07:00', quietTz: a.quietHours?.timezone ?? localTz(),
+    roleBefore: null, trust: a.trust ?? {}, quietOn: !!a.quietHours, quietFrom: a.quietHours?.from ?? '20:00', quietTo: a.quietHours?.to ?? '07:00', quietTz: a.quietHours?.timezone ?? localTz(),
   }
 }
 
@@ -97,7 +107,7 @@ function problems(d: Draft, creating: boolean): Record<string, string> {
   if (creating && slug && (!SLUG_RE.test(slug) || ['assistant', 'actions', 'new', 'runs', 'pause', 'all'].includes(slug))) out.slug = '2 to 40 lowercase letters, digits and dashes, starting with a letter (not assistant, actions or new).'
   if (d.instructions.length > 8000) out.instructions = 'At most 8,000 characters.'
   Object.assign(out, budgetLimitProblems(d))
-  if (d.autonomy === 'auto' && d.role !== 'editor') out.autonomy = 'Auto needs the Editor role.'
+  if (d.autonomy === 'auto' && d.role !== 'editor') out.autonomy = '“Publish too” needs the Editor role (Advanced).'
   if (d.quietOn && (!/^\d\d:\d\d$/.test(d.quietFrom) || !/^\d\d:\d\d$/.test(d.quietTo) || d.quietFrom === d.quietTo)) out.quietHours = 'Pick a start and an end that differ.'
   return out
 }
@@ -161,17 +171,25 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState(false)
   const seq = useRef(0)
+  /** What the settings on the screen come to, from the last dry run; the saved agent's own while nothing changed. */
+  const [checked, setAbilities] = useState<AgentAbilities | null>(null)
+  const abilities = creating || dirty ? checked ?? agent?.abilities ?? null : agent.abilities ?? null
   const fid = (x: string) => `agent-${x}`
 
   // The dry run: the server checks the draft (role within yours, autonomy, scope, tool names) and saves nothing.
   useEffect(() => {
-    if (!canWrite || (!dirty && !creating) || Object.keys(local).length) { setCheck({ state: 'idle' }); return }
+    // TES-935: a form without a name yet is checked under a stand-in, so what the agent may do shows from the start.
+    const unnamed = creating && Object.keys(local).some((k) => GATED.has(k))
+    if (!canWrite || (!dirty && !creating) || Object.keys(local).some((k) => !(creating && GATED.has(k)))) { setCheck({ state: 'idle' }); return }
+    const body = unnamed ? { ...input, name: 'New agent', slug: 'unnamed-agent' } : input
     const n = ++seq.current
     setCheck({ state: 'checking' })
     const t = setTimeout(async () => {
       try {
-        const r = creating ? await customAgentsApi(p.pid).create(input, true) : await customAgentsApi(p.pid).update(agent!.slug, input, true)
-        if (n === seq.current) setCheck({ state: 'ok', key: reqKey, changed: 'changed' in r ? r.changed : undefined })
+        const r = creating ? await customAgentsApi(p.pid).create(body, true) : await customAgentsApi(p.pid).update(agent!.slug, input, true)
+        if (n !== seq.current) return
+        setAbilities(r.agent.abilities ?? null)
+        setCheck({ state: 'ok', key: reqKey, changed: 'changed' in r ? r.changed : undefined })
       } catch (e) {
         if (n !== seq.current) return
         if (e instanceof ApiError) setCheck({ state: 'refused', key: reqKey, error: e }); else setCheck({ state: 'idle' })
@@ -211,9 +229,10 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
     const first = Object.keys(local)[0]
     if (first) {
       setAttempted(true)
-      const el = document.getElementById(fid(first.startsWith('limits.') ? `limit-${first.slice(7)}` : first))
+      if (!BASIC.has(first)) setAdvancedOpen(true)
+      const find = () => document.getElementById(fid(first.startsWith('limits.') ? `limit-${first.slice(7)}` : first))
       if (first.startsWith('limits.')) setLimitsOpen(true)
-      requestAnimationFrame(() => { el?.focus(); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }) })
+      requestAnimationFrame(() => { const at = find(); at?.focus(); at?.scrollIntoView({ block: 'center', behavior: 'smooth' }) })
       return
     }
     void save()
@@ -226,7 +245,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
       await qc.invalidateQueries({ queryKey: instructionKeys.agents(p.pid) })
       void qc.invalidateQueries({ queryKey: instructionKeys.all })
       toast.success(creating ? `${r.agent.name} created` : `${r.agent.name} saved`)
-      if (creating) navigate(p.to('settings', 'ai', 'agents', r.agent.slug), { replace: true })
+      if (creating) navigate(p.to('settings', 'ai', 'agents', r.agent.slug), { replace: true, state: { created: true } })
     } catch (e) {
       if (e instanceof ApiError) setCheck({ state: 'refused', key: reqKey, error: e })
       toastError(e)
@@ -255,12 +274,30 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   // Policy entries that are no group of the catalog get their words too (a chip shows labels; the id is its tooltip).
   const approvalOptions: PickOption[] = [{ value: 'writes', label: 'Every change' }, ...(groups.some((g) => g.value === 'admin') ? [] : [{ value: 'admin', label: 'Project administration' }]), ...groups, ...tools]
   const datasetOptions: PickOption[] = p.datasets.map((x) => ({ value: x.name, label: x.name }))
-  const typeOptions: PickOption[] = documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name }))
+  const typeOptions: PickOption[] = documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name, ...(isPrivate(t) ? { hint: 'Private: only when it is named here' } : {}) }))
+  const readOptions: PickOption[] = [{ value: '*', label: 'Every type', hint: 'Without private content' }, ...typeOptions]
+  // Naming a private type on top of "every type" adds it; naming another type means only that one.
+  const setRead = (v: string[]) => set({ readTypes: !d.readTypes.length && v.length === 1 && documentTypes(p.schema).some((t) => t.name === v[0] && isPrivate(t)) ? ['*', ...v] : v.length === 1 && v[0] === '*' ? [] : v })
+  // A viewer does not read form submissions, so naming a form would open nothing.
+  const openable = (abilities?.unreadable ?? []).filter((t) => !(t.form && d.role === 'viewer') && !d.readTypes.includes(t.type))
   const disabled = !canWrite
   const title = creating ? (d.name.trim() || 'New agent') : agent!.name
   const limitErrors = LIMIT_FIELDS.some((f) => err(`limits.${f.key}`))
   // TES-932: ?limit=<key> (from a run stopped at it) opens the limits and goes to that field; "budget" goes to the budget.
   const asked = useSearchParams()[0].get('limit')
+  const [advancedOpen, setAdvancedOpen] = useState(!!asked)
+  const advancedError = Object.keys(local).filter(shown).some((k) => !BASIC.has(k)) || (!!serverField && !BASIC.has(serverField))
+  // TES-935: a new agent's page starts at its top, with Run in focus.
+  const location = useLocation()
+  const [created] = useState((location.state as { created?: boolean } | null)?.created === true)
+  const top = useRef<HTMLDivElement>(null)
+  const runButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!created) return
+    top.current?.scrollIntoView({ block: 'start' })
+    runButton.current?.focus({ preventScroll: true })
+    navigate(location.pathname, { replace: true, state: null }) // once: a later save or a reload stays where the person is
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [limitsOpen, setLimitsOpen] = useState(() => LIMIT_FIELDS.some((f) => f.key === asked))
   useEffect(() => {
     if (!asked) return
@@ -268,12 +305,14 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   }, [asked])
   const [singleOpen, setSingleOpen] = useState(() => !!(saved.allow.length || saved.deny.length))
   const limitsSummary = `${d.limits.maxSteps} model calls · ${d.limits.maxToolCalls} tool calls · ${d.limits.maxRunMinutes} min · ${Number.isFinite(Number(d.limits.maxRunUsd)) ? fmtUsd(Number(d.limits.maxRunUsd)) : d.limits.maxRunUsd} a run · ${d.limits.runsPerDay} runs a day`
+  const advancedSummary = [`${ROLE_LABEL[d.role]} role`, d.toolsets.length ? toolsetOptions.filter((o) => d.toolsets.includes(o.value)).map((o) => o.label).join(', ') || d.toolsets.join(', ') : 'Core tools',
+    d.ownBudget ? `${Number.isFinite(Number(d.budgetLimit)) ? fmtUsd(Number(d.budgetLimit)) : d.budgetLimit} a ${d.budgetPeriod}` : 'the project’s budget', d.quietOn && `quiet ${d.quietFrom}–${d.quietTo}`].filter(Boolean).join(' · ')
   const singleSummary = d.allow.length || d.deny.length
     ? [d.allow.length && `${d.allow.length} also allowed`, d.deny.length && `${d.deny.length} never allowed`].filter(Boolean).join(' · ')
     : 'Allow or block one tool on top of the toolsets'
 
   return (
-    <div className="max-w-4xl space-y-5 pb-4" data-testid="agent-editor" data-state="ready" data-agent={agent?.slug ?? 'new'}>
+    <div ref={top} className="max-w-4xl scroll-mt-20 space-y-5 pb-4" data-testid="agent-editor" data-state="ready" data-agent={agent?.slug ?? 'new'}>
       <DetailHeader back={back}
         title={title}
         badges={<>
@@ -282,11 +321,11 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           {agent && !agent.enabled && <Badge variant="outline" className="font-normal text-muted-foreground">Off</Badge>}
           {agent?.paused && <ToneBadge tone="warn" className="font-normal">Turned off by Separe</ToneBadge>}
         </>}
-        subtitle={agent ? <span className="whitespace-nowrap">Version {agent.version} · created <TimeAgo date={agent.createdAt} /> · updated <TimeAgo date={agent.updatedAt} /></span> : 'Its own instructions, tools, role, autonomy and budget.'}
+        subtitle={agent ? <span className="whitespace-nowrap">Version {agent.version} · created <TimeAgo date={agent.createdAt} /> · updated <TimeAgo date={agent.updatedAt} /></span> : 'Works in the background with its own instructions, tools and budget.'}
         actions={agent && <>
           <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'calls')}?show=runs&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-runs"><ListTree />Runs</Link></Button>
           {p.can('admin') && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'instructions', 'prompt')}?surface=agent_run&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-preview-prompt"><Eye />Preview prompt</Link></Button>}
-          <Button size="sm" variant="outline" onClick={() => setRunning(true)} disabled={!agent.enabled || dirty} title={!agent.enabled ? 'Turn the agent on to run it' : dirty ? 'Save your changes first' : undefined} data-testid="agent-run"><Play />Run</Button>
+          <Button ref={runButton} size="sm" variant={created ? 'default' : 'outline'} onClick={() => setRunning(true)} disabled={!agent.enabled || dirty} title={!agent.enabled ? 'Turn the agent on to run it' : dirty ? 'Save your changes first' : undefined} data-testid="agent-run"><Play />Run</Button>
           {canWrite && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button size="icon-sm" variant="outline" aria-label="More actions" data-testid="agent-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -313,16 +352,10 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
             </label>
           )}>
           <div className="grid gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field id={fid('name')} label="Name" error={err('name')}>
-                <Input id={fid('name')} value={d.name} maxLength={60} disabled={disabled} onBlur={touch('name')} onChange={(e) => set({ name: e.target.value, ...(creating && !d.slugTouched ? { slug: slugOf(e.target.value) } : {}) })}
-                  placeholder="e.g. SEO reviewer" aria-invalid={!!err('name') || undefined} data-testid="agent-name" />
-              </Field>
-              <Field id={fid('slug')} label="Slug" error={err('slug')} hint={creating ? 'For automations, MCP and URLs. Fixed once created.' : 'Fixed when the agent was created.'}>
-                <Input id={fid('slug')} value={creating ? d.slug : agent!.slug} maxLength={40} disabled={disabled || !creating} className="font-mono" onBlur={touch('slug')} onChange={(e) => set({ slug: e.target.value.toLowerCase(), slugTouched: true })}
-                  placeholder="made from the name" aria-invalid={!!err('slug') || undefined} data-testid="agent-slug" />
-              </Field>
-            </div>
+            <Field id={fid('name')} label="Name" error={err('name')}>
+              <Input id={fid('name')} value={d.name} maxLength={60} disabled={disabled} onBlur={touch('name')} onChange={(e) => set({ name: e.target.value, ...(creating && !d.slugTouched ? { slug: slugOf(e.target.value) } : {}) })}
+                placeholder="e.g. SEO reviewer" aria-invalid={!!err('name') || undefined} data-testid="agent-name" />
+            </Field>
             <Field id={fid('description')} label="Description" error={err('description')}>
               <Textarea id={fid('description')} rows={2} maxLength={500} value={d.description} disabled={disabled} onChange={(e) => set({ description: e.target.value })} className="min-h-0" placeholder="e.g. Checks the SEO title and description of blog posts" data-testid="agent-description" />
             </Field>
@@ -347,11 +380,34 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           </Field>
         </SectionCard>
 
+        <SectionCard title={AUTONOMY_QUESTION}>
+          <div className="grid gap-4">
+            <RadioGroup value={d.autonomy} onValueChange={(v) => set(withLevel(d, v as Autonomy, d.roleBefore))} disabled={disabled} className="grid gap-2 sm:grid-cols-3" aria-label={AUTONOMY_QUESTION}>
+              {(['suggest', 'approve', 'auto'] as const).map((a) => (
+                <Choice key={a} id={fid(`autonomy-${a}`)} value={a} checked={d.autonomy === a} title={AUTONOMY_LABEL[a]} hint={AUTONOMY_HINT[a]} testId={`agent-autonomy-${a}`} disabled={disabled} />
+              ))}
+            </RadioGroup>
+            {err('autonomy') && <p className="text-xs text-destructive" data-testid="agent-error-autonomy">{err('autonomy')}</p>}
+            {abilities ? <AbilityList abilities={abilities} stale={check.state === 'checking' || !!refused} />
+              : check.state === 'refused' || Object.keys(local).some((k) => !GATED.has(k)) ? <p className="text-xs text-muted-foreground">What it may do shows here once the settings are valid.</p> : canWrite && <Skeleton className="h-28 rounded-lg" />}
+            <UnreadableTypes types={abilities?.unreadable} text={d.instructions} action={(types) => !disabled && openable.filter((t) => types.includes(t)).slice(0, 3).map((t) => (
+              <Button key={t.type} type="button" size="xs" variant="outline" onClick={() => set({ readTypes: [...(d.readTypes.length ? d.readTypes : ['*']), t.type] })} data-testid="agent-let-read" data-type={t.type}>Let it read {t.title}</Button>
+            ))} />
+          </div>
+        </SectionCard>
+
+        <Collapsible open={advancedOpen || advancedError} onOpenChange={setAdvancedOpen} className="rounded-xl border" data-testid="agent-advanced" data-open={advancedOpen || advancedError || undefined}>
+          <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-2 rounded-xl px-4 py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:px-5" data-testid="agent-advanced-toggle">
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" aria-hidden />
+            <span className="shrink-0 text-sm font-semibold">Advanced</span>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{advancedSummary}</span>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-5 border-t bg-muted/20 p-3 sm:p-4">
         <SectionCard title="Access" description="It works with a credential of its own and never does more than you can. You become its owner; if you lose that access, Separe turns it off.">
           <div className="grid gap-5">
             <fieldset className="grid gap-2" aria-describedby={err('role') ? `${fid('role')}-err` : undefined}>
               <legend className="mb-1 text-sm font-medium">Role</legend>
-              <RadioGroup value={d.role} onValueChange={(v) => set({ role: v as AgentRole, ...(v !== 'editor' && d.autonomy === 'auto' ? { autonomy: 'approve' as Autonomy } : {}) })} disabled={disabled} className="grid gap-2 sm:grid-cols-3">
+              <RadioGroup value={d.role} onValueChange={(v) => set({ ...(v !== 'editor' && d.autonomy === 'auto' ? withLevel(d, 'approve', null) : {}), role: v as AgentRole, roleBefore: null })} disabled={disabled} className="grid gap-2 sm:grid-cols-3">
                 {(['viewer', 'contributor', 'editor'] as const).map((r) => (
                   <Choice key={r} id={fid(`role-${r}`)} value={r} checked={d.role === r} title={ROLE_LABEL[r]} hint={ROLE_HINT[r]} disabled={disabled} testId={`agent-role-${r}`} />
                 ))}
@@ -365,11 +421,11 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
               </div>
               <div className="grid content-start gap-1.5">
                 <Label htmlFor={fid('read-types')}>Reads types</Label>
-                <MultiPicker id={fid('read-types')} label="Reads types" fill values={d.readTypes} options={typeOptions} onChange={(v) => set({ readTypes: v })} placeholder="Every type" disabled={disabled} />
+                <MultiPicker id={fid('read-types')} label="Reads types" fill values={d.readTypes} options={readOptions} onChange={setRead} placeholder={d.readTypes.length ? 'Add a type' : 'Every type'} disabled={disabled} />
               </div>
               <div className="grid content-start gap-1.5">
                 <Label htmlFor={fid('write-types')}>Writes types</Label>
-                <MultiPicker id={fid('write-types')} label="Writes types" fill values={d.writeTypes} options={typeOptions} onChange={(v) => set({ writeTypes: v })} placeholder="Every type it reads" disabled={disabled || d.role === 'viewer'} />
+                <MultiPicker id={fid('write-types')} label="Writes types" fill values={d.writeTypes} options={typeOptions} onChange={(v) => set({ writeTypes: v })} placeholder={d.writeTypes.length ? 'Add a type' : 'Every type it reads'} disabled={disabled || d.role === 'viewer'} />
                 {d.role === 'viewer' && <p className="text-xs text-muted-foreground">A viewer writes nothing.</p>}
               </div>
             </div>
@@ -410,21 +466,14 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           </div>
         </SectionCard>
 
-        <SectionCard title="What this agent may do" description="Deleting, people, tokens, agents, settings and AI setup always wait for a person, whatever you set here.">
+        <SectionCard title="Per action" description="Change one action, whatever the level says. Deleting, people, tokens, agents, settings and AI setup always wait for a person.">
           <div className="grid gap-5">
-            <RadioGroup value={d.autonomy} onValueChange={(v) => set({ autonomy: v as Autonomy })} disabled={disabled} className="grid gap-2 sm:grid-cols-3" aria-label="Autonomy">
-              {(['suggest', 'approve', 'auto'] as const).map((a) => (
-                <Choice key={a} id={fid(`autonomy-${a}`)} value={a} checked={d.autonomy === a} title={AUTONOMY_LABEL[a]} hint={AUTONOMY_HINT[a]} testId={`agent-autonomy-${a}`}
-                  disabled={disabled || (a === 'auto' && d.role !== 'editor')} reason={a === 'auto' && d.role !== 'editor' ? 'Needs the Editor role.' : undefined} />
-              ))}
-            </RadioGroup>
-            {err('autonomy') && <p className="text-xs text-destructive" data-testid="agent-error-autonomy">{err('autonomy')}</p>}
-            <TrustPerAction d={d} set={set} disabled={disabled} fid={fid} error={err('trust')} />
+            <TrustPerAction d={d} set={set} abilities={abilities} disabled={disabled} fid={fid} error={err('trust')} />
             <div className="grid gap-1.5">
               <Label htmlFor={fid('approval')}>Also ask a person first</Label>
               <MultiPicker id={fid('approval')} label="Also ask a person first" values={d.requireApproval.filter((x) => !TRUST_ACTIONS.some((a) => a.entry === x))} options={approvalOptions.filter((o) => !TRUST_ACTIONS.some((a) => a.entry === o.value))}
                 onChange={(v) => set({ requireApproval: [...d.requireApproval.filter((x) => TRUST_ACTIONS.some((a) => a.entry === x)), ...v] })} placeholder="Add a tool or group" free disabled={disabled} />
-              <p className="text-xs text-muted-foreground">Tools and groups beyond the actions above. Their calls wait for a person, also with Auto. “Every change” covers the four actions too. The ask-first list of whoever starts a run adds to it.</p>
+              <p className="text-xs text-muted-foreground">Tools and groups beyond the actions above. Their calls wait for a person at every level. “Every change” covers the four actions too. The ask-first list of whoever starts a run adds to it.</p>
             </div>
           </div>
         </SectionCard>
@@ -460,6 +509,16 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           </div>
         </SectionCard>
 
+        <SectionCard title="Slug">
+          <Field id={fid('slug')} label="Slug" error={err('slug')} hint={creating ? 'Its name in automations, MCP and URLs. Made from the name; fixed once created.' : 'Fixed when the agent was created.'}>
+            <Input id={fid('slug')} value={creating ? d.slug : agent!.slug} maxLength={40} disabled={disabled || !creating} className="font-mono sm:max-w-80" onBlur={touch('slug')} onChange={(e) => set({ slug: e.target.value.toLowerCase(), slugTouched: true })}
+              placeholder="made from the name" aria-invalid={!!err('slug') || undefined} data-testid="agent-slug" />
+          </Field>
+        </SectionCard>
+
+          </CollapsibleContent>
+        </Collapsible>
+
         {canWrite && (creating || dirty) && (
           <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 px-3 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80" data-testid="agent-savebar">
             <CheckLine check={check} reqKey={reqKey} local={local} shownLocal={shownLocal} refused={refused} serverField={serverField} creating={creating} />
@@ -492,8 +551,11 @@ function StatusStrip({ agent: a }: { agent: AgentView }) {
   const s = a.spend
   return (
     <section aria-label="Agent" className="min-w-0 rounded-xl border bg-card" data-testid="agent-facts">
-      {/* TES-772: what it may do, in one plain line; the form below has every detail. */}
-      <p className="border-b px-4 py-2 text-sm [overflow-wrap:anywhere]" data-testid="agent-may-do"><span className="text-muted-foreground">May do: </span>{mayDoLine(a)}</p>
+      {/* TES-935: what it does alone, the same list as in the form; its role, quiet hours and budget in one line. */}
+      <div className="space-y-2 border-b px-4 py-3">
+        <p className="text-sm [overflow-wrap:anywhere]" data-testid="agent-may-do"><span className="font-medium">{AUTONOMY_LABEL[a.autonomy]}</span> <span className="text-muted-foreground">· {settingsLine(a)}</span></p>
+        {a.abilities && <AbilityList abilities={a.abilities} />}
+      </div>
       <dl className="grid divide-y sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] sm:divide-x sm:divide-y-0">
         <Cell label="Spend" testId="agent-spend">
           {s ? <>
@@ -580,11 +642,12 @@ function Choice({ id, value, checked, title, hint, disabled, reason, testId }: {
 }
 
 /**
- * TES-773: per action, the choice (as the autonomy says, ask a person first, propose, act and notify, act silently) and
- * what it comes to, with the setting that decides when it is not the choice itself (actionEffect: the server's order).
- * A wider ask-first entry (Every change, a group) decides for the action, so its choice is read-only until it goes.
+ * TES-773: per action, the choice (as the level says, ask a person first, propose, act and notify, act silently) and
+ * what it comes to: the action's row of the agent's list (TES-935: from the server, so it cannot say two things). What
+ * the agent cannot do whatever is chosen (its role, its tools, Never allow) has no choice, and a wider ask-first entry
+ * (Every change, a group) decides for the action until it goes.
  */
-function TrustPerAction({ d, set, disabled, fid, error }: { d: Draft; set: (patch: Partial<Draft>) => void; disabled: boolean; fid: (x: string) => string; error?: string }) {
+function TrustPerAction({ d, set, abilities, disabled, fid, error }: { d: Draft; set: (patch: Partial<Draft>) => void; abilities: AgentAbilities | null; disabled: boolean; fid: (x: string) => string; error?: string }) {
   const choiceOf = (entry: string): TrustChoice => (d.requireApproval.includes(entry) ? 'ask' : d.trust[entry] ?? 'default')
   const pick = (entry: string, c: TrustChoice) => {
     const trust = { ...d.trust }
@@ -595,32 +658,29 @@ function TrustPerAction({ d, set, disabled, fid, error }: { d: Draft; set: (patc
     set({ trust, requireApproval })
   }
   const others = Object.keys(d.trust).filter((k) => !TRUST_ACTIONS.some((a) => a.entry === k))
-  const by = (e: ActionEffect): string | null => e.by === 'role' ? `Its role (${d.role ? ROLE_LABEL[d.role] : 'none'}) decides.`
-    : e.by === 'deny' ? `Never allow lists ${e.via}.`
-    : e.by === 'autonomy' && e.outcome === 'propose' ? 'Suggest decides: set the action to act to let it act.'
-    : e.via ? `Also ask a person first lists ${e.via === 'writes' ? 'Every change' : e.via}.` : null
   return (
     <fieldset className="grid gap-2" data-testid="agent-trust">
-      <legend className="mb-1 text-sm font-medium">Per action</legend>
-      <p className="-mt-1 mb-1 text-xs text-muted-foreground">What wins, in order: its role and Never allow, then Suggest (unless the action is set to act), then ask a person first, then the action&apos;s choice.</p>
+      <legend className="sr-only">Per action</legend>
       <ul className="divide-y rounded-lg border">
         {TRUST_ACTIONS.map((a) => {
           const c = choiceOf(a.entry)
-          const effect = actionEffect({ role: d.role, autonomy: d.autonomy, requireApproval: d.requireApproval, trust: d.trust, deny: d.deny }, a.entry)
-          const why = by(effect)
-          const locked = !!effect.via && effect.by === 'ask'
+          const x = abilities?.list.find((y) => y.id === a.entry)
+          const never = x?.outcome === 'cannot' && (x.by === 'role' || x.by === 'tools' || x.by === 'never_allow')
+          const wider = d.requireApproval.some((e) => e !== a.entry && coversAction(e, a.entry))
           return (
-            <li key={a.entry} className="grid items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_14rem]" data-testid="agent-trust-row" data-entry={a.entry} data-choice={c} data-outcome={effect.outcome}>
+            <li key={a.entry} className="grid items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_14rem]" data-testid="agent-trust-row" data-entry={a.entry} data-choice={never ? 'none' : c} data-outcome={x?.outcome}>
               <div className="min-w-0">
                 <Label htmlFor={fid(`trust-${a.entry}`)} className="text-sm font-medium">{a.label}</Label>
-                <p className="text-xs text-muted-foreground" data-testid="agent-trust-effect">{ACTION_OUTCOME_TEXT[effect.outcome]}{why && <> <span className="text-foreground/80">{why}</span></>}</p>
+                {x && <p className="text-xs text-muted-foreground" data-testid="agent-trust-effect">{[OUTCOME_LABEL[x.outcome], abilityReason(x)].filter(Boolean).join(' ')}</p>}
               </div>
-              <Select value={c} onValueChange={(v) => pick(a.entry, v as TrustChoice)} disabled={disabled || locked}>
-                <SelectTrigger id={fid(`trust-${a.entry}`)} className="w-full" data-testid={`agent-trust-${a.entry}`}><SelectValue /></SelectTrigger>
-                <SelectContent position="popper">
-                  {(['default', 'ask', 'propose', 'notify', 'silent'] as const).map((x) => <SelectItem key={x} value={x}>{TRUST_CHOICE_LABEL[x]}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              {never ? <span className="text-sm text-muted-foreground">No choice</span> : (
+                <Select value={c} onValueChange={(v) => pick(a.entry, v as TrustChoice)} disabled={disabled || wider}>
+                  <SelectTrigger id={fid(`trust-${a.entry}`)} className="w-full" data-testid={`agent-trust-${a.entry}`}><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    {(['default', 'ask', 'propose', 'notify', 'silent'] as const).map((y) => <SelectItem key={y} value={y}>{TRUST_CHOICE_LABEL[y]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
             </li>
           )
         })}
@@ -630,3 +690,4 @@ function TrustPerAction({ d, set, disabled, fid, error }: { d: Draft; set: (patc
     </fieldset>
   )
 }
+const OUTCOME_LABEL = { can: 'It does this alone.', asks: 'It asks a person first.', cannot: 'It cannot do this.' } as const

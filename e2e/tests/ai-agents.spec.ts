@@ -136,10 +136,11 @@ test('agents: create an agent, run it from an automation, approve its held call 
     const editor = page.getByTestId('agent-editor')
     await expect(editor).toHaveAttribute('data-agent', 'new')
     // TES-820: a fresh form is not wrong yet: no red error until the name was left or Create was tried, and the
-    // advanced parts (single tools, limits per run) are folded with a summary.
+    // rest (role, tools, limits per run) is under Advanced. TES-935: what it may do shows before it has a name.
     await expect(editor.getByTestId('agent-name-error')).toHaveCount(0)
     await expect(editor.getByTestId('agent-check')).toHaveAttribute('data-state', 'incomplete')
-    await expect(editor.getByTestId('agent-limits')).toContainText('40 model calls')
+    await expect(editor.getByTestId('agent-abilities').locator('[data-id="content.write"]')).toHaveAttribute('data-outcome', 'can', { timeout: 15_000 })
+    await expect(editor.getByTestId('agent-limits')).toHaveCount(0)
     await expect(editor.getByTestId('agent-limit-maxSteps')).toHaveCount(0)
     await editor.getByTestId('agent-save').click()
     await expect(editor.getByTestId('agent-name-error')).toHaveText('Give the agent a name.')
@@ -147,10 +148,15 @@ test('agents: create an agent, run it from an automation, approve its held call 
     await expect(editor.getByTestId('agent-check')).toHaveAttribute('data-state', 'invalid')
     await editor.getByTestId('agent-name').fill(agentName)
     await expect(editor.getByTestId('agent-name-error')).toHaveCount(0)
+    // "Publish too" brings the role it needs, and leaving it puts the role back.
+    await editor.locator('#agent-autonomy-auto').click()
+    await expect(editor.getByTestId('agent-abilities').locator('[data-id="content.publish"]')).toHaveAttribute('data-outcome', 'can', { timeout: 15_000 })
+    await editor.locator('#agent-autonomy-approve').click()
+    await expect(editor.getByTestId('agent-abilities').locator('[data-id="content.publish"]')).toHaveAttribute('data-outcome', 'cannot', { timeout: 15_000 })
+    await editor.getByTestId('agent-advanced-toggle').click()
     await expect(editor.getByTestId('agent-slug')).toHaveValue(slug)
-    await expect(editor.locator('#agent-autonomy-auto')).toBeDisabled()
+    await expect(editor.getByTestId('agent-limits')).toContainText('40 model calls')
     await editor.getByTestId('agent-role-editor').click()
-    await expect(editor.locator('#agent-autonomy-auto')).toBeEnabled()
     await editor.getByTestId('agent-instructions').fill('You publish drafts that are ready. Report what you did in one sentence.')
     await expect(editor.getByTestId('agent-check')).toHaveAttribute('data-state', 'ok', { timeout: 15_000 })
     if (mobile) await noOverflow(page)
@@ -158,6 +164,9 @@ test('agents: create an agent, run it from an automation, approve its held call 
     await editor.getByTestId('agent-save').click()
     await expect(page).toHaveURL(new RegExp(`/settings/ai/agents/${slug}$`))
     await expect(page.getByTestId('agent-editor')).toHaveAttribute('data-agent', slug)
+    // Run is in view, with the focus, right after Create.
+    await expect(page.getByTestId('agent-run')).toBeInViewport()
+    await expect(page.getByTestId('agent-run')).toBeFocused()
     await expect(page.getByTestId('agent-spend')).toContainText('$0')
     await expect(page.getByTestId('agent-facts')).toContainText('Agent: ' + agentName)
     // TES-772: what it may do in one line, and "What it did" (no run yet).
@@ -170,7 +179,7 @@ test('agents: create an agent, run it from an automation, approve its held call 
     await page.getByTestId('agent-editor-back').click()
     const card = page.locator(`[data-testid="custom-agent-card"][data-agent="${slug}"]`)
     await expect(card).toContainText('Editor')
-    await expect(card).toContainText('Autonomy: Approve')
+    await expect(card).toContainText('Write drafts')
     if (mobile) await noOverflow(page)
     await shot(page, 'agents-list', mobile)
 

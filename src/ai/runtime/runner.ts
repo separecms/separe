@@ -39,19 +39,18 @@ import { requireModule } from '../../modules.ts'
 import { assertWritable } from '../../content/archive.ts'
 import { agents as agentServices } from '../../agent/index.ts'
 import { checkRequiredArgs, checkUnknownArgs } from '../../mcp/registry.ts'
-import { agentRunTools, callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
+import { agentRunTools, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
 import { isEffectFreeDryRun } from '../../mcp/dry-runs.ts' // TES-933
 import { checkCall } from '../../agent/call-check.ts'
 import { blockingProposals, publishTargets } from '../publish-order.ts' // TES-931
-import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
+import { payerOf, projectConnection } from '../connection.ts' // TES-864
 import { budgetLimit, overBudget, periodBounds, periodLabel, type AiBudget } from '../budget.ts'
 import { agentOfProject, getAgent, type AgentProfile } from '../agents.ts'
 import { tasksView } from '../../inbox/paths.ts' // TES-879: a held call waits in the Inbox's All tasks
 import { agentAccess, beyond, ownerProblem, parseRef, pauseAgent, principalRef, refAccess, refKey, agentCredential } from '../custom-agents.ts'
 import { agentsStopped } from '../kill.ts'
-import { decideCall } from '../autonomy.ts'
 import { compile, compileLog, withContext } from '../compiler.ts'
 import { agentRunPlatform } from '../platform.ts'
 import { proposalStore } from '../proposals.ts'
@@ -65,11 +64,12 @@ import { chatTools, errorCodeOf, refusedOut } from './loop.ts'
 import { ProviderError, callErrorBody, callErrorFor, callErrorLog, modelCallError, publicErrorCode } from '../provider-errors.ts'
 import { aiCall, runInAiCall } from './scope.ts'
 import { shapeToolResult } from './results.ts'
-import { publishes, recordTaint, sendsOut, taintMark, taintOf, type TaintSource } from './taint.ts'
+import { inheritTaint, recordTaint, stricter, taintMark, taintOf, type TaintLevel, type TaintSource } from './taint.ts'
 import { ToolOutput } from './output.ts'
-import { trackReads, type ReadTracker } from '../../lib/read-tracker.ts'
+import { noteDocs, trackReads, type ReadTracker } from '../../lib/read-tracker.ts'
+import { originJudge } from '../content-origin.ts'
 import { prefixVersionOf } from './cache.ts'
-import { callEffects } from './classify.ts'
+import { judgeCall, runDecision } from './decide.ts'
 import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { documentTitle } from '../../schema/title.ts' // TES-772: the handed documents' titles
 import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
@@ -144,6 +144,8 @@ export interface StartRunInput {
    * automation's trigger: a form submission, an incoming hook, a content change). The value names the trigger.
    */
   taintedBy?: string | null
+  /** TES-935: how strictly, for a run it goes on with (default: outside). */
+  taintLevel?: TaintLevel
   /** Why it starts tainted (default: an automation's trigger). */
   taintReason?: 'automation_trigger' | 'eval_case' | 'replay' | 'continue'
   /**
@@ -324,16 +326,20 @@ export class AgentRunner {
       automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: input.autonomy ? lowerAutonomy(agent.autonomy, input.autonomy) : agent.autonomy,
       dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: { ...(input.state ?? initialState()), ...(input.budgetUsd !== undefined ? { askedUsd: input.budgetUsd } : {}) }, documents: handed.ids, origin: input.origin ?? null, ...(dueAt ? { dueAt } : {}) })))
     if (dueAt) { const st = this.runs.startStep(run.id, 'note', 'quiet_hours', `Waits for the end of the agent's quiet hours (${agent.quietHours!.to} ${agent.quietHours!.timezone})`); this.runs.finishStep(run.id, st.seq, { status: 'ok' }) }
-    if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
-    else {
+    if (input.taintedBy && input.taintReason === 'continue') inheritTaint(this.runs, run.id, input.taintLevel ?? 'outside', { tool: input.taintedBy, reason: 'continue', of: { runId: input.taintedBy } })
+    else if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
+    {
       // TES-551 (M3, security review 3): a run started from inside another run (start_ai_run from an assistant turn or an
       // agent run, approved or not) inherits that run's taint: its task was written after reading the untrusted input.
       const parentId = aiCall()?.runId ?? access.agent?.aiRunId ?? (access.principal.kind === 'user' ? access.principal.agent?.aiRunId : undefined)
       const parent = parentId ? this.runs.get(parentId) : null
-      if (parent && (parent.tainted || (parent.threadId && this.runs.threadTainted(parent.threadId)))) recordTaint(this.runs, run.id, { tool: parent.id, reason: 'parent_run' })
+      if (parent) {
+        inheritTaint(this.runs, run.id, parent.taint, { tool: parent.id, reason: 'parent_run', of: { runId: parent.id } })
+        if (parent.threadId) inheritTaint(this.runs, run.id, this.runs.threadTaint(parent.threadId), { tool: parent.id, reason: 'parent_run', of: { threadId: parent.threadId } })
+      }
     }
     // TES-772: a handed document of a fully private type (a form submission) is untrusted input, as a read would be.
-    if (handed.privateType) recordTaint(this.runs, run.id, { tool: 'the documents it was handed', reason: 'private_content', type: handed.privateType })
+    if (handed.taint) recordTaint(this.runs, run.id, handed.taint)
     app.activity.record({ action: 'ai.run_started', category: 'agents', projectId: pid, dataset, actor: access, target: { type: 'ai_run', id: run.id, label: agent.name },
       summary: `Started the ${agent.name} agent${run.dryRun ? ' (dry run)' : ''}`, details: { runId: run.id, agent: agent.slug, trigger: run.trigger, budgetUsd: reserve, dryRun: run.dryRun, ...(handed.ids.length ? { documents: handed.ids } : {}) } })
     this.kick()
@@ -342,11 +348,11 @@ export class AgentRunner {
 
   /**
    * TES-772: the documents a run is handed: base ids of the dataset, each one the starter can read (404 for one that
-   * does not exist or that they cannot read: no new way to learn about a document), and the first fully private type
-   * among them (the run starts tainted).
+   * does not exist or that they cannot read: no new way to learn about a document), and what they taint the run with (a
+   * document of a fully private type, a draft a tainted run wrote): handing a document over is a read.
    */
-  #handedDocuments(access: Access, project: ReturnType<App['project']>, dataset: string, raw: unknown): { ids: string[]; privateType: string | null } {
-    if (raw === undefined || raw === null) return { ids: [], privateType: null }
+  #handedDocuments(access: Access, project: ReturnType<App['project']>, dataset: string, raw: unknown): { ids: string[]; taint: TaintSource | null } {
+    if (raw === undefined || raw === null) return { ids: [], taint: null }
     if (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string' || !x.trim())) {
       throw new SepareError(400, 'bad_request', 'documents must be a list of document ids', { hint: 'e.g. { "documents": ["post-1", "post-2"] } (ids of the run\'s dataset; drafts. is not needed)' })
     }
@@ -355,15 +361,16 @@ export class AgentRunner {
     const ctx: Ctx = { project, ds: this.app.dataset(project, dataset), access }
     const docs = this.app.store.load(ctx.ds)
     const privateTypes = fullyPrivateTypes(this.app.schemas.get(project.id))
-    let privateType: string | null = null
+    const read: NonNullable<ReturnType<typeof docs.get>>[] = []
     for (const id of ids) {
       const doc = docs.get(`drafts.${id}`) ?? docs.get(id)
       if (!doc || !this.app.content.canRead(ctx, doc)) {
         throw new SepareError(404, 'document_not_found', `Document ${id} not found in dataset ${dataset}`, { details: { id, dataset }, hint: 'Hand the run documents of its dataset that you can read (search_documents finds them)' })
       }
-      if (!privateType && privateTypes.has(String(doc._type))) privateType = String(doc._type)
+      read.push(doc)
     }
-    return { ids, privateType }
+    const { tracker } = trackReads(privateTypes, () => noteDocs(read, ctx.ds), originJudge(this.app, project.id))
+    return { ids, taint: taintOf({ name: 'the documents it was handed' }, undefined, privateTypes, tracker) }
   }
 
   /**
@@ -595,18 +602,22 @@ export class AgentRunner {
     return saved && r === 'continue' ? 'continue' : 'stop'
   }
 
-  /** The model to call: the agent's own models (instance admins set them), else the project's, under the project's governance. */
+  /**
+   * The model to call: the agent's own models (instance admins set them, on the server's connections), else the project's,
+   * under the project's governance. TES-864: on the organization's connection everything goes there, an agent's own models too.
+   */
   #provider(agent: AgentProfile, access: Access, run?: Run): LlmProvider {
+    const org = projectConnection(this.app, access.projectId).organizationId
     const governed = aiProvider(this.app, access, 'agent', { details: { agent: agent.slug } })
     // TES-772: a replay with another model (one the project may use, checked when it started).
     const from = startOrigin(run?.origin ?? null)
     const m = from?.kind === 'replay' ? from.model : null
     if (m && !agentServices(this.app).hasOverride) {
-      const p = providerForProjectModels(this.app, [{ provider: m.provider, model: m.model }] as never)
-      if (!p) throw new SepareError(409, 'ai_model_unavailable', `The model ${m.provider}/${m.model} is no longer configured`, { hint: 'Replay the run again with another model (Server admin › AI lists the connections)' })
+      const p = providerForProjectModels(this.app, [{ provider: m.provider, model: m.model }] as never, org)
+      if (!p) throw new SepareError(409, 'ai_model_unavailable', `The model ${m.provider}/${m.model} is no longer configured`, { hint: `Replay the run again with another model (${org ? 'Organization settings' : 'Server admin'} › AI lists the connections)` })
       return p
     }
-    if (agent.models && !agentServices(this.app).hasOverride) return providerForProjectModels(this.app, agent.models as never) ?? governed
+    if (agent.models && !org && !agentServices(this.app).hasOverride) return providerForProjectModels(this.app, agent.models as never) ?? governed
     return governed
   }
 
@@ -666,7 +677,7 @@ export class AgentRunner {
     const record = (o: { result?: ChatResult; error?: SepareError }) => recordAiUsage(app, {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
       automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null,
-      provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
+      provider: o.result?.provider ?? provider.name, paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
       usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? (o.error.code === 'ai_budget_exceeded' ? 'budget' : 'error') : o.result?.stopReason === 'refusal' ? 'refused' : 'ok',
       ...(o.error ? callErrorLog(o.error) : {}),
@@ -737,7 +748,7 @@ export class AgentRunner {
     const system = [{ id: 'summary', text: RUN_SUMMARY_SYSTEM, cache: 'none' as const }]
     const log = (o: { result?: ChatResult; error?: SepareError }) => recordAiUsage(this.app, {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
-      automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
+      automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
       fallback: !!o.result?.fallbackFrom?.length, usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? 'error' : 'ok', ...(o.error ? callErrorLog(o.error) : {}), details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
       bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: callErrorBody(o.error) }),
@@ -824,32 +835,33 @@ export class AgentRunner {
     }
     else {
       const args: Record<string, unknown> = isObj(tc.arguments) ? { ...tc.arguments } : {}
-      const facts = callFacts(tool, args)
-      readOnly = facts.readOnly
       // What the call does beyond its tool's group (a delete through run_document_actions, a discard that deletes, an
       // automation that may send data out): src/ai/runtime/classify.ts, the same facts the approvers are judged by.
       const dsOfCall = typeof args.dataset === 'string' && app.admin.dataset(run.projectId, args.dataset) ? app.dataset(ctx.project, args.dataset) : ctx.ds
-      const effects = callEffects((id) => app.store.load(dsOfCall).has(id), tool.name, args)
       // Decided in code from the agent's settings and the tool's registry facts, never from the model or the content.
-      const requireApproval = [...new Set([...agent.requireApproval, ...policyOf(starterAcc)])]
-      const tainted = run.tainted || !!this.runs.get(run.id)?.tainted
       // TES-551 (M3): one rule on every surface (src/ai/runtime/taint.ts): egress or open-world tools and calls that
-      // send data out or publish wait for a person once the run is tainted.
-      let d: ReturnType<typeof decideCall> = decideCall(agent.autonomy, { approval: toolBoundary(tool.name, args, app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress: sendsOut(tool, effects), untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, destroys: effects.destroys, exposes: effects.exposes, publishes: publishes(facts), launches: effects.launches },
-        { tainted }, requireApproval, { trust: agent.trust })
+      // send data out or publish wait for a person once the run is tainted. TES-935: judgeCall is that one function.
+      const verdict = judgeCall(app, tool, args, { autonomy: agent.autonomy, requireApproval: [...new Set([...agent.requireApproval, ...policyOf(starterAcc)])], trust: agent.trust, deny: agent.tools.deny,
+        taint: stricter(run.taint, this.runs.get(run.id)?.taint) }, (id) => app.store.load(dsOfCall).has(id))
+      const { facts, egress } = verdict
+      readOnly = facts.readOnly
+      let d = verdict.decision
       notify = d.kind === 'run' && !!d.notify
       const confirm = !!tool.confirm || !!tool.confirmFor?.(args)
-      if (d.kind === 'run' && confirm && !facts.readOnly) d = { kind: 'approval', floor: null }
+      d = runDecision(tool, args, verdict)
       // TES-551 (M6): delegating writes nothing itself (the child's writes are its own, at the lower autonomy), so an
       // agent that only proposes may delegate too; its ask-first list can still hold it ("delegation").
       const delegating = tool.name === DELEGATE_TOOL
       if (delegating && d.kind === 'propose') d = { kind: 'run' }
-      if (!facts.readOnly && !tool.proposes && !delegating && state.writes >= agent.limits.maxWritesPerRun) out = limited('writes', agent.limits.maxWritesPerRun, `The run reached its limit of ${agent.limits.maxWritesPerRun} changes; finish with a report`, 'Skipped: write limit')
+      if (verdict.denied) out = fail('tool_not_allowed', `The agent's settings never allow ${verdict.denied === tool.name ? tool.name : `this call of ${tool.name} (${verdict.denied})`}. Do not try it another way.`, 'Not run: never allowed')
+      // TES-935: a publish its role may not make is refused, never held for a person whose approval could not let it through.
+      else if (facts.group === 'content.publish' && !facts.readOnly && !can(ctx.access, 'content:publish', dsOfCall.name)) out = fail('forbidden', `${tool.name} would publish or delete, and this agent's role may not. Leave the draft for a person and say so in your report.`, 'Not run: its role may not publish')
+      else if (!facts.readOnly && !tool.proposes && !delegating && state.writes >= agent.limits.maxWritesPerRun) out = limited('writes', agent.limits.maxWritesPerRun, `The run reached its limit of ${agent.limits.maxWritesPerRun} changes; finish with a report`, 'Skipped: write limit')
       else if (d.kind === 'propose') out = fail('proposal_only', `You propose changes and do not run ${tool.name}; use propose_edit or propose_create`, 'Not run: proposals only')
       else {
         let go = d.kind === 'run'
         // TES-933: the dry run of a tool on the closed list (src/mcp/dry-runs.ts) has no effect: it never waits for a person.
-        if (d.kind === 'approval' && isEffectFreeDryRun(tool.name, args) && supportsDryRun(tool) && !sendsOut(tool, effects)) go = true
+        if (d.kind === 'approval' && isEffectFreeDryRun(tool.name, args) && supportsDryRun(tool) && !egress) go = true
         else if (d.kind === 'approval') {
           const dataset = typeof args.dataset === 'string' ? args.dataset : ctx.ds.name
           let a: RunApproval | null = runApprovals(app.admin.db).byKey(run.id, callKey)
@@ -893,7 +905,7 @@ export class AgentRunner {
         if (go) {
           // TES-551 (M3, security review): in a dry run (an eval among them) a call that reaches outside Separe is
           // skipped like a write, even a read (an embed, a geocoder): a dry run sends nothing out.
-          if (run.dryRun && sendsOut(tool, effects) && !tool.proposes) { out = fail('dry_run', `${tool.name} reaches outside Separe: skipped in this dry run`, 'Skipped: dry run'); go = false }
+          if (run.dryRun && egress && !tool.proposes) { out = fail('dry_run', `${tool.name} reaches outside Separe: skipped in this dry run`, 'Skipped: dry run'); go = false }
           else if (run.dryRun && !facts.readOnly && !tool.proposes) {
             const props = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}
             if (props.dryRun) args.dryRun = true
@@ -918,9 +930,9 @@ export class AgentRunner {
       detail: { summary: o.summary, target: stepTarget(o.cited ?? [], tc.arguments), read: readOnly && !o.isError, childRunId: o.childRunId } })
     // TES-551 (M3): an untrusted tool taints the run whatever happened to the call; a result with a document of a fully
     // private type (form submissions among them) does too.
-    if ((tool || o.taint) && !this.runs.get(run.id)?.tainted) {
+    if ((tool || o.taint) && this.runs.get(run.id)?.taint !== 'outside') {
       const t = o.taint !== undefined ? o.taint : taintOf(tool!, undefined, fullyPrivateTypes(app.schemas.get(run.projectId)))
-      if (t) { recordTaint(this.runs, run.id, t); run.tainted = true }
+      if (t) { recordTaint(this.runs, run.id, t); run.taint = stricter(run.taint, t.level ?? 'outside'); run.tainted = run.taint === 'outside' }
     }
     state.messages.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: o.content, ...(o.isError ? { isError: true } : {}) })
     state.pending.shift()
@@ -953,8 +965,9 @@ export class AgentRunner {
     }
     const report = childReport(app, child)
     const childStop = stopOf(child)
+    const from = this.runs.taintSource({ runId: child.id })
     return { content: wrapData(`tool:${DELEGATE_TOOL}`, JSON.stringify(report)), summary: `${String(report.agent ?? 'agent')}: ${childStop ? stopLine(childStop).toLowerCase() : child.status}`, isError: child.status !== 'succeeded', chars: 0,
-      taint: child.tainted ? { tool: child.id, reason: 'child_run' } : null, childRunId: child.id }
+      taint: child.taint ? { tool: child.id, reason: 'child_run', level: child.taint, ...(from ? { from: from.from ?? from } : {}) } : null, childRunId: child.id }
   }
 
   /**
@@ -990,7 +1003,7 @@ export class AgentRunner {
   #check(run: Run, agent: AgentProfile, ctx: Ctx, tool: Tool, args: Record<string, unknown>, seq: number, callKey: string) {
     const env = { surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: `${callKey}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [], canPropose: false, cite: () => {}, dryRun: true,
       propose: () => { throw badRequest('A check makes no proposals') } }
-    return checkCall(tool, args, (dry) => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved: false, writes: 0, tainted: !!this.runs.get(run.id)?.tainted, seq }, () => tool.run(dry, this.#ctxOf(ctx, dry), env as never)))
+    return checkCall(tool, args, (dry) => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved: false, writes: 0, taint: this.runs.get(run.id)?.taint, seq }, () => tool.run(dry, this.#ctxOf(ctx, dry), env as never)))
   }
 
   /** Run one registry tool as the agent, inside the run's AI call scope; its result shaped and wrapped as data. */
@@ -1025,16 +1038,16 @@ export class AgentRunner {
         },
       }
       // TES-551 (M3, security review): inside a read tracker, so the run is tainted by what the call read.
-      const { result, tracker: t } = trackReads(types, async () => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved, writes: 0, tainted: !!this.runs.get(run.id)?.tainted, seq }, () => tool.run(args, c, env as never)))
+      const { result, tracker: t } = trackReads(types, async () => runInAiCall({ runId: run.id, projectId: run.projectId, agentId: agent.id, floorApproved, writes: 0, taint: this.runs.get(run.id)?.taint, seq }, () => tool.run(args, c, env as never)), originJudge(app, run.projectId))
       tracker = t
       const r = await result
-      const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, t.touched)
+      const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, t)
       // Shaped to the tool's limit; a longer result is stored whole as a run artifact (read_result), with its taint.
       return { ...shapeToolResult(tool, r, { runs: this.runs, runId: run.id, projectId: run.projectId, seq, readable, taint: taintMark(taint) }), isError: false, taint, cited }
     } catch (e) {
       const se = e as SepareError
       const er = { error: publicErrorCode(se) ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }
-      return { content: wrapData(`tool:${tool.name}`, JSON.stringify(er)), summary: `${er.error}: ${er.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker?.touched ?? null) }
+      return { content: wrapData(`tool:${tool.name}`, JSON.stringify(er)), summary: `${er.error}: ${er.message}`.slice(0, 200), isError: true, chars: 0, taint: taintOf(tool, undefined, types, tracker) }
     }
   }
 

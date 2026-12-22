@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: agents and AI actions
@@ -169,7 +169,16 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 | DELETE | `/v1/instance/ai` | S | instance admin | Remove the saved setting and its keys: no LLM. → the `GET` view. Audited as `instance.ai_reset`. |
 | POST | `/v1/instance/ai/test` | S | instance admin | One tiny call per model in effect. |
 | POST | `/v1/instance/ai/models` | S | instance admin | A provider's model list, free, which also checks the key. |
+| GET, PATCH, DELETE | `/v1/organizations/:oid/ai` | S | administrator | An organization's own connections. |
+| POST | `/v1/organizations/:oid/ai/test` | S | administrator | Test them. |
+| POST | `/v1/organizations/:oid/ai/models` | S | administrator | A provider's model list. |
 
+- **`/v1/organizations/:oid/ai…`**: the same bodies and answers as the instance routes, for the [connections of an organization](../../guides/ai/projects.md#connections-of-an-organization).
+  - `GET` adds `projects: [{ id, name, connection, source }]`: whose connection each project uses (`project`, `organization` or `instance`), and `privateAddresses`: whether a base URL may be a private address.
+  - `DELETE` removes the connections and their keys. The projects use the server's connection again.
+  - Organization administrators and instance admins; organization tokens read and test with that role. Members get `403`, people outside `404`.
+  - A private base URL answers `422 invalid_llm_settings` unless the server allows private networks.
+  - Audited as `organization.ai_updated` and `organization.ai_reset`. MCP: `get_settings { scope: "organization", section: "ai" }`, `test_ai { scope: "organization" }`.
 - **GET `/v1/instance/ai`**: the setting and what is in effect. MCP: `get_settings { scope: "instance", section: "ai" }`.
 
   ```text
@@ -295,7 +304,7 @@ Output:
 
 AI governance per project (`settings.ai`) and the log of every LLM call. Guide: [Server AI: Projects](../../guides/ai/projects.md#projects), [The AI log](../../guides/ai/projects.md#the-ai-log). Responses are `Cache-Control: private, no-store`.
 
-`PATCH /v1/projects/:pid/ai` with `enabled`, `models`, `budget` or `roles` is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Its other fields stay open to them.
+`PATCH /v1/projects/:pid/ai` with `enabled`, `models`, `connection`, `budget` or `roles` is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Its other fields stay open to them.
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
@@ -344,11 +353,13 @@ Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `
   - `settings`: `enabled`, `models`, `budget`, `roles`, `knowledge` (`sources`), `logRetentionDays` and `privateMedia`. The assistant's name and switch are its [agent](#instructions-agents-and-runs), and the persona and AI context are [instructions](../../guides/ai-instructions.md).
     - `models` is `null` (the instance chain), or model entries `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`.
     - `budget` is `{ limitUsd, period }` or `null`.
-  - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`instance` or `project`) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
+  - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`project`, `organization` or `instance`: [whose connection answers](../../guides/ai/projects.md#which-connection-answers)) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
+  - `usage.paidBy` is `organization` while the organization's connection pays: the spend is then that connection's, and `limitUsd` is `null`.
+  - For admins, `effective.organization` is `{ id, name, available, model, provider, working }`: whether the project's organization has a connection.
   - For admins, `effective` also has `instanceModels` and `connections` (`[{ id, kind, label, reportsCost, vision }]`).
   - `usage`: the budget's current period, `{ period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over }`. `limitUsd: null` means unlimited.
   - `instanceModels` and `connections` are only for project and instance admins.
-- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`; `enabled`, `models`, `budget` and `roles` are Studio only for agents and tokens (`403 studio_only`).
+- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`; `enabled`, `models`, `connection` (`auto`, `organization` or `instance`), `budget` and `roles` are Studio only for agents and tokens (`403 studio_only`).
   - `enabled`, `models` and `budget` need an instance admin. Anyone else gets `403 forbidden`, with `details.fields` and a hint.
   - `logRetentionDays` is set on [Data retention](documents.md#data-retention). Here it may only repeat the value in effect: another value is `400 bad_request`, with a hint to `PATCH …/retention`.
   - `models` is `null`, or 1–10 entries `{ provider, model, vision?, priceInput?, priceOutput? }`. `provider` is a connection id of Server admin › AI, and `model` any model id it serves ([Project models](../../guides/ai/projects.md#project-models)).
@@ -705,6 +716,13 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   { offered, max: 80, leftOut: [names] }
   ```
 
+  and `abilities`: what it does alone, what it asks a person first and what it cannot do, computed by the function that decides the calls of its runs ([How much may it do alone?](../../guides/custom-agents.md#how-much-may-it-do-alone)). A create, an update and their dry runs answer it too:
+
+  ```text
+  { list: [{ id, title, outcome: "can" | "asks" | "cannot", by, via?, notify?, after?: { outside?, team? }, except?: [{ tool, title, outcome }] }],
+    unreadable: [{ type, title, form }] }
+  ```
+
   and `activity`: what it did, from the runs you may read (project admins: every run of the agent; others: the runs they started). The last 7 days, and its latest five runs of any age with their report line ([What an agent did](../../guides/custom-agents.md#what-an-agent-did)):
 
   ```text
@@ -729,7 +747,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   }
   ```
 
-  - `tools` picks toolsets, with `allow` and `deny` lists of tool names. `decide_task` and `call_tool` are never offered, and `call_api` is limited to the agent's toolsets ([The HTTP API for agents](../../guides/custom-agents.md#the-http-api-for-agents)).
+  - `tools` picks toolsets, with `allow` (tool names) and `deny` (tool names, policy groups or `writes`). `decide_task` and `call_tool` are never offered, and `call_api` is limited to the agent's toolsets ([The HTTP API for agents](../../guides/custom-agents.md#the-http-api-for-agents)).
   - New agents start off, with autonomy `approve`, `requireApproval` `["content.publish", "admin", "media", "automations"]`, a budget of 5 USD a day and the per-run limits `{ maxSteps: 40, maxToolCalls: 120, maxOutputTokens: 12000, maxRunMinutes: 20, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }`.
   - The agent gets its own credential: a project token with the agent's `role`, datasets and type scope (`scope`). It has no usable secret, is not listed under tokens and cannot be changed or deleted as a token (`409 agent_credential`).
   - Its role and scope must stay within your own access (`403 ai_agent_exceeds_owner`). You become its owner.
@@ -750,7 +768,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   - snapshots and copies to another server;
   - organization and instance settings;
   - AI configuration: instructions, their restores and locks, AI settings, agent runs;
-  - tools that send data out (`upload_asset` from a URL, `send_test_email`, `run_automation`, attachments by URL, …) after the run read untrusted output (form submissions, comments, fetched URLs, imports).
+  - tools that send data out (`upload_asset` from a URL, `send_test_email`, `run_automation`, attachments by URL, …) after the run read private content or text from outside (form submissions, comments, fetched URLs, imports), and publishing after text from outside ([Untrusted content](../../guides/custom-agents.md#untrusted-content)).
 
   Inside a run the write pipeline refuses a delete of a document that no person approved (`403 ai_floor`).
 
@@ -807,7 +825,8 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 }
 ```
 
-- `check`: `{ kind: "query", filter, types? }`, or `{ kind: "validation" | "references" | "translations", types? }`. `translations` needs types with document-level translation.
+- `check`: `{ kind: "query", filter, types?, rules?, match? }`, or `{ kind: "validation" | "references" | "translations", types? }`. `translations` needs types with document-level translation.
+- `rules`: `[{ field, op, value? }]` (at most 10, with `types`), and `match`: `any` (default) or `all`. Send `rules` or `filter`; rules are compiled to `filter` ([Rules](../../guides/custom-agents.md#rules)). A filter may use `$daysAgo_<n>`, the time n days before the check.
 - `schedule`: `{ everyMinutes }` (at least 60) or `{ cron, timezone? }`, or null. `events`: `document.published`, `asset.uploaded`.
 - `enabled` (default `false`): checked on its schedule and events while the agent is on. `pending`: an event marked it for the next check.
 - `lastReport`: the newest report in short, with `sample` (its first 5 documents).
@@ -830,6 +849,7 @@ The routes:
 
 - **GET `/v1/projects/:pid/ai/agents/:id/goals`** → `{ goals, modes, max }`. Each goal has `mode` (`dry_run`, `propose` or `act`, [Modes](../../guides/custom-agents.md#modes)); a report whose mode did not start the fixes has `autoFix: { code, message }`.
 - **POST `/v1/projects/:pid/ai/agents/:id/goals`** (`{ title, check, fix?, dataset?, schedule?, events?, mode?, enabled?, dryRun? }`; a `mode` that starts runs needs your `ai:use`, `403 ai_forbidden`) → `201 { goal, created }`. Unknown fields and bad values answer `400 invalid_ai_goal` with `details.field`; a bad cron `422 invalid_cron`, a bad zone `422 invalid_timezone`. More than 10 goals: `422 ai_goal_limit`.
+- **POST `/v1/projects/:pid/ai/agents/:id/goals/try`** (project admins, `{ check, dataset? }`) → `{ check, dataset, examined, missing, documents, truncated, ms }`: what a check would find now with the agent's access. Nothing is stored. `check` comes back with its compiled `filter`.
 - **GET `/v1/projects/:pid/ai/agents/:id/goals/:goal`** → `{ goal, reports }` (the newest 10 reports in short). Unknown: `404 ai_goal_not_found`.
 - **PUT `/v1/projects/:pid/ai/agents/:id/goals/:goal`** (the same fields, each optional, `dryRun?`) → `{ goal, changed }`.
 - **DELETE `/v1/projects/:pid/ai/agents/:id/goals/:goal`** (`?dryRun=true`) → `{ deleted, goal, reports }`. Its reports go with it; runs it started stay.
@@ -923,7 +943,8 @@ The routes:
   - A model call has `costUsd` and `tokens` from its AI log call. A tool call has `summary` (its one-line result: *3 documents*, *Created drafts.ab12*, or the error), `target` (the document it read or the words it searched), `read` (`true` when it only read) and, for a delegation, `childRunId` (the run it started). Steps saved before these fields existed have them `null`.
   - `approvals[].preview` says what the call would do ([its fields](automations-and-webhooks.md#the-description-of-a-held-call)).
   - `report` is computed from the run's records, without a model call: what it changed, what waits for a person, what failed ([The report after a run](../../guides/custom-agents.md#the-report-after-a-run)). Each list holds at most 20 items; the counts are whole.
-  - A `compaction` step (`clear_tool_results`, `summary`) kept the run within the model's context window. A `note` step `tainted` says what made the run read untrusted input (`run.tainted`).
+  - A `compaction` step (`clear_tool_results`, `summary`) kept the run within the model's context window. A `note` step `tainted` names what the run read that makes later calls wait, and its level `taint` (`outside` or `team`).
+  - `taintSource`: `{ level: "outside" | "team", text, document: { dataset, id, type, title } | null }`, or null when nothing waits. `text` follows "because it read …". `document` is there only when you may read it. A held call has the same as `because` (in a task: `details.because`).
   - A run you may not read answers `404 ai_run_not_found`. An admin's read of someone else's run is recorded as `ai.run_viewed`.
 - **GET `/v1/projects/:pid/ai/runs/:id/events`**: Server-Sent Events, for the same readers as the run.
   - `welcome` (`{ run }`), then `step` (`{ step }`, started or finished), `run` (`{ run }`, the status, waiting state or totals changed) and `end` (`{ status }`; the stream closes). `ping` every 20 seconds; `reconnect` after 30 minutes; `goaway` when the reader's access is gone.

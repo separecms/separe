@@ -94,7 +94,11 @@ export interface Tool {
    * others, fetched URLs, imports, analytics requests, the activity log, email): a run that called it is tainted
    * (src/ai/runtime/taint.ts; docs/guides/custom-agents.md#untrusted-content lists the tools).
    */
-  untrustedOutput?: boolean
+  /**
+   * TES-935: 'documents': it returns documents and reports each one to the read tracker, so who wrote them decides
+   * (src/ai/runtime/taint.ts taintOf). Only for a tool whose whole answer comes from documents.
+   */
+  untrustedOutput?: boolean | 'documents'
   /** TES-551 (design §10.3): it can send data out of Separe: in a tainted run it always waits for a person (so does openWorldHint). */
   egress?: boolean
   /** `env`: set when the agent runtime runs the tool (the run, the step, citations, proposals); MCP calls pass none. */

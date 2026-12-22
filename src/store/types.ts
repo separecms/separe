@@ -333,6 +333,8 @@ export interface Webhook {
 /** TES-014: one stored revision row that is past the retention window. */
 export interface RetentionCandidate { documentId: string; rev: string; kind: string; createdAt: string }
 
+/** TES-935: one write of the write log (transactions). */
+export interface WriteLogEntry { transactionId: string; author: string; agent: AgentTag | null; createdAt: string }
 export interface RevisionMeta { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: AgentTag | null
   /** Which version of the document the row is about: a publish writes two rows with one rev (the published version stored, the draft removed). */
   version?: 'draft' | 'published' }
@@ -461,6 +463,11 @@ export interface ContentStore {
   commit(ds: Dataset, w: PreparedWrite): void
   hasTransaction(ds: Dataset, id: string): boolean
   history(ds: Dataset, id: string, limit: number): RevisionMeta[]
+  /**
+   * TES-935: who wrote these documents (base ids, either version) since `from`, oldest first, from the write log: the
+   * history merges and prunes, the log does not. Null when the log since then is too long to read.
+   */
+  writesTo(ds: Dataset, ids: readonly string[], from: string): Map<string, WriteLogEntry[]> | null
   revision(ds: Dataset, id: string, rev: string): Doc | null
   issues(ds: Dataset): { id: string; type: string; errors: number; warnings: number; issues: unknown }[]
   setValidation(ds: Dataset, rows: { id: string; schemaVersion: number; result: ValidationResult }[]): void

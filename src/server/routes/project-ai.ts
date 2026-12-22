@@ -3,7 +3,7 @@
 //   GET  /v1/projects/:pid/ai              settings + what is in effect for the caller + the budget period's spend
 //                                          (content:read; instance models and connections only for admins)
 //   PATCH /v1/projects/:pid/ai             change settings (dryRun); enabled, models, budget and logRetentionDays:
-//                                          instance admins; roles, knowledge, privateMedia: project admins
+//                                          instance admins; connection, roles, knowledge, privateMedia: project admins
 //   POST /v1/projects/:pid/ai/test         0.38: one tiny call per model of the project's set or a draft (instance admin)
 //   GET  /v1/projects/:pid/ai/actions[?dataset&type&path]  TES-517 (C5), TES-551: saved AI actions (content:read)
 //   POST /v1/projects/:pid/ai/actions, PUT|DELETE …/actions/:id  create, change, delete (content:write; shared ones
@@ -26,7 +26,8 @@ import { can } from '../../auth/permissions.ts'
 import { SepareError, forbidden } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { agents } from '../../agent/index.ts'
-import { describeProjectModels, detectProjectVision, instanceConnections, instanceModelKeys, testProjectModels } from '../../ai/instance.ts'
+import { describeProjectModels, detectProjectVision, instanceConnections, instanceModelKeys, llmStatus, testCurrentLlm, testProjectModels } from '../../ai/instance.ts'
+import { organizationConnection, projectConnection } from '../../ai/connection.ts' // TES-864
 import { aiStatus, isInstanceAdmin, projectAiSettings } from '../../ai/access.ts'
 import { applyAiPatch, validateProjectModels, type ProjectAiSettings } from '../../ai/settings.ts'
 import { budgetState, budgetStates } from '../../ai/budget.ts'
@@ -107,22 +108,32 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     const admin = projectAdmin(a) || isInstanceAdmin(a)
     const st = aiStatus(app, a)
     const instance = instanceModelKeys(app)
+    const conn = projectConnection(app, pid, s) // TES-864: whose connection answers
     const override = agents(app).hasOverride // a provider set in code (tests, an embedding host): every project uses it
     const models = override ? (st.available ? [{ key: null, providerId: null, provider: st.provider, model: st.model, vision: st.canSeeImages, role: 'main', missing: false }] : [])
-      : s.models ? describeProjectModels(app, s.models)
-        : instance.map((m) => ({ ...m, missing: false }))
+      : conn.source === 'project' ? describeProjectModels(app, s.models!)
+        : (conn.organizationId ? instanceModelKeys(app, conn.organizationId) : instance).map((m) => ({ ...m, missing: false }))
     const settings: ProjectAiSettings = s
     return {
       settings,
       effective: {
         available: st.available, canUse: st.canUse, reason: st.reason, message: st.message, hint: st.hint,
         canConfigure: admin, canConfigureInstance: isInstanceAdmin(a), isInstanceAdmin: isInstanceAdmin(a),
-        source: s.models && !override ? 'project' : 'instance', models,
-        ...(admin ? { instanceModels: instance, connections: instanceConnections(app) } : {}),
+        source: conn.source, models,
+        ...(admin ? { organization: organizationView(pid), instanceModels: instance, connections: instanceConnections(app) } : {}),
       },
       /** The budget's current period: spend, limit (null = unlimited), when it resets. */
       usage: budgetState(app, pid, s.budget),
     }
+  }
+
+  /** TES-864: the organization of the project and its AI connection, for the choice in Settings › AI: the model it would use, never a key, an address or an error of the provider. */
+  const organizationView = (pid: string) => {
+    const org = app.identity.orgs.get(app.identity.orgs.ofProject(pid) ?? '')
+    if (!org) return null
+    const available = !!organizationConnection(app, org.id)
+    const st = available ? llmStatus(app, org.id) : null
+    return { id: org.id, name: org.name, available, model: st?.model ?? null, provider: st?.provider ?? null, working: !!st?.available && !org.suspendedAt }
   }
 
   http.get('/v1/projects/:pid/ai', (c) => {
@@ -134,7 +145,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
   // TES-517: PATCH (keys left out keep their value), like every merging settings route.
   http.patch('/v1/projects/:pid/ai', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid'))
-    if (!projectAdmin(a) && !isInstanceAdmin(a)) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin' }, hint: 'A project admin changes roles, knowledge and privateMedia; an instance admin also enabled, models, budget and logRetentionDays' })
+    if (!projectAdmin(a) && !isInstanceAdmin(a)) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin' }, hint: 'A project admin changes connection, roles, knowledge and privateMedia; an instance admin also enabled, models, budget and logRetentionDays' })
     const { dryRun, ...patch } = await json(c)
     if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new SepareError(400, 'bad_request', 'dryRun must be true or false')
     const dry = dryRun === true || c.req.query('dryRun') === 'true'
@@ -146,7 +157,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
       app.admin.updateProject(a.projectId, { settings: { ai: settings } })
       app.activity.record({
         action: 'ai.settings_updated', category: 'settings', projectId: a.projectId, actor: a, target: { type: 'project', id: a.projectId },
-        details: { fields: changed, enabled: settings.enabled, models: settings.models?.map((m) => `${m.provider}/${m.model}`) ?? null, budget: settings.budget, logRetentionDays: settings.logRetentionDays, roles: settings.roles,
+        details: { fields: changed, enabled: settings.enabled, connection: settings.connection, models: settings.models?.map((m) => `${m.provider}/${m.model}`) ?? null, budget: settings.budget, logRetentionDays: settings.logRetentionDays, roles: settings.roles,
           knowledge: settings.knowledge.sources.map((x) => x.dataset), privateMedia: settings.privateMedia },
       })
     }
@@ -167,6 +178,8 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     const current = projectAiSettings(app, a.projectId)
     const models = 'models' in body ? validateProjectModels(app, body.models, current.models) : current.models
     c.header('Cache-Control', 'private, no-store')
+    const conn = projectConnection(app, a.projectId, current)
+    if (!('models' in body) && conn.organizationId) return c.json({ ...(await testCurrentLlm(app, conn.organizationId)), source: 'organization' }) // TES-864
     return c.json({ ...(await testProjectModels(app, models)), source: models ? 'project' : 'instance' })
   })
 
@@ -257,7 +270,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
       const s = settings.get(p.id)!
       return {
         id: p.id, name: p.name, organizationId: p.organizationId, archived: !!p.archivedAt,
-        enabled: s.enabled, models: s.models, budget: s.budget, logRetentionDays: s.logRetentionDays, roles: s.roles,
+        enabled: s.enabled, models: s.models, connection: s.connection, source: projectConnection(app, p.id, s).source, budget: s.budget, logRetentionDays: s.logRetentionDays, roles: s.roles,
         assistant: (({ enabled, name }) => ({ enabled, name }))(builtinAgent(app, p.id, 'assistant')),
         knowledge: s.knowledge.sources.length, spend: spend.get(p.id)!,
       }

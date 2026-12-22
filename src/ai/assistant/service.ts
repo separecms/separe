@@ -20,6 +20,7 @@ import { aiAllowed, aiProvider, aiStatus, isInstanceAdmin, projectAiSettings, re
 import { budgetState, overBudget } from '../budget.ts'
 import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
+import { mayUseConnection, payerOf, projectConnection } from '../connection.ts' // TES-864
 import { knowledgeSources } from '../knowledge.ts'
 import { ASSISTANT_LIMITS, builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
@@ -42,8 +43,10 @@ import { agentsStopped } from '../kill.ts'
 import { runApprovals, argsHash } from '../runtime/approvals.ts'
 import { runInAiCall } from '../runtime/scope.ts'
 import { callEffects } from '../runtime/classify.ts'
-import { recordTaint, taintOf } from '../runtime/taint.ts'
+import { inheritTaint, recordTaint, stricter, taintOf, type TaintLevel } from '../runtime/taint.ts'
 import { noteDoc, trackReads } from '../../lib/read-tracker.ts'
+import { heldBecause } from '../runtime/taint-view.ts'
+import { originJudge } from '../content-origin.ts'
 import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { shapeResult } from '../runtime/truncate.ts'
 import { SECRET_VALUE, scrubSecrets } from '../runtime/step-detail.ts'
@@ -153,7 +156,7 @@ function assistantPause(app: App, access: Access, code: string | null): Assistan
   if (code !== 'ai_budget_exceeded' && code !== 'llm_not_configured') return null
   const settings = projectAiSettings(app, access.projectId)
   const admin = isInstanceAdmin(access)
-  if (!settings.enabled && code === 'llm_not_configured') return null // AI was never meant for this project
+  if (!mayUseConnection(settings, projectConnection(app, access.projectId, settings)) && code === 'llm_not_configured') return null // AI was never meant for this project
   if (!aiAllowed(app, access) || !(admin || builtinAgent(app, access.projectId, 'assistant').enabled)) return null
   const b = code === 'ai_budget_exceeded' ? budgetState(app, access.projectId, settings.budget) : null
   return { reason: b ? 'budget' : 'model', until: b?.resetsAt ?? null, period: b?.period ?? null, canChange: admin }
@@ -400,7 +403,7 @@ interface TurnScope {
   /** The tools as they run in this turn: the person with the assistant's tag (`own`: the assistant's own tools). */
   running(tag: AgentTag, loaded: () => readonly string[], own: Tool[]): { ctx: Ctx | null; box: Toolbox }
   /** Does the open document taint the turn (recorded on the run)? */
-  openTaint(runId: string, documentId: string | null | undefined): boolean
+  openTaint(runId: string, documentId: string | null | undefined): TaintLevel | null
   /** The budget error before a model call, or null. */
   overBudget(): SepareError | null
   /** Why this person cannot be offered a card for the call, or null. */
@@ -527,17 +530,19 @@ export class AssistantService {
       openTaint: (runId, documentId) => {
         // TES-551 (M3, security review 3): the open document is in the prompt (the context block): one of a fully private
         // type (a form submission) or unreviewed content a tainted run wrote taints the turn as a tool read would.
-        if (!documentId) return false
+        if (!documentId) return null
         const raw = this.app.store.load(ctx.ds)
         const base = documentId.replace(/^drafts\./, '')
         const open = raw.get(`drafts.${base}`) ?? raw.get(base)
-        if (!open || !this.app.content.canRead(ctx, open)) return false
-        const { tracker } = trackReads(fullyPrivateTypes(this.app.schemas.get(ctx.project.id)), () => noteDoc(open))
-        if (!tracker.touched) return false
-        recordTaint(this.runs, runId, { tool: 'the open document', reason: 'private_content', type: tracker.touched })
-        return true
+        if (!open || !this.app.content.canRead(ctx, open)) return null
+        const types = fullyPrivateTypes(this.app.schemas.get(ctx.project.id))
+        const { tracker } = trackReads(types, () => noteDoc(open, ctx.ds), originJudge(this.app, ctx.project.id))
+        const taint = taintOf({ name: 'the open document' }, undefined, types, tracker)
+        if (!taint) return null
+        recordTaint(this.runs, runId, taint)
+        return taint.level ?? 'outside'
       },
-      overBudget: () => overBudget(this.app, ctx.project.id, settings.budget),
+      overBudget: () => (provider instanceof GovernedProvider ? provider.refresh() : null) ?? overBudget(this.app, ctx.project.id, settings.budget),
       holdRefusal: (c) => {
         if (c.write && !canPropose) return { error: 'read_only', message: `${c.tool.name} changes something, and this person can only read here. Explain what to change instead.`, summary: 'Not run: read-only' }
         // TES-769 (a real run): a contributor asked to publish, and run_document_actions with a publish action got a card
@@ -569,7 +574,7 @@ export class AssistantService {
         const box = instanceToolbox(this.app, { ...person, agent: tag }, role)
         return { ctx: null, box: { ...box, own, mcp: box.mcp.map((t) => forAssistant(this.app, t)) } }
       },
-      openTaint: () => false,
+      openTaint: () => null,
       overBudget: () => null,
       holdRefusal: () => null,
       taintTypes: new Set(),
@@ -663,13 +668,13 @@ export class AssistantService {
     const run = this.runs.create({ projectId: scope.projectId, dataset: scope.dataset, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: input.via ? 'chat' : 'principal' in scope.actor && scope.actor.principal.kind === 'token' ? 'mcp' : 'studio', // TES-815: ask_assistant; TES-833: a team chat
       starter, userId: user.id, task: text, autonomy: agent.autonomy, prefixVersion: p.compiled.prefixVersion })
     // TES-551 (M3): a conversation that read untrusted input before stays tainted (its text is in the history).
-    let inherited = !created && this.runs.threadTainted(conv.id)
-    if (inherited) recordTaint(this.runs, run.id, { tool: 'conversation', reason: 'conversation' })
-    else inherited = scope.openTaint(run.id, input.documentId)
+    let inherited: TaintLevel | null = created ? null : this.runs.threadTaint(conv.id)
+    inheritTaint(this.runs, run.id, inherited, { tool: 'conversation', reason: 'conversation', of: { threadId: conv.id } })
+    if (inherited !== 'outside') inherited = stricter(inherited, scope.openTaint(run.id, input.documentId))
     // TES-770: a run that read untrusted input (or an automation run an outside event started) taints the chat about it.
-    if (about?.tainted && !inherited) { recordTaint(this.runs, run.id, { tool: about.label, reason: 'run_context' }); inherited = true }
+    if (about?.taint) { inheritTaint(this.runs, run.id, about.taint, { tool: about.label, reason: 'run_context', of: { runId: about.id } }); inherited = stricter(inherited, about.taint) }
     // TES-770: an attached file is untrusted input (the person may not know what it says to a model).
-    if (att.views.length) { recordTaint(this.runs, run.id, { tool: att.views.map((v) => `"${v.name}"`).join(', '), reason: 'attachment' }); inherited = true }
+    if (att.views.length) { recordTaint(this.runs, run.id, { tool: att.views.map((v) => `"${v.name}"`).join(', '), reason: 'attachment' }); inherited = 'outside' }
     const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: input.via ?? 'studio', label: `${user.name || user.email} via AI`,
       agentId: agent.id, agentName: agent.name, aiRunId: run.id }
     const { ctx: actx, box } = scope.running(tag, () => loaded, p.box.own)
@@ -693,7 +698,7 @@ export class AssistantService {
       const id = recordAiUsage(this.app, {
         projectId: scope.projectId, ...who, principalLabel: tag.label, feature: 'assistant', dataset: scope.dataset || null, conversationId: convId, messageId,
         agentId: agent.id, runId: run.id, stepSeq: r.stepSeq ?? null,
-        provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
+        provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
         latencyMs: Date.now() - r.started, status, ...(r.err ? callErrorLog(r.err) : status === 'refused' ? { errorCode: 'agent_refused' } : {}),
         requestId: input.requestId ?? null,
@@ -795,7 +800,7 @@ export class AssistantService {
       // TES-933: Separe makes the dry run itself, as the person, and the card shows its result: one card, one click. Not
       // while a proposed change is applied first: what would be checked is not what would run. In an AI call scope as Run is,
       // so the check refuses what Run refuses (a field the schema does not have).
-      const check = after || !actx ? null : await checkCall(c.tool, c.args, (args) => runInAiCall({ runId: run.id, projectId: actx.project.id, agentId: agent.id, floorApproved: false, writes: 0, tainted: this.runs.threadTainted(convId) },
+      const check = after || !actx ? null : await checkCall(c.tool, c.args, (args) => runInAiCall({ runId: run.id, projectId: actx.project.id, agentId: agent.id, floorApproved: false, writes: 0, taint: this.runs.threadTaint(convId) },
         () => c.tool.run(args, actx, { ...idle, runId: run.id, seq: c.seq, idempotencyKey: `${run.id}:s${c.seq}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag })))
       const view: HeldCall = { approvalId: a.id, tool: c.tool.name, title: c.tool.title ?? c.tool.name, reason: c.reason, args: cardArgs(c.tool, c.args),
         destructive: dangerous(c), ...(publishes.length ? { publishes: publishes.map((t) => t.id) } : {}), ...(dry ? { dryRun: true as const } : {}), ...(check ? { check } : {}), status: 'pending', expiresAt: a.expiresAt }
@@ -835,7 +840,7 @@ export class AssistantService {
           return view
         } },
       limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: scope.cacheKey, ...(persona.effort ? { effort: persona.effort } : {}),
-      tainted: inherited, taintTypes: scope.taintTypes,
+      taint: inherited, taintTypes: scope.taintTypes,
       checkBudget, record: (r) => record(r), drain: () => pending.splice(0),
     })
     let r: IteratorResult<import('../runtime/loop.ts').LoopEvent<AssistantEvent>, LoopResult>
@@ -1029,9 +1034,16 @@ export class AssistantService {
     return blockingProposals(this.app.admin.db, { conversationId }, ctx.ds.name, publishTargets(a.tool, a.args), a.runId).pending.map((p) => p.id)
   }
 
+  #because(h: HeldCall, reader: Access) {
+    const a = h.reason.startsWith('egress_after_') ? runApprovals(this.app.admin.db).get(h.approvalId) : null
+    return a ? heldBecause(this.app, reader, this.runs, a) : null
+  }
+
   /** TES-933: a held call as its reader sees it: what it would do in words (made now, for this reader), the stored check as part of them. */
   shownCall(h: HeldCall, args: Record<string, unknown> | null, tool: PreviewTool | null, reader: Access | null, dataset: string, own: boolean): HeldCall {
-    const { check, ...rest } = h
+    const { check, ...stored } = h
+    const because = reader ? this.#because(h, reader) : null
+    const rest = because ? { ...stored, because } : stored
     // Without the tool (its module is off, or the reader does not have it) or the stored call: from the card's own arguments, which are masked already.
     const shown = tool && args ? args : cardValues(h.args)
     const t: PreviewTool = tool && args ? tool : { name: h.tool, title: h.title, description: h.title, annotations: { readOnlyHint: false, destructiveHint: h.destructive, idempotentHint: false, openWorldHint: false }, inputSchema: { properties: shown } }
@@ -1162,11 +1174,11 @@ export class AssistantService {
     try {
       // TES-560: the person approved this exact call: its writes count as their review of the content it carries.
       // Not under "see as": the review would be credited to the person being seen as (isPerson).
-      const call = () => runInAiCall({ runId: run.id, projectId, agentId: agent.id, floorApproved: true, writes: 0, tainted: this.runs.threadTainted(conv.id) }, () => ran.run(args, runCtx as Ctx, env))
+      const call = () => runInAiCall({ runId: run.id, projectId, agentId: agent.id, floorApproved: true, writes: 0, taint: this.runs.threadTaint(conv.id) }, () => ran.run(args, runCtx as Ctx, env))
       // TES-551 (M3): inside a read tracker; its result joins the conversation, so an untrusted one taints it.
-      const { result: pending, tracker } = trackReads(types, async () => (ctx && isPerson(ctx.access) ? runApprovedBy({ userId: user.id, tag, heldAt: a.createdAt }, call) : call()))
+      const { result: pending, tracker } = trackReads(types, async () => (ctx && isPerson(ctx.access) ? runApprovedBy({ userId: user.id, tag, heldAt: a.createdAt }, call) : call()), projectId ? originJudge(this.app, projectId) : undefined)
       const r = await pending
-      const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, tracker.touched)
+      const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, tracker)
       if (taint) recordTaint(this.runs, run.id, taint)
       // Secrets the call returns (a token, a hook key, an invite link) go to the person once, never to the model or storage.
       const clean = withoutSecrets(r instanceof ToolOutput ? r.data : r)

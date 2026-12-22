@@ -17,7 +17,7 @@ import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type DecideExtra, type Task } from '@/lib/tasks'
 import type { ApprovalRequest, CallPreview as CallPreviewData } from '@/lib/agent'
 import { docPath } from '@/lib/links'
-import { HOLD_REASON } from '@/lib/ai-agents'
+import { holdReason, type ReadBefore } from '@/lib/ai-agents'
 import type { Change, SchemaCard } from '@/lib/assistant'
 import { useShortcut } from '@/lib/hooks'
 import { qk } from '@/lib/queries'
@@ -49,7 +49,7 @@ export const REVIEW_KINDS = ['ai_proposal', 'ai_call', 'tool_call', 'ai_instruct
 type RunRef = { id: string; status: string; task?: string } | null
 type AgentRef = { id: string; slug: string; name: string } | null
 interface CallDetails {
-  approvalId: string; runId: string; agent: AgentRef; tool: string; reason: string; dataset: string
+  approvalId: string; runId: string; agent: AgentRef; tool: string; reason: string; /** TES-935 */ because?: ReadBefore | null; dataset: string
   args: Record<string, unknown> | null; expiresAt: string; decidedBy: string | null; comment: string | null; runStatus: string | null; hidden?: boolean; run?: RunRef; /** TES-933 */ preview?: CallPreviewData
 }
 interface Decision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string; /** TES-931: closed without a person */ replacedBy?: string; reverted?: true }
@@ -410,7 +410,7 @@ function CallItem(props: ItemProps) {
       <ApprovalCard icon={Hand} data-testid="ai-call-task" data-id={t.id} data-status={t.status} data-tool={d.tool} aria-label={t.title}
         header={<><span className="min-w-0 text-sm font-medium break-words" data-testid="approval-headline">{question ? `${d.agent?.name ?? 'An agent'} asks you a question` : callHeadline(d.preview, d.tool)}</span>{d.preview && <EffectBadges preview={d.preview} />}{t.status !== 'open' && <ApprovalBadge status={t.status} />}</>}
         actions={<Buttons {...props} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
-        <p className="text-xs text-foreground/80" data-testid="ai-call-reason">{HOLD_REASON[d.reason] ?? d.reason}.</p>
+        <p className="text-xs text-foreground/80" data-testid="ai-call-reason">{holdReason(d.reason, d.because)}.</p>
         {d.preview ? <CallPreview preview={d.preview} to={p.to} dataset={p.ds} /> : t.summary && <p className={cn('whitespace-pre-wrap [overflow-wrap:anywhere]', question ? 'text-sm' : 'text-xs text-muted-foreground')}>{t.summary}</p>}
         <Meta>
           {!question && <span>{d.agent?.name ?? 'An agent'}</span>}

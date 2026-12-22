@@ -9,7 +9,8 @@
 // The floor is fixed in code and holds at every level, whatever a policy or an agent profile says: deleting content,
 // datasets, projects or assets; members, roles, tokens, agents, agent policies, organization and instance settings;
 // restoring snapshots and copying to another server; AI configuration (instructions, their restores and locks, AI
-// settings); and sending data out or publishing after the run read untrusted input (src/ai/runtime/taint.ts). M1 uses
+// settings); and sending data out or publishing after the run read text from outside, or sending data out after it read
+// private content of the project's members (src/ai/runtime/taint.ts). M1 uses
 // suggest (the assistant) and approve; `auto` exists so the floor is tested at every level (an admin can set it on a
 // custom agent in M2, only when the agent's role may publish).
 import { covers } from '../mcp/policy.ts'
@@ -60,7 +61,7 @@ export type Autonomy = (typeof AUTONOMY_LEVELS)[number]
 export const DEFAULT_AUTONOMY: Autonomy = 'approve'
 
 /** Why a call always waits for a person. */
-export type FloorReason = 'boundary' | 'delete' | 'admin' | 'people' | 'tokens' | 'agents' | 'snapshots' | 'copy' | 'organization' | 'instance' | 'ai' | 'egress_after_untrusted' | 'exposes_private'
+export type FloorReason = 'boundary' | 'delete' | 'admin' | 'people' | 'tokens' | 'agents' | 'snapshots' | 'copy' | 'organization' | 'instance' | 'ai' | 'egress_after_untrusted' | /** TES-935 */ 'egress_after_internal' | 'exposes_private'
 
 /** What the runtime knows about a tool when it decides (from the registry, never from the model). */
 export interface RuntimeToolFacts {
@@ -73,7 +74,7 @@ export interface RuntimeToolFacts {
   /** The tool can send data out of Separe (webhooks, http.request, email, fetching a URL with data in it). */
   egress?: boolean
   /** The tool's output is untrusted (form submissions, outsiders' comments, fetched URLs, imports). */
-  untrustedOutput?: boolean
+  untrustedOutput?: boolean | 'documents'
   /** The tool only stores a proposal a person applies later; it writes no content (propose_edit, propose_create). */
   proposes?: boolean
   /**
@@ -89,7 +90,12 @@ export interface RuntimeToolFacts {
   launches?: boolean
 }
 /** The state of the run the call belongs to. */
-export interface RunFacts { /** The run called an untrustedOutput tool earlier (section 10.3). */ tainted: boolean }
+export interface RunFacts {
+  /** The run read text from outside earlier (src/ai/runtime/taint.ts): publishing and sending data out wait. */
+  tainted: boolean
+  /** TES-935: it read private content of the project's members (and nothing from outside): only sending data out waits. */
+  internal?: boolean
+}
 
 const readOnly = (t: RuntimeToolFacts) => t.annotations?.readOnlyHint === true
 
@@ -124,10 +130,13 @@ const LIFECYCLE_GROUPS = new Set(['content.write', 'content.publish'])
 export function floorReason(t: RuntimeToolFacts, run: RunFacts): FloorReason | null {
   if (t.exposes) return 'exposes_private' // TES-587 (D5): before the egress rule, so the reason says what it is
   if (t.egress && run.tainted) return 'egress_after_untrusted'
+  if (t.egress && run.internal) return 'egress_after_internal'
   if (readOnly(t) || t.proposes) return null
   if (t.destroys || DELETES.test(t.name) || (t.annotations?.destructiveHint === true && !LIFECYCLE_GROUPS.has(t.group))) return 'delete'
   // TES-551 (M3): publishing is a way out too (src/ai/runtime/taint.ts).
   if ((t.publishes || t.launches) && run.tainted) return 'egress_after_untrusted'
+  // TES-935: text members wrote is trusted for publishing. Another run is not only a publish: starting one still waits.
+  if (t.launches && run.internal) return 'egress_after_internal'
   const facts = { name: t.name, group: t.group, readOnly: false, also: t.also }
   for (const f of FLOOR) if (covers(f.entry, facts)) return f.reason
   return t.approval ? 'boundary' : null // TES-856: modules, plugins, webhooks, CORS, promoting and settings files

@@ -31,6 +31,7 @@ COPY src/automations/definition/diff.ts /app/src/automations/definition/diff.ts
 COPY src/automations/definition/values.ts /app/src/automations/definition/values.ts
 COPY src/query/format.ts /app/src/query/format.ts
 COPY src/query/filter-ops.ts /app/src/query/filter-ops.ts
+COPY src/ai/goals/rules.ts /app/src/ai/goals/rules.ts
 COPY sdk/embed.js /app/sdk/embed.js
 COPY sdk/embed.d.ts /app/sdk/embed.d.ts
 COPY sdk/countries.js /app/sdk/countries.js

@@ -34,7 +34,7 @@ import { agentsStopped } from '../kill.ts'
 import { overBudget } from '../budget.ts'
 import { projectAiSettings } from '../access.ts'
 import { AUTONOMY_LEVELS, type Autonomy } from '../autonomy.ts'
-import { recordTaint } from './taint.ts'
+import { inheritTaint, stricter } from './taint.ts'
 import type { Run, StarterRef } from './store.ts'
 
 /** The tool's name (the runner runs it itself: the parent waits for the child). */
@@ -198,7 +198,7 @@ export function startChild(app: App, host: DelegationHost, o: {
     delegation: { rootRunId: rootId, depth: parent.depth + 1, key: o.key },
   }))
   // A tainted parent taints the child: its task was written after reading the untrusted input.
-  if (parent.tainted || runs.get(parent.id)?.tainted) recordTaint(runs, child.id, { tool: parent.id, reason: 'parent_run' })
+  inheritTaint(runs, child.id, stricter(parent.taint, runs.get(parent.id)?.taint), { tool: parent.id, reason: 'parent_run', of: { runId: parent.id } })
   app.activity.record({ action: 'ai.run_delegated', category: 'agents', projectId: pid, dataset, actor: { ...o.parentAccess }, target: { type: 'ai_run', id: child.id, label: agent.name },
     summary: `The ${parentAgent.name} agent handed a task to the ${agent.name} agent`, details: { runId: child.id, parentRunId: parent.id, rootRunId: rootId, depth: child.depth, agent: agent.slug, from: parentAgent.slug, budgetUsd: slice, dryRun: child.dryRun, ...(narrowed.length ? { narrowed } : {}) } })
   host.kick()

@@ -2,6 +2,7 @@
 // ticked by hand). Shown on the Studio dashboard, served by GET /v1/projects/:pid/onboarding and MCP
 // get_project_context (setup). Dismissing hides the card for one user in one project (admin `meta` table, no migration).
 // Guide: docs/guides/projects.md#getting-started-checklist.
+import { untracked } from '../lib/read-tracker.ts'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
@@ -124,7 +125,8 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
   const datasets = app.admin.datasets(projectId)
   const ds = datasets.find((d) => d.name === project.settings.defaultDataset) ?? datasets[0]
   let published = 0
-  const counts = (d: Doc) => !access || app.content.canRead({ project, ds: ds!, access }, d) // TES-455: per document (C15 canRead)
+  // TES-455: per document (C15 canRead). TES-935: untracked, a count is not a read of what the documents say.
+  const counts = (d: Doc) => !access || untracked(() => app.content.canRead({ project, ds: ds!, access }, d))
   if (ds) for (const d of app.store.load(ds).values()) { if (!d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.') && !d._id.includes('.') && counts(d)) published++ }
   const showLabels = !access || can(access, 'admin')
   const label = (t: { label: string }) => showLabels ? `"${t.label}"` : 'a token'

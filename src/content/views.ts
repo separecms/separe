@@ -1,6 +1,6 @@
 // Content service, reads: the views of a dataset (perspectives, release overlays), who may see what (read scopes,
 // private types and documents, `viewFor`), queries and the query result cache.
-import { noteDoc, noteRead, noteUntrusted, readTracker } from '../lib/read-tracker.ts' // TES-551 (M3)
+import { noteDoc, noteDocs, noteUntrusted, readTracker } from '../lib/read-tracker.ts' // TES-551 (M3)
 import { createHash } from 'node:crypto'
 import { runQuery, filterView, perspectiveViews, cacheTagsFor, prepareQuery, queryBudget, assertResultSize, maxResultBytes, QueryError, type DatasetView, type Doc } from '../query/index.ts'
 import { evaluate, evaluateIn } from '../query/evaluate.ts'
@@ -323,7 +323,7 @@ export class ContentViews {
     const ok = this.#canRead(ctx, doc, perspective)
     // TES-551 (M3, security review): inside an AI tool call, a document of a fully private type the caller may read
     // taints the run (src/lib/read-tracker.ts), whatever the tool's output looks like.
-    if (ok && doc) noteDoc(doc)
+    if (ok && doc) noteDoc(doc, ctx.ds)
     return ok
   }
   /**
@@ -339,7 +339,7 @@ export class ContentViews {
   /** canRead without restricted documents (TES-556): the type-scoped views, shared by readers of one type scope, use it. */
   #canReadTyped(ctx: Ctx, doc: Doc, perspective: Perspective): boolean {
     const ok = this.#canRead(ctx, doc, perspective, false)
-    if (ok) noteDoc(doc)
+    if (ok) noteDoc(doc, ctx.ds)
     return ok
   }
   #canRead(ctx: Ctx, doc: Doc | null | undefined, perspective: Perspective = 'raw', sharing = true): boolean {
@@ -474,7 +474,7 @@ export class ContentViews {
     const v = this.#viewFor(ctx, perspective, opts)
     // TES-551 (M3, security review): inside an AI tool call, the view reports the fully private types a query reads
     // (by id, by type, or a scan of everything that holds one): the run is tainted from what it read.
-    return readTracker() ? trackedView(v) : v
+    return readTracker() ? trackedView(v, ctx.ds) : v
   }
   #viewFor(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
     const v = this.#documentView(ctx, perspective, opts)
@@ -1093,12 +1093,11 @@ export function collectRefs(v: unknown, out: { id: string; weak: boolean }[] = [
 }
 
 /** TES-551 (M3): a view that reports fully private types it hands out to the active read tracker. */
-function trackedView(v: DatasetView): DatasetView {
-  const t = readTracker()
-  if (!t) return v
+function trackedView(v: DatasetView, ds: Dataset): DatasetView {
+  if (!readTracker()) return v
   return {
-    all: () => { const all = v.all(); for (const d of all) { if (t.touched) break; noteDoc(d) } return all },
-    byType: (type) => { const docs = v.byType(type); if (docs.length) noteRead(type); for (const d of docs) { if (t.touched) break; noteDoc(d) } return docs },
-    byId: (id) => { const d = v.byId(id); noteDoc(d); return d },
+    all: () => { const all = v.all(); noteDocs(all, ds); return all },
+    byType: (type) => { const docs = v.byType(type); noteDocs(docs, ds); return docs },
+    byId: (id) => { const d = v.byId(id); noteDoc(d, ds); return d },
   }
 }

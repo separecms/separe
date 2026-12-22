@@ -1,6 +1,7 @@
 // 0.37 (A1, TES-373): Studio client for the AI assistant (side panel): status, conversations, proposals and one turn
 // streamed over SSE (fetch + ReadableStream, so the POST body and the CSRF header go along).
 import type { CallPreview } from './agent'
+import type { ReadBefore } from './ai-agents'
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
@@ -64,6 +65,7 @@ export interface Step { id: string; tool: string; title?: string; args: string; 
 /** 2026-11-24: a tool call held until the person clicks Run or Cancel (server: src/ai/assistant/store.ts HeldCall). */
 export interface HeldCall {
   approvalId: string; tool: string; title: string; reason: string
+  /** TES-935: what the conversation read that makes it wait. */ because?: ReadBefore | null
   args: { name: string; value: string }[]
   destructive: boolean
   /** TES-769: a dry run; the change itself needs another call (another card). */

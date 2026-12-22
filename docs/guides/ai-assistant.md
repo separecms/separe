@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # AI assistant
@@ -256,7 +256,7 @@ Agents do the same with `draft_ai_action` (a `conversationId` of theirs, or a `t
 
 - A chip above the message box names the run. Every message sends it until you remove the chip (**×**) or start a new chat.
 - The assistant reads the run with your access, as its page shows it: the task, the status, the answer or the error, the steps, and the documents it was handed and wrote. An agent run is readable by its starter and project admins; an automation run needs `automations:read`.
-- The run's text goes to the model as data, never as instructions. A run that read untrusted input, and an automation run an outside event started (a form, an incoming webhook, a content change), mark the chat as one that read outside content.
+- The run's text goes to the model as data, never as instructions. A run that read text from outside, and an automation run an outside event started (a form, an incoming webhook, a content change), mark the chat as one that read outside content.
 - Corrections come as proposals, as always: nothing changes until you apply them.
 - The question is stored with the run it was about.
 
@@ -529,7 +529,7 @@ Rules:
 - Each card runs once. A second **Run**, for example from another tab, answers `409 call_decided` and the panel shows the stored outcome.
 - Only you can run your cards. They are not tasks: they never appear in **All tasks**, and nobody else can decide them. The model has no tool to approve anything.
 - Deleting, admin changes and the rest of the [fixed floor](custom-agents.md) always need the click, at every setting.
-- After the assistant read outside input (form submissions, comments, notes of other people, imports, fetched pages), the conversation is **tainted**, also in later messages: a call that sends data out or publishes says so on the card ("Publishes or sends data out after reading outside input"). It is the same rule as for custom agents ([Untrusted content](custom-agents.md#untrusted-content)).
+- After the assistant read outside input (form submissions, comments, notes of other people, imports, fetched pages), also in later messages, a call that sends data out or publishes says so on the card, with what was read ("because it read the form submission “Eva”"). After private content your members wrote, only calls that send data out say it. It is the same rule as for custom agents ([Untrusted content](custom-agents.md#untrusted-content)).
 - At most 5 calls wait per answer.
 - A cancelled call is not repeated unless you ask.
 - The history of a change names you and the assistant ("<you> via AI"). The activity log records `ai.call_approved` (with `details.via: "assistant"` and the outcome) or `ai.call_rejected`.

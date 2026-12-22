@@ -77,6 +77,7 @@ export function InstanceAiProjects() {
 }
 
 const modelsText = (p: InstanceAiProject) => {
+  if (p.source === 'organization') return 'Organization’s connection' // TES-864
   if (!p.models) return 'Instance default'
   const names = p.models.map((m) => m.model)
   return names.length > 2 ? `${names[0]} + ${names.length - 1} fallbacks` : names.join(' → ')
@@ -112,7 +113,7 @@ function ProjectRow({ p }: { p: InstanceAiProject }) {
           {busy && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
         </span>
       </Cell>
-      <Cell label="Models"><span className={cn('block truncate text-sm', !p.models && 'text-muted-foreground', p.models && 'font-mono text-xs')} title={p.models?.map((m) => `${m.provider}/${m.model}`).join(', ')} data-testid="ai-project-models">{modelsText(p)}</span></Cell>
+      <Cell label="Models"><span className={cn('block truncate text-sm', !p.models || p.source === 'organization' ? 'text-muted-foreground' : 'font-mono text-xs')} title={p.models?.map((m) => `${m.provider}/${m.model}`).join(', ')} data-testid="ai-project-models">{modelsText(p)}</span></Cell>
       <Cell label="Budget"><BudgetBar spent={p.spend.spentUsd} limit={p.spend.limitUsd} period={p.spend.period} compact /></Cell>
       <Cell label="Log kept"><span className="text-sm tabular-nums">{p.logRetentionDays} days</span></Cell>
       <div className="hidden justify-end @4xl:flex">

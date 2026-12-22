@@ -7,6 +7,7 @@
 //   pause    GET|PUT /v1/instance/ai/agents/pause, /v1/organizations/:oid/ai/agents/pause, /v1/projects/:pid/ai/agents/pause
 //   templates (TES-551 M6) GET|POST /v1/organizations/:oid/ai/agent-templates, GET|PUT|DELETE …/:id; GET /v1/projects/:pid/ai/agent-templates,
 //            POST /v1/projects/:pid/ai/agents/from-template, POST …/agents/:id/update-from-template
+import type { GoalMatch, GoalRule } from '../../../src/ai/goals/rules.ts' // TES-935: types only
 import type { CallPreview } from './agent'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -34,6 +35,8 @@ export interface AgentView {
   spend?: AgentSpend
   /** TES-713, GET …/agents/:id of a custom agent: tools offered to its runs, the cap, and the tools cut beyond it (by name). */
   toolList?: { offered: number; max: number; leftOut: string[] }
+  /** TES-935, custom agents (one agent, and what a create, update or dry run returns): what it does alone. */
+  abilities?: AgentAbilities
   /** TES-551 (M6): the organization template it was copied from; locked: its instructions change only from the template. */
   template?: { templateId: string; organizationId: string; slug: string; version: number; locked: boolean } | null
   /** TES-772, GET …/agents/:id of a custom agent: what it did (the runs you may read). */
@@ -71,26 +74,46 @@ export const TRUST_ACTIONS: { entry: string; label: string }[] = [
   { entry: 'automations', label: 'Run automations' },
 ]
 export type TrustChoice = 'default' | 'ask' | TrustLevel
-export const TRUST_CHOICE_LABEL: Record<TrustChoice, string> = { default: 'As its autonomy says', ask: 'Ask a person first', propose: 'Propose', notify: 'Act and notify', silent: 'Act silently' }
+export const TRUST_CHOICE_LABEL: Record<TrustChoice, string> = { default: 'As its level says', ask: 'Ask a person first', propose: 'Propose', notify: 'Act and notify', silent: 'Act silently' }
 
 /**
- * TES-773: what a change of one action ends in, and which setting decides it. The same order as the server
- * (src/ai/autonomy.ts decideCall), below the fixed floor that always waits: the role and Never allow (the tool is not
- * there), then autonomy Suggest (every change is a proposal unless the action is set to act), then Ask a person first
- * (the action's own entry or a wider one, such as Every change), then the action's choice. Whoever starts a run can add
- * their own ask-first entries; this shows the agent's own settings.
+ * TES-935: what the agent does alone (GET …/agents/:id, and every create, update and dry run), from the server
+ * (src/ai/abilities.ts), which asks the function that decides the calls of its runs. The Studio only finds the words.
  */
-export type ActionOutcome = 'never' | 'propose' | 'ask' | 'notify' | 'silent' | 'act'
-export const ACTION_OUTCOME_TEXT: Record<ActionOutcome, string> = {
-  never: 'It cannot do this.',
-  propose: 'Each change becomes a proposal a person applies.',
-  ask: 'Each call waits for a person.',
-  notify: 'It acts and tells the person who started the run.',
-  silent: 'It acts and tells nobody. The run and the activity log still show it.',
-  act: 'It acts. The run and the activity log show it.',
+export type AbilityOutcome = 'can' | 'asks' | 'cannot'
+export interface AgentAbility {
+  id: string; title: string; outcome: AbilityOutcome; by: 'level' | 'role' | 'tools' | 'never_allow' | 'ask_first' | 'trust' | 'always'
+  /** The entry of the list that decides, when it is wider than the action. */ via?: string
+  notify?: true; /** What it reads later makes the action wait. */ after?: { outside?: true; team?: true }
+  except?: { tool: string; title: string; outcome: AbilityOutcome }[]
 }
-export interface ActionEffect { outcome: ActionOutcome; by: 'role' | 'deny' | 'autonomy' | 'ask' | 'trust'; /** The wider entry that decides (Every change, a group). */ via?: string }
-type EffectInput = { role: AgentRole | null; autonomy: Autonomy; requireApproval: readonly string[]; trust?: Readonly<Record<string, TrustLevel>> | null; deny?: readonly string[] }
+export interface UnreadableType { type: string; title: string; form: boolean }
+export interface AgentAbilities { list: AgentAbility[]; unreadable: UnreadableType[] }
+/** The actions of the list, as a sentence goes on after Can, Asks first and Cannot. */
+export const ABILITY_WORDS: Record<string, string> = {
+  suggest: 'Suggest changes for a person to apply', 'content.write': 'Write and change drafts', 'content.publish': 'Publish and unpublish', media: 'Upload and change media',
+  automations: 'Run automations', delete: 'Delete content', send: 'Send data out or open web addresses',
+}
+const EXCEPT: Record<AbilityOutcome, string> = { can: 'Can alone', asks: 'Asks first', cannot: 'Cannot' }
+/** Why, in one short line; null when the level alone says it. */
+export function abilityReason(x: AgentAbility): string | null {
+  const parts: string[] = []
+  const entry = x.via === 'writes' ? 'Every change' : x.via
+  if (x.outcome === 'cannot') {
+    parts.push(x.by === 'role' ? 'Its role may not.' : x.by === 'never_allow' ? (entry ? `“Never allow” lists ${entry}.` : '“Never allow” lists it.') : x.by === 'tools' ? 'None of its tools does it.' : 'It only suggests changes.')
+  } else if (x.outcome === 'asks') {
+    if (x.by === 'ask_first') parts.push(entry ? `“Ask a person first” lists ${entry}.` : '“Ask a person first” lists it.')
+    else if (x.by === 'always') parts.push('Always, for every agent.')
+  } else {
+    if (x.notify) parts.push('It tells the person who started the run.')
+    if (x.after?.outside) parts.push(x.after.team ? 'Asks first after it read private content or text from outside.' : 'Asks first after it read text from outside.')
+  }
+  for (const o of ['can', 'asks', 'cannot'] as const) {
+    const t = (x.except ?? []).filter((e) => e.outcome === o).map((e) => e.title)
+    if (t.length) parts.push(`${EXCEPT[o]}: ${t.slice(0, 3).join(', ')}${t.length > 3 ? ` and ${t.length - 3} more` : ''}.`)
+  }
+  return parts.join(' ') || null
+}
 
 /** Does a policy entry cover the writes of an action (a policy group)? src/mcp/policy.ts covers, for groups. */
 export function coversAction(e: string, entry: string): boolean {
@@ -106,24 +129,27 @@ export function coversAction(e: string, entry: string): boolean {
 export function withoutOverriddenTrust(autonomy: Autonomy, requireApproval: readonly string[], trust: Readonly<Record<string, TrustLevel>>): Record<string, TrustLevel> {
   return Object.fromEntries(Object.entries(trust).filter(([k, v]) => (autonomy === 'suggest' && v === 'propose') || !requireApproval.some((e) => coversAction(e, k))))
 }
-/** The trust level that applies to an action: its own entry, else the longest entry that covers it (trustOf). */
-function trustFor(trust: EffectInput['trust'], entry: string): TrustLevel | null {
-  if (!trust) return null
-  if (trust[entry]) return trust[entry]
-  const best = Object.keys(trust).filter((k) => coversAction(k, entry)).sort((a, b) => b.length - a.length)[0]
-  return best ? trust[best] : null
+/**
+ * TES-935: the answer to "How much may it do alone?" as settings. "Publish too" needs a role that publishes and takes
+ * publishing off the ask-first list; leaving it puts both back (`before`: the role it had). "Write drafts" needs a role
+ * that writes. Everything else stays as it was set under Advanced.
+ */
+export function withLevel(d: { role: AgentRole; autonomy: Autonomy; requireApproval: string[] }, autonomy: Autonomy, before: AgentRole | null): { role: AgentRole; autonomy: Autonomy; requireApproval: string[]; roleBefore: AgentRole | null } {
+  const PUBLISH = 'content.publish'
+  if (autonomy === 'auto') return { autonomy, role: 'editor', requireApproval: d.requireApproval.filter((x) => x !== PUBLISH), roleBefore: d.autonomy === 'auto' ? before : d.role }
+  const left = d.autonomy === 'auto'
+  const role = left && before ? before : d.role
+  return { autonomy, role: autonomy === 'approve' && role === 'viewer' ? 'contributor' : role, requireApproval: left && !d.requireApproval.includes(PUBLISH) ? [PUBLISH, ...d.requireApproval] : d.requireApproval, roleBefore: null }
 }
-export function actionEffect(a: EffectInput, entry: string): ActionEffect {
-  if (a.role === 'viewer' || (entry === 'content.publish' && a.role && a.role !== 'editor')) return { outcome: 'never', by: 'role' }
-  const denied = a.deny?.find((e) => coversAction(e, entry))
-  if (denied) return { outcome: 'never', by: 'deny', via: denied }
-  const level = trustFor(a.trust, entry)
-  if (a.autonomy === 'suggest' && level !== 'notify' && level !== 'silent') return { outcome: 'propose', by: level === 'propose' ? 'trust' : 'autonomy' }
-  const ask = a.requireApproval.find((e) => coversAction(e, entry))
-  if (ask) return { outcome: 'ask', by: 'ask', ...(ask !== entry ? { via: ask } : {}) }
-  if (level) return { outcome: level, by: 'trust' }
-  return { outcome: 'act', by: 'autonomy' }
-}
+
+/**
+ * TES-935: what a run read that makes its calls wait: `outside` (text from outside: publishing and sending data out),
+ * `team` (private content of the project's members: only sending data out). `text` follows "because it read …"; it names
+ * the document only to readers who may read it.
+ */
+export interface ReadBefore { level: 'outside' | 'team'; text: string; document: { dataset: string; id: string; type: string; title: string } | null }
+export const READ_BADGE: Record<ReadBefore['level'], string> = { outside: 'Read text from outside', team: 'Read private content' }
+export const readBadgeHint = (t: ReadBefore) => `It read ${t.text}. ${t.level === 'outside' ? 'Publishing and sending data out wait for a person' : 'Sending data out waits for a person; publishing does not'} in this run.`
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
 export type RunTrigger = 'studio' | 'mcp' | 'api' | 'automation' | 'schedule' | 'chat'
@@ -134,6 +160,8 @@ export interface RunListItem {
   trigger: RunTrigger; starter: string; status: RunStatus
   /** What a waiting run waits for; TES-844: `paused` by a person (`by`, `at`); on a running run, a pause it takes after its step. */
   waiting: { kind: string; id: string; by?: string; at?: string } | null; tainted: boolean
+  /** TES-935: what it read that makes later calls wait, in words for this reader. */
+  taintSource?: ReadBefore | null
   steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; budgetUsd: number | null; reservedUsd: number
   writes: number; activeMs: number; dryRun: boolean; attempts: number; error: { code: string; message: string; hint?: string } | null; stopped?: RunStop | null
   createdAt: string; startedAt: string | null; finishedAt: string | null; background: boolean; automationRunId?: string | null; threadId?: string | null
@@ -162,7 +190,7 @@ export const REPLAY_MODE_LABEL: Record<ReplayMode, string> = { dry_run: 'Dry run
 export const REPLAY_MODE_HINT: Record<ReplayMode, string> = {
   dry_run: 'Changes are only checked. Nothing is written.',
   proposals: 'Every change waits in All tasks as a proposal.',
-  live: 'It works as the run did: it writes what its autonomy allows.',
+  live: 'It works as the run did: it writes what its level allows.',
 }
 /** TES-772: how a run ended for a person, and one plain line of what it did. */
 export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing' | 'stopped' | 'cancelled'
@@ -193,10 +221,12 @@ export interface RunStepRow {
   costUsd?: number | null; tokens?: { in: number; out: number; cached: number }
   /** TES-772: the documents this step wrote, and how many of them were reverted (revert per step). */
   wrote?: number; reverted?: number
+  /** TES-935: a `tainted` note: what kind of text it read. */
+  taint?: ReadBefore['level']
 }
 export interface RunApprovalRow {
   id: string; tool: string; args: unknown; reason: string; summary?: string; status: 'pending' | 'approved' | 'rejected' | 'used' | 'expired' | 'cancelled'
-  comment: string | null; decidedBy: string | null; decidedAt: string | null; expiresAt: string; createdAt?: string; taskId: string
+  comment: string | null; decidedBy: string | null; decidedAt: string | null; expiresAt: string; createdAt?: string; taskId: string; /** TES-935 */ because?: ReadBefore | null
   /** TES-933: what the call would do, in words. */ preview?: CallPreview
 }
 export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
@@ -280,7 +310,7 @@ export const agentTemplatesApi = {
 /** TES-551: the fields "Update from template" takes, and what it does with each one that differs. */
 export type TemplateField = 'description' | 'icon' | 'role' | 'tools' | 'autonomy' | 'requireApproval' | 'budget' | 'limits' | 'instructions'
 export const TEMPLATE_FIELD_LABEL: Record<TemplateField, string> = {
-  description: 'Description', icon: 'Icon', role: 'Role', tools: 'Tools', autonomy: 'Autonomy', requireApproval: 'Ask a person first', budget: 'Budget', limits: 'Limits per run', instructions: 'Instructions',
+  description: 'Description', icon: 'Icon', role: 'Role', tools: 'Tools', autonomy: 'How much it does alone', requireApproval: 'Ask a person first', budget: 'Budget', limits: 'Limits per run', instructions: 'Instructions',
 }
 export interface TemplateChange { field: TemplateField; project: unknown; template: unknown; action: 'take' | 'keep'; why: 'template_changed' | 'project_override' | 'taken' | 'locked' }
 export interface TemplateUpdate { from: number; to: number; locked: boolean; changed: boolean; instructionsChanged: boolean; changes: TemplateChange[]; taken: TemplateField[]; kept: TemplateField[]; dryRun?: true; agent?: AgentView }
@@ -327,13 +357,15 @@ export const ROLE_LABEL: Record<AgentRole, string> = { viewer: 'Viewer', contrib
 export const ROLE_HINT: Record<AgentRole, string> = {
   viewer: 'Reads content. Writes nothing.',
   contributor: 'Writes drafts and uploads media. Never publishes.',
-  editor: 'Also publishes. Needed for autonomy Auto.',
+  editor: 'Also publishes. Needed for “Publish too”.',
 }
-export const AUTONOMY_LABEL: Record<Autonomy, string> = { suggest: 'Suggest', approve: 'Approve', auto: 'Auto' }
+/** TES-935: the question the three levels answer (API: autonomy suggest, approve, auto). */
+export const AUTONOMY_QUESTION = 'How much may it do alone?'
+export const AUTONOMY_LABEL: Record<Autonomy, string> = { suggest: 'Suggest changes', approve: 'Write drafts', auto: 'Publish too' }
 export const AUTONOMY_HINT: Record<Autonomy, string> = {
-  suggest: 'Proposes changes; a person applies each one. An action set to act can still act.',
-  approve: 'Writes drafts. What you set to ask first waits for a person.',
-  auto: 'Acts within its role, budget and limits. What you set to ask first still waits for a person.',
+  suggest: 'A person applies each change.',
+  approve: 'It saves its work as drafts. A person publishes them.',
+  auto: 'It publishes its work without waiting.',
 }
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   queued: 'Queued', running: 'Running', waiting: 'Waiting', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', timed_out: 'Timed out',
@@ -368,8 +400,15 @@ export const HOLD_REASON: Record<string, string> = {
   organization: 'Organization settings always wait for a person',
   instance: 'Server settings always wait for a person',
   ai: 'Changing AI instructions and settings always waits for a person',
-  egress_after_untrusted: 'Sending data out or publishing after reading untrusted input always waits for a person',
+  egress_after_untrusted: 'Publishing and sending data out wait for a person after it read text from outside',
+  egress_after_internal: 'Sending data out waits for a person after it read private content',
   exposes_private: 'Making a private file public (a form upload or comment attachment copied to the library) always waits for a person', // TES-587
+}
+/** TES-935: why a held call waits, naming what the run read when that is the reason ("… because it read the form submission “Eva”"). */
+export function holdReason(reason: string, because?: ReadBefore | null, words: Record<string, string> = HOLD_REASON): string {
+  if (because && reason === 'egress_after_untrusted') return `Publishing and sending data out wait for a person because it read ${because.text}`
+  if (because && reason === 'egress_after_internal') return `Sending data out waits for a person because it read ${because.text}`
+  return words[reason] ?? reason
 }
 /** "user:usr_…" → a short label (people's names come from the member list when given). */
 export function starterLabel(key: string, members?: Map<string, string>): string {
@@ -448,7 +487,8 @@ export function useRunEvents(pid: string, runIds: string[], onChange: () => void
 //   GET|POST /v1/projects/:pid/ai/agents/:id/goals, GET|PUT|DELETE …/goals/:goal, POST …/:goal/check,
 //   GET …/:goal/reports/:report, POST …/:goal/fix { report?, documents? } → a run at autonomy suggest
 export type GoalCheckKind = 'query' | 'validation' | 'references' | 'translations'
-export type GoalCheck = { kind: 'query'; filter: string; types?: string[] } | { kind: 'validation' | 'references' | 'translations'; types?: string[] }
+/** TES-935: `rules` picked from the schema; the server writes the `filter` from them. A filter without rules was written by hand. */
+export type GoalCheck = { kind: 'query'; filter?: string; types?: string[]; rules?: GoalRule[]; match?: GoalMatch } | { kind: 'validation' | 'references' | 'translations'; types?: string[] }
 export type GoalEvent = 'document.published' | 'asset.uploaded' | 'form.submitted' | 'goal.issues_found'
 /** TES-773: what an automatic check does with what it finds. */
 export type GoalMode = 'dry_run' | 'propose' | 'act'
@@ -487,14 +527,16 @@ export const goalsApi = (pid: string, agent: string) => {
     create: (body: GoalInput) => api<{ goal: Goal }>(b, { method: 'POST', body }).then((r) => r.goal),
     update: (id: string, body: Partial<GoalInput>) => api<{ goal: Goal; changed: string[] }>(`${b}/${enc(id)}`, { method: 'PUT', body }).then((r) => r.goal),
     remove: (id: string) => api<{ deleted: boolean; reports: number }>(`${b}/${enc(id)}`, { method: 'DELETE' }),
+    /** TES-935: what a check would find; nothing is saved. */
+    try: (check: GoalCheck, dataset: string | null) => api<{ check: GoalCheck; dataset: string; examined: number; missing: number; documents: GoalReportDocument[] }>(`${b}/try`, { method: 'POST', body: { check, ...(dataset ? { dataset } : {}) } }),
     check: (id: string) => api<{ report: GoalReport; goal: Goal }>(`${b}/${enc(id)}/check`, { method: 'POST', body: {} }),
     report: (id: string, report: string) => api<{ report: GoalReport; goal: Goal }>(`${b}/${enc(id)}/reports/${enc(report)}`).then((r) => r.report),
     fix: (id: string, report: string) => api<{ run: { id: string; status: RunStatus; autonomy: Autonomy; documents: string[] }; report: GoalReport }>(`${b}/${enc(id)}/fix`, { method: 'POST', body: { report } }),
   }
 }
-export const GOAL_CHECK_LABEL: Record<GoalCheckKind, string> = { query: 'Query', validation: 'Validation errors', references: 'Broken references', translations: 'Translations' }
+export const GOAL_CHECK_LABEL: Record<GoalCheckKind, string> = { query: 'Rules', validation: 'Validation errors', references: 'Broken references', translations: 'Translations' }
 export const GOAL_CHECK_HINT: Record<GoalCheckKind, string> = {
-  query: 'A GROQ filter that is true for a document that misses the goal.',
+  query: 'Documents whose fields break a rule you set.',
   validation: 'Documents with validation errors.',
   references: 'Documents that reference a missing document or asset.',
   translations: 'Translations that are missing or older than their source.',

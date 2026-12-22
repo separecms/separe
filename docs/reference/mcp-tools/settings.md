@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # MCP: settings
@@ -175,6 +175,7 @@ The value of each project section:
 - **`analytics`**: `{ enabled, sampleRate, ip, logParams, logReads, logAgents, slowQueryMs, alerts }`. `retentionDays` is shown here and set in `retention`.
 - **`email`**: provider, sender and credentials (write-only), and the branding of emails. These keys are Studio only. Reading shows which credentials are set, never their values.
 - **`ai`**: `{ enabled, models, budget, roles, assistant, knowledge, privateMedia, logRetentionDays }` ([AI](ai.md#ai)). `enabled`, `models`, `budget` and `roles` are Studio only. Always dry-run first.
+- **`ai`** (scope `organization`, administrators): the organization's AI connections, shaped as the instance section, with `projects` (whose connection each project uses). Reading only: changing them is Studio only ([Connections of an organization](../../guides/ai/projects.md#connections-of-an-organization)).
 - **`ai.personas`**: `{ personas?, enabled?, default? }`, the AI assistant's personas ([Personas](../http-api/ai.md#personas)): this level's own personas (the list replaces), `{ "<persona>": false }` to switch one off here (`null` inherits), and the default. Reading returns every persona here, the default and what the level stores. The same value in scope `organization` and `instance`. Studio only at every scope.
 - **`backups`**: `{ enabled, reason? }`, the project's backups switch. Instance admins only ([Server backups](instance.md#server-backups)).
 - **`feeds`**: the website's RSS, Atom and JSON feeds ([Feeds](../../guides/feeds.md)). The value takes `types` (`{ "<type>": { enabled, limit, fullContent, title, description } }`), `formats`, `limit`, `fullContent`, `title`, `description`, `siteFeed`, `terms`, `authors`, `hub`, `servedFrom` and `sites` (per-site overrides; the list replaces). `null` clears a key.

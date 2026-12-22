@@ -84,7 +84,7 @@ export function continueRun(app: App, access: Access, runId: string, o: { budget
   const next = runner.startRun(access, {
     agent: agent.id, task: run.task, input: run.input ?? undefined, documents: keep.length ? keep : undefined, dataset, dryRun: run.dryRun, autonomy: run.autonomy,
     budgetUsd: (o.budgetUsd ?? state.askedUsd) as number | undefined, trigger: o.trigger, origin: { kind: 'continue', runId: run.id, from: startOrigin(run.origin) },
-    ...(run.tainted ? { taintedBy: run.id, taintReason: 'continue' as const } : {}),
+    ...(run.taint ? { taintedBy: run.id, taintReason: 'continue' as const, taintLevel: run.taint } : {}),
     state: resumed(app, runner.runs, run, state),
     // In the transaction that creates it: two clicks (or a person and an agent) never continue one run twice.
     check: () => { const now = refusal(app, run, saved); if (now) throw now },

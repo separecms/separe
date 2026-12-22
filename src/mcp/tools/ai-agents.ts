@@ -39,7 +39,7 @@ export const registerAiAgentTools = () => registerToolProvider((tc: ToolContext)
       name: 'list_ai_agents', toolset: 'ai', title: 'List AI agents', group: 'ai', module: 'ai', perm: 'content:read', ann: 'read',
       description: 'The project\'s AI agents: the built-in assistant (the Studio assistant) and actions (AI actions and saved actions), and with the agents module its custom agents (their role, tools, autonomy, budget, limits, owner and whether they are on or paused). ' +
         'paused names a kill switch that stops every agent run (instance, organization or project). Their instructions are level agent (list_ai_instructions with agent). ' +
-        'agent (an id or slug): that one agent; a custom agent comes with its instructions, spend (spentUsd, reservedUsd, remainingUsd, resetsAt of its budget period) and toolList (offered, max, leftOut: tools its toolsets add beyond the cap), and activity (7 days of runs, successRate, costUsd, recent runs with report.line).',
+        'agent (an id or slug): that one agent; a custom agent comes with its instructions, spend (spentUsd, reservedUsd, remainingUsd, resetsAt of its budget period) and toolList (offered, max, leftOut: tools its toolsets add beyond the cap), abilities (what it can, asks first and cannot do; private types it cannot read), and activity (7 days of runs, successRate, costUsd, recent runs with report.line).',
       props: { agent: str('One agent (id or slug)'), templates: bool('Instead: the agent templates (admins), with params') },
       call: (a) => ({ method: 'GET', path: a.templates ? `/v1/projects/${pid}/ai/agent-templates` : a.agent ? `/v1/projects/${pid}/ai/agents/${enc(a.agent)}` : `/v1/projects/${pid}/ai/agents` }),
     }),

@@ -32,7 +32,7 @@ const AREAS = {
   account: { label: 'Account', account: '' },
   brand: { label: 'Brand and names', project: 'settings/general', organization: 'settings/general' },
   'email-transport': { label: 'Email delivery (transport, credentials, sender and branding)', project: 'settings/email', organization: 'settings/email', instance: 'email' },
-  'ai-providers': { label: 'AI providers and their keys', project: 'settings/ai/settings', instance: 'ai/providers' },
+  'ai-providers': { label: 'AI providers and their keys', project: 'settings/ai/settings', organization: 'settings/ai/connections', instance: 'ai/providers' },
   'ai-governance': { label: 'AI settings (who may use AI, models and budget)', project: 'settings/ai/settings', instance: 'ai/projects' },
   'ai-telemetry': { label: 'AI trace export', instance: 'ai' },
   'chat-connections': { label: 'Chat channels', project: 'settings/ai/chat' },
@@ -107,7 +107,7 @@ function projectBoundary(v: unknown): Boundary {
 /** An organization's name, slug and settings (agent access, the default role, the brand): Studio only. */
 const organizationBoundary = (v: unknown): Boundary => (has(v, 'name', 'slug', 'settings') ? studio('organization') : AGENT)
 /** A project's AI governance (who may use AI, its models and budget): Studio only; the assistant's name and the knowledge sources stay with agents. */
-const projectAiBoundary = (v: unknown): Boundary => (has(v, 'enabled', 'models', 'budget', 'roles') ? studio('ai-governance') : AGENT)
+const projectAiBoundary = (v: unknown): Boundary => (has(v, 'enabled', 'models', 'connection', 'budget', 'roles') ? studio('ai-governance') : AGENT)
 /** TES-888: who may share preview links: "nobody" is the safe direction (an agent may); opening sharing up waits for a person. */
 const previewSharingBoundary = (v: unknown): Boundary => (isObj(v) && v.share !== undefined && v.share !== 'nobody' ? approval('preview-sharing') : AGENT)
 /** TES-888: client details: turning an area off (false) is the safe direction (an agent may); recording more (true, or null to follow the level above again) waits for a person. */
@@ -219,6 +219,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
   [W, `${O}/backups/**`, studio('backup-targets')], // TES-925: the policy, its targets and its runs
   [W, `${O}/notification-channels/**`, studio('notification-channels')],
+  ['POST', `${O}/ai/test`, A], ['POST', `${O}/ai/models`, A], [W, `${O}/ai`, studio('ai-providers')], // TES-864
   [W, `${O}/ai/instructions/**`, studio('ai-instructions')], [W, `${O}/ai/personas`, studio('ai-personas')], [W, `${O}/ai/agent-templates/**`, studio('ai-agents')],
   ['PUT', `${O}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
   [W, `${O}/approvals/:id/decide`, A],
@@ -248,7 +249,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${P}/embed/settings`, studio('social-embeds')],
   // AI governance: agents, their goals and eval cases, instructions, personas, AI settings, the kill switch
   ['PUT', `${P}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
-  ['POST', `${P}/ai/agents/:id/goals/:goal/check`, A], ['POST', `${P}/ai/agents/:id/goals/:goal/fix`, A],
+  ['POST', `${P}/ai/agents/:id/goals/:goal/check`, A], ['POST', `${P}/ai/agents/:id/goals/try`, A], ['POST', `${P}/ai/agents/:id/goals/:goal/fix`, A],
   [W, `${P}/ai/agents/**`, studio('ai-agents')], [W, `${P}/ai/recipes/**`, studio('ai-agents')],
   ['POST', `${P}/ai/instructions/propose`, A],
   [W, `${P}/ai/instructions/**`, studio('ai-instructions')], [W, `${P}/ai/personas`, studio('ai-personas')],
@@ -344,7 +345,7 @@ const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
     backups: AGENT, feeds: AGENT,
   },
   organization: {
-    brand: studio('brand'), email: (a) => emailBoundary(a.value), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
+    brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
     modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
     activity: AGENT, dashboard: AGENT,
   },

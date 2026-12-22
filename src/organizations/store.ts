@@ -1,6 +1,7 @@
 // 0.18 (WS-O1): organization persistence. Tables come from 000_baseline.sql (SQLite and Postgres).
 // Documented in docs/guides/organizations.md. Access rules live in ./access.ts, routes in
 // src/server/routes/organizations.ts.
+import { organizationLlmKey } from '../ai/instance.ts' // TES-864
 import type { DatabaseSync } from 'node:sqlite'
 import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
 import { slugify as textSlug } from '../lib/text.ts'
@@ -156,6 +157,7 @@ export class OrganizationStore {
       this.#run('DELETE FROM organizations WHERE id = ?', id)
       const prefix = `notice:quota:${id}:`
       this.#run('DELETE FROM meta WHERE substr(key, 1, ?) = ?', prefix.length, prefix) // TES-530: its open quota episodes (no LIKE: ids may hold _)
+      this.#run('DELETE FROM meta WHERE key = ?', organizationLlmKey(id)) // TES-864: its AI connections and their keys
     })
   }
 

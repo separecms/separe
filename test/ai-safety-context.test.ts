@@ -94,9 +94,11 @@ before(async () => {
 test('marks: every tool that reads outsiders\' content or sends data out is marked; the rule is one function', () => {
   const owner = app.admin.userByEmail('owner@sec.test')!
   const tools = new Map(personTools(app, app.project(pid), app.identity.access({ kind: 'user', user: owner } as never, pid)).map((t) => [t.name, t]))
-  for (const n of ['list_comments', 'list_discussions', 'list_notes', 'list_email_messages', 'list_analytics_requests', 'list_activity', 'list_profiles', 'check_preview', 'resolve_embed', 'upload_asset', 'import_archive', 'list_ai_runs', 'list_tasks']) {
+  for (const n of ['list_comments', 'list_discussions', 'list_email_messages', 'list_analytics_requests', 'list_activity', 'list_profiles', 'check_preview', 'resolve_embed', 'upload_asset', 'import_archive', 'list_ai_runs', 'list_tasks']) {
     assert.equal(tools.get(n)?.untrustedOutput, true, `${n} is untrustedOutput`)
   }
+  // TES-935: a note tool names the notes it read, so the origin of each one decides (test/ai-content-trust.test.ts).
+  for (const n of ['list_notes', 'get_note']) assert.equal(tools.get(n)?.untrustedOutput, 'documents', n)
   for (const n of ['run_automation', 'test_automation', 'retry_automation_run', 'upsert_automation', 'send_test_email', 'update_plugin_settings', 'start_translation_job']) { // TES-856: invite_members is Studio only, no tool
     const t = tools.get(n)!
     assert.ok(t && sendsOut(t, {}), `${n} sends data out`)
