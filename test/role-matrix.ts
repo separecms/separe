@@ -86,7 +86,7 @@ export interface Person {
 }
 
 /** The Demo site's sidebar tools by permission (the Demo site has forms, a preview, two languages and every module on). */
-const NAV_READ = ['dashboard', 'content', 'media', 'releases', 'calendar', 'presentation', 'translations', 'trash', 'notes', 'inbox', 'query']
+const NAV_READ = ['dashboard', 'content', 'media', 'releases', 'calendar', 'relations', 'presentation', 'translations', 'trash', 'notes', 'inbox', 'query']
 const NAV_ALL = [...NAV_READ, 'submissions', 'discussions', 'automations', 'analytics', 'activity', 'email', 'schema']
 const without = (list: readonly string[], ...out: string[]) => list.filter((x) => !out.includes(x))
 

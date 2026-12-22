@@ -8,7 +8,7 @@
 //  - The budget (a project), the prompt cache by agent (the server) or the usage by agent (a project, ./AgentUsage).
 // The Analytics charts (TimeChart, Kpi, RankedBars, the reference palette): one axis per chart, thin marks, a legend only
 // for two series or more, numbers beside the bars.
-import { formatDate } from '@/lib/time'
+import { bucketDay, bucketLabel, bucketWords, timeBuckets, type Buckets } from '@/lib/time-buckets'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -25,60 +25,18 @@ import { AiFilterBar, NONE, periodBounds, previousLabel, useAiFilters, USAGE_DIM
 import { AgentUsage } from './AgentUsage'
 import { BudgetBar } from './parts'
 
-const HOUR = 3_600_000
 const DAY = 86_400_000
-const WEEK = 7 * DAY
 
 // ------------------------------------------------------------------------------------------------ the time series
 type Row = { t: number; cost: number; input: number; output: number; calls: number }
-export interface UsageSeries { rows: Row[]; interval: number; unit: 'hour' | 'day' | 'week'; trimmedFrom: number | null }
+export type UsageSeries = Buckets<Row>
 
-const utcDay = (t: number) => Math.floor(t / DAY) * DAY
-/** Weeks start on Monday (UTC). */
-const utcWeek = (t: number) => { const d = utcDay(t); return d - ((new Date(d).getUTCDay() + 6) % 7) * DAY }
-
-/**
- * The buckets of the charts, zeros where nothing happened: by hour when the server sent `byHour` (72 hours or less), else
- * by day, by week beyond 120 days. A period longer than its data starts at the first call (`trimmedFrom`), but shows
- * at least seven days.
- */
+/** The buckets of the charts (lib/time-buckets.ts): by hour when the server sent `byHour`, else by day or week. */
 export function usageSeries(u: AiUsage, bounds: { from: number | null; to: number | null }, now = Date.now()): UsageSeries {
-  const end = bounds.to !== null ? bounds.to - 1 : now
-  const zero = (t: number): Row => ({ t, cost: 0, input: 0, output: 0, calls: 0 })
-  const add = (r: Row, x: AiTotals) => { r.cost += x.costUsd; r.input += x.tokensIn; r.output += x.tokensOut; r.calls += x.calls }
-  if (u.byHour) {
-    const start = Math.floor((bounds.from ?? (u.byHour[0] ? Date.parse(u.byHour[0].hour) : end - 23 * HOUR)) / HOUR) * HOUR
-    const by = new Map(u.byHour.map((h) => [Date.parse(h.hour), h]))
-    const rows: Row[] = []
-    for (let t = start; t <= end; t += HOUR) { const r = zero(t); const h = by.get(t); if (h) add(r, h); rows.push(r) }
-    return { rows, interval: 3600, unit: 'hour', trimmedFrom: null }
-  }
-  const last = utcDay(end)
-  const periodStart = bounds.from !== null ? utcDay(bounds.from) : u.byDay[0] ? Date.parse(`${u.byDay[0].day}T00:00:00Z`) : last
-  const firstData = u.byDay[0] ? Date.parse(`${u.byDay[0].day}T00:00:00Z`) : last
-  let start = Math.max(periodStart, Math.min(firstData, last - 6 * DAY))
-  if (last - start < 6 * DAY) start = Math.max(periodStart, last - 6 * DAY)
-  const trimmedFrom = start > periodStart ? start : null
-  const by = new Map(u.byDay.map((d) => [Date.parse(`${d.day}T00:00:00Z`), d]))
-  if ((last - start) / DAY > 120) {
-    const weeks = new Map<number, Row>()
-    for (let t = utcWeek(start); t <= last; t += WEEK) weeks.set(t, zero(t))
-    for (const [t, d] of by) { if (t < start) continue; const w = weeks.get(utcWeek(t)); if (w) add(w, d) }
-    return { rows: [...weeks.values()], interval: 7 * 86400, unit: 'week', trimmedFrom }
-  }
-  const rows: Row[] = []
-  for (let t = start; t <= last; t += DAY) { const r = zero(t); const d = by.get(t); if (d) add(r, d); rows.push(r) }
-  return { rows, interval: 86400, unit: 'day', trimmedFrom }
+  const data = u.byHour ? u.byHour.map((h) => ({ t: Date.parse(h.hour), x: h as AiTotals })) : u.byDay.map((d) => ({ t: Date.parse(`${d.day}T00:00:00Z`), x: d as AiTotals }))
+  return timeBuckets(data, u.byHour ? 'hour' : 'day', bounds, (t): Row => ({ t, cost: 0, input: 0, output: 0, calls: 0 }),
+    (r, x) => { r.cost += x.costUsd; r.input += x.tokensIn; r.output += x.tokensOut; r.calls += x.calls }, now)
 }
-
-const utcFmt = (o: Intl.DateTimeFormatOptions) => ({ format: (t: number) => formatDate(t, { ...o, timeZone: 'UTC' }) })
-const dayFmt = utcFmt({ month: 'short', day: 'numeric' })
-const dayLong = utcFmt({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-/** Days and weeks are UTC buckets: their labels too (a browser west of UTC would show the day before). */
-const timeFormat = (s: UsageSeries) => s.unit === 'hour' ? undefined
-  : s.unit === 'week' ? (t: number, long: boolean) => `${long ? 'Week of ' : ''}${(long ? dayLong : dayFmt).format(t)}`
-  : (t: number, long: boolean) => (long ? dayLong : dayFmt).format(t)
-const UNIT_WORD: Record<UsageSeries['unit'], string> = { hour: 'hour', day: 'day', week: 'week' }
 
 /**
  * The chart's axis has whole-number ticks, and AI costs are often fractions of a cent: plot in a unit (dollars, cents or
@@ -88,7 +46,7 @@ function CostChart({ s, height }: { s: UsageSeries; height?: number }) {
   const max = Math.max(0, ...s.rows.map((r) => r.cost))
   const factor = max >= 4 || max === 0 ? 1 : max * 100 >= 4 ? 100 : 10_000
   const data = factor === 1 ? s.rows : s.rows.map((r) => ({ ...r, cost: r.cost * factor }))
-  return <TimeChart label={`Cost per ${UNIT_WORD[s.unit]}`} data={data} interval={s.interval} kind="bar" height={height} timeFormat={timeFormat(s)}
+  return <TimeChart label={`Cost per ${s.unit}`} data={data} interval={s.interval} kind="bar" height={height} timeFormat={bucketLabel(s.unit)}
     series={[{ key: 'cost', label: 'Cost', color: C.blue }]} yFormat={(v) => fmtUsd(v / factor)} axisFormat={(v) => fmtUsd(v / factor)} />
 }
 
@@ -233,16 +191,16 @@ function Loaded({ u, scope, filters }: { u: AiUsage; scope: AiScope; filters: Ai
   const { f, setDim } = filters
   const s = usageSeries(u, periodBounds(f))
   const pick = (dim: AiDim) => (k: string) => setDim(dim, { in: [k || NONE], not: [] })
-  const since = s.trimmedFrom !== null ? `, from the first call on ${dayFmt.format(s.trimmedFrom)}` : ''
-  const unit = s.unit === 'hour' ? 'hours' : s.unit === 'week' ? 'weeks from Monday, UTC' : 'UTC days'
+  const since = s.trimmedFrom !== null ? `, from the first call on ${bucketDay.format(s.trimmedFrom)}` : ''
+  const unit = bucketWords(s.unit)
   return (
     <>
       <div className="grid gap-3 xl:grid-cols-2">
-        <Panel title={`Cost per ${UNIT_WORD[s.unit]}`} description={`US dollars, as the provider reported or priced in Server admin › AI (${unit}${since})`}>
+        <Panel title={`Cost per ${s.unit}`} description={`US dollars, as the provider reported or priced in Server admin › AI (${unit}${since})`}>
           <div data-testid="ai-usage-cost-chart" data-unit={s.unit} data-buckets={s.rows.length}><CostChart s={s} /></div>
         </Panel>
-        <Panel title={`Tokens per ${UNIT_WORD[s.unit]}`} description={`Input and output tokens (${unit}${since})`}>
-          <TimeChart label={`Tokens per ${UNIT_WORD[s.unit]}`} data={s.rows} interval={s.interval} kind="bar" stacked timeFormat={timeFormat(s)}
+        <Panel title={`Tokens per ${s.unit}`} description={`Input and output tokens (${unit}${since})`}>
+          <TimeChart label={`Tokens per ${s.unit}`} data={s.rows} interval={s.interval} kind="bar" stacked timeFormat={bucketLabel(s.unit)}
             series={[{ key: 'input', label: 'Input', color: C.blue }, { key: 'output', label: 'Output', color: C.orange }]} yFormat={(v) => Math.round(v).toLocaleString('en')} />
         </Panel>
       </div>

@@ -185,6 +185,8 @@ const SUMMARIES = {
   }, (_d, l) => the('AI instruction', l, 'an')),
   'ai.proposal_applied': (d, _l, t) => `Applied an AI schema proposal${t.id ? ` to ${t.id}` : ''}${fields(d.types)}`,
   'ai.proposal_discarded': () => 'Discarded an AI proposal',
+  'ai.proposal_undone': (_d, l) => `Undid an AI schema change${l ? `: ${l}` : ''}`,
+  'ai.assistant_mode_changed': (d) => (d.mode === 'do' ? 'Let the assistant make safe changes without a click' : 'Set the assistant to ask before every change'),
   'ai.proposal_sent_to_tasks': (_d, l) => `Sent an AI schema proposal to the Inbox${l ? `: ${l}` : ''}`,
   'ai.run_started': (d, l) => `Started ${l && l !== 'AI run' ? `the AI agent ${quote(l)}` : 'an AI agent run'}${d.dryRun ? ' (dry run)' : ''}`,
   'ai.run_finished': (d) => str(d.stoppedAt) ? 'An AI agent run stopped at a limit before it finished' : `An AI agent run ended${str(d.status) ? ` (${String(d.status).replace(/_/g, ' ')})` : ''}`,
@@ -303,6 +305,7 @@ const SUMMARIES = {
   'organization.backup.policy': (d) => d.enabled === false ? 'Turned the organization\'s backup policy off' : d.turnedOn ? 'Turned the organization\'s backup policy on' : `Changed the organization's backup policy${fields(d.fields)}`,
   'organization.backup.failed': (d) => `Backups of ${count(d.projects, 'project')} failed or are late`,
   ...family('organization.backup.target', { created: 'Added', updated: 'Changed', deleted: 'Deleted' }, (d) => the('organization backup target', d.name, 'an')),
+  'organization.backup.kept_deleted': (d) => `${d.forgotten ? 'Took' : 'Deleted'} ${count(d.snapshots, 'snapshot')} of the deleted project ${quote(d.name)}${d.forgotten ? ' off the list' : ''}`,
   'organization.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the organization's ${brandSlot(d.slot)}`, // TES-830
   'organization.invite.created': (d, l) => `Invited ${d.email ?? l} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.invite.resent': (d, l) => `Sent the organization invitation to ${d.email ?? l} again`,

@@ -53,6 +53,7 @@ import { ListAccessSheet } from '@/components/access/ContentAccessPanel' // TES-
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
 import { openItemsExport } from '@/components/items/store'
 import { cellOf, stepRow } from './tableKeys' // TES-803
+import { useListPlace } from '@/screens/desk/listMemory' // TES-883
 
 export interface DatabaseProps {
   typeDef: TypeDef
@@ -94,7 +95,8 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
   // TES-533: the selection (of the rows loaded); another view starts without one.
   const rowIds = useMemo(() => b.rows.map((r) => r._id), [b.rows])
   const sel = useBulkSelection(rowIds)
-  useEffect(() => { sel.stop() }, [view?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shownView = useRef(view?.id)
+  useEffect(() => { if (shownView.current && view?.id !== shownView.current) sel.stop(); shownView.current = view?.id }, [view?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const selectable = kind === 'table' || kind === 'list' || kind === 'gallery' // TES-522: the later layouts do not list rows to pick
   const selection = selectable ? { picked: sel.picked, toggle: sel.toggle, stop: sel.stop, selectAll: sel.selectAll, clear: () => sel.setPicked(new Set()), selecting: sel.selecting } : undefined
   const barOpen = selectable && (sel.selecting || sel.picked.size > 0)
@@ -122,6 +124,8 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
   // TES-803: in the table they move the focus between the rows instead, in the focused column; Enter opens.
   // While a peek is open, the peek host moves it along the rows (components/app/PeekHost.tsx).
   const rootRef = useRef<HTMLDivElement>(null)
+  // TES-883: back from a document, the list is where it was, with the document's row in view and focused.
+  const onScrollCapture = useListPlace(rootRef, { name: 'wide', ready: b.rows.length > 0, focus: true })
   const focused = () => { const el = document.activeElement instanceof Element ? document.activeElement : null; return el && rootRef.current?.contains(el) ? el : null }
   const step = (d: 1 | -1) => (e: KeyboardEvent) => {
     if (peekOpen() || !rowIds.length) return
@@ -157,7 +161,7 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane }: 
         {typeDef.description}
       </EmptyState>
   return (
-    <div ref={rootRef} className="flex h-full min-w-0 flex-col" data-testid="pages-database" data-layout={kind}>
+    <div ref={rootRef} onScrollCapture={onScrollCapture} className="flex h-full min-w-0 flex-col" data-testid="pages-database" data-layout={kind}>
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
         {lead}
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted-foreground">

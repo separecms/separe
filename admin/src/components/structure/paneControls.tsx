@@ -27,6 +27,8 @@ export interface DeskStructureControl {
   crumb: (href: string) => { open: boolean; toggle: () => void } | null
   /** TES-803: the link that opens the list of this crumb wide (the list beside the open document), else null. */
   wide: (href: string) => string | null
+  /** TES-883: where a crumb goes: the open list with its view, search, filters and sort; any other crumb its own href. */
+  to: (href: string) => string
 }
 export const DeskStructureCtx = createContext<DeskStructureControl | null>(null)
 export const useStructureCrumbs = () => useContext(DeskStructureCtx)

@@ -110,6 +110,12 @@ test('assistant: system prompt, tools and messages of a turn with an open docume
   snapshot('assistant', [`--- system\n${systemOf(req)}`, `--- tools\n${JSON.stringify(req.tools, null, 1)}`, `--- messages\n${JSON.stringify(req.messages, null, 1)}`].join('\n'))
 })
 
+test('assistant: the system prompt of a conversation that says Do it (TES-945)', async () => {
+  const r = await call('POST', `/p/${pid}/v1/ai/assistant/production`, { body: { message: 'Add a taxonomy.', mode: 'do' } })
+  assert.equal(r.status, 200, r.text)
+  snapshot('assistant-do-it', `--- system\n${systemOf(fake.chats.at(-1)!)}`)
+})
+
 test('action: a built-in AI action (generate one field)', async () => {
   const r = await call('POST', `/p/${pid}/v1/agent/action/production`, { body: { action: 'generate', documentId: 'post-1', paths: ['seo.metaTitle'], dryRun: true } })
   assert.equal(r.status, 200, r.text)

@@ -17,6 +17,13 @@ export { privateFieldsOf, hasPrivateFields, privateFieldNames, isPrivateField } 
 /** May the principal read (and write) the private fields of documents in this dataset? */
 export const readsPrivateFields = (a: Access, dataset?: string): boolean => can(a, 'content:private-fields', dataset)
 
+/** TES-954: document type → the names of its private fields, when `access` may not read them in one of `datasets`; else undefined. */
+export function hiddenFieldNames(access: Access, datasets: readonly string[], schema: SchemaIndex): Record<string, string[]> | undefined {
+  const all = privateFieldsOf(schema)
+  if (!all.size || datasets.every((d) => readsPrivateFields(access, d))) return undefined
+  return Object.fromEntries([...all].map(([type, names]) => [type, [...names]]))
+}
+
 /** Per schema: document → the same document without its private fields (one copy per stored document). */
 const memos = new WeakMap<SchemaIndex, WeakMap<object, Doc>>()
 

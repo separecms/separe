@@ -5,7 +5,7 @@
 // limit, the history and its summary, proposals and citations. Each model call is recorded in the AI log
 // (recordAiUsage) with its request and response bodies; each turn is one activity event (ai.assistant_message, no
 // message text). The turn is streamed to the caller as AssistantEvents (the route sends them as SSE).
-import { runApprovedBy, isPerson } from '../provenance.ts' // TES-560
+import { asAssistant, runApprovedBy, isPerson } from '../provenance.ts' // TES-560
 import { randomUUID } from 'node:crypto'
 import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -31,6 +31,8 @@ import { normalizeAiSettings } from '../settings.ts'
 import { instanceGate, instanceToolbox, type InstanceRole } from './instance.ts'
 import { closedReason, keptFields, proposalStore, PROPOSAL_TTL_MS } from '../proposals.ts'
 import { blockingProposals, publishBlocked, publishTargets } from '../publish-order.ts' // TES-931
+import { undoSchemaChange } from '../schema-undo.ts' // TES-945
+import { assertMode, callRuns, documentAsks, failedAsks, mayDoIt, schemaAsks, type AssistantMode, type DoItContext } from './mode.ts'
 import { applySchemaProposal, schemaApplyBlock, schemaPlanOf, withoutImpact, SCHEMA_REQUEST_TTL_MS, type SchemaPlan } from '../schema-change.ts'
 import { callFacts, callPermissions, needsConfirm, personTools, supportsDryRun, surfaceTools } from '../../mcp/server.ts'
 import { checkRequiredArgs, checkUnknownArgs, DEFAULT_MAX_RESULT_CHARS } from '../../mcp/registry.ts'
@@ -56,7 +58,7 @@ import { addUsage, chatTools, errorCodeOf, runLoop, zeroTotals, type HoldRequest
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from '../runtime/context.ts'
 import { assistantAttachments, attachmentNote, type AttachmentView } from './attachments.ts'
 import { memoryCard, MAX_MEMORY_CARDS, type MemoryWho } from './memory.ts'
-import { ConversationStore, DOCS_DATASET, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView } from './store.ts'
+import { ConversationStore, DOCS_DATASET, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type SchemaOutcome, type StepView } from './store.ts'
 import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
 import { runContext, type RunContext, type RunRef } from './run-context.ts' // TES-770: Continue in chat
@@ -358,12 +360,14 @@ export interface InstanceTurnInput extends TurnRequest { principal: Principal | 
 export interface TurnRequest { conversationId?: string | null; message: string; documentId?: string | null; signal?: AbortSignal; requestId?: string | null
   /** TES-776: where the person is in the Studio (parseLocation checked it): in the context of this message, stored with it. */
   location?: AssistantLocation | null
-  /** 2026-11-24: continue after the person ran or cancelled this held call (the Studio sends it once per click; no message). */
+  /** 2026-11-24: continue after the person ran this held call, or (TES-945) applied this schema change (the Studio sends it once per click; no message). */
   continueAfter?: string | null
   /** TES-769: false for an eval case's turn (an admin's eval run paces its cases; the person's messages per minute stay theirs). */
   rateLimited?: boolean
   /** TES-777: answer as this persona from this message on (stored on the conversation); left out: the conversation's, else the person's last choice, else the default. */
   persona?: string | null
+  /** TES-945: ask before every change, or do it (./mode.ts): stored on the conversation. Left out: as it is (a new one asks). */
+  mode?: AssistantMode | null
   /** TES-770: attachments uploaded for this message (POST …/ai/assistant/attachments): their ids. */
   attachments?: unknown
   /** TES-770: the run this message is about ("Continue in chat"; parseRunRef checked it): read with the person's access, in its context. */
@@ -373,6 +377,10 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
+
+/** TES-945: the message that lets the model go on after the person applied its schema change. */
+export const appliedText = (id: string) =>
+  `[Separe] The person applied your schema change (${id}); the outcome is above. Continue: finish what they asked, then report what you made or changed, with links. Make no other change they did not ask for.`
 
 /**
  * The assistant's prompt for one request: compiled, with the tools it is offered (its own, the core set and the
@@ -397,7 +405,7 @@ interface TurnScope {
   provider: LlmProvider
   /** Retention of the scope's conversations (at most every 10 minutes). */
   sweep(): void
-  prompt(open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null }, loaded: readonly string[], persona: Persona): AssistantPrompt
+  prompt(open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null }, loaded: readonly string[], persona: Persona, doIt: boolean): AssistantPrompt
   /** TES-770: the run a message is about, as the person may read it (404 otherwise; 400 outside projects). */
   runContext(ref: RunRef): RunContext
   /** TES-777: the personas a person picks from here (a project's, or the built-ins and the server's outside projects). */
@@ -460,7 +468,7 @@ export class AssistantService {
    * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts). TES-776: the
    * open document and the person's location go into the context of the newest message.
    */
-  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
+  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null, doIt = false): AssistantPrompt {
     const { documentId, location, run } = open ?? {}
     const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
     const canPropose = can(ctx.access, 'content:write', ctx.ds.name)
@@ -478,7 +486,7 @@ export class AssistantService {
     const tools = this.offered(box, loaded)
     const compiled = compile({ ...base, tools: tools.map((t) => ({ name: t.name, title: t.title, group: t.group })),
       platform: { text: assistantPlatform({ name: agent.name, projectName: ctx.project.name, dataset: ctx.ds.name, canPropose, person: personOf(ctx.access, assistantPerson(this.app, ctx.access)), knowledge: knowledge.map((k) => k.dataset), catalog: hasCatalog,
-        loadTools: tools.some((t) => t.name === 'load_tools') }) } })
+        loadTools: tools.some((t) => t.name === 'load_tools'), doIt }) } })
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose, knowledge }
   }
 
@@ -518,7 +526,7 @@ export class AssistantService {
     return {
       kind: 'project', projectId: ctx.project.id, dataset: ctx.ds.name, user, actor: ctx.access, provider,
       sweep: () => { this.sweep(ctx.project.id) },
-      prompt: (open, loaded, persona) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona); canPropose = p.canPropose; return p },
+      prompt: (open, loaded, persona, doIt) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona, doIt); canPropose = p.canPropose; return p },
       personas: () => personasAt(this.app, { projectId: ctx.project.id }),
       runContext: (ref) => runContext(this.app, ctx, ref),
       running: (tag, loaded, own) => {
@@ -620,6 +628,13 @@ export class AssistantService {
       conv = this.store.get(input.conversationId)
       if (!conv || conv.userId !== user.id || conv.projectId !== scope.projectId) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'Start a new conversation (leave conversationId out)' })
     }
+    // TES-945: Ask or Do it. Only the person in the Studio turns Do it on; the stored mode is read again at each change,
+    // so switching back to Ask holds from that moment, also in an answer that is being written.
+    if (input.mode) {
+      if (scope.kind === 'instance') throw new SepareError(400, 'bad_request', 'mode belongs to a project\'s assistant', { hint: 'Outside projects every change waits for a click' })
+      assertMode(scope.actor as Access, input.mode, input.via)
+    }
+    const mayAct = scope.kind === 'project' && mayDoIt(scope.actor as Access, input.via)
     // TES-777: the persona of this message: the one asked for (404/409 before anything runs), else the conversation's,
     // the person's last choice, the default. It changes the prompt, the effort and the toolsets loaded first; never access.
     // Stored on the conversation when the person picked it, now or as their last choice (a new conversation starts with
@@ -631,10 +646,12 @@ export class AssistantService {
       // One continuation per decided call of this conversation: the model reads the outcome and answers the person.
       const a = runApprovals(this.app.admin.db).get(input.continueAfter)
       const r0 = a ? this.runs.get(a.runId) : null
-      if (!conv || !a || !r0 || r0.threadId !== conv.id || r0.userId !== user.id) throw new SepareError(404, 'call_not_found', 'This call is not part of the conversation', { hint: 'Send conversationId with the call\'s conversation' })
+      const change = !a && conv ? this.#appliedChange(conv, input.continueAfter, user.id) : null
+      if (change) text = appliedText(change)
+      else if (!conv || !a || !r0 || r0.threadId !== conv.id || r0.userId !== user.id) throw new SepareError(404, 'call_not_found', 'This call is not part of the conversation', { hint: 'Send conversationId with the call\'s conversation' })
       // Only after Run: a cancelled call gets no extra turn (text the model read could otherwise use it to try again).
-      if (a.status !== 'used') throw new SepareError(400, 'bad_request', 'The assistant continues only after a call ran', { hint: 'Click Run on its card first; after Cancel, send a message' })
-      text = continuationText(a.tool, a.id, true)
+      else if (a.status !== 'used') throw new SepareError(400, 'bad_request', 'The assistant continues only after a call ran', { hint: 'Click Run on its card first; after Cancel, send a message' })
+      else text = continuationText(a.tool, a.id, true)
       // Checked and claimed at once (one transaction): two requests never both continue.
       const claimed = tx(this.app.admin.db, () => {
         if (this.store.messages(conv!.id).some((m) => m.role === 'user' && m.content === text)) return false
@@ -643,7 +660,7 @@ export class AssistantService {
         this.store.addMessage({ conversationId: conv!.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, persona: persona.id })
         return true
       })
-      if (!claimed) throw new SepareError(409, 'call_continued', 'The assistant already continued after this call', { hint: 'Send a message to go on' })
+      if (!claimed) throw new SepareError(409, 'call_continued', 'The assistant already continued after this', { hint: 'Send a message to go on' })
     } else if (input.rateLimited !== false) this.takeSlot(scope.actor)
     // 2026-11-24: the toolsets the conversation loaded so far (its newest load_tools step) are offered again.
     const past = conv ? this.store.messages(conv.id) : []
@@ -651,11 +668,14 @@ export class AssistantService {
     const loadedBefore = loaded.join(',')
     // TES-770: the run the message is about (404 before anything is stored when the person may not read it).
     const about = input.run ? scope.runContext(input.run) : null
-    const p = scope.prompt({ documentId: input.documentId, location: input.location, run: about }, loaded, persona)
+    const p = scope.prompt({ documentId: input.documentId, location: input.location, run: about }, loaded, persona, mayAct && (input.mode ?? conv?.mode) === 'do')
     const { agent } = p
     const created = !conv
-    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen })
-    else if (chosen && conv.persona !== chosen) this.store.setPersona(conv.id, chosen)
+    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen, mode: input.mode ?? 'ask' })
+    else {
+      if (chosen && conv.persona !== chosen) this.store.setPersona(conv.id, chosen)
+      if (input.mode && conv.mode !== input.mode) this.store.setMode(conv.id, input.mode)
+    }
     yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name } }
 
     const asked = storedLocation(input.location ?? null, input.documentId, about)
@@ -679,7 +699,9 @@ export class AssistantService {
     if (att.views.length) { recordTaint(this.runs, run.id, { tool: att.views.map((v) => `"${v.name}"`).join(', '), reason: 'attachment' }); inherited = 'outside' }
     const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: input.via ?? 'studio', label: `${user.name || user.email} via AI`,
       agentId: agent.id, agentName: agent.name, aiRunId: run.id }
-    const { ctx: actx, box } = scope.running(tag, () => loaded, p.box.own)
+    const started = scope.running(tag, () => loaded, p.box.own)
+    const actx = started.ctx
+    let box = started.box
     let tools = this.offered(box, loaded)
     const convId = conv.id
     const pending: AssistantEvent[] = []
@@ -811,10 +833,30 @@ export class AssistantService {
       return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${after ? ' Your proposed change to this document waits too: the card applies it and publishes in one click, and cannot publish without it.' : ''}${check ? (check.ok ? ' Separe made its dry run already: no errors. The card says so.' : ` Separe made its dry run already and it found a problem (${check.refused?.code ?? 'validation_failed'}). The card shows it; say so, and call it with dryRun: true to read more.`) : ''}${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Make the real call instead.' : ''}` }),
         summary: 'Waiting for your click', held: view }
     }
+    // TES-945: does the person want changes made without a click, and may they be, right now?
+    const doing = (): (DoItContext & { ctx: Ctx }) | null => (mayAct && actx && this.store.get(convId)?.mode === 'do'
+      ? { app: this.app, access: actx.access, agent, dataset: scope.dataset, taint: this.runs.threadTaint(convId), ctx: actx } : null)
+    const settle = async (id: string): Promise<ProposalView> => {
+      const view = proposals.find((v) => v.id === id)!
+      const c = doing()
+      if (!c || view.status !== 'pending') return view
+      await this.#settle(c, convId, view, tag, run.id)
+      if (view.kind === 'schema' && view.auto) {
+        // The project has other types now: the tools they bring (upsert_terms with its first taxonomy), and the private ones.
+        box = scope.running(tag, () => loaded, p.box.own).box
+        tools = this.offered(box, loaded)
+        for (const t of fullyPrivateTypes(this.app.schemas.get(c.ctx.project.id))) scope.taintTypes.add(t)
+      }
+      return view
+    }
+    const acts = async (c: HoldRequest): Promise<boolean> => {
+      const d = doing()
+      return !!d && !scope.holdRefusal(c) && callRuns(d, c, () => this.#changesTerms(d.ctx, c, run.id, agent, tag))
+    }
     const loop = runLoop<AssistantEvent>({
       app: this.app, ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : `${withContext(p.compiled, text)}${att.text ? `\n\n${att.text}` : ''}`, tools: () => tools,
       ...(att.parts.length ? { attachments: att.parts } : {}), // a continuation is Separe's, not the person's message
-      hold, published: scope.published,
+      hold, acts, published: scope.published,
       env: { surface: 'assistant', runId: run.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: p.knowledge, canPropose: p.canPropose,
         toolsets: { load: (names) => { const r = loadInto(box, loaded, names); loaded = r.loaded; tools = this.offered(box, loaded); return r } },
         cite: (c) => { seen.set(`${c.dataset}/${c.id}`, c) },
@@ -840,7 +882,7 @@ export class AssistantService {
           proposals.push(view)
           pending.push({ type: 'proposal', proposal: view })
           return view
-        } },
+        }, settle },
       limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: scope.cacheKey, ...(persona.effort ? { effort: persona.effort } : {}),
       taint: inherited, taintTypes: scope.taintTypes,
       checkBudget, record: (r) => record(r), drain: () => pending.splice(0),
@@ -947,6 +989,7 @@ export class AssistantService {
     if (decision === 'discard') {
       if (!proposals.transition(proposalId, 'pending', 'discarded', `user:${user.id}`)) throw decided()
       this.store.setProposalStatus(conv.id, proposalId, 'discarded')
+      if (plan) this.#note(conv.id, proposalId, `[Separe] The person dismissed your schema change (${proposalId}): nothing changed. Do not propose it again unless they ask.`)
       this.app.activity.record({ action: 'ai.proposal_discarded', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: plan ? { type: 'schema', id: view.type, label: view.title } : { type: 'document', id: view.documentId, label: view.title }, ...(plan ? {} : { docType: view.type }),
         summary: `Discarded the assistant's proposal for ${view.title} (${label})`, details: { conversationId: conv.id, proposalId, fields: view.changes.map((c) => c.path), agent: { label } } })
       return { ok: true, status: 'discarded' as const }
@@ -1207,15 +1250,113 @@ export class AssistantService {
     const user = (ctx.access.principal as { user: { id: string } }).user
     const block = schemaApplyBlock(ctx.access, plan)
     if (block) throw block
+    const stored = proposalStore(this.app.admin.db).get(view.id)!
+    // TES-945: the first terms are the assistant's text on the card the person applied: their review of it (isPerson).
+    const approved = <T>(fn: () => T) => (isPerson(ctx.access) ? runApprovedBy({ userId: user.id, tag: stored.tag, heldAt: stored.createdAt }, fn) : fn())
+    const r = await approved(() => this.#saveSchema(ctx, convId, view, plan, label, { force: o.force, writer: asAssistant(ctx, stored.tag).access }))
+    this.store.setProposalStatus(convId, view.id, 'applied', { outcome: r.outcome })
+    this.#note(convId, view.id, `[Separe] The person applied your schema change (${view.id}). The outcome:\n${wrapData('tool:propose_schema_change', JSON.stringify({ types: r.types, schemaVersion: r.outcome.version, ...(r.outcome.terms.length ? { terms: r.outcome.terms } : {}) }))}`)
+    return { ok: true, status: 'applied' as const, kind: 'schema' as const, types: r.types, schemaVersion: r.saved.version, saved: r.saved.saved, renamed: r.renamed.map(({ snapshot: _s, ...x }) => x), outcome: r.outcome }
+  }
+
+  /** Claim the proposal, save the types and the first terms, keep what Undo needs and record it. */
+  async #saveSchema(ctx: Ctx, convId: string, view: ProposalView, plan: SchemaPlan, label: string, o: { force?: boolean; writer: Access; auto?: boolean }) {
+    const user = (ctx.access.principal as { user: { id: string } }).user
     const proposals = proposalStore(this.app.admin.db)
     if (!proposals.transition(view.id, 'pending', 'applied', `user:${user.id}`)) throw new SepareError(409, 'proposal_decided', `This proposal was already ${proposals.get(view.id)?.status ?? 'decided'}`, { hint: 'Ask the assistant again for another change' })
     let r: Awaited<ReturnType<typeof applySchemaProposal>>
-    try { r = await applySchemaProposal(this.app, ctx.access, plan, o) } catch (e) { proposals.transition(view.id, 'applied', 'pending'); throw e }
-    this.store.setProposalStatus(convId, view.id, 'applied')
+    try { r = await applySchemaProposal(this.app, ctx.access, plan, { force: o.force, terms: { dataset: ctx.ds.name, access: o.writer } }) } catch (e) { proposals.transition(view.id, 'applied', 'pending'); throw e }
+    proposals.setDecision(view.id, { schema: r.applied })
+    const title = (name: string) => view.schema?.types.find((t) => t.name === name)?.title ?? name
+    const outcome: SchemaOutcome = { version: r.saved.version, terms: r.applied.terms.map((t) => ({ taxonomy: t.taxonomy, title: title(t.taxonomy), written: t.ids.length, published: t.published, ...(t.error ? { error: t.error } : {}) })) }
     this.app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'schema', id: view.type, label: view.title },
-      changes: view.changes.map((c) => c.path), summary: `Applied the assistant's schema change: ${r.types.join(', ')} (${label})`,
-      details: { conversationId: convId, proposalId: view.id, schemaVersion: r.saved.version, types: r.types, renames: r.renamed, agent: { label } } })
-    return { ok: true, status: 'applied' as const, kind: 'schema' as const, types: r.types, schemaVersion: r.saved.version, saved: r.saved.saved, renamed: r.renamed.map(({ snapshot: _s, ...x }) => x) }
+      changes: view.changes.map((c) => c.path), summary: `${o.auto ? 'The assistant applied its' : 'Applied the assistant\'s'} schema change: ${r.types.join(', ')} (${label})`,
+      details: { conversationId: convId, proposalId: view.id, schemaVersion: r.saved.version, types: r.types, renames: r.renamed, ...(o.auto ? { mode: 'do' } : {}), ...(outcome.terms.length ? { terms: outcome.terms } : {}), agent: { label } } })
+    return { ...r, outcome }
+  }
+
+  /**
+   * TES-945: a proposal in a conversation that says Do it: applied now, with the person's access and the assistant's tag
+   * (nobody reviewed it), or left waiting with the reason (`asks`). Every check of a click holds here too.
+   */
+  async #settle(c: DoItContext & { ctx: Ctx }, convId: string, view: ProposalView, tag: AgentTag, runId: string): Promise<ProposalView> {
+    const { ctx } = c
+    const proposals = proposalStore(this.app.admin.db)
+    const stored = proposals.get(view.id)!
+    const plan = schemaPlanOf(stored)
+    const why = plan && view.schema ? schemaAsks(c, plan, view.schema) : documentAsks(c, view.type, view.created, view.valid, stored.actions)
+    if (why) return Object.assign(view, { asks: why })
+    const inRun = <T>(fn: () => T) => runInAiCall({ runId, projectId: ctx.project.id, agentId: tag.agentId ?? '', floorApproved: false, writes: 0, taint: c.taint }, fn)
+    try {
+      if (plan) {
+        const r = await inRun(() => this.#saveSchema(ctx, convId, view, plan, tag.label ?? '', { writer: ctx.access, auto: true }))
+        return Object.assign(view, { status: 'applied' as const, auto: true as const, outcome: r.outcome })
+      }
+      if (!proposals.transition(view.id, 'pending', 'applied', stored.owner)) return view
+      let result: ReturnType<App['content']['actions']>
+      try { result = inRun(() => this.app.content.actions(ctx, stored.actions, { strict: false, agent: stored.tag })) } catch (e) { proposals.transition(view.id, 'applied', 'pending'); throw e }
+      this.app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: view.documentId, label: view.title }, docType: view.type,
+        revision: result.transactionId, changes: view.changes.map((x) => x.path), summary: `The assistant ${view.created ? 'created the draft' : 'changed the draft of'} ${view.title} (${tag.label})`,
+        details: { conversationId: convId, proposalId: view.id, created: view.created, transactionId: result.transactionId ?? null, mode: 'do', agent: { label: tag.label } } })
+      return Object.assign(view, { status: 'applied' as const, auto: true as const })
+    } catch (e) {
+      const ce = clientError(e, 'an assistant change')
+      return Object.assign(view, { asks: failedAsks(ce.message) })
+    }
+  }
+
+  /** TES-945: would upsert_terms change terms that exist (its dry run says)? What cannot be told counts as a change. */
+  async #changesTerms(ctx: Ctx, c: HoldRequest, runId: string, agent: AgentProfile, tag: AgentTag): Promise<boolean> {
+    try {
+      const r = await runInAiCall({ runId, projectId: ctx.project.id, agentId: agent.id, floorApproved: false, writes: 0, taint: null },
+        () => c.tool.run({ ...c.args, dryRun: true }, ctx, { ...idle, runId, seq: c.seq, idempotencyKey: `${runId}:s${c.seq}:check`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag }))
+      const data = r instanceof ToolOutput ? r.data : r
+      return !isObj(data) || data.updated !== 0
+    } catch { return true }
+  }
+
+  /** TES-945: the applied (and not undone) schema change of a conversation with this id, or null. */
+  #appliedChange(conv: Conversation, id: string, userId: string): string | null {
+    const p = proposalStore(this.app.admin.db).get(id)
+    return p && p.conversationId === conv.id && p.owner === `user:${userId}` && p.status === 'applied' && p.decision?.schema && !p.decision.undone ? p.id : null
+  }
+
+  /** TES-945: add what became of a proposal to the transcript of its answer, so the model reads it in the next turn. */
+  #note(convId: string, proposalId: string, note: string) {
+    tx(this.app.admin.db, () => {
+      const m = this.store.messages(convId).find((x) => x.proposals.some((p) => p.id === proposalId))
+      if (!m) return
+      const base = m.transcript.length ? m.transcript : [{ role: 'assistant' as const, content: m.content || '(no answer)' }]
+      this.store.updateMessage(m.id, { transcript: [...base, { role: 'user', content: note }, { role: 'assistant', content: 'Noted.' }] })
+    })
+  }
+
+  /**
+   * TES-945: undo a schema change applied in the caller's conversation (src/ai/schema-undo.ts): the person's own click,
+   * with schema:write. 409 schema_undo_loses_content without `confirm` when content has used it.
+   */
+  async undo(ctx: Ctx, conversationId: string, proposalId: string, o: { confirm?: boolean } = {}) {
+    const user = ctx.access.principal.kind === 'user' ? ctx.access.principal.user : null
+    if (!user || !isPerson(ctx.access)) throw new SepareError(403, 'human_required', 'Only the person who asked the assistant undoes its changes', { hint: 'Click Undo on the card in the Studio' })
+    const conv = this.store.get(conversationId)
+    if (!conv || conv.userId !== user.id || conv.projectId !== ctx.project.id) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists your conversations' })
+    const view = this.store.messages(conv.id).flatMap((m) => m.proposals).find((p) => p.id === proposalId)
+    const proposals = proposalStore(this.app.admin.db)
+    const stored = proposals.get(proposalId)
+    if (!view || !stored || view.dataset !== ctx.ds.name || stored.conversationId !== conv.id || stored.owner !== `user:${user.id}`) throw new SepareError(404, 'proposal_not_found', 'This proposal is not part of the conversation', { hint: 'Ask the assistant again' })
+    const plan = schemaPlanOf(stored)
+    if (!plan) throw new SepareError(400, 'bad_request', 'Only a schema change is undone here', { hint: 'A document keeps its versions: restore one from its History' })
+    const applied = stored.decision?.schema
+    if (stored.status !== 'applied' || !applied) throw new SepareError(409, 'proposal_decided', `This change is ${stored.status}, not applied: there is nothing to undo`, { hint: 'Undo works on a change that was applied in this conversation' })
+    if (stored.decision?.undone) throw new SepareError(409, 'proposal_decided', 'This change was undone already', { hint: 'Ask the assistant again for another change' })
+    const r = await undoSchemaChange(this.app, ctx.access, plan, applied, o)
+    const undone = { at: new Date().toISOString(), version: r.version }
+    proposals.setDecision(proposalId, { undone })
+    this.store.setProposalStatus(conv.id, proposalId, 'applied', { undone })
+    this.#note(conv.id, proposalId, `[Separe] The person undid your schema change (${proposalId}): the types are as they were before it. Do not propose it again unless they ask.`)
+    this.app.activity.record({ action: 'ai.proposal_undone', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'schema', id: view.type, label: view.title },
+      summary: `Undid the assistant's schema change: ${Object.keys(plan.base).join(', ')}`, details: { conversationId: conv.id, proposalId, schemaVersion: r.version, removed: r.removed, restored: r.restored, removedTerms: r.removedTerms } })
+    return { ok: true, status: 'undone' as const, schemaVersion: r.version, removed: r.removed, restored: r.restored, removedTerms: r.removedTerms }
   }
 }
 
@@ -1312,13 +1453,6 @@ const DANGER_GROUPS = /^(settings|structure|schema|admin|instance|organizations|
  */
 function dangerous(c: HoldRequest): boolean {
   return (c.reason !== 'write' && c.reason !== 'policy') || c.egress || c.destroys || c.tool.annotations?.destructiveHint === true || DANGER_GROUPS.test(c.group)
-}
-
-/** The assistant's access: the person's own, with the assistant's tag on the principal (an AI agent acting for them). */
-function asAssistant(ctx: Ctx, tag: AgentTag): Ctx {
-  const principal = ctx.access.principal
-  if (principal.kind !== 'user') return ctx
-  return { ...ctx, access: { ...ctx.access, principal: { ...principal, agent: tag }, agent: tag } }
 }
 
 /** Keys of a result whose values are secrets shown once: any key ending in secret, token, password, key, code, … */

@@ -270,6 +270,8 @@ One backup policy for every project of an organization. Guide: [Organization bac
 | POST | `/v1/organizations/:oid/backups/targets/:id/test` | administrator (a person) | Write, read, list and delete a probe: `{ ok, message, ms?, code?, hint? }`. |
 | POST | `/v1/organizations/:oid/backups/run` | administrator (a person) | `{ projectId }`: back that project up now, on every target. |
 | GET | `/v1/organizations/:oid/backups/history` | administrator | Every backup of the organization's projects, newest first. |
+| GET | `/v1/organizations/:oid/backups/kept` | administrator | The snapshots of projects deleted for good. |
+| DELETE | `/v1/organizations/:oid/backups/kept/:projectId?confirm=<name>` | administrator (a person) | Delete one project's before their date. |
 
 **GET `/v1/organizations/:oid/backups`**, shortened:
 
@@ -306,6 +308,37 @@ One backup policy for every project of an organization. Guide: [Organization bac
 **POST `/v1/organizations/:oid/backups/run`** answers `{ projectId, ok, error, snapshotId, lastSuccessAt, nextRunAt }` once the backup is done. `409 project_not_covered` when the policy does not cover the project; `403 project_backups_disabled` when an instance admin turned its backups off.
 
 **GET `/v1/organizations/:oid/backups/history`** takes `project`, `status`, `source`, `from`, `to` and the paging of [`GET /v1/instance/backups/history`](operations.md#server-backups), and answers in the same shape.
+
+**GET `/v1/organizations/:oid/backups/kept`**, shortened. Guide: [Snapshots of deleted projects](../../guides/organization-backups.md#snapshots-of-deleted-projects).
+
+```json
+{
+  "summary": { "projects": 1, "snapshots": 2, "bytes": 402100, "attention": 1 },
+  "looking": false,
+  "projects": [{
+    "projectId": "7cr5wa0e", "name": "Shop", "organization": { "id": "org_…", "name": "Acme" }, "deletedAt": "…",
+    "snapshots": 2, "bytes": 402100, "oldestAt": "…", "newestAt": "…", "nextAt": "…", "lastAt": "…", "withoutDate": 0,
+    "targets": [{
+      "targetId": "obt_…", "name": "offsite", "kind": "s3", "path": "projects/7cr5wa0e/", "state": "failing", "error": "…", "checkedAt": "…", "bytes": 402100,
+      "snapshots": [{ "id": "20261221T204529331Z-1ab45d", "createdAt": "…", "kind": "scheduled", "label": "", "bytes": 361472, "goesAt": "…", "requested": false, "error": null }]
+    }]
+  }]
+}
+```
+
+- `goesAt` is when the snapshot is deleted; `null` until a person deletes it. `nextAt` and `lastAt` are the first and the last of them.
+- `state`: `ok`, `failing` (the target did not answer), `missing` (not every snapshot was found) or `gone` (the server does not have the target).
+- `requested`: a person asked for the delete, and the server tries every hour.
+- `looking`: projects without a record are still looked for, because a target does not answer.
+- `GET /v1/organizations/:oid/backups` has the `summary` as `kept`.
+- A connection limited to some projects gets `403 limited_to_projects`.
+
+**DELETE `/v1/organizations/:oid/backups/kept/:projectId`** answers `{ projectId, name, dryRun, snapshots, bytes, left }`.
+
+- `confirm` is the project's name, exactly. `target=<id>` deletes on that target only. `dryRun=true` says what would go.
+- `left` lists the targets where something stays: `{ targetId, name, state, error, snapshots }`. What failed is tried again every hour.
+- `forget=true` takes snapshots the server cannot delete off the list. Their files stay.
+- Errors: `403 studio_only` or `403 human_required` (an agent or a token), `409 backup_target_gone`, `409 kept_snapshots_deletable`, `409 project_trash_busy`.
 
 ### New projects from snapshots
 

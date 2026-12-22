@@ -5,7 +5,8 @@
 import type { ContentService, Ctx } from './service.ts'
 import type { Doc } from '../query/index.ts'
 import { SepareError, notFound } from '../lib/errors.ts'
-import type { Obj } from '../lib/json.ts'
+import { stableStringify, type Obj } from '../lib/json.ts'
+import type { RevisionMeta } from '../store/types.ts'
 import { baseOf, draftOf } from './types.ts'
 import { diffPortableText, isPortableText, ptDiffToText, type PtDiff } from './pt-diff.ts'
 
@@ -34,6 +35,8 @@ export interface RevisionDiff {
 
 const SYSTEM = (k: string) => k.startsWith('_')
 const json = (v: unknown) => JSON.stringify(v ?? null)
+/** Two field values are the same: missing and null are one, and the order of an object's keys does not count. */
+const same = (a: unknown, b: unknown) => json(a) === json(b) || stableStringify(a ?? null) === stableStringify(b ?? null)
 /** Values longer than this are cut in the text form. */
 const MAX_VALUE_TEXT = 300
 
@@ -51,7 +54,7 @@ export function diffDocuments(before: Obj | null, after: Obj | null, order: { na
   keys.sort((x, y) => rank(x) - rank(y) || x.localeCompare(y))
   const fields: FieldDiff[] = keys.map((field) => {
     const title = order.find((f) => f.name === field)?.title
-    const changed = json(a[field]) !== json(b[field])
+    const changed = !same(a[field], b[field])
     if (isPortableText(a[field]) || isPortableText(b[field])) return { field, ...(title ? { title } : {}), changed, kind: 'portableText', diff: diffPortableText(a[field], b[field]) }
     return { field, ...(title ? { title } : {}), changed, kind: 'value', before: a[field], after: b[field] }
   })
@@ -96,6 +99,59 @@ export function revisionDiff(svc: ContentService, ctx: Ctx, id: string, from: st
     fields: opts.onlyChanged ? d.fields.filter((f) => f.changed) : d.fields,
     text: d.text,
   }
+}
+
+/** Revisions looked through for the version before each row. */
+export const HISTORY_ROWS = 1000
+/** At most this many pairs per changedFields call. */
+export const MAX_PAIRS = 50
+
+/**
+ * TES-950: `revisions` (newest first), each with `previous`: the revision that holds what the document was before it, or
+ * null when none is kept. A draft follows the draft before it, or the published version when there was no draft; a
+ * published version follows the published version before it (a publish then shows what changed for visitors).
+ */
+export function withPrevious(revisions: RevisionMeta[]): (RevisionMeta & { previous: string | null })[] {
+  const out: (RevisionMeta & { previous: string | null })[] = new Array(revisions.length)
+  let draft: string | null = null, published: string | null = null
+  for (let i = revisions.length - 1; i >= 0;) {
+    // A publish or an unpublish writes two rows with one rev: both follow what was there before that write.
+    let first = i
+    while (first > 0 && revisions[first - 1].rev === revisions[i].rev) first--
+    const was = { draft, published }
+    for (let k = i; k >= first; k--) {
+      const r = revisions[k]
+      out[k] = { ...r, previous: r.version === 'published' ? was.published : was.draft ?? was.published }
+      if (r.version !== 'published') draft = r.deleted ? null : r.rev
+      else if (!r.deleted) published = r.rev
+    }
+    i = first - 1
+  }
+  return out
+}
+
+/**
+ * TES-950: the names of the top-level fields that differ between pairs of revisions ("<from>~<to>"; an empty `from` is
+ * an empty document), without values: what the rows of a history list say. Both versions are read as the caller may
+ * read them, so a private field is never named to somebody who cannot read it. `fields` is null when a revision of the
+ * pair is no longer kept or not readable.
+ */
+export function changedFields(svc: ContentService, ctx: Ctx, id: string, pairs: string[]): { from: string | null; to: string; fields: string[] | null }[] {
+  const split = pairs.map((x) => x.split('~'))
+  if (!pairs.length || pairs.length > MAX_PAIRS || split.some((x) => x.length !== 2 || !x[1])) {
+    throw new SepareError(400, 'bad_request', `pairs lists 1 to ${MAX_PAIRS} comparisons as <from>~<to>, separated by commas`, { hint: 'Take rev and previous from GET …/data/history/<dataset>/documents/<id>: pairs=<previous>~<rev>' })
+  }
+  const base = baseOf(id)
+  const read = new Map<string, Doc | null>()
+  const at = (rev: string) => {
+    if (!read.has(rev)) { const d = svc.store.revision(ctx.ds, base, rev); read.set(rev, d && svc.canRead(ctx, d) ? svc.redact(ctx, d) : null) }
+    return read.get(rev)!
+  }
+  return split.map(([from, to]) => {
+    const a: Obj | null = from ? at(from) : {}, b = at(to)
+    const fields = a && b ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !SYSTEM(k) && !same(a[k], (b as Obj)[k])).sort() : null
+    return { from: from || null, to, fields }
+  })
 }
 
 /** A field diff without the raw blocks (agents get words and labels, not every span twice). */

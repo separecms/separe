@@ -4,17 +4,30 @@
 // with the caller's own access (src/ai/knowledge.ts): datasets outside its scope, private datasets it may not read, types
 // outside its read scope and private types it was not granted never contribute. The policy group is content.read
 // (move_page, also for taxonomy terms, and sync_page_structure: content.write); the toolset "pages" lists them. TES-482: get_backlinks (what links
-// to a page, and how). TES-411: get_page_tree pages
+// to a page, and how; TES-911: with map, the relation map). TES-411: get_page_tree pages
 // through long levels (offset); TES-412: translatable tree types have one tree per language (lang, sync_page_structure).
-import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
+import { checkRequiredArgs, checkUnknownArgs, registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { pageTree, studioPath, PAGE_TREE_PAGE_SIZE, PAGE_TREE_MAX_PAGE_SIZE, type PageNode } from '../../ai/knowledge.ts'
 import { ungrantedHint } from './search.ts' // TES-453
 import { readPaging } from '../../lib/paging.ts'
 import { treeService } from '../../tree/service.ts'
 import { taxonomyService } from '../../taxonomy/service.ts'
 import { can } from '../../auth/permissions.ts'
+import { GRAPH_KINDS, GRAPH_LIMITS } from '../../content/graph.ts' // TES-911
 
 const { obj, dataset, dryRun } = toolHelpers
+
+/** get_backlinks: the most backlinks or documents in one answer, and the documents of a map by default (the route and the Studio take more). */
+const MAX_ANSWER = 200, MAP_DOCUMENTS = 100
+
+/** TES-911: the `map` argument of get_backlinks. */
+const MAP = { ...obj({
+  by: { type: 'string', enum: ['type', 'document'], description: 'Default: type' },
+  focus: { type: 'string', description: 'A type: its documents and what they relate to' },
+  depth: { type: 'integer', minimum: 1, maximum: GRAPH_LIMITS.maxDepth, description: 'With id (default 1)' },
+  kinds: { type: 'array', items: { type: 'string', enum: [...GRAPH_KINDS] } },
+  findings: { type: 'boolean', description: 'Add unlinked and most linked documents, relations to missing (checked: false = unknown) or unpublished ones' },
+}) }
 
 registerToolProvider(({ app, project, access }): Tool[] => {
   // TES-453: a move applies to the published pages when the caller may publish, so it is publishing for the agent
@@ -25,6 +38,18 @@ registerToolProvider(({ app, project, access }): Tool[] => {
   const trees = schema.documentTypes().filter((t) => t.tree).map((t) => `${t.name}${t.tree?.maxDepth ? ` (≤${t.tree.maxDepth} levels)` : ''}`)
   const treeNote = trees.length ? `Page tree types in this project: ${trees.join(', ')}.` : 'Pages nest through a parent reference (types with the tree option or a parent field).'
   const node = (p: PageNode): unknown => ({ id: p.id, type: p.type, title: p.title, hasChildren: p.hasChildren, studioUrl: studio(p.path), ...(p.children ? { children: p.children.map(node) } : {}) })
+  // TES-911
+  const relationMap = (a: Record<string, any>, ctx: Parameters<Tool['run']>[1]) => {
+    checkRequiredArgs({ name: 'get_backlinks', inputSchema: obj({ map: MAP }, ['map']) }, a)
+    checkUnknownArgs({ name: 'get_backlinks map', inputSchema: MAP }, a.map)
+    const { map, cursor, includeTree, dataset: _dataset, ...shared } = a
+    // Arguments of the backlinks list: refused, so an agent never believes they changed the map.
+    checkUnknownArgs({ name: 'get_backlinks with map', inputSchema: obj({ id: {}, dataset: {}, types: {}, perspective: {}, limit: {}, map: {} }) },
+      { ...(cursor === undefined ? {} : { cursor }), ...(includeTree === undefined ? {} : { includeTree }) })
+    const r = app.content.relationGraph(ctx, { ...map, ...shared, limit: typeof a.limit === 'number' ? Math.min(a.limit, MAX_ANSWER) : a.limit ?? MAP_DOCUMENTS })
+    const at = a.id ? `?doc=${encodeURIComponent(String(a.id).replace(/^drafts\./, ''))}${map.depth === 2 ? '&depth=2' : ''}` : map.focus ? `?focus=${encodeURIComponent(String(map.focus))}` : ''
+    return { ...r, studioUrl: studio(`/p/${project.id}/${ctx.ds.name}/relations${at}`) }
+  }
   const tools: Tool[] = [
     {
       name: 'get_page_tree', toolset: 'pages', group: 'content.read', title: 'Get the page tree',
@@ -50,18 +75,21 @@ registerToolProvider(({ app, project, access }): Tool[] => {
       },
     },
     {
-      // TES-482
+      // TES-482; TES-911: map answers the relation graph instead (one tool for relations, no second one to find)
       name: 'get_backlinks', toolset: 'pages', group: 'content.read', perm: 'content:read', title: 'Pages that link here',
       annotations: { title: 'Pages that link here', ...ANN.read },
-      description: 'The documents that point at a document, newest change first, with how each one does it (via): a reference field, a mention or a link in its text (with the block and a snippet), a relation property of a note, or the page tree parent (only with includeTree). ' +
+      description: 'The documents that point at a document (id), newest change first, with how each one does it (via): a reference field, a mention or a link in its text (with the block and a snippet), a relation property of a note, or the page tree parent (only with includeTree). ' +
         'Use it before renaming, unpublishing or deleting a page to see what links to it. Only documents you may read are listed. ' +
-        'perspective: drafts (default: the draft when one exists, else the published version) or published. total counts every backlink; when next is set, ask again with cursor: next.',
-      inputSchema: obj({ id: { type: 'string', description: 'The document the backlinks point at' }, dataset,
+        'perspective: drafts (default: the draft when one exists, else the published version) or published. total counts every backlink; when next is set, ask again with cursor: next. ' +
+        'With map ({} for the defaults) it answers the relation map: the types and the relations between them, or with id what is around that document.',
+      inputSchema: obj({ id: { type: 'string', description: 'The document the backlinks point at (required without map)' }, dataset,
         types: { type: 'array', items: { type: 'string' }, maxItems: 20, description: 'Only backlinks from these document types' },
         perspective: { type: 'string', enum: ['drafts', 'published'], description: 'drafts (default) or published' },
-        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Backlinks per answer (default 50)' }, cursor: { type: 'string', description: 'The next value of the previous answer' },
-        includeTree: { type: 'boolean', description: 'Also list child pages (the parent reference of a page tree). Default false' } }, ['id']),
+        limit: { type: 'integer', minimum: 1, maximum: MAX_ANSWER, description: `Backlinks per answer (default 50); documents of a map (default ${MAP_DOCUMENTS})` }, cursor: { type: 'string', description: 'The next value of the previous answer' },
+        includeTree: { type: 'boolean', description: 'Also list child pages (the parent reference of a page tree). Default false' }, map: MAP }),
       run: (a, ctx) => {
+        if (a.map !== undefined && a.map !== null) return relationMap(a, ctx)
+        checkRequiredArgs({ name: 'get_backlinks', inputSchema: obj({ id: { type: 'string', description: 'The document the backlinks point at' } }, ['id']) }, a)
         const r = app.content.backlinks(ctx, a.id, { perspective: a.perspective, types: a.types, limit: a.limit, cursor: a.cursor, includeTree: a.includeTree })
         return { ...r, backlinks: r.backlinks.map((b) => ({ ...b, studioUrl: studio(studioPath(project.id, ctx.ds.name, b.type, b.id)) })) }
       },

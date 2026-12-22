@@ -46,7 +46,7 @@ export interface AssistantTurn {
   /** Finished tool steps in order (name and status: ok, error, held). */
   tools: { id: string; name: string; status: string; summary?: string }[]
   /** The proposal cards (ProposalView: kind "schema" for a schema change). */
-  proposals: { id: string; kind?: string; type?: string; title?: string; documentId?: string | null; summary?: string; created?: boolean; changes?: { path: string; after: unknown }[] }[]
+  proposals: { id: string; kind?: string; status?: string; /** TES-945 */ auto?: true; asks?: { reason: string; text: string }; type?: string; title?: string; documentId?: string | null; summary?: string; created?: boolean; changes?: { path: string; after: unknown }[] }[]
   held: { approvalId: string; tool: string; reason: string }[]
   done: { runId: string; model: string | null; usage: { inputTokens: number; outputTokens: number; costUsd: number }; citations: { id: string; dataset: string; title: string }[] } | null
   error: { code: string; message: string } | null
@@ -64,10 +64,10 @@ export function sseEvents(text: string): { event: string; data: any }[] {
   })
 }
 
-/** One assistant turn (POST /p/:pid/v1/ai/assistant/:dataset), read to its end. */
-export async function askAssistant(s: Session, pid: string, dataset: string, message: string, o: { documentId?: string; conversationId?: string; location?: AssistantLocation } = {}): Promise<AssistantTurn> {
+/** One assistant turn (TES-945: `mode` ask or do for a new conversation; `continueAfter` an applied change) (POST /p/:pid/v1/ai/assistant/:dataset), read to its end. */
+export async function askAssistant(s: Session, pid: string, dataset: string, message: string, o: { documentId?: string; conversationId?: string; location?: AssistantLocation; mode?: 'ask' | 'do'; continueAfter?: string } = {}): Promise<AssistantTurn> {
   const t0 = Date.now()
-  const r = await s.call('POST', `/p/${pid}/v1/ai/assistant/${dataset}`, { message, ...(o.documentId ? { documentId: o.documentId } : {}), ...(o.conversationId ? { conversationId: o.conversationId } : {}), ...(o.location ? { location: o.location } : {}) })
+  const r = await s.call('POST', `/p/${pid}/v1/ai/assistant/${dataset}`, { message, ...(o.documentId ? { documentId: o.documentId } : {}), ...(o.conversationId ? { conversationId: o.conversationId } : {}), ...(o.location ? { location: o.location } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}) })
   const out: AssistantTurn = { conversationId: null, answer: '', finalAnswer: '', opening: '', tools: [], proposals: [], held: [], done: null, error: null, latencyMs: 0 }
   let toolSeen = false
   if (r.status !== 200) {

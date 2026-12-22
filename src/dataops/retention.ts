@@ -85,3 +85,55 @@ export function applyRetention<T extends { id: string; createdAt: string }>(item
   bucket(r.keepMonthly, (d) => d.toISOString().slice(0, 7))
   return { keep: sorted.filter((s) => keep.has(s.id)), remove: sorted.filter((s) => !keep.has(s.id)) }
 }
+
+// ------------------------------------------------------------------ when a retention ends
+
+const HORIZON_MS = 100 * 365 * 864e5
+/** The rules that keep one snapshot per period: the period of a time, and the first moment after it (UTC). */
+const PERIODS: { rule: keyof Retention; key: (d: Date) => string; end: (d: Date) => number }[] = [
+  { rule: 'keepHourly', key: (d) => d.toISOString().slice(0, 13), end: (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours() + 1) },
+  { rule: 'keepDaily', key: (d) => d.toISOString().slice(0, 10), end: (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) },
+  { rule: 'keepWeekly', key: isoWeek, end: (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 8 - (d.getUTCDay() || 7)) },
+  { rule: 'keepMonthly', key: (d) => d.toISOString().slice(0, 7), end: (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1) },
+]
+
+/**
+ * When each snapshot would go if the backups went on by `cron` from `from`: the run whose retention removes it, counted
+ * for every rule that keeps it now, the latest one. The newest snapshot of a period counts as that period's until its
+ * end, though a later run would replace it: there are no later ones. null: never (no rules, or in more than 100 years).
+ */
+export function retentionEnds<T extends { id: string; createdAt: string }>(items: T[], r: Retention, cron: string, from: Date): Map<string, string | null> {
+  const never = new Map(items.map((s) => [s.id, null as string | null]))
+  if (!Object.values(r).some((v) => typeof v === 'number')) return never
+  let schedule: ReturnType<typeof parseSchedule>
+  try { schedule = parseSchedule(cron) } catch { return never }
+  const after = (ms: number): number => { try { return schedule.next(new Date(ms)).getTime() } catch { return Infinity } } // it never fires again
+  /** The times of the first runs, or of the first run of each new period, as far as they are asked for. */
+  const runs = (step: (last: number) => number) => {
+    const at: number[] = []
+    return (n: number): number => { // the n-th, from 1
+      while (at.length < n) { const t = step(at.at(-1) ?? NaN); if (!(t - from.getTime() < HORIZON_MS)) return Infinity; at.push(t) }
+      return at[n - 1]
+    }
+  }
+  const sorted = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const end = new Map<string, number>(sorted.map((s) => [s.id, from.getTime()])) // what no rule keeps goes with the next run
+  const keep = (id: string, t: number) => end.set(id, Math.max(end.get(id)!, t))
+  const run = runs((last) => after(Number.isNaN(last) ? from.getTime() : last))
+  sorted.slice(0, r.keepLast ?? 0).forEach((s, i) => keep(s.id, run(r.keepLast! - i)))
+  for (const p of PERIODS) {
+    const n = r[p.rule]
+    if (!n || !sorted.length) continue
+    const newest = new Date(sorted[0].createdAt)
+    const period = runs((last) => after((Number.isNaN(last) ? Math.max(from.getTime() + 1, p.end(newest)) : p.end(new Date(last))) - 1))
+    const seen = new Set<string>()
+    for (const s of sorted) {
+      const k = p.key(new Date(s.createdAt))
+      if (seen.has(k)) continue
+      if (seen.size >= n) break
+      keep(s.id, period(n - seen.size))
+      seen.add(k)
+    }
+  }
+  return new Map([...end].map(([id, t]) => [id, Number.isFinite(t) ? new Date(t).toISOString() : null]))
+}

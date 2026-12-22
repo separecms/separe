@@ -77,6 +77,7 @@ The same pages are in three more places:
 | [CSV import and export](guides/csv.md) | Export a view or a type to a spreadsheet, import rows into a type, update existing documents by a unique field (upsert). |
 | [Notion-style pages](guides/notion-style-pages.md) | Document types as Notion-like pages with the `editor` option: cover, emoji icon, title, properties and the text, permissions and errors. |
 | [Notion-style pages: links, mentions, rollups and synced blocks](guides/notion-style-pages/connected-pages.md) | Links, backlinks, two-way relations, mentions of people, rollups and formulas, synced blocks. |
+| [Relation map](guides/relation-map.md) | How documents point at each other: by type, by document, around one document, as a list; what nothing points at, missing and unpublished targets; HTTP and MCP. |
 | [Notion-style pages: templates](guides/notion-style-pages/templates.md) | Page templates, placeholders, default and repeating templates. |
 | [Notion-style pages: database views](guides/notion-style-pages/database-views.md) | Table, board, list, gallery, calendar, timeline, map, chart and record views, linked views, over HTTP and MCP. |
 | [Notion-style pages: the Studio tour](guides/notion-style-pages/studio.md) | The page editor, the page sidebar, views, the editable table and boards. |

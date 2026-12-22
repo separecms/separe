@@ -16,6 +16,7 @@ import { columnsOf, fieldById } from './fields'
 import { ListView, LoadMore, itemOfRow, type ListViewProps } from './ListView'
 import { useProblems } from './listWhere'
 import type { ViewState } from './viewState'
+import { useListState } from '@/screens/desk/listMemory' // TES-883
 import { BULK_LAYOUTS, type ViewLayout } from './model'
 import { calendarRange, timelineRange, today as todayIn, type LayoutNav } from './layoutRange'
 import { CommentCountsProvider } from '@/components/comments/CommentCount' // TES-521
@@ -43,7 +44,7 @@ export function useViewBody(s: ViewState, list: ListWhere, shown: ShownLayout) {
   const { view, draft, typeDef, fields } = s
   // Sub-pages: rows expanded or collapsed by hand, per view and filter (not part of the view). The server's default is the
   // top level, or the path to every match while a filter is set, so a new filter starts from it again.
-  const [toggled, setToggled] = useState<Record<string, Record<string, boolean>>>({})
+  const [toggled, setToggled] = useListState<Record<string, Record<string, boolean>>>('toggled', {})
   const nested = !!typeDef.tree && shown === 'table' && !!draft?.nested
   const toggleKey = view ? `${view.id}|${JSON.stringify(draft?.filter ?? [])}` : ''
   const toggleRow = (id: string, expanded: boolean) => toggleKey && setToggled((t) => ({ ...t, [toggleKey]: { ...t[toggleKey], [id]: expanded } }))
@@ -53,7 +54,7 @@ export function useViewBody(s: ViewState, list: ListWhere, shown: ShownLayout) {
   // without one), so a document sits on the same day for everyone.
   const tz = p.project.settings.timeZone || 'UTC'
   const today = todayIn(tz)
-  const [navs, setNavs] = useState<Record<string, LayoutNav>>({})
+  const [navs, setNavs] = useListState<Record<string, LayoutNav>>('navs', {})
   const nav: LayoutNav = navs[view?.id ?? ''] ?? { date: today, mode: 'month', zoom: 'month' }
   const setNav = (patch: Partial<LayoutNav>) => view && setNavs((n) => ({ ...n, [view.id]: { ...nav, ...patch } }))
   const range = shown === 'calendar' ? { ...calendarRange(nav.mode, nav.date), tz } : shown === 'timeline' ? { ...timelineRange(nav.zoom, nav.date), tz } : null
@@ -91,7 +92,7 @@ function ViewBodyInner({ s, b, list, shown, hrefFor, label, Icon, empty, desk, s
   /** Shown when the view has no rows. */
   empty: ReactNode
   /** The desk pane's rows: the open document, selection, the private mark, a row's type and icon. */
-  desk?: Pick<ListViewProps, 'selected' | 'selecting' | 'perDocument'> & { typeOf?: (type: string) => TypeDef; iconOf?: (type: string) => LucideIcon }
+  desk?: Pick<ListViewProps, 'selected' | 'selecting' | 'marked' | 'perDocument'> & { typeOf?: (type: string) => TypeDef; iconOf?: (type: string) => LucideIcon }
   /** TES-533: the full-width database's selection (the table always shows its checkboxes; list and gallery while selecting). */
   selection?: { picked: Set<string>; toggle: (id: string, range?: boolean) => void; stop: () => void; selectAll: () => void; clear: () => void; selecting: boolean }
   /** TES-522 (0.77): a linked view inside a page: the table's column headers have no menus. */
@@ -153,7 +154,7 @@ function ViewBodyInner({ s, b, list, shown, hrefFor, label, Icon, empty, desk, s
   const notes = list.search ? <SearchNotes first={first} /> : null
   if (shown === 'gallery') {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" data-list-scroll="">
         {notes}
         <Suspense fallback={<GallerySkeleton />}>
           <GalleryView items={items} columns={columns} cardSize={draft.cardSize} cover={draft.cover} loading={rowsQ.isLoading} selected={desk?.selected} hrefFor={hrefFor} iconOf={iconOf} empty={empty} footer={more('div')} selecting={selecting} />
@@ -163,11 +164,11 @@ function ViewBodyInner({ s, b, list, shown, hrefFor, label, Icon, empty, desk, s
   }
   if (shown === 'list' || shown === 'rows') {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="view-list">
+      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="view-list" data-list-scroll="">
         {notes}
         {rowsQ.isLoading ? <ListSkeleton /> : !items.length ? empty
           : <ListView items={items} columns={shown === 'list' ? columns : []} label={label} hrefFor={hrefFor} typeOf={typeOf} iconOf={iconOf} busy={rowsQ.isPlaceholderData} footer={more()}
-              selected={desk?.selected} selecting={selecting} perDocument={desk?.perDocument} />}
+              selected={desk?.selected} selecting={selecting} marked={desk?.marked} perDocument={desk?.perDocument} />}
       </div>
     )
   }

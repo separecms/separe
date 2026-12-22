@@ -38,6 +38,8 @@ Export, import, snapshots, backup targets, promotion and migrations. See [Backup
 | 409 | `target_exists` | Adding a backup target with a name the project already uses. Pick another name or remove the old target. |
 | 403 | `organization_backup_policy` | The organization's backup policy covers the project, so its schedules, targets and the policy's snapshots cannot be changed there. |
 | 409 | `backup_target_in_use` | Deleting an organization's backup target while its policy uses it. Take it out of the policy first. |
+| 409 | `backup_target_gone` | Deleting [snapshots of a deleted project](../../../guides/organization-backups.md#snapshots-of-deleted-projects) on a target the server does not have. Delete the files where they are, then send `forget=true`. |
+| 409 | `kept_snapshots_deletable` | `forget=true` for snapshots the server can still delete. Leave it out. |
 | 409 | `project_not_covered` | Backing up a project by the organization's policy, which is off or leaves the project out. |
 | 409 | `host_key_unconfirmed` | An SFTP target has no confirmed host key. |
 | 502 | `host_key_mismatch` | The SFTP server presented a different host key than the pinned one (or none with the configured fingerprint). |

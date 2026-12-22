@@ -55,7 +55,7 @@ function CrumbLink({ c, className }: { c: EditorCrumb; className?: string }) {
   return (
     <BreadcrumbItem className={cn('min-w-0', className)}>
       <Tooltip><TooltipTrigger asChild>
-        <BreadcrumbLink asChild><Link to={c.href} className="flex min-w-0 max-w-48 items-center gap-1">{Icon && <Icon className="size-3 shrink-0" />}<span className="truncate">{c.title}</span></Link></BreadcrumbLink>
+        <BreadcrumbLink asChild><Link to={structure?.to(c.href) ?? c.href} className="flex min-w-0 max-w-48 items-center gap-1">{Icon && <Icon className="size-3 shrink-0" />}<span className="truncate">{c.title}</span></Link></BreadcrumbLink>
       </TooltipTrigger><TooltipContent>{c.title}</TooltipContent></Tooltip>
     </BreadcrumbItem>
   )
@@ -134,6 +134,7 @@ export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: E
 function LevelUp({ to }: { to: EditorCrumb }) {
   // The desk's own Back to (a list that does not fit beside the editor) is the one arrow then.
   const desk = useContext(DeskEditorCtx)
+  const structure = useStructureCrumbs()
   if (desk?.lead || (desk?.previous && !desk.previous.show)) return null
-  return <BackButton to={to.href} label={`Back to ${to.title}`} className="hidden size-7 shrink-0 text-muted-foreground lg:inline-flex" data-testid="editor-back" />
+  return <BackButton to={structure?.to(to.href) ?? to.href} label={`Back to ${to.title}`} className="hidden size-7 shrink-0 text-muted-foreground lg:inline-flex" data-testid="editor-back" />
 }

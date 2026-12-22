@@ -14,13 +14,13 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, UsersRound, Trash2 } from 'lucide-react'
+import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, MailSearch, UsersRound, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { ORGANIZATION, orgAccess, orgApi, orgEnv, orgKeys, orgModuleOn, useOrganizations, useSingleOrganization, type OrgSectionId } from '@/lib/organizations'
 import { destinations, visible, type NavEnv, type NavNode, type NavTree } from '@/lib/nav-tree'
 
-export type AdminSection = 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications'
+export type AdminSection = 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'messages' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications'
 
 /** What decides whether a page shows: the server's modules, and whether it has organizations. Everyone here is an instance admin. */
 export interface ServerEnv extends NavEnv { organizations: boolean }
@@ -54,6 +54,7 @@ export const SERVER_ADMIN: NavTree<ServerEnv, ServerNode> = {
       { id: 'files', label: 'Stored files', hint: 'Stored files by project and source: the media library, comment attachments, form uploads, private files', keywords: 'storage files disk s3 bucket quota usage attachments uploads orphans media' },
     ] },
     { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, group: 'monitoring', hint: 'API traffic of every project on this server', keywords: 'traffic requests usage', module: 'analytics', wide: true },
+    { id: 'messages', label: 'Message log', icon: MailSearch, group: 'monitoring', hint: 'Every email and channel message of the server, its organizations and projects: what failed, where and why', keywords: 'email emails mail notifications sent failed bounced delivery deliveries slack webhook sms log account', wide: true }, // TES-941
     // TES-396. TES-825: Search engines (TES-765) and Address search (TES-655) are parts of the page.
     { id: 'site', label: 'Site address', icon: Globe, group: 'platform', hint: 'The address of this server: its domain and certificate, what search engines may index, and the address search of map fields', keywords: 'domain url https certificate dns ip seo robots noindex geocode geocoder nominatim', parts: [
       { id: 'search-engines', label: 'Search engines', hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' },

@@ -115,7 +115,7 @@ export function ComputedSettings({ draft, field, update, readOnly }: { draft: Dr
         : 'Calculated from this document\'s fields (its rollups and other formulas too) each time it is read. Nothing is stored.'}</p>
       {isRollup ? (
         <>
-          <Row label="Relation" htmlFor={`${id}-rel`} hint={relation?.via ?? (relations.length ? 'The documents it reads.' : 'This type has no relation yet: add a reference field, or show a reference of another type here (Show on).')}>
+          <Row label="Relation" htmlFor={`${id}-rel`} hint={relation?.via ?? (relations.length ? 'The documents it reads.' : 'This type has no relation yet: add one, or show a relation of another type here (Show on the other side).')}>
             <Select value={typeof options.relation === 'string' && options.relation ? options.relation : NONE} disabled={readOnly} onValueChange={(v) => update({ options: { ...options, relation: v === NONE ? '' : v, property: undefined } })}>
               <SelectTrigger id={`${id}-rel`} className="w-full" aria-label="Relation" data-testid="rollup-relation"><SelectValue /></SelectTrigger>
               <SelectContent>

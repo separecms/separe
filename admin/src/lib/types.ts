@@ -127,6 +127,8 @@ export interface MediaSettings {
 export interface ProjectSettings {
   /** TES-865: every member signed in to the Studio sees the members' emails (default: admins and who may publish). */
   members?: { showEmails?: boolean } | null
+  /** TES-883: document types pinned to the top of Content for everyone, in order (src/structure/pins.ts). */
+  content?: { pinned?: string[] } | null
   /** WS-S, QQ: media handling (Settings › Media; src/media/settings.ts) */
   media?: MediaSettings
   defaultDataset: string
@@ -228,7 +230,9 @@ export interface DocInfo {
   /** TES-584: only where an approval rule asks for a review before publishing. */
   review?: import('./reviews').DocReview
 }
-export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null }
+export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null; version?: 'draft' | 'published'
+  /** TES-950: the revision that holds what the document was before this one; null when none is kept. */
+  previous?: string | null }
 /** WS-R (TES-014): consecutive edits by one author within the project's window (GET …/history?group=1). Newest first. */
 export interface RevisionGroup { rev: string; kind: string; author: string; agent: import('./agent').AgentTag | null; count: number; from: string; to: string; revisions: Revision[] }
 export interface WriteResult {

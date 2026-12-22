@@ -32,7 +32,7 @@ import { ListPresence } from '@/components/realtime/Presence' // TES-592
 import { peekAttrs } from '@/lib/peek' // TES-803
 import { unitOf } from '@/lib/schema' // TES-807
 import { gridKey } from './tableKeys' // TES-803
-import { PageStatus } from './PageStatus'
+import { StatusBadge } from '@/components/app/common'
 import { RowActivity } from './RowActivity' // TES-863: releases and open comments as one mark
 import { useQuery } from '@tanstack/react-query'
 import { titleSelectExpr } from '@/lib/preview'
@@ -128,6 +128,7 @@ export function TableView(props: TableProps) {
   // share it, and with a resized title the last column nobody resized takes it: no empty strip beside a value cut short.
   const titleFixed = widths.__title !== undefined
   const titleMin = titleFixed ? widths.__title : searching ? SEARCH_TITLE_MIN : TITLE_MIN
+  const statusShown = columns.some((c) => c.status)
   const texts = columns.filter((c) => c.field?.type === 'text' && widths[c.id] === undefined).map((c) => c.id)
   const last = titleFixed && !texts.length ? columns.findLast((c) => widths[c.id] === undefined)?.id : undefined
   const flexible = (id: string) => texts.includes(id) || id === last
@@ -190,7 +191,7 @@ export function TableView(props: TableProps) {
   const pickedHere = sel ? rows.filter((r) => sel.picked.has(r._id)).length : 0
   const totalW = titleMin + columns.reduce((s, c) => s + widthOf(c.id), 0) + (filler ? 48 : 0)
   return (
-    <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain" data-testid="view-table-frame">
+    <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain" data-testid="view-table-frame" data-list-scroll="">
       <table ref={tableRef} data-peek-off="" role={props.nested ? 'treegrid' : 'grid'} aria-label="Pages" aria-rowcount={rows.length + 1} aria-busy={props.busy || undefined} data-nested={props.nested || undefined}
         className={cn('table-fixed border-separate border-spacing-0 text-sm transition-opacity', props.busy && 'opacity-70')} style={{ width: totalW, minWidth: '100%' }} data-testid="view-table">
         <colgroup>
@@ -262,8 +263,8 @@ export function TableView(props: TableProps) {
                     <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
                     {snippet && <Snippet snippet={snippet} className="block text-xs text-muted-foreground" />}
                   </span>
-                  {/* TES-863: the title, its status dot and one activity mark; the language and the sites are columns */}
-                  <PageStatus status={r.status} />
+                  {/* TES-863: the title, its status (TES-883: in words, unless the Status column says it) and one activity mark; the language and the sites are columns */}
+                  {!statusShown && r.status && r.status !== 'published' && <span className="shrink-0" data-testid="view-row-status"><StatusBadge status={r.status} /></span>}
                   <AccessMark mark={marks.get(r._id)} testid="view" />
                   <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
                   <RowActivity id={r._id} />{/* releases and open comment threads (ViewBody provides the counts) */}

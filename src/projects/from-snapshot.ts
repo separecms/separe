@@ -2,9 +2,8 @@
 // good with its snapshots still on an organization's target or on the server disk.
 //
 //  - Whose a snapshot is comes from this server's own records, never from the files: the project's row; for one that is
-//    gone the activity log (project.deleted), then the history of the snapshots this server wrote to the organization's
-//    targets (backup_runs). A target can be shared, so its manifests prove nothing. Without a record only an instance
-//    admin gets further.
+//    gone the record of the snapshots it left (kept_snapshots, src/backups/kept.ts). A target can be shared, so its
+//    manifests prove nothing. Without a record only an instance admin gets further.
 //  - The restore is SnapshotService's own (RestoreOptions.source), into a project nobody sees until it is whole
 //    (AdminStore.createUnfinished). When it fails, what there is goes at once; when the process dies, the trash job
 //    removes it (./trash.ts).
@@ -26,7 +25,8 @@ import { stmt, tx } from '../store/sqlite/db.ts'
 import { projectNotFound } from '../auth/project-boundary.ts'
 import { assetBytes, checkQuota } from '../organizations/usage.ts'
 import { organizationBackups } from '../backups/organization.ts'
-import { RunStore } from '../backups/store.ts'
+import { adoptEarlier, keptStore, restorableKept } from '../backups/kept.ts'
+import type { KeptRow } from '../backups/kept-store.ts'
 import { dataops } from '../dataops/service.ts'
 import { isAssetDoc, isDraft, prepareIncomingSettings, revalidate } from '../dataops/core.ts'
 import { rowFromManifest, type SnapshotManifest } from '../dataops/snapshots.ts'
@@ -72,7 +72,7 @@ const missing = (id: string) => {
 }
 
 /** The project a snapshot is of, as far as this organization may use it; 404 in every other case, whatever the reason. */
-export function sourceProject(app: App, by: Asker, id: string): SourceProject {
+export async function sourceProject(app: App, by: Asker, id: string): Promise<SourceProject> {
   if (!PROJECT_ID.test(id)) throw missing(id)
   const live = app.admin.project(id), trashed = live ? undefined : app.admin.trashedProject(id)
   const stored = live ?? trashed
@@ -80,63 +80,60 @@ export function sourceProject(app: App, by: Asker, id: string): SourceProject {
     if (stored.organizationId !== by.organizationId || trashed?.unfinished) throw missing(id)
     return { id, name: stored.name, state: live ? 'live' : 'deleted', deletedAt: trashed?.deletedAt ?? null, places: placesOfStored(app, id) }
   }
-  const [event] = app.activity.store.deletedProjects({ projectId: id })
-  if (event && event.organizationId !== by.organizationId) throw missing(id)
-  const targets = organizationBackups(app).store.targets(by.organizationId)
-  const written = new RunStore(app.admin.db).writtenTo(targets.map((t) => t.id), id)
-  if (!event && !written.length && !by.instanceAdmin) throw missing(id)
-  const s = goneProject(app, id, event, targets, written)
-  // Without any record an instance admin may look for it on every target of the organization.
-  if (!event && !written.length) { s.unknownOwner = true; s.places.push(...targets.map((t) => ({ targetId: t.id, name: t.name, kind: t.kind, snapshots: 0 }))) }
+  await adoptEarlier(app)
+  const kept = restorableKept(app, by.organizationId, id)
+  if (kept.length) return goneProject(kept)
+  // Without a record an instance admin may look for it on the server disk and on every target of the organization.
+  if (!by.instanceAdmin || keptStore(app).ofProject(id).some((k) => k.organizationId)) throw missing(id)
+  const s = unknownProject(app, id)
+  s.places.push(...organizationBackups(app).store.targets(by.organizationId).map((t) => ({ targetId: t.id, name: t.name, kind: t.kind, snapshots: 0 })))
   return s
 }
 
 const placesOfStored = (app: App, id: string): Place[] => snapshotPlaces(app, id).filter((p) => p.stays !== 'unreachable' && p.kind !== NOT_READABLE)
   .map((p) => ({ ...(p.targetId === 'local' ? LOCAL : { targetId: p.targetId, name: p.name, kind: p.kind }), snapshots: p.snapshots }))
 
-type DeletionEvent = ReturnType<App['activity']['store']['deletedProjects']>[number]
-/** The places of a project that is gone: what its deletion left, and what this server wrote to the organization's targets. */
-function goneProject(app: App, id: string, event: DeletionEvent | undefined, targets: TargetRecord[], written: { projectId: string; targetId: string; snapshots: number }[]): SourceProject {
-  const kept = Array.isArray(event?.details?.keptSnapshots) ? event.details.keptSnapshots as { targetId?: unknown; snapshots?: unknown }[] : []
-  const places: Place[] = []
-  for (const t of targets) {
-    const n = Number(kept.find((k) => k?.targetId === t.id)?.snapshots ?? 0) || written.find((w) => w.projectId === id && w.targetId === t.id)?.snapshots || 0
-    if (n) places.push({ targetId: t.id, name: t.name, kind: t.kind, snapshots: n })
+/** A project that is gone, from the rows of what it left. */
+function goneProject(kept: KeptRow[]): SourceProject {
+  const places = new Map<string, Place>()
+  for (const k of kept) {
+    const p = places.get(k.targetId) ?? { ...(k.targetId === 'local' ? LOCAL : { targetId: k.targetId, name: k.targetName, kind: k.targetKind }), snapshots: 0 }
+    p.snapshots++
+    places.set(k.targetId, p)
   }
-  // The server disk belongs to every organization: only the deletion's record says that these files are this one's.
-  const local = event || !written.length ? localSnapshots(app, id).length : 0
-  if (local) places.unshift({ ...LOCAL, snapshots: local })
-  return { id, name: typeof event?.details?.name === 'string' && event.details.name ? event.details.name : id, state: 'gone', deletedAt: event?.ts ?? null, places }
+  return { id: kept[0].projectId, name: kept[0].projectName, state: 'gone', deletedAt: kept[0].projectDeletedAt, places: [...places.values()].sort((a, b) => Number(b.targetId === 'local') - Number(a.targetId === 'local')) }
+}
+/** A folder of the server disk no record says the organization of. */
+function unknownProject(app: App, id: string): SourceProject {
+  const local = localSnapshots(app, id).length
+  return { id, name: id, state: 'gone', deletedAt: null, places: local ? [{ ...LOCAL, snapshots: local }] : [], unknownOwner: true }
 }
 
 /** For the server's operator (the command line): the organization the records name for a project, null when none does. */
-export function organizationOfSource(app: App, id: string): string | null {
-  return app.admin.storedProject(id)?.organizationId ?? app.activity.store.deletedProjects({ projectId: id })[0]?.organizationId ?? null
+export async function organizationOfSource(app: App, id: string): Promise<string | null> {
+  const stored = app.admin.storedProject(id)
+  if (stored) return stored.organizationId
+  await adoptEarlier(app)
+  const kept = keptStore(app).ofProject(id)
+  return (kept.find((k) => !k.moved) ?? kept[0])?.organizationId ?? null
 }
 
 /** Every project of the organization with snapshots a new project can be made from: live, deleted, gone. */
 export async function sourceProjects(app: App, by: Asker): Promise<SourceProject[]> {
+  await adoptEarlier(app)
   const out: SourceProject[] = []
   for (const p of app.admin.listProjects()) if (p.organizationId === by.organizationId) out.push({ id: p.id, name: p.name, state: 'live', deletedAt: null, places: placesOfStored(app, p.id) })
   for (const p of app.admin.trashedProjects(by.organizationId)) out.push({ id: p.id, name: p.name, state: 'deleted', deletedAt: p.deletedAt, places: placesOfStored(app, p.id) })
   const stored = new Set(app.admin.storedProjects().map((p) => p.id))
-  const targets = organizationBackups(app).store.targets(by.organizationId)
-  const written = new RunStore(app.admin.db).writtenTo(targets.map((t) => t.id))
-  const events = new Map<string, DeletionEvent>()
-  for (const e of app.activity.store.deletedProjects({ organizationId: by.organizationId })) if (e.projectId && !events.has(e.projectId)) events.set(e.projectId, e)
-  for (const id of new Set([...events.keys(), ...written.map((w) => w.projectId)])) {
-    if (stored.has(id) || !PROJECT_ID.test(id)) continue
-    const event = events.get(id) ?? app.activity.store.deletedProjects({ projectId: id })[0]
-    if (event && event.organizationId !== by.organizationId) continue // it had moved to another organization by then
-    out.push(await named(app, goneProject(app, id, event, targets, written)))
-  }
+  const gone = new Map<string, KeptRow[]>()
+  for (const k of restorableKept(app, by.organizationId)) if (!stored.has(k.projectId)) gone.set(k.projectId, [...gone.get(k.projectId) ?? [], k])
+  for (const kept of gone.values()) out.push(await named(app, goneProject(kept)))
   if (by.instanceAdmin) {
     // Folders of the server disk nobody can say the organization of.
-    const known = new Set([...stored, ...events.keys(), ...written.map((w) => w.projectId)])
+    const known = new Set([...stored, ...keptStore(app).list().filter((k) => k.organizationId).map((k) => k.projectId)])
     const root = dirname(dataops(app).snapshots.localRoot('x'))
     for (const e of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
-      if (!e.isDirectory() || !PROJECT_ID.test(e.name) || known.has(e.name) || app.activity.store.deletedProjects({ projectId: e.name }).length) continue
-      out.push({ ...await named(app, goneProject(app, e.name, undefined, [], [])), unknownOwner: true })
+      if (e.isDirectory() && PROJECT_ID.test(e.name) && !known.has(e.name)) out.push(await named(app, unknownProject(app, e.name)))
     }
   }
   return out.filter((p) => p.places.some((x) => x.snapshots > 0))
@@ -324,7 +321,16 @@ export interface NewProjectOptions {
 }
 
 export async function newProjectFromSnapshot(app: App, by: Asker, o: NewProjectOptions): Promise<NewProjectFromSnapshot> {
-  const source = sourceProject(app, by, o.projectId)
+  // The snapshots of a project that is gone may be due: held, so nothing deletes them while they are read.
+  if (!o.dryRun && !app.admin.storedProject(o.projectId)) {
+    await sourceProject(app, by, o.projectId) // who may ask, before anything is held
+    return holdingProject(app, o.projectId, () => make(app, by, o))
+  }
+  return make(app, by, o)
+}
+
+async function make(app: App, by: Asker, o: NewProjectOptions): Promise<NewProjectFromSnapshot> {
+  const source = await sourceProject(app, by, o.projectId)
   const { rec, target, manifest } = await findSnapshot(app, by, source, o.snapshotId, o.target)
   const was = manifest.projectName || source.name
   const { name } = normalizeNewProject({ name: o.name === undefined ? `${was.slice(0, 109)} (restored)` : o.name })

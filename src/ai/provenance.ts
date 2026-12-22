@@ -99,6 +99,13 @@ export function isPerson(access: Pick<Access, 'principal'>): boolean {
   return p.kind === 'user' && !p.agent && !p.seeAs
 }
 
+/** The assistant's access: the person's own, with the assistant's tag on the principal (an AI agent acting for them). */
+export function asAssistant<C extends { access: Access }>(ctx: C, tag: AgentTag): C {
+  const principal = ctx.access.principal
+  if (principal.kind !== 'user') return ctx
+  return { ...ctx, access: { ...ctx.access, principal: { ...principal, agent: tag }, agent: tag } }
+}
+
 // ------------------------------------------------------------------ approvals
 /**
  * A person approved one AI change: a held tool call, an AI agent's proposal, a previewed suggestion. `heldAt`: when it

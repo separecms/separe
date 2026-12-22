@@ -378,6 +378,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 - The chat app (chat connections) and notification channels. Resuming a part an upgrade paused ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)) waits for a person's approval, as turning a module on does.
 - Where a digest goes besides people: its channels, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
 - Backup targets of projects, organizations and the server, and an organization's [backup policy](../guides/organization-backups.md). Agents read the policy and its state.
+- Deleting the [snapshots of deleted projects](../guides/organization-backups.md#snapshots-of-deleted-projects). Agents read the list.
 - Automation secrets: setting, replacing and deleting them, and the hosts they may be sent to. Agents read the names and hosts.
 - The social embeds token and secret plugin settings.
 
@@ -789,7 +790,9 @@ What each operation needs:
   - automation emails and failure alerts: `automations:read`;
   - analytics alerts: `analytics:read`;
   - invitations: `admin`;
-  - account emails: instance admins only.
+  - account emails: instance admins only;
+  - a digest addressed to one person: that person only, never an agent.
+- **The message log of the whole server** (`GET /v1/instance/messages`, Server admin › Message log) needs an instance admin. Organization administrators, instance tokens and project tokens are refused. Each body follows the rules above. An agent of an instance admin sees masked recipients where its log masks them, and cannot search or sort by recipient.
 - **Provider delivery-event webhooks** are authenticated by the provider's signature or the events token.
 - **Registering dictionary keys** covers `POST /p/:projectId/v1/i18n/dictionary/missing`, `register_dictionary_keys` and the dictionary part of `separe deploy`.
 

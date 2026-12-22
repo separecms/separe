@@ -175,18 +175,24 @@ interface Activity {
 }
 
 /**
- * The team at work, under their own names (the history names each person): Amara writes a guide, Kenji tightens its
- * excerpt and Amara publishes it; Kenji publishes a post of his own; Anna drafts the German version of Amara's guide;
+ * The team at work, under their own names (the history names each person): Amara writes a guide, Kenji edits its
+ * excerpt, body and SEO description and Amara publishes it; Kenji publishes a post of his own; Anna drafts the German version of Amara's guide;
  * Sofía writes a draft (seedTeamReview sends it to review). Before the automations exist, so no email goes out.
  */
 export function seedTeamActivity(app: App, { ctx, byKey, img }: Activity) {
   const pid = ctx.project.id
   const as = (k: string): Ctx => ({ ...ctx, access: resolveAccess({ kind: 'user', user: byKey[k] }, pid, () => 'owner') })
+  // TES-950: Kenji's edit changes a text, a part of the SEO object and two sentences of the body, for the History screen.
+  const finalSeo = POST_SEO[TEAM_POSTS.review]
   app.content.actions(as('amara'), [{ actionType: 'create', type: 'post', id: TEAM_POSTS.review, attributes: {
     _lang: 'en', title: 'A second pair of eyes: how we review every post', slug: 'how-we-review-posts', publishedAt: '2026-11-13T09:00:00Z', author: 'amara-mensah',
     categories: ['writing'], topics: ['editorial-workflow', 'content-strategy'], tags: ['review', 'workflow'], _sites: ['blog'],
-    mainImage: img('workshop'), excerpt: 'Every post gets a second reader before it goes live.', body: REVIEW_BODY, seo: POST_SEO[TEAM_POSTS.review] } }])
-  app.content.actions(as('kenji'), [{ actionType: 'edit', id: TEAM_POSTS.review, patch: { set: { excerpt: 'Every post gets a second reader before it goes live. Here is what the second reader checks, and what they leave alone.' } } }])
+    mainImage: img('workshop'), excerpt: 'Every post gets a second reader before it goes live.', body: EDITED.reduce((t, [first, final]) => t.replace(final, first), REVIEW_BODY),
+    seo: { ...finalSeo, metaDescription: 'How our second reader reviews every post: facts with sources, headings that tell the story and plain words.' } } }])
+  // The stored blocks with his words, so they keep their keys and the history compares them word by word.
+  const first = app.store.revision(ctx.ds, TEAM_POSTS.review, app.store.history(ctx.ds, TEAM_POSTS.review, 1)[0].rev)!
+  const body = JSON.parse(EDITED.reduce((t, [was, final]) => t.replace(was, final), JSON.stringify(first.body)))
+  app.content.actions(as('kenji'), [{ actionType: 'edit', id: TEAM_POSTS.review, patch: { set: { excerpt: 'Every post gets a second reader before it goes live. Here is what the second reader checks, and what they leave alone.', body, seo: finalSeo } } }])
   app.content.actions(as('amara'), [{ actionType: 'publish', id: TEAM_POSTS.review }])
   app.content.actions(as('kenji'), [
     { actionType: 'create', type: 'post', id: TEAM_POSTS.plainWords, attributes: {
@@ -219,6 +225,8 @@ export async function seedTeamReview(app: App, { ctx, byKey }: Pick<Activity, 'c
   await auto.engine.drain() // the run ends now (the post stays a draft), not on the server's first tick
 }
 
+/** TES-950: what Kenji's edit changes in the body: Amara's words, his words. */
+const EDITED = [['never long, and', 'usually fifteen minutes, and'], ['gets a source. Second', 'gets a source, and a link when the source is public. Second']] as const
 const REVIEW_BODY = 'Every post on the Separe Journal has two readers before it goes live: the person who wrote it and a second reader from the team. The review is short, usually fifteen minutes, and it follows the same checklist every time.\n\n' +
   '## What the second reader checks\n\n' +
   'First, the facts. Every number, name and date gets a source, and a link when the source is public. Second, the structure. A reader who only scans the headings should still learn what the post says. Third, the words. We cut sentences that repeat the heading, and we replace jargon with the plain word when one exists. Finally, the details that are easy to forget: alt text for every image, a meta description, and an excerpt that makes sense on its own.\n\n' +

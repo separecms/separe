@@ -175,6 +175,7 @@ A cursor stays only where a list cannot count:
 | `GET /v1/instance/users` | `users` | `name`, `email`, `status`, `projects`, `organizations`, `lastLogin`, `created` | `q`, `status`, `admins`, `projectId`, `organizationId` |
 | `GET …/activity` ([Activity](http-api/activity-and-analytics.md#activity)) | `events` | `time`, `action`, `actor`, `category`, `count` | the activity filters, `after` tails |
 | `GET /v1/instance/email/messages` | `messages` | `time`, `status`, `subject`, `to`, `source` | the log filters and `counts` |
+| `GET /v1/instance/messages` | `messages` | `time`, `status`, `subject`, `to`, `type`, `source`, `project` | the [message log](http-api/email.md#message-log) filters and the period |
 | `GET /v1/projects/:projectId/email/messages` | `messages` | the same | the same |
 | `GET /v1/organizations/:oid/email/messages` | `messages` | the same | the same |
 | `GET /v1/organizations` | `organizations` | `name`, `slug`, `projects`, `members` | `q` (name or slug) |

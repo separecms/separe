@@ -220,7 +220,7 @@ Separe asks for structured output with a JSON schema. If the test answers but th
 
 Locally you need no mail server. While `SEPARE_PUBLIC_URL` is `http://localhost:…` and no transport is set, every email goes to the **dev inbox**.
 
-- **Email log** in the Studio (Insights in the project's sidebar) shows each message as the recipient would see it. Account emails are in **Server admin › Email**.
+- **Email log** in the Studio (Insights in the project's sidebar) shows each message as the recipient would see it. Account emails, and the mail of every project, are in **Server admin › Message log**.
 - Invitation, password-reset and sign-in links are also printed in the server log.
 - More in [Email: the dev inbox](email.md#the-dev-inbox).
 

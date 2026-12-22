@@ -10,6 +10,7 @@ import { securityHarness } from './security-helpers.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Ctx } from '../src/content/service.ts'
 import { groupRevisions, registerRevisionPins, runScheduledRetention } from '../src/content/retention.ts'
+import { withPrevious } from '../src/content/revision-diff.ts' // TES-950
 import type { RevisionMeta } from '../src/store/types.ts'
 
 const h = await securityHarness()
@@ -149,6 +150,27 @@ test('TES-014: history grouping (pure function, HTTP ?group=1, MCP get_history)'
   const mcp = await call('POST', '/mcp?toolsets=all', { token: reader, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_history', arguments: { id: 'g', group: true } } } })
   const data = JSON.parse(mcp.json.result.content[0].text)
   assert.equal(data.groups[0].count, 4)
+})
+
+test('TES-950: every row names the version before it; the changed fields of pairs of revisions, names only', async () => {
+  const rev = (r: string, x: Partial<RevisionMeta> = {}): RevisionMeta => ({ rev: r, transactionId: r, author: 'u1', kind: 'edit', createdAt: '', deleted: false, version: 'draft', ...x })
+  const rows = withPrevious([
+    rev('7'), rev('6', { kind: 'discard', deleted: true }), rev('5'), rev('4', { kind: 'publish', version: 'published' }), rev('4', { kind: 'publish', deleted: true }),
+    rev('3'), rev('2', { kind: 'publish', deleted: true }), rev('2', { kind: 'publish', version: 'published' }), rev('1'),
+  ])
+  // A draft after a publish or a discard follows the published version; a publish follows the publish before it.
+  assert.deepEqual(rows.map((r) => [r.rev, r.previous]), [['7', '4'], ['6', '5'], ['5', '4'], ['4', '2'], ['4', '3'], ['3', '2'], ['2', '1'], ['2', null], ['1', null]])
+
+  act([{ actionType: 'sanity.action.document.create', publishedId: 'pv', attributes: { _type: 'post', title: 'one' } }]); age(2 * MIN)
+  edit('pv', 'two'); age(2 * MIN); edit('pv', 'three')
+  const url = `/p/${pid}/v1/data/history/production/documents/pv`
+  const [last] = (await call('GET', `${url}?limit=1`)).json.revisions
+  assert.ok(last.previous, 'also when the version before is past the limit')
+  const r = await call('GET', `${url}/changes?pairs=${last.previous}~${last.rev},~${last.rev},nope~${last.rev},${last.rev}~${last.rev}`)
+  assert.equal(r.status, 200, r.text)
+  assert.deepEqual(r.json.changes.map((c: any) => c.fields), [['title'], ['title'], null, []])
+  assert.ok(!r.text.includes('three'), 'names, never values')
+  for (const bad of ['', last.rev, 'a~', Array.from({ length: 51 }, () => `~${last.rev}`).join(',')]) assert.equal((await call('GET', `${url}/changes?pairs=${bad}`)).json.error?.code, 'bad_request', bad.slice(0, 20))
 })
 
 test('TES-014: pruning revisions is Studio only: call_api refuses agents (dry run too) with the Studio address; a person prunes', async () => {

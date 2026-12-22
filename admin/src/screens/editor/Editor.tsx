@@ -15,6 +15,7 @@ import { qk, useDocInfo } from '@/lib/queries'
 import { useMediaQuery, useNow, useShortcut, storage } from '@/lib/hooks'
 import { describeError } from '@/lib/api'
 import { useReferenceCount } from '@/lib/links'
+import { mapPath } from '@/lib/relations' // TES-911
 import { baseId, featuredImageField, fieldTitle, hasLocalizedFields, pathSegments } from '@/lib/schema'
 import { issueFieldLabel, issueText } from '@/lib/detail-pages'
 import { missingInputs, preloadInputs } from '@/fields/registry'
@@ -721,6 +722,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => setIssuesOpen(true) },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
     { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
+    { id: 'document.relations', testId: 'menu-relations', run: () => navigate(mapPath(p.to, id)) }, // TES-911
   ]
   const viewActions = viewList.map((a) => ({ ...a, paletteOnly: true }))
   const sitesAction: ScreenAction | null = sitesPicker && doc ? { id: 'document.sites', meta: sitesLabel(doc, p.sites), testId: 'menu-sites', afterMenu: true, run: () => setSitesOpen(true) } : null

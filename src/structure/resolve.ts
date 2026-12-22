@@ -7,7 +7,8 @@ import type { TypeDef } from '../schema/types.ts'
 import { isPrivateType, canReadTypeIn, privacyOf, type Privacy } from '../content/visibility.ts'
 import { can, type Access } from '../auth/permissions.ts'
 import { isObj, stableStringify } from '../lib/json.ts'
-import { defaultItemFor } from './defaults.ts'
+import { DEFAULT_FOLDERS, defaultItemFor } from './defaults.ts'
+import { structureCoverage } from './coverage.ts'
 import { itemId, slugify, MAX_DEPTH } from './validate.ts'
 import {
   ITEM_KINDS, type BadgeTone, type DocumentListSpec, type DynamicItem, type DynamicSource, type ResolvedBadge, type ResolvedItem,
@@ -36,9 +37,13 @@ interface ResolveEnv {
   inspect?: boolean
   /** TES-556: restricted documents the reader is not invited to (base ids) and their signature (part of the cache scope). */
   hidden?: { ids: ReadonlySet<string>; sig: string }
+  /** TES-883: the document types pinned to the top of the root for everyone (settings.content.pinned). */
+  pinned?: readonly string[]
 }
 
 type Vars = Record<string, unknown>
+/** The section label of the pinned types. */
+const PINNED = 'Pinned'
 interface Entry {
   id: string
   item: StructureItem
@@ -144,18 +149,15 @@ export class StructureResolver {
   }
 
   resolve(path: string[]): ResolveResult {
-    const env = this.env
-    const root = env.structure
-    const result: ResolveResult = { source: env.source, version: env.version, panes: [], rest: [] }
-    let entries = this.expand(root.items, {}, 0, 'items')
-    result.panes.push({ kind: 'list', path: '', id: '', title: root.title || 'Content', items: entries.map((e) => this.toResolved(e)) })
+    const result = this.resolveRootOnly()
+    let entries = this.root()
     for (let i = 0; i < path.length; i++) {
       const seg = path[i]
       const e = entries.find((x) => x.id === seg)
       const p = path.slice(0, i + 1).join('/')
       if (!e) {
         if (i === 0) {
-          const legacy = this.legacy(path)
+          const legacy = this.legacy(path) ?? this.throughFolder(path)
           if (legacy) return legacy
         }
         result.notFound = seg
@@ -166,7 +168,7 @@ export class StructureResolver {
       const icon = this.iconOf(it)
       if (it.kind === 'group' || (it.kind === 'dynamic' && it.display === 'folder')) {
         entries = it.kind === 'group' ? this.expand(it.children, e.vars, i + 1, e.src && `${e.src}.children`) : this.generate(it, e.vars, e.src)
-        result.panes.push({ kind: 'list', path: p, id: e.id, title, ...(icon ? { icon } : {}), items: entries.map((x) => this.toResolved(x)) })
+        result.panes.push({ kind: 'list', path: p, id: e.id, title, ...(icon ? { icon } : {}), items: entries.map((x) => this.toResolved(x)), types: this.reaches(entries) })
         continue
       }
       if (it.kind === 'type' || it.kind === 'list') {
@@ -214,19 +216,83 @@ export class StructureResolver {
     return base
   }
 
-  resolveRootOnly(): ResolveResult {
-    const env = this.env
-    const entries = this.expand(env.structure.items, {}, 0, 'items')
-    return { source: env.source, version: env.version, rest: [], panes: [{ kind: 'list', path: '', id: '', title: env.structure.title || 'Content', items: entries.map((e) => this.toResolved(e)) }] }
+  /**
+   * TES-883: an address through a folder of the generated structure (`taxonomies/category/<id>`) in a project whose root
+   * is flat: the type's own place, or the root for the folder itself. A structure the project made answers for itself.
+   */
+  throughFolder(path: string[]): ResolveResult | null {
+    if (this.env.source !== 'default' || !DEFAULT_FOLDERS.has(path[0])) return null
+    if (path.length === 1) return { ...this.resolveRootOnly(), redirect: '' }
+    const r = this.legacy(path.slice(1)) ?? this.resolve(path.slice(1))
+    return r.notFound ? null : { ...r, redirect: r.redirect ?? path.slice(1).join('/') }
   }
 
-  findCanonical(t: TypeDef): string[] | null {
-    const walk = (entries: Entry[], prefix: string[], depth: number): string[] | null => {
+  resolveRootOnly(): ResolveResult {
+    const env = this.env
+    const entries = this.root()
+    return { source: env.source, version: env.version, rest: [], panes: [{ kind: 'list', path: '', id: '', title: env.structure.title || 'Content', items: entries.map((e) => this.toResolved(e)), types: this.reaches(entries) }] }
+  }
+
+  #root?: Entry[]
+  /**
+   * The rows of the root: the pinned types first (TES-883), then the structure. A pinned type is a shortcut to its item
+   * (title, icon, ordering), and the item stays in its folder. A type a custom structure already has at the root keeps
+   * its place there; the generated structure moves it up. A type the structure hides from this reader is not pinned for them.
+   */
+  root(): Entry[] {
+    if (this.#root) return this.#root
+    const entries = this.expand(this.env.structure.items, {}, 0, 'items')
+    if (!this.env.pinned?.length) return (this.#root = entries)
+    const generated = this.env.source === 'default'
+    const written = new Set(structureCoverage(this.env.structure, this.env.schema).reached.map((r) => r.type))
+    const shown = this.reaches(entries)
+    const pins: Entry[] = []
+    const moved = new Set<Entry>()
+    for (const name of new Set(this.env.pinned)) {
+      const t = this.docTypes.get(name)
+      if (!t || !this.readable.has(name)) continue
+      const own = this.placeOf(t, entries)
+      if (own && entries.includes(own.entry)) {
+        if (!generated) continue
+        moved.add(own.entry)
+        pins.push({ ...own.entry, section: PINNED })
+        continue
+      }
+      if (written.has(name) && !shown.includes(name)) continue
+      const item = own?.entry.item ?? defaultItemFor(t)
+      pins.push({ ...(own?.entry ?? { vars: {} }), item, id: name, section: PINNED })
+    }
+    if (!pins.length) return (this.#root = entries)
+    const rest = entries.filter((e) => !moved.has(e))
+    const used = new Set(rest.map((e) => e.id))
+    for (const e of pins) { while (used.has(e.id)) e.id = `pinned-${e.id}`; used.add(e.id) }
+    while (rest[0]?.item.kind === 'divider' && !rest[0].item.title) rest.shift()
+    const line: Entry[] = rest.length && rest[0].item.kind !== 'divider' ? [{ id: '', item: { kind: 'divider' }, vars: {} }] : []
+    return (this.#root = this.tidy([...pins, ...line, ...rest]))
+  }
+
+  /** The document types the rows reach at any depth, in the structure's order. */
+  reaches(entries: Entry[], depth = 0): string[] {
+    const out = new Set<string>()
+    for (const { item: it, vars } of entries) {
+      if (it.kind === 'type' || it.kind === 'document') out.add(it.type)
+      else if (it.kind === 'list') for (const t of this.typesOf(it.types)) out.add(t)
+      else if (it.kind === 'group' && depth < MAX_DEPTH) for (const t of this.reaches(this.expand(it.children, vars, depth + 1), depth + 1)) out.add(t)
+      else if (it.kind === 'dynamic' && isObj(it.child) && depth < MAX_DEPTH) for (const t of this.reaches([{ id: '', item: it.child, vars }], depth + 1)) if (this.readable.has(t)) out.add(t)
+    }
+    return [...out]
+  }
+
+  findCanonical(t: TypeDef): string[] | null { return this.placeOf(t, this.root())?.path ?? null }
+
+  /** The type's own item (not a filtered one) nearest to the root of `entries`, with its path. */
+  placeOf(t: TypeDef, from: Entry[]): { path: string[]; entry: Entry } | null {
+    const walk = (entries: Entry[], prefix: string[], depth: number): { path: string[]; entry: Entry } | null => {
       if (depth > MAX_DEPTH) return null
       for (const e of entries) {
         const it = e.item
-        if (it.kind === 'type' && it.type === t.name && !it.filter) return [...prefix, e.id]
-        if (it.kind === 'document' && it.type === t.name && t.singleton) return [...prefix, e.id]
+        if (it.kind === 'type' && it.type === t.name && !it.filter) return { path: [...prefix, e.id], entry: e }
+        if (it.kind === 'document' && it.type === t.name && t.singleton) return { path: [...prefix, e.id], entry: e }
       }
       for (const e of entries) {
         if (e.item.kind === 'group') {
@@ -236,7 +302,7 @@ export class StructureResolver {
       }
       return null
     }
-    return walk(this.expand(this.env.structure.items, {}, 0, 'items'), [], 0)
+    return walk(from, [], 0)
   }
 
   // -------------------------------------------------------------- expansion
@@ -334,10 +400,20 @@ export class StructureResolver {
       if (!this.usable(item, depth)) continue
       push({ id: item.kind === 'divider' ? '' : itemId(item), item, vars, src }, false)
     }
-    // Tidy dividers left over after filtering: no leading, trailing or doubled ones.
+    return this.tidy(out)
+  }
+
+  /**
+   * Dividers left over after filtering: no trailing or doubled ones (the later of two that has a title stays), and none
+   * at the start unless it is the heading of the rows below it.
+   */
+  tidy(entries: Entry[]): Entry[] {
     const tidy: Entry[] = []
-    for (const e of out) {
-      if (e.item.kind === 'divider' && (!tidy.length || tidy[tidy.length - 1].item.kind === 'divider')) continue
+    for (const e of entries) {
+      if (e.item.kind === 'divider') {
+        if (tidy[tidy.length - 1]?.item.kind === 'divider') { if (!e.item.title) continue; tidy.pop() }
+        else if (!tidy.length && !e.item.title) continue
+      }
       tidy.push(e)
     }
     while (tidy.length && tidy[tidy.length - 1].item.kind === 'divider') tidy.pop()

@@ -95,15 +95,15 @@ test('list: default views of a type without saved views (Table; Board when group
   const r = await call('GET', `${V()}?type=note`)
   assert.equal(r.status, 200, r.text)
   assert.deepEqual(r.json.views.map((v: any) => [v.id, v.name, v.kind, v.groupBy ?? null, v.default]), [['default.note.table', 'Table', 'table', null, true], ['default.note.board', 'Board', 'board', 'status', true]])
-  assert.deepEqual(r.json.views[0].columns, ['status', 'priority', 'due', 'done', 'tags', 'author', 'related'])
+  assert.deepEqual(r.json.views[0].columns, ['_status', 'status', 'priority', 'due', 'done', 'tags', 'author', 'related'])
   assert.deepEqual(r.json.views[0].sort, [{ field: '_updatedAt', dir: 'desc' }])
   assert.ok(!r.json.views[1].columns.includes('status'), 'the board does not repeat its group as a column')
   // A boolean is groupable too; a type with nothing groupable gets only a table.
   assert.deepEqual((await call('GET', `${V()}?type=post`)).json.views.map((v: any) => [v.id, v.groupBy ?? null]), [['default.post.table', null], ['default.post.board', 'featured']])
   assert.deepEqual((await call('GET', `${V()}?type=person`)).json.views.map((v: any) => v.id), ['default.person.table'])
   // Long texts are not default columns; a type with nothing else shows when it was edited.
-  assert.deepEqual((await call('GET', `${V()}?type=post`)).json.views[0].columns, ['featured'])
-  assert.deepEqual((await call('GET', `${V()}?type=person`)).json.views[0].columns, ['_updatedAt'])
+  assert.deepEqual((await call('GET', `${V()}?type=post`)).json.views[0].columns, ['status', 'featured'])
+  assert.deepEqual((await call('GET', `${V()}?type=person`)).json.views[0].columns, ['status', '_updatedAt'])
   const missing = await call('GET', `${V()}?type=nope`)
   assert.equal(missing.status, 404)
   assert.equal(missing.json.error.code, 'not_found')

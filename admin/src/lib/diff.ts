@@ -1,6 +1,7 @@
 // Pure diff helpers for the Studio's comparison views (2026-11-16, detail pages): the line diff and its side-by-side
 // rows (automation versions), and the field-by-field comparison of a document revision with the current document
-// (document history). No imports: test/studio-diff.test.ts runs this file under Node.
+// (document history). test/studio-diff.test.ts runs this file under Node.
+import { sameValue } from './value-diff.ts'
 
 export type DiffOp = ' ' | '+' | '-'
 export interface DiffLine { op: DiffOp; text: string }
@@ -53,8 +54,6 @@ export function sideBySide(lines: DiffLine[]): SideRow[] {
 /** Changed lines of a diff (a removed and an added line count once each). */
 export const changedLines = (lines: DiffLine[]) => lines.filter((l) => l.op !== ' ').length
 
-/** Stable comparison of two JSON values (key order matters, as it does in the stored document). */
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export interface FieldChange { key: string; before: unknown; after: unknown; changed: boolean }
 
@@ -66,5 +65,5 @@ export function fieldDiff(revision: Record<string, unknown>, current: Record<str
   const keys = [...new Set([...Object.keys(revision), ...Object.keys(current)])].filter((k) => !k.startsWith('_'))
   const rank = (k: string) => { const i = order.indexOf(k); return i === -1 ? Number.MAX_SAFE_INTEGER : i }
   keys.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-  return keys.map((key) => ({ key, before: revision[key], after: current[key], changed: !same(revision[key], current[key]) }))
+  return keys.map((key) => ({ key, before: revision[key], after: current[key], changed: !sameValue(revision[key], current[key]) }))
 }
