@@ -150,14 +150,14 @@ export function App() {
                     a named URL parameter keep a route of their own. */}
                 <Route path="/instance" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
                 <Route path="/instance/:section/*" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
-                <Route path="/instance/users/:uid?" element={<RequireAuth>{page(<AdminPage tab="users" />)}</RequireAuth>} />
-                <Route path="/instance/analytics/:sub?" element={<RequireAuth>{page(<AdminPage tab="analytics" />)}</RequireAuth>} />
-                <Route path="/instance/analytics/:sub/:item" element={<RequireAuth>{page(<AdminPage tab="analytics" />)}</RequireAuth>} />{/* TES-357/358: a request or a query detail page */}
-                <Route path="/instance/plugins/:name?" element={<RequireAuth>{page(<AdminPage tab="plugins" />)}</RequireAuth>} />{/* 0.18 (TES-323): plugin catalog and instance switches */}
-                <Route path="/instance/activity/:sub?" element={<RequireAuth>{page(<AdminPage tab="activity" />)}</RequireAuth>} />{/* 0.34 (TES-365) */}
+                <Route path="/instance/users/:uid?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
+                <Route path="/instance/analytics/:sub?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
+                <Route path="/instance/analytics/:sub/:item" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />{/* TES-357/358: a request or a query detail page */}
+                <Route path="/instance/plugins/:name?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />{/* 0.18 (TES-323): plugin catalog and instance switches */}
+                <Route path="/instance/activity/:sub?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />{/* 0.34 (TES-365) */}
                 {/* TES-624: the one organization's sections while the server has one (single-organization mode) */}
-                <Route path="/instance/organization/:section?" element={<RequireAuth>{page(<AdminPage tab="organization" />)}</RequireAuth>} />
-                <Route path="/instance/organization/:section/:sub" element={<RequireAuth>{page(<AdminPage tab="organization" />)}</RequireAuth>} />
+                <Route path="/instance/organization/:section?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
+                <Route path="/instance/organization/:section/:sub" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
                 {/* 0.18 (WS-O2): organization settings */}
                 {/* TES-416: All organizations and each organization's home (/projects opens the current one's) */}
                 <Route path="/organizations" element={<RequireAuth>{page(<AllOrganizationsPage />)}</RequireAuth>} />

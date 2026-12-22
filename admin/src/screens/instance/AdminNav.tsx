@@ -12,32 +12,31 @@ import { useUpdateBadge } from '@/lib/updates' // TES-355
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations'
 import { SERVER_ADMIN_HINT, SERVER_ADMIN_LABEL } from '@/components/app/ServerNav'
 import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
-import { adminDestinations, adminHref, adminItemOwns, adminOrgItemOpen, useAdminLocation, useAdminNav } from './nav'
+import { grouped, matches, nodePath } from '@/lib/nav-tree'
+import { adminDestinations, useAdminNav, useAdminSegments } from './nav'
 import { SearchField } from '@/components/app/SearchField'
 
 const COLLAPSED_KEY = 'adminNav.collapsed'
 
 /** The grouped Server admin links. `collapsed`: icons only (desktop sidebar); `onNavigate`: closes the sheet. */
 export function AdminNavList({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
-  const { groups } = useAdminNav()
-  const { section, sub } = useAdminLocation()
+  const { tree, nodes } = useAdminNav()
+  const segments = useAdminSegments()
   const update = useUpdateBadge() // a quiet dot on Updates while a newer release exists
-  const list: SidebarGroup[] = groups.map((g) => ({
+  const href = (path: string[]) => `/instance/${path.join('/')}`
+  const list: SidebarGroup[] = grouped(tree, nodes).map((g) => ({
     id: g.id, label: g.label, testId: `admin-nav-group-${g.id}`,
     items: g.items.map((i) => {
-      // TES-624: an organization section is open on /instance/organization/<section>[/<sub>].
-      if (i.orgSection) {
-        const open = adminOrgItemOpen(i, section, sub)
-        return { id: i.id, label: i.label, icon: i.icon, to: i.to!, active: open, testId: `admin-nav-${i.id}`, current: open ? 'page' as const : undefined }
-      }
-      const active = adminItemOwns(i, section)
-      // A page the item also owns (a plugin's page or its settings under Modules & plugins): the item is open, not the page itself.
-      const own = section === i.id
+      const active = matches(i, segments) > 0
+      const sub = segments[1]
+      // A page below the item, or one it also owns (a plugin's page or its settings under Modules & plugins): the item is
+      // open, not the page itself. An organization section (TES-624) stays the page on its own sub-pages.
+      const own = !!i.path || (segments[0] === i.id && !sub)
       return {
-        id: i.id, label: i.label, icon: i.icon, to: adminHref(i.id), active, testId: `admin-nav-${i.id}`,
-        current: active && own && !sub ? 'page' as const : active ? 'true' as const : undefined,
+        id: i.id, label: i.label, icon: i.icon, to: href(nodePath(i)), active, testId: `admin-nav-${i.id}`,
+        current: active && own ? 'page' as const : active ? 'true' as const : undefined,
         dot: i.id === 'updates' && update ? { label: 'update available', testId: 'updates-dot' } : undefined,
-        subs: i.subs?.map((s, n) => ({ id: s.id, label: s.label, to: adminHref(i.id, s.id), current: sub === s.id || (!sub && n === 0), testId: `admin-nav-${i.id}-${s.id}` })),
+        subs: i.menu ? i.pages?.map((s, n) => ({ id: s.id, label: s.label, to: href(nodePath(i, s.id)), current: sub === s.id || (!sub && n === 0), testId: `admin-nav-${i.id}-${s.id}` })) : undefined,
       }
     }),
   }))
@@ -74,10 +73,10 @@ export function AdminSidebar() {
  * grouped list; while there is a query its matches replace the list. Enter opens the first, Escape clears.
  */
 function AdminNavSearch() {
-  const { items } = useAdminNav()
+  const { nodes } = useAdminNav()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
-  const hits = q.trim() ? adminDestinations(items).filter((d) => matchesWords(`${d.label} ${d.hint ?? ''} ${d.trail.replace(/^Server admin( › )?/, '')} ${d.keywords.replace(/^admin instance (server )?/, '')}`, q)) : []
+  const hits = q.trim() ? adminDestinations(nodes).filter((d) => matchesWords(`${d.label} ${d.hint ?? ''} ${d.trail.replace(/^Server admin( › )?/, '')} ${d.keywords}`, q)) : []
   return (
     <>
       <div role="search" className="mx-2.5 mt-2 mb-1">

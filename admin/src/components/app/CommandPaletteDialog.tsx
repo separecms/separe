@@ -57,7 +57,7 @@ import { openItemsImport } from '@/components/items/store' // TT
 import { INSTANCE_SCOPE, assistantShown, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
 import { adminDestinations, useAdminNav } from '@/screens/instance/nav' // 0.37 (TES-376)
 import { instanceSettingsPath, useInstancePluginSettings, useProjectPluginSettings } from '@/lib/plugin-settings' // 2026-11-17
-import { adminOrgPath, orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations' // TES-416
+import { orgSettingsPath, showOrgSwitcher, useCurrentOrg } from '@/lib/organizations' // TES-416
 
 type Icon = ComponentType<{ className?: string }>
 /** One row: a place, an action or a search result. `kind` fills the right-hand column. */
@@ -339,17 +339,15 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
   const nav = useAdminNav(open) // 0.37 (TES-376)
   const pluginSettings = useInstancePluginSettings(open && nav.admin).data?.plugins // Configure in Server admin › Modules & plugins
   const orgs = useCurrentOrg(currentOrg) // TES-416; 2026-11-22: the current organization's settings
-  const single = useSingleOrganization() // TES-624
   return useMemo(() => {
     const adminHome: Row[] = nav.admin ? [{ value: 'go:admin', label: 'Server admin', icon: ShieldCheck, hint: 'Administration of this server: users, modules, plugins and services', kind: 'Page', keywords: 'admin instance server superadmin', run: () => go('/instance') }] : []
     // 2026-11-22: the organization's places (Projects, Settings, All organizations) are one group; the person's own (account) another.
     const org = orgs.supported ? orgs.current : undefined
-    const inAdmin = orgs.superadmin && single.single
     const organization: Row[] = [
       { value: 'go:projects', label: 'Projects', icon: FolderKanban, kind: 'Page', hint: 'The current organization\'s home and projects', keywords: 'home organization overview all projects', run: () => go('/projects') },
       // TES-416: every organization with its projects (people in several organizations, and the superadmin)
       ...(orgs.supported && showOrgSwitcher(orgs.orgs) ? [{ value: 'go:organizations', label: 'All organizations', icon: Building2, kind: 'Page', hint: 'Every organization you can open, with its projects', keywords: 'organizations switch', run: () => go('/organizations') }] : []),
-      ...(org ? [{ value: 'go:org-settings', label: 'Organization settings', icon: Settings2, kind: 'Page', hint: `Settings of ${org.name}`, keywords: 'organization settings members usage tokens', run: () => go(inAdmin ? adminOrgPath() : orgSettingsPath(org.id)) }] : []), // TES-624: Server admin › Organization
+      ...(org ? [{ value: 'go:org-settings', label: 'Organization settings', icon: Settings2, kind: 'Page', hint: `Settings of ${org.name}`, keywords: 'organization settings members usage tokens', run: () => go(orgSettingsPath(org.id)) }] : []),
     ]
     const personal: Row[] = [
       { value: 'go:account', label: 'Account settings', icon: UserRound, kind: 'Page', keywords: 'profile password sessions', run: () => go('/account') },
@@ -357,7 +355,7 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
     ]
     const places: Row[] = [...organization, ...adminHome, ...personal]
     // 0.37 (TES-376): every Server admin section and sub-page is a destination of its own (Server admin › Firewall), from the registry.
-    const admin: Row[] = [...adminDestinations(nav.items).map((d): Row => ({ value: `admin:${d.key}`, label: d.label, trail: d.trail, icon: d.icon, hint: d.hint, kind: 'Server admin', keywords: d.keywords, run: () => go(d.to) })),
+    const admin: Row[] = [...adminDestinations(nav.nodes).map((d): Row => ({ value: `admin:${d.key}`, label: d.label, trail: d.trail, icon: d.icon, hint: d.hint, kind: 'Server admin', keywords: `admin instance ${d.page ? '' : 'server '}${d.keywords}`, run: () => go(d.to) })),
       ...(pluginSettings ?? []).flatMap((x): Row[] => [
         { value: `admin:plugin-settings/${x.name}`, label: x.title, trail: 'Server admin › Modules & plugins', icon: pluginIcon(x.icon) as Icon, hint: `${x.title} settings for every project`, kind: 'Server admin', keywords: `${x.name} plugin settings options`, run: () => go(instanceSettingsPath(x.name)) },
         ...(x.pages.length > 1 ? x.pages.map((pg): Row => ({ value: `admin:plugin-settings/${x.name}/${pg.id}`, label: pg.title, trail: `Server admin › Modules & plugins › ${x.title}`, icon: pluginIcon(x.icon) as Icon, kind: 'Server admin', keywords: `${x.name} ${pg.id} plugin settings`, run: () => go(instanceSettingsPath(x.name, pg.id)) })) : []),
@@ -373,7 +371,7 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
       ...(currentProject ? [{ value: 'action:sidebar', label: `${sidebarCollapsed ? 'Expand' : 'Collapse'} the sidebar`, icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose, kind: 'Navigation', keywords: 'sidebar toggle navigation hide show icons', run: () => run(toggleSidebar) }] : []),
     ]
     return { adminHome, organization, personal, places, admin, projects, theme, appearance }
-  }, [me, nav.admin, nav.items, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, single.single, resolved, currentProject, look, contrast, sidebarCollapsed])
+  }, [me, nav.admin, nav.nodes, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, resolved, currentProject, look, contrast, sidebarCollapsed])
 }
 
 /** The one palette: the global source, plus the project source inside a project. */

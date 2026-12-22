@@ -16,7 +16,8 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
-import { ORG_ROLE_INFO, ORG_SECTIONS, ORG_SECTION_GROUPS, adminOrgHref, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
+import { ORG_ROLE_INFO, ORGANIZATION, isLastAdminError, lastOrgStore, useOrganizations, orgApi, orgEnv, orgHomePath, orgKeys, orgSettingsPath, type OrgSectionId } from '@/lib/organizations'
+import { grouped, resolve, visible } from '@/lib/nav-tree'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -60,8 +61,6 @@ export function OrgSettingsPage() {
   useEffect(() => { if (q.data) lastOrgStore.set(me?.user.id, oid) }, [!!q.data, oid, me?.user.id])
   const superadmin = !!me?.user.isInstanceAdmin
   const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, superadmin, (s, x) => `${orgSettingsPath(oid)}/${s}${x ? `/${x}` : ''}`, false, sub) : null), [q.data, oid, superadmin, sub])
-  // TES-624: while the server has one organization, the instance admin finds its sections in Server admin.
-  const single = useSingleOrganization()
   const moduleOn = useOrgModuleOn(q.data?.organization.settings) // TES-823: module sections show while their module is on
 
   // 0.18: anyone who is really in the organization may leave it (the last administrator gets 409 last_administrator).
@@ -85,8 +84,6 @@ export function OrgSettingsPage() {
     }
   }
 
-  // TES-881: a page the server shares is that Server admin page (adminOrgHref).
-  if (superadmin && single.single && single.org?.id === oid) return <Navigate to={adminOrgHref(section, sub)} replace />
   const home: Crumb = { label: summary?.name ?? q.data?.organization.name ?? 'Organization', to: orgHomePath(oid), testId: 'crumb-organization' }
   const shell = (content: ReactNode, opts: { wide?: boolean; settings?: ReactNode; sheet?: (close: () => void) => ReactNode; trail?: Crumb[] } = {}) => (
     <InstanceShell orgId={oid} sidebar={<OrgSidebar oid={oid} />} wide={opts.wide} bare={!!opts.settings} trail={opts.trail ?? [home]}
@@ -110,20 +107,20 @@ export function OrgSettingsPage() {
     return shell(<div className="space-y-4" aria-busy="true" aria-label="Loading the organization"><Skeleton className="h-4 w-40" /><Skeleton className="h-7 w-56" /><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="h-64 rounded-xl" /></div>)
   }
 
-  const sections = visibleOrgSections(ctx.access, moduleOn)
-  const settingsSections = sections.filter((s) => !s.tool)
-  const current = sections.find((s) => s.id === section)
-  // TES-809: a section that does not exist says so in the settings layout; one this role may not open (or none: the
-  // settings' address) goes to the first settings section.
-  const unknown = !!section && !ORG_SECTIONS.some((s) => s.id === section)
-  if (!current && !unknown) return <Navigate to={orgSettingsPath(oid, (settingsSections[0] ?? sections[0]).id)} replace />
-  const groups: SidebarGroup[] = ORG_SECTION_GROUPS.map((g) => ({
-    id: g, label: g, testId: `org-nav-group-${g.toLowerCase()}`,
-    items: settingsSections.filter((s) => s.group === g).map((s) => ({
+  const env = orgEnv(ctx.access, moduleOn)
+  const sections = visible(ORGANIZATION, env)
+  const at = resolve(ORGANIZATION, section ? [section] : [], env)
+  // TES-809: a section that does not exist says so in the settings layout; one this role may not open, one of a module
+  // that is off, and the settings' own address go to the first settings section.
+  if (at.kind === 'to' || at.kind === 'off') return <Navigate to={orgSettingsPath(oid, at.to[0] as OrgSectionId)} replace />
+  const current = at.kind === 'page' ? at.node : undefined
+  const groups: SidebarGroup[] = grouped(ORGANIZATION, sections.filter((s) => !s.tool)).map((g) => ({
+    id: g.id, label: g.label, testId: `org-nav-group-${g.id.toLowerCase()}`,
+    items: g.items.map((s) => ({
       id: s.id, label: s.label, icon: s.icon, to: orgSettingsPath(oid, s.id), title: s.hint, testId: `org-section-${s.id}`,
       active: s.id === current?.id, current: s.id === current?.id ? 'page' as const : undefined,
     })),
-  })).filter((g) => g.items.length)
+  }))
   const nav = (onNavigate?: () => void) => <SidebarNav label={TITLE} testId="org-settings-nav" groups={groups} onNavigate={onNavigate} />
   // Leave sits under General; a role that does not see General finds it under its first section (Projects).
   const leaveSection = sections.some((x) => x.id === 'general') ? 'general' : sections[0].id

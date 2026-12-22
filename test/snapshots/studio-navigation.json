@@ -895,6 +895,12 @@
    "hint": "Your name and email, and what other people see about you"
   },
   {
+   "id": "notifications",
+   "label": "Notifications",
+   "icon": "Bell",
+   "hint": "The emails Separe sends you about your work"
+  },
+  {
    "id": "security",
    "label": "Security",
    "icon": "ShieldCheck",
@@ -905,12 +911,6 @@
    "label": "Sessions",
    "icon": "MonitorSmartphone",
    "hint": "Active sessions and sign-in history"
-  },
-  {
-   "id": "notifications",
-   "label": "Notifications",
-   "icon": "Bell",
-   "hint": "The emails Separe sends you about your work"
   },
   {
    "id": "ai",
@@ -946,7 +946,7 @@
   "/instance/nothing": "server-admin | Server admin",
   "/instance/organization": "server-admin.organization.general | Server admin › Organization › General",
   "/instance/organization/members": "server-admin.organization.members | Server admin › Organization › Members",
-  "/instance/traffic/sign-ins": "server-admin.traffic | Server admin › Live traffic",
+  "/instance/traffic/sign-ins": "server-admin.traffic.sign-ins | Server admin › Live traffic › Sign-ins",
   "/organizations": "organizations | All organizations",
   "/organizations/o1": "organization | Organization",
   "/organizations/o1/settings": "organization.settings.general | Organization settings › General",
@@ -2851,8 +2851,8 @@
    "answers": {
     "(none)": "→ /account/profile",
     "nothing": "→ /account",
-    "overview": "→ /account",
-    "chat": "→ /account"
+    "overview": "→ /account/profile",
+    "chat": "→ /account/profile"
    }
   }
  }

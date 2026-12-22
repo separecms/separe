@@ -15,13 +15,13 @@ const ROOT = join(import.meta.dirname, '..')
 type Any = any
 const { SETTINGS, visibleSettings } = await studioModule('lib/nav')
 const { TOOLS, allowedTools, isProjectSection, pluginTool, sectionHelp, sidebarTools, toolInUse } = await studioModule('lib/tools')
-const { grouped, locate, refusal, resolve } = await studioModule('lib/nav-tree')
+const { grouped, refusal, resolve, visible } = await studioModule('lib/nav-tree')
 const { searchSettings } = await studioModule('lib/nav-rules')
 const { groupNav, topTools } = await studioModule('lib/nav-sections')
 const orgs = await studioModule('lib/organizations')
 const admin = await studioModule('screens/instance/nav')
 const { routeScreen } = await studioModule('lib/assistant-location')
-const account = await studioModule('screens/identity/AccountPage')
+const { ACCOUNT, accountEnv, accountPath } = await studioModule('lib/account-nav')
 const icon = (i: Any) => i?.displayName ?? i?.name ?? null
 
 // ------------------------------------------------------------------------------------------------ the people
@@ -86,56 +86,42 @@ function settingsAt(p: Any, address: string): string {
 const SETTINGS_ADDRESSES = ['', 'nothing', 'nothing/at/all', 'plugin-settings', 'plugin-settings/seo', 'plugin-settings/seo/analysis', ...SETTINGS.nodes.flatMap((s: Any) => [s.id, ...(s.pages ? [`${s.id}/nothing`, ...s.pages.flatMap((t: Any) => [`${s.id}/${t.id}`, `${s.id}/${t.id}/one`])] : [`${s.id}/one`])])]
 
 // ------------------------------------------------------------------------------------------------ server admin
-const adminList = (): Any[] => admin.ADMIN_NAV.map((g: Any) => ({ id: g.id, label: g.label, items: g.items.map((i: Any) => ({ id: i.id, label: i.label, icon: icon(i.icon), hint: i.hint, keywords: i.keywords, ...(i.wide ? { wide: true } : {}),
-  ...Object.fromEntries((['subs', 'tabs', 'sections'] as const).filter((k) => i[k]).map((k) => [k, i[k].map((s: Any) => ({ id: s.id, label: s.label, hint: s.hint, keywords: s.keywords, ...(s.wide ? { wide: true } : {}) }))])) })) }))
+const PAGES = (list: Any[]) => list.map((s: Any) => ({ id: s.id, label: s.label, hint: s.hint, keywords: s.keywords, ...(s.wide ? { wide: true } : {}) }))
+const adminList = (): Any[] => grouped(admin.SERVER_ADMIN, admin.SERVER_ADMIN.nodes).map((g: Any) => ({ id: g.id, label: g.label, items: g.items.map((i: Any) => ({ id: i.id, label: i.label, icon: icon(i.icon), hint: i.hint, keywords: i.keywords, ...(i.wide ? { wide: true } : {}),
+  ...(i.pages ? { [i.menu ? 'subs' : 'tabs']: PAGES(i.pages) } : {}), ...(i.parts ? { sections: PAGES(i.parts) } : {}) })) }))
 const ADMIN_STATES: Record<string, Any> = Object.fromEntries(Object.entries(MODULE_STATES).flatMap(([m, on]) => [
   [`organizations, modules ${m}`, { organizations: true, on }], [`one organization, modules ${m}`, { organizations: true, on, one: 'Acme' }]]).concat([['no organizations, modules all', { organizations: false, on: MODULES }]] as Any))
-function adminGroups(e: Any): Any[] {
+/** As useAdminNav builds them. */
+function adminOf(e: Any): { tree: Any; env: Any; nodes: Any[] } {
   const moduleOn = (m: string) => e.on.includes(m)
-  const base = admin.visibleAdminNav({ organizations: e.organizations, moduleOn })
-  if (!e.one) return base
-  const at = base.findIndex((g: Any) => g.id === 'people') + 1
-  return [...base.slice(0, at), admin.organizationGroup(e.one, moduleOn), ...base.slice(at)]
+  const tree = e.one ? admin.withOrganization(admin.organizationNodes(e.one, moduleOn)) : admin.SERVER_ADMIN
+  const env = admin.serverEnv({ organizations: e.organizations, moduleOn })
+  return { tree, env, nodes: visible(tree, env) }
 }
-const adminSeen = (e: Any): string[] => adminGroups(e).map((g: Any) => `${g.label}: ${g.items.map((i: Any) => i.id + (i.subs ? `[${i.subs.map((s: Any) => s.id).join(' ')}]` : '')).join(' ')}`)
-const adminGoTo = (e: Any): string[] => admin.adminDestinations(adminGroups(e).flatMap((g: Any) => g.items)).map((d: Any) => `${d.trail} › ${d.label} → ${d.to}`)
-function adminAt(e: Any, address: string): string {
-  const [tab, sub] = address.split('/').filter(Boolean)
-  const known = admin.findAdminItem(tab)
-  const items = adminGroups(e).flatMap((g: Any) => g.items)
-  const current = items.find((i: Any) => admin.adminItemOwns(i, tab))
-  if (tab && !known) return 'unknown'
-  if (!current && known?.module) return `module ${known.module} is off`
-  if (!current) return `→ ${items[0].id}`
-  if (current.subs && sub && !current.subs.some((s: Any) => s.id === sub)) return `→ ${current.id}`
-  const page = current.subs ? current.subs.find((s: Any) => s.id === sub) ?? current.subs[0] : null
-  return `${current.id}${page ? `/${page.id}` : ''}${page?.wide ?? known.wide ? ' (wide)' : ''}`
-}
-const ADMIN_ADDRESSES = ['', 'nothing', 'plugins', 'plugins/seo', 'users/u1', 'ai/calls/aic_1', ...admin.ADMIN_NAV.flatMap((g: Any) => g.items.flatMap((i: Any) => [i.id, ...(i.subs ?? []).map((s: Any) => `${i.id}/${s.id}`), ...(i.subs ? [`${i.id}/nothing`] : [])]))]
+const adminSeen = (e: Any): string[] => grouped(adminOf(e).tree, adminOf(e).nodes).map((g: Any) => `${g.label}: ${g.items.map((i: Any) => (i.menu ? pagesOf(i) : i.id)).join(' ')}`)
+const adminGoTo = (e: Any): string[] => admin.adminDestinations(adminOf(e).nodes).map((d: Any) => `${d.trail} › ${d.label} → ${d.to}`)
+const adminAt = (e: Any, address: string): string => answer(resolve(adminOf(e).tree, address.split('/').filter(Boolean), adminOf(e).env),
+  ({ node, page }) => `${node.id}${page && node.menu ? `/${page.id}` : ''}${page?.wide ?? node.wide ? ' (wide)' : ''}`)
+const ADMIN_ADDRESSES = ['', 'nothing', 'plugins', 'plugins/seo', 'users/u1', 'ai/calls/aic_1', ...admin.SERVER_ADMIN.nodes.flatMap((i: Any) => [i.id, ...(i.menu ? [...i.pages.map((s: Any) => `${i.id}/${s.id}`), `${i.id}/nothing`] : [])])]
 
 // ------------------------------------------------------------------------------------------------ an organization, the account
-const orgList = (): Any[] => orgs.ORG_SECTIONS.map((s: Any) => ({ id: s.id, label: s.label, ...(s.adminLabel ? { adminLabel: s.adminLabel } : {}), icon: icon(s.icon), group: s.group, hint: s.hint, ...(s.tool ? { tool: true } : {}) }))
+const ORG = orgs.ORGANIZATION
+const orgList = (): Any[] => ORG.nodes.map((s: Any) => ({ id: s.id, label: s.label, ...(s.adminLabel ? { adminLabel: s.adminLabel } : {}), icon: icon(s.icon), group: s.group, hint: s.hint, ...(s.tool ? { tool: true } : {}) }))
 const ORG_PEOPLE: Record<string, Any> = { administrator: orgs.orgAccess('administrator', false), developer: orgs.orgAccess('developer', false), member: orgs.orgAccess('member', false), 'project member': orgs.orgAccess(null, false), 'instance admin': orgs.orgAccess(null, true) }
-const orgSections = (a: Any, on: string[]): Any[] => orgs.visibleOrgSections(a, (m: string) => on.includes(m))
-const orgSeen = (a: Any, on: string[]) => [`tools: ${orgSections(a, on).filter((s) => s.tool).map((s) => s.id).join(' ')}`, ...orgs.ORG_SECTION_GROUPS.map((g: string) => `${g}: ${orgSections(a, on).filter((s) => !s.tool && s.group === g).map((s) => s.id).join(' ')}`)]
-function orgAt(a: Any, on: string[], section: string): string {
-  const seen = orgSections(a, on)
-  if (section && !orgs.ORG_SECTIONS.some((s: Any) => s.id === section)) return 'unknown'
-  return seen.some((s) => s.id === section) ? section : `→ ${(seen.find((s) => !s.tool) ?? seen[0]).id}`
+const orgEnv = (a: Any, on: string[]) => orgs.orgEnv(a, (m: string) => on.includes(m))
+const orgSeen = (a: Any, on: string[]) => {
+  const seen: Any[] = visible(ORG, orgEnv(a, on))
+  return [`tools: ${seen.filter((s) => s.tool).map((s) => s.id).join(' ')}`, ...ORG.groups.map((g: Any) => `${g.label}: ${seen.filter((s) => !s.tool && s.group === g.id).map((s) => s.id).join(' ')}`)]
 }
-const ORG_ADDRESSES = ['', 'nothing', ...orgs.ORG_SECTIONS.map((s: Any) => s.id)]
+// The page of a module that is off opens the first page (OrgSettingsPage.tsx, AdminOrganization.tsx).
+const orgAt = (a: Any, on: string[], section: string): string => answer(resolve(ORG, section ? [section] : [], orgEnv(a, on)), (x) => x.node.id, (x) => `→ ${x.to.join('/')}`)
+const ORG_ADDRESSES = ['', 'nothing', ...ORG.nodes.map((s: Any) => s.id)]
 /** Where an organization page is in Server admin while the server has one organization. */
-const orgInAdmin = () => Object.fromEntries(orgs.ORG_SECTIONS.flatMap((s: Any) => [undefined, 'settings', 'personas', 'one'].map((sub) => [`${s.id}${sub ? `/${sub}` : ''}`, orgs.adminOrgHref(s.id, sub)])))
+const orgInAdmin = () => Object.fromEntries(ORG.nodes.flatMap((s: Any) => [undefined, 'settings', 'personas', 'one'].map((sub) => [`${s.id}${sub ? `/${sub}` : ''}`, orgs.adminOrgHref(s.id, sub)])))
 
-const ACCOUNT_GROUPS = [['You', ['overview', 'profile', 'notifications']], ['Security', ['security', 'sessions']], ['AI and agents', ['ai', 'chat', 'connections']]] as [string, string[]][]
-const accountList = (): Any[] => account.ACCOUNT_SECTIONS.map((s: Any) => ({ id: s.id, label: s.label, icon: icon(s.icon), hint: s.hint }))
-const accountSections = (e: Any): Any[] => account.ACCOUNT_SECTIONS.filter((s: Any) => !(e.single && s.id === 'overview') && (s.id !== 'chat' || e.chat))
-const accountSeen = (e: Any) => ACCOUNT_GROUPS.map(([g, ids]) => `${g}: ${accountSections(e).filter((s) => ids.includes(s.id)).map((s) => `${s.id} ${account.accountPath(s.id)}`).join(', ')}`)
-function accountAt(e: Any, section: string): string {
-  if (!section && e.single) return '→ /account/profile'
-  const s = accountSections(e).find((x) => x.id === (section || 'overview'))
-  return s ? s.id : '→ /account'
-}
+const accountList = (): Any[] => ACCOUNT.nodes.map((s: Any) => ({ id: s.id, label: s.label, icon: icon(s.icon), hint: s.hint }))
+const accountSeen = (e: Any) => grouped(ACCOUNT, visible(ACCOUNT, accountEnv(e))).map((g: Any) => `${g.label}: ${g.items.map((s: Any) => `${s.id} ${accountPath(s.id)}`).join(', ')}`)
+const accountAt = (e: Any, section: string): string => { const a = answer(resolve(ACCOUNT, section ? [section] : [], accountEnv(e)), (x) => x.node.id); return a === 'unknown' ? '→ /account' : a.replace(/^→ ?/, '→ /account/').replace(/\/$/, '') }
 
 // ------------------------------------------------------------------------------------------------ the snapshot
 const LOCATIONS = [

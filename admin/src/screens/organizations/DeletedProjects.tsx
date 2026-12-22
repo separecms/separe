@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { FolderPlus, Loader2, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { deletedProjectsApi, deletedProjectsKey, useAllDeletedProjects, useDeletedProjects, type DeletedProject, type TrashSettings } from '@/lib/deleted-projects'
-import { adminOrgHref, orgHomePath, orgSettingsPath, useOrganizations, useSingleOrganization } from '@/lib/organizations'
+import { orgHomePath, orgSettingsPath, useOrganizations, useSingleOrganization } from '@/lib/organizations'
 import { useAuth } from '@/lib/auth'
 import { andList, formatBytes, plural } from '@/lib/format'
 import { useSourceProjects, type SourceProject } from '@/lib/project-snapshots'
@@ -176,11 +176,10 @@ export function DeletedProjectsLink({ oid, className }: { oid?: string; classNam
   const { me } = useAuth()
   const admin = !!me?.user.isInstanceAdmin
   const { orgs } = useOrganizations()
-  const single = useSingleOrganization()
   const allowed = !!oid && (admin || orgs.find((o) => o.id === oid)?.role === 'administrator')
   const one = useDeletedProjects(oid, allowed), all = useAllDeletedProjects(!oid && admin)
   const n = (oid ? one.data : all.data)?.projects.length ?? 0
   if (!n) return null
-  const to = !oid ? '/instance/deleted-projects' : admin && single.single ? adminOrgHref('deleted-projects') : orgSettingsPath(oid, 'deleted-projects')
+  const to = !oid ? '/instance/deleted-projects' : orgSettingsPath(oid, 'deleted-projects')
   return <Link to={to} className={cn('inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline', className)} data-testid="deleted-projects-link"><Trash2 className="size-3.5" aria-hidden />Deleted projects ({n})</Link>
 }
