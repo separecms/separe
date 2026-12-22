@@ -172,6 +172,7 @@ The same pages are in three more places:
 | [Security](self-hosting/security.md) | Authentication, account recovery, step-up confirmation, sign-in and query limits, CSRF, headers, SSRF guard, resource limits, the production checklist. |
 | [Server AI](guides/ai.md) | The server's LLM in **Server admin › AI**: providers, fallback models, Test connection, costs. |
 | [Server AI: providers and models](guides/ai/models.md) | Providers, models, costs. |
+| [Server AI: Ollama](guides/ai/ollama.md) | Local models and Ollama Cloud. |
 | [Server AI: projects, budgets and the AI log](guides/ai/projects.md) | AI per project. |
 | [Server AI: security, agents and troubleshooting](guides/ai/operations.md) | Security, agents, doctor. |
 

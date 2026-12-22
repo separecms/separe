@@ -17,7 +17,7 @@ Separe has one LLM setup per server, and an organization can add [connections of
 - [AI for images](images-and-media/library.md#ai-for-images): alt text, tags and focal points;
 - plugins that call `ctx.llm`, such as [SEO insights](seo-insights.md) (title suggestions).
 
-The setup has four provider kinds (Anthropic, OpenAI, OpenRouter and any OpenAI-compatible endpoint), a main model with ordered fallbacks, and prices for cost reporting. It is stored in the admin database and applied without a restart, like [Server admin › Email](../self-hosting/email.md#server-email). The LLM has no environment variables.
+The setup has six provider kinds (Anthropic, OpenAI, OpenRouter, Ollama, Ollama Cloud and any OpenAI-compatible endpoint), a main model with ordered fallbacks, and prices for cost reporting. It is stored in the admin database and applied without a restart, like [Server admin › Email](../self-hosting/email.md#server-email). The LLM has no environment variables.
 
 Each [project](ai/projects.md#projects) may not use the server's models until an instance admin allows it (**Allowed to use the server's models**). It can have its own models and a budget, its admin chooses the roles that may use AI, and every call is in its [AI log](ai/projects.md#the-ai-log).
 
@@ -37,6 +37,7 @@ Every call follows the [instructions](../guides/ai-instructions.md) of the serve
 ## Pages
 
 - [Server AI: providers and models](ai/models.md): providers, models and fallbacks, a model per purpose and transcription, vision, costs, Test connection, model lists, examples over the API and prompt caching.
+- [Server AI: Ollama](ai/ollama.md): models on your own computer or in Ollama's cloud, and what Test connection says about them.
 - [Server AI: projects, budgets and the AI log](ai/projects.md): a project's AI settings and models, who may use AI, budgets, the AI log, and the AI pages of the Studio.
 - [Server AI: security, agents and troubleshooting](ai/operations.md): security, AI for agents, the HTTP API, doctor checks, turning AI off and troubleshooting.
 
@@ -52,7 +53,7 @@ A saved change applies at once, also in other server processes on the same datab
 ## Set it up in the Studio
 
 1. Open **Server admin › AI** (`/admin/instance/ai`, the **Providers** page). The **Model in use** card shows the main model and the fallbacks, whether the server can describe images, where the setting comes from, and any problem with it. **Test** there calls every model in effect.
-2. With no provider yet, choose one: **Anthropic**, **OpenAI**, **OpenRouter** or **Custom (OpenAI-compatible)**. A provider card opens with that kind's fields, and the main model is added below.
+2. With no provider yet, choose one: **Anthropic**, **OpenAI**, **OpenRouter**, **Ollama**, **Ollama Cloud** or **Custom (OpenAI-compatible)**. A provider card opens with that kind's fields, and the main model is added below.
    - **Add provider** adds another one, for a fallback on another service.
    - The kind select on a card switches it to another kind.
 3. Enter the **API key**. Key and header inputs are write-only. They say whether a value is saved, and show its first and last four characters (only the last four for values of 16–19 characters, nothing below), never the value. **Check key** lists the provider's models for free, and proves that the key works.

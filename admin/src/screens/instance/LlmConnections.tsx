@@ -195,10 +195,11 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
   }
 
   // Providers
-  const addProvider = (kind: LlmKind) => update((d) => {
-    const id = newId(kind, d.providers.map((c) => c.id))
-    return { ...d, providers: [...d.providers, emptyConn(id, kind)], models: d.models.length ? d.models : [emptyModel(id)] }
-  })
+  const addProvider = (kind: LlmKind) => {
+    const conn = emptyConn(newId(kind, draft.providers.map((c) => c.id)), kind)
+    update((d) => ({ ...d, providers: [...d.providers, conn], models: d.models.length ? d.models : [emptyModel(conn.id)] }))
+    if (kind === 'ollama' && view.privateAddresses !== false) void loadList(conn) // TES-943: no key to wait for
+  }
   const changeProvider = (i: number, next: LlmConnection) => {
     const before = draft.providers[i]
     let c = next
@@ -266,6 +267,7 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
     try { qc.setQueryData(key, await llm.reset()); if (org) void qc.invalidateQueries({ queryKey: ['ai-gov'] }); toast.success(org ? 'Connections removed' : 'AI turned off') } catch (e) { toastError(e) } finally { setBusy(null) }
   }
 
+  const listedVision = (m: LlmModelEntry) => { const l = lists[m.provider]; return l?.status === 'ok' && l.data.models.find((x) => x.id === m.model)?.vision === true }
   const empty = !draft.providers.length
   const addMenu = (
     <DropdownMenu>
@@ -315,7 +317,7 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
               <Button type="button" size="sm" onClick={() => update((d) => ({ ...d, models: [emptyModel(d.providers[0].id)] }))}><Plus />Add the main model</Button>
             </div>
           )}
-          {!draft.models.some((m) => m.vision === true || draft.providers.find((c) => c.id === m.provider)?.kind === 'anthropic' || (draft.providers.find((c) => c.id === m.provider)?.kind === 'openrouter' && m.vision !== false)) && draft.models.length > 0 && (
+          {!draft.models.some((m) => m.vision === true || draft.providers.find((c) => c.id === m.provider)?.kind === 'anthropic' || (draft.providers.find((c) => c.id === m.provider)?.kind === 'openrouter' && m.vision !== false) || (m.vision === null && (m.visionDetected || listedVision(m)))) && draft.models.length > 0 && (
             <p className="mt-3 flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="instance-ai-no-vision"><TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" />No model is known to accept images: alt text and image descriptions need one. Set "Accepts images" on a model that can see them, or add one as a fallback.</p>
           )}
         </Section>

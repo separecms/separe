@@ -434,6 +434,11 @@ interface OpenAiCompatibleOptions {
    * a chat-only server). Server admin › AI › Use for › Transcription names it; an OpenAI connection otherwise uses whisper-1.
    */
   transcriptionModel?: string | null
+  /**
+   * TES-943: the JSON schema also goes into the system prompt (`prompt`: Ollama advises it), or only there (`prompt_only`:
+   * a model in Ollama's cloud, which does not enforce a schema). Unset: `response_format` alone.
+   */
+  schema?: 'prompt' | 'prompt_only'
   fetch?: FetchLike
   timeoutMs?: number
   maxRetries?: number
@@ -495,11 +500,12 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (this.#o.apiKey) headers.authorization = `Bearer ${this.#o.apiKey}`
     for (const [k, v] of Object.entries(this.#o.headers ?? {})) headers[k.toLowerCase()] = v
+    const system = this.#o.schema ? `${req.system}\n\nAnswer with one JSON object that matches this JSON Schema, and with nothing else:\n${JSON.stringify(req.jsonSchema)}` : req.system
     const body = {
       model: this.model,
       [this.#o.maxTokensParam ?? 'max_tokens']: req.maxTokens ?? 8000,
-      messages: [{ role: 'system', content: req.system }, { role: 'user', content }],
-      response_format: { type: 'json_schema', json_schema: { name: 'separe_output', schema: req.jsonSchema, strict: true } },
+      messages: [{ role: 'system', content: system }, { role: 'user', content }],
+      ...(this.#o.schema === 'prompt_only' ? {} : { response_format: { type: 'json_schema', json_schema: { name: 'separe_output', schema: req.jsonSchema, strict: true } } }),
     }
     const res = await send(this.#o.fetch ?? fetch, `${this.#o.baseUrl.replace(/\/$/, '')}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body) }, this.#o)
     const json = await readJson(res)

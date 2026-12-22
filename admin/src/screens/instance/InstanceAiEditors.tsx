@@ -21,21 +21,22 @@ import { ActionError } from '@/components/app/common'
 export type GivenSecrets = Record<string, { apiKey?: string | null; headers?: Record<string, string | null> }>
 export type ListState = { status: 'loading' } | { status: 'ok'; data: ModelListResult } | { status: 'error'; error: unknown }
 
-export const KINDS: LlmKind[] = ['anthropic', 'openai', 'openrouter', 'openai-compatible']
+export const KINDS: LlmKind[] = ['anthropic', 'openai', 'openrouter', 'ollama', 'ollama-cloud', 'openai-compatible']
 const KIND_HINT: Record<LlmKind, string> = {
   anthropic: 'An API key from console.anthropic.com. A base URL only for a gateway in front of the Claude API.',
   openai: 'An API key from platform.openai.com.',
   openrouter: 'One key from openrouter.ai/keys for hundreds of models. Every answer reports its cost.',
-  'openai-compatible': 'Any endpoint with /chat/completions and JSON schema output: Ollama, LM Studio, vLLM or a gateway.',
+  ollama: 'Models on your own computer or server, without a key. The address is filled in; change it when Ollama runs elsewhere.',
+  'ollama-cloud': 'A key from ollama.com/settings/keys. The address is filled in.',
+  'openai-compatible': 'Any endpoint with /chat/completions and JSON schema output: LM Studio, vLLM or a gateway.',
 }
 const CUSTOM_PRESETS = [
-  { label: 'Ollama', url: 'http://localhost:11434/v1' },
   { label: 'LM Studio', url: 'http://localhost:1234/v1' },
   { label: 'vLLM', url: 'http://localhost:8000/v1' },
 ]
-const MODEL_PLACEHOLDER: Record<LlmKind, string> = { anthropic: 'claude-sonnet-5-5 (default)', openai: 'e.g. gpt-5.5', openrouter: 'e.g. anthropic/claude-sonnet-5-5', 'openai-compatible': 'e.g. llama3.3:70b' }
+const MODEL_PLACEHOLDER: Record<LlmKind, string> = { anthropic: 'claude-sonnet-5-5 (default)', openai: 'e.g. gpt-5.5', openrouter: 'e.g. anthropic/claude-sonnet-5-5', ollama: 'e.g. qwen3:8b', 'ollama-cloud': 'e.g. gemma4:31b', 'openai-compatible': 'e.g. llama3.3:70b' }
 
-const SHORT_KIND: Record<LlmKind, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', 'openai-compatible': 'Custom' }
+const SHORT_KIND: Record<LlmKind, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', ollama: 'Ollama', 'ollama-cloud': 'Ollama Cloud', 'openai-compatible': 'Custom' }
 export const providerName = (c: LlmConnection) => c.label ?? KIND_LABEL[c.kind] ?? c.kind
 const unset: SecretState = { set: false, hint: null, updatedAt: null }
 
@@ -83,23 +84,24 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
         <Badge variant="outline" className="font-mono text-[11px] font-normal" title="Provider id, used by the model list and the API">{conn.id}</Badge>
         <div className="ml-auto flex items-center gap-1">
           <Button type="button" variant="outline" size="sm" onClick={onCheck} disabled={list?.status === 'loading'} data-testid="instance-ai-check-provider">
-            {list?.status === 'loading' ? <Loader2 className="animate-spin" /> : <ListChecks />}Check key
+            {list?.status === 'loading' ? <Loader2 className="animate-spin" /> : <ListChecks />}{conn.kind === 'ollama' ? 'List models' : 'Check key'}
           </Button>
           <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remove ${providerName(conn)}`} title={used ? 'Remove (its models too)' : 'Remove'} data-testid="instance-ai-remove-provider"><Trash2 /></Button>
         </div>
       </div>
       <div className="space-y-3 px-3 py-3 sm:px-4">
-        <p className="text-xs text-muted-foreground">{KIND_HINT[conn.kind]}{conn.kind === 'openai-compatible' && (localOk ? ' Local addresses are allowed.' : ' Its address must be public.')}</p>
+        <p className="text-xs text-muted-foreground">{KIND_HINT[conn.kind]}{conn.kind === 'openai-compatible' && (localOk ? ' Local addresses are allowed.' : ' Its address must be public.')}{conn.kind === 'ollama' && !localOk && ' Its address must be public: an organization reaches no server on the private network.'}</p>
         {conn.kind === 'openai-compatible' && localOk && (
           <div className="flex flex-wrap gap-1.5" aria-label="Presets">
             {CUSTOM_PRESETS.map((p) => <Button key={p.url} type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => set('baseUrl', p.url)}>{p.label}</Button>)}
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={info.needsBaseUrl ? 'Base URL' : 'Base URL (optional)'} className="sm:col-span-2">
-            <Input value={conn.baseUrl ?? ''} onChange={(e) => set('baseUrl', e.target.value.trim() || null)} placeholder={info.defaultBaseUrl ?? (localOk ? 'http://localhost:11434/v1' : 'https://llm.example.com/v1')} autoComplete="off" inputMode="url" data-testid="instance-ai-base-url" />
-          </Field>
-          <div className="sm:col-span-2">
+          {(conn.kind !== 'ollama-cloud' || conn.baseUrl) && <Field label={conn.kind === 'ollama' ? 'Address' : info.needsBaseUrl ? 'Base URL' : 'Base URL (optional)'} className="sm:col-span-2" hint={conn.kind === 'ollama' && localOk ? 'When Separe runs in Docker: http://host.docker.internal:11434/v1' : undefined}>
+            <Input value={conn.baseUrl ?? ''} onChange={(e) => set('baseUrl', e.target.value.trim() || null)} placeholder={!localOk && conn.kind === 'ollama' ? 'https://ollama.example.com/v1' : info.defaultBaseUrl ?? (localOk ? 'http://localhost:1234/v1' : 'https://llm.example.com/v1')} autoComplete="off" inputMode="url" data-testid="instance-ai-base-url" />
+          </Field>}
+          {/* TES-943: with a key typed, Ollama Cloud's models load on their own. */}
+          <div className="sm:col-span-2" onBlur={() => { if (conn.kind === 'ollama-cloud' && typeof given?.apiKey === 'string' && given.apiKey && !list) onCheck() }}>
             <SecretInput name={`${conn.id}.apiKey`} label={info.needsKey ? 'API key' : 'API key (optional)'} state={saved?.apiKey ?? unset} value={given?.apiKey} onChange={(v) => onSecrets({ ...given, apiKey: v })}
               hint={!saved && view.secrets.providers[conn.id]?.apiKey.set ? 'A new kind or base URL needs the key again.' : undefined} />
           </div>
@@ -159,7 +161,7 @@ function CheckResult({ list }: { list: Exclude<ListState, { status: 'loading' }>
   return (
     <p className="flex items-start gap-1.5 text-sm" data-testid="instance-ai-check-result" data-result="ok">
       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-      <span>{r.keyChecked ? 'Key accepted. ' : ''}{r.count} model{r.count === 1 ? '' : 's'} available<span className="text-muted-foreground"> · {r.ms} ms · pick them below</span></span>
+      <span>{r.keyChecked ? 'Key accepted. ' : ''}{r.count} model{r.count === 1 ? '' : 's'} available<span className="text-muted-foreground"> · {r.ms} ms · pick them below</span>{r.note && <span className="block text-muted-foreground">{r.note}.</span>}</span>
     </p>
   )
 }
@@ -179,11 +181,12 @@ export function ModelRow({ entry, index, count, providers, view, list, onChange,
 }) {
   const conn = providers.find((c) => c.id === entry.provider)
   const kind = conn?.kind
+  const saysVision = view.providers.find((p) => p.id === kind)?.vision === 'listed' // OpenRouter, Ollama
   const listed = list?.status === 'ok' ? list.data.models.find((m) => m.id === entry.model) : undefined
   const set = <K extends keyof LlmModelEntry>(k: K, v: LlmModelEntry[K]) => onChange({ ...entry, [k]: v })
   const detected = listed ? listed.vision : entry.visionDetected
-  const autoVision = kind === 'anthropic' ? 'Auto: yes' : kind === 'openrouter' && detected != null ? (detected ? 'Auto: yes' : 'Auto: no') : kind === 'openrouter' ? 'Auto' : 'Auto: unknown'
-  const autoHint = kind === 'anthropic' ? 'Every Claude model accepts images.' : kind === 'openrouter' ? 'Auto follows OpenRouter\'s model list.' : 'This provider does not say: set it when the model can see images.'
+  const autoVision = kind === 'anthropic' ? 'Auto: yes' : saysVision && detected != null ? (detected ? 'Auto: yes' : 'Auto: no') : saysVision ? 'Auto' : 'Auto: unknown'
+  const autoHint = kind === 'anthropic' ? 'Every Claude model accepts images.' : saysVision ? 'Auto follows the provider\'s model list.' : 'This provider does not say: set it when the model can see images.'
   const price = (v: string): number | null => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) || n < 0 ? null : n }
   return (
     <li className="min-w-0 rounded-lg border bg-background p-3 sm:p-4" data-testid="instance-ai-model-row" data-role={index === 0 ? 'main' : 'fallback'}>
@@ -218,10 +221,10 @@ export function ModelRow({ entry, index, count, providers, view, list, onChange,
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Input $/1M">
-            <Input type="number" min={0} step="0.01" inputMode="decimal" value={entry.priceInput ?? ''} onChange={(e) => set('priceInput', price(e.target.value))} placeholder={kind === 'openrouter' ? 'Reported' : listed?.priceInput != null ? String(listed.priceInput) : 'Optional'} data-testid="instance-ai-price-in" />
+            <Input type="number" min={0} step="0.01" inputMode="decimal" value={entry.priceInput ?? ''} onChange={(e) => set('priceInput', price(e.target.value))} placeholder={kind === 'openrouter' ? 'Reported' : kind === 'ollama' ? 'Free' : listed?.priceInput != null ? String(listed.priceInput) : 'Optional'} data-testid="instance-ai-price-in" />
           </Field>
           <Field label="Output $/1M">
-            <Input type="number" min={0} step="0.01" inputMode="decimal" value={entry.priceOutput ?? ''} onChange={(e) => set('priceOutput', price(e.target.value))} placeholder={kind === 'openrouter' ? 'Reported' : listed?.priceOutput != null ? String(listed.priceOutput) : 'Optional'} data-testid="instance-ai-price-out" />
+            <Input type="number" min={0} step="0.01" inputMode="decimal" value={entry.priceOutput ?? ''} onChange={(e) => set('priceOutput', price(e.target.value))} placeholder={kind === 'openrouter' ? 'Reported' : kind === 'ollama' ? 'Free' : listed?.priceOutput != null ? String(listed.priceOutput) : 'Optional'} data-testid="instance-ai-price-out" />
           </Field>
         </div>
       </div>
@@ -237,6 +240,7 @@ function ListedLine({ m }: { m: ListedModel }) {
       {m.vision === true && <span className="inline-flex items-center gap-1"><ImageIcon className="size-3" />Images</span>}
       {m.contextLength != null && <span>{Intl.NumberFormat('en', { notation: 'compact' }).format(m.contextLength)} context</span>}
       {fmtModelPrice(m.priceInput, m.priceOutput) && <span className="tabular-nums">{fmtModelPrice(m.priceInput, m.priceOutput)} per 1M tokens</span>}
+      {m.tools === false && <span className="text-amber-600 dark:text-amber-400">No tools: the assistant and agents cannot use it</span>}
       {m.structuredOutputs === false && <span className="text-amber-600 dark:text-amber-400">No JSON schema output: answers may not parse</span>}
     </p>
   )

@@ -210,7 +210,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 - **PATCH `/v1/instance/ai`**: merges, and applies at once. Studio only for agents and tokens (`403 studio_only`). The body:
   - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, referer?, title?, headers? }`.
     - `id` is lowercase, with a default from the kind.
-    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"` or `"openai-compatible"`.
+    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"`, `"ollama"`, `"ollama-cloud"` or `"openai-compatible"`.
     - `baseUrl` is http(s), with no credentials and not link-local. It is required for `openai-compatible`.
     - `effort` is for Anthropic. `referer` and `title` are the OpenRouter attribution.
     - `headers: [name]` is for `openai-compatible`. Not `Host`, `Content-Length`, `Content-Type`, `Connection` and the like.
@@ -244,6 +244,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     ok, provider, model, ms, usage, summary,
     results: [{
       index, role, providerId, provider, model, ok, ms, answer?, usage?,
+      checks?: [{ id: "structured" | "tools" | "context", status: "ok" | "warn" | "unknown", message, fix? }],
       error?: { code, message, hint, response }
     }],
     purposes?: { <purpose>: { ok, provider, model, ms, usage, summary, results } }
@@ -251,6 +252,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
   ```
 
   - The first fields describe the main model. `ok` is false when a fallback failed.
+  - `checks` is on the results of [Ollama](../../guides/ai/ollama.md#what-the-test-says) models. A `warn` does not make `ok` false.
   - `purposes` has the test of each purpose that has a chain of its own. `ok` covers them too.
   - Errors: `409 llm_not_configured`, and `422 llm_test_failed` when the main model of the default chain or of a purpose's chain failed (`details.results`, `details.purpose`).
 - **POST `/v1/instance/ai/models`**: a provider's models. MCP: `list_ai_models`.
@@ -262,15 +264,15 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     ```
 
   - Secrets left out come from the saved provider with the same id, kind and base URL.
-  - `fresh: true` skips the ten-minute cache.
+  - `fresh: true` skips the cache (ten minutes).
   - The answer:
 
     ```text
-    { provider, providerId, baseUrl, keyChecked, ms, count,
-      models: [{ id, name, vision, priceInput, priceOutput, contextLength, structuredOutputs }] }
+    { provider, providerId, baseUrl, keyChecked, ms, count, note?,
+      models: [{ id, name, vision, tools, priceInput, priceOutput, contextLength, structuredOutputs }] }
     ```
 
-  - `vision` and prices come from Anthropic and OpenRouter. They are `null` when the provider does not say.
+  - `vision` and `tools` come from Anthropic, OpenRouter and Ollama, prices from OpenRouter. They are `null` when the provider does not say.
   - Errors: `422 llm_models_unavailable` (`details.status`), `422 invalid_llm_settings` (no key), and `404 not_found` (no saved provider with that id).
 
 A dry run that tests two OpenRouter models, from an instance admin's session:

@@ -135,7 +135,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
         '422 llm_models_unavailable when the provider refuses the key or offers no list (some custom endpoints: type the model id by hand).',
       inputSchema: toolHelpers.obj({
         provider: { description: 'A saved provider id, or { kind, baseUrl, referer, title, headers }', anyOf: [{ type: 'string' }, { type: 'object', required: ['kind'], properties: {
-          id: { type: 'string' }, kind: { type: 'string', enum: ['anthropic', 'openai', 'openrouter', 'openai-compatible'] }, baseUrl: { type: 'string' }, referer: { type: 'string' }, title: { type: 'string' }, headers: { type: 'array', items: { type: 'string' } } } }] },
+          id: { type: 'string' }, kind: { type: 'string', enum: ['anthropic', 'openai', 'openrouter', 'ollama', 'ollama-cloud', 'openai-compatible'] }, baseUrl: { type: 'string' }, referer: { type: 'string' }, title: { type: 'string' }, headers: { type: 'array', items: { type: 'string' } } } }] },
         secrets: { type: 'object', description: 'For a provider not saved yet: { apiKey, headers: { <name>: <value> } } (kept out of the audit log)', properties: { apiKey: { type: 'string' }, headers: { type: 'object', additionalProperties: { type: 'string' } } } },
         q: str('Only models whose id or name contains this'), vision: bool('Only models that accept images'),
         page: int('Page to return, from 1 (default 1)', { minimum: 1 }), pageSize: int('Models per page (default 50, max 500)', { minimum: 1, maximum: 500 }),
