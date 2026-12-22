@@ -10,6 +10,8 @@
 //    point of no return: from there on a restore is refused and the job finishes what a stopped process left. A lease per
 //    project keeps two processes, or a person and the job, from working on the same one.
 //  - What came due in between is not run late but listed (./missed.ts).
+//  - A project that is being made from a snapshot (./from-snapshot.ts) is hidden the same way until it is whole. When its
+//    process dies, the job removes what there is; it is in no list, and nothing about it is recorded.
 import type { App } from '../server/context.ts'
 import type { ActivityInput } from '../activity/log.ts'
 import type { Dataset } from '../store/types.ts'
@@ -18,7 +20,7 @@ import { SepareError, badRequest } from '../lib/errors.ts'
 import { projectNotFound } from '../auth/project-boundary.ts'
 import { tx } from '../store/sqlite/db.ts'
 import { SERVER_RESTORED_KEY } from '../store/live-projects.ts'
-import { acquireLease, holderId, releaseLease, renewLease } from '../store/leases.ts'
+import { acquireLease, holderId, readLease, releaseLease, renewLease } from '../store/leases.ts'
 import { newId } from '../lib/ids.ts'
 import { blobDelete } from '../media/media.ts'
 import { dropProjectEmbedSettings } from '../media/embed-settings.ts'
@@ -143,15 +145,15 @@ export function trashedProjectView(app: App, p: TrashedProject, now = Date.now()
 
 // ------------------------------------------------------------------------------------------- one project at a time
 
-/** Work on one project of the trash: no other process and no job does at the same time. */
-async function holding<T>(app: App, id: string, fn: () => T | Promise<T>): Promise<T> {
+/** Work on one project of the trash: no other process and no job does at the same time. `mine()`: still so (the lease did not run out). */
+export async function holdingProject<T>(app: App, id: string, fn: (mine: () => boolean) => T | Promise<T>): Promise<T> {
   const db = app.admin.db
   const name = `project-trash:${id}`
   const holder = holderId(newId('ptr'))
   if (!acquireLease(db, name, holder, LEASE_MS)) throw new SepareError(409, 'project_trash_busy', 'This project is being restored or deleted right now', { hint: 'Look at the list of deleted projects again in a moment' })
   const renew = setInterval(() => { try { renewLease(db, name, holder, LEASE_MS) } catch { /* the database is closed */ } }, LEASE_MS / 4)
   renew.unref?.()
-  try { return await fn() } finally {
+  try { return await fn(() => readLease(db, name)?.holder === holder) } finally {
     clearInterval(renew)
     try { releaseLease(db, name, holder) } catch { /* the database is closed */ }
   }
@@ -210,7 +212,7 @@ export interface RestoredProject {
 }
 
 export async function restoreProject(app: App, id: string, o: { actor: Actor; dryRun?: boolean; now?: number }): Promise<RestoredProject> {
-  return holding(app, id, () => {
+  return holdingProject(app, id, () => {
     const p = trashed(app, id)
     if (p.purgeStartedAt) throw new SepareError(409, 'project_deleting', `The project "${p.name}" is already being deleted for good`, { hint: 'It cannot be restored any more. A snapshot or a server backup may still hold it' })
     checkQuota(app, p.organizationId, 'projects') // its place may be taken meanwhile: 409 quota_exceeded
@@ -259,26 +261,33 @@ export interface PurgeOptions {
  * answer, nothing else was touched and the project can still be restored.
  */
 export async function purgeProject(app: App, id: string, o: PurgeOptions): Promise<{ id: string; name: string; keptSnapshots: SnapshotPlace[] }> {
-  return holding(app, id, async () => {
+  return holdingProject(app, id, async () => {
     const p = trashed(app, id)
     if (o.snapshots) await deleteSnapshots(app, id, o.organizationAdmin ?? true)
     const keptSnapshots = snapshotPlaces(app, id)
     if (!app.admin.startPurge(id)) throw projectNotFound(id)
-    try {
-      for (const ds of app.admin.storedDatasets(id)) app.store.dropDataset(ds)
-      app.redirects.dropProject(id)
-      app.dictionary.dropProject(id)
-      dropProjectEmbedSettings(app, id) // the sealed Meta token
-      await deleteFiles(app, id)
-      app.admin.deleteProject(id) // with its rows and the hooks of other modules (app.admin.deletion.project)
-    } catch (e) {
-      throw new SepareError(502, 'project_delete_unfinished', `Deleting "${p.name}" for good began and could not finish: ${(e as Error).message}`, { hint: 'The server tries again every hour until everything is gone; nothing else to do' })
-    }
-    forgetCaches(app, id, [])
+    await dropProject(app, p)
+    if (p.unfinished) return { id, name: p.name, keptSnapshots } // nobody ever saw it
     app.activity.record({ action: 'project.deleted', projectId: id, organizationId: p.organizationId, actor: o.actor, target: { type: 'project', id },
       details: { name: p.name, deletedAt: p.deletedAt, ...(keptSnapshots.length ? { keptSnapshots: keptSnapshots.map((s) => ({ targetId: s.targetId, target: s.name, snapshots: s.snapshots, ...(s.path ? { path: s.path } : {}) })) } : {}), ...(o.snapshots ? { snapshotsDeleted: true } : {}) } })
     return { id, name: p.name, keptSnapshots }
   })
+}
+
+/** Everything the server stores for a hidden project, its row last. The caller holds it (holdingProject). */
+export async function dropProject(app: App, p: TrashedProject) {
+  const id = p.id
+  try {
+    for (const ds of app.admin.storedDatasets(id)) app.store.dropDataset(ds)
+    app.redirects.dropProject(id)
+    app.dictionary.dropProject(id)
+    dropProjectEmbedSettings(app, id) // the sealed Meta token
+    await deleteFiles(app, id)
+    app.admin.deleteProject(id) // with its rows and the hooks of other modules (app.admin.deletion.project)
+  } catch (e) {
+    throw new SepareError(502, 'project_delete_unfinished', `Deleting "${p.name}" for good began and could not finish: ${(e as Error).message}`, { hint: 'The server tries again every hour until everything is gone; nothing else to do' })
+  }
+  forgetCaches(app, id, [])
 }
 
 /** The project's files: public and private ones, and those of its deleted assets. */
@@ -310,7 +319,7 @@ async function deleteSnapshots(app: App, id: string, organizationAdmin: boolean)
 export async function purgeDueProjects(app: App, now = Date.now()): Promise<{ deleted: string[]; failed: string[] }> {
   const days = projectTrashDays(app)
   const deleted: string[] = [], failed: string[] = []
-  for (const p of app.admin.trashedProjects()) {
+  for (const p of [...app.admin.unfinishedProjects(), ...app.admin.trashedProjects()]) {
     if (!isDue(app, p, days, now)) continue
     try { await purgeProject(app, p.id, { actor: JOB }); deleted.push(p.id) } catch (e) {
       const code = (e as SepareError).code

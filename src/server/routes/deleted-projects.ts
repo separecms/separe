@@ -25,7 +25,7 @@ export function registerDeletedProjects(http: Http, app: App, h: Helpers) {
     const caller: OrgCaller = orgCaller(app, principal, c.req.param('oid')!, 'administrator', { write: true })
     if (caller.agent || c.get('internal')) throw new SepareError(403, 'human_required', `${what} needs a person signed in to the Studio; agents and tokens cannot do this`, { hint: 'Ask an administrator of the organization: Organization settings › Deleted projects' })
     const p = app.admin.trashedProject(c.req.param('id')!)
-    if (!p || p.organizationId !== caller.organization.id) throw projectNotFound(c.req.param('id')!)
+    if (!p || p.unfinished || p.organizationId !== caller.organization.id) throw projectNotFound(c.req.param('id')!)
     return { principal, project: p }
   }
 

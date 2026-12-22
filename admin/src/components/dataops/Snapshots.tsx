@@ -3,7 +3,7 @@
 // to another target, delete). The list's row menu and the page run the same actions.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, CalendarClock, Copy, Download, FileDiff, Loader2, MoreHorizontal, RotateCcw, Send, ShieldCheck, Trash2, TriangleAlert, Wand2, type LucideIcon } from 'lucide-react'
+import { Archive, CalendarClock, Copy, Download, FileDiff, FolderPlus, Loader2, MoreHorizontal, RotateCcw, Send, ShieldCheck, Trash2, TriangleAlert, Wand2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { fullDate } from '@/lib/time'
@@ -22,6 +22,7 @@ import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { CommentRestoreLine, DiffCounts, DiffList, RedirectRestoreLine } from '@/components/dataops/DiffView'
+import { NewProjectFromSnapshotDialog, type NewProjectSource } from '@/components/projects/NewProjectFromSnapshot'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -56,6 +57,7 @@ export function useSnapshotActions({ targets, onChanged, onDeleted }: { targets:
   const [diffing, setDiffing] = useState<SnapshotRef | null>(null)
   const [restoring, setRestoring] = useState<SnapshotRef | null>(null)
   const [copying, setCopying] = useState<SnapshotRef | null>(null)
+  const [making, setMaking] = useState<NewProjectSource | null>(null)
   const remove = async (s: SnapshotRef) => {
     if (!(await confirmDialog({ title: `Delete snapshot ${s.id}?`, description: 'Its documents are removed from the target. Asset files shared with other snapshots stay until pruned.', confirmLabel: 'Delete snapshot', destructive: true }))) return
     try { await d.deleteSnapshot(s.id, s.targetId); toast.success('Snapshot deleted'); onChanged(); onDeleted?.(s) } catch (e) { toastError(e) }
@@ -64,16 +66,21 @@ export function useSnapshotActions({ targets, onChanged, onDeleted }: { targets:
   const p = useProject()
   const policy = useQuery({ queryKey: dkeys.policy(p.pid), queryFn: d.policy, enabled: p.can('admin') }).data
   const plan = policy?.organization
+  const oid = p.organization?.id
   const canRemove = (s: SnapshotRef) => !!policy?.organizationAdmin || !(targets.find((t) => t.id === s.targetId)?.organization || (plan && s.targetId === 'local' && s.scheduleId === 'organization'))
   const others = (s: SnapshotRef) => targets.filter((t) => t.id !== s.targetId && (t.builtin || t.kind === 'separe' || (plan ? plan.targets.some((x) => x.id === t.id) : !t.organization)))
   return {
     compare: setDiffing, restore: setRestoring, copy: setCopying, remove, canRemove, others,
+    /** TES-925: for administrators of the organization; a snapshot sent to another Separe server is there. */
+    canMakeProject: (s: SnapshotRef) => !!policy?.organizationAdmin && !!oid && targets.find((t) => t.id === s.targetId)?.kind !== 'separe',
+    makeProject: (s: SnapshotRef) => setMaking({ project: { id: p.pid, name: p.project.name }, snapshot: { id: s.id, targetId: s.targetId } }),
     downloadUrl: (s: SnapshotRef) => d.downloadUrl(s.id, s.targetId),
     dialogs: (
       <>
         <DiffDialog snapshot={diffing} onOpenChange={(o) => !o && setDiffing(null)} />
         <RestoreDialog snapshot={restoring} onOpenChange={(o) => !o && setRestoring(null)} onDone={onChanged} />
         <CopyDialog snapshot={copying} targets={copying ? others(copying) : []} onOpenChange={(o) => !o && setCopying(null)} onDone={onChanged} />
+        {oid && <NewProjectFromSnapshotDialog oid={oid} from={making} onOpenChange={() => setMaking(null)} />}
       </>
     ),
   }
@@ -89,6 +96,7 @@ export function SnapshotMenu({ s, actions, extra, label }: { s: SnapshotRef; act
         {extra}
         <DropdownMenuItem onSelect={() => actions.compare(s)}><FileDiff />Compare with current content…</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.restore(s)}><RotateCcw />Restore…</DropdownMenuItem>
+        {actions.canMakeProject(s) && <DropdownMenuItem onSelect={() => actions.makeProject(s)}><FolderPlus />New project from it…</DropdownMenuItem>}
         <DropdownMenuItem asChild><a href={actions.downloadUrl(s)} download><Download />Download .tar.gz</a></DropdownMenuItem>
         {actions.others(s).length > 0 && <DropdownMenuItem onSelect={() => actions.copy(s)}><Copy />Copy to another target…</DropdownMenuItem>}
         {actions.canRemove(s) && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => actions.remove(s)}><Trash2 />Delete…</DropdownMenuItem></>}

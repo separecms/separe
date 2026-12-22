@@ -47,6 +47,7 @@ const OPTIONS = {
   'keep-daily': { type: 'string' }, 'keep-weekly': { type: 'string' }, 'keep-monthly': { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
   'delete-missing': { type: 'boolean' }, snapshot: { type: 'string' }, type: { type: 'string' }, 'no-redirects': { type: 'boolean' }, // TES-744
   query: { type: 'string' }, references: { type: 'string' }, conflict: { type: 'string' }, as: { type: 'string' }, 'allow-remote-assets': { type: 'boolean' }, // TES-517 C13, TES-622
+  'new-project': { type: 'boolean' }, organization: { type: 'string' }, // TES-925: backup restore --new-project
   'page-type': { type: 'string' }, columns: { type: 'string' }, // TES-654: Notion exports
   help: { type: 'boolean', short: 'h' },
 } as const
@@ -102,15 +103,19 @@ function print(v: Vals, data: unknown, human?: string) {
 /** The local servers this command opened (their background validation is awaited before it returns). */
 const opened: App[] = []
 async function openApp(v: Vals, what = 'This command without --url'): Promise<{ app: App; pid: string }> {
-  const { App, loadConfig, localProjectId } = localServer(what)
+  const app = await openServer(what)
+  const pid = localServer(what).localProjectId(app, s(v.project))
+  app.project(pid)
+  return { app, pid }
+}
+async function openServer(what: string): Promise<App> {
+  const { App, loadConfig } = localServer(what)
   const app = new App(loadConfig())
   // The plugins of the server: without their types and validators a restore, an import or a field rename would
   // validate documents against half the schema and store "unknown type" errors in the issues report.
   await app.plugins.loadFromEnv()
   opened.push(app)
-  const pid = localProjectId(app, s(v.project))
-  app.project(pid)
-  return { app, pid }
+  return app
 }
 
 const need = (x: string | undefined, usage: string): string => {
@@ -244,6 +249,8 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
   const target = s(v.target)
   const dryRun = !!v['dry-run']
   if (['show', 'delete', 'restore'].includes(sub)) need(id, `backup ${sub} <id>`)
+  if (sub === 'restore' && v['new-project']) return newProjectCmd(id!, v, r)
+  if (sub === 'list' && !r && s(v.project)) { const n = await deletedSnapshotsCmd(v); if (n !== null) return n }
   const retention = sub === 'prune' ? retentionFlags(v) : undefined
   const local = r ? null : await openApp(v, `separe backup ${sub} without --url`)
   const ops = local ? srv('separe backup').dataops(local.app) : null
@@ -310,6 +317,48 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
     }
   }
   return 1
+}
+
+/** TES-925: who asks on the server's own command line: its operator, for the organization the server's records name. */
+function operator(app: App, v: Vals, project: string): { organizationId: string; instanceAdmin: true } {
+  const { orgs } = app.identity, named = s(v.organization)
+  const org = named ? orgs.get(named) ?? orgs.bySlug(named) : undefined
+  if (named && !org) throw new CliError(`Organization ${named} not found`, { code: 'not_found', hint: `Organizations: ${orgs.list().map((o) => `${o.slug} (${o.name})`).join(', ')}` })
+  const id = org?.id ?? srv('separe backup').organizationOfSource(app, project) ?? (orgs.count() === 1 ? orgs.list()[0].id : null)
+  if (!id) throw new CliError(`Nothing on this server says which organization project ${project} belonged to`, { code: 'bad_request', hint: `Pass --organization: ${orgs.list().map((o) => o.slug).join(', ')}` })
+  return { organizationId: id, instanceAdmin: true }
+}
+
+/** TES-925: `backup restore <id> --new-project`: a new project from a snapshot, also of a project that is deleted. */
+async function newProjectCmd(id: string, v: Vals, r: Remote | null): Promise<number> {
+  if (r) throw new CliError('A new project from a snapshot is made in the Studio, or on the server itself', { code: 'server_only', hint: 'Studio: Organization settings › Backups. On the server: separe-server backup restore <id> --project <id> --new-project' })
+  const wrong = ['datasets', 'ids', 'no-schema', 'settings', 'no-redirects'].filter((k) => v[k] !== undefined)
+  if (wrong.length) throw new CliError(`--${wrong[0]} does not go with --new-project`, { code: 'bad_request', hint: 'A new project gets the whole snapshot. Options: --name, --project, --organization, --target, --dry-run, --json' })
+  const what = 'separe backup restore --new-project', app = await openServer(what), dryRun = !!v['dry-run']
+  const project = s(v.project) ?? localServer(what).localProjectId(app, undefined)
+  const res = await srv(what).newProjectFromSnapshot(app, operator(app, v, project), { projectId: project, snapshotId: id, target: s(v.target), name: s(v.name), dryRun, owner: null, author: 'cli', actor: { kind: 'system', id: null, label: 'CLI' } })
+  const b = res.brings, lines = (items: typeof res.off) => items.map((x) => `  ${x.title}${x.count ? ` (${x.count} in the original)` : ''}: ${x.note}`)
+  print(v, res, [
+    dryRun ? `[dry run] A new project "${res.name}" from ${id} of ${res.source.name}` : success(`Made the project "${res.name}" (${res.project!.id}) from ${id} of ${res.source.name}`),
+    'Comes along:',
+    ...b.datasets.map((d) => `  Dataset ${d.name} (${d.visibility}): ${plural(d.documents, 'document')}${d.drafts ? `, ${plural(d.drafts, 'draft')}` : ''}`),
+    `  Project: ${plural(b.types, 'type')}, ${plural(b.files, 'file')}, ${plural(b.comments, 'comment')}, ${plural(b.discussions, 'discussion')}, ${plural(b.redirects, 'redirect')}, ${plural(b.roles, 'custom role')}`,
+    ...(res.filesMissing ? [`  ${plural(res.filesMissing, 'file')} of the snapshot ${res.filesMissing === 1 ? 'is' : 'are'} missing`] : []),
+    'Off in the new project:', ...lines(res.off), 'Not in the new project:', ...lines(res.notBrought),
+    ...res.warnings.map((w) => `  Warning: ${w}`), ...(res.project ? [`Open it: ${res.project.url}`] : []),
+  ].join('\n'))
+  return 0
+}
+
+/** TES-925: the snapshots of a project that is deleted, which `backup restore --new-project` can use; null for a live one. */
+async function deletedSnapshotsCmd(v: Vals): Promise<number | null> {
+  const what = 'separe backup list without --url', app = await openServer(what), project = s(v.project)!
+  if (app.admin.project(project) || (!s(v.organization) && !srv(what).organizationOfSource(app, project))) return null
+  const by = operator(app, v, project), { snapshots, unreadable } = await srv(what).sourceSnapshots(app, by, srv(what).sourceProject(app, by, project))
+  if (v.json || !snapshots.length) print(v, snapshots, 'No snapshots')
+  else printTable(snapshots.map((x) => [x.id, x.targetId, x.kind, x.createdAt.slice(0, 16).replace('T', ' '), x.datasets.map((d) => `${d.name}:${d.documents}`).join(' '), x.label]), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
+  for (const u of unreadable) console.error(`Target ${u.name} did not answer: ${u.error}`)
+  return 0
 }
 
 /** `backup send`: a snapshot to another Separe server through a `separe` target (restored there). */

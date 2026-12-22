@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Projects
@@ -238,6 +238,8 @@ Administrators of the organization and instance admins restore it:
 
 Each row says who deleted the project, when, how long it can be restored and how much space it takes. Choose **Restore**.
 
+To keep the deleted project as it is and work on a copy, make a [new project from one of its snapshots](organization-backups.md#a-new-project-from-a-snapshot).
+
 Everything is back: content, drafts, history, media, members, tokens, webhooks, settings, plugins and backups. Its website and API answer at the same addresses.
 
 **What was due in the meantime does not run late.** The Studio lists it before you confirm:
@@ -267,7 +269,9 @@ It removes the content, history, media, tokens, webhooks, settings and membershi
 - **On a target of the organization**, in `projects/<project id>/` of the target.
 - **On the project's own targets**, where the target's settings put them.
 
-Snapshots that stay are not in any list of the Studio any more, and no retention removes them. The activity entry `project.deleted` names the targets and paths (`details.keptSnapshots`). The job that deletes a project after its days are over always leaves the snapshots.
+No retention removes the snapshots that stay. The activity entry `project.deleted` names the targets and paths (`details.keptSnapshots`). The job that deletes a project after its days are over always leaves the snapshots.
+
+**A new project from them.** **Organization settings › Deleted projects › Deleted for good, with snapshots** lists the project while snapshots of it are on an organization target or the server disk. **New project…** makes a project from one ([A new project from a snapshot](organization-backups.md#a-new-project-from-a-snapshot)). Snapshots on the project's own targets cannot be used from the Studio.
 
 **An erasure request** under data protection law needs **Delete for good**, with the snapshots. [Backups of the whole server](../self-hosting/server-backups.md) still hold the project until they expire.
 

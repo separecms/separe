@@ -50,7 +50,7 @@ Custom roles the organization defines once; every project of the organization of
 - `400 organization_required`: name the organization with `organizationId`.
 - Moving a project to another organization is Studio only (Settings › Data › Transfer). It needs the administrator role in the project's organization and administrator or developer in the target one.
 - Archived projects are hidden; `list_projects` with `archived: "include"` shows them.
-- A project that is suddenly unknown may be deleted. With an administrator's connection, `list_projects` with `deleted: true` lists `deletedProjects` and how long each can be restored. Give the user the `studioUrl`: an administrator restores it there. You cannot.
+- A project that is suddenly unknown may be deleted. With an administrator's connection, `list_projects` with `deleted: true` lists `deletedProjects` and how long each can be restored. Give the user the `studioUrl`: an administrator restores it there. You cannot. A project deleted for good may still have snapshots: see the project snapshots in [Backups and storage](backups-and-storage.md#organization-backups).
 
 ## Modules for the organization
 

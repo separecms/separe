@@ -134,6 +134,17 @@ export class RunStore {
 
   get(id: string): RunRow | undefined { const r = this.#get('SELECT * FROM backup_runs WHERE id = ?', id); return r && toRun(r) }
 
+  /**
+   * TES-925: the snapshots this server wrote to these targets and did not delete, per project and target. It outlives the
+   * project, so it says whose files are on an organization's target when the project is gone (src/projects/from-snapshot.ts).
+   */
+  writtenTo(targetIds: string[], projectId?: string): { projectId: string; targetId: string; snapshots: number }[] {
+    if (!targetIds.length) return []
+    return this.#all(`SELECT project_id, target_id, COUNT(DISTINCT snapshot_id) AS n FROM backup_runs WHERE kind = 'project' AND status = 'ok' AND deleted_at IS NULL AND snapshot_id IS NOT NULL
+      AND target_id IN (${targetIds.map(() => '?').join(', ')})${projectId === undefined ? '' : ' AND project_id = ?'} GROUP BY project_id, target_id`, ...targetIds, ...(projectId === undefined ? [] : [projectId]))
+      .map((r) => ({ projectId: String(r.project_id), targetId: String(r.target_id), snapshots: Number(r.n) }))
+  }
+
   /** TES-736: who made these project snapshots, as their runs recorded it (an email, "token:<label>"), for index rows without `by`. */
   snapshotActors(projectId: string, snapshotIds: string[]): Map<string, string> {
     const out = new Map<string, string>()

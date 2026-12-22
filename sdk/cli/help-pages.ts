@@ -387,6 +387,7 @@ export const HELP_PAGES: Record<string, HelpPage> = {
       ['separe backup show <id> [--against live|<id>] [--out file.tar.gz] [--target <name>]', 'what a snapshot holds; --against: how it differs from the live content or another snapshot; --out: the archive itself'],
       ['separe backup delete <id> [--target <name>]', 'delete a snapshot'],
       ['separe backup restore <id> [--datasets a,b] [--ids a,b] [--no-schema] [--settings] [--no-redirects] [--target <name>]', 'put a snapshot back (all of it, datasets or documents)'],
+      ['separe backup restore <id> --new-project [--name <name>] [--project <id>] [--organization <slug>] [--target <name>]', 'make a new project from it, also of a deleted project', 'server'],
       ['separe backup prune [--target <name>] [--keep-last N] [--keep-hourly N] [--keep-daily N] [--keep-weekly N] [--keep-monthly N]', 'delete the snapshots the retention rule does not keep'],
       ['separe backup send --target <separe target> [--datasets a,b] [--snapshot <id>] [--no-schema] [--no-settings]', 'send a snapshot to another Separe server and restore it there'],
       ['separe backup targets list | add --name <n> --kind <local|s3|sftp|ftp|rclone|separe> --config \'<json>|@file.json\' [--encrypt] | test <name> | remove <name>', 'where snapshots go', 'server'],

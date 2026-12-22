@@ -29,6 +29,7 @@ export { dataops } from '../dataops/service.ts'
 export { streamExport } from '../dataops/archive.ts'
 export { resolveSelection } from '../dataops/selection.ts'
 export { importNotion } from '../dataops/notion/import.ts'
+export { newProjectFromSnapshot, organizationOfSource, sourceProject, sourceSnapshots } from '../projects/from-snapshot.ts' // TES-925
 export { loadMigration, runMigration, localAdapter, renameField } from '../dataops/migrate.ts'
 export { serverBackupCli } from './server-backup.ts'
 // TES-818: offline checks of automation definitions (sdk/cli/automations.ts).

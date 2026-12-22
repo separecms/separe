@@ -58,7 +58,7 @@ export function TypedDeleteDialog({ open, onOpenChange, title, description, word
               <Checkbox id={`${testId}-snapshots`} className="mt-0.5" checked={withSnapshots} onCheckedChange={(v) => setWithSnapshots(v === true)} aria-describedby={`${testId}-snapshots-hint`} data-testid={`${testId}-snapshots`} />
               <div className="space-y-0.5">
                 <Label htmlFor={`${testId}-snapshots`} className="leading-snug font-normal">Also delete {snapshotsText(deletable)}</Label>
-                <p id={`${testId}-snapshots-hint`} className="text-xs text-muted-foreground">Without this the files stay where they are, and nobody can open them in the Studio.</p>
+                <p id={`${testId}-snapshots-hint`} className="text-xs text-muted-foreground">Without this they stay, and an administrator of the organization can make a new project from them.</p>
               </div>
             </div>
           )}

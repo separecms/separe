@@ -1209,17 +1209,35 @@ export class DiscussionService {
   sign(projectId: string, sha256: string): string | null { return comments(this.app).sign(projectId, `discussions:${sha256}`) }
   signedHere(projectId: string, sha256: string | undefined, hmac: string | undefined): boolean { return comments(this.app).signedHere(projectId, sha256 ? `discussions:${sha256}` : undefined, hmac) }
 
+  /** New ids for the discussions and posts whose id is taken, and for what names them (first post, answer, a post's discussion). */
+  #renewIds(records: SnapshotRecord[]) {
+    const renew = (kind: 'discussion' | 'post', sql: string, prefix: string) => {
+      const ids = new Map<string, string>()
+      for (const r of records) if (r.kind === kind && !ids.has(r.id) && stmt(this.#db, sql).get(r.id)) ids.set(r.id, newId(prefix))
+      return (id: string) => ids.get(id) ?? id
+    }
+    const discussion = renew('discussion', 'SELECT 1 AS x FROM discussions WHERE id = ?', 'dsc')
+    const post = renew('post', 'SELECT 1 AS x FROM comments WHERE id = ?', 'cmt')
+    for (const r of records) {
+      if (r.kind === 'discussion') { r.id = discussion(r.id); r.thread_id = post(r.thread_id); if (r.answer_id) r.answer_id = post(r.answer_id) }
+      if (r.kind === 'post') { r.id = post(r.id); r.discussion_id = discussion(r.discussion_id) }
+    }
+  }
+
   /**
    * Put a snapshot's discussions back into a project, by merging: categories, discussions and posts it holds that are
    * gone come back (with their files when the restore has them, and reactions); nothing newer is removed or changed,
    * and a post deleted for good never returns. `trusted`: the file was signed by this server for this project (else
-   * every person in it becomes a former member and follows, reads and reactions are left out).
+   * every person in it becomes a former member and follows, reads and reactions are left out). `copy` (TES-925): into a
+   * new project next to the one they are of: a discussion or post whose id another project has gets a new one (without
+   * it, such a discussion is skipped).
    */
-  restoreSnapshot(projectId: string, records: unknown[], o: { trusted?: boolean; dryRun?: boolean; files?: Set<string> } = {}): { categories: number; discussions: number; posts: number; skipped: number; attachments: number } {
+  restoreSnapshot(projectId: string, records: unknown[], o: { trusted?: boolean; dryRun?: boolean; files?: Set<string>; copy?: boolean } = {}): { categories: number; discussions: number; posts: number; skipped: number; attachments: number } {
     const now = Date.now()
     const result = { categories: 0, discussions: 0, posts: 0, skipped: 0, attachments: 0 }
     const valid = records.map((r) => snapshotRecord(r, now)).filter((r): r is SnapshotRecord => !!r)
     result.skipped = records.length - valid.length
+    if (o.copy) this.#renewIds(valid)
     const person = (id: string | null) => (id === null ? null : o.trusted ? id : FORMER_ID)
     const known = (id: string) => !!this.app.admin.userById(id)
     const has = (sql: string, ...a: string[]) => !!stmt(this.#db, sql).get(...a)

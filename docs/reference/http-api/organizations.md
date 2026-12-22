@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: organizations and dashboards
@@ -306,6 +306,43 @@ One backup policy for every project of an organization. Guide: [Organization bac
 **POST `/v1/organizations/:oid/backups/run`** answers `{ projectId, ok, error, snapshotId, lastSuccessAt, nextRunAt }` once the backup is done. `409 project_not_covered` when the policy does not cover the project; `403 project_backups_disabled` when an instance admin turned its backups off.
 
 **GET `/v1/organizations/:oid/backups/history`** takes `project`, `status`, `source`, `from`, `to` and the paging of [`GET /v1/instance/backups/history`](operations.md#server-backups), and answers in the same shape.
+
+### New projects from snapshots
+
+A new project in the organization from a snapshot of one of its projects: live, deleted, or deleted for good. Guide: [A new project from a snapshot](../../guides/organization-backups.md#a-new-project-from-a-snapshot).
+
+- For the organization's administrators and instance admins. Anybody else gets `404`, as for a project that does not exist.
+- An agent or a token reads and previews (`dryRun: true`). Making the project is a person's: `403 studio_only`.
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/v1/organizations/:oid/project-snapshots` | administrator | The projects with snapshots: `{ projects: [{ id, name, state, deletedAt, places, unknownOwner? }] }`. |
+| GET | `/v1/organizations/:oid/project-snapshots/:source` | administrator | One project's snapshots, newest first: `{ project, snapshots, more, unreadable }`. |
+| POST | `/v1/organizations/:oid/project-snapshots/:source/:id/new-project` | administrator (a person) | `{ target?, name?, dryRun? }` → `201`, or `200` for a dry run. |
+
+- `state` is `live`, `deleted` (in the trash) or `gone` (deleted for good). `places` are the targets with the project's snapshots: `{ targetId, name, kind, snapshots }`.
+- `unknownOwner`: no record says which organization the project belonged to. Only instance admins see such projects.
+- Of a project that is gone, the newest 50 snapshots are read; `more` counts the others. `unreadable` lists targets that did not answer, with the error.
+- `target` is a target's id or name (default: the first that holds the snapshot). `name` defaults to the project's name with "(restored)".
+
+The answer, shortened:
+
+```json
+{
+  "dryRun": false,
+  "project": { "id": "k2v9d0qa", "name": "Shop (restored)", "url": "https://cms.example.com/admin/p/k2v9d0qa/production", "dataset": "production" },
+  "source": { "projectId": "7cr5wa0e", "name": "Shop", "state": "gone" },
+  "snapshot": { "id": "20261221T204529331Z-1ab45d", "createdAt": "…", "label": "", "targetId": "obt_…", "target": "offsite" },
+  "brings": { "types": 12, "datasets": [{ "name": "production", "visibility": "public", "documents": 214, "drafts": 9 }], "documents": 214, "files": 80, "bytes": 52428800, "comments": 31, "discussions": 4, "redirects": 12, "roles": 1 },
+  "filesMissing": 0,
+  "off": [{ "key": "webhooks", "title": "Webhooks", "note": "None come along. …", "screen": "settings/api/webhooks", "count": 3 }],
+  "notBrought": [{ "key": "members", "title": "Members", "note": "…", "screen": "settings/members/members" }],
+  "warnings": []
+}
+```
+
+- `off` and `notBrought`: what a person sets up again. `screen` is the Studio path within the new project. `count` is the source project's number, while the server still has the project.
+- Errors: `404 project_not_found`, `404 not_found` (snapshot or target), `422 invalid_snapshot`, `409 quota_exceeded`, `423 organization_suspended`.
 
 ## Approvals outside projects
 
