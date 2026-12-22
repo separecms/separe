@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # Error codes: plugins, structure and clients
