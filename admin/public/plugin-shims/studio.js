@@ -1,5 +1,5 @@
 // Separe Studio shared module `@separecms/studio` for runtime-loaded plugins (see the import map in index.html).
-// Keep in sync with admin/src/components/plugins/sdk.ts (the `studio` object) and sdk/studio.d.ts.
+// It lists the names of the `studio` object in admin/src/components/plugins/sdk.ts, which sdk/studio.d.ts types.
 const M = globalThis.__SEPARE_STUDIO__?.studio
 if (!M) throw new Error("Separe Studio shared modules are not initialised yet")
 export default M

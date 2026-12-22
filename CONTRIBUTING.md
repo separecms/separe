@@ -401,6 +401,14 @@ defineTool({
 
 A node says who may open it (`perm`, `use`, `module`, `when`) and lists its tabs or sub-pages as `pages`, which take the same rule. The sidebar, the searches, ⌘K and the address itself (`resolve()`) follow that one rule, so do not check it again in the screen. `test/studio-navigation.test.ts` records what each role gets in each module state; after a change you meant, rewrite its snapshot with `SEPARE_UPDATE_SNAPSHOTS=1` and read the diff.
 
+**A contract has one definition**, and the Studio imports it as a type (the aliases are in `admin/tsconfig.app.json`):
+
+- **The plugin API** is `sdk/studio.d.ts`, imported as `@separecms/studio`. The `studio` object in `admin/src/components/plugins/sdk.ts` ends with `satisfies typeof StudioApi`, so the Studio typecheck fails on a missing, extra or different export. A new export also goes into `admin/public/plugin-shims/studio.js`.
+- **Schema types** (`FieldDef`, `TypeDef`) come from `sdk/schema.d.ts`. `admin/src/lib/schema-types.ts` adds what the server fills in on a resolved schema.
+- **Module names** come from `src/module-names.ts`. A module's title comes from the server, its icon from `admin/src/lib/modules.ts`.
+
+**The same page on several levels** (server, organization, project, account): each level keeps its screen, with its data, texts and rules, and takes the parts from shared components. Tokens use `components/access/TokenParts.tsx`; people, invitations and roles use `components/identity/`; email uses the cards in `screens/email/`; client details use one form. Extend these before you write a second dialog or table.
+
 Screens outside these lists are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback. Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
 
 ### Hands-on test of a Studio change
@@ -562,7 +570,7 @@ Every new large optional area is built as a **core module** from the start:
 
 A module is declared in two places:
 
-- **`MODULES` and `MODULE_INFO` in `src/modules.ts`:** the name, the texts and what it requires. This table imports nothing, so scripts and the CLI read it without loading the server.
+- **`MODULES` in `src/module-names.ts` and `MODULE_INFO` in `src/modules.ts`:** the name, then the texts and what it requires. They load no server code, so scripts, the CLI and the Studio's types read them on their own.
 - **`src/modules/<name>.ts`:** everything it adds to the server, as one `defineModule` entry in the list of `src/modules/index.ts`.
 
 ```ts
