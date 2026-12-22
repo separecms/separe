@@ -264,14 +264,15 @@ The servers serve `admin/dist`, so rebuild the Studio after every change under `
 
 ### Backup targets against real servers
 
-`test/backup-targets-live.test.ts` checks every backup target kind against real protocol servers: SFTP, FTPS, S3 and rclone with a local and an SFTP remote. For each, it runs a backup, the listing, verify, restore and retention, for project snapshots and server backups. `npm test` skips it. Run it with Docker and rclone on the machine:
+`test/backup-targets-live.test.ts` checks every backup target kind against real protocol servers: SFTP, FTPS, S3 and rclone with a local and an SFTP remote. For each, it runs a backup, the listing, verify, restore and retention, for project snapshots and server backups. On SFTP, FTPS and S3 it also runs an organization's backup policy: two projects on one target, deleting for good, wrong credentials, and a server that goes away in the middle of a delete. `npm test` skips it. Run it with Docker and rclone on the machine:
 
 ```bash
 scripts/live-targets.sh                    # starts the servers in throwaway containers, runs the file, removes them
+scripts/live-targets.sh --only 's3: policy'    # only the tests with this in their name
 scripts/live-targets.sh --remove-images    # also removes the three images afterwards
 ```
 
-The script uses pinned images, listens on 127.0.0.1 only (ports 2222, 2121, 21000-21010 and 18333), makes throwaway passwords and keys per run, and removes only the containers it started. Run it when a target kind, `src/dataops/targets/` or server backups change.
+The script uses pinned images, listens on 127.0.0.1 only (ports 2222, 2121, 21000-21010 and 18333), makes throwaway passwords and keys per run, and removes only the containers it started. Run it when a target kind, `src/dataops/targets/` server backups, `src/backups/organization.ts` or `src/backups/kept.ts` change.
 
 ### Email testing
 

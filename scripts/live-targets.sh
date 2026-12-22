@@ -7,6 +7,7 @@
 #
 #   scripts/live-targets.sh                    run the checks (needs docker and rclone on the PATH)
 #   scripts/live-targets.sh --remove-images    also remove the three images afterwards
+#   scripts/live-targets.sh --only 's3: policy'    only the tests with this in their name (a regular expression)
 #   RCLONE=/path/to/rclone scripts/live-targets.sh
 #
 # Ports: 2222 (SFTP), 2121 and 21000-21010 (FTPS), 18333 (S3). Nothing else on the machine is touched: only the
@@ -17,7 +18,15 @@ SFTP_IMAGE='atmoz/sftp:alpine@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6
 FTP_IMAGE='delfer/alpine-ftp-server:latest@sha256:b27013e7436cea343826ba7edb77aa3a8b2d22df14e366b82d10a3b0b5ecc880'
 S3_IMAGE='chrislusf/seaweedfs:3.80'
 REMOVE_IMAGES=0
-[[ "${1:-}" == "--remove-images" ]] && REMOVE_IMAGES=1
+ONLY='.'
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --remove-images) REMOVE_IMAGES=1 ;;
+    --only) ONLY="${2:?--only needs a part of a test name}"; shift ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 cd "$(dirname "$0")/.."
 command -v docker >/dev/null || { echo "docker is not installed" >&2; exit 2; }
@@ -85,4 +94,4 @@ PATH="$(dirname "$RCLONE"):$PATH" SEPARE_LIVE_TARGETS=1 SEPARE_LIVE_PASSWORD="$P
   SEPARE_LIVE_SSH_KEY="$WORK/ed" SEPARE_LIVE_SSH_PEM_KEY="$WORK/rsa" SEPARE_LIVE_SSH_PEM_PASSPHRASE="$PEM_PASS" \
   SEPARE_LIVE_S3_ACCESS_KEY="$S3_KEY" SEPARE_LIVE_S3_SECRET_KEY="$S3_SECRET" \
   SEPARE_LIVE_RCLONE_CONFIG="$WORK/rclone.conf" SEPARE_LIVE_RCLONE_LOCAL="$WORK/local" \
-  node --test --test-concurrency=1 test/backup-targets-live.test.ts
+  node --test --test-concurrency=1 --test-name-pattern="$ONLY" test/backup-targets-live.test.ts

@@ -218,7 +218,7 @@ function DeleteSection() {
     navigate('/')
     toast.success(`Project “${r.name}” deleted`, {
       duration: 15_000,
-      description: !r.trashed ? 'It is gone for good.' : r.canRestore ? `You can restore it until ${shortDate(r.restoreUntil)}.` : `An administrator of ${org ?? 'the organization'} can restore it until ${shortDate(r.restoreUntil)}.`,
+      description: !r.trashed ? `It is gone for good.${r.snapshotsWaiting ? ` ${plural(r.snapshotsWaiting, 'snapshot')} could not be deleted yet; the server tries again every hour.` : ''}` : r.canRestore ? `You can restore it until ${shortDate(r.restoreUntil)}.` : `An administrator of ${org ?? 'the organization'} can restore it until ${shortDate(r.restoreUntil)}.`,
       ...(r.canRestore ? { action: { label: 'Undo', onClick: () => void undo(r.organizationId, r.id).catch(toastError) } } : {}),
     })
   }

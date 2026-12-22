@@ -30,6 +30,7 @@ import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { NewProjectFromSnapshotDialog, type NewProjectSource } from '@/components/projects/NewProjectFromSnapshot'
 import { SecretKeyMissing, TargetCards, TargetDialog, type TargetsApi } from '@/components/dataops/BackupTargets'
+import { KeptSnapshots } from '@/components/dataops/KeptSnapshots'
 import { CronField, RetentionFields, retentionForm, retentionOf, retentionText, type RetentionForm } from '@/components/dataops/ScheduleFields'
 import { BackupsHistory, Stat } from '@/screens/backups/BackupsHub'
 import { SettingRow, SettingsHeader } from '@/screens/settings/shared'
@@ -124,6 +125,7 @@ function Projects({ data, onSetUp }: { data: OrgBackupsData; onSetUp: () => void
       <DataTable label="Backups of the projects" columns={columns} rows={data.projects} rowKey={(p) => p.id} maxHeight={null} testId="org-backups-table"
         rowProps={(p) => ({ 'data-project': p.id, 'data-status': p.status })}
         empty={<EmptyState icon={FolderKanban} title="No projects yet">Create a project; the policy backs it up from its first day.</EmptyState>} />
+      <KeptSnapshots oid={oid} canManage={canManage} />
     </div>
   )
 }

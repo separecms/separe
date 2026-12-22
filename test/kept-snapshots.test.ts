@@ -113,6 +113,9 @@ test('a project deleted for good: its snapshots are listed with size, age and da
   assert.equal((await keepKept(app, Date.parse(goes.get(first) as string) + 120_000)).deleted, 1)
   assert.deepEqual((await listed(id)).targets.map((t: any) => t.snapshots.map((s: any) => s.id)), [[hand], [last]])
   assert.ok(!filesIn(join(vault, 'projects', id, 'snapshots', first)).length && existsSync(join(vault, 'projects', id, 'snapshots', last, 'manifest.json')))
+  // The snapshot that brought a file may be gone: what is left still takes its full size.
+  app.admin.db.prepare('UPDATE kept_snapshots SET summary = ? WHERE id = ?').run(JSON.stringify({ bytes: 10, totalBytes: 5000 }), last)
+  assert.equal((await listed(id)).targets.find((t: any) => t.targetId === target).bytes, 5000)
   assert.equal((await keepKept(app, Date.now() + 3650 * DAY)).deleted, 1)
   assert.deepEqual([onVault(id), (await listed(id)).snapshots], [[], 1])
   assert.ok(onDisk(id).length > 0, 'without a date it stays until a person deletes it')

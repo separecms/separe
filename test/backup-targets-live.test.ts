@@ -11,15 +11,25 @@
 // target (rescan), restored, and a retention policy applied (keep the last one, blobs pruned); server backups written,
 // listed, verified (read back), restored into a fresh data directory from the target, and a retention policy applied;
 // then the named errors (wrong password, wrong host key, untrusted certificate, closed port).
+//
+// TES-925: and the backups of an organization on SFTP, FTPS and S3, encrypted, with two projects on one target: the
+// policy, scheduled and manual backups, the retention, a dataset restored, a new project from a snapshot (of a live, a
+// deleted and a gone project), delete for good, and what stays afterwards: wrong credentials, a server that goes away
+// in the middle of a delete (a proxy of this test in front of it cuts the connection), and the other project's files.
 import { test, describe, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync } from 'node:fs'
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { dataops } from '../src/dataops/service.ts'
 import { serverBackups } from '../src/backups/service.ts'
 import { restoreServer } from '../src/backups/restore.ts'
 import { scanHostKey } from '../src/dataops/targets/ssh-hostkey.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
+import { ORGANIZATION_SCHEDULE, organizationBackups } from '../src/backups/organization.ts'
+import { keepKept, keptProjects } from '../src/backups/kept.ts'
+import { deleteProject, purgeProject } from '../src/projects/trash.ts'
+import { newProjectFromSnapshot, sourceProject, sourceSnapshots } from '../src/projects/from-snapshot.ts'
 import { hostedApp, seedProject, docsOf, tmp } from './dataops-helpers.ts'
 
 const LIVE = process.env.SEPARE_LIVE_TARGETS === '1'
@@ -165,4 +175,112 @@ describe('backup targets against real servers', { skip: !LIVE && 'set SEPARE_LIV
     const plain = ops().createTarget(pid, { name: 'live-ftp-plain', kind: 'ftp', config: { host: '127.0.0.1', port: 2121, user: 'bk', password: pw, tls: 'none', path: run } })
     assert.equal((await ops().testTarget(pid, plain.id)).code, 'target_tls_error')
   })
+})
+
+/** A TCP proxy in front of a server: down() cuts every connection and refuses new ones, as a server that goes away. */
+async function proxy(to: number) {
+  const open = new Set<Socket>()
+  const server = createServer((a) => {
+    const b = connect(to, '127.0.0.1')
+    for (const x of [a, b]) { open.add(x); x.on('error', () => {}); x.on('close', () => { open.delete(x); a.destroy(); b.destroy() }) }
+    a.pipe(b); b.pipe(a)
+  })
+  const listen = (port: number) => new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
+  await listen(0)
+  const { port } = server.address() as AddressInfo
+  return { port, up: () => listen(port), down: () => new Promise<void>((done) => { server.close(() => done()); for (const s of open) s.destroy() }) }
+}
+
+describe('the backups of an organization on real servers', { skip: !LIVE && 'set SEPARE_LIVE_TARGETS=1 (scripts/live-targets.sh)' }, () => {
+  const real: [string, number, (port: number) => Record<string, unknown>, Record<string, unknown>][] = [
+    ['sftp', 2222, (port) => ({ host: '127.0.0.1', port, user: 'bk', password: pw, path: `backups/${run}-org` }), { password: 'wrong-password' }],
+    ['ftp', 2121, () => ({ host: '127.0.0.1', port: 2121, user: 'bk', password: pw, tls: 'explicit', selfSigned: true, path: `${run}-org` }), { password: 'wrong-password' }], // no proxy: its data connections have ports of their own
+    ...(s3 ? [['s3', 18333, (port) => ({ ...s3, endpoint: `http://127.0.0.1:${port}`, prefix: `${run}-org` }), { secretAccessKey: 'wrong-secret-key' }] as (typeof real)[number]] : []),
+  ]
+  for (const [kind, port, config, wrong] of real) {
+    test(`${kind}: policy, backups, retention, restores, delete for good, what stays`, { timeout: 600_000 }, async () => {
+      const app = hostedApp(mk(`live-org-${kind}`))
+      const { dataops: ops, policies } = { dataops: dataops(app), policies: organizationBackups(app) }
+      const { snapshots } = ops
+      const shop = (await seedProject(app, { name: 'Shop' })).project, blog = (await seedProject(app, { name: 'Blog' })).project
+      const org = shop.organizationId
+      assert.equal(blog.organizationId, org)
+      const by = { organizationId: org, instanceAdmin: false }, actor = { kind: 'system', id: 'live', label: 'live' } as const
+      const line = await proxy(port)
+      const quietly = async <T>(fn: () => Promise<T>) => { const { warn, error } = console; console.warn = console.error = () => {}; try { return await fn() } finally { console.warn = warn; console.error = error } }
+      try {
+        const t = policies.createTarget(org, { name: 'offsite', kind, encrypt: true, passphrase: 'a passphrase kept elsewhere', config: config(line.port) } as never, { instanceAdmin: true })
+        const set = (c: Record<string, unknown>) => policies.updateTarget(org, t.id, { config: c } as never, { instanceAdmin: true })
+        let tested = await ops.testOrganizationTarget(org, t.id)
+        if (kind === 'sftp') { set({ hostKey: (tested.details as { hostKey: string }).hostKey }); tested = await ops.testOrganizationTarget(org, t.id) }
+        assert.equal(tested.ok, true, `${tested.message} ${tested.hint ?? ''}`)
+        policies.save(org, { enabled: true, cron: '0 3 * * *', targets: [t.id], retention: { keepLast: 2 } }, null)
+        // The scheduler, then Run now twice: the retention keeps two of three.
+        for (const s of policies.store.states()) policies.store.setNextRun(s.projectId, new Date(Date.now() - 1000).toISOString())
+        await ops.tick()
+        for (const p of [shop, blog]) assert.deepEqual([policies.store.state(p.id)?.lastStatus, policies.store.state(p.id)?.lastError], ['ok', null])
+        const [first] = await snapshots.list(shop.id, { target: t.id })
+        assert.equal(first.scheduleId, ORGANIZATION_SCHEDULE)
+        for (let i = 0; i < 2; i++) assert.equal((await policies.run(shop.id, snapshots))?.lastStatus, 'ok')
+        const own = await snapshots.list(shop.id, { target: t.id, rescan: true })
+        assert.equal(own.length, 2)
+        assert.ok(!own.some((s) => s.id === first.id), 'the oldest left the target')
+        const filesOf = async (id: string) => (await snapshots.part(snapshots.targetRecord(blog.id, t.id), id).list('')).map((i) => `${i.key} ${i.size}`).sort()
+        const neighbour = await filesOf(blog.id)
+        assert.ok(neighbour.some((f) => f.includes('manifest.json')) && neighbour.some((f) => f.startsWith('blobs/')))
+
+        // A dataset restored; a new project from a snapshot of the live one, of the one in the trash, and of the one that is gone.
+        const ids = (id: string) => docsOf(app, id, 'production').map((d) => d._id).sort()
+        const was = ids(shop.id)
+        await ops.restore(shop.id, own[0].id, { target: t.id, datasets: ['production'], author: 'live' })
+        assert.deepEqual(ids(shop.id), was)
+        const copy = async () => {
+          const r = await newProjectFromSnapshot(app, by, { projectId: shop.id, snapshotId: own[0].id, target: t.id, owner: null, author: 'live', actor })
+          assert.deepEqual([ids(r.project!.id), r.filesMissing], [was, 0])
+          policies.save(org, { leftOut: [...policies.store.policy(org)!.leftOut, { projectId: r.project!.id, reason: 'a copy' }] }, null)
+          return r.source.state
+        }
+        assert.equal(await copy(), 'live')
+        await deleteProject(app, shop.id, { userId: null, actor })
+        assert.equal(await copy(), 'deleted')
+        await purgeProject(app, shop.id, { actor })
+        // On the target; the safety snapshot of the restore above is on the server disk and has no date.
+        const project = () => keptProjects(app, org).find((p) => p.projectId === shop.id)
+        const kept = () => project()?.targets.find((x) => x.targetId === t.id)
+        assert.deepEqual([kept()!.snapshots.length, kept()!.state, project()!.withoutDate], [2, 'ok', 1])
+        assert.ok(kept()!.bytes > 0)
+        assert.equal((await sourceSnapshots(app, by, await sourceProject(app, by, shop.id))).snapshots.length, 3)
+        assert.equal(await copy(), 'gone')
+
+        // Due, and the credentials do not work: nothing is lost, and the reason shows.
+        const due = Date.parse(project()!.lastAt!) + 1000
+        set(wrong)
+        const refused = await quietly(() => keepKept(app, due))
+        assert.deepEqual([refused.deleted, refused.failed, kept()!.snapshots.length, kept()!.state], [0, [shop.id], 2, 'failing'])
+        assert.ok(kept()!.error)
+        set(Object.fromEntries(Object.keys(wrong).map((k) => [k, config(line.port)[k]])))
+        // The server goes away after the first file.
+        if (kind !== 'ftp') {
+          const part = snapshots.part.bind(snapshots)
+          let cut = false
+          snapshots.part = ((rec: never, id: never) => { const x = part(rec, id), del = x.delete.bind(x); x.delete = async (k: string) => { await del(k); if (!cut) { cut = true; await line.down() } }; return x }) as never
+          const broken = await quietly(() => keepKept(app, due))
+          snapshots.part = part
+          assert.deepEqual([cut, broken.deleted, kept()!.snapshots.length, kept()!.state], [true, 0, 2, 'failing'])
+          assert.equal((await policies.run(blog.id, snapshots))?.lastStatus, 'error', 'a backup says so too')
+          await line.up()
+        }
+        assert.deepEqual([(await keepKept(app, due)).deleted, kept()], [2, undefined])
+        assert.deepEqual(await filesOf(shop.id), [], 'nothing of it is left on the server')
+        assert.deepEqual(await filesOf(blog.id), neighbour, 'the other project keeps every file')
+        await ops.restore(blog.id, (await snapshots.list(blog.id, { target: t.id }))[0].id, { target: t.id, author: 'live' })
+
+        // Delete for good with the snapshots, asked for by a person.
+        assert.equal((await policies.run(blog.id, snapshots))?.lastStatus, 'ok')
+        await deleteProject(app, blog.id, { userId: null, actor })
+        await purgeProject(app, blog.id, { actor, snapshots: true })
+        assert.deepEqual([await snapshots.part(snapshots.targetRecord((await seedProject(app, { name: 'Other' })).project.id, t.id), blog.id).list(''), keptProjects(app, org).some((p) => p.projectId === blog.id)], [[], false])
+      } finally { await line.down() }
+    })
+  }
 })

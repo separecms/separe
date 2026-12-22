@@ -196,7 +196,7 @@ A deleted project is off at once and can be restored until its time is over. Wha
 | PATCH | `/v1/instance/deleted-projects` | S | instance admin | `{ days, dryRun? }`: how long projects are kept, 0 to 3650. |
 
 - **DELETE `/v1/projects/:projectId`** answers `{ ok, id, name, trashed, deletedAt, restoreUntil, organizationId, canRestore }`.
-  - `trashed: false`: the server keeps deleted projects for 0 days, so it is gone for good. Only then `&snapshots=delete` is allowed, which deletes its snapshots too.
+  - `trashed: false`: the server keeps deleted projects for 0 days, so it is gone for good. Only then `&snapshots=delete` is allowed, which deletes its snapshots too. `snapshotsWaiting` in the answer counts those that could not be deleted; the server tries again every hour.
   - `canRestore`: you may restore it.
   - The dry run answers `{ dryRun, id, name, organizationId, trashed, days, canRestore, snapshots }`.
 - **GET** the list answers `{ days, projects }`:
@@ -213,7 +213,7 @@ A deleted project is off at once and can be restored until its time is over. Wha
 - **POST `…/restore`** answers `{ id, name, organizationId, dryRun, missed: { total, items }, warnings }`.
   - `missed.items` lists what was due in the meantime: `{ kind, name, dueAt, count, outcome, nextAt? }`. `outcome` is `next` (its schedule goes on) or `stopped` (it does not run).
   - Errors: `409 quota_exceeded` (projects), `409 project_deleting`, `409 project_trash_busy`, `423 organization_suspended`.
-- **DELETE** for good takes the project's name in `confirm`, and `&snapshots=delete` for its snapshots too. It answers `{ ok, id, name, keptSnapshots }`.
+- **DELETE** for good takes the project's name in `confirm`, and `&snapshots=delete` for its snapshots too. It answers `{ ok, id, name, keptSnapshots }`. What stays is in [`GET …/backups/kept`](organizations.md#organization-backups).
   - Errors: `502 snapshots_not_deleted` (nothing was deleted), `502 project_delete_unfinished` (the server goes on by itself), `409 project_trash_busy`.
 - **PATCH `/v1/instance/deleted-projects`** answers `{ settings: { days, default, projects, due } }`. `due` is how many projects the server deletes for good with the next pass of the hourly job; try it with `dryRun: true`.
 

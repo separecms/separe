@@ -517,6 +517,7 @@ The listings of Linden & Vale Estates, an agency with two offices ([Real estate]
 
 - **An AI model.** Set up a provider in **Server admin › AI**; no key is ever seeded.
 - **A server backup schedule.** **Server admin › Backups** is there, with the frequency off, so the demo does not write a daily archive of itself ([Server backups](../../self-hosting/server-backups.md)).
+- **Snapshots of deleted projects.** The demo deletes no project. Delete one of the use-case projects for good to see its first backup in **Organization settings › Backups** ([Snapshots of deleted projects](../../guides/organization-backups.md#snapshots-of-deleted-projects)).
 - **AI Assets.** It is not installed. Install it in **Server admin › Modules & plugins**, or list it in a config file ([AI Assets](../../extending/ai-assets.md)).
 - **Search Console data.** The demo config loads SEO insights, and the demo turns it on in the Demo site. Its link suggestions work; its Search Console data needs a Google key ([Modules and plugins](../demo.md#modules-and-plugins)).
 - **Email delivery.** A local server keeps every email in the dev inbox.

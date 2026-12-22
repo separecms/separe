@@ -99,23 +99,23 @@ function recordOf(app: App, k: KeptRow): TargetRecord | undefined {
   return t && t.projectId === k.organizationId ? t : undefined
 }
 
+/** This server will not touch one project's files; any other error is the target's, and holds for every project on it. */
+class Refused extends Error {}
+
 /** The project's part of the target. Refused when a project with this id is stored: the files are its own then. */
 function open(app: App, k: KeptRow): BackupTarget {
-  if (!PROJECT_ID.test(k.projectId)) throw badRequest('The record names no project')
-  if (app.admin.storedProjects().some((p) => p.id === k.projectId)) throw new SepareError(409, 'project_exists', 'A project with this id exists again: its snapshots are not touched')
+  if (!PROJECT_ID.test(k.projectId)) throw new Refused('The record names no project')
+  if (app.admin.storedProjects().some((p) => p.id === k.projectId)) throw new Refused('A project with this id exists again: its snapshots are not touched')
   const rec = recordOf(app, k)
-  if (!rec) throw new SepareError(409, 'backup_target_gone', `The target "${k.targetName}" is not on this server any more`, { hint: 'Delete the files where they are stored, then take the snapshots off the list' })
+  if (!rec) throw new Refused(`The target "${k.targetName}" is not on this server any more`)
   return partOf(app, rec, k.projectId)
 }
 
 /** A folder that is not there lists as empty, which would read as "nothing is stored": an unmounted disk is an error here. */
 function partOf(app: App, rec: TargetRecord, projectId: string): BackupTarget {
-  if (rec.kind === 'local' && !rec.builtin && !statSync(String(rec.config.path), { throwIfNoEntry: false })?.isDirectory()) throw new SepareError(502, 'target_error', `The directory of "${rec.name}" is not there. Is the disk mounted?`)
+  if (rec.kind === 'local' && !rec.builtin && !statSync(String(rec.config.path), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`The directory of "${rec.name}" is not there. Is the disk mounted?`)
   return dataops(app).snapshots.part(rec, projectId)
 }
-
-/** Refusals of this server about one project's rows; any other error is the target's, and holds for every project on it. */
-const REFUSED = ['project_exists', 'backup_target_gone', 'bad_request', 'project_trash_busy']
 
 const byTarget = (rows: KeptRow[]): KeptRow[][] => {
   const out = new Map<string, KeptRow[]>()
@@ -130,7 +130,7 @@ async function remove(app: App, rows: KeptRow[], mine: () => boolean): Promise<{
     const target = open(app, rows[0])
     const done: KeptRow[] = []
     for (const k of rows) {
-      if (!mine()) throw new SepareError(409, 'project_trash_busy', 'Another process works on these snapshots')
+      if (!mine()) throw new Refused('Another process works on these snapshots')
       if (!isSnapshotId(k.id)) store.checked(k, 'The record names no snapshot')
       else if (await snapshots.removeFiles(target, k.id)) { store.removed(k); done.push(k) }
       else if (k.removedAt) done.push(k) // only the prune is left
@@ -144,7 +144,7 @@ async function remove(app: App, rows: KeptRow[], mine: () => boolean): Promise<{
   } catch (e) {
     const error = (e as Error).message
     for (const k of rows) store.checked(k, error)
-    return { deleted: 0, error, targetFailed: !REFUSED.includes(String((e as SepareError).code)) }
+    return { deleted: 0, error, targetFailed: !(e instanceof Refused) }
   }
 }
 
@@ -192,7 +192,7 @@ export async function keepKept(app: App, now = Date.now()): Promise<{ deleted: n
             try {
               const there = new Set((await open(app, rest[0]).list('snapshots/')).map((i) => /^snapshots\/([^/]+)\/manifest\.json$/.exec(i.key)?.[1]))
               for (const k of rest) store.checked(k, there.has(k.id) ? null : NOT_FOUND)
-            } catch (e) { if (!REFUSED.includes(String((e as SepareError).code))) down.set(targetId, (e as Error).message); for (const k of rest) store.checked(k, (e as Error).message) }
+            } catch (e) { if (!(e instanceof Refused)) down.set(targetId, (e as Error).message); for (const k of rest) store.checked(k, (e as Error).message) }
           }
         }
         if (first) recordDeleted(app, first, JOB, { snapshots: n, targets })
@@ -234,13 +234,19 @@ export interface KeptProject {
 /** The rows an organization sees, or for the instance (`null`) the ones no organization of the server has. */
 const inScope = (app: App, organizationId: string | null) => (k: KeptRow) => (organizationId === null ? !k.organizationId || !app.identity.orgs.get(k.organizationId) : k.organizationId === organizationId)
 
+/**
+ * What snapshots of one project take on one target. Each holds what it added; when the snapshot that brought a file is
+ * gone, the others still use it, so it is at least the largest of them in full.
+ */
+const stored = (rows: KeptRow[]) => Math.max(rows.reduce((n, k) => n + (Number(k.summary.bytes) || 0), 0), ...rows.map((k) => Number(k.summary.totalBytes) || 0))
+
 const targetView = (app: App, rows: KeptRow[]): KeptTarget => {
   const [k] = rows, rec = recordOf(app, k)
   const snapshots = rows.map((s) => ({ id: s.id, createdAt: s.createdAt, kind: s.kind, label: s.label, bytes: Number(s.summary.bytes) || 0, goesAt: rec ? goesAt(app, s) : null, requested: !!s.requestedAt, error: s.error }))
   const failing = rows.find((s) => s.error && s.error !== NOT_FOUND)
   const state = !rec ? 'gone' : failing ? 'failing' : rows.some((s) => s.error) ? 'missing' : 'ok'
   return { targetId: k.targetId, name: rec && k.targetId !== 'local' ? rec.name : k.targetName, kind: k.targetKind, ...(k.targetId === 'local' ? { path: `snapshots/${k.projectId}/` } : k.targetId.startsWith('obt_') ? { path: `projects/${k.projectId}/` } : {}),
-    state, error: failing?.error ?? rows.find((s) => s.error)?.error ?? null, checkedAt: rows.map((s) => s.checkedAt).filter((x) => !!x).sort().at(-1) ?? null, snapshots, bytes: snapshots.reduce((n, s) => n + s.bytes, 0) }
+    state, error: failing?.error ?? rows.find((s) => s.error)?.error ?? null, checkedAt: rows.map((s) => s.checkedAt).filter((x) => !!x).sort().at(-1) ?? null, snapshots, bytes: stored(rows) }
 }
 
 /** The projects whose snapshots are kept, the last deleted first: an organization's, or (undefined) every one. */
@@ -252,7 +258,7 @@ export function keptProjects(app: App, organizationId?: string): KeptProject[] {
     const all = targets.flatMap((t) => t.snapshots), made = all.map((s) => s.createdAt).sort(), dates = all.map((s) => s.goesAt).filter((x) => x !== null).sort()
     const org = rows[0].organizationId ? app.identity.orgs.get(rows[0].organizationId) : undefined
     return { projectId: rows[0].projectId, name: rows[0].projectName, organization: org ? { id: org.id, name: org.name } : null, deletedAt: rows[0].projectDeletedAt,
-      snapshots: all.length, bytes: all.reduce((n, s) => n + s.bytes, 0), oldestAt: made[0], newestAt: made.at(-1)!, nextAt: dates[0] ?? null, lastAt: dates.at(-1) ?? null, withoutDate: all.length - dates.length, targets }
+      snapshots: all.length, bytes: targets.reduce((n, t) => n + t.bytes, 0), oldestAt: made[0], newestAt: made.at(-1)!, nextAt: dates[0] ?? null, lastAt: dates.at(-1) ?? null, withoutDate: all.length - dates.length, targets }
   }).sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '') || a.name.localeCompare(b.name))
 }
 
@@ -264,7 +270,7 @@ export function keptSummary(projects: KeptProject[]) {
 /** The answer of the routes. `looking`: projects deleted before this record existed are still looked for (a target does not answer). */
 export function keptView(app: App, organizationId?: string) {
   const projects = keptProjects(app, organizationId)
-  return { summary: keptSummary(projects), looking: !app.admin.settings.get<{ done?: boolean }>(ADOPTED_KEY)?.done, projects }
+  return { summary: keptSummary(projects), looking: app.admin.settings.get<{ done?: boolean }>(ADOPTED_KEY)?.done === false, projects }
 }
 
 export interface DeletedKept {

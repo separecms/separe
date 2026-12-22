@@ -31,6 +31,8 @@ Server backups are in the Server admin sidebar under **Services › Backups** on
 
 ## Server backups or project snapshots
 
+Servers with several websites use both: [the recommended setup](../guides/organization-backups.md#several-websites-on-one-server).
+
 Separe has two kinds of backup.
 
 - **Server backup** (this page): one archive of everything on the server. That is users, organizations, every project, tokens, settings, analytics, the activity archive, media and the secret key. Use it for disaster recovery: a lost disk, a broken server, moving to a new machine. It is restored as a whole: from the Studio, which restarts the server, or with a command while the server is stopped.

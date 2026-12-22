@@ -378,6 +378,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 - The chat app (chat connections) and notification channels. Resuming a part an upgrade paused ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)) waits for a person's approval, as turning a module on does.
 - Where a digest goes besides people: its channels, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
 - Backup targets of projects, organizations and the server, and an organization's [backup policy](../guides/organization-backups.md). Agents read the policy and its state.
+- Deleting the [snapshots of deleted projects](../guides/organization-backups.md#snapshots-of-deleted-projects). Agents read the list.
 - The social embeds token and secret plugin settings.
 
 **Access**
