@@ -1,4 +1,4 @@
-// TES-586: project notes (the `notes` module; src/notes/service.ts has the rules, docs/guides/notes.md the guide).
+// TES-586: project notes (the `workspace.notes` part; src/notes/service.ts has the rules, docs/guides/notes.md the guide).
 // Notes are private: every route needs a person (a Studio session, a person's agent credential) with content:read, or
 // a project token with content:write. Personal notes exist for their author only (404 note_not_found for everyone else).
 // Data-plane routes of a dataset:
@@ -18,8 +18,8 @@
 //   POST   /p/:pid/:ver/notes/:dataset/:id/reminders         { at, text?, dryRun? }   (201)
 //   DELETE /p/:pid/:ver/notes/:dataset/:id/reminders/:rid    remove a reminder
 //   POST   /p/:pid/:ver/notes/:dataset/:id/read              mark your notices about the note read (the Studio opens it)
-// The discussion of a note is the comment routes (…/comments/:dataset?documentId=<note id>), open while the notes module
-// is on, with or without the comments module. While the notes module is off these routes answer 404 module_disabled.
+// The discussion of a note is the comment routes (…/comments/:dataset?documentId=<note id>), open while the notes part
+// is on, with or without the comments part. While the notes part is off these routes answer 404 module_disabled.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/types.ts'

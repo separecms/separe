@@ -1,5 +1,5 @@
 // TES-585: discussion attachments as a file source (TES-587 registry: src/files/registry.ts). The files of the posts of
-// project discussions live in the comment attachment store with no dataset (src/comments/attachments.ts,
+// project discussions live in the comment attachment store with no dataset (src/workspace/attachments.ts,
 // discussionScope). Discussions are project-wide, so they are listed once, under the project's default dataset, to a
 // caller who may read discussions by the API's rule (src/discussions/access.ts; and while the module is on). Pending uploads (never sent) and files of posts or
 // discussions in the Trash are listed too. Deleting removes the file from its post (a post that keeps neither text nor
@@ -10,7 +10,7 @@ import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/types.ts'
 import { registerFileSource, type FileSource, type SourceFile, type FileState, type DeleteOutcome } from '../registry.ts'
 import { stmt } from '../../store/sqlite/db.ts'
-import { attachmentBlobKey, commentAttachments, type AttachmentRow } from '../../comments/attachments.ts'
+import { attachmentBlobKey, commentAttachments, type AttachmentRow } from '../../workspace/attachments.ts'
 import { blobLocalPath } from '../../media/media.ts'
 import { readsDiscussions } from '../../discussions/access.ts'
 import { moduleEnabled } from '../../modules.ts'
@@ -33,7 +33,7 @@ const SELECT = `SELECT a.*, c.document_id AS c_document_id, c.document_type AS c
  * reader it was issued to (0.121: such links answered 404).
  */
 const isSystem = (ctx: Ctx) => ctx.access.principal.kind === 'anonymous' && ctx.access.author === 'system:files'
-const here = (app: App, ctx: Ctx) => ctx.ds.name === ctx.project.settings.defaultDataset && moduleEnabled(app, 'discussions', ctx.project.id) && (readsDiscussions(ctx.access) || isSystem(ctx)) // the discussion API's rule
+const here = (app: App, ctx: Ctx) => ctx.ds.name === ctx.project.settings.defaultDataset && moduleEnabled(app, 'workspace.discussions', ctx.project.id) && (readsDiscussions(ctx.access) || isSystem(ctx)) // the discussion API's rule
 
 function view(r: Joined): SourceFile | undefined {
   const base: Omit<SourceFile, 'state' | 'usedIn'> = {

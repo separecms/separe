@@ -895,7 +895,7 @@ export const wiki: UseCase = {
   key: 'wiki', case: 'internal-wiki', name: 'Team wiki',
   summary: 'Kestrel Labs, a 14-person software company: a private wiki of Notion-style pages in a tree with covers, owners and review dates, teams and a staff directory, projects on a board and a timeline, meeting notes on a calendar, HR policies the Contractor role cannot read, comments on the text, a team forum and notes.',
   private: true,
-  modules: ['comments', 'discussions', 'notes', 'ai'],
+  modules: ['workspace.comments', 'workspace.discussions', 'workspace.notes', 'ai'],
   pins: ['notes', 'trash'],
   members: { priya: 'admin', sam: 'developer', sofia: 'editor', rahul: 'editor', elif: 'editor', amara: 'editor', kenji: 'editor', ines: 'viewer' },
   settings: { timeZone: 'Europe/Berlin' },
@@ -1049,7 +1049,7 @@ export const wiki: UseCase = {
     ])
 
     // Discussions: three categories and the threads of the last weeks (no email from the seed).
-    if (k.enabled('discussions')) {
+    if (k.enabled('workspace.discussions')) {
       const dsvc = discussions(k.app)
       const dctx = (p: Who): DCtx => ({ project: k.project, access: k.as(p).access })
       let step = 0
@@ -1084,7 +1084,7 @@ export const wiki: UseCase = {
     }
 
     // Notes: a notebook of the operations team, a shared note linked to a project, and the owner's own note.
-    if (k.enabled('notes')) {
+    if (k.enabled('workspace.notes')) {
       const nsvc = notes(k.app)
       const ops = nsvc.createNotebook(k.as('kenji'), { id: 'notebook-operations', title: 'Operations', icon: '🧰', description: 'Offices, travel and the things that keep Kestrel running.' }) as { id: string }
       nsvc.create(k.as('kenji'), { title: 'Lisbon office visits', notebook: ops.id, visibility: 'shared', pinned: true, icon: '🏢', links: ['project-lisbon-move'],

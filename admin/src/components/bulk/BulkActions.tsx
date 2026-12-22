@@ -35,6 +35,9 @@ import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
 import { DelegateDialog, useDelegateAgents } from '@/components/ai/agents/CustomAgents' // TES-772
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { requestReviews } from '@/lib/reviews' // TES-584
+import { refreshInbox } from '@/lib/inbox'
+import { toastError } from '@/lib/toast'
 import { ActionError } from '@/components/app/common'
 
 /** TES-772: the documents one run may be handed (the server's MAX_RUN_DOCUMENTS). */
@@ -353,6 +356,23 @@ function notRun(check: BulkResult, id: string, code: string, message: string): B
 }
 
 /** Skipped documents grouped by reason; each links to its document. */
+/** TES-584: what an approval rule holds can be sent for its review from here, all at once. */
+function RequestReviews({ ids }: { ids: string[] }) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
+  const send = async () => {
+    setState('busy')
+    try { for (let i = 0; i < ids.length; i += 50) await requestReviews(p.pid, p.ds, ids.slice(i, i + 50)); setState('done') } catch (e) { toastError(e); setState('idle') } finally { refreshInbox(qc, p.pid) }
+  }
+  return (
+    <div className="flex items-center justify-between gap-3 border-b px-3 py-1.5">
+      <p className="text-xs text-muted-foreground">{state === 'done' ? 'Requested. The approvers find them in their Inbox.' : 'They are published after somebody else approved them.'}</p>
+      {state !== 'done' && <Button size="sm" variant="outline" className="h-7" disabled={state === 'busy'} onClick={() => void send()} data-testid="bulk-request-reviews">{state === 'busy' && <Loader2 className="animate-spin" />}{ids.length === 1 ? 'Request the review' : `Request ${ids.length} reviews`}</Button>}
+    </div>
+  )
+}
+
 function Skipped({ items, hrefFor, title }: { items: BulkOutcome[]; hrefFor: (id: string) => string; title: ReactNode }) {
   const groups = useMemo(() => {
     const m = new Map<string, BulkOutcome[]>()
@@ -365,12 +385,13 @@ function Skipped({ items, hrefFor, title }: { items: BulkOutcome[]; hrefFor: (id
       {groups.map(([code, list]) => (
         <div key={code} className="rounded-md border" data-testid="bulk-skip-group" data-code={code}>
           <p className="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium">{reasonLabel(code)} <span className="text-muted-foreground tabular-nums">({list.length})</span></p>
+          {code === 'review_required' && <RequestReviews ids={list.map((x) => x.id)} />}
           <ul className="max-h-48 divide-y overflow-y-auto">
             {list.slice(0, 100).map((x) => (
               <li key={x.id} className="px-3 py-1.5 text-sm">
                 {x.type ? <Link to={hrefFor(x.id)} className="font-medium underline-offset-2 hover:underline" data-testid="bulk-skip-link">{x.title || <span className="italic text-muted-foreground">Untitled</span>}</Link>
                   : <span className="font-mono text-xs">{x.id}</span>}
-                {x.message && <span className="block truncate text-xs text-muted-foreground" title={x.message}>{x.message}</span>}
+                {x.message && code !== 'review_required' && <span className="block truncate text-xs text-muted-foreground" title={x.message}>{x.message}</span>}
               </li>
             ))}
             {list.length > 100 && <li className="px-3 py-1.5 text-xs text-muted-foreground">and {(list.length - 100).toLocaleString()} more</li>}

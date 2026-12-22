@@ -12,17 +12,18 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
+import type { PluginPartEntry } from '@/lib/plugins'
 import { orgApi, orgKeys, orgsUnsupported, type OrgSettings } from '@/lib/organizations'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/app/common'
 import { PluginIconBox, categoryLabel } from '@/components/plugins/PluginOverview'
-import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleCatalogRows, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 
 /** One entry of GET /v1/plugins/catalog (plugin API v2): only loaded plugins can be switched per organization. */
-interface CatalogPlugin { name: string; title?: string; description?: string; version?: string | null; icon?: string | null; iconUrl?: string | null; category?: string | null; docs?: string | null; llm?: string | null; firstParty?: boolean; status?: 'loaded' | 'available' | 'error'; instance?: { enabled: boolean } }
+interface CatalogPlugin { name: string; title?: string; description?: string; version?: string | null; icon?: string | null; iconUrl?: string | null; category?: string | null; docs?: string | null; llm?: string | null; firstParty?: boolean; parts?: PluginPartEntry[]; status?: 'loaded' | 'available' | 'error'; instance?: { enabled: boolean } }
 
 /** A stored switch map as a lookup: { name: false } is off; a name not listed follows the instance. */
 const switchOn = (v: OrgSettings['plugins']) => (name: string, instanceOn: boolean) => instanceOn && v?.[name] !== false
@@ -36,7 +37,11 @@ export function OrgModules() {
   const level = { phrase: `for ${org.name}` }
   const instanceOn = (name: string) => !!view.data?.modules.find((m) => m.name === name)?.enabled
   const moduleOn = switchOn(org.settings?.modules)
-  const orgOn = (name: string) => moduleOn(name, instanceOn(name))
+  // A part (Notes) is on only where its module (Workspace) is on too; the instance's answer has that already.
+  const orgOn = (name: string): boolean => {
+    const partOf = view.data?.modules.find((m) => m.name === name)?.partOf
+    return moduleOn(name, instanceOn(name)) && (!partOf || orgOn(partOf))
+  }
   const titleOf = (name: string) => view.data?.modules.find((m) => m.name === name)?.title ?? name
   const refresh = () => qc.invalidateQueries({ queryKey: orgKeys.detail(oid) }).then(() => qc.invalidateQueries({ queryKey: ['project'] }))
   // Plugins: the catalog arrives with plugin API v2; a server without it shows no plugin list.
@@ -57,19 +62,19 @@ export function OrgModules() {
       await refresh()
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
-  const setPlugin = async (pl: CatalogPlugin, on: boolean) => {
-    if (!on && !(await confirmTurnOff({ kind: 'plugin', title: pl.title ?? pl.name, level, summary: pluginOffSummary('organization') }))) return
-    setBusy(`plugin:${pl.name}`)
-    try { await orgApi.setPlugins(oid, { [pl.name]: on }); toast.success(`${pl.title ?? pl.name} turned ${on ? 'on' : 'off'} for ${org.name}`); await refresh() } catch (e) { toastError(e) } finally { setBusy(null) }
+  const setPlugin = async (name: string, title: string, on: boolean) => {
+    if (!on && !(await confirmTurnOff({ kind: 'plugin', title, level, summary: pluginOffSummary('organization') }))) return
+    setBusy(`plugin:${name}`)
+    try { await orgApi.setPlugins(oid, { [name]: on }); toast.success(`${title} turned ${on ? 'on' : 'off'} for ${org.name}`); await refresh() } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const instanceLink = me?.user.isInstanceAdmin ? <Link className="underline underline-offset-2" to="/instance/modules">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'
   const offOnServer = <RowBadge locked testId="row-off-above">Off on this server</RowBadge>
 
-  const modules: CatalogRow[] | undefined = view.data?.modules.map((m) => {
+  const modules: CatalogRow[] | undefined = view.data && moduleCatalogRows(view.data.modules, (m) => {
     const avail = instanceOn(m.name)
     return moduleCatalogRow(m, {
       on: orgOn(m.name), unavailable: !avail, disabled: !canManage || !avail || busy !== null, badges: !avail ? offOnServer : undefined,
-      switchLabel: `${m.title} module for ${org.name}`, idPrefix: 'org-module', onToggle: (on) => setModule(m.name, on), titleOf,
+      switchFor: `for ${org.name}`, isOn: orgOn, idPrefix: 'org-module', onToggle: (on) => setModule(m.name, on), titleOf,
       note: !avail ? <>Off on this server: an instance admin turns it on in {instanceLink}.</> : 'On for the organization\'s projects unless a project admin turns it off for one project.',
     })
   })
@@ -81,7 +86,14 @@ export function OrgModules() {
       name: pl.name, title, summary: pl.description, category: pl.category ?? 'other', status: on ? 'on' : 'off', muted: !on, version: pl.version,
       icon: <PluginIconBox size="sm" icon={pl.icon} iconUrl={pl.iconUrl} />,
       badges: <>{!avail && offOnServer}{pl.llm === 'required' && <RowBadge testId="row-needs">Needs AI</RowBadge>}</>,
-      control: <Switch id={`org-plugin-${pl.name}`} checked={on} disabled={!canManage || !avail || busy !== null} onCheckedChange={(v) => setPlugin(pl, v)} aria-label={`${title} plugin for ${org.name}`} />,
+      control: <Switch id={`org-plugin-${pl.name}`} checked={on} disabled={!canManage || !avail || busy !== null} onCheckedChange={(v) => setPlugin(pl.name, title, v)} aria-label={`${title} plugin for ${org.name}`} />,
+      parts: pl.parts?.map((x) => {
+        const name = `${pl.name}.${x.name}`
+        return {
+          name, title: x.title, description: x.description, on: on && x.instance.enabled && pluginOn(name, true), disabled: !canManage || !on || !x.instance.enabled || busy !== null,
+          badges: avail && !x.instance.enabled ? offOnServer : undefined, switchLabel: `${x.title} for ${org.name}`, onToggle: (v) => setPlugin(name, x.title, v),
+        }
+      }),
       details: <>
         {pl.description && <p className="text-foreground/90">{pl.description}</p>}
         <p className="text-xs text-muted-foreground">{categoryLabel(pl.category) ?? 'Other'}</p>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: datasets and data operations
@@ -483,7 +483,7 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
 | PATCH, DELETE | `/v1/projects/:projectId/backup/schedules/:id` | Change or remove a schedule. |
 | POST | `/v1/projects/:projectId/backup/schedules/:id/run` | Run it now. |
 | GET | `/v1/projects/:projectId/backup/policy` | `{ enabled, policy, hint, organization, organizationAdmin }`: who decides about the project's backups ([below](#project-backup-policy)). |
-| POST | `/v1/projects/:projectId/datasets/:name/promote` | Copy `:name` into another dataset: `{ to, mode?: "published" \| "all" (default published), deleteMissing?, ids?, dryRun?, createTarget?, redirects? }`. `redirects` (default `true` without `ids`) carries the managed redirects. |
+| POST | `/v1/projects/:projectId/datasets/:name/promote` | Copy `:name` into another dataset: `{ to, mode?: "published" \| "all" (default published), deleteMissing?, ids?, dryRun?, createTarget?, redirects?, reviewException? }`. `redirects` (default `true` without `ids`) carries the managed redirects. |
 | POST | `/v1/projects/:projectId/copy-to-server` | Copy to another server: push a snapshot to another Separe server and restore it there: `{ target (a "separe" target), datasets?, snapshotId?, schema?, settings?, dryRun? }`. |
 | POST | `/v1/projects/:projectId/migrate/rename-field` | `{ type, from, to, datasets?, schema?, dryRun? }`: rename a field in every document (and the schema), after a snapshot. |
 | GET | `/v1/projects/:projectId/backup/store` | `?prefix=` → `{ items }`: the project's object store, which a remote `separe` target writes to during deploys. |
@@ -510,7 +510,7 @@ Export, import, snapshots, backup targets and schedules, promotion, deploys and 
   - Secrets are never returned.
   - Kinds that reach the server need an instance admin (`403 instance_admin_required`).
 - **GET, POST `/v1/projects/:projectId/export`**: `?dataset=` (one dataset) or `?datasets=a,b` (project export: settings, roles and the listed or all datasets), `assets=0`, `drafts=0`, `types=a,b` (the media those documents use come along, not every asset), `comments=1`. `POST` takes the same options as a JSON body. Audited as `dataops.export`.
-  - `comments=1`: also the comments of the exported documents, with their attachments and reactions ([Export with comments](../../self-hosting/backups-and-migration.md#export-with-comments)). Off by default; needs the comments module (`404 module_disabled`) and a caller who may read comments in every exported dataset (`403 comments_forbidden` for a website's read token). Non-admins get no comments from the Trash.
+  - `comments=1`: also the comments of the exported documents, with their attachments and reactions ([Export with comments](../../self-hosting/backups-and-migration.md#export-with-comments)). Off by default; needs Comments (`404 module_disabled`) and a caller who may read comments in every exported dataset (`403 comments_forbidden` for a website's read token). Non-admins get no comments from the Trash.
   - A selection of one dataset ([Export a selection](../../self-hosting/backups-and-migration.md#export-a-selection)): `ids` (document ids and asset ids; both versions of a document come along), `query` (a GROQ-lite query run as the caller; every `_id` in its result) and `references=direct` (the documents they reference, one level).
   - A selection carries only the asset documents and files its documents use, and the assets selected by id.
   - Errors: `404 not_found` for an id that is not in the export (with `details.ids`), `400 query_parse_error`, `400 bad_request` for a selection without `dataset` or `references` without a selection.

@@ -3,7 +3,7 @@
 // that project, an organization dashboard as its organization principal, the instance dashboard as the superadmin's
 // personal agent token. Both tools only read; a project admin arranges the project dashboard with update_settings
 // section "dashboard" (TES-725). TES-817: list_dashboard_templates and apply_dashboard_template start the project
-// dashboard from a template built for the project's purpose (src/dashboards/templates.ts). TES-817 (K3): with scope
+// dashboard from a template built for the project's use case (src/dashboards/templates.ts). TES-817 (K3): with scope
 // "organization" they act on the organization dashboard (its administrators); the organization's saved templates are
 // listed with saved: true (saving one: call_api POST /v1/dashboards/<scope>/<id>/templates).
 import { ANN, registerToolProvider, type Tool, type ToolHints } from '../registry.ts'
@@ -59,7 +59,7 @@ registerScopedTools((env): ScopedTool[] => [
   },
 ])
 
-// TES-817: starting dashboards by purpose. Project tools: they run the project routes as this credential, so only
+// TES-817: starting dashboards by use case. Project tools: they run the project routes as this credential, so only
 // project admins list and apply templates (403 for anyone else).
 registerToolProvider((tc): Tool[] => {
   const env: ScopeEnv = { app: tc.app, credential: tc.credential, project: tc.project, access: tc.access }
@@ -70,7 +70,7 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'list_dashboard_templates', toolset: 'analytics', perm: 'admin', title: 'List dashboard templates', group: 'dashboards', annotations: ann('List dashboard templates', ANN.read),
-      description: 'Admins: the project\'s purposes { primary, purposes [{ id, signals }] } and each template built for it: { id, title, recommended, saved, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
+      description: 'Admins: the project\'s useCases { primary, matches [{ id, signals }] } and each template built for it: { id, title, recommended, saved, applicable, definition { sections }, skipped [{ widget, reason }] }. ' +
         'Apply with apply_dashboard_template.',
       inputSchema: { type: 'object', properties: { scope }, additionalProperties: false },
       run: (a) => call(a, (path) => ({ method: 'GET', path })),

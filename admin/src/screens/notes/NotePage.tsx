@@ -1,9 +1,9 @@
-// TES-586: a note (the notes module). The page editor on the left, as on a handbook page: the cover, the emoji icon, the
+// TES-586: a note (the notes part). The page editor on the left, as on a handbook page: the cover, the emoji icon, the
 // title, the note's own properties ("Add property") and the body (rich text with images, mentions of people and
 // documents, the slash menu and writing mode), saved as you type through the notes API. On the right: the
 // notebook, Pinned to top, who can read it (Personal or Shared), the linked documents, Subscribers, Versions (the
 // history with Click to compare: the Portable Text diff) and Reminders. Below the body: the discussion (the comment
-// engine, numbered threads, reactions and files), with or without the comments module. ?history opens the versions
+// engine, numbered threads, reactions and files), with or without the comments part. ?history opens the versions
 // full width (the editor's HistoryView).
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { TimeAgo } from '@/components/app/TimeAgo'

@@ -34,7 +34,7 @@ const WITH_COMMENTS = { types: SCHEMA.types.map((t) => (t.name === 'post' || t.n
 async function commentedProject(app: App, id?: string) {
   const { project, ds } = await seedProject(app, { id })
   app.schemas.save(project.id, WITH_COMMENTS as never, { via: 'code', author: 'test', force: true })
-  setInstanceModules(app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(app, onlyModules(['workspace.comments']), { replace: true })
   return { project: app.project(project.id), ds }
 }
 function person(app: App, projectId: string, email: string, role: 'editor' | 'admin' = 'editor'): User {
@@ -200,7 +200,7 @@ test('restored while the module is off: kept and hidden; authors the server does
   const r = await ops.restore(project.id, snap.id, { author: 'test' })
   assert.equal(r.datasets[0].comments?.restored, 1)
   assert.equal(rowsOf(app, ds.id).length, 1, 'restored with the module off')
-  setInstanceModules(app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(app, onlyModules(['workspace.comments']), { replace: true })
   const bob = person(app, project.id, 'bob@off.test', 'admin')
   app.admin.deleteUser(ada.id)
   const t = (svc.list(ctxOf(app, project.id, 'production', bob), { documentId: 'post-1' }) as { threads: any[] }).threads[0]
@@ -274,7 +274,7 @@ test('Copy to another server: the comments go with the documents, replace those 
   assert.deepEqual(there.map((r) => [r.id, r.thread_id, r.body]).sort(), sent.map((r) => [r.id, r.thread_id, r.body]).sort(), 'the same comments and threads')
 
   // With the module on there, they show; the author is not a user of that server: "Former member", no email.
-  setInstanceModules(prod, onlyModules(['comments']), { replace: true })
+  setInstanceModules(prod, onlyModules(['workspace.comments']), { replace: true })
   const get = async (path: string) => { const r = await fetch(`${url}${path}`, { headers: { authorization: `Bearer ${prodToken}` } }); return { status: r.status, json: await r.json() as any } }
   const listed = await get('/p/liveprod/v1/comments/production?documentId=post-1&status=all')
   assert.equal(listed.status, 200, JSON.stringify(listed.json))

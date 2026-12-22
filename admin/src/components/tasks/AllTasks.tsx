@@ -21,11 +21,11 @@ import { TaskRowActions } from './TaskRowActions' // TES-771
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   draft_review: 'Agent draft', tool_call: 'Request', ai_call: 'AI agent call', ai_proposal: 'AI agent proposal', automation_step: 'Automation approval', schedule_failed: 'Failed schedule',
-  ai_instruction: 'Proposed instruction',
+  ai_instruction: 'Proposed instruction', publish_review: 'Review before publishing', // TES-584
 }
 /** The view of All tasks that decides a task of this kind (as the server's src/inbox/paths.ts). */
 export const TASK_KIND_TAB: Record<TaskKind, TasksView> = {
-  draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', automation_step: 'automations', schedule_failed: 'schedules', ai_instruction: 'review', // TES-771, TES-849: AI proposals
+  draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', automation_step: 'automations', schedule_failed: 'schedules', ai_instruction: 'review', publish_review: 'publishing', // TES-771, TES-849: AI proposals
 }
 const AGES = [{ value: '1', label: 'A day or longer' }, { value: '7', label: 'A week or longer' }, { value: '30', label: 'A month or longer' }]
 const SORTS: ListSort[] = [{ id: 'time', label: 'Created', kind: 'time' }, { id: 'title', label: 'Title', kind: 'text', firstOrder: 'asc' }, { id: 'kind', label: 'Kind', kind: 'text', firstOrder: 'asc' }]
@@ -40,7 +40,7 @@ const groupKey: Record<string, (t: Task) => string> = { kind: (t) => t.kind, req
 export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | undefined }) {
   const p = useProject()
   const spec = useMemo(() => ({ dims: [
-    { id: 'kind', label: 'Kind', hint: 'Agent drafts, requests, AI agents\' calls and proposals, proposed instructions, automations, failed schedules', values: kinds.map((k) => ({ value: k, label: TASK_KIND_LABEL[k] })) },
+    { id: 'kind', label: 'Kind', hint: 'Reviews before publishing, agent drafts, requests, AI agents\' calls and proposals, proposed instructions, automations, failed schedules', values: kinds.map((k) => ({ value: k, label: TASK_KIND_LABEL[k] })) },
     { id: 'requestedBy', label: 'Requested by', hint: 'The agent, token or person that asked' },
     { id: 'type', label: 'Document type', hint: 'The type of the document the task is about', mono: true },
     { id: 'olderThanDays', label: 'Waiting', hint: 'How long the task has waited', single: true, values: AGES },

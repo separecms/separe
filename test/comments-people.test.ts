@@ -32,7 +32,7 @@ let editor: Member
 test('setup', async () => {
   const schema = { types: [{ name: 'page', type: 'document', options: { comments: true }, fields: [{ name: 'title', type: 'string' }] }] }
   assert.equal((await h.call('POST', `${V}/schema/deploy`, { body: { schema } })).status, 200)
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   editor = await h.member('edith@people.test', 'editor')
 })
 

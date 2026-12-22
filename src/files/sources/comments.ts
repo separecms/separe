@@ -1,4 +1,4 @@
-// TES-587: comment attachments as a file source (src/comments/attachments.ts holds the files; src/files/registry.ts the
+// TES-587: comment attachments as a file source (src/workspace/attachments.ts holds the files; src/files/registry.ts the
 // source contract). Files of comments the caller's role could read: the comment's document must be readable (type
 // scope, private content); pending uploads (never sent) and files of comments in the Trash are listed too, since a
 // files:manage holder looks after them. Deleting removes the file from its comment (a comment that keeps neither text
@@ -7,7 +7,7 @@ import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/types.ts'
 import { registerFileSource, type FileSource, type SourceFile, type FileState, type DeleteOutcome } from '../registry.ts'
 import { stmt, tx } from '../../store/sqlite/db.ts'
-import { attachmentBlobKey, commentAttachments, type AttachmentRow } from '../../comments/attachments.ts'
+import { attachmentBlobKey, commentAttachments, type AttachmentRow } from '../../workspace/attachments.ts'
 import { blobLocalPath } from '../../media/media.ts'
 import { documentTitle } from '../../schema/title.ts'
 import { can } from '../../auth/permissions.ts'

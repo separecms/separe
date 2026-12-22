@@ -132,14 +132,14 @@ test('Project: a plugin\'s key stays in Server admin, pages edited in a tool lin
   await expect(page.locator('[data-setting="property"]')).toBeVisible()
   await expect(page.locator('[data-secret="serviceAccountKey"]')).toHaveCount(0)
   // Share images › Brand: edited in the Share images tab of SEO (TES-517), so the settings screen links there.
-  await page.goto(studio('/settings/plugin-settings/og/brand'))
+  await page.goto(studio('/settings/plugin-settings/seo/brand'))
   await expect(page.getByTestId('plugin-settings-tool')).toHaveAttribute('data-tool', 'share-images')
-  await expect(page.getByTestId('plugin-settings-open-tool')).toHaveAttribute('href', /\/plugins\/og\/share-images$/)
+  await expect(page.getByTestId('plugin-settings-open-tool')).toHaveAttribute('href', /\/plugins\/seo\/share-images$/)
   await expect(page.getByTestId('plugin-settings-form')).toHaveCount(0)
   await expect(page.getByTestId('settings-open-tool')).toHaveCount(0) // TES-837: the card is the one way there, no second button in the header
-  // Reading time on in this project would show perSite fields; GEO's crawlers page is a form, its llms.txt page a link.
-  await page.goto(studio('/settings/plugin-settings/geo/llms'))
-  await expect(page.getByTestId('plugin-settings-open-tool')).toHaveAttribute('href', /\/plugins\/geo\/geo#llms$/)
+  // Reading time on in this project would show perSite fields; SEO's AI crawlers page is a form, its llms.txt page a link.
+  await page.goto(studio('/settings/plugin-settings/seo/llms'))
+  await expect(page.getByTestId('plugin-settings-open-tool')).toHaveAttribute('href', /\/plugins\/seo\/ai#llms$/)
   // Color palette › Preview: drawn by the plugin's Studio module (a settings component).
   await page.goto(studio('/settings/plugin-settings/color-palette/preview'))
   await expect(page.getByTestId('plugin-settings-custom')).toHaveAttribute('data-component', 'palette-preview')

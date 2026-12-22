@@ -1,4 +1,4 @@
-// TES-586: project notes, the `notes` module (docs/guides/notes.md). The data model: two built-in system document
+// TES-586: project notes, the `workspace.notes` part (docs/guides/notes.md). The data model: two built-in system document
 // types, present in every schema (src/schema/builtins.ts SchemaIndex) but never part of the project's own schema (its
 // definition, the schema editor, typegen, `GET …/schema`, the digest, llms.txt):
 //   - separe.note: a Notion-style page (editor.mode "document"): a title and a rich-text body with images and mentions
@@ -72,11 +72,11 @@ export function noteTypeDefs(targets: string[]): TypeDef[] {
   const to = (targets.length ? targets : [NOTEBOOK_TYPE]).map((type) => ({ type }))
   const note: TypeDef = {
     name: NOTE_TYPE, type: 'document', title: 'Note', visibility: 'private',
-    description: 'A project note (the notes module): personal to its author or shared with the project.',
+    description: 'A project note (the workspace module): personal to its author or shared with the project.',
     // icon, cover and noteProperties add the built-in fields (src/editor/expand.ts): a note looks like a handbook page,
     // and keeps properties of its own (the field extraProperties; project types have only their schema's fields, TES-650).
     editor: { mode: 'document', title: 'title', body: 'body', properties: [], icon: true, cover: true, noteProperties: true, mentions: true },
-    // The discussion below the note: the comments engine, whether or not the comments module is on (src/notes/access.ts).
+    // The discussion below the note: the comments engine, whether or not the comments part is on (src/notes/access.ts).
     options: { comments: true },
     preview: { select: { title: 'title' } },
     fields: [
@@ -91,7 +91,7 @@ export function noteTypeDefs(targets: string[]): TypeDef[] {
   }
   const notebook: TypeDef = {
     name: NOTEBOOK_TYPE, type: 'document', title: 'Notebook', visibility: 'private',
-    description: 'A notebook of project notes (the notes module).',
+    description: 'A notebook of project notes (the workspace module).',
     preview: { select: { title: 'title' } },
     fields: [
       { name: 'title', type: 'string', title: 'Title', validation: { max: NOTE_LIMITS.title } },

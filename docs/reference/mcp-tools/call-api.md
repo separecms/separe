@@ -54,7 +54,7 @@ Arguments:
 
 `call_api` is judged by the route it calls ([Agent boundaries](../permissions.md#agent-boundaries)):
 
-- A Studio-only route (members, invitations, roles, tokens, the brand, chat and notification channels, the firewall, deleting a dataset, restoring a snapshot, …) answers `403 studio_only` with the Studio link in `details.url`. Give the person the link.
+- A Studio-only route (members, invitations, roles, tokens, the brand, the chat app and notification channels, the firewall, deleting a dataset, restoring a snapshot, …) answers `403 studio_only` with the Studio link in `details.url`. Give the person the link.
 - An approval-tier route (modules, plugins, webhooks, CORS, promoting, settings files, copying to another server) waits for a person in All tasks, whatever the agent policy.
 
 A malformed path (relative, or with `?`, `#`, `..`, `//` or encoded slashes) fails with `400 invalid_path`.

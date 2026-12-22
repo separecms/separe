@@ -1,17 +1,17 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-22
 ---
 
 # Share images
 
 Give every page a branded share image (`og:image`): a 1200 × 630 card with the page's title, its image and your logo, generated from a template.
 
-The built-in **Share images** plugin (`og`) renders the cards. You configure it in two places:
+**Share images** is a part of the built-in [SEO plugin](seo.md) (`seo.images` in code and over the API). You configure it in two places:
 
 - **In code**, next to your document types and deployed with the schema: which types get cards, the template, and the fields that fill it.
 - **In the Studio**, for what editors may change: colours, fonts, logo, fallback image and the template per type.
 
-Code wins where both set a value, and the Studio shows those values as locked. The [SEO plugin](seo.md) and its Next.js helpers use the card when a page has no share image of its own.
+Code wins where both set a value, and the Studio shows those values as locked. Page metadata and the Next.js helpers use the card when a page has no share image of its own.
 
 Every key, binding, route, tool and error is in the [Share images reference](../reference/share-images.md).
 
@@ -34,15 +34,15 @@ Every key, binding, route, tool and error is in the [Share images reference](../
 
 ## Turn it on
 
-The plugin is built in and **off in every project** until a project admin turns it on.
+Share images is **off in every project** until a project admin turns it on. SEO itself must be on too.
 
-1. Open **Settings › Modules & plugins** and switch **Share images** on. Or over the API, with an admin token:
+1. Open **Settings › Modules & plugins** and switch **Share images** on under SEO. Or over the API, with an admin token:
 
    ```bash
    curl -X PATCH "$SEPARE_URL/v1/projects/$PROJECT/plugins" \
      -H "Authorization: Bearer $ADMIN_TOKEN" \
      -H 'Content-Type: application/json' \
-     -d '{ "plugins": { "og": true } }'
+     -d '{ "plugins": { "seo.images": true } }'
    ```
 
 2. Open **SEO** in the project sidebar (**Insights** section) and choose the **Share images** tab. The page shows a preview of a real document's card.
@@ -58,16 +58,16 @@ One list says which document types get a generated card and the **Share image** 
 
 1. **Private types never get cards.** That covers the editorial handbook, every form's submissions and any type with `visibility: 'private'`. Nothing turns it on ([private types](access-control/private-content.md#private-types)). A type with `perDocumentVisibility` gets cards for its public documents; a [private document](access-control/private-content.md#private-documents) has no card URL (404).
 2. **Code**: `options.og` on the type. `false` turns cards off; `true` or an object turns them on ([Cards in code](#cards-in-code)). The Studio shows it as **Set in code**.
-3. **The Studio's list**: the `appliesTo` option, switched under **Types and templates** on the Share images page. It groups the types like **Content** ([the SEO guide](seo.md#change-the-list-in-the-studio) has the details). It holds only the types that differ from the default.
+3. **The Studio's list**: the `cardTypes` option, switched under **Types and templates** on the Share images page. It groups the types like **Content** ([the SEO guide](seo.md#change-the-list-in-the-studio) has the details). It holds only the types that differ from the default.
 4. **The default**: on for types with a URL. Off for the rest, such as the site settings singleton.
 
-A type that is off has no **Share image** tab. Its card URL answers `404 og_no_card`, and the info route says `covered: false` with the `reason`. Its pages share their own image or the site's. A private type gets no preview either (`422 og_private_type`).
+A type that is off has no **Share image** tab. Its card URL answers `404 seo_no_card`, and the info route says `covered: false` with the `reason`. Its pages share their own image or the site's. A private type gets no preview either (`422 seo_private_type`).
 
-The [SEO plugin](seo.md#which-types-get-seo) keeps its own list with the same rules, because a type can need search metadata without a generated card.
+SEO keeps [its own list](seo.md#which-types-get-seo) with the same rules, because a type can need search metadata without a generated card.
 
 ## Which image a page shares
 
-The SEO plugin picks the share image in this order:
+The page's metadata takes the share image in this order:
 
 1. the document's own `seo.ogImage` (an editor chose it);
 2. **the generated card**, when the type gets cards;
@@ -264,21 +264,21 @@ Without outbound network access, download the TTF files from fonts.google.com yo
 
 ## Settings
 
-The plugin's options are two settings pages. The Share images page edits both; **Settings › Modules & plugins › Share images › Configure** lists them and links there.
+The options are two settings pages. The Share images page edits both; **Settings › Modules & plugins › SEO › Configure** lists them and links there.
 
 - **Templates** (`templates`): which document types get cards, the project's default template and a template per type.
 - **Brand** (`brand`): the site name, the logo, the colours, the fonts and the fallback image. With several websites, each can have its own.
 
 Agents change them with `update_plugin_settings` ([Agents](#agents)).
 
-The plugin has no server-wide settings. To give every project of a server the same starting look, set it in the plugin's entry of the server's `separe.config.*` and restart:
+Share images has no server-wide settings. To give every project of a server the same starting look, set it in the plugin's entry of the server's `separe.config.*` and restart:
 
 ```js
 // separe.config.mjs (server)
 export default {
   plugins: [
     {
-      use: 'builtin:og',
+      use: 'builtin:seo',
       options: { template: 'split', accent: '#2b3fd8', headingFont: 'Funnel Display' },
     },
   ],
@@ -292,19 +292,19 @@ A project that leaves a value alone uses that one. Logos and fallback images liv
 With Next.js and `separe/next/seo`, there is nothing to do. `generateMetadata` gets the card in `openGraph.images`, with `width`, `height`, `type` and `alt`, and Next renders the tags:
 
 ```html
-<meta property="og:image" content="https://cms.example.com/plugins/og/a1b2c3d4/card/production/hello-world.jpg?v=4f1c2a9e0b7d3e65">
+<meta property="og:image" content="https://cms.example.com/plugins/seo/a1b2c3d4/card/production/hello-world.jpg?v=4f1c2a9e0b7d3e65">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:alt" content="Hello world – Acme">
 ```
 
-Other frameworks read the same values from the SEO plugin's meta route, or ask the plugin directly.
+Other frameworks read the same values from the [meta route](seo/nextjs.md#the-meta-route), or ask for the card alone.
 
 The request:
 
 ```bash
-curl "$SEPARE_URL/plugins/og/$PROJECT/info?id=hello-world"
+curl "$SEPARE_URL/plugins/seo/$PROJECT/cards/info?id=hello-world"
 ```
 
 The response:
@@ -317,7 +317,7 @@ The response:
   "reason": "on_in_code",
   "prefer": "card",
   "template": "demo-brand",
-  "url": "https://cms.example.com/plugins/og/a1b2c3d4/card/production/hello-world.jpg?v=4f1c2a9e0b7d3e65",
+  "url": "https://cms.example.com/plugins/seo/a1b2c3d4/card/production/hello-world.jpg?v=4f1c2a9e0b7d3e65",
   "width": 1200,
   "height": 630,
   "mimeType": "image/jpeg",
@@ -332,19 +332,19 @@ Link preview crawlers may always fetch the cards: the server's `robots.txt` allo
 
 ## Agents
 
-Load the tools with `…/mcp?toolsets=core,og`:
+Load the tools with `…/mcp?toolsets=core,seo`:
 
-- **`og_templates`**: the renderer state, the templates, each type with whether it gets cards and why, the expressions that fill it, and the tokens the code locks.
-- **`og_preview`**: render a document's card (draft or published), optionally with another template, theme or `siteName`, without saving; `includeImage` returns the image.
-- **`og_regenerate`**: drop cached cards and render them again (`dryRun` first).
-- **`og_configure`**: which types get cards (admin, `dryRun` first). `types` switches types on or off; `null` puts one back to its default:
+- **`seo_card_templates`**: the renderer state, the templates, each type with whether it gets cards and why, the expressions that fill it, and the tokens the code locks.
+- **`seo_card_preview`**: render a document's card (draft or published), optionally with another template, theme or `siteName`, without saving; `includeImage` returns the image.
+- **`seo_card_regenerate`**: drop cached cards and render them again (`dryRun` first).
+- **`seo_card_types`**: which types get cards (admin, `dryRun` first). `types` switches types on or off; `null` puts one back to its default:
 
   ```json
   { "types": { "tag": false, "author": true }, "dryRun": true }
   ```
 
-  A private type is refused with `og_private_type`, a type the schema decides with `og_type_locked`.
-- **`og_install_font`**: download a Google font for the cards (admin). Add `use: "heading"`, `"body"` or `"both"` to save it as that font at once:
+  A private type is refused with `seo_private_type`, a type the schema decides with `seo_type_locked`.
+- **`seo_card_font`**: download a Google font for the cards (admin). Add `use: "heading"`, `"body"` or `"both"` to save it as that font at once:
 
   ```json
   { "family": "Playfair Display", "use": "heading" }
@@ -356,7 +356,7 @@ Templates and the brand are the settings pages `templates` and `brand`, changed 
 {
   "name": "update_plugin_settings",
   "arguments": {
-    "plugin": "og",
+    "plugin": "seo",
     "section": "templates",
     "values": { "typeTemplates": [{ "type": "post", "template": "banner" }] },
     "dryRun": true
@@ -368,22 +368,22 @@ To try a template before you switch, render a page's card with it. Nothing is sa
 
 ```json
 {
-  "name": "og_preview",
+  "name": "seo_card_preview",
   "arguments": { "id": "hello-world", "template": "minimal", "includeImage": true }
 }
 ```
 
-The plugin's agent skill `og` walks through the tools.
+The topic `share-images` of the plugin's agent skill `seo` walks through the tools.
 
 ## Caching and updates
 
-- A card renders on its first request and is kept on disk under `<data dir>/cache/plugins/og/<project>/`.
+- A card renders on its first request and is kept on disk under `<data dir>/cache/plugins/seo/<project>/`.
 - Publishing a document renders its new card in the background.
 - A change to the document, the template or the settings changes the hash, so the next request renders the new card. Old files are dropped oldest first, beyond 2,000 per project.
-- After replacing an image or font file in place, run **Render all again** on the Share images page, or `og_regenerate`.
+- After replacing an image or font file in place, run **Render all again** on the Share images page, or `seo_card_regenerate`.
 - With the current `?v=`, the card is served with `Cache-Control: public, max-age=31536000, immutable`, so a CDN keeps it.
-- A card drawn while one of its images could not be read is served with `Cache-Control: no-store` and `X-Separe-Og: incomplete`. It is not kept on disk. After a minute the next request draws it again.
-- At most two cards render at once. Under heavy load a request can get `503 og_busy`; a card that rendered once comes from the cache.
+- A card drawn while one of its images could not be read is served with `Cache-Control: no-store` and `X-Separe-Card: incomplete`. It is not kept on disk. After a minute the next request draws it again.
+- At most two cards render at once. Under heavy load a request can get `503 seo_card_busy`; a card that rendered once comes from the cache.
 
 Cards of **private datasets** are not public: their URLs answer `401`, like the rest of the website API.
 
@@ -401,10 +401,10 @@ Cards are drawn with [Satori](https://github.com/vercel/satori) and encoded as J
 - **A Separe checkout** (`scripts/gates.sh` does it for you):
 
   ```bash
-  npm --prefix plugins/og install
+  npm --prefix plugins/seo install
   ```
 
-Without it, card routes answer `503 og_renderer_missing`, and the Share images page shows the command.
+Without it, card routes answer `503 seo_renderer_missing`, and the Share images page shows the command.
 
 ## Limits
 
@@ -415,7 +415,7 @@ Without it, card routes answer `503 og_renderer_missing`, and the Share images p
 
 ## Troubleshooting
 
-**A shared link shows no card.** Check the page with `seo_meta { id, explain: true }`. When `sources.ogImage` is not `Share images › …`, run `og_templates` and look at the type's `reason`:
+**A shared link shows no card.** Check the page with `seo_meta { id, explain: true }`. When `sources.ogImage` is not `Share images › …`, run `seo_card_templates` and look at the type's `reason`:
 
 - `no_url`: the type has no permalink;
 - `off_in_code`: `options.og: false` in the schema;
@@ -430,8 +430,8 @@ A page of such a type also has no **Share image** tab. **Types and templates** o
 
 **The renderer is missing.** See [Install the renderer](#install-the-renderer).
 
-**A Google font does not download.** `og_font_unreachable` means the server cannot reach `fonts.googleapis.com` or `fonts.gstatic.com`; upload the TTF files instead. `og_font_unknown` means the name is misspelled: copy it from fonts.google.com, capitals included.
+**A Google font does not download.** `seo_font_unreachable` means the server cannot reach `fonts.googleapis.com` or `fonts.gstatic.com`; upload the TTF files instead. `seo_font_unknown` means the name is misspelled: copy it from fonts.google.com, capitals included.
 
 **The card uses Inter instead of my font.** The font is not installed in this dataset. The Share images page lists it under **Problems in the settings**.
 
-**A template fails with `og_render_failed`.** It uses CSS that Satori does not support. Preview it with `og_preview` and simplify the style named in the message.
+**A template fails with `seo_card_render_failed`.** It uses CSS that Satori does not support. Preview it with `seo_card_preview` and simplify the style named in the message.

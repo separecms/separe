@@ -31,7 +31,7 @@ function mockReply(body: any): unknown[] {
   const text = String(body.messages[lastUser]?.content ?? '')
   if (text.startsWith('[Separe] The person')) return [chunk({ content: 'Done: discussions are off on this server.' }, 'stop'), usage]
   if (/Turn discussions off/.test(text) && !body.messages.slice(lastUser).some((m: any) => m.role === 'tool')) {
-    return [chunk({ tool_calls: [{ index: 0, id: 'call_modules', type: 'function', function: { name: 'update_settings', arguments: JSON.stringify({ scope: 'instance', section: 'modules', value: { discussions: false } }) } }] }, 'tool_calls'), usage]
+    return [chunk({ tool_calls: [{ index: 0, id: 'call_modules', type: 'function', function: { name: 'update_settings', arguments: JSON.stringify({ scope: 'instance', section: 'modules', value: { 'workspace.discussions': false } }) } }] }, 'tool_calls'), usage]
   }
   if (/Turn discussions off/.test(text)) return [chunk({ content: 'Turning discussions off waits for your click on Run.' }, 'stop'), usage]
   return [chunk({ content: 'Happy to help with this server.' }, 'stop'), usage]
@@ -85,7 +85,7 @@ async function signedIn(browser: Browser, viewport: { width: number; height: num
 const adminApi = () => request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
 const ok = async (r: Promise<import('@playwright/test').APIResponse>) => { const x = await r; expect(x.ok(), await x.text()).toBe(true); return x }
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-const discussionsStored = async (api: APIRequestContext) => (await (await api.get('/v1/instance/modules')).json()).stored?.discussions
+const discussionsStored = async (api: APIRequestContext) => (await (await api.get('/v1/instance/modules')).json()).stored?.['workspace.discussions']
 
 test.describe.configure({ mode: 'serial' })
 
@@ -146,7 +146,7 @@ test('instance assistant: set up from the panel, a server setting as a card, the
     await expect(panel.getByTestId('assistant-server-note')).toContainText('Server admin')
     if (mobile) await noOverflow(page)
   } finally {
-    await api.patch('/v1/instance/modules', { data: { modules: { discussions: true } } })
+    await api.patch('/v1/instance/modules', { data: { modules: { 'workspace.discussions': true } } })
     await api.dispose()
     await context.close()
   }

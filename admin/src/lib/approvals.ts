@@ -1,6 +1,6 @@
 // TES-890: one approval model at three levels. The rules say who must approve what, how many people, and which calls of
 // agents wait at all: GET/PUT {/v1/projects/:pid | /v1/organizations/:oid | /v1/instance}/approval-rules (`inherited`:
-// the rules of the levels above, which hold too). What waits outside every project (an agent's call on an organization
+// the rules of the levels above, which hold too; a recommended review rule can be switched off or replaced here). What waits outside every project (an agent's call on an organization
 // or the server) is a task like any other: GET /v1/inbox/tasks, POST /v1/inbox/tasks/:id/decide.
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
@@ -15,9 +15,18 @@ export interface ApprovalRule {
   approvers?: { roles?: string[]; users?: string[] }; count?: number
   /** Calls of agents the rule covers wait for a person, whatever the agent's connection or autonomy says. */
   hold?: boolean
+  /** TES-584: what people publish needs an approved review of exactly that content. */
+  review?: boolean
+  /** false: not even a project administrator publishes without the review. */
+  exception?: boolean
+  /** A review rule above projects: recommended means the level below may change it or switch it off. */
+  enforcement?: 'required' | 'recommended'
+  /** The recommended rule of a level above this rule stands in for. */
+  replaces?: string
 }
-export interface ApprovalSettings { rules: ApprovalRule[]; remindAfterHours?: number }
-export interface RulesAnswer { approvals: ApprovalSettings; /** The rules of the levels above. */ inherited: (ApprovalRule & { level: RuleLevel })[]; dryRun?: boolean; affected?: { rule: string; tasks: { id: string; title: string }[] }[] }
+export interface ApprovalSettings { rules: ApprovalRule[]; remindAfterHours?: number; /** Recommended rules of the levels above that are switched off here. */ off?: string[] }
+export type InheritedRule = ApprovalRule & { level: RuleLevel; state: 'on' | 'off' | 'replaced' }
+export interface RulesAnswer { approvals: ApprovalSettings; /** The rules of the levels above. */ inherited: InheritedRule[]; dryRun?: boolean; affected?: { rule: string; tasks: { id: string; title: string }[] }[] }
 /** Whose rules. */
 export type RulesAt = { level: 'project' | 'organization'; id: string } | { level: 'instance' }
 

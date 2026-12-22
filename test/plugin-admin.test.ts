@@ -78,7 +78,7 @@ test('bundled plugins are offered for install, from their manifest, with no abso
   assert.deepEqual(e.install, { installed: false, installable: true, uninstallable: false, reason: null, restartNeeded: null })
   assert.ok(e.tools.some((t: any) => t.name === 'ai_assets_generate_image' && t.title === 'Generate images'))
   assert.equal(e.network.purposes['api.openai.com'].startsWith('OpenAI'), true)
-  assert.equal(e.llm, 'optional')
+  assert.equal(e.llm, null)
   assert.deepEqual(e.author, { name: 'Jan Horecny', url: 'https://github.com/separecms/separe' })
   const cat = await call('GET', '/v1/plugins/catalog')
   assert.ok(!cat.text.includes(process.cwd()), 'no absolute paths in the catalog')
@@ -308,7 +308,7 @@ test('Server admin › AI: default none; test connection against a mock; save ap
   assert.ok(!JSON.stringify(app.admin.db.prepare("SELECT value FROM meta WHERE key = 'instance.llm'").get()).includes(KEY), 'sealed at rest')
   assert.ok(!JSON.stringify(app.admin.db.prepare('SELECT * FROM audit_log').all()).includes(KEY))
   // Plugin details report the LLM it needs.
-  assert.equal((await call('GET', '/v1/instance/plugins/ai-assets')).json.llm.available, true)
+  assert.equal((await call('GET', '/v1/instance/plugins/seo-insights')).json.llm.available, true)
   // Another base URL without the key again drops it (a key goes only to the endpoint it was saved for).
   const moved = await call('PATCH', '/v1/instance/ai', { body: { providers: [{ id: 'mock', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:9/v1' }] } })
   assert.equal(moved.status, 200, moved.text)

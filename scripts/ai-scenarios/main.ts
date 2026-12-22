@@ -129,7 +129,7 @@ async function applyAi(admin: Session, o: Options, mockUrl: string | null): Prom
 /** Turn on the modules, let contributors and the Translator role use the assistant, set the budget: --budget on top of
  *  `seeded`, the spend the demo's made-up AI history (TES-828) already counts this month. */
 async function prepareProject(admin: Session, pid: string, budget: number, seeded: number) {
-  ok(await admin.call('PATCH', '/v1/instance/modules', { modules: { ai: true, agents: true, automations: true, translation: true, comments: true, discussions: true } }), 'modules')
+  ok(await admin.call('PATCH', '/v1/instance/modules', { modules: { ai: true, agents: true, automations: true, translation: true, 'workspace.comments': true, 'workspace.discussions': true } }), 'modules')
   const roles = ok(await admin.call('GET', `/v1/projects/${pid}/roles`), 'roles')
   const translator = (roles.roles ?? []).find((r: { name: string }) => r.name === 'Translator')?.id
   ok(await admin.call('PATCH', `/v1/projects/${pid}/ai`, { enabled: true, roles: ['owner', 'admin', 'editor', 'contributor', ...(translator ? [translator] : [])], budget: { limitUsd: Math.round((budget + seeded) * 1e6) / 1e6, period: 'month' } }), 'project AI')

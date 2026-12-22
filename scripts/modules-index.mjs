@@ -57,7 +57,7 @@ export function modulesIndex({ version, date, read, previous = null, release = n
     version,
     date,
     categories: MODULE_CATEGORIES.map((c) => ({ id: c.id, title: c.title, description: c.description })),
-    modules: MODULES.map((name) => {
+    modules: WHOLE_MODULES.map((name) => {
       const i = MODULE_INFO[name]
       const past = (history.get(name) ?? []).filter((e) => e.version !== release?.version)
       const now = release?.modules?.[name]?.length ? [{ version: release.version, date: release.date, notes: release.notes, entries: release.modules[name] }] : []
@@ -75,10 +75,20 @@ export function modulesIndex({ version, date, read, previous = null, release = n
         instanceOnly: false,
         manage: null,
         docs: docsLink(read, i.docs),
+        // TES-891: the parts of the module, each with a switch in it (workspace).
+        ...(MODULES.some((m) => MODULE_INFO[m].partOf === name) ? { parts: MODULES.filter((m) => MODULE_INFO[m].partOf === name).map((m) => part(m, read)) } : {}),
         changelog: [...now, ...past],
       }
     }),
   }
+}
+
+/** The modules without their parts: what the index lists and a fragment's `Module:` tag names. */
+export const WHOLE_MODULES = MODULES.filter((m) => !MODULE_INFO[m].partOf)
+
+function part(name, read) {
+  const i = MODULE_INFO[name]
+  return { name, title: i.title, summary: i.summary, description: i.description, whenOff: i.whenOff, offSummary: i.offSummary, defaultOn: DEFAULT_ON.includes(name), docs: docsLink(read, i.docs) }
 }
 
 /** The plugin folders under plugins/ that have a manifest.json, sorted. */

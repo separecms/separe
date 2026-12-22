@@ -42,7 +42,7 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   // 0.37 (TES-372): use the server's LLM in this project (AI actions, the assistant, AI translation, plugins' ctx.llm).
   // Granted per project by settings.ai (src/ai/access.ts): never by a role list alone, see resolveAccess.
   | 'ai:use'
-  // TES-585: project discussions (the `discussions` module). read = the threads and their posts; write = start
+  // TES-585: project discussions (the `workspace.discussions` part). read = the threads and their posts; write = start
   // discussions, reply, edit and trash your own posts, react, follow. Moderation (pin, lock, categories, others' posts) is admin.
   | 'discussions:read' | 'discussions:write'
   // TES-561: preview links: share a document's draft or a release with someone who has no
@@ -91,7 +91,7 @@ export interface ProjectSettings {
   preview?: { url?: string; secret?: string; origins?: string[] }
   exposeSchema: boolean
   /** WS-A: per-project plugin enablement and options (secret options live in plugin_secrets). */
-  plugins?: Record<string, { enabled?: boolean; options?: Record<string, unknown> }>
+  plugins?: Record<string, { enabled?: boolean; /** TES-892: the switches of the plugin's parts. */ parts?: Record<string, boolean>; options?: Record<string, unknown> }>
   /** WS-C: websites sharing this project's content. */
   sites?: Site[]
   /**
@@ -368,6 +368,12 @@ export interface PreparedWrite {
    * they were, embargo or not (src/content/embargo.ts). Set only by the server (replaceDataset with kind "restore").
    */
   embargo?: 'restore'
+  /**
+   * TES-584: the write passed the review gate (src/inbox/document-reviews.ts); `sources`: what each published version was
+   * made from. 'exempt': server code that brings data back as it was, or changes no content. Without it the store guard
+   * checks the published versions itself. Never from a request.
+   */
+  reviewed?: { sources?: Map<string, string>; /** stores what this write approves, in its transaction */ record?: () => void } | 'exempt'
   /** TES-147: runs inside the commit transaction (SQLite) after the rows are written, e.g. the webhook outbox. A throw rolls the write back. */
   inTransaction?: () => void
   /** 0.40 (TES-387): documents this write moves to the Trash (stores without a Trash ignore it). */
@@ -410,7 +416,7 @@ export interface TrashRow {
 }
 
 /** TES-519: a release version that left its release with the deleted document; a restore puts it back while the release is open. */
-export interface TrashReleaseVersion { releaseId: string; action: 'upsert' | 'unpublish'; type: string; document: Doc | null; rev: string; baseRev: string | null; createdBy: string }
+export interface TrashReleaseVersion { releaseId: string; action: 'upsert' | 'unpublish'; type: string; document: Doc | null; rev: string; baseRev: string | null; createdBy: string; editors?: string[] | null }
 
 /** 0.40 (TES-387): a Trash list query. `allow`/`deny` are the reader's type scope; the rest are the filters. */
 export interface TrashQuery {

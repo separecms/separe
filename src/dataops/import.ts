@@ -407,7 +407,9 @@ async function importOnce(app: App, ctx: Ctx, archive: ArchiveContents, opts: Im
       w.plan.issues = issues.slice(0, 10).map((i) => ({ path: String(i.path ?? ''), code: String(i.code ?? ''), level: String(i.level ?? 'error'), message: String(i.message ?? '') }))
       if (!w.plan.issues.length) delete w.plan.issues
       if (checked.some((c) => c.published && c.issues.some((i) => i.level === 'error'))) {
-        Object.assign(w.plan, { status: 'error', reason: 'validation_failed', message: 'Published documents must be valid; import as a draft to fix it in the Studio' })
+        // TES-584: what a review rule covers is imported as a draft; only its missing approval is wrong with it.
+        if (checked.every((c) => !c.published || c.issues.every((i) => i.level !== 'error' || i.code === 'review_required'))) Object.assign(w.plan, { status: 'error', reason: 'review_required', message: 'Published only after a review: import it as a draft and request the review' })
+        else Object.assign(w.plan, { status: 'error', reason: 'validation_failed', message: 'Published documents must be valid; import as a draft to fix it in the Studio' })
         dropped = true
       }
     }

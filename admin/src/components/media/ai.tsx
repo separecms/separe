@@ -4,7 +4,7 @@
 // each field an action fills. An action only proposes; the proposal is reviewed as a diff per field in the editor's AI
 // review dialog (JobView), and accepted fields go into the form, which Save writes.
 import { createContext, useContext, useMemo, useState, type ComponentType, type ReactNode } from 'react'
-import { ImageIcon, Sparkles, Type, Wand2 } from 'lucide-react'
+import { Crosshair, ImageIcon, Sparkles, Tag, Type, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { agentApi, useAgentStatus } from '@/lib/agent'
@@ -36,17 +36,23 @@ export interface AssetAiEntry {
   run(target: AssetAiTarget): Promise<AssetAiProposal>
 }
 
-const FIELD_LABEL: Record<AssetMetadataField, string> = { altText: 'Alt text', title: 'Title', description: 'Description', tags: 'Tags', creditLine: 'Credit', source: 'Source', license: 'Licence', hotspot: 'Focal point' }
+export const FIELD_LABEL: Record<AssetMetadataField, string> = { altText: 'Alt text', title: 'Title', description: 'Description', tags: 'Tags', creditLine: 'Credit', source: 'Source', license: 'Licence', hotspot: 'Focal point' }
 /** The fields "Fill missing metadata" looks at (credit, source and licence are facts a model cannot know). */
-const FILLABLE: AssetMetadataField[] = ['altText', 'title', 'description', 'tags', 'hotspot']
+export const FILLABLE: AssetMetadataField[] = ['altText', 'title', 'description', 'tags', 'hotspot']
 
 /**
  * The core AI actions, from the project's AI on an image asset as dry runs: alt text (the agent action `altText`, one
- * call per language) and the title and description (`describeImage`, one call for the fields asked for).
+ * call per language); title and description, tags, and the focal point (`describeImage` with their paths).
  */
 function useCoreActions(): AssetAiEntry[] {
   const p = useProject()
-  return useMemo(() => [{
+  return useMemo(() => {
+  const describe = async (t: AssetAiTarget, paths: AssetMetadataField[]): Promise<AssetAiProposal> => {
+    const r = await agentApi(p.papi).run(t.dataset, { action: 'describeImage', assetId: t.asset._id, paths, locale: t.locales[0], dryRun: true })
+    const { title, description, tags, hotspot } = r.suggestion ?? {}
+    return { values: { title, description, tags, hotspot }, model: r.model ?? null }
+  }
+  return [{
     id: 'core.alt-text', title: 'Generate alt text', icon: ImageIcon, kinds: ['image'], fills: ['altText'], permission: 'ai:use', module: 'ai', order: 10,
     run: async (t: AssetAiTarget) => {
       const a = agentApi(p.papi)
@@ -61,19 +67,22 @@ function useCoreActions(): AssetAiEntry[] {
     },
   }, {
     id: 'core.title-description', title: 'Generate title and description', fieldTitle: { title: 'Generate title', description: 'Generate description' }, icon: Type, kinds: ['image'], fills: ['title', 'description'], permission: 'ai:use', module: 'ai', order: 20,
-    run: async (t: AssetAiTarget) => {
-      const paths = t.fields.filter((f) => f === 'title' || f === 'description')
-      const r = await agentApi(p.papi).run(t.dataset, { action: 'describeImage', assetId: t.asset._id, paths, locale: t.locales[0], dryRun: true })
-      return { values: { title: r.suggestion?.title, description: r.suggestion?.description }, model: r.model ?? null }
-    },
-  }], [p.papi])
+    run: (t: AssetAiTarget) => describe(t, t.fields.filter((f) => f === 'title' || f === 'description')),
+  }, {
+    id: 'core.tags', title: 'Suggest tags', icon: Tag, kinds: ['image'], fills: ['tags'], permission: 'ai:use', module: 'ai', order: 30,
+    run: (t: AssetAiTarget) => describe(t, ['tags']),
+  }, {
+    id: 'core.focal-point', title: 'Find the focal point', icon: Crosshair, kinds: ['image'], fills: ['hotspot'], permission: 'ai:use', module: 'ai', order: 40,
+    run: (t: AssetAiTarget) => describe(t, ['hotspot']),
+  }]
+  }, [p.papi])
 }
 
 /** Why there is no AI here, with where to turn it on; null when AI may run. */
 interface AiOff { title: string; hint?: string }
 
 /** The registry for one file: core and plugin actions that apply to its kind, while their module is on and the person may use them. */
-function useAssetAiActions(kind: AssetKind, canWrite: boolean): { actions: AssetAiEntry[]; off: AiOff | null; model: string | null } {
+export function useAssetAiActions(kind: AssetKind, canWrite: boolean): { actions: AssetAiEntry[]; off: AiOff | null; model: string | null } {
   const p = useProject()
   const aiModule = p.moduleOn('ai')
   const status = useAgentStatus(p.papi, p.pid)
@@ -106,7 +115,7 @@ function useAssetAiActions(kind: AssetKind, canWrite: boolean): { actions: Asset
 
 // ------------------------------------------------------------------------------------------------ values and diffs
 
-const valuesOf = (f: MetaForm, def: string): AssetAiValues => ({
+export const valuesOf = (f: MetaForm, def: string): AssetAiValues => ({
   altText: { ...f.altTextI18n, [def]: f.altText }, title: f.title, description: f.description, tags: f.tags,
   creditLine: f.creditLine, source: { name: f.sourceName, url: f.sourceUrl }, license: f.license, hotspot: f.hotspot,
 })
@@ -121,6 +130,16 @@ const emptyField = (m: AssetMetadataValue, field: AssetMetadataField, locale?: s
   }
 }
 const fieldApplies = (m: AssetMetadataValue, field: AssetMetadataField) => (field === 'altText' ? m.visual : field === 'hotspot' ? m.focal : true)
+
+/** Each field from the first action (by order) that fills it, so every action runs once with its fields. */
+export function planActions(actions: AssetAiEntry[], fields: AssetMetadataField[]): Map<AssetAiEntry, AssetMetadataField[]> {
+  const plan = new Map<AssetAiEntry, AssetMetadataField[]>()
+  for (const field of fields) {
+    const a = actions.find((x) => x.fills.includes(field))
+    if (a) plan.set(a, [...(plan.get(a) ?? []), field])
+  }
+  return plan
+}
 
 /** A proposal as reviewable changes (a path each) and the form values of each path. */
 function changesOf(m: AssetMetadataValue, proposal: AssetAiValues, fields: AssetMetadataField[], locales: string[]) {
@@ -185,12 +204,7 @@ export function AssetAiProvider({ kind, canWrite, children }: { kind: AssetKind;
 
   const produce = (r: Run) => async (): Promise<Produced> => {
     const locales = r.locales ?? (r.missingOnly ? allLocales.filter((l) => emptyField(m, 'altText', l)) : allLocales)
-    // Each field from the first action (by order) that fills it, so every action runs once with its fields.
-    const plan = new Map<AssetAiEntry, AssetMetadataField[]>()
-    for (const field of r.fields) {
-      const a = r.actions.find((x) => x.fills.includes(field))
-      if (a) plan.set(a, [...(plan.get(a) ?? []), field])
-    }
+    const plan = planActions(r.actions, r.fields)
     const target = (fields: AssetMetadataField[]): AssetAiTarget => ({
       projectId: p.pid, dataset: p.ds, asset: { ...m.asset, kind }, kind, locales: allLocales, altTextLocales: locales, fields,
       values: valuesOf(m.form, m.defaultLocale.id), missingOnly: !!r.missingOnly,

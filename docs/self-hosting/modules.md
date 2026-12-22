@@ -10,7 +10,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 **Every module on the website:** [separe.dev/modules](https://separe.dev/modules/) describes each one for the public, with screenshots and its changes per release.
 
-**Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Share images, GEO (AI visibility), SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
+**Modules or plugins?** Plugins are extensions with their own versions, settings and changelogs, such as SEO, Menus, SEO insights and AI Assets. You install and switch them in **Server admin › Modules & plugins**. Read [Plugins](../extending/plugins.md#2-turn-it-on-for-the-instance).
 
 **On this page**
 
@@ -25,7 +25,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 ## The modules
 
-There are 15 modules. **AI**, **Forms and submissions** and **Discussions** are on until an admin turns them off. Every other module is off until an instance admin turns it on.
+There are 11 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
 
 ### AI (`ai`), on by default
 
@@ -112,17 +112,24 @@ When off: webhooks, scheduled publishing and releases keep working. Automations 
 
 On the website: [separe.dev/modules/notifications](https://separe.dev/modules/notifications/) (what it does, with screenshots).
 
-Rules that send chosen activity of the server, an organization or a project to channels outside Separe: Google Chat, Slack, Microsoft Teams, Discord, signed JSON to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway. See [Notifications to channels](../guides/notification-channels.md).
+What leaves Separe for a team, and the chat app that answers it. Off by default. It has one page at each level (**Settings › Notifications**, **Organization settings › Notifications**, **Server admin › Notifications**) with these tabs:
 
-When off: a person's own notifications (the Inbox, **Account › Notifications** and their emails) keep working. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes `…/notification-channels`, `…/notification-rules` and `…/notification-deliveries` answer `404 module_disabled`. Channels, rules and the delivery log are kept; waiting messages go out when it is on again.
+- **Rules**: which activity goes to which channel as it happens. See [Notifications to channels](../guides/notification-channels.md).
+- **Channels**: Slack, Microsoft Teams, Google Chat, Discord, a signed webhook to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway.
+- **Digests**: one email on a schedule with what happened, for the people and roles an administrator chooses or for members who subscribe, and for channels. Each recipient's copy is rendered with their own access. See [Digests](../guides/digests.md).
+- **Chat app** (projects, needs the [AI module](#ai-ai-on-by-default)): people ask the AI assistant and decide what waits for them from Google Chat, after they linked their account in **Account › Chat accounts**. See [Chat app](../guides/chat-channels.md).
+- **Delivery log**: every message to a channel.
 
-### Digests (`digests`)
+Rules, digests and the chat app can each be paused for a whole project, organization or server without turning the module off ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)).
 
-On the website: [separe.dev/modules/digests](https://separe.dev/modules/digests/) (what it does, with screenshots).
+It is off by default because it sends project content to outside services, and the chat app answers requests from one.
 
-Digests a project admin, an organization administrator or an instance admin defines: one email on a schedule with what happened (recent edits, tasks, submissions, activity, project health, AI runs and spend, automation runs, email delivery, plugin sections; for the server its health, backups, disk and updates), for the people and roles they choose or for members who subscribe. Each recipient's copy is rendered with their own access, at the hour in their own time zone. Every digest of a place can be paused at once. See [Digests](../guides/digests.md).
+When off:
 
-When off: a person's own daily digest (**Account › Notifications**) keeps working; it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes `…/digests` and `…/digest-sources` (of a project, an organization and `/v1/instance`) answer `404 module_disabled`. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.
+- A person's own notifications (the Inbox, **Account › Notifications**, their emails and their daily digest) keep working. So do content webhooks, form emails and the assistant in the Studio.
+- No activity and no digest is sent, and the chat app does not answer. The Notifications pages and tools are hidden.
+- The routes `…/notification-channels`, `…/notification-rules`, `…/notification-deliveries`, `…/notification-pauses`, `…/digests`, `…/digest-sources` and `…/chat-connections`, and the chat app's events, answer `404 module_disabled`.
+- Everything is kept. Waiting messages go out when it is on again; digests that came due meanwhile are skipped. A person can still see and remove their linked chat accounts (`GET` and `DELETE /v1/auth/chat-links`).
 
 ### Firewall (`firewall`)
 
@@ -165,99 +172,69 @@ When off: accounts, members and `user` fields work as before. A user reference h
 
 The account part follows the instance switch. An organization or a project that turns the module off has no profiles in its projects.
 
-### Comments (`comments`)
+### Workspace (`workspace`), on by default
 
-On the website: [separe.dev/modules/comments](https://separe.dev/modules/comments/) (what it does, with screenshots).
+On the website: [separe.dev/modules/workspace](https://separe.dev/modules/workspace/) (what it does, with screenshots).
 
-Private comment threads on documents. See [Comments](../guides/comments.md). Every document type except forms takes part, unless its schema says `options.comments: false` ([Type options](../reference/schema/types.md#type-options)). The module adds:
+What a team writes for itself next to the content. See [Workspace](../guides/workspace.md). The module has three parts, each with its own switch at every level:
 
-- the comments panel in the editor: threads on the document, a field or a block, replies, `@mentions`, formatting, attachments, reactions, resolve and reopen, edit your own;
-- markers on commented blocks and words, and the threads that wait for you under the Inbox's **Needs you** (and in its count on the bell);
-- **Trash › Comments**: trashed comments, to restore or delete forever;
-- the open comment count in the document list;
-- comment mentions and replies in the Inbox's **Updates** (the Inbox itself is core: page mentions show there without the module), and comment emails (**Account › Notifications** turns them off);
+- **Comments** (`workspace.comments`), off by default: private threads on documents. See [Comments](../guides/comments.md).
+- **Discussions** (`workspace.discussions`), on by default: a forum for each project's team. See [Discussions](../guides/discussions.md).
+- **Notes** (`workspace.notes`), off by default: private notes in notebooks, personal or shared. See [Notes](../guides/notes.md).
+
+A part is on where its own switch and the switch of Workspace are on. Turning Workspace off turns all three off and keeps their switches, so the same parts come back when it is on again. No part needs another one.
+
+```bash
+separe-server instance on workspace.comments workspace.notes
+```
+
+**Comments** adds:
+
+- the comments panel in the editor, markers on commented blocks and words, and the open comment count in the document list;
+- the threads that wait for you in the Inbox, comment mentions and replies in its **Updates**, and their emails;
+- **Trash › Comments**, and `kind: "comments"` on the Trash tools;
 - the comment routes (`/p/:projectId/v1/comments`, `/v1/projects/:projectId/comments`);
-- the MCP tools `list_comments`, `add_comment`, `edit_comment`, `resolve_comment`, `react_to_comment`, and `delete_comment` (the Inbox tools `list_inbox` and `update_inbox` are core), and `kind: "comments"` on the Trash tools.
+- the MCP tools `list_comments`, `add_comment`, `edit_comment`, `resolve_comment`, `react_to_comment` and `delete_comment`.
 
-When off: content and the types' `comments` option stay as they are, and a schema with the option saves as before. The panel, the counts and the comment tools are hidden, the comment routes answer `404 module_disabled`, and no comment email goes out. [Mentions of people in page text](../guides/notion-style-pages/connected-pages.md#mentions-of-people) are core and still notify: the Inbox stays and lists them (with `list_inbox` and the Inbox routes). Stored comments are kept. Comments in the Trash are still deleted on the retention schedule, so personal data never outlives its limit.
+Every document type except forms takes part, unless its schema says `options.comments: false` ([Type options](../reference/schema/types.md#type-options)). [Mentions of people in page text](../guides/notion-style-pages/connected-pages.md#mentions-of-people) and the Inbox are core and work without it.
 
-The email kinds are `comments.mention`, `comments.reply` and `content.mention` ([Emails reference](../reference/emails.md#notification-settings)). A person can turn them off in **Account › Notifications**, also while the module is off.
+**Discussions** adds:
 
-The module has no settings of its own: files on comments have fixed limits within the storage quota, and reactions are always on ([Comments: Limits](../guides/comments.md#limits)).
-
-### Discussions (`discussions`)
-
-On the website: [separe.dev/modules/discussions](https://separe.dev/modules/discussions/) (what it does, with screenshots).
-
-A forum for each project's team, on by default. See [Discussions](../guides/discussions.md). It does not need the Comments module: posts use the same engine, but the two switches are independent. The module adds:
-
-- **Discussions** in the project sidebar (under **Work**) with an unread count, the list with filters and search, and the discussion page;
-- discussions with a title and a first post, replies, categories, pinned and locked discussions, the answer, followers, unread state and **Waiting for me**;
-- posts with formatting, `@mentions` of people who may read discussions, files, reactions and edits, and **Trash › Discussions**;
-- discussion mentions and replies in the Inbox, and their emails (**Account › Notifications** turns them off);
+- **Discussions** in the project sidebar (under **Work**) with an unread count, and the discussion page;
+- discussion mentions and replies in the Inbox, and their emails;
+- **Trash › Discussions**;
 - the routes `/v1/projects/:projectId/discussions`;
 - the MCP tools `list_discussions`, `get_discussion`, `start_discussion`, `reply_to_discussion` and `update_discussion`, in the toolset `collaboration`;
 - the permissions `discussions:read` and `discussions:write` ([Permissions: discussions](../reference/permissions.md#discussions)).
 
-Discussions are private to the project's members, never part of the content, GROQ or the public API. They travel in snapshots and server backups, not in exports.
+**Notes** adds:
 
-When off: content and comments on documents keep working. The Discussions screen, its counts and notifications, the discussion routes (`404 module_disabled`) and the discussion tools are hidden, and no discussion email goes out. Stored discussions, posts and files are kept. Their Trash still empties on the retention schedule.
+- the **Notes** screen (under **Work**), the note page and **Write a note** in `⌘K`;
+- the discussion below a note, on the comment routes and tools, also while Comments is off;
+- notices of changes, comments and reminders for a note's subscribers, in the Inbox and by email;
+- **Trash › Notes**: the notes you deleted;
+- the note routes (`/p/:projectId/v1/notes`) and the MCP tools `list_notes`, `get_note`, `write_note`, `update_note`, `delete_note` and `set_note_reminder`, in the toolset `collaboration`.
 
-The email kinds are `discussions.reply` and `discussions.mention` ([Emails reference](../reference/emails.md#notification-settings)). A person can turn them off in **Account › Notifications**, also while the module is off.
+When a part is off:
 
-Everyone with `discussions:write` starts discussions; the files of posts follow the limits of comments ([Comments: Limits](../guides/comments.md#limits)).
-
-### Notes (`notes`)
-
-On the website: [separe.dev/modules/notes](https://separe.dev/modules/notes/) (what it does, with screenshots).
-
-Project notes for the team. See [Notes](../guides/notes.md). The module adds:
-
-- the **Notes** screen (under **Work**): notebooks, notes as cards grouped by date, **Write a note** (also in `⌘K`);
-- the note page: the page editor, the notebook, **Pinned to top**, personal or shared, linked documents, subscribers, versions, reminders, and the discussion below the note;
-- **Trash › Notes**: the notes you deleted, to restore;
-- notifications of changes, comments and reminders for a note's subscribers (the Inbox, and the email kinds `notes.updated` and `notes.reminder`);
-- the note routes (`/p/:projectId/v1/notes`) and the note tools of the `collaboration` toolset: `list_notes`, `get_note`, `write_note`, `update_note`, `delete_note`, `set_note_reminder`.
-
-It does not need the comments module: a note's discussion uses the comment routes and tools while the notes module is on, and comments on other documents keep following the comments module.
-
-When off: stored notes, notebooks, their discussions, subscribers and reminders are kept but hidden. The Notes screen and the note tools disappear, the note routes answer `404 module_disabled`, and no reminder or note email goes out (reminders wait). Snapshots and server backups keep the notes.
-
-A new note is personal unless it says otherwise, and a reminder for a day alone is at 09:00 in the project's time zone.
+- Its screens, counts and tools are hidden, its routes answer `404 module_disabled`, and none of its emails or reminders go out.
+- Everything stored is kept: comments, discussions, posts, notes, notebooks, subscribers and reminders. Snapshots and server backups keep them too.
+- The Trash of comments and discussions still empties on the retention schedule, so personal data never outlives its limit.
+- Content and `options.comments` in the schema stay as they are.
+- A person can still turn the part's emails off in **Account › Notifications** ([Emails reference](../reference/emails.md#notification-settings)).
 
 ### Feeds (`feeds`)
 
 On the website: [separe.dev/modules/feeds](https://separe.dev/modules/feeds/) (what it does, with screenshots).
 
-RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of the website. See [Feeds](../guides/feeds.md). It adds:
+Everything a project publishes as a feed: RSS 2.0, Atom 1.0 and JSON Feed 1.1 of the website, and custom feeds of one type as XML, JSON or CSV. See [Feeds](../guides/feeds.md). It adds:
 
-- **Settings › Feeds**: which types have a feed (opt-in), each feed's items, full text and title, the site-wide feed, a feed per taxonomy term and per author, the formats, where the website serves them, per-site overrides, the WebSub hub and every feed's URL;
-- the feed routes (`/p/:projectId/v1/feeds/:dataset`, `…/feed.xml`, `…/feed.atom`, `…/feed.json`, `…/feed?path=`, `…/at/<website path>`) and the settings (`/v1/projects/:projectId/feeds`);
+- **Settings › Feeds**, in tabs: **Website feeds** (which types have one, their items, full text and title, the site-wide feed, a feed per term and per author, the formats and every URL), **Custom feeds**, and **Delivery** (where feeds are served, per site, and the WebSub hub);
+- the feed routes (`/p/:projectId/v1/feeds/:dataset`, `…/feed.xml`, `…/feed.atom`, `…/feed.json`, `…/feed?path=`, `…/custom/<name>.<ext>`, `…/at/<website path>`) and the settings (`/v1/projects/:projectId/feeds`);
 - the `feeds` section of the MCP tools `get_settings` and `update_settings`;
 - WebSub pings to the hub after each publish.
 
 When off: content, URLs, the sitemap and `options.feed` in the schema stay as they are. The feed routes answer `404 module_disabled`, **Settings › Feeds** and the settings section are hidden, and no WebSub ping is sent. The feed settings are kept.
-
-### Chat channels (`chat`)
-
-On the website: [separe.dev/modules/chat](https://separe.dev/modules/chat/) (what it does, with screenshots).
-
-Talk to the project from a team chat (Google Chat): the AI assistant in a direct message, and decisions with buttons. See [Chat channels](../guides/chat-channels.md). Off by default.
-
-It needs the AI module. While AI is off, chat channels are off too, with `details.requires: "ai"`.
-
-It adds:
-
-- **Settings › AI › Chat channels**: a project's chat app connections, with the events URL, the key (stored encrypted), a test and the setup steps;
-- **Account › Chat accounts**: a person links their chat account with a one-time code, and chooses which notifications come as direct messages;
-- the assistant in a direct message (or a shared space, when the connection allows it), with the person's own access;
-- cards for Needs you items, held calls and proposed changes, decided in a direct message;
-- the notification channel kind `chat` (a project's [notification channels](../guides/notification-channels.md) post as the chat app);
-- the routes `/v1/projects/:projectId/chat-connections`, `/p/:projectId/v1/chat/:id/events` and `POST /v1/auth/chat-link-codes`. Their changes are Studio only for agents ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
-
-It is off by default because it sends project content to an outside service and answers requests from it.
-
-When off: the assistant in the Studio and over MCP keeps working. The chat app's events answer `404 module_disabled`, nothing is sent to chat, and Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts (`GET` and `DELETE /v1/auth/chat-links`).
 
 ### Not modules
 
@@ -274,16 +251,18 @@ These areas look optional but are core. They have no module switch; where they h
 - **Client details.** Two areas (forms, security), each off until an instance admin turns it on in **Server admin › Client details**; an organization or a project can turn one off for itself. See [Client details](../guides/client-details.md).
 - **Passages and file text.** The text of documents and uploaded files in passages that agents cite (`get_passages`, `search_documents { passages: true }`). See [Passages and file text](../guides/passages.md).
 - **Knowledge base.** Ordinary content: a document type with the `tree` option, public or private. `knowledge` is not a module name. See [Knowledge base](../guides/knowledge-base.md).
+- **Digests and the chat app.** They are part of the [Notifications](#notifications-notifications) module, and each has a pause of its own.
+- **Comments, discussions and notes.** They are the parts of the [Workspace](#workspace-workspace-on-by-default) module, with the switches `workspace.comments`, `workspace.discussions` and `workspace.notes`.
 
-A switch write that names one of them (`calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` or `knowledge`) answers `400 not_a_module`. Its `hint` says where the setting is, and nothing is changed.
+A switch write that names one of them (`comments`, `discussions`, `notes`, `digests`, `chat`, `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` or `knowledge`) answers `400 not_a_module`. Its `hint` says where the setting is, and nothing is changed.
 
 ## Categories
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
-- **AI** (`ai`): AI, AI agents, Chat channels.
+- **AI** (`ai`): AI, AI agents.
 - **Content and workflow** (`content`): Automations, Translation workflow.
-- **Collaboration** (`collaboration`): Notifications, Digests, Comments, Discussions, Notes.
+- **Collaboration** (`collaboration`): Notifications, Workspace.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
 - **Insights** (`insights`): Analytics.
 - **Security and operations** (`security`): Firewall.
@@ -302,21 +281,22 @@ The screen looks the same at every level: **Server admin › Modules & plugins**
 
 Each row is one line: the icon, the name, a one-line summary, the badges that matter and the switch.
 
-- **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Discussions), **Needs AI** (AI agents, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
+- **Parts**: Comments, Discussions and Notes are listed under Workspace, each with its switch and details. Search and the status filter find a part too, under its module.
+- **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Workspace, Discussions), **Needs AI** (AI agents, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, how many parts of Workspace are on (**1 of 3 on**), **Off with Workspace** on a part while the module is off, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
 - **Settings** or **Configure** next to the switch opens the settings of a module or plugin that has some.
 - **Details** (the arrow at the end of the row) opens the full description, what happens while it is off, what it needs, who decides, **Learn more** (its guide) and **On separe.dev** (its page on the website, in a new tab; for modules and first-party plugins). A plugin's name opens its page.
 
 **Turning off asks first.** At every level, switching a module or a plugin off opens a confirmation.
 
 - It names the module or plugin and the level, and says what stops while it is off (the module's `offSummary`).
-- It lists what stops with it: turning AI off also stops AI agents and the plugins that need a language model.
+- It lists what stops with it: turning AI off also stops AI agents and the plugins that need a language model, and turning Workspace off stops the parts that are on.
 - **Turn off** turns it off. **Cancel** or Escape leaves it on. Turning on asks nothing.
 
 An agent's switch always waits for a person: `update_settings` and the routes hold the change in All tasks (or the organization's or the server's **Approvals**) until a person approves it ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Tell the person what `offSummary` says when you ask to turn something off.
 
 ## Turn modules on or off
 
-There are three levels: the instance, the [organization](../guides/organizations.md) and the project. Every module has all three. Every level stores the same shape, `{ "<module>": true | false }`. The instance turns a module on or off for the server. An organization and a project can only turn it **off** for themselves.
+There are three levels: the instance, the [organization](../guides/organizations.md) and the project. Every module has all three. Every level stores the same shape, `{ "<module>": true | false }`. A part of a module is a name with a dot: `{ "workspace.notes": false }`. The instance turns a module on or off for the server. An organization and a project can only turn it **off** for themselves.
 
 ### 1. The instance
 
@@ -362,16 +342,16 @@ curl -X PATCH "$SEPARE_URL/v1/instance/modules" \
 ```
 
 - Modules left out keep their state.
-- `null` puts a module back to its default: `ai`, `forms` and `discussions` on, the others off.
+- `null` puts a module back to its default: `ai`, `forms`, `workspace` and `workspace.discussions` on, the others off.
 - The answer is `{ modules: [...], stored: { … } }`: every module's state, and what is stored for the server.
 
 To read the instance state, use `GET /v1/instance/modules` (any signed-in user) or the MCP tool `get_instance_status { part: "modules" }`. Each module has:
 
-- `enabled` and `source` (`default` or `instance`), and `missing` when a module it requires is off;
+- `enabled` and `source` (`default` or `instance`), `missing` when a module it requires, or the module it is a part of, is off, and `partOf` for a part (`workspace.notes`: `workspace`);
 - `title`, `summary` (one line for lists) and `description` (the full text);
 - `whenOff` (what keeps working while it is off) and `offSummary` (one or two sentences on what stops, the text the Studio's confirmation shows);
 - `category` (one of `categories`, [Categories](#categories)), `requires` (the modules it needs to do anything: `agents` needs `ai`) and `docs` (its guide, a path under `/help/`);
-- `defaultOn`: `true` for `ai`, `forms` and `discussions`.
+- `defaultOn`: `true` for `ai`, `forms`, `workspace` and `workspace.discussions`.
 
 The answer also has `categories`: `[{ id, title, description }]`, in the order the Studio shows them.
 
@@ -428,7 +408,7 @@ content-type: application/json
 
 `source` says which level decided:
 
-- **`default`**: nobody chose. `ai`, `forms` and `discussions` are on, the others off.
+- **`default`**: nobody chose. `ai`, `forms`, `workspace` and `workspace.discussions` are on, the others off.
 - **`instance`**: an instance admin set it for the server.
 - **`organization`**: the project's organization turns the module off.
 - **`project`**: the project turns it off.
@@ -446,8 +426,8 @@ Some modules change a core response while they are off:
 
 - **User profiles:** `user` fields keep their values. `->` on them is `null`.
 - **Comments:** `options.comments` stays in the schema. The comment kinds stay in Account › Notifications. The retention job still empties the trashed comments.
-- **Discussions:** the discussion kinds stay in Account › Notifications. The retention job still empties the trashed discussions. A permission list with `discussions:read` or `discussions:write` keeps them; they grant nothing while the module is off.
-- **Notes:** notes and notebooks stay in their dataset and in snapshots; nobody reads them over the API. The note kinds stay in Account › Notifications. Reminders wait until the module is on again.
+- **Discussions:** the discussion kinds stay in Account › Notifications. The retention job still empties the trashed discussions. A permission list with `discussions:read` or `discussions:write` keeps them; they grant nothing while discussions are off.
+- **Notes:** notes and notebooks stay in their dataset and in snapshots; nobody reads them over the API. The note kinds stay in Account › Notifications. Reminders wait until notes are on again.
 - **AI:** `GET /p/:projectId/v1/agent/status` still answers, with `enabled: false`, `available: false` and `reason: "module_disabled"`. Plugins read `ctx.llm.available: false`.
 - **Forms:** the default Content structure lists form types under **Form submissions**, and the automation trigger list leaves out the form triggers.
 
@@ -483,6 +463,6 @@ Turning a plugin off asks first at every level, like a module. See [Plugins](../
 
 ## Errors
 
-- **`module_disabled` (404):** a route or tool of a module that is off for the instance, the organization or the project. `details.module` names it, and `hint` says how to turn it on.
+- **`module_disabled` (404):** a route or tool of a module that is off for the instance, the organization or the project. `details.module` names it, `details.requires` names the module to turn on when that is another one (`workspace` for a part, `ai` for the agents), and `hint` says how to turn it on.
 - **`bad_request` (400):** a switch body that is not a map like `{ "automations": false }`, an unknown module name, or a value other than `true`, `false` or `null`.
-- **`not_a_module` (400):** the body names `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` or `knowledge`, at any level. They are core or are set on their own page ([Not modules](#not-modules)). `details.names` lists them, `details.modules` the modules, and `hint` says where each one is set. Nothing is changed.
+- **`not_a_module` (400):** the body names one of the names above that are not modules (such as `calendar` or `notes`), at any level. They are core, a part of a module, or set on their own page ([Not modules](#not-modules)). `details.names` lists them, `details.modules` the modules, and `hint` says where each one is set. Nothing is changed.

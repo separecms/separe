@@ -42,7 +42,7 @@ let admin: Awaited<ReturnType<typeof h.member>>
 const base = { recipients: { mode: 'assigned', roles: ['editor', 'viewer'] }, schedule: { preset: 'daily', hour: 8, timeZone: 'Europe/Bratislava' } }
 
 test('setup: the module, members, a type and documents', async () => {
-  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { digests: true, comments: true } } }))
+  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true, 'workspace.comments': true } } }))
   await ok(call('PATCH', `${V}/plugins`, { body: { plugins: { 'digest-probe': true } } }))
   editor = await h.member('editor@src.test', 'editor')
   viewer = await h.member('viewer@src.test', 'viewer')
@@ -129,22 +129,24 @@ test('Recent activity: a reader of the content without activity:read gets the co
 // ------------------------------------------------------------------------------------------------ pause
 
 let weeklyId = ''
+/** The digests' pause as the project sees it: its own, and the one in force. */
+const pauses = async () => (await ok(call('GET', `${V}/notification-pauses`))).parts.digests
 test('pause: every digest of a project at once; manual sends are refused, tests still work, resume lifts it', async () => {
   const made = await ok(call('POST', `${V}/digests`, { body: { ...base, name: 'Paused one', sections: [{ source: 'recently-edited' }] } }), 201)
   weeklyId = made.digest.id
   // Only administrators pause.
-  assert.equal((await call('PUT', `${V}/digests/pause`, { ...editor, body: { paused: true } })).status, 403)
-  assert.equal((await call('PUT', `${V}/digests/pause`, { body: { paused: 'yes' } })).status, 400)
-  assert.equal((await call('PUT', `${V}/digests/pause`, { body: { paused: true, until: '2001-01-01' } })).status, 400)
-  const p = await ok(call('PUT', `${V}/digests/pause`, { body: { paused: true } }))
+  assert.equal((await call('PUT', `${V}/notification-pauses`, { ...editor, body: { part: 'digests', paused: true } })).status, 403)
+  assert.equal((await call('PUT', `${V}/notification-pauses`, { body: { part: 'digests', paused: 'yes' } })).status, 400)
+  assert.equal((await call('PUT', `${V}/notification-pauses`, { body: { part: 'digests', paused: true, until: '2001-01-01' } })).status, 400)
+  const p = await ok(call('PUT', `${V}/notification-pauses`, { body: { part: 'digests', paused: true } }))
   assert.equal(p.changed, true)
-  assert.equal(p.pause.own.level, 'project')
+  assert.equal(p.own.level, 'project')
   const list = await ok(call('GET', `${V}/digests`))
-  assert.equal(list.pause.effective.level, 'project')
+  assert.equal((await pauses()).effective.level, 'project')
   assert.equal(list.digests[0].paused, true)
   const send = await call('POST', `${V}/digests/${weeklyId}/send`, { body: {} })
   assert.equal(send.status, 409)
-  assert.equal(send.json.error.code, 'digests_paused')
+  assert.equal(send.json.error.code, 'notifications_paused')
   assert.ok(send.json.error.hint)
   assert.equal((await call('POST', `${V}/digests/${weeklyId}/send`, { body: { dryRun: true } })).status, 200, 'a dry run still answers')
   assert.equal((await call('POST', `${V}/digests/${weeklyId}/test`, { body: {} })).status, 200, 'a test to yourself still works')
@@ -155,11 +157,11 @@ test('pause: every digest of a project at once; manual sends are refused, tests 
   assert.equal(await digests(app).tick(Date.now()), 0)
   assert.equal(sentTo('viewer@src.test').length, 0)
   assert.ok(Date.parse(digests(app).store.get(weeklyId)!.nextRunAt!) > Date.now())
-  assert.ok(activityEvents(app, { projectId: pid }).some((e: { action: string }) => e.action === 'digest.paused'))
+  assert.ok(activityEvents(app, { projectId: pid }).some((e: { action: string }) => e.action === 'notification.paused'))
   // Pausing again changes nothing; resuming lifts it.
-  assert.equal((await ok(call('PUT', `${V}/digests/pause`, { body: { paused: true } }))).changed, false)
-  assert.equal((await ok(call('PUT', `${V}/digests/pause`, { body: { paused: false } }))).changed, true)
-  assert.ok(activityEvents(app, { projectId: pid }).some((e: { action: string }) => e.action === 'digest.resumed'))
+  assert.equal((await ok(call('PUT', `${V}/notification-pauses`, { body: { part: 'digests', paused: true } }))).changed, false)
+  assert.equal((await ok(call('PUT', `${V}/notification-pauses`, { body: { part: 'digests', paused: false } }))).changed, true)
+  assert.ok(activityEvents(app, { projectId: pid }).some((e: { action: string }) => e.action === 'notification.resumed'))
   assert.equal((await call('POST', `${V}/digests/${weeklyId}/send`, { body: { dryRun: true } })).json.paused, undefined)
 })
 
@@ -167,17 +169,17 @@ test('pause: an organization\'s reaches its projects and only its administrators
   const oid = app.admin.project(pid)!.organizationId
   const O = `/v1/organizations/${oid}`
   const until = new Date(Date.now() + 3600e3).toISOString()
-  await ok(call('PUT', `${O}/digests/pause`, { body: { paused: true, until } }))
-  const list = await ok(call('GET', `${V}/digests`))
-  assert.equal(list.pause.own, null)
-  assert.equal(list.pause.effective.level, 'organization')
+  await ok(call('PUT', `${O}/notification-pauses`, { body: { part: 'digests', paused: true, until } }))
+  const state = await pauses()
+  assert.equal(state.own, null)
+  assert.equal(state.effective.level, 'organization')
   const send = await call('POST', `${V}/digests/${weeklyId}/send`, { body: {} })
-  assert.equal(send.json.error.code, 'digests_paused')
+  assert.equal(send.json.error.code, 'notifications_paused')
   // Past `until`, the pause is over.
-  const key = `digests:paused:organization:${oid}`
+  const key = `notifications:paused:digests:organization:${oid}`
   app.admin.settings.set(key, { ...(app.admin.settings.get(key) as object), until: new Date(Date.now() - 1000).toISOString() })
-  assert.equal((await ok(call('GET', `${V}/digests`))).pause.effective, null)
-  await ok(call('PUT', `${O}/digests/pause`, { body: { paused: false } }))
+  assert.equal((await pauses()).effective, null)
+  await ok(call('PUT', `${O}/notification-pauses`, { body: { part: 'digests', paused: false } }))
 })
 
 // ------------------------------------------------------------------------------------------------ time zones
@@ -240,7 +242,7 @@ test('time zones: a person\'s own zone moves their copy to the hour in their zon
 
 test('instance digests: instance admins only, with the server\'s sections, sent to the instance admins', async () => {
   assert.equal((await call('GET', `${I}/digests`, admin)).status, 403, 'a project admin is not an instance admin')
-  assert.equal((await call('PUT', `${I}/digests/pause`, { ...admin, body: { paused: true } })).status, 403)
+  assert.equal((await call('PUT', `${I}/notification-pauses`, { ...admin, body: { part: 'digests', paused: true } })).status, 403)
   const { sources } = await ok(call('GET', `${I}/digest-sources`))
   const ids = sources.map((s: { id: string }) => s.id)
   for (const id of ['instance-health', 'backups', 'storage', 'updates']) assert.ok(ids.includes(id), id)
@@ -257,13 +259,13 @@ test('instance digests: instance admins only, with the server\'s sections, sent 
   assert.ok(mine.digests.some((d: { id: string }) => d.id === made.digest.id))
   assert.ok(!(await ok(call('GET', '/v1/auth/digests', admin))).digests.some((d: { id: string }) => d.id === made.digest.id))
   // The server's pause holds every digest of the server.
-  await ok(call('PUT', `${I}/digests/pause`, { body: { paused: true } }))
-  assert.equal((await ok(call('GET', `${V}/digests`))).pause.effective.level, 'instance')
-  assert.equal((await call('POST', `${I}/digests/${made.digest.id}/send`, { body: {} })).json.error.code, 'digests_paused')
-  await ok(call('PUT', `${I}/digests/pause`, { body: { paused: false } }))
-  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { digests: false } } }))
+  await ok(call('PUT', `${I}/notification-pauses`, { body: { part: 'digests', paused: true } }))
+  assert.equal((await pauses()).effective.level, 'instance')
+  assert.equal((await call('POST', `${I}/digests/${made.digest.id}/send`, { body: {} })).json.error.code, 'notifications_paused')
+  await ok(call('PUT', `${I}/notification-pauses`, { body: { part: 'digests', paused: false } }))
+  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: false } } }))
   assert.equal((await call('GET', `${I}/digests`)).json.error.code, 'module_disabled')
-  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { digests: true } } }))
+  await ok(call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } }))
 })
 
 // ------------------------------------------------------------------------------------------------ MCP
@@ -276,16 +278,16 @@ test('MCP: call_api pauses and resumes the digests; a credential without admin i
     return { ok: !r.result.isError, data }
   }
   const adminToken = await h.token(['admin'])
-  const pause = (body: Record<string, unknown>) => ({ method: 'PUT', path: `${V}/digests/pause`, body })
-  const r = await tool(adminToken, 'call_api', pause({ paused: true, until: new Date(Date.now() + 864e5).toISOString() }))
+  const pause = (body: Record<string, unknown>) => ({ method: 'PUT', path: `${V}/notification-pauses`, body })
+  const r = await tool(adminToken, 'call_api', pause({ part: 'digests', paused: true, until: new Date(Date.now() + 864e5).toISOString() }))
   assert.ok(r.ok, JSON.stringify(r.data))
-  assert.equal(r.data.pause.own.level, 'project')
-  assert.ok(r.data.pause.own.until)
-  const back = await tool(adminToken, 'call_api', pause({ paused: false }))
-  assert.equal(back.data.pause.own, null)
-  const denied = await tool(await h.token(['content:read']), 'call_api', pause({ paused: true }))
+  assert.equal(r.data.own.level, 'project')
+  assert.ok(r.data.own.until)
+  const back = await tool(adminToken, 'call_api', pause({ part: 'digests', paused: false }))
+  assert.equal(back.data.own, null)
+  const denied = await tool(await h.token(['content:read']), 'call_api', pause({ part: 'digests', paused: true }))
   assert.equal(denied.ok, false)
-  assert.equal((await ok(call('GET', `${V}/digests`))).pause.own, null)
+  assert.equal((await pauses()).own, null)
 })
 
 // ------------------------------------------------------------------------------------------------ CLI

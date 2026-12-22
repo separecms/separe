@@ -10,7 +10,7 @@ import sharp from 'sharp'
 import { hostedApp, seedProject, tmp, SCHEMA } from './dataops-helpers.ts'
 import { securityHarness } from './security-helpers.ts'
 import { comments, FORMER_ID } from '../src/comments/service.ts'
-import { commentAttachments, attachmentBlobKey } from '../src/comments/attachments.ts'
+import { commentAttachments, attachmentBlobKey } from '../src/workspace/attachments.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { readArchive } from '../src/dataops/archive.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
@@ -29,7 +29,7 @@ const WITH_COMMENTS = { types: SCHEMA.types.map((t) => (t.name === 'post' ? { ..
 async function commentedProject(app: App, id?: string) {
   const { project } = await seedProject(app, { id })
   app.schemas.save(project.id, WITH_COMMENTS as never, { via: 'code', author: 'test', force: true })
-  setInstanceModules(app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(app, onlyModules(['workspace.comments']), { replace: true })
   return app.project(project.id)
 }
 function person(app: App, projectId: string, email: string): User {
@@ -122,7 +122,7 @@ test('into another server: authors are Former member and reactions stay behind; 
   const dst = hostedApp(mk('ce-3b'))
   const target = dst.admin.createProject({ id: 'other', name: 'Other' })
   dst.schemas.save(target.id, WITH_COMMENTS as never, { via: 'code', author: 'test', force: true })
-  setInstanceModules(dst, onlyModules(['comments']), { replace: true })
+  setInstanceModules(dst, onlyModules(['workspace.comments']), { replace: true })
   const r = await importInto(dst, target.id, archive, { as: 'archive' })
   assert.equal(r.comments?.restored, 1)
   const rows = dst.admin.db.prepare('SELECT author_id FROM comments').all() as { author_id: string }[]
@@ -142,7 +142,7 @@ test('HTTP: comments only on request, only for callers who may read them; the mo
   const read = await h.token(['content:read'])
   const off = await h.call('GET', `${V}/export?dataset=production&comments=1`)
   assert.deepEqual([off.status, off.json.error.code], [404, 'module_disabled'], 'the module is off')
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   await h.call('POST', `${P}/comments/production`, { body: { documentId: 'p1', body: 'Private note' } })
   const web = await h.call('GET', `${V}/export?dataset=production&comments=1`, { token: read })
   assert.deepEqual([web.status, web.json.error.code], [403, 'comments_forbidden'], 'a website token never exports comments')

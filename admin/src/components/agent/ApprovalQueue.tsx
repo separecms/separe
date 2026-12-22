@@ -110,7 +110,7 @@ export function CallArgs({ label, values, testId, toggleTestId }: { label: strin
 
 /** TES-771: "1 of 2 approvals", with who approved and why the caller may not approve (a rule names other people, or they did). */
 export function ApprovalProgress({ a, publish }: { a: TaskApproval; /** TES-931: the approvals to publish an agent's draft */ publish?: boolean }) {
-  const why = a.reason === 'already_approved' ? 'You approved it; it waits for another person.' : a.reason === 'not_an_approver' ? `An approval rule names other approvers${a.approvers ? `: ${a.approvers}` : ''}.` : a.reason === 'not_a_person' ? 'Only people approve it.' : null
+  const why = a.reason === 'already_approved' ? 'You approved it; it waits for another person.' : a.reason === 'not_an_approver' ? `An approval rule names other approvers${a.approvers ? `: ${a.approvers}` : ''}.` : a.reason === 'author' ? 'You changed it, so somebody else approves it.' : a.reason === 'not_a_person' ? 'Only people approve it.' : null
   const who = a.by.length ? `Approved by ${a.by.map((x) => x.name).join(', ')}.` : ''
   return <ToneBadge tone={a.mayApprove ? 'info' : 'muted'} className="font-normal tabular-nums" data-testid="task-approvals" title={[who, why, a.rules.length ? `Rules: ${a.rules.join(', ')}` : ''].filter(Boolean).join(' ')}>{a.by.length} of {a.need} approvals{publish ? ' to publish' : ''}</ToneBadge>
 }

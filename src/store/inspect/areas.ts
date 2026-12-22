@@ -31,7 +31,7 @@ export const areaLabel = (id: AreaId) => BY_ID.get(id)?.label ?? id
 const EXACT: Record<string, AreaId> = {
   documents: 'content', datasets: 'content', projects: 'content', releases: 'content', release_documents: 'content', trash: 'content',
   redirects: 'content', route_paths: 'content', i18n_dictionary: 'content', schema_versions: 'content', structure_versions: 'content',
-  asset_uploads: 'content', asset_folders: 'content', asset_phashes: 'content', document_schedules: 'content', saved_views: 'content',
+  asset_uploads: 'content', asset_folders: 'content', asset_phashes: 'content', document_schedules: 'content', document_reviews: 'content', saved_views: 'content',
   presence: 'content', // TES-434: who has a document open (ephemeral)
   preview_links: 'content', // TES-561
   revisions: 'history', transactions: 'history', revision_retention_runs: 'history',

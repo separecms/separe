@@ -375,8 +375,8 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 
 - AI providers and their keys, of the server and of organizations, and whose connection a project uses.
 - The email transport and its credentials, the sender and the domain, for projects, organizations and the server.
-- Chat channels (chat connections) and notification channels.
-- Where a digest goes besides people: its channels and chat spaces, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
+- The chat app (chat connections) and notification channels. Resuming a part an upgrade paused ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)) waits for a person's approval, as turning a module on does.
+- Where a digest goes besides people: its channels, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
 - Backup targets of projects, organizations and the server, and an organization's [backup policy](../guides/organization-backups.md). Agents read the policy and its state.
 - The social embeds token and secret plugin settings.
 
@@ -416,7 +416,7 @@ A website's firewall helper keeps its two token routes (`GET …/firewall/snapsh
 These calls wait for a person whatever the agent's policy says. [Approval rules](../guides/approvals.md#approval-rules) can make more calls wait or ask for more approvers, never fewer.
 
 - Turning modules and plugins on and off, for projects, organizations and the server.
-- Installing and uninstalling plugins; plugin settings without secrets (the bundled plugins' `og_configure`, `og_install_font`, `seo_configure` and `geo_llms_txt_update` too).
+- Installing and uninstalling plugins; plugin settings without secrets (the bundled plugins' `seo_card_types`, `seo_card_font`, `seo_configure` and `seo_llms_txt_update` too).
 - Webhooks and CORS origins.
 - `promote_dataset`, `import_project_settings` (`PUT …/settings-file`) and copying a project to another server.
 - Allowing more preview link sharing: **Who can share** set to `editors` or `admins` (`PATCH …/preview-links/settings`, `update_settings` section `previewLinks`). Setting it to `nobody` is agent work.
@@ -769,7 +769,7 @@ What each operation needs:
 - **Delete a note:** its author, or `admin` for a shared note.
 - **Delete a notebook:** `admin`, or who created it.
 - **Subscribe and unsubscribe yourself:** a person who reads the note. Adding or removing other subscribers needs edit access.
-- **Its discussion:** the comment routes and tools, with the read rule of the note, with or without the comments module.
+- **Its discussion:** the comment routes and tools, with the read rule of the note, with or without Comments.
 
 ### Email and dictionary
 

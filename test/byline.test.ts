@@ -132,7 +132,7 @@ test('the two-way relation lists every story that credits the author (GROQ throu
 })
 
 test('GEO JSON-LD: several authors are an array of Person; editing maps to editor, photos and the rest to contributor', async () => {
-  const { pageJsonLd } = (await import('../plugins/geo/studio/lib/jsonld.js' as string)) as any
+  const { pageJsonLd } = (await import('../plugins/seo/studio/ai/lib/jsonld.js' as string)) as any
   const person = (name: string) => ({ name, kind: 'person' })
   const [article] = pageJsonLd({ title: 'T', url: 'https://x.test/t', authors: [person('Ada'), person('Bo')],
     credits: [{ role: 'editing', entity: person('Cy') }, { role: 'photos', entity: person('Di') }, { role: 'interviews', entity: person('Ed') }] })

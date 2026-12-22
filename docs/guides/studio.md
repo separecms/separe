@@ -165,12 +165,12 @@ The tools, by section (the sections of **More**):
   - **Calendar**: for everyone with `content:read`. What is scheduled, planned and published, by day ([Publishing calendar](calendar.md)).
   - **Presentation**: shown when the project or a site has a draft preview URL ([Visual editing](visual-editing.md#the-presentation-tool)).
   - **Translations**: shown when the project has more than one language ([Translations](#translations)).
-  - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while their modules are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
+  - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while those are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
 - **Work**:
   - **Inbox**: always shown. What needs you, your updates, your work in flight and **All tasks** ([Inbox](inbox.md)). It has no number: the bell carries the count.
   - **Submissions**: shown when the schema has a [form](forms/submissions.md#submissions) type you may read. It shows the number of unread submissions.
-  - **Notes**: when the [notes module](../self-hosting/modules.md#notes-notes) is on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
-  - **Discussions**: when the [discussions module](../self-hosting/modules.md#discussions-discussions) is on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
+  - **Notes**: when [notes](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
+  - **Discussions**: when [discussions](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
   - [Automations](#automations): when the automations module is on, with `automations:read`.
 - **Insights**:
   - **Analytics**: when the analytics module is on, with `analytics:read`. It has four tabs: **Overview**, **Requests** (the log, grouped by endpoint, source, caller or another dimension, or live), **Queries** and **Usage**. Alert rules are in its **Settings** ([Analytics](../self-hosting/analytics.md#the-studio)).
@@ -399,7 +399,7 @@ Opening it then shows the content at once. Only what you may read is preloaded.
 [Modules](../self-hosting/modules.md) are parts of Separe's core that you switch on or off. Plugins are extensions with their own versions and settings. Both are switched on one page with the same layout at every level: **Server admin › Modules & plugins** for the server, **Modules & plugins** in an organization's settings, and **Settings › Modules & plugins** in a project.
 
 - **On by default**: AI (Server admin › AI, Settings › AI, the assistant and the ✨ AI assist menus), forms and Submissions, and discussions.
-- **Off by default**: AI agents, automations, notifications, digests, the firewall, the translation workflow, analytics, user profiles, comments, notes, feeds and chat channels.
+- **Off by default**: AI agents, automations, notifications (rules, digests and the chat app), the firewall, the translation workflow, analytics, user profiles, comments, notes and feeds.
 - **Not modules**: email providers, Presentation, server backups, the publishing calendar, type locks and preview links are core. The magic link, answering other servers' reachability checks and client details are switched on their own pages ([Not modules](../self-hosting/modules.md#not-modules)).
 
 An instance admin turns them on or off in **Server admin › Modules & plugins**. Each module's **Details** there says what keeps working while it is off, and turning one off asks first. An organization's administrator or a project admin can turn one off for their projects.

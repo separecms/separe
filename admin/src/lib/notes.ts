@@ -1,4 +1,4 @@
-// TES-586: project notes in the Studio (the notes module; server: src/notes/service.ts, src/server/routes/notes.ts):
+// TES-586: project notes in the Studio (the notes part; server: src/notes/service.ts, src/server/routes/notes.ts):
 // types, the API client, query keys and hooks. Notes are documents of the built-in private type separe.note, edited
 // with the page editor; their writes go through the notes routes (the document routes refuse them).
 import type { QueryClient } from '@tanstack/react-query'

@@ -62,6 +62,7 @@ The same pages are in three more places:
 | [Page builder](guides/page-builder.md) | Arrays of section objects with previews and presets; rendering them. |
 | [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
 | [User profiles and author pages](guides/profiles.md) | A profile per person with an audience per field, custom profile fields, public profiles and author archives. |
+| [Workspace](guides/workspace.md) | The module with comments, discussions and notes: its three switches, what they share and who sees what. |
 | [Comments](guides/comments.md) | Private comment threads on a document, a field or a block: replies, `@mentions`, reactions, the side panel, Waiting for me, notifications, MCP tools. An optional module, turned on per type. |
 | [Inbox](guides/inbox.md) | Needs you, Updates, My work and All tasks in one place, opened from the bell: the one count, snooze, done, review requests, followed views, email per kind, approval rules (two approvers for publishing) and reminders. |
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
@@ -86,8 +87,7 @@ The same pages are in three more places:
 | [Forms: Submissions](guides/forms/submissions.md) | The Submissions queue, notifications by email and webhooks, retention and GDPR. |
 | [Localization](guides/localization.md) | Languages and fallbacks, field-level and document-level translation, the translation workflow. |
 | [URLs and routing](guides/urls-and-routing.md) | Language prefixes, translated slugs, document URLs, redirects, hreflang. |
-| [Feeds](guides/feeds.md) | RSS, Atom and JSON Feed of the website: per site, type, term and author, the full text, serving them on the website, autodiscovery and WebSub. An optional module. |
-| [Custom feeds](guides/custom-feeds.md) | One type exported as XML, JSON or CSV with the elements or columns you name, mapped to field paths: partner feeds, data exports, catalogues and spreadsheets. |
+| [Feeds](guides/feeds.md) | RSS, Atom and JSON Feed of the website, custom feeds of a type as XML, JSON or CSV, serving both on the website, autodiscovery and WebSub. An optional module. |
 | [Multisite](guides/multisite.md) | Several websites from one project: site-scoped types and per-site singletons. |
 | [TypeScript types](guides/typescript.md) | `separe typegen` for the schema, and typed queries with `defineQuery()`. |
 | [The command line](guides/cli.md) | The two CLIs (`separe` for websites, `separe-server` for servers) and when to use which, login and targets, the everyday commands for website developers, operators and agents, with screenshots. |
@@ -122,8 +122,8 @@ The same pages are in three more places:
 | [Visual editing](guides/visual-editing.md) | Click-to-edit on the draft-mode site: the Presentation tool, content source maps and stega. |
 | [Live content](guides/live-content.md) | Server-Sent Events of content changes for websites, the Studio and agents. |
 | [Webhooks](guides/webhooks.md) | Events, deploy hooks for Vercel, Netlify, Cloudflare Pages and GitHub Actions, waiting for more changes, filters and projections, signing secrets, recipes. |
-| [Notifications to channels](guides/notification-channels.md) | Send chosen activity to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS: channels, rules with a preview, bursts, limits, quiet hours and the delivery log, at the server, an organization or a project. An optional module. |
-| [Digests](guides/digests.md) | Scheduled emails an administrator defines for a project or an organization: sections from the dashboard widgets, recipients by role or subscription, a schedule, a live preview and the history. Each recipient sees only what they may read. An optional module. |
+| [Notifications to channels](guides/notification-channels.md) | Send chosen activity to Google Chat, Slack, Microsoft Teams, Discord, a signed webhook, email addresses or SMS: channels, rules with a preview, bursts, limits, quiet hours and the delivery log, at the server, an organization or a project. An optional module. |
+| [Digests](guides/digests.md) | Scheduled emails an administrator defines for a project or an organization: sections from the dashboard widgets, recipients by role or subscription, a schedule, a live preview and the history. Each recipient sees only what they may read. Part of the Notifications module. |
 
 ## SEO and AI search
 
@@ -135,8 +135,8 @@ The same pages are in three more places:
 | [SEO: sitemaps and robots.txt](guides/seo/sitemaps.md) | The sitemap, robots.txt and the Google News sitemap. |
 | [SEO: settings, agents and HTTP routes](guides/seo/settings-and-agents.md) | The plugin's settings, MCP tools and HTTP routes. |
 | [Menus](guides/menus.md) | The built-in Menus plugin: menu documents with nested items, locations per site, the tree editor, deleted and unpublished pages, the website helper, MCP tools. |
-| [Share images](guides/share-images.md) | The built-in Share images plugin: which types get cards, generated og:image cards from templates in code and the Studio, previews, caching, MCP tools. |
-| [AI visibility (GEO)](guides/geo.md) | The built-in GEO plugin: the site's `llms.txt` and Markdown pages, AI crawler rules, citation-readiness checks. |
+| [Share images](guides/share-images.md) | Share images, a part of the SEO plugin: which types get cards, generated og:image cards from templates in code and the Studio, previews, caching, MCP tools. |
+| [AI visibility (GEO)](guides/geo.md) | AI visibility, a part of the SEO plugin: the site's `llms.txt` and Markdown pages, AI crawler rules, citation-readiness checks. |
 | [SEO insights](guides/seo-insights.md) | The SEO insights plugin: Google Search Console data per page and site, opportunities, internal link suggestions. |
 
 ## AI agents
@@ -149,7 +149,7 @@ The same pages are in three more places:
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
 | [AI feedback, evals and traces](guides/ai-evals.md) | Thumbs on answers and runs, eval cases of custom agents as dry runs, comparing an edited instruction, cost per agent, the OpenTelemetry trace export. |
 | [AI assistant](guides/ai-assistant.md) | The Studio's chat panel: tool steps, proposals you apply to drafts, schema changes, the knowledge base with citations, the assistant agent and its persona, what the model reads, runs, governance, privacy and audit, limits. |
-| [Chat channels](guides/chat-channels.md) | The assistant and approvals in Google Chat: a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. An optional module. |
+| [Chat app](guides/chat-channels.md) | The assistant and approvals in Google Chat: a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. Part of the Notifications module. |
 
 ## Self-hosting and operations
 
@@ -239,7 +239,7 @@ The same pages are in three more places:
 |---|---|
 | [Plugins](extending/plugins.md) | Install and enable plugins (Server admin › Modules & plugins, Settings › Modules & plugins), the built-in plugins, settings screens. |
 | [Plugins: write a plugin](extending/plugins/write-a-plugin.md) | A tutorial that writes one from scratch with plugin API 2, tests and packages it. |
-| [AI Assets](extending/ai-assets.md) | The optional AI Assets plugin: image generation, alt text, focal points. |
+| [AI Assets](extending/ai-assets.md) | The optional AI Assets plugin: image generation and edits. |
 | [Custom blocks and sections](extending/custom-blocks-and-sections.md) | A plugin that ships a rich-text block and a page-builder section (Separe's ACF Blocks): the types, the Studio previews, adding them to a field, React components for the website, agents, tests. |
 
 ## Migrating
@@ -337,7 +337,7 @@ The same pages are in three more places:
 |---|---|
 | [GROQ-lite](reference/groq-lite.md) | Grammar, operators, functions, perspectives, cache tags, differences from GROQ. |
 | [Menus](reference/menus.md) | The `menu` and `menuItem` types, settings, which menu a location shows, resolved items, routes, MCP tools, the Next.js helper and errors of the Menus plugin. |
-| [Share images](reference/share-images.md) | `options.og`, `defineOgTemplate` and the bindings, theme tokens, settings, routes, MCP tools and errors of the Share images plugin. |
+| [Share images](reference/share-images.md) | `options.og`, `defineOgTemplate` and the bindings, theme tokens, settings, routes, MCP tools and errors of Share images. |
 | [Schema](reference/schema.md) | Every type and field key. |
 | [Schema: types](reference/schema/types.md) | Every key of a type. |
 | [Schema: fields](reference/schema/fields.md) | Every key of a field. |

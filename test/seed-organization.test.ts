@@ -46,7 +46,7 @@ test('the Demo site in a new organization: existing accounts untouched, demo peo
   const orgsBefore = app.identity.orgs.list().map((o) => o.id)
 
   // The areas that notify people are on, as on a server that shows the whole demo.
-  setInstanceModules(app, { notes: true, comments: true, discussions: true })
+  setInstanceModules(app, { 'workspace.notes': true, 'workspace.comments': true, 'workspace.discussions': true })
   const seeded = await seed(app, { quiet: true, organization: 'Internal demo' })
 
   // The seed is quiet: the accounts that existed get nothing of the demo project under the bell or in a digest, while

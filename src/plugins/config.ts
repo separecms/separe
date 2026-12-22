@@ -18,6 +18,8 @@ export interface ResolvedEntry {
   manifestFile?: string
   /** Whether the config entry set `enabled` (otherwise the manifest's `defaultEnabled` decides the project default). */
   enabledExplicit?: boolean
+  /** TES-892: the project default of the plugin's parts, `{ "<part>": true | false }`. */
+  parts?: Obj
 }
 
 /** Turn one `plugins: [...]` entry into a validated plugin. Module specifiers resolve relative to `baseDir`. */
@@ -27,6 +29,7 @@ export async function resolvePluginEntry(entry: PluginEntry, baseDir: string): P
   let enabled = true
   let enabledExplicit = false
   let includePrivate: boolean | undefined
+  let parts: Obj | undefined
   if (isObj(entry) && 'use' in entry) {
     const ip = (entry as { includePrivate?: unknown }).includePrivate
     if (ip !== undefined && typeof ip !== 'boolean') throw new ConfigError('Plugin entry "includePrivate" must be true or false')
@@ -34,6 +37,9 @@ export async function resolvePluginEntry(entry: PluginEntry, baseDir: string): P
     use = entry.use
     if (entry.options !== undefined && !isObj(entry.options)) throw new ConfigError('Plugin entry "options" must be an object')
     options = (entry.options as Obj) ?? {}
+    const pt = (entry as { parts?: unknown }).parts
+    if (pt !== undefined && !isObj(pt)) throw new ConfigError('Plugin entry "parts" must be an object like { "<part>": false }')
+    parts = pt as Obj | undefined
     if (entry.enabled !== undefined) { enabled = entry.enabled !== false; enabledExplicit = true }
   }
   let source = 'inline'
@@ -72,7 +78,7 @@ export async function resolvePluginEntry(entry: PluginEntry, baseDir: string): P
       if (m) { manifest = m.manifest; manifestFile = m.file }
     } catch (e) { throw new ConfigError(`${plugin.name}: invalid manifest: ${(e as Error).message}`) }
   }
-  return { plugin, source, options, enabled, enabledExplicit, modulePath, includePrivate, manifest, manifestFile }
+  return { plugin, source, options, enabled, enabledExplicit, modulePath, includePrivate, manifest, manifestFile, parts }
 }
 
 function resolveSpecifier(spec: string, baseDir: string): string {

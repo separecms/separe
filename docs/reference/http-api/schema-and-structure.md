@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # HTTP API: schema and structure
@@ -322,13 +322,15 @@ The Studio's navigation as data. Guide: [Structure](../../guides/structure.md).
 | any | `/plugins/<name>/…` | plugin-defined | Routes added by plugins. |
 | GET | `/plugins/seo/:projectId/{meta,robots,robots.txt}` | public for published content of public datasets | Built-in SEO plugin: page metadata and robots rules for websites. See [SEO: HTTP routes](../../guides/seo/settings-and-agents.md#http-routes). |
 | GET | `/plugins/seo/:projectId/{analyze,context,keyphrases,audit,sitemap/check,settings/check}` | `content:read` | Built-in SEO plugin: analysis, site audit, sitemap check and settings check. |
-| GET, POST | `/plugins/geo/:projectId/…` | public for published content of public datasets; `content:read` otherwise | The built-in [GEO plugin](../../guides/geo.md#http-routes): `llms.txt`, `llms-full.txt`, `md`, `jsonld`, `robots`, `llms-preview`, `audit`, `hits`. |
+| GET, POST | `/plugins/seo/:projectId/{llms.txt,llms-full.txt,md,jsonld,hits,…}` | public for published content of public datasets; `content:read` otherwise | [AI visibility](../../guides/geo.md#http-routes), a part of the SEO plugin. |
+| GET | `/plugins/seo/:projectId/{card/…,cards/…}` | public for published content of public datasets; `content:read` for previews | [Share images](../share-images.md#http-routes), a part of the SEO plugin. |
+| GET, POST | `/plugins/geo/:projectId/{llms.txt,llms-full.txt,md,jsonld,robots,hits}`, `/plugins/og/:projectId/{card/…,info}` | as the route they stand for | The same answers at the addresses websites and shared links may hold. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset` | `content:read`; none for `published` on a public dataset | `{ taxonomies: [{ name, title, hierarchical, maxDepth, terms }] }`. `?perspective=drafts` (default) or `published`. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy` | `content:read` | The term tree with usage counts. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/usage/:id` | `content:read` | Documents that use a term. |
 | GET | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/export` | `content:read` | CSV, or JSON with `?format=json`. |
 | POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/import` | `content:write` | `{ csv \| rows, dryRun?, publish?, skipErrors? }`, or a raw `text/csv` body with the options in the query. |
-| POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/merge` | `content:publish` | `{ source, target, mode?, dryRun? }`: move every use of `source` to `target` (`422 merge_*`). |
+| POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/merge` | `content:publish` | `{ source, target, mode?, dryRun?, reviewException? }`: move every use of `source` to `target` (`422 merge_*`). |
 | POST | `/p/:projectId/v1/taxonomies/:dataset/:taxonomy/move` | `content:write` | `{ id, parent?, index? \| before? \| after?, dryRun? }`: re-parent or reorder a term (`422 not_hierarchical`; `400` when `before`/`after` is not a sibling under the new parent or `index` is not a number). |
 | GET | `/p/:projectId/v1/tree/:dataset/:type` | `content:read` | The pages of a [tree type](../../guides/knowledge-base.md) in display order. |
 | POST | `/p/:projectId/v1/tree/:dataset/:type/move` | `content:write` | `{ id, parent?, before? \| after? \| index?, dryRun? }`: move and/or reorder a page; its subtree follows. |

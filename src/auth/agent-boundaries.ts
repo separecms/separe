@@ -24,6 +24,7 @@ import { callScope } from '../activity/scope.ts'
 import { aiCall } from '../ai/runtime/scope.ts'
 import { DigestStore } from '../digest/store.ts'
 import { changesTargets, targetsOf } from '../digest/audience.ts'
+import { ownPause, PARTS, type Place } from '../notifications/pause.ts'
 
 export type Tier = 'agent' | 'approval' | 'studio'
 
@@ -35,9 +36,9 @@ const AREAS = {
   'ai-providers': { label: 'AI providers and their keys', project: 'settings/ai/settings', organization: 'settings/ai/connections', instance: 'ai/providers' },
   'ai-governance': { label: 'AI settings (who may use AI, models and budget)', project: 'settings/ai/settings', instance: 'ai/projects' },
   'ai-telemetry': { label: 'AI trace export', instance: 'ai' },
-  'chat-connections': { label: 'Chat channels', project: 'settings/ai/chat' },
-  'notification-channels': { label: 'Notification channels', project: 'settings/notifications', organization: 'settings/notifications', instance: 'notifications' },
-  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/digests', organization: 'settings/digests', instance: 'digests' },
+  'chat-connections': { label: 'Chat app', project: 'settings/notifications/chat' },
+  'notification-channels': { label: 'Notification channels', project: 'settings/notifications/channels', organization: 'settings/notifications/channels', instance: 'notifications/channels' },
+  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/notifications/digests', organization: 'settings/notifications/digests', instance: 'notifications/digests' },
   'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
@@ -123,7 +124,7 @@ function pluginSettingsBoundary(app: App | undefined, plugin: string | undefined
 }
 
 /**
- * TES-819 (owner, 2026-12-17): where a digest goes besides people (notification channels, chat spaces) and the role
+ * TES-819 (owner, 2026-12-17): where a digest goes besides people (notification channels) and the role
  * its copy is rendered as are Studio only. A write that adds, changes or removes them (its dry run too) is refused to
  * agents; a write that leaves them as stored is agent work, and so is everything else of a digest. Deleting a digest
  * that has targets removes them, so it is the Studio's too. Without the app (no stored digest to compare), naming
@@ -137,6 +138,16 @@ function digestBoundary(app: App | undefined, place: { pid?: string; oid?: strin
   if (deleting) return targetsOf(prev?.definition).length ? studio('digest-targets') : AGENT
   if (id && !app) return has(body, 'targets', 'audienceRole') ? studio('digest-targets') : AGENT
   return changesTargets(prev?.definition ?? null, body) ? studio('digest-targets') : AGENT
+}
+
+/**
+ * TES-889: pausing a part of the notifications module, and lifting a pause, is agent work. Changing a pause an upgrade
+ * left (the part was off here as a module of its own; an end time would lift it too) needs a person's approval, as
+ * turning a module on does.
+ */
+function partPauseBoundary(app: App | undefined, place: Place, body: unknown): Boundary {
+  if (!app) return approval('modules')
+  return PARTS.some((p) => isObj(body) && p === body.part && ownPause(app, p, place)?.reason === 'upgrade') ? approval('modules') : AGENT
 }
 
 // ---------------------------------------------------------------- routes
@@ -194,6 +205,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/ai`, studio('ai-providers')],
   ['DELETE', `${I}/email`, studio('email-transport')], [W, `${I}/email`, ({ body }) => emailBoundary(body)], [W, `${I}/email/**`, A],
   [W, `${I}/notification-channels/**`, studio('notification-channels')], [W, `${I}/notification-rules/**`, A], [W, `${I}/notification-deliveries/**`, A],
+  ['PUT', `${I}/notification-pauses`, ({ body, app }) => partPauseBoundary(app, { level: 'instance', projectId: null, organizationId: null }, body)],
   [W, `${I}/backups/targets/**`, studio('backup-targets')],
   ['DELETE', `${I}/backups/archives/:id`, studio('server-backups')], [W, `${I}/backups/archives/:id/restore/**`, studio('server-backups')], [W, `${I}/backups/restore/**`, studio('server-backups')],
   [W, `${I}/backups/**`, A],
@@ -219,6 +231,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
   [W, `${O}/backups/**`, studio('backup-targets')], // TES-925: the policy, its targets and its runs
   [W, `${O}/notification-channels/**`, studio('notification-channels')],
+  ['PUT', `${O}/notification-pauses`, ({ body, params, app }) => partPauseBoundary(app, { level: 'organization', projectId: null, organizationId: params.oid }, body)],
   ['POST', `${O}/ai/test`, A], ['POST', `${O}/ai/models`, A], [W, `${O}/ai`, studio('ai-providers')], // TES-864
   [W, `${O}/ai/instructions/**`, studio('ai-instructions')], [W, `${O}/ai/personas`, studio('ai-personas')], [W, `${O}/ai/agent-templates/**`, studio('ai-agents')],
   ['PUT', `${O}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
@@ -244,6 +257,7 @@ export const ROUTE_RULES: RouteRule[] = [
   // secrets and connections
   ['DELETE', `${P}/email`, studio('email-transport')], [W, `${P}/email`, ({ body }) => emailBoundary(body)],
   [W, `${P}/notification-channels/**`, studio('notification-channels')],
+  ['PUT', `${P}/notification-pauses`, ({ body, params, app }) => partPauseBoundary(app, { level: 'project', projectId: params.pid, organizationId: null }, body)],
   [W, `${P}/chat-connections/**`, studio('chat-connections')],
   [W, `${P}/backup/targets/**`, studio('backup-targets')],
   [W, `${P}/embed/settings`, studio('social-embeds')],
@@ -384,7 +398,7 @@ const BY_CALL: Record<string, (args: Obj, app?: App) => Boundary> = {
 const APPROVAL_TOOLS: Record<string, AreaId> = {
   promote_dataset: 'promote', import_project_settings: 'settings-file',
   // the bundled plugins' configuration tools are plugin settings
-  og_configure: 'plugins', og_install_font: 'plugins', seo_configure: 'plugins', geo_llms_txt_update: 'plugins',
+  seo_card_types: 'plugins', seo_card_font: 'plugins', seo_configure: 'plugins', seo_llms_txt_update: 'plugins',
 }
 
 /**
@@ -442,10 +456,9 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   // the server (instance admins' credentials)
   'get_instance_status', 'get_server_backups', 'preview_server_backup_retention', 'run_server_backup', 'verify_server_backup', 'list_ai_models',
   // the bundled plugins' tools
-  'geo_audit', 'geo_crawler_hits', 'geo_llms_txt', 'geo_llms_txt_check_site', 'geo_page', 'geo_robots', 'menus_location', 'menus_overview', 'og_preview', 'og_templates', 'og_regenerate',
+  'seo_ai_audit', 'seo_crawler_hits', 'seo_llms_txt', 'seo_llms_txt_check', 'seo_ai_page', 'seo_robots', 'menus_location', 'menus_overview', 'seo_card_preview', 'seo_card_templates', 'seo_card_regenerate',
   'seo_audit', 'seo_meta', 'seo_settings_check', 'seo_sitemap_check', 'seo_insights_document', 'seo_insights_links', 'seo_insights_opportunities', 'seo_insights_site',
-  'seo_insights_test_connection', 'seo_insights_sync', 'ai_assets_describe_image', 'ai_assets_edit_image', 'ai_assets_generate_image', 'ai_assets_status', 'ai_assets_suggest_hotspot',
-  'ai_assets_suggest_tags',
+  'seo_insights_test_connection', 'seo_insights_sync', 'ai_assets_edit_image', 'ai_assets_generate_image', 'ai_assets_status',
 ])
 
 /** Is the tool's tier decided in this table (the coverage test asks)? */

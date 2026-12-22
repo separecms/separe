@@ -147,7 +147,7 @@ function applyPlan(app: App, access: Access, projectId: string, runId: string, p
   const transactions: string[] = []
   for (const [dataset, mutations] of plan) {
     const ctx = { project, ds: app.dataset(project, dataset), access }
-    const r = app.content.mutate(ctx, mutations, { strict: false, ...(tag ? { agent: tag } : {}) })
+    const r = app.content.mutate(ctx, mutations, { strict: false, review: { restore: true }, ...(tag ? { agent: tag } : {}) })
     if (r.transactionId) transactions.push(r.transactionId)
   }
   return transactions

@@ -1,4 +1,4 @@
-// TES-833: Account › Chat accounts (the chat module is on in the demo). The demo admin's sample linked account is
+// TES-833: Account › Chat accounts (the notifications and ai modules are on in the demo). The demo admin's sample linked account is
 // listed; Get a link code shows the one-time message to send to the app; the direct message switches save; Unlink asks
 // first (cancelled here: the demo's linked account stays for the other specs). No chat platform is called. Desktop width.
 import { test, expect } from '../support/fixtures.ts'

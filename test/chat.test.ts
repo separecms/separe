@@ -9,7 +9,7 @@
 //   - a held call arrives as a card: Run decides it as the person, the card is updated, the assistant continues
 //   - a Needs you item reaches the person's direct message as a card that says what each decision does; Reject needs a
 //     reason; Approve keeps an agent's change and publishes nothing
-//   - a notification channel of kind chat posts as the app into a space
+//   - a notification channel of kind google_chat with a connection posts as the app into a space
 //   - the sender rate limit, the durable queue (a row a stopped process left), unlinking, the module switch
 import './all-modules.ts'
 process.env.SEPARE_SECRET_KEY ??= 'test-secret-key-for-chat-connections-0123456789'
@@ -306,10 +306,10 @@ test('a Needs you item reaches the direct message as a card; Reject needs a reas
   assert.equal(approved?.via, 'chat', `the approval from the card is recorded via chat: ${JSON.stringify(approved)}`)
 })
 
-test('a notification channel of kind chat posts as the app into a space', async () => {
-  const bad = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Team space', kind: 'chat', connectionId: 'chc_00000000000000000000', space: 'spaces/AAQATeam' } })
+test('a notification channel of kind google_chat with a connection posts as the app into a space', async () => {
+  const bad = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Team space', kind: 'google_chat', connectionId: 'chc_00000000000000000000', space: 'spaces/AAQATeam' } })
   assert.equal(bad.status, 422)
-  const r = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Team space', kind: 'chat', connectionId: conn.id, space: 'spaces/AAQATeam' } })
+  const r = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Team space', kind: 'google_chat', connectionId: conn.id, space: 'spaces/AAQATeam' } })
   assert.equal(r.status, 201, r.text)
   const before = chatPosts().length
   const t = await call('POST', `/v1/projects/${pid}/notification-channels/${r.json.channel.id}/test`)
@@ -324,7 +324,7 @@ test('deleting a connection that notification channels use is refused, with the 
   const other = await call('POST', C, { body: { name: 'Second app' } })
   assert.equal(other.status, 201, other.text)
   const id = other.json.connection.id as string
-  const ch = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Editors space', kind: 'chat', connectionId: id, space: 'spaces/AAQAEditors' } })
+  const ch = await call('POST', `/v1/projects/${pid}/notification-channels`, { body: { name: 'Editors space', kind: 'google_chat', connectionId: id, space: 'spaces/AAQAEditors' } })
   assert.equal(ch.status, 201, ch.text)
   const listed = (await call('GET', C)).json.connections.find((c: { id: string }) => c.id === id)
   assert.deepEqual(listed.channels, [{ id: ch.json.channel.id, name: 'Editors space' }], 'the Studio sees which channels use it')
@@ -369,12 +369,12 @@ test('unlink from the chat and from Separe; the module switch hides everything',
   await send(event('unlink'))
   assert.match(lastText(), /^Unlinked\./)
   assert.equal((await call('GET', '/v1/auth/chat-links', { cookie: editor.cookie, csrf: editor.csrf })).json.links.length, 0)
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { chat: false } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { notifications: false } } })).status, 200)
   const r = await send(event('hello'))
   assert.equal(r.status, 404)
   assert.equal(r.json.error.code, 'module_disabled')
   assert.equal((await call('GET', C)).status, 404)
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { chat: true } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/modules`, { body: { modules: { notifications: true } } })).status, 200)
 })
 
 test('Google Chat text: no pings, no forged links, Markdown links and bold', () => {

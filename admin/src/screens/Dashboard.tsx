@@ -5,7 +5,7 @@
 // TES-725 (0.135): a dashboard deployed from code (defineDashboard in separe.config.ts) is read-only here: a notice says
 // where to change it, and an admin can hand it to live editing (Edit in the Studio; a dry run's note first).
 // TES-779, TES-822: that notice is a quiet chip in the header, its text and the button in a popover.
-// TES-817: Start from a template (the gallery, components/dashboard/TemplateGallery.tsx) from the empty dashboard, Edit
+// TES-817: Start from a template (the gallery, components/dashboard/DashboardTemplates.tsx) from the empty dashboard, Edit
 // dashboard and, for a dashboard managed in code, the popover (Copy as code).
 // TES-817 (K2): a dashboard with several tabs shows them above the widgets (the person's tabs; ?tab= in the address);
 // the tabs, the editor and the gallery are components/dashboard/ArrangedDashboard.tsx (the organization home uses it too).

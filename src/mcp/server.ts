@@ -798,7 +798,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
       }
       const run = () => (tool as Tool).run(args, { project, ds: dsx, access })
       // TES-560: the writes of a held call a person approved carry that approval (the content was in its arguments).
-      return opts.approvalId && opts.approvedBy && opts.heldAt && access.agent ? runApprovedBy({ userId: opts.approvedBy, tag: access.agent, heldAt: opts.heldAt }, run) : run()
+      return opts.approvalId && opts.approvedBy && opts.heldAt && access.agent ? runApprovedBy({ userId: opts.approvedBy, tag: access.agent, heldAt: opts.heldAt, task: `call:${opts.approvalId}` }, run) : run()
     })())
     // TES-551: a tool shared with the agent runtime may return data with a summary; MCP clients get the data.
     if (result instanceof ToolOutput) return { result: result.data }

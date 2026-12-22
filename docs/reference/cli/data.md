@@ -62,7 +62,7 @@ Subcommands:
 - **`export [<dataset>]`**: writes a `.tar.gz` of one dataset (the argument or `--dataset`), or of the project.
   - A project export holds the settings, custom roles and the datasets in `--datasets a,b`, or all.
   - `--no-assets`, `--no-drafts`, `--types a,b`.
-  - `--with-comments`: also the comments of the exported documents, with their attachments and reactions (private; off by default; needs the comments module) ([Export with comments](../../self-hosting/backups-and-migration.md#export-with-comments)).
+  - `--with-comments`: also the comments of the exported documents, with their attachments and reactions (private; off by default; needs Comments) ([Export with comments](../../self-hosting/backups-and-migration.md#export-with-comments)).
   - A selection of one dataset: `--ids a,b` (document ids and asset ids), `--query '<GROQ-lite>'` (every `_id` in its result) and `--references direct` (the documents they reference). It holds only the media its documents use. Over HTTP, it is sent as `POST …/export` ([Export a selection](../../self-hosting/backups-and-migration.md#export-a-selection)).
   - The file is created with mode `0600`: an export holds drafts, private types and form entries. `backup show --out` writes its file the same way.
   - `--out <file>`, or `--put <presigned URL>`. A folder (`--out backups/`) gets the default file name, `separe-<dataset>-<date>.tar.gz`. A failed `PUT` stops with `upload_failed`.

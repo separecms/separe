@@ -28,7 +28,7 @@ import { waitsFor } from './service.ts'
 import { taskPath } from './paths.ts'
 import { ViewService } from '../views/service.ts'
 import { documentTitle } from '../schema/title.ts'
-import { personMayRead } from '../comments/mentions.ts'
+import { personMayRead } from '../workspace/mentions.ts'
 import { readerDate } from '../lib/time-zone.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 

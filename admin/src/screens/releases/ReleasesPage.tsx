@@ -33,6 +33,8 @@ import { pageColumn } from '@/components/app/layout' // TES-880
 import { Pagination, useTableState } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReleaseFormDialog, ScheduleDialog } from '@/components/releases/ReleaseDialogs'
+import { ReleaseReviews, reviewsOf } from '@/components/reviews/ReleaseReviews' // TES-584
+import { PublishWithoutReviewDialog } from '@/components/reviews/DocumentReview'
 import { invalidateDesk } from '@/components/structure/api'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
@@ -152,6 +154,7 @@ function ReleaseDetail({ id }: { id: string }) {
   const previewSharing = usePreviewSharing(q.data?.state === 'active' || q.data?.state === 'scheduled') // TES-888: Who can share
   const [scheduling, setScheduling] = useState(false)
   const [adding, setAdding] = useState(false) // TES-827
+  const [exceptionOpen, setExceptionOpen] = useState(false) // TES-584
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const canWrite = p.can('content:write')
@@ -185,10 +188,11 @@ function ReleaseDetail({ id }: { id: string }) {
   const open_ = r.state === 'active' || r.state === 'scheduled'
   const canAdd = r.state === 'active' && canWrite // TES-827: a scheduled release is locked
   const canSharePreview = open_ && p.can('preview:share') && previewSharing.data?.canShare !== false // TES-561, TES-888: Who can share
-  const invalidCount = report.data?.documents.filter((d) => !d.valid).length ?? 0
+  const reviews = reviewsOf(report.data) // TES-584: versions that only miss an approval are not invalid
+  const invalidCount = (report.data?.documents.filter((d) => !d.valid).length ?? 0) - reviews.ids.length
   const valid = report.data?.valid ?? false
   const publishBlock = !canPublish ? 'You need the content:publish permission.' : !r.documents.length ? 'Add documents first.'
-    : report.isLoading ? 'Checking…' : !valid ? (report.data?.error?.message ?? `${invalidCount} document${invalidCount === 1 ? '' : 's'} have errors.`) : ''
+    : report.isLoading ? 'Checking…' : reviews.only ? 'Its documents need a review first.' : !valid ? (report.data?.error?.message ?? `${invalidCount} document${invalidCount === 1 ? '' : 's'} have errors.`) : ''
   const publish = () => act('publish', async () => {
     if (!(await confirmDialog({ title: `Publish “${r.title}” now?`, description: <>{r.documents.length === 1 ? 'Its document goes live.' : `All ${r.documents.length} documents go live at once.`} If one fails, nothing is published.{r.state === 'scheduled' && ' The schedule is replaced by publishing now.'}</>, confirmLabel: 'Publish release' }))) return
     await rapi.publish(id)
@@ -264,7 +268,8 @@ function ReleaseDetail({ id }: { id: string }) {
           </ActionError>
         )}
 
-        {open_ && r.documents.length > 0 && (
+        {open_ && reviews.ids.length > 0 && <ReleaseReviews releaseId={r.id} ids={reviews.ids} canWrite={canWrite} onChanged={refresh} onException={reviews.only && p.can('admin') ? () => setExceptionOpen(true) : undefined} />}
+        {open_ && r.documents.length > 0 && !reviews.only && (
           <Notice tone={report.isLoading ? 'muted' : valid ? 'ok' : 'warn'} icon={report.isLoading ? Checking : undefined} data-testid="release-validation">
             {report.isLoading ? 'Validating the release…' : valid ? (r.documents.length === 1 ? 'Ready to publish: its document is valid.' : `Ready to publish: all ${r.documents.length} documents are valid together.`) : report.data?.error ? report.data.error.message : `${invalidCount} of ${r.documents.length} document${r.documents.length === 1 ? '' : 's'} would not publish.`}
           </Notice>
@@ -305,12 +310,12 @@ function ReleaseDetail({ id }: { id: string }) {
                       </span>
                       {d.outdated && open_ && <Tooltip><TooltipTrigger asChild><ToneBadge tone="warn" className="hidden sm:inline-flex">Outdated</ToneBadge></TooltipTrigger><TooltipContent className="max-w-64">The published document changed after this version was made. Publishing overwrites it.</TooltipContent></Tooltip>}
                       <ChangeBadge status={d.status} />
-                      {rep && (rep.valid ? <Check className="size-4 shrink-0 text-emerald-600" aria-label="Valid" /> : <span className="flex shrink-0 items-center gap-1 text-xs text-destructive"><AlertCircle className="size-4" aria-hidden />{rep.errors.length}<span className="sr-only"> errors</span></span>)}
+                      {rep && !rep.valid && reviews.ids.includes(d.id) ? <span className="shrink-0 text-xs text-muted-foreground" data-testid="release-needs-review">Needs a review</span> : rep && (rep.valid ? <Check className="size-4 shrink-0 text-emerald-600" aria-label="Valid" /> : <span className="flex shrink-0 items-center gap-1 text-xs text-destructive"><AlertCircle className="size-4" aria-hidden />{rep.errors.length}<span className="sr-only"> errors</span></span>)}
                     </button>
                     <PeekButton target={{ id: d.id, type: d.type, title: d.title }} />
                     </div>
                     {expanded && <VersionPanel releaseId={r.id} doc={d} open={open_} canWrite={canWrite && r.state === 'active'} onOpen={() => openInEditor(d)}
-                      errors={rep?.errors ?? []} onRemoved={() => { setOpen(null); refresh() }} />}
+                      errors={reviews.ids.includes(d.id) ? [] : rep?.errors ?? []} onRemoved={() => { setOpen(null); refresh() }} />}
                   </li>
                 )
               })}
@@ -320,6 +325,9 @@ function ReleaseDetail({ id }: { id: string }) {
 
       {/* TES-841: stays mounted while open when the release stops being active meanwhile, so the dialog can say why */}
       {(canAdd || (adding && canWrite)) && <AddDocumentsDialog release={r} inRelease={inRelease} open={adding} onOpenChange={setAdding} onChanged={refresh} />}
+      <PublishWithoutReviewDialog open={exceptionOpen} onOpenChange={setExceptionOpen} what="this release" onPublish={async (reason) => {
+        try { await rapi.publish(id, { reason }); toast.success('Release published', { description: 'Activity keeps the reason.' }); return true } catch (e) { toastError(e); return false } finally { refresh() }
+      }} />
       {canSharePreview && <ShareDialog open={sharing} onOpenChange={setSharing} tab="preview" onTabChange={() => {}} preview={{ target: { kind: 'release', id: r.id, title: r.title } }} />}
       <ReleaseFormDialog open={editing} onOpenChange={setEditing} release={r} onSubmit={async (v) => {
         await rapi.update(id, r.state === 'scheduled' ? { title: v.title, description: v.description } : v)

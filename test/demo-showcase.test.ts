@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEMO_ADMIN, DEMO_SUBCATEGORIES, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
+import { DEMO_ADMIN, DEMO_SUBCATEGORIES, DEMO_SEO_SITES, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
 import { DEMO_WEBHOOK_SECRET, AI_WRITTEN_POST } from '../src/cli/seed/showcase.ts'
 import { DEMO_TEMPLATE_AUTOMATION, DEMO_FALLBACK_AUTOMATION, DEMO_WAITING_AUTOMATION } from '../src/cli/seed/automations-history.ts' // TES-774, TES-845
 import { DEMO_TEAM, DEMO_LOGINS, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, CLIENT_EDITOR_ROLE, TEAM_POSTS } from '../src/cli/seed/people.ts'
@@ -328,7 +328,7 @@ test('TES-501: the publishing calendar\'s coming weeks are not empty', () => {
 })
 
 test('TES-521: comments are on for every type but the site settings; the Onboarding page has threads and a mention under the bell', () => {
-  assert.equal(moduleEnabled(app, 'comments', pid), true)
+  assert.equal(moduleEnabled(app, 'workspace.comments', pid), true)
   const schema = app.schemas.get(pid)
   for (const t of ['handbook', 'post', 'page']) assert.equal(commentsEnabled(schema.get(t)), true, `${t}: TES-623, on by default`)
   assert.equal(schema.get('siteSettings')!.options?.comments, false, 'TES-623: the site settings opt out')
@@ -404,7 +404,7 @@ test('TES-842, TES-847: notifications to channels: the rule "Published posts to 
 })
 
 test('TES-819: digests: "Weekly editorial digest" to the editors with a run in its history; "Daily agent report" for subscribers', async () => {
-  assert.equal(moduleEnabled(app, 'digests', pid), true, 'the seed turns the module on')
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = digests(app)
   const list = svc.list({ level: 'project', projectId: pid, organizationId: null })
   const weekly = list.find((d) => d.name === DEMO_DIGESTS.weekly)!
@@ -426,7 +426,7 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
 })
 
 test('TES-833: chat channels: a Google Chat connection in its setup state, and the demo admin\'s sample linked account', () => {
-  assert.equal(moduleEnabled(app, 'chat', pid), true, 'the seed turns the module on')
+  assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = chat(app)
   const [conn] = svc.connections(pid)
   assert.ok(conn, 'a connection')
@@ -484,7 +484,7 @@ test('TES-561: preview links: a draft post and the open release are shared, one 
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {
-  assert.equal(moduleEnabled(app, 'discussions', pid), true, 'the seed turns the module on')
+  assert.equal(moduleEnabled(app, 'workspace.discussions', pid), true, 'the seed turns the module on')
   const admin = app.admin.userByEmail('demo@example.com')!
   const dctx = { project, access: app.identity.userAccess(pid, admin)! }
   const svc = discussions(app)
@@ -705,7 +705,7 @@ test('website wiring: redirects, the revalidation webhook, firewall rules, a sna
   assert.equal(weekly.createdBy?.name, 'Weekly snapshot')
   assert.ok(weekly.summary.assets > 0 && weekly.summary.bytes < weekly.summary.totalBytes!, JSON.stringify(weekly.summary))
   assert.ok(activityEvents(app, { projectId: pid, action: 'snapshot.create' }).some((e) => e.target?.id === manual.id), 'the manual snapshot has its creation in the activity log')
-  if (app.plugins.plugins.has('geo')) assert.ok((app.plugins.options(project, 'geo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
+  assert.ok((app.plugins.options(project, 'seo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
 })
 
 test('TES-925: the demo organization has a backup policy: the use-case projects are backed up by it, the Demo site is left out with a reason', () => {
@@ -1180,7 +1180,7 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   assert.deepEqual(intro.data.ctas.map((c) => [c.url, c.primary]), [['content/post', true], ['media', false]])
   const blog = v.sections[2].widgets.map((w) => `${w.id}:${w.width}`)
   assert.deepEqual(blog, ['content-stats:12', 'query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['intro', 'getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  for (const id of ['intro', 'getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'seo.ai-visibility', 'content-stats', 'upcoming', 'comments-for-you', 'site-status', 'agent-activity']) assert.ok(v.widgets.some((w) => w.id === id), id)
   // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
   assert.deepEqual(v.sections[1].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'upcoming', 'comments-for-you', 'getting-started', 'publish-blockers'])
   assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
@@ -1207,8 +1207,8 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   const [postStats, authorStats] = stats.data.types
   assert.ok(postStats.series.filter((n) => n > 0).length >= 4, `posts over the period: ${postStats.series}`)
   assert.ok(authorStats.created < authorStats.total && authorStats.change! > 0, 'some authors are older than the period: a change against it')
-  // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).
-  assert.equal(svc.templates(place).purposes.primary, 'website')
+  // TES-817: the demo project's use case is a website (sites, public posts with a slug, the SEO plugins, webhooks).
+  assert.equal(svc.templates(place).useCases.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))
   // An editor (Mira) sees the Overview tab only (Today and Blog), and none of the technical widgets.
@@ -1414,6 +1414,17 @@ test('TES-771: the Inbox: updates of every kind (one read, one snoozed), a follo
   assert.deepEqual(inheritedRules(app, { scope: 'project', projectId: pid }).map((r) => [r.level, r.id, r.hold]), [['organization', 'agents-ask-for-policies', true]])
 })
 
+test('TES-584: client projects are reviewed before they are published, and the editor\'s request waits for the owner', async () => {
+  const { DEMO_PROJECTS } = await import('../src/cli/seed/projects.ts')
+  const rule = app.project(pid).settings.approvals?.rules.find((r) => r.review)
+  assert.deepEqual([rule?.id, rule?.types], ['review-client-projects', ['project']])
+  const t = listTasks(app, ctx.access, { status: 'open' }).tasks.find((x) => x.kind === 'publish_review')!
+  assert.deepEqual([t.document?.id, t.canDecide, t.requestedBy?.label], [DEMO_PROJECTS[1], true, 'Mira Novak'])
+  assert.deepEqual((t.details as { changedFields: string[] }).changedFields.sort(), ['summary', 'title', 'year'])
+  assert.equal((app.content.documentInfo(ctx, DEMO_PROJECTS[1]).review as { state: string }).state, 'open')
+  assert.throws(() => app.content.actions(ctx, [{ actionType: 'publish', id: DEMO_PROJECTS[1] }], { dryRun: true }), (e: any) => e.code === 'review_required')
+})
+
 test('TES-879: one count on the demo: Needs you is its list (tasks, threads and direct asks), Updates have no number', async () => {
   const { inboxCounts, myWork } = await import('../src/inbox/service.ts')
   const counts = inboxCounts(app, ctx.access)
@@ -1522,7 +1533,7 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {
   const http = createHttpApp(app)
   const sitemap = async (site: string) => (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string; priority?: number; changeFrequency?: string }[]
-  assert.deepEqual(app.plugins.projectSettings(project, 'seo').options?.sites, [DEMO_SITEMAP_OVERRIDE])
+  assert.deepEqual(app.plugins.projectSettings(project, 'seo').options?.sites, DEMO_SEO_SITES)
   const main = await sitemap('main')
   const blog = await sitemap('blog')
   const post = (list: typeof main) => list.find((e) => /\/blog\/[^/]+$/.test(e.url))!
@@ -1591,7 +1602,7 @@ test('0.100 (TES-656): a custom feed: every blog post as JSON and CSV on each we
 })
 
 test('TES-586: notes: three notebooks, eight notes (pinned, with pictures, personal, linked, followed, a reminder, a discussion, two versions)', () => {
-  assert.equal(moduleEnabled(app, 'notes', pid), true)
+  assert.equal(moduleEnabled(app, 'workspace.notes', pid), true)
   const svc = notes(app)
   const list = svc.list(ctx)
   assert.deepEqual(list.notebooks.map((b) => b.title), ['Clients', 'Scratchpad', 'Team']) // TES-828: no notebook named like the Personal filter
@@ -1725,7 +1736,7 @@ test('TES-569: a co-authored post: two authors and a photos credit in the byline
   const article = meta.jsonLd.find((n: any) => ['Article', 'BlogPosting', 'NewsArticle'].includes(n['@type']))
   assert.deepEqual(article.author.map((a: any) => a.name), ['Mira Novak', 'Lena Brandt'])
   assert.equal(article.contributor?.name, 'Sam Okafor')
-  const md = await (await http.request(`http://localhost:4400/plugins/geo/${pid}/md?id=summit-venue-photo-story&site=main&lang=en`)).text()
+  const md = await (await http.request(`http://localhost:4400/plugins/seo/${pid}/md?id=summit-venue-photo-story&site=main&lang=en`)).text()
   assert.match(md, /\nauthor: "Mira Novak and Lena Brandt"\n/)
   assert.match(md, /_By Mira Novak and Lena Brandt\. Photos: Sam Okafor\._/)
   // RSS repeats dc:creator and Atom repeats author, one per author.
@@ -1761,7 +1772,7 @@ test('TES-567: blog posts keep a corrections log: a correction in both languages
   const article = meta.jsonLd.find((n) => n['@type'] === 'Article' || n['@type'] === 'BlogPosting')
   assert.deepEqual(article?.correction, [{ '@type': 'CorrectionComment', text: DEMO_CORRECTIONS[0].text, datePublished: DEMO_CORRECTIONS[0].date }], JSON.stringify(meta.jsonLd))
   // The GEO plugin's Markdown twin ends with the log.
-  const md = await (await http.request(`http://localhost:4400/plugins/geo/${pid}/md?path=/blog/hello-world&site=main`)).text()
+  const md = await (await http.request(`http://localhost:4400/plugins/seo/${pid}/md?path=/blog/hello-world&site=main`)).text()
   assert.match(md, /## Corrections and updates\n\n- \*\*Correction\*\* \(2026-11-02\): An earlier version/)
 })
 

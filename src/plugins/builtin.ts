@@ -4,7 +4,7 @@
 //
 // Instance control (docs/extending/plugins.md#built-in-plugins):
 //   - Server admin › Modules & plugins turns a built-in off for the whole instance (no routes, tools, hooks or schema types anywhere)
-//   - config entry { use: 'builtin:geo', options, enabled }   instance options, and the default for projects
+//   - config entry { use: 'builtin:seo', options, enabled, parts }   instance options, and the default for projects
 //   - a config entry for another plugin with the same name replaces the built-in
 // Projects turn a built-in off or configure it like any plugin (Settings › Modules & plugins, PATCH /v1/projects/:pid/plugins and the settings pages).
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -21,9 +21,6 @@ const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url))
 /** The built-in plugins, in load order. */
 export const BUILTIN_PLUGINS: readonly BuiltinPlugin[] = [
   { name: 'seo', module: at('../../plugins/seo/index.js') },
-  { name: 'geo', module: at('../../plugins/geo/index.js') },
-  // 0.44 (TES-414): Share images, off in every project until turned on (manifest defaultEnabled: false).
-  { name: 'og', module: at('../../plugins/og/index.js') },
   // TES-727: navigation menus, off in every project until turned on (manifest defaultEnabled: false).
   { name: 'menus', module: at('../../plugins/menus/index.js') },
 ]

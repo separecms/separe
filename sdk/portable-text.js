@@ -336,7 +336,7 @@ function syncedHTML(node, components, depth) {
 
 // ------------------------------------------------------------------------------------------------ Markdown (TES-327)
 // One Portable Text → Markdown converter for the SDK, the server (MCP and AI actions read block fields as Markdown)
-// and plugins (GEO's Markdown pages). CommonMark output: text is escaped, links are filtered like toHTML, list items
+// and plugins (the SEO plugin's Markdown pages). CommonMark output: text is escaped, links are filtered like toHTML, list items
 // nest by three spaces per level. Block objects are rendered by `types[<_type>]`; without one, `image` gets a default
 // and any other object is skipped (or passed to `unknownType`).
 

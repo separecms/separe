@@ -17,12 +17,17 @@ import { ImagePresetsSettings } from './ImagePresets' // TES-543
 import { SaveBar } from '@/components/app/SaveBar'
 
 /** Defaults (keep in sync with src/media/settings.ts). */
-const DEFAULTS = { deliveryMax: 2560, quality: 80, uploadMax: 4096, warmMax: 3840 }
+const DEFAULTS = { deliveryMax: 2560, quality: 80, uploadMax: 4096, warmMax: 3840, aiTagMax: 8, aiTagsPerDay: 200 }
 
 const METADATA = {
   strip: { label: 'Remove all', note: 'GPS location, camera serial numbers, names and editing history are removed. Orientation and colour profiles stay.' },
   keepCredit: { label: 'Keep credit and copyright', note: 'The creator and copyright tags stay in the file; location, serial numbers and the rest are removed.' },
   keep: { label: 'Keep everything', note: 'Files are stored byte for byte, including the GPS location of photos.' },
+} as const
+const AI_TAGS = {
+  off: { label: 'Off', note: 'New images are not sent to AI. Editors can still ask for tags on an image.' },
+  suggest: { label: 'Suggest', note: 'The tags wait on the image until an editor adds or dismisses them.' },
+  apply: { label: 'Add at once', note: 'The tags are added to the image without a review.' },
 } as const
 const ALT = {
   optional: { label: 'Optional', note: 'Images without alt text are not flagged.' },
@@ -39,6 +44,7 @@ function formOf(m: Media | undefined) {
     metadata: (m?.metadata ?? 'strip') as keyof typeof METADATA, creditFromMetadata: m?.creditFromMetadata !== false,
     maxImageMb: m?.maxImageMb ? String(m.maxImageMb) : '', maxFileMb: m?.maxFileMb ? String(m.maxFileMb) : '',
     altText: (m?.altText ?? 'warn') as keyof typeof ALT, inlinePdf: !!m?.inlinePdf,
+    aiTags: (m?.aiTags?.onUpload ?? 'off') as keyof typeof AI_TAGS, aiTagMax: String(m?.aiTags?.max ?? DEFAULTS.aiTagMax), aiTagsPerDay: String(m?.aiTags?.perDay ?? DEFAULTS.aiTagsPerDay),
   }
 }
 type Form = ReturnType<typeof formOf>
@@ -66,6 +72,7 @@ export function MediaSettingsPage() {
         warm: { enabled: f.warm, maxWidth: int(f.warmMax, DEFAULTS.warmMax), // Empty lists clear the setting (null), so the stored value stays the plain default.
           qualities: list(f.warmQualities).length ? list(f.warmQualities).map(Number) : null, aspectRatios: list(f.warmShapes).length ? list(f.warmShapes) : null },
         metadata: f.metadata, creditFromMetadata: f.creditFromMetadata, altText: f.altText, inlinePdf: f.inlinePdf,
+        aiTags: { onUpload: f.aiTags, max: int(f.aiTagMax, DEFAULTS.aiTagMax), perDay: int(f.aiTagsPerDay, DEFAULTS.aiTagsPerDay) },
         // An empty limit clears the project's own limit (the server limit applies).
         maxImageMb: f.maxImageMb.trim() ? int(f.maxImageMb, 0) : null, maxFileMb: f.maxFileMb.trim() ? int(f.maxFileMb, 0) : null,
       }
@@ -74,7 +81,7 @@ export function MediaSettingsPage() {
       toast.success('Media settings saved')
     } catch (e) { toastError(e) } finally { setSaving(false) }
   }
-  const num = (id: string, label: string, k: 'deliveryMax' | 'quality' | 'uploadMax' | 'warmMax' | 'maxImageMb' | 'maxFileMb', opts: { min: number; max: number; unit?: string; placeholder?: string; disabled?: boolean; note?: string }) => (
+  const num = (id: string, label: string, k: 'deliveryMax' | 'quality' | 'uploadMax' | 'warmMax' | 'aiTagMax' | 'aiTagsPerDay' | 'maxImageMb' | 'maxFileMb', opts: { min: number; max: number; unit?: string; placeholder?: string; disabled?: boolean; note?: string }) => (
     <label htmlFor={id} className="min-w-0 space-y-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
@@ -177,6 +184,23 @@ export function MediaSettingsPage() {
               <p className="text-xs text-muted-foreground">{ALT[f.altText].note}</p>
             </div>
           </SettingRow>
+          {(p.moduleOn('ai') || f.aiTags !== 'off') && (
+            <SettingRow label="AI tags for new images" htmlFor="m-ai-tags" description="AI names what each new image shows, in the project's default language, so editors find it. It runs in the background as the person who uploaded, within the project's AI budget. People are never identified.">
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Select value={f.aiTags} onValueChange={(v) => set('aiTags', v as Form['aiTags'])} disabled={ro}>
+                    <SelectTrigger data-testid="media-ai-tags" id="m-ai-tags" className="w-full sm:w-72" aria-label="AI tags for new images"><SelectValue /></SelectTrigger>
+                    <SelectContent>{(Object.keys(AI_TAGS) as Form['aiTags'][]).map((k) => <SelectItem key={k} value={k}>{AI_TAGS[k].label}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">{AI_TAGS[f.aiTags].note}</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {num('m-ai-tag-max', 'Tags per image', 'aiTagMax', { min: 1, max: 15, note: 'Also when an editor asks for tags. Default 8' })}
+                  {num('m-ai-tags-day', 'New images per day', 'aiTagsPerDay', { min: 0, max: 100000, disabled: f.aiTags === 'off', note: 'More wait for the next day. 0: no limit' })}
+                </div>
+              </div>
+            </SettingRow>
+          )}
           <SettingRow label="Show PDFs in the browser" htmlFor="m-pdf" description="Off (recommended): PDF links from your websites download the file; the Studio always shows a preview. On: PDFs open inline on this server's domain.">
             <Switch id="m-pdf" checked={f.inlinePdf} onCheckedChange={(v) => set('inlinePdf', v)} aria-label="Show PDFs in the browser" />
           </SettingRow>

@@ -14,7 +14,7 @@ Separe is an **agentic-first** content platform and headless CMS for what a team
 ## Commands
 
 ```bash
-npm install && npm --prefix admin install && npm --prefix plugins/og install   # deps (server, Studio, the share card renderer)
+npm install && npm --prefix admin install && npm --prefix plugins/seo install   # deps (server, Studio, the share card renderer)
 npm run demo                                # demo project; prints logins and tokens
 npm run dev                                 # server on :4400 (Studio at /admin/ needs a build or dev:admin)
 npm run dev:admin                           # Studio dev server with HMR
@@ -60,7 +60,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 | `src/mcp/` | MCP server, tool registry (`registry.ts`), tools in `tools/*.ts` |
 | `src/store/sqlite/`, `src/store/postgres/` | The stores (SQLite dialect), the Postgres adapter, and the schema: `migrations/000_baseline.sql` and the append-only `NNN_<topic>.sql` per engine; the runner is `src/store/migrations.ts` |
 | `src/config.ts` | The one table of environment variables (`ENV`) and the typed reads (`env.*`) |
-| `src/modules.ts`, `src/modules/` | The optional modules: names, texts and switches; one definition each (routes, tools, hooks, jobs) in the list of `src/modules/index.ts` ([CONTRIBUTING § Declaring a module](CONTRIBUTING.md#declaring-a-module)) |
+| `src/modules.ts`, `src/modules/` | The optional modules: names, texts and switches; one definition each (routes, tools, hooks, jobs; `workspace` has parts with a switch each) in the list of `src/modules/index.ts` ([CONTRIBUTING § Declaring a module](CONTRIBUTING.md#declaring-a-module)) |
 | `src/lib/switches.ts` | The on/off switch of modules and plugins: one resolver, one stored shape (`{ name: boolean }`) at the instance, organization and project |
 | `admin/` | Studio: Vite + React 19 + Tailwind v4 + shadcn/ui |
 | `sdk/` | `separe` client, Next.js helpers, schema helpers (zero dependencies); `sdk/cli/` is the client CLI `separe` (TypeScript, MIT, no imports from `src/`) |
@@ -124,7 +124,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 Larger work is split into workstreams, one agent each, in its own git worktree. A workstream agent:
 
 - Stays inside its scope; a shared contract is agreed with the orchestrating agent, not changed by editing another workstream's area.
-- Symlinks `node_modules` (root, `admin`, `e2e`, `plugins/og`) from the main checkout instead of reinstalling.
+- Symlinks `node_modules` (root, `admin`, `e2e`, `plugins/seo`) from the main checkout instead of reinstalling.
 - Runs `scripts/gates.sh --auto` before reporting, merges `main` last, and reports what changed, how it was verified (the plan it ran) and what is left.
 
 ## Browser testing

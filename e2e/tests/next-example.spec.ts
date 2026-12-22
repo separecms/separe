@@ -68,7 +68,7 @@ test.beforeAll(async () => {
   mkdirSync(TMP, { recursive: true })
   // The client the example installs: dist/separe, packed from this checkout when the SDK changed since.
   const packed = join(ROOT, 'dist/separe/package.json')
-  if (!existsSync(packed) || Math.max(newest(join(ROOT, 'sdk')), newest(join(ROOT, 'plugins/seo')), newest(join(ROOT, 'plugins/geo'))) > statSync(packed).mtimeMs) {
+  if (!existsSync(packed) || Math.max(newest(join(ROOT, 'sdk')), newest(join(ROOT, 'plugins/seo'))) > statSync(packed).mtimeMs) {
     sh(process.execPath, ['scripts/pack.mjs', '--json'], ROOT)
   }
   if (!existsSync(join(SITE, 'node_modules/next/package.json'))) sh('npm', ['ci', '--no-audit', '--no-fund'], SITE)
@@ -126,7 +126,7 @@ test('home: the page builder, structured data, hreflang and the share image', as
   await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1)
   expect(await page.locator('main script[type="application/ld+json"]').textContent()).toContain('"@type":"WebSite"')
   await expect(page.locator('link[rel="alternate"][hreflang="de-DE"]')).toHaveAttribute('href', 'http://localhost:3000/de')
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/plugins\/og\//)
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/plugins\/seo\/[^/]+\/card\//)
 })
 
 test('page builder: the sections of Home, Services, About and Team, and the theme switch', async ({ page }) => {

@@ -1,10 +1,10 @@
 // TES-482 (N3): who may be mentioned in a document's text (the Studio's "@" picker; MCP list_mentionable_people).
 //   GET /p/:pid/:ver/mentions/:dataset/people?documentId=<id>[&type=<type>][&q=<words>][&limit=]
 //   GET /p/:pid/:ver/mentions/:dataset/names?ids=<user id>,…   (content:read: the names of mentioned people, for chips)
-// Core, not part of the comments module: mentions are content. Needs content:write in the dataset and write access to
-// the document's type; the document must be readable by the caller (404 otherwise). Rules: src/comments/mentions.ts.
+// Core, not part of the comments part: mentions are content. Needs content:write in the dataset and write access to
+// the document's type; the document must be readable by the caller (404 otherwise). Rules: src/workspace/mentions.ts.
 import type { App } from '../context.ts'
-import { mentionablePeople, mentionNames, MAX_MENTIONABLE } from '../../comments/mentions.ts'
+import { mentionablePeople, mentionNames, MAX_MENTIONABLE } from '../../workspace/mentions.ts'
 import { type Http, type Helpers, queryInt } from './shared.ts'
 
 export function registerMentions(http: Http, app: App, h: Helpers) {

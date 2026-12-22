@@ -6,7 +6,7 @@
 // TES-482 (N3): a mention of a person: { _type: "mention", _key, user: "<user id>" }, allowed by `people: true` on the
 // mention member (`to` is then optional: without it only people can be mentioned). It stores the user id only, never
 // a name or an email; readers get the current name (src/content/people.ts), anonymous readers no id at all
-// (src/content/visibility.ts publicView). Saving text that adds one notifies the person (src/comments/mentions.ts).
+// (src/content/visibility.ts publicView). Saving text that adds one notifies the person (src/workspace/mentions.ts).
 import { STOP, defineFieldType, json, type AnyField, type FieldIssue, type ValueCtx } from '../registry.ts'
 import { isObj } from '../../../lib/json.ts'
 import { checkSettings, checkTargets } from '../check.ts'

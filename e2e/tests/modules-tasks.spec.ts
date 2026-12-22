@@ -23,7 +23,7 @@ test('Server admin → Modules & plugins lists the optional modules with their s
     // TES-537, TES-629: a module whose switch is on its own page (magic link: Sign-in methods; reachability probe: Site
     // address) is not a row; a line under the list links there.
     if (m.manage) { await expect(list.locator(`[data-module="${m.name}"]`)).toHaveCount(0); await expect(page.getByTestId('modules-elsewhere').getByRole('link', { name: m.manage.label })).toHaveAttribute('href', `/admin${m.manage.path}`); continue }
-    const sw = list.locator(`[data-module="${m.name}"]`).getByRole('switch')
+    const sw = list.locator(`[data-module="${m.name}"]`).getByRole('switch').first() // its own: the switches of its parts come after it
     await expect(sw).toBeVisible()
     await expect(sw).toHaveAttribute('aria-checked', String(m.enabled))
     await expect(sw).toBeEnabled() // TES-517: no variable locks the list
@@ -37,7 +37,7 @@ test('Server admin → Modules & plugins lists the optional modules with their s
   const shown = await mine.locator('[data-module]').evaluateAll((els) => els.map((el) => el.getAttribute('data-module')))
   expect(shown.every((n) => (view.modules as { name: string }[]).some((m) => m.name === n))).toBe(true)
   expect(shown.length).toBe((view.modules as unknown[]).length)
-  for (const n of shown) await expect(mine.locator(`[data-module="${n}"]`).getByRole('switch')).toBeVisible()
+  for (const n of shown) await expect(mine.locator(`[data-module="${n}"]`).getByRole('switch').first()).toBeVisible()
   await noHorizontalScroll(page)
   // The project view lists the same modules for the project.
   const project = await (await api.get(`/v1/projects/${PID}`)).json()
@@ -174,16 +174,16 @@ test('Inbox: the bell opens it; Needs you holds the asks; Updates, snooze and wa
   await noHorizontalScroll(page)
   await page.screenshot({ path: test.info().outputPath('inbox-mine.png'), fullPage: true }) // for the visual pass
 
-  // Settings › Members › Approvals: the seeded rule; add one, check it (dry run), reset.
+  // Settings › Members › Approvals: the two seeded rules; add one, check it (dry run), reset.
   await page.goto(studio('/settings/members/approvals'))
   const rules = page.getByTestId('approval-rules')
   await expect(rules.locator('[data-testid="approval-rule"][data-id="two-for-policies"]')).toBeVisible()
   await page.getByTestId('approval-rules-add').click()
-  await expect(rules.getByTestId('approval-rule')).toHaveCount(2)
+  await expect(rules.getByTestId('approval-rule')).toHaveCount(3)
   await page.getByTestId('approval-rules-check').click()
   await expect(rules.getByTestId('approval-rule-affected').first()).toBeVisible()
   await page.getByRole('button', { name: 'Reset' }).click()
-  await expect(rules.getByTestId('approval-rule')).toHaveCount(1)
+  await expect(rules.getByTestId('approval-rule')).toHaveCount(2)
   await page.screenshot({ path: test.info().outputPath('approval-rules.png'), fullPage: true })
 })
 

@@ -1,4 +1,4 @@
-// TES-585: project discussions, the `discussions` module (docs/guides/discussions.md). A forum per project: a
+// TES-585: project discussions, the `workspace.discussions` part (docs/guides/discussions.md). A forum per project: a
 // discussion has a title and a first post, replies, an optional category, pinned and locked states, an answer, followers
 // and a read state per person, and "Waiting for me".
 //
@@ -6,10 +6,10 @@
 // of `comments` anchored to the project (dataset_id NULL, document_type DISCUSSION_TYPE, document_id the discussion's
 // id), so the text, mentions, files (comment_attachments, the private comment blob store), reactions, notifications
 // (comment_notifications, in the bell), the email limits, the rate limit and the Trash rules are the comments' own
-// (src/comments/service.ts, src/comments/attachments.ts). `discussions` adds the title, the category, pinned, locked and
+// (src/comments/service.ts, src/workspace/attachments.ts). `discussions` adds the title, the category, pinned, locked and
 // the answer; `discussion_people` who follows and who read what.
 //
-// Who may do what (the module on; it does not need the comments module):
+// Who may do what (the module on; it does not need the comments part):
 //   - read: a person (a Studio session, or an agent credential acting for them) with discussions:read; a project token
 //     without a person only with discussions:write (a website's read token never reads discussions). Anonymous 401.
 //     Discussions are project-wide: a dataset or type scope does not hide them.
@@ -35,8 +35,8 @@ import { comments, commentBody, commentAuthorOf, assertCommentRate, mentionsOf, 
   type CommentAuthor, type CommentRow, type CommentView, type WaitingView } from '../comments/service.ts'
 import { installDiscussionLifecycle } from './lifecycle.ts'
 import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
-import { commentAttachments, discussionScope, CommentAttachments, type SnapshotAttachment } from '../comments/attachments.ts'
-import { claimCommentEmail } from '../comments/email-limits.ts'
+import { commentAttachments, discussionScope, CommentAttachments, type SnapshotAttachment } from '../workspace/attachments.ts'
+import { claimCommentEmail } from '../workspace/email-limits.ts'
 import { mentionable, people as peopleLabels } from '../content/people.ts'
 import { startNotice } from '../email/notices.ts' // TES-671
 import { discussionEmail } from '../email/templates.ts'
@@ -172,7 +172,7 @@ export class DiscussionService {
 
   // ================================================================ access
 
-  enabled(projectId: string): boolean { return moduleEnabled(this.app, 'discussions', projectId) }
+  enabled(projectId: string): boolean { return moduleEnabled(this.app, 'workspace.discussions', projectId) }
 
   /** Who may use discussions at all (see the header). `write` also refuses "See as another user". */
   check(ctx: DCtx, o: { write?: boolean } = {}): void {

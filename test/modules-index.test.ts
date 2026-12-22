@@ -25,7 +25,8 @@ test('the files: docs/releases/modules.json and plugins.json, formatted JSON wit
 })
 
 test('every module, with its listing fields and a docs page that exists', () => {
-  assert.deepEqual(modules.modules.map((m) => m.name), [...MODULES])
+  assert.deepEqual(modules.modules.map((m) => m.name), MODULES.filter((m) => !MODULE_INFO[m].partOf))
+  for (const m of modules.modules) assert.deepEqual((m.parts ?? []).map((p) => [p.name, p.title, p.defaultOn]), MODULES.filter((n) => MODULE_INFO[n].partOf === m.name).map((n) => [n, MODULE_INFO[n].title, DEFAULT_ON.includes(n)]), `${m.name}: its parts`)
   assert.deepEqual(modules.categories.map((c) => c.id), MODULE_CATEGORIES.map((c) => c.id))
   const categories = new Set(modules.categories.map((c) => c.id))
   for (const m of modules.modules) {
@@ -80,7 +81,7 @@ test('the CLI writes both files to --out', () => {
   const out = mkdtempSync(join(tmpdir(), 'separe-indexes-'))
   try {
     const log = execFileSync(process.execPath, [join(root, 'scripts/modules-index.mjs'), '--out', out], { encoding: 'utf8' })
-    assert.match(log, new RegExp(`modules\\.json: ${MODULES.length} entries`))
+    assert.match(log, new RegExp(`modules\\.json: ${modules.modules.length} entries`))
     const m = JSON.parse(readFileSync(join(out, 'modules.json'), 'utf8')) as ModulesIndex
     const p = JSON.parse(readFileSync(join(out, 'plugins.json'), 'utf8')) as PluginsIndex
     assert.equal(m.version, JSON.parse(read('package.json')!).version)

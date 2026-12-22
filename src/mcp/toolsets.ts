@@ -74,7 +74,7 @@ export const TOOLSETS: readonly { name: string; title: string; description: stri
   { name: 'collaboration', title: 'Collaboration', description: 'Comments, discussions, notes, mentionable people, the task queue with its reviews and approvals, and the person\'s Inbox (its notifications).' },
   { name: 'forms', title: 'Forms', description: 'Forms (create, change) and their submissions.' },
   { name: 'automations', title: 'Automations', description: 'Automations: step types, definitions, drafts and test runs, enabling, runs, retries and hook keys.' },
-  { name: 'email', title: 'Email', description: 'The email log, suppressions, the domain check, test emails and resending, and the digests administrators define (digests module).' },
+  { name: 'email', title: 'Email', description: 'The email log, suppressions, the domain check, test emails and resending, and the digests administrators define (notifications module).' },
   { name: 'analytics', title: 'Analytics and dashboards', description: 'Traffic, queries, requests, usage and alerts, and the dashboards with their widget data.' },
   { name: 'ai', title: 'AI', description: 'The AI governance, instructions, AI actions, custom agents with their runs and evals, feedback, preferences, usage and the AI call log.' },
   { name: 'admin', title: 'Project administration', description: 'Members and roles, tokens, datasets, project settings and archiving, the activity log, the firewall, snapshots and promotion, the search index, plugin settings and jobs.' },
@@ -199,7 +199,7 @@ export function projectDigest(app: App, project: Project, access: Access, budget
     const ds0 = app.dataset(project)
     if (inDatasetScope(access, ds0.name)) counts = app.content.typeCountsFor({ project, ds: ds0, access }, 'drafts')
   } catch { /* no default dataset, or not readable */ }
-  const ctx = { ...digestContext(project.settings, { dataset: project.settings.defaultDataset, counts }), comments: moduleEnabled(app, 'comments', project.id) } // TES-521
+  const ctx = { ...digestContext(project.settings, { dataset: project.settings.defaultDataset, counts }), comments: moduleEnabled(app, 'workspace.comments', project.id) } // TES-521
   return budget === undefined ? instructionsDigest(app.schemas.get(project.id), ctx) : schemaDigest(app.schemas.get(project.id), ctx, budget)
 }
 

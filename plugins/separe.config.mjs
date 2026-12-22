@@ -27,6 +27,6 @@ export default defineConfig({
     // (Connect an AI agent, Services › Content strategy). examples/next-site renders them with the plugin's components.
     ...(blocksKit ? [{ use: blocksKit, enabled: false }] : []),
     // Built-in plugins (SEO, AI visibility) load without an entry. List one only to give every project another default,
-    // e.g. { use: 'builtin:geo', options: { training: 'disallow' } } (docs/guides/geo.md).
+    // e.g. { use: 'builtin:seo', options: { aiTraining: 'disallow' } } (docs/guides/geo.md).
   ],
 })

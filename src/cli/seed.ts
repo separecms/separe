@@ -534,7 +534,14 @@ export const DEMO_FEEDS = { types: { post: { enabled: true, fullContent: true } 
     { name: 'id', path: '_id' }, { name: 'title', path: 'title' }, { name: 'url', path: '_url' }, { name: 'published', path: '_published' },
     { name: 'authors', path: '_authors' }, { name: 'categories', path: 'categories[]' }, { name: 'tags', path: 'tags[]' }, { name: 'image', path: 'mainImage' }, { name: 'excerpt', path: 'excerpt' },
   ] } } }
-export const DEMO_SITEMAP_OVERRIDE = { site: 'blog', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } }
+/**
+ * The SEO plugin's values per site: the header of each llms.txt, and the journal's sitemap, which lists its posts first and
+ * daily and leaves the topic pages to the main site (the main site keeps the project's sitemap settings).
+ */
+export const DEMO_SEO_SITES = [
+  { site: 'main', summary: 'The Separe Demo: a content platform and headless CMS, and the services of the team behind it.', notes: 'Prices and dates on this site are sample content.' },
+  { site: 'blog', summary: 'The Separe Journal: short guides on structured content, AI agents and building websites that stay fast.', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } },
+]
 
 // WS-K: languages & URLs. A language added later (Settings › Languages & URLs) gets a /<lang> prefix.
 const DEMO_I18N = {
@@ -1019,11 +1026,12 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     const m = (chime.document.metadata ?? {}) as { duration?: number; codec?: string }
     return { _type: 'audio', asset: { _type: 'reference', _ref: chime.document._id }, mimeType: chime.document.mimeType, ...(m.duration ? { duration: m.duration } : {}), ...(m.codec ? { codec: m.codec } : {}), title, ...extra }
   }
-  // 0.44 (TES-414): share cards on for the demo; the schema sets the template, the Studio settings the logo.
-  if (app.plugins.plugins.has('og')) { app.plugins.switchProject(project.id, { og: true }); app.plugins.configure(project.id, 'og', { options: { logo: { _type: 'image', asset: { _type: 'reference', _ref: logo.document._id } } } }) }
-  // Sitemap settings per site. The journal lists its posts first and daily, and leaves the
-  // topic pages to the main site; the main site keeps the project's settings (SEO › Audit › Sitemap).
-  if (app.plugins.plugins.has('seo')) app.plugins.configure(project.id, 'seo', { options: { sites: [DEMO_SITEMAP_OVERRIDE], ...DEMO_NEWS_OPTIONS } }) // TES-558: the Google News sitemap and the paywalled-section class
+  // The SEO plugin: TES-558 the Google News sitemap and the paywalled-section class; the sites' own values; TES-414 share
+  // cards are on for the demo (the schema sets the template, the Studio settings the logo).
+  if (app.plugins.plugins.has('seo')) {
+    app.plugins.switchProject(project.id, { 'seo.images': true })
+    app.plugins.configure(project.id, 'seo', { options: { sites: DEMO_SEO_SITES, ...DEMO_NEWS_OPTIONS, logo: { _type: 'image', asset: { _type: 'reference', _ref: logo.document._id } } } })
+  }
   app.admin.updateProject(project.id, { settings: { feeds: DEMO_FEEDS } }) // 0.99 (TES-557)
   const img = (r: { document: { _id: string } }, alt?: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: r.document._id }, ...(alt ? { alt } : {}) })
   /**
@@ -1290,18 +1298,18 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // knowledge source (src/cli/seed/handbook.ts). After the showcase: its owners and person properties name the team.
   if (showcase) await seedHandbook(app, { ctx, owner, people: showcase.people, pdf: demoPdf })
   // TES-521, feat/comment-attachments: comment threads on handbook pages, posts and the home page (src/cli/seed/comments.ts).
-  if (showcase && moduleEnabled(app, 'comments', project.id)) await seedComments(app, { ctx, owner, people: showcase.people, agentToken: agentTok, pdf: demoPdf })
+  if (showcase && moduleEnabled(app, 'workspace.comments', project.id)) await seedComments(app, { ctx, owner, people: showcase.people, agentToken: agentTok, pdf: demoPdf })
   // TES-586: notebooks and notes of the demo team (src/cli/seed/notes.ts), with a discussion, subscribers and a reminder.
-  if (showcase && moduleEnabled(app, 'notes', project.id)) await seedNotes(app, { ctx, owner, people: showcase.people })
+  if (showcase && moduleEnabled(app, 'workspace.notes', project.id)) await seedNotes(app, { ctx, owner, people: showcase.people })
   // TES-585: the team's project discussions: three categories and six threads (src/cli/seed/discussions.ts).
-  if (showcase && moduleEnabled(app, 'discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
+  if (showcase && moduleEnabled(app, 'workspace.discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
   // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
   if (showcase) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
   // TES-556: a guide page restricted to the demo admin and Mira, with a page below it that inherits (src/cli/seed/restricted.ts).
   if (showcase) seedRestricted(app, { ctx, owner })
   // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).
   if (showcase) seedLocked(app, { ctx, owner })
-  // TES-842, TES-847: an email channel, a sample signed JSON channel, the rule "Published posts to the team" (on, with a
+  // TES-842, TES-847: an email channel, a sample signed webhook channel, the rule "Published posts to the team" (on, with a
   // sent delivery) and a night digest rule, off (src/cli/seed/notifications.ts).
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedNotifications(app, { projectId: project.id, owner })
   // TES-857: automations of the no-code editor: a condition, Notify people, Post to a channel, Wait, Find documents, For
@@ -1309,15 +1317,15 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) await seedAutomationRecipes(app, ctx)
   // TES-819: the digests "Weekly editorial digest" (sent once: a run in its history) and "Daily agent report" (members
   // subscribe; the demo admin has) (src/cli/seed/digests.ts).
-  if (showcase && moduleEnabled(app, 'digests', project.id)) await seedDigests(app, { projectId: project.id, owner })
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedDigests(app, { projectId: project.id, owner })
   // TES-833: a Google Chat connection in its setup state and the demo admin's sample linked chat account (src/cli/seed/chat.ts).
-  if (showcase && moduleEnabled(app, 'chat', project.id)) seedChat(app, { projectId: project.id, owner })
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) seedChat(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
   if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
-  if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name })
+  if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name, reviewType: PROJECT_TYPE.name })
   // TES-779: tools of More pinned to the owner's sidebar (Presentation, Translations, Submissions); each use case pins others (src/cli/seed/pins.ts).
   seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).

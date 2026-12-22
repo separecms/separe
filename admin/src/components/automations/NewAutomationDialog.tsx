@@ -1,7 +1,7 @@
 // TES-281, simplified in TES-517 (C6): "New automation" starts empty: a name and what starts it (TES-857: trigger
 // cards in words; the id follows the name unless changed). The automation is saved off and the builder opens, where
 // the steps are added on the canvas.
-// TES-774: or From a template, its own wide dialog (TemplatesDialog): this one hands over to it.
+// TES-774: or From a template, its own wide dialog (AutomationTemplates): this one hands over to it.
 import { useId, useMemo, useState } from 'react'
 import { LayoutTemplate, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'

@@ -18,7 +18,7 @@ Private fields: every role from `contributor` up holds `content:private-fields` 
 
 Preview links: `owner`, `admin`, `developer` and `editor` hold `preview:share` and make links to the documents and releases they read; `contributor` and `viewer` do not. Give it to others with a custom role or a token. The project's Who can share (`share` of section `previewLinks`: `editors`, `admins` or `nobody`) decides who of them makes links (`403 preview_sharing_not_allowed`). A link never shows more than its maker reads, and stops opening when the maker loses access ([Permissions: preview links](../../../docs/reference/permissions.md#preview-links)).
 
-Discussions (the `discussions` module): every role from `contributor` up holds `discussions:read` and `discussions:write`; `viewer` holds `discussions:read`. Custom roles and tokens grant them on their own. A project token without a person reads discussions only with `discussions:write`, so a website's viewer token never does ([Permissions: discussions](../../../docs/reference/permissions.md#discussions)).
+Discussions (`workspace.discussions`): every role from `contributor` up holds `discussions:read` and `discussions:write`; `viewer` holds `discussions:read`. Custom roles and tokens grant them on their own. A project token without a person reads discussions only with `discussions:write`, so a website's viewer token never does ([Permissions: discussions](../../../docs/reference/permissions.md#discussions)).
 
 ## Moderating discussions
 
@@ -33,6 +33,8 @@ Project admins moderate the project's [discussions](../../../docs/guides/discuss
 ## Approval rules
 
 Who must approve what, how many people, and which calls of agents wait ([Approval rules](../../../docs/guides/approvals.md#approval-rules)). Read them with `get_settings { section: "approvals" }` (also with `scope: "organization"` or `"instance"`); `inherited` lists the rules of the levels above, which hold too. On an agent's draft, the action `publish` covers the decision `publish` and `content` covers `approve`, which publishes nothing. Changing them is Studio only (Settings › Members › Approvals): `update_settings { section: "approvals" }` answers `403 studio_only`; describe the rules the user wants (actions and how many approvers) and give them `details.url`. A rule with `hold: true` makes agents' calls wait whatever their policy or autonomy; the others only say who approves what waits anyway. A person's email choice per notification kind: `call_api` `PATCH /v1/auth/notifications { delivery: { "<kind>": "immediate" | "daily" | "off" } }` with their credential.
+
+A rule with `review: true` lets what it covers go live only after its approval, whoever publishes, tokens included ([Review before publishing](../../../docs/guides/approvals.md#review-before-publishing)). A `recommended` one from above may be changed or switched off below (`state` in `inherited`). Before the user turns one on, name the integrations that publish these types: they get `409 review_required`.
 
 ## Members
 

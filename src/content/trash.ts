@@ -294,7 +294,9 @@ export function restoreOne(app: App, ctx: Ctx, id: string, opts: { as?: 'auto' |
   if (ASSET_TYPES.has(row.type)) return restoreAsset(app, ctx, row, !!opts.dryRun)
   assertCan(ctx.access, 'content:write', ctx.ds.name)
   assertTypesUnlocked(app, ctx.project.id, [row.type]) // TES-684: before any file moves (dry runs say so too)
-  const asPublished = opts.as !== 'draft' && !!row.published && canPublishType(ctx, row.type)
+  // TES-584: a version a review rule covers comes back live when an administrator restores it, or when it was approved.
+  const review = opts.as !== 'draft' && row.published && canPublishType(ctx, row.type) ? app.reviews.needed(ctx, [{ after: { ...row.published, _id: row.id } }], { restore: true }) : null
+  const asPublished = opts.as !== 'draft' && !!row.published && canPublishType(ctx, row.type) && !review
   const docs: Doc[] = []
   if (asPublished) {
     docs.push({ ...row.published!, _id: row.id })
@@ -308,6 +310,7 @@ export function restoreOne(app: App, ctx: Ctx, id: string, opts: { as?: 'auto' |
     // The commit took the id out of the Trash (any create does); nothing else to do.
     const note = releaseNote(plan)
     const warnings = [...publishedNote(ctx, row, asPublished), ...(note.warnings ?? [])]
+    if (review) warnings.push({ code: 'review_required', message: 'It came back as a draft: this type is published only after a review', details: { id: row.id }, hint: review.hint })
     return { id: row.id, ok: true, restoredAs: asPublished ? 'published' : 'draft', transactionId: r.transactionId || undefined, dryRun: !!opts.dryRun, ...(kids.children ? { children: kids.children } : {}), ...note, ...(warnings.length ? { warnings } : {}) }
   } catch (e) {
     if (asPublished && e instanceof SepareError && (e.code === 'validation_failed' || e.code === 'path_conflict')) throw conflict(row, e)

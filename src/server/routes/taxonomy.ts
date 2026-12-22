@@ -89,7 +89,7 @@ export function registerTaxonomy(http: Http, app: App, h: Helpers) {
     const ctx = writer(c)
     const b = await body(c)
     svc.taxonomy(ctx, c.req.param('type'))
-    return c.json(svc.merge(ctx, { source: b.source, target: b.target, mode: b.mode, dryRun: !!b.dryRun || bool(c.req.query('dryRun')) }))
+    return c.json(svc.merge(ctx, { source: b.source, target: b.target, mode: b.mode, dryRun: !!b.dryRun || bool(c.req.query('dryRun')), ...(b.reviewException !== undefined ? { reviewException: b.reviewException } : {}) }))
   })
   t.post('/taxonomies/:dataset/:type/move', { dryRun: true }, async (c) => {
     const ctx = writer(c)

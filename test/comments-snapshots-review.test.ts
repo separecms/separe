@@ -40,7 +40,7 @@ async function setup(name: string) {
   const app = hostedApp(mk(name))
   const { project, ds } = await seedProject(app)
   app.schemas.save(project.id, WITH_COMMENTS as never, { via: 'code', author: 'test', force: true })
-  setInstanceModules(app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(app, onlyModules(['workspace.comments']), { replace: true })
   const person = (email: string, role: 'editor' | 'admin' = 'editor'): User => {
     const u = app.admin.createUser({ email, name: email.split('@')[0], status: 'active' })
     app.admin.setMember(project.id, u.id, role)
@@ -250,7 +250,7 @@ test('counts: 500 ids per request, POST bodies for long lists; the Studio asks i
   try {
     const schema = { types: [{ name: 'page', type: 'document', options: { comments: true }, fields: [{ name: 'title', type: 'string' }] }] }
     assert.equal((await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema } })).status, 200)
-    setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+    setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
     const C = `/p/${h.pid}/v1/comments/production`
     assert.equal((await h.call('POST', `/p/${h.pid}/v1/data/mutate/production`, { body: { mutations: [{ create: { _id: 'drafts.c1', _type: 'page', title: 'C' } }] } })).status, 200)
     assert.equal((await h.call('POST', C, { body: { documentId: 'c1', body: 'Counted' } })).status, 201)
@@ -280,7 +280,7 @@ test('MCP: no token deletes a trashed comment for good (TES-856: Studio only, no
   try {
     const schema = { types: [{ name: 'page', type: 'document', options: { comments: true }, fields: [{ name: 'title', type: 'string' }] }] }
     assert.equal((await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema } })).status, 200)
-    setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+    setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
     assert.equal((await h.call('POST', `/p/${h.pid}/v1/data/mutate/production`, { body: { mutations: [{ create: { _id: 'drafts.m1', _type: 'page', title: 'M' } }] } })).status, 200)
     const writer = await h.token(['content:read', 'content:write'])
     const rpc = async (token: string, method: string, params?: unknown) => (await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) } })).json

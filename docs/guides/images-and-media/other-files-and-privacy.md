@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 # Media library: other files and privacy
@@ -245,7 +245,7 @@ The answer:
 
 #### Private datasets and AI
 
-Every AI feature that sends a file sends a private dataset's file only when the project allows it: alt text (the ✨ menu of image fields and AI Assets), AI focal points, AI image edits, [AI tags](../../extending/ai-assets.md#tags) and [transcripts](video-and-audio.md#transcripts).
+Every AI feature that sends a file sends a private dataset's file only when the project allows it: [alt text, tags and focal points](library.md#ai-for-images), [AI image edits](../../extending/ai-assets.md#edit-an-image) and [transcripts](video-and-audio.md#transcripts).
 
 - **The switch:** **Settings › AI › Access › AI may send files of private datasets**. Project admins set it. It is off by default.
 - **Over the API:**
@@ -256,7 +256,7 @@ Every AI feature that sends a file sends a private dataset's file only when the 
     -d '{ "privateMedia": true }'
   ```
 
-- **While it is off:** they answer `403 ai_private_media` before anything is sent. The Studio does not offer them in that dataset and says why. A focal point is then found with the local method, which sends nothing.
+- **While it is off:** they answer `403 ai_private_media` before anything is sent. The Studio does not offer them in that dataset and says why.
 - **Private files** (form uploads, files of private documents) are never sent, whatever the switch says.
 
 Form uploads are private files of their own kind, served through short-lived signed URLs on the CMS address only (see [Private files](#private-files) and [Forms](../forms.md)). Everything else about asset URL privacy is in [Security](../../self-hosting/security.md#asset-url-privacy).

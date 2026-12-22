@@ -1,5 +1,5 @@
 // Signed, expiring URLs (TES-678): private form files (src/forms/signed.ts), library media of private datasets
-// (src/media/private.ts), comment attachments (src/comments/attachments.ts) and other files (src/files/service.ts).
+// (src/media/private.ts), comment attachments (src/workspace/attachments.ts) and other files (src/files/service.ts).
 //
 //   <url>?exp=<unix seconds>&sig=<base64url HMAC-SHA256(subKey(purpose), "<resource>\n<exp>")>
 //

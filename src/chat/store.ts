@@ -1,4 +1,4 @@
-// Chat channels (TES-833): the module's SQL (migration 087_chat.sql, both engines). One SQL text in the SQLite dialect;
+// The chat app (TES-833): its SQL (migration 087_chat.sql, both engines). One SQL text in the SQLite dialect;
 // the Postgres adapter runs it unchanged. The inbound queue's scheduling (due rows, claim with a lease, backoff, give
 // up, prune) is the shared DurableQueue (src/lib/queue.ts).
 import type { DatabaseSync } from 'node:sqlite'
@@ -61,11 +61,11 @@ export class ChatStore {
       c.name, c.dataset, JSON.stringify(c.config), JSON.stringify(c.secrets), c.enabled ? 1 : 0, c.sharedSpaces ? 1 : 0, nowIso(), id)
   }
   /**
-   * The notification channels of kind `chat` that send through a connection (the notifications module's table, the same
+   * The notification channels that post through a connection (the notifications module's table, the same
    * database; a chat channel belongs to the connection's project). Deleting a connection they use is refused.
    */
   channelsUsing(projectId: string, connectionId: string): { id: string; name: string }[] {
-    return this.#all("SELECT id, name, config FROM notification_channels WHERE project_id = ? AND kind = 'chat' ORDER BY LOWER(name), id", projectId)
+    return this.#all("SELECT id, name, config FROM notification_channels WHERE project_id = ? AND kind = 'google_chat' ORDER BY LOWER(name), id", projectId)
       .filter((r) => json<{ connectionId?: unknown }>(r.config, {}).connectionId === connectionId).map((r) => ({ id: r.id as string, name: r.name as string }))
   }
   deleteConnection(id: string) {

@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Eye, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
+import { needsReview } from '@/lib/reviews'
 import { qk, useDocInfo } from '@/lib/queries'
 import { baseId } from '@/lib/schema'
 import { useShortcut } from '@/lib/hooks'
@@ -177,6 +178,7 @@ function PeekCard({ t }: { t: PeekTarget }) {
       disabled: p.typeLocked(t.type) ? 'This type is locked: its documents cannot be published.'
         : !info.data ? true
         : !info.data.draft ? 'Nothing to publish: the document is published as it is.'
+        : needsReview(info.data) ? (info.data.review!.state === 'open' ? 'It waits for a review before it is published.' : 'It is published after a review: open the document and request it.') // TES-584
         : errors ? `Fix ${errors} validation error${errors === 1 ? '' : 's'} first: open the document.` : false,
     } satisfies ScreenAction] : []),
   ]

@@ -33,6 +33,8 @@ export const TRACKED_TABLES = [
   'meta',
   // TES-556: restricted documents and their people (read on every content read of a project that has one).
   'restricted_documents', 'document_access',
+  // TES-584: whether a dataset has a review that is open or approved (asked twice in every commit).
+  'document_reviews',
 ] as const
 /**
  * Tables where only some columns are cached: an UPDATE of other columns does not drop the cache (SQLite triggers
@@ -44,6 +46,8 @@ export const TRACKED_COLUMNS: Record<string, string[]> = {
   datasets: ['id', 'project_id', 'name', 'visibility', 'frozen'], // TES-536: frozen
   automations: ['enabled', 'active_version', 'trigger_type'],
   automation_waits: [],
+  // TES-584: only whether a live review exists is cached.
+  document_reviews: ['dataset_id', 'state'],
   // TES-475: last_used_at and last_used_ip change once a minute per token; the cached row does not need them fresh.
   instance_tokens: ['id', 'label', 'description', 'scope', 'token_hash', 'organizations', 'types', 'allowed_ips', 'rate_limit', 'expires_at', 'revoked_at'],
   // TES-680: every column but last_used_at (stamped once a minute per token in use). The code that stamps a token drops

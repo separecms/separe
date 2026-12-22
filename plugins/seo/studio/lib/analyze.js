@@ -3,7 +3,7 @@
 //
 //   analyze(doc, { options, locale, url, otherKeyphrases, siteHosts, assetAlts, site, isHome, featuredImage, card, authorship, dates, now }) →
 //
-// `card` is the Share images plugin's card for the document's type ({ prefer, template }), or null without one.
+// `card` is the Share images card for the document's type ({ prefer, template }), or null without one.
 //     { score, readabilityScore, rating, checks: [{ id, group, status, message, fix?, path? }], suggestions: [set ops] }
 //
 // status: "good" | "improve" | "problem" (traffic lights). English gets the language-specific readability checks
@@ -227,7 +227,7 @@ export function analyze(doc, ctx = {}) {
  * how many credits have the role "author"), or null for a type without an authorship field (no check). `authorship`
  * names the field (`ctx.schema.authorship(type)` on the server, `authorshipField(typeDef)` from @separecms/studio in the
  * Studio) and `credits` are the document's (`ctx.schema.authorsOf(doc)`, `authorsOf(doc, typeDef)`): the core's one
- * reading of authorship, so the editor, the audits and the GEO plugin agree on who wrote a page.
+ * reading of authorship, so the editor, the audits and the AI visibility part agree on who wrote a page.
  */
 export function authorFacts(authorship, credits) {
   if (!authorship?.field) return null
@@ -269,7 +269,7 @@ const MAIN_IMAGES = ['mainImage', 'image', 'cover', 'heroImage', 'featuredImage'
 export function shareImageSource(x, images, { featured = null, site = EMPTY_SITE, isHome = false, card = null } = {}) {
   const at = (path) => images.find((i) => i.path === path)
   if (at(`${x.seoPath}.ogImage`)) return { source: 'seo', path: `${x.seoPath}.ogImage`, message: 'The share image is the one set in the SEO fields (Open Graph image).' }
-  // TES-742: the Share images plugin's card (`card`: the type gets cards), as on the website (meta.js applyCard): after
+  // TES-742: the Share images card (`card`: the type gets cards), as on the website (meta.js applyCard): after
   // seo.ogImage, or after the document's own images when the type prefers them (options.og.prefer: "image").
   const generated = card ? { source: 'card', message: `The generated share card is the share image (Share images${card.template ? ` › ${card.template} template` : ''}).` } : null
   if (generated && card.prefer !== 'image') return generated

@@ -9,8 +9,11 @@ export interface ModuleChangelogEntry { version: string; date: string; notes: st
 export interface ModuleIndexEntry {
   name: string; title: string; summary: string; description: string; whenOff: string; offSummary: string; category: string
   requires: string[]; defaultOn: boolean; instanceOnly: boolean; manage: { label: string; path: string } | null; docs: DocsLink | null
+  /** TES-891: the parts of the module, each with a switch in it */
+  parts?: Pick<ModuleIndexEntry, 'name' | 'title' | 'summary' | 'description' | 'whenOff' | 'offSummary' | 'defaultOn' | 'docs'>[]
   changelog: ModuleChangelogEntry[]
 }
+export declare const WHOLE_MODULES: string[]
 export interface ModulesIndex { format: number; kind: 'modules'; version: string; date: string; categories: { id: string; title: string; description: string }[]; modules: ModuleIndexEntry[] }
 export interface PluginIndexEntry {
   name: string; title: string; description: string; version: string | null; icon: string | null; iconUrl: string | null; category: string | null

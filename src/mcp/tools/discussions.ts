@@ -1,4 +1,4 @@
-// TES-585: project discussions for agents (the `discussions` module, the toolset "collaboration"; src/discussions/service.ts,
+// TES-585: project discussions for agents (the `workspace.discussions` part, the toolset "collaboration"; src/discussions/service.ts,
 // docs/guides/discussions.md). The tools call the discussion routes in-process as the agent
 // (src/server/routes/discussions.ts), so the rules are exactly those of the HTTP API: a person's agent credential acts
 // as that person (edits and trashes only their posts), a project token needs discussions:write, and moderation (pin,
@@ -19,7 +19,7 @@ export const registerDiscussionTools = () => registerToolProvider((tc): Tool[] =
     items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { assetId: { type: 'string' } }, required: ['assetId'] }, { type: 'object', properties: { url: { type: 'string' }, name: { type: 'string' } }, required: ['url'] }] } }
   return [
     {
-      name: 'list_discussions', toolset: 'collaboration', untrustedOutput: true, title: 'List discussions', group: 'content.read', perm: 'discussions:read', module: 'discussions',
+      name: 'list_discussions', toolset: 'collaboration', untrustedOutput: true, title: 'List discussions', group: 'content.read', perm: 'discussions:read', module: 'workspace.discussions',
       annotations: { title: 'List discussions', ...ANN.read },
       description: 'The project\'s discussions (a forum for its team, never part of the content or GROQ), pinned first, then newest activity first. ' +
         '{ discussions: [{ id, title, category: { id, name, color } | null, author, createdAt, lastActivityAt, replies, participants: [{ id, name }], pinned, locked, answered: { postId, number } | null, excerpt, following, unread, waiting? }], page, pageSize, total, pages, sort, order, unread, counts }. ' +
@@ -37,7 +37,7 @@ export const registerDiscussionTools = () => registerToolProvider((tc): Tool[] =
       },
     },
     {
-      name: 'get_discussion', toolset: 'collaboration', untrustedOutput: true, title: 'Read a discussion', group: 'content.read', perm: 'discussions:read', module: 'discussions',
+      name: 'get_discussion', toolset: 'collaboration', untrustedOutput: true, title: 'Read a discussion', group: 'content.read', perm: 'discussions:read', module: 'workspace.discussions',
       annotations: { title: 'Read a discussion', ...ANN.read },
       description: 'One discussion with its posts: the first post (number 0), then the live replies (#1, #2, …), each { id, number, body (Markdown, mentions as <@user id>), mentions, author, createdAt, editedAt, answer, attachments [{ name, kind, url }] (signed URLs, valid up to an hour), reactions, can }, ' +
         'plus followers, pinned, locked, answered, category and can { reply, edit, answer, moderate, trash, follow }. people: true adds the people you may mention; history: true adds its activity (who started, replied, edited and moderated it). Reading does not mark it read for your person.',
@@ -50,7 +50,7 @@ export const registerDiscussionTools = () => registerToolProvider((tc): Tool[] =
       },
     },
     apiTool(tc, {
-      name: 'start_discussion', toolset: 'collaboration', title: 'Start a discussion', group: 'content.write', perm: 'discussions:write', ann: 'write', module: 'discussions',
+      name: 'start_discussion', toolset: 'collaboration', title: 'Start a discussion', group: 'content.write', perm: 'discussions:write', ann: 'write', module: 'workspace.discussions',
       policyFor: (a) => ({ group: 'content.write', readOnly: a?.dryRun === true }),
       description: 'Start a project discussion: a title and a first post (text, files or both), in a category if the project has them (list_discussions with categories: true). You follow it; mentioned people are notified (and emailed unless they turned it off). ' +
         `${BODY} Returns { discussion }. dryRun: true checks everything and writes nothing. Needs a person's credential with discussions:write or a project token with discussions:write.`,
@@ -59,7 +59,7 @@ export const registerDiscussionTools = () => registerToolProvider((tc): Tool[] =
       call: (a) => ({ method: 'POST', path: base, body: { title: a.title, body: a.body, categoryId: a.categoryId, attachments: a.attachments, dryRun: a.dryRun === true } }),
     }),
     apiTool(tc, {
-      name: 'reply_to_discussion', toolset: 'collaboration', title: 'Reply in a discussion', group: 'content.write', perm: 'discussions:write', ann: 'write', module: 'discussions',
+      name: 'reply_to_discussion', toolset: 'collaboration', title: 'Reply in a discussion', group: 'content.write', perm: 'discussions:write', ann: 'write', module: 'workspace.discussions',
       policyFor: (a) => ({ group: 'content.write', readOnly: a?.dryRun === true }),
       description: `Reply in a discussion (text, files or both). A locked discussion takes replies from project admins only (409 discussion_locked). You follow it; its followers and the people you mention are notified. ${BODY} Returns { post, discussion }. dryRun: true checks without writing.`,
       props: { id, body: str(BODY), attachments: ATTACH, dryRun: bool('Check without writing') },
@@ -68,7 +68,7 @@ export const registerDiscussionTools = () => registerToolProvider((tc): Tool[] =
     }),
     apiTool(tc, {
       // 0.121: one tool changes a discussion and its posts (edit, trash, react: the reach comments have).
-      name: 'update_discussion', toolset: 'collaboration', title: 'Change a discussion', group: 'content.write', perm: 'discussions:write', ann: 'update', module: 'discussions',
+      name: 'update_discussion', toolset: 'collaboration', title: 'Change a discussion', group: 'content.write', perm: 'discussions:write', ann: 'update', module: 'workspace.discussions',
       // Moderation (pin, lock) is its own policy group, on the fixed floor for AI agents: a person approves it.
       policyFor: (a) => ({ group: MODERATION(a) ? 'admin.discussions' : 'content.write', readOnly: a?.dryRun === true }),
       description: 'Change a discussion: title and categoryId (null: no category) by its author or a project admin; answerId: the reply that answers it (null takes it back; its author or an admin); pinned and locked (true or false) by project admins only, as moderation (403 discussions_moderation otherwise; AI agents wait for a person\'s approval); trash: true moves it to the Trash (its author or an admin). ' +

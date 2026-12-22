@@ -78,7 +78,7 @@ const MEANT: [file: string, starts: string, why: string][] = [
   ['src/ai/memory.ts', 'SELECT id, project_id, dataset, title', 'the export of a person\'s data'],
   ['src/ai/memory.ts', "SELECT id FROM ai_instructions WHERE level <> 'user'", 'account deletion and export'],
   ['src/ai/runtime/store.ts', 'SELECT id FROM ai_runs WHERE user_id = ?', 'account deletion'],
-  ['src/comments/attachments.ts', 'SELECT project_id, file FROM comment_attachments WHERE uploaded_by', 'account deletion'],
+  ['src/workspace/attachments.ts', 'SELECT project_id, file FROM comment_attachments WHERE uploaded_by', 'account deletion'],
   ['src/store/sqlite/admin-store.ts', 'SELECT id FROM ai_threads WHERE user_id = ?', 'account deletion'],
   ['src/organizations/store.ts', 'DELETE FROM memberships WHERE user_id = ?', 'access that was taken away does not come back with a restore'],
   // Organization roles: a change reaches the memberships of a project in the trash, so its restore finds them.

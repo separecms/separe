@@ -13,7 +13,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
-import { EMAIL_PER_SENDER } from '../src/comments/email-limits.ts'
+import { EMAIL_PER_SENDER } from '../src/workspace/email-limits.ts'
 import { releases } from '../src/releases/service.ts'
 import { blocksToMarkdown, blockToInlineMarkdown } from '../src/content/markdown.ts'
 import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
@@ -41,7 +41,7 @@ let editor: Member, viewer: Member, writeToken: string
 test('setup', async () => {
   const r = await h.call('POST', `${V}/schema/deploy`, { body: { schema: { types: [pageType({ mode: 'document' })] } } })
   assert.equal(r.status, 200, r.text)
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   editor = await h.member('edith@review.test', 'editor')
   viewer = await h.member('vera@review.test', 'viewer')
   writeToken = await h.token(['content:read', 'content:write'])

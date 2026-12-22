@@ -50,17 +50,17 @@ test('setup: a form type', async () => {
   assert.equal(r.status, 200, r.text)
 })
 
-test('a new instance has ai, forms and discussions on (source default); the others off', () => {
-  assert.deepEqual([...DEFAULT_ON].sort(), ['ai', 'discussions', 'forms'])
+test('a new instance has ai, forms, workspace and its discussions on (source default); the others off', () => {
+  assert.deepEqual([...DEFAULT_ON].sort(), ['ai', 'forms', 'workspace', 'workspace.discussions'])
   for (const m of moduleStates(app, pid)) assert.deepEqual([m.name, m.enabled, m.source], [m.name, DEFAULT_ON.includes(m.name), 'default'])
 })
 
-test('the stored map decides the modules it names, ai, forms and discussions included', async () => {
+test('the stored map decides the modules it names, the ones on by default included', async () => {
   meta('instance.modules', { analytics: true })
   assert.equal(moduleStates(app).find((m) => m.name === 'ai')!.source, 'default', 'a module the map leaves out keeps its default')
   assert.equal(moduleStates(app).find((m) => m.name === 'analytics')!.source, 'instance')
   const view = await call('GET', '/v1/instance/modules')
-  assert.deepEqual(view.json.modules.filter((m: any) => m.enabled).map((m: any) => m.name).sort(), ['ai', 'analytics', 'discussions', 'forms'])
+  assert.deepEqual(view.json.modules.filter((m: any) => m.enabled).map((m: any) => m.name).sort(), ['ai', 'analytics', 'forms', 'workspace', 'workspace.discussions'])
   assert.deepEqual(view.json.stored, { analytics: true })
   assert.ok(view.json.modules.every((m: any) => typeof m.whenOff === 'string' && m.whenOff.length > 10), 'every module says what stays when it is off')
   setInstanceModules(app, onlyModules(['analytics']), { replace: true })

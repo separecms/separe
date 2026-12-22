@@ -1,5 +1,5 @@
 // feat/comment-attachments: attachments, formatting, reactions and "waiting for me" of comments
-// (src/comments/attachments.ts, src/comments/service.ts; docs/guides/comments.md). Every rule with its denial:
+// (src/workspace/attachments.ts, src/comments/service.ts; docs/guides/comments.md). Every rule with its denial:
 // uploads are checked by content (not the name), limited in size, count and rate; the files are private (signed URLs or
 // a caller who may read the comment, never anonymous, `private` caching, never inline unless a raster image or a PDF
 // in the Studio), never a media library asset (no list, GROQ, or export sees them), follow the comment's Trash and
@@ -11,8 +11,8 @@ import sharp from 'sharp'
 import { securityHarness } from './security-helpers.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { comments } from '../src/comments/service.ts'
-import { commentAttachments, attachmentBlobKey, downloadName, ATTACHMENT_LIMITS } from '../src/comments/attachments.ts'
-import { plainText } from '../src/comments/format.ts'
+import { commentAttachments, attachmentBlobKey, downloadName, ATTACHMENT_LIMITS } from '../src/workspace/attachments.ts'
+import { plainText } from '../src/workspace/format.ts'
 import { callEffects } from '../src/ai/runtime/classify.ts'
 import { setTransformLimits, withTransformSlot } from '../src/media/media.ts'
 import { updatesOf } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
@@ -62,7 +62,7 @@ test('agents: an attachment by URL counts as egress for the AI floor', () => {
 
 test('setup', async () => {
   assert.equal((await h.call('POST', `${V}/schema/deploy`, { body: { schema: SCHEMA } })).status, 200)
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   editor = await h.member('edith@att.test', 'editor')
   viewer = await h.member('vera@att.test', 'viewer')
   const role = await h.call('POST', `${V}/roles`, { body: { name: 'Posts only', permissions: ['content:read', 'content:write'], types: { read: ['post'], write: ['post'] } } })

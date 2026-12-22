@@ -85,7 +85,7 @@ function ExportDialog({ state, onClose }: { state: Extract<ItemsDialog, { mode: 
   const run = async () => {
     setBusy(true); setError(null)
     try {
-      await downloadArchive(p, s.ids, { references: refs ? 'direct' : 'none', drafts: !publishedOnly, assets, comments: s.documents && p.moduleOn('comments') && withComments })
+      await downloadArchive(p, s.ids, { references: refs ? 'direct' : 'none', drafts: !publishedOnly, assets, comments: s.documents && p.moduleOn('workspace.comments') && withComments })
       toast.success(`Exported ${s.label}`, { description: 'Import the archive in any project with Import.' })
       onClose()
     } catch (e) { setError(e) } finally { setBusy(false) }
@@ -101,8 +101,8 @@ function ExportDialog({ state, onClose }: { state: Extract<ItemsDialog, { mode: 
           {s.documents && <Option id="items-refs" label="Include referenced documents" checked={refs} onChange={setRefs}>Authors, categories and other documents these point to (one level).</Option>}
           {s.documents && <Option id="items-published" label="Published versions only" checked={publishedOnly} onChange={setPublishedOnly}>Off: drafts too. An import takes the draft when there is one.</Option>}
           <Option id="items-files" label="Include the files" checked={assets} onChange={setAssets}>Off: a smaller archive without the media files. It imports into a project that has the same files.</Option>
-          {s.documents && p.moduleOn('comments') && <Option id="items-comments" label="Include comments" checked={withComments} onChange={setWithComments}>The documents' comment threads, with their files and reactions. Importing the archive into a project puts them back.</Option>}
-          {s.documents && p.moduleOn('comments') && withComments && (
+          {s.documents && p.moduleOn('workspace.comments') && <Option id="items-comments" label="Include comments" checked={withComments} onChange={setWithComments}>The documents' comment threads, with their files and reactions. Importing the archive into a project puts them back.</Option>}
+          {s.documents && p.moduleOn('workspace.comments') && withComments && (
             <p className="flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300" role="note" data-testid="items-export-comments-warning">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />Comments are private: the archive holds their text, files and authors' names. Share it only with people who may read them.
             </p>

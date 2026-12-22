@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-22
 ---
 
 # Mutations and actions
@@ -286,6 +286,28 @@ With `dryRun`, both say what would happen.
 ```json
 { "actions": [{ "actionType": "separe.action.document.review", "publishedId": "post-1" }] }
 ```
+
+#### Request a review before publishing
+
+**`separe.action.document.requestReview`** asks for the review an approval rule wants before a document goes live ([Review before publishing](../guides/approvals.md#review-before-publishing)). Permission: `content:write`. Agents and tokens may ask.
+
+- Fields: `publishedId`, `releaseId?` (the version in that release instead of the draft), `note?` (at most 500 characters).
+- The answer has `reviews`: `[{ id, review, created }]`. `created: false`: the same content waits or is approved already.
+- `review` is the state, also in [`data/info`](http-api/documents.md): `required`, `state` (`none`, `open`, `approved`, `rejected`, `changed`), `need`, `approvers`, `rules`, `taskId`, `approvedBy`, `comment`.
+- Follow it as the task `publish:<id>`.
+
+```json
+{ "actions": [{ "actionType": "separe.action.document.requestReview", "publishedId": "project-rail-gauges", "note": "New figures from the client" }] }
+```
+
+**Publishing without the approval.** An administrator signed in to the Studio adds the reason to the body of `data/actions` or `data/mutate`, next to `actions` or `mutations`:
+
+```json
+{ "actions": [{ "actionType": "sanity.action.document.publish", "publishedId": "project-rail-gauges" }],
+  "reviewException": { "reason": "The price was wrong and legal is away" } }
+```
+
+`reviewException` works the same in the bodies of a [document schedule](http-api/documents.md), a dataset [promotion](http-api/datasets.md) and a [taxonomy merge](http-api/schema-and-structure.md). It is not part of any MCP tool.
 
 An unknown `actionType`, or a missing field, fails with `400 bad_request`. `details.index` names the action, and the `hint` lists the action types.
 
@@ -751,6 +773,11 @@ Each entry is the code, its HTTP status and the cause.
 - `revision_mismatch` (409): `ifRevisionID`, `ifRevisionId` (edit action), `ifDraftRevisionId` or `ifPublishedRevisionId` does not match. `details.current` holds the current `_rev`. Also when another process (the CLI, a second server) changed a written document after the server read it: `details.reason` is `changed_elsewhere`, nothing was written, retry.
 - `untrusted_ai_content` (409): Publishing (or writing the published version of) a document whose content an AI run wrote after it read untrusted input, and no person reviewed since (`_ai.untrusted`), on every type and every publish path: actions, MCP, agents, releases, schedules, automations. A person reviews it (edits, marks or publishes it). See [Untrusted content](../guides/custom-agents.md#untrusted-content).
 - `human_review_required` (409): Publishing (or writing the published version of) a document of a type with `ai.requireHumanReview` whose AI-written content no person reviewed. `details.ai` holds the stamp. See [Require a person's review](../guides/ai-disclosure.md#require-a-persons-review).
+- `review_required` (409): An approval rule lets the document go live only after a review, and this content has no approval. `details` has `documents`, `rules`, `approvers`, `need` and `exception` (whether the caller may publish with a reason). In dry runs too. See [Review before publishing](../guides/approvals.md#what-meets-the-rule).
+- `review_exception_forbidden` (403): `reviewException` from anyone but an administrator signed in to the Studio, or against a rule that allows no exception.
+- `review_reason_required` (400): `reviewException` without a `reason`, or one over 500 characters.
+- `review_nothing_to_publish` (409): `requestReview` for a document without unpublished changes, or without a version in the release.
+- `review_not_needed` (409): `requestReview` for a document no review rule covers. Publish it.
 - `approval_stale` (409): A held call a person approved would publish content an AI agent changed after the call was held. Nothing is written; ask for approval again. See [What counts as a review](../guides/ai-disclosure.md#what-counts-as-a-review).
 - `reference_integrity` (409): Unpublishing or deleting a document that published documents strongly reference. `details.referencedBy` lists them.
 - `transaction_exists` (409): Reused `transactionId`: the earlier request was committed.

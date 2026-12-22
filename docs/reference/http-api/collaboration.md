@@ -19,7 +19,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 
 Private comment threads on documents of every type except forms, unless the type has `options.comments: false`. Comments carry formatting, attachments and reactions. Guide: [Comments](../../guides/comments.md).
 
-- The routes belong to the `comments` module: while it is off they answer `404 module_disabled`.
+- The routes belong to `workspace.comments`, a part of the [workspace module](../../self-hosting/modules.md#workspace-workspace-on-by-default): while it is off they answer `404 module_disabled`.
 - A person's notifications are the [Inbox](#inbox)'s Updates, which are core. While the module is off they hold [page mentions](#mentions) and no comment notices.
 - Comments are never part of the content: GROQ, history, webhooks and the public delivery API never see them. An export holds them only on request (`comments=1`, [Dataset export](../../self-hosting/backups-and-migration.md#export-with-comments)).
 
@@ -225,7 +225,7 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/comments/production" \
 
 ## Discussions
 
-Project discussions: a forum for the project's team ([Discussions](../../guides/discussions.md)). Posts carry formatting, mentions, attachments and reactions, like comments. The routes belong to the `discussions` module: while it is off they answer `404 module_disabled`. Discussions are never part of the content: GROQ, history, exports, webhooks and the public delivery API never see them.
+Project discussions: a forum for the project's team ([Discussions](../../guides/discussions.md)). Posts carry formatting, mentions, attachments and reactions, like comments. The routes belong to `workspace.discussions`, a part of the [workspace module](../../self-hosting/modules.md#workspace-workspace-on-by-default): while it is off they answer `404 module_disabled`. Discussions are never part of the content: GROQ, history, exports, webhooks and the public delivery API never see them.
 
 Who may call them:
 
@@ -367,7 +367,7 @@ Discussion notifications are in the person's [Inbox](#inbox) (`GET /v1/projects/
 
 ## Notes
 
-Project notes and notebooks ([Notes](../../guides/notes.md)). The routes belong to the `notes` module: while it is off they answer `404 module_disabled`. Notes are documents of the built-in private types `separe.note` and `separe.notebook`; the document routes refuse to write them (`403 notes_api_only`) and GROQ never returns them.
+Project notes and notebooks ([Notes](../../guides/notes.md)). The routes belong to `workspace.notes`, a part of the [workspace module](../../self-hosting/modules.md#workspace-workspace-on-by-default): while it is off they answer `404 module_disabled`. Notes are documents of the built-in private types `separe.note` and `separe.notebook`; the document routes refuse to write them (`403 notes_api_only`) and GROQ never returns them.
 
 Who may call them:
 
@@ -406,7 +406,7 @@ Subscribers, reminders and notices:
 - `DELETE /p/:projectId/v1/notes/:dataset/:id/reminders/:reminderId` → `{ note }`.
 - `POST /p/:projectId/v1/notes/:dataset/:id/read` → `{ read }`: marks your notices about the note read (opening a note in the Studio does it). No `dryRun`.
 
-The notices of notes join a person's [Inbox](#inbox) Updates (kind `notes.updated`) with `notification.reason: "note"` and `note: { kind: updated | comment | reminder, excerpt, author, count?, at? }`. A note's discussion is the [comment routes](#comments) with the note's id as `documentId`: they answer while the notes module is on, with or without the comments module.
+The notices of notes join a person's [Inbox](#inbox) Updates (kind `notes.updated`) with `notification.reason: "note"` and `note: { kind: updated | comment | reminder, excerpt, author, count?, at? }`. A note's discussion is the [comment routes](#comments) with the note's id as `documentId`: they answer while notes are on, with or without Comments.
 
 ## Mentions
 
@@ -440,7 +440,7 @@ Response:
 - **`type`**: for a document that is not saved yet. Without it, an unknown id answers `404 not_found`.
 - **`q`**: only people whose name (or, for a Studio session, email) has every word.
 - **Denied:** anonymous `401`; without `content:write` in the dataset, or without write access to the type, `403 forbidden` (a viewer or a website's read token cannot list who works on a project); a document the caller may not read `404 not_found`.
-- Not part of the comments module: both routes answer while it is off. Page mention notifications (the Inbox and the email kind `content.mention`) go out whether or not the module is on; only mentions inside comments need it.
+- Not part of Comments: both routes answer while comments are off. Page mention notifications (the Inbox and the email kind `content.mention`) go out in either case; only mentions inside comments need comments on.
 
 **`…/mentions/:dataset/names`** names people by the profile rules ([People in answers](../../guides/notion-style-pages/database-views.md#people-in-answers)):
 
@@ -517,7 +517,7 @@ An event carries the person's own counts only, never an item, an id or anything 
 
 ## Approval rules
 
-Who must approve what, how many people, and which calls of agents wait ([Approval rules](../../guides/approvals.md#approval-rules)). Each level has its own list. The rules of all levels hold together.
+Who must approve what, how many people, and which calls of agents wait ([Approval rules](../../guides/approvals.md#approval-rules)). Each level has its own list. The rules of all levels hold together; a recommended review rule may be replaced or switched off below.
 
 | Method | Path | Who |
 |---|---|---|
@@ -526,7 +526,7 @@ Who must approve what, how many people, and which calls of agents wait ([Approva
 | GET, PUT | `/v1/organizations/:oid/approval-rules` | the organization's administrators, instance admins |
 | GET, PUT | `/v1/instance/approval-rules` | instance admins |
 
-- `GET` answers `{ approvals: { rules, remindAfterHours? }, inherited, actions, risks, defaultRemindAfterHours }`. `inherited` lists the rules of the levels above, each with its `level` (`instance` or `organization`). They hold too.
+- `GET` answers `{ approvals: { rules, remindAfterHours? }, inherited, actions, risks, defaultRemindAfterHours }`. `inherited` lists the rules of the levels above, each with its `level` (`instance` or `organization`) and `state`: `on` (it holds here), `off` or `replaced`.
 - `PUT` takes the whole list of the level and answers `{ dryRun, approvals, affected, inherited, … }`. An agent gets `403 studio_only`.
 - `remindAfterHours` belongs to a project.
 
@@ -536,7 +536,13 @@ Who must approve what, how many people, and which calls of agents wait ([Approva
 ```
 
 - A rule: `id` (lower case, digits and dashes), `title?`, `kinds?` (task kinds), `actions?` (`publish`, `schema`, `content`, `call`, `instruction`, `automation`), `types?`, `datasets?`, `risk?` (`low`, `medium`, `high`), `approvers?: { roles?, users? }`, `count?` (1 to 5), `hold?` (`true`: agents' calls the rule covers wait, whatever the agent's policy).
-- At most 50 rules. A rule with `count` 1 must name approvers or set `hold`.
+- A [review rule](../../guides/approvals.md#review-before-publishing) has more fields:
+  - `review: true`: what the rule covers is published only after its approval, whoever publishes. Leave out `kinds`; `actions` includes `publish` when it lists any.
+  - `exception: false`: no administrator publishes without the approval. Default `true`.
+  - `enforcement`: `required` (the default) or `recommended`, for a rule of the server or an organization. A rule with `hold` is always required.
+  - `replaces`: the recommended rule of a level above that this one stands in for (`instance:<id>`, `organization:<id>`).
+- `off` next to `rules`: the recommended rules of the levels above that this level switches off, by the same keys.
+- At most 50 rules. A rule with `count` 1 must name approvers, or set `hold` or `review`.
 - `approvers.roles` of an organization's or the server's rule are built-in roles, `organization:administrator`, `instance:admin`, and at an organization the ids of its own roles. A role made in a project is refused there.
 - `dryRun: true` stores nothing and lists in `affected` the open tasks each rule covers now.
 - Errors: `400 invalid_approval_rules` with `details.field`.

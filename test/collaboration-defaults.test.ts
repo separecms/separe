@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { onlyModules, setInstanceModules } from '../src/modules.ts'
 import { deliveryOf } from '../src/email/notifications.ts'
-import { ATTACHMENT_LIMITS } from '../src/comments/attachments.ts'
+import { ATTACHMENT_LIMITS } from '../src/workspace/attachments.ts'
 import { reminderInstant } from '../src/notes/service.ts'
 import { migrationSql } from './engines.ts'
 
@@ -35,7 +35,7 @@ let editor: Member, viewer: Member
 let readToken = '', writeToken = ''
 
 test('setup: the three modules, a schema without the comments option, members and tokens', async () => {
-  setInstanceModules(h.app, onlyModules(['comments', 'discussions', 'notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments', 'workspace.discussions', 'workspace.notes']), { replace: true })
   const s = await h.call('PUT', `${V}/schema`, { body: { schema: { types: [
     { name: 'page', type: 'document', title: 'Page', fields: [{ name: 'title', type: 'string' }] },
     { name: 'lookup', type: 'document', title: 'Lookup', options: { comments: false }, fields: [{ name: 'title', type: 'string' }] },
@@ -112,10 +112,10 @@ test('TES-649: the team\'s Trash: kinds, who sees what, and the denials', async 
   assert.equal((await h.call('POST', `${T}/restore`, { token: readToken, body: { kind: 'comments', id: c.json.comment.id } })).json.error.code, 'comments_forbidden')
   assert.equal((await h.call('GET', `${T}?kind=forms`)).status, 400)
   assert.equal((await h.call('POST', `${T}/restore`, { ...as(viewer), body: { kind: 'notes', id: n.json.note.id } })).status, 403, 'a viewer restores no note')
-  setInstanceModules(h.app, onlyModules(['comments', 'notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments', 'workspace.notes']), { replace: true })
   const gated = await h.call('GET', `${T}?kind=discussions`)
   assert.deepEqual([gated.status, gated.json.error.code], [404, 'module_disabled'])
-  setInstanceModules(h.app, onlyModules(['comments', 'discussions', 'notes']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments', 'workspace.discussions', 'workspace.notes']), { replace: true })
   // The bulk form answers one result per id.
   const bulk = await h.call('POST', `${T}/restore`, { ...as(editor), body: { kind: 'comments', ids: [c.json.comment.id, 'cmt_nope'] } })
   assert.deepEqual(bulk.json.results.map((r: { ok: boolean }) => r.ok), [true, false])

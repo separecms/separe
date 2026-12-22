@@ -130,7 +130,7 @@ The same switch elsewhere:
 - **Studio:** **Comments** on the Export / Import page, or **Include comments** in the export of selected documents.
 
 - The archive holds the comments of the exported documents, with their attachments (`assets/comment-files/`) and reactions, in `comments.ndjson` (`datasets/<name>/comments.ndjson` in a project export). The manifest lists it under `datasets[].comments`, signed for this project.
-- Only callers who may read comments get them: a person, or a token with `content:write`. A website's read token gets `403 comments_forbidden`, and the comments module must be on (`404 module_disabled`).
+- Only callers who may read comments get them: a person, or a token with `content:write`. A website's read token gets `403 comments_forbidden`, and comments must be on (`404 module_disabled`).
 - An admin's export holds comments in the Trash too. Anyone else's leaves them out; a trashed first comment with replies comes as its empty placeholder.
 - The Studio warns that the archive then holds private text, files and names.
 

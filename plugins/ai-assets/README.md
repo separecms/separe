@@ -1,10 +1,10 @@
 # AI Assets plugin
 
-Generate images into the media library, write alt text in every project locale, tag images with what they show (also on upload), and set focal points from the subject. It works from the Studio and for agents over MCP. AI Assets is a first-party, optional Separe plugin. It is off until a project enables it and sets an image provider with its API key.
+Generate images into the media library and edit them. It works from the Studio and for agents over MCP. AI Assets is a first-party, optional Separe plugin. It is off until a project enables it and sets an image provider with its API key.
 
 - **Providers:** OpenAI Images (GPT Image), Google Gemini (Nano Banana), Stability AI, Replicate, any OpenAI-compatible gateway, and a mock for tests and demos.
-- **Studio:** a **Generate** tab in the image picker of every image field, **Generate image** next to **Upload** in Media, **Generate alt text**, **Suggest tags** and **Suggest focal points** for the selected images, alt text, tags and a focal point in the ✨ **AI** menus of an image's details (proposed for review, saved with the details), an **AI** tab on an image's details (with tag suggestions to accept), and an **AI assets** page with bulk alt text, a tag review list and usage (the Studio's media extension points, 0.30).
-- **Agents:** `ai_assets_status`, `ai_assets_generate_image`, `ai_assets_edit_image`, `ai_assets_describe_image`, `ai_assets_suggest_tags` and `ai_assets_suggest_hotspot`, with dry runs.
+- **Studio:** a **Generate** tab in the image picker of every image field, **Generate image** next to **Upload** in Media, and an **AI** tab on an image's details with **Edit with AI**.
+- **Agents:** `ai_assets_status`, `ai_assets_generate_image` and `ai_assets_edit_image`, with dry runs.
 - **Safety:** keys are secret options, outbound calls are pinned to each provider's hosts and go through the core SSRF guard, results are size- and type-checked, there is a daily image limit per project, and every generation's cost goes to the audit log.
 
 Full guide: [docs/extending/ai-assets.md](../../docs/extending/ai-assets.md).
@@ -31,7 +31,7 @@ curl -X PUT "$SEPARE/v1/projects/$PROJECT/plugins/ai-assets" -H "Authorization: 
   -H 'content-type: application/json' -d '{ "options": { "maxImagesPerDay": 20 } }'
 ```
 
-Alt text and AI focal points come from the server's LLM (**Server admin › AI**, on a model marked as accepting images), through the core `altText` action and `ctx.llm.vision`: there is one alt text writer in Separe. The local `saliency` focal point always works. Every generated image is reported to the project's AI log (`ctx.llm.record`), so **Settings › AI › Activity** shows image costs with the rest of the project's AI.
+Alt text, tags and focal points are the core's ([AI for images](../../docs/guides/images-and-media/library.md#ai-for-images)). Every generated image is reported to the project's AI log (`ctx.llm.record`), so **Settings › AI › Activity** shows image costs with the rest of the project's AI.
 
 **Mock provider.** `provider: "mock"` is available only when the server runs with `NODE_ENV=test` or `SEPARE_AI_ASSETS_MOCK=1`. It makes no network calls and costs nothing.
 
@@ -43,19 +43,19 @@ Alt text and AI focal points come from the server's LLM (**Server admin › AI**
 | `icon.svg` | The plugin's icon in Server admin › Modules & plugins (an image frame with a spark) |
 | `package.json` | The package (`separe-plugin-ai-assets`); `separe.manifest` points to the manifest |
 | `index.js` | The plugin definition: options from the manifest, routes, MCP tools, Studio entry |
-| `lib/service.js` | Generation, saving, edits, alt text, focal points, limits, usage, audit: one code path for HTTP and MCP |
+| `lib/service.js` | Generation, saving, edits, limits, usage, audit: one code path for HTTP and MCP |
 | `lib/providers/*.js` | One adapter per provider behind the interface in `lib/providers/index.js` |
 | `lib/http.js` | Outbound requests: host allowlist, size cap, content-type and magic-byte checks, key scrubbing |
-| `lib/image.js` | Previews, provider inputs, local saliency, hotspot validation, mock images |
+| `lib/image.js` | Previews, provider inputs, mock images |
 | `lib/presets.js` | Styles, aspect ratios, price tables |
-| `lib/core.js` | The plugin's helpers over the plugin API 2 context (`ctx.assets`, `ctx.llm`, `ctx.fetch`, `ctx.audit`, `ctx.can`) and its PluginError class; no server imports ([CORE-NEEDS.md](CORE-NEEDS.md) lists what moved) |
+| `lib/core.js` | The plugin's helpers over the plugin API 2 context (`ctx.assets`, `ctx.llm`, `ctx.fetch`, `ctx.audit`, `ctx.can`) and its PluginError class; no server imports |
 | `studio/` | The Studio module (plain ES module, no build) and its stylesheet |
 
 Tests: `test/plugin-ai-assets.test.ts`. Every provider is mocked, so the tests make no network calls.
 
 ### Manifest
 
-`manifest.json` is the listing that a marketplace reads without running code. It uses the same format as the built-in GEO and SEO plugins. `index.js` takes its name, version, title, description and options from the manifest, so they cannot drift apart. `package.json` repeats the name, version, licence and keywords, and points to the manifest under `separe.manifest`. A test checks that the manifest, the package and the definition agree.
+`manifest.json` is the listing that a marketplace reads without running code. It uses the same format as the built-in SEO plugin. `index.js` takes its name, version, title, description and options from the manifest, so they cannot drift apart. `package.json` repeats the name, version, licence and keywords, and points to the manifest under `separe.manifest`. A test checks that the manifest, the package and the definition agree.
 
 | Key | Meaning |
 |---|---|
@@ -64,8 +64,8 @@ Tests: `test/plugin-ai-assets.test.ts`. Every provider is mocked, so the tests m
 | `author`, `license`, `keywords`, `icon`, `category` | Listing data; `icon` is `./icon.svg`, the plugin's own SVG icon ([Icons](../../docs/reference/plugin-catalog.md#icons)) |
 | `builtin`, `defaultEnabled` | `false`, `false`: an optional plugin that the instance installs and projects enable |
 | `compatibility` | `{ separe: ">=0.59.0 <1.0.0", pluginApi: 2, node: ">=24" }` |
-| `extensionPoints` | `options`, `routes`, `mcpTools`, `studio.assetSources`, `studio.mediaActions`, `studio.assetPanels`, `studio.assetAiActions`, `studio.tools`, `studio.stylesheets`, `skills` |
-| `provides` | `routes`, `mcpTools`, `mcpToolset` (`ai-assets`), and the Studio slots (`assetSources: ["generate"]`, `mediaActions: ["generate", "alt-text", "focal-points", "tags"]`, `assetPanels: ["ai"]`, `assetAiActions: ["alt-text", "tags", "focal-point"]`, `tools: ["studio"]`) |
+| `extensionPoints` | `options`, `routes`, `mcpTools`, `studio.assetSources`, `studio.mediaActions`, `studio.assetPanels`, `studio.stylesheets`, `skills` |
+| `provides` | `routes`, `mcpTools`, `mcpToolset` (`ai-assets`), and the Studio slots (`assetSources: ["generate"]`, `mediaActions: ["generate"]`, `assetPanels: ["ai"]`) |
 | `options` | The options schema (Separe fields), rendered as the settings form; secret options hold the keys |
 | `firstParty`, `entry`, `studio` | Extra fields: first-party, and the server and Studio modules |
 | `permissions` | Extra: what reading (`content:read`) and writing (`assets:write`) need |
@@ -82,8 +82,8 @@ Add this to an agent's instructions, or to a skill, when the project has AI Asse
 > 2. Write a concrete prompt: the subject, the setting, the light, the mood, the composition, and the brand colours if you know them. Pick an `aspectRatio` that matches where the image goes: `16:9` for heroes, `1:1` for avatars and cards, `3:2` for articles.
 > 3. Call `ai_assets_generate_image` with `dryRun: true`, and tell the user the estimated cost when it is not 0. Then call it again without `dryRun`. Ask for `n: 1` unless the user wants a choice.
 > 4. Put the returned `imageValue` into the image field with `edit_document`. Keep the field's other keys.
-> 5. Call `ai_assets_describe_image` with the new `assetId`, so every locale gets alt text. For a library without alt text, call it with `missing: true` and repeat while `remaining` > 0.
-> 6. For heroes and cards that get cropped, call `ai_assets_suggest_hotspot`, so the subject stays in view.
+> 5. Write the alt text of the new `assetId` in every project language: `run_agent_action` with `altText` per `locale`, then `update_assets`.
+> 6. For heroes and cards that get cropped, propose a focal point with `run_agent_action` (`describeImage`, `paths: ["hotspot"]`) and save it with `update_assets`, so the subject stays in view.
 >
 > Rules: never put people's real names or trademarks into prompts unless the user asks. Respect `429 ai_assets_daily_limit` (its hint says how many are left) and do not retry it. On `422 ai_assets_rejected`, rephrase once, then ask the user. Generated assets carry `source.name: "ai"`; find them with `*[_type == "separe.imageAsset" && source.name == "ai"]`.
 

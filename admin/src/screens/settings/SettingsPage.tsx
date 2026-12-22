@@ -49,7 +49,7 @@ const WebsitesSettings = named(() => import('./Websites'), 'WebsitesSettings') /
 const MediaSettingsPage = named(() => import('./MediaSettings'), 'MediaSettingsPage') // QQ
 const FeedsSettings = named(() => import('./Feeds'), 'FeedsSettings') // 0.99 (TES-557)
 const AiSettings = named(() => import('./AiSettings'), 'AiSettings') // 0.37 (TES-374)
-const ChatChannelsSettings = named(() => import('./ChatChannels'), 'ChatChannelsSettings') // TES-833
+const ChatAppSettings = named(() => import('./ChatApp'), 'ChatAppSettings') // TES-833
 const AiPersonas = named(() => import('./AiPersonas'), 'AiPersonas') // TES-777
 const FirewallSettings = named(() => import('@/screens/firewall/FirewallSettings'), 'FirewallSettings') // 0.32: its own section (was Settings › Traffic › Firewall)
 const ProfilesSettings = named(() => import('./Profiles'), 'ProfilesSettings') // TES-483: Settings › Members › Profiles
@@ -57,7 +57,6 @@ const MemberPage = named(() => import('./MemberPage'), 'MemberPage') // 2026-12-
 const ClientDetailsProjectSettings = named(() => import('./ClientDetails'), 'ClientDetailsProjectSettings') // TES-700
 const PreviewLinksSettings = named(() => import('./PreviewLinks'), 'PreviewLinksSettings') // TES-561
 const NotificationsProjectSettings = named(() => import('./Notifications'), 'NotificationsProjectSettings') // the notifications module
-const DigestsProjectSettings = named(() => import('./Digests'), 'DigestsProjectSettings') // TES-819: the digests module
 const ProjectPluginSettings = named(() => import('@/screens/plugins/ProjectPluginSettings'), 'ProjectPluginSettings') // 2026-11-17: Settings › Modules & plugins
 
 const loading = <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-48" /><Skeleton className="h-64" /></div>
@@ -71,14 +70,15 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'languages/redirects': () => <RedirectsSettings />, // WS-K 0.5 (TES-248)
   structure: () => <StructureSettings />, // WS-A owns the screen
   media: () => <MediaSettingsPage />, // QQ
-  feeds: () => <FeedsSettings />, // 0.99 (TES-557): the feeds module
+  'feeds/website': () => <FeedsSettings page="website" />, // the feeds module
+  'feeds/custom': () => <FeedsSettings page="custom" />,
+  'feeds/delivery': () => <FeedsSettings page="delivery" />,
   'ai/settings': () => <AiSettings tab="settings" />, // 0.37 (TES-374)
   'ai/personas': () => <AiPersonas />, // TES-777: the assistant's personas
   'ai/instructions': (_sub, item) => <AiSettings tab="instructions" item={item} />, // TES-551 (W-G2); TES-626: …/instructions/prompt is the effective prompt
   'ai/agents': (_sub, item) => <AiSettings tab="agents" item={item} />, // TES-551 (M2): settings/ai/agents/<slug> is one custom agent (new: create one), with its evals
   'ai/usage': () => <AiSettings tab="usage" />, // what AI cost and did: tiles, charts, breakdowns
   'ai/calls': (_sub, item) => <AiSettings tab="calls" item={item} />, // calls, conversations and runs; …/calls/<id> is one of them
-  'ai/chat': () => <ChatChannelsSettings />, // TES-833: chat app connections (the chat module)
   'members/members': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="members" /> : <MembersSettings />), // settings/members/members/<user id>
   'members/invitations': () => <InvitationsSettings />, // TES-825
   'members/roles': () => <RolesSettings />, // WS-C owns the screen
@@ -97,8 +97,12 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'data/promote': () => <DeploySettings />,
   retention: () => <DataRetentionSettings />, // TES-517 (B14)
   'client-details': () => <ClientDetailsProjectSettings />, // TES-700: client details
-  notifications: () => <NotificationsProjectSettings />, // the notifications module
-  digests: () => <DigestsProjectSettings />, // TES-819: the digests module; settings/digests/<id> opens one
+  // The notifications module: settings/notifications/digests/<id> opens a digest.
+  'notifications/rules': () => <NotificationsProjectSettings page="rules" />,
+  'notifications/channels': () => <NotificationsProjectSettings page="channels" />,
+  'notifications/digests': (_sub, item) => <NotificationsProjectSettings page="digests" digestId={item} />,
+  'notifications/chat': () => <ChatAppSettings />, // TES-833: the project's chat app
+  'notifications/log': () => <NotificationsProjectSettings page="log" />,
   'preview-links/links': () => <PreviewLinksSettings tab="links" />, // TES-561: preview links
   'preview-links/settings': () => <PreviewLinksSettings tab="settings" />,
   firewall: () => <FirewallSettings />,
@@ -139,7 +143,7 @@ export function SettingsPage() {
   )
   // Item pages: a dataset (settings/data/datasets/<name>), an email, an AI call or a conversation (2026-11-16, detail
   // pages that replaced sheets: they hide the tab strip and link back to their list).
-  const detail = !!item && !!tab?.items
+  const detail = !!item && tab?.items === true
   // settings/plugin-settings/<plugin>[/<page>]: one plugin's settings in this project.
   const screen = at?.kind === 'unknown' ? <SectionNotFound back={{ to: p.to('settings'), label: 'Go to Settings' }} />
     : !current ? <ProjectPluginSettings key={sub} name={sub!} page={item} list={pluginList} />
@@ -185,7 +189,7 @@ export function SettingsPage() {
         <div className={cn('space-y-6 py-6 sm:py-8', pageColumn('narrow'))} data-page-width="narrow">
           <div ref={setTabsTop} className="empty:hidden" />
           <PageTabsSlot.Provider value={tabs ? setTabsSlot : null}>
-            <div key={`${current?.id ?? `plugin-settings/${sub}`}/${tab?.id ?? ''}/${item ?? ''}`}><Suspense fallback={loading}>{screen}</Suspense></div>
+            <div key={`${current?.id ?? `plugin-settings/${sub}`}/${tab?.id ?? ''}/${detail ? item : ''}`}><Suspense fallback={loading}>{screen}</Suspense></div>
           </PageTabsSlot.Provider>
           {tabs && (tabsSlot ?? tabsTop) && createPortal(tabs, (tabsSlot ?? tabsTop)!)}
         </div>

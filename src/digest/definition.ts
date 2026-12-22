@@ -1,4 +1,4 @@
-// TES-819: a digest an administrator defines (the digests module), its shape and its checks. Stored as JSON in
+// TES-819: a digest an administrator defines (the notifications module), its shape and its checks. Stored as JSON in
 // `digests.definition` (migration 090); the name and `enabled` have their own columns too.
 //
 //   {
@@ -44,7 +44,7 @@ export interface DigestDefinition {
   schedule: DigestSchedule
   skipWhenEmpty: boolean
   enabled: boolean
-  /** TES-819 (5): notification channels (every level) and chat spaces (project digests) that get the digest besides people (./targets.ts). Absent in older definitions. */
+  /** TES-819 (5): the channels of its own place that get the digest besides people (./targets.ts). Absent in older definitions. */
   targets?: DigestTarget[]
   /** TES-819 (5): the role a target's copy is rendered as (./audience.ts; project and organization digests). */
   audienceRole?: AudienceRole
@@ -103,9 +103,9 @@ export function checkDefinition(body: unknown, prev: DigestDefinition | null, c:
   return { name, description, dataset, sections, recipients, schedule, skipWhenEmpty: bool('skipWhenEmpty', true), enabled: bool('enabled', true), targets, audienceRole, aiSummary }
 }
 
-// TES-819 (5): the shape of the targets; the channels and connections they name are checked by the service (./targets.ts).
+// TES-819 (5): the shape of the targets; the channels they name are checked by the service (./targets.ts).
 function checkTargetShape(v: unknown, c: CheckContext): DigestTarget[] {
-  const hint = '[{ "channel": "<notification channel id>" }, { "chat": "<chat connection id>", "space": "spaces/<id>" }]: list_digest_sources lists them under targets'
+  const hint = '[{ "channel": "<notification channel id>" }]: list_digest_sources lists the channels under targets'
   if (v === null) return []
   if (!Array.isArray(v)) throw badRequest('targets must be a list', { field: 'targets' }, hint)
   if (v.length > MAX_TARGETS) throw new SepareError(400, 'digest_limit_reached', `A digest goes to at most ${MAX_TARGETS} channels`, { details: { limit: MAX_TARGETS }, hint: 'Send to fewer channels, or split the digest' })
@@ -114,16 +114,8 @@ function checkTargetShape(v: unknown, c: CheckContext): DigestTarget[] {
   v.forEach((t, i) => {
     const path = `targets[${i}]`
     if (!isObj(t)) throw badRequest(`${path} must be an object`, { field: path }, hint)
-    const keys = Object.keys(t)
-    let target: DigestTarget
-    if (typeof t.channel === 'string' && t.channel && keys.every((k) => k === 'channel')) target = { channel: t.channel.slice(0, 64) }
-    else if (typeof t.chat === 'string' && t.chat && keys.every((k) => k === 'chat' || k === 'space')) {
-      // Chat connections belong to a project: an organization's or the server's digest goes to their notification channels.
-      if (c.level !== 'project') throw badRequest(`${path}: chat spaces are a project's (its chat connections)`, { field: path }, `An ${c.level === 'organization' ? 'organization' : 'server'} digest goes to the ${c.level === 'organization' ? 'organization' : 'server'}'s notification channels: { "channel": "<id>" }`)
-      const space = typeof t.space === 'string' ? t.space.trim() : ''
-      if (!space) throw badRequest(`${path}.space: a chat target names the space the app posts in`, { field: `${path}.space` }, 'Google Chat: spaces/<id> (open the space; its URL ends with /space/<id>). Add the app to the space first')
-      target = { chat: t.chat.slice(0, 64), space: space.slice(0, 128) }
-    } else throw badRequest(`${path} must be { channel } or { chat, space }`, { field: path }, hint)
+    if (typeof t.channel !== 'string' || !t.channel || Object.keys(t).length !== 1) throw badRequest(`${path} must be { channel }`, { field: path }, hint)
+    const target: DigestTarget = { channel: t.channel.slice(0, 64) }
     const key = targetKey(target)
     if (!seen.has(key)) { seen.add(key); out.push(target) }
   })

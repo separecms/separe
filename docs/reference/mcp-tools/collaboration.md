@@ -113,7 +113,7 @@ These tools are always offered with `content:read`. See [Publishing calendar](..
 
 ## Comments
 
-These tools are offered while the comments module is on. A person's comment notifications are in the [Inbox](#inbox) (`list_inbox`, core), which holds page mentions while the module is off. Comments are private notes on documents of every type except forms and types with `options.comments: false` (`get_schema` marks those `[no comments]`); they are never part of the content or GROQ. See [Comments](../../guides/comments.md#agents).
+These tools are offered while comments are on. A person's comment notifications are in the [Inbox](#inbox) (`list_inbox`, core), which holds page mentions while the module is off. Comments are private notes on documents of every type except forms and types with `options.comments: false` (`get_schema` marks those `[no comments]`); they are never part of the content or GROQ. See [Comments](../../guides/comments.md#agents).
 
 **Comment access**: a person's credential (a personal agent token, an OAuth grant) with `content:read` in the dataset, or a project token with `content:write`; and read access to the document. A website's read token gets `403 comments_forbidden`.
 
@@ -138,7 +138,7 @@ These tools are offered while the comments module is on. A person's comment noti
 
 ## Discussions
 
-These tools are offered while the discussions module is on, in the toolset `collaboration` (`…/mcp?toolsets=core,collaboration`). Discussions are a forum for the project's team, never part of the content or GROQ. They are project-wide: a dataset or type scope does not hide them. See [Discussions](../../guides/discussions.md#agents).
+These tools are offered while discussions are on, in the toolset `collaboration` (`…/mcp?toolsets=core,collaboration`). Discussions are a forum for the project's team, never part of the content or GROQ. They are project-wide: a dataset or type scope does not hide them. See [Discussions](../../guides/discussions.md#agents).
 
 **Discussion access**: a person's credential (a personal agent token, an OAuth grant) with `discussions:read`, or a project token with `discussions:write`. A website's read token gets `403 discussions_forbidden`. Writing needs `discussions:write`.
 
@@ -175,7 +175,7 @@ Related:
 
 ## Notes
 
-These tools are offered while the notes module is on, in the toolset `collaboration` (`?toolsets=core,collaboration`). Notes are private team notes in notebooks, personal to their author or shared with the project ([Notes](../../guides/notes.md#agents-mcp)). They are never in GROQ: read them with these tools.
+These tools are offered while notes are on, in the toolset `collaboration` (`?toolsets=core,collaboration`). Notes are private team notes in notebooks, personal to their author or shared with the project ([Notes](../../guides/notes.md#agents-mcp)). They are never in GROQ: read them with these tools.
 
 **Note access**: a person's credential acts as that person and reads that person's personal notes. A project token needs `content:write` and writes shared notes only. Other people's personal notes never exist for an agent (`404 note_not_found`).
 
@@ -195,7 +195,7 @@ These tools are offered while the notes module is on, in the toolset `collaborat
 
 Related:
 
-- **A note's discussion**: `list_comments` and `add_comment` with the note's id as `documentId`. They work while the notes module is on, without the comments module.
+- **A note's discussion**: `list_comments` and `add_comment` with the note's id as `documentId`. They work while notes are on, without Comments.
 - **A note's versions**: `get_history` and `get_revision_diff` with the note's id. Restore one with `call_api`:
 
   ```http

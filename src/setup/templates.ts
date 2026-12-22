@@ -9,15 +9,16 @@
 // that go into separe.config.ts verbatim, and templateSchema() evaluates the same strings with the define helpers.
 import { defineField, defineSchema, defineType } from '../../sdk/schema.js'
 import { defineStructure } from '../../sdk/structure.js'
+import type { UseCase } from '../use-cases.ts'
 import type { SchemaDefinition } from '../schema/types.ts'
 import { invokedName } from '../cli/invoked.ts'
 
 export const SCHEMA_TEMPLATES = ['clean', 'blog'] as const
 export type SchemaTemplate = (typeof SCHEMA_TEMPLATES)[number]
 
-export const TEMPLATE_INFO: Record<SchemaTemplate, { label: string; hint: string; types: string[] }> = {
-  clean: { label: 'Clean project', hint: 'site settings with SEO defaults only; model the rest yourself', types: ['siteSettings'] },
-  blog: { label: 'Blog', hint: 'posts, pages, authors and categories, plus site settings', types: ['siteSettings', 'post', 'page', 'author', 'category'] },
+export const TEMPLATE_INFO: Record<SchemaTemplate, { label: string; hint: string; types: string[]; /** What a project that starts from it is for (src/use-cases.ts) */ useCase: UseCase }> = {
+  clean: { label: 'Clean project', hint: 'site settings with SEO defaults only; model the rest yourself', types: ['siteSettings'], useCase: 'general' },
+  blog: { label: 'Blog', hint: 'posts, pages, authors and categories, plus site settings', types: ['siteSettings', 'post', 'page', 'author', 'category'], useCase: 'website' },
 }
 
 const SITE_SETTINGS = `// One document for the whole site: its name and the SEO plugin's site defaults (title template, description, share image).

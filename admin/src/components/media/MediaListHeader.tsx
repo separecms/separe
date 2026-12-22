@@ -23,6 +23,7 @@ const DIMS: ListDim[] = [
   { id: 'mime', label: 'File type', hint: 'The MIME type, such as image/png', mono: true },
   { id: 'usage', label: 'Usage', hint: 'Used in documents, or not used anywhere', single: true, values: [{ value: 'used', label: 'Used in documents' }, { value: 'unused', label: 'Not used anywhere' }] },
   { id: 'alt', label: 'Alt text', hint: 'Images without alt text in the default language', single: true, values: [{ value: 'missing', label: 'Missing alt text' }] },
+  { id: 'suggested', label: 'Suggested tags', hint: 'Images with tags AI suggested, waiting for you to add or dismiss them', single: true, values: [{ value: '1', label: 'Waiting for review' }] },
   { id: 'duplicates', label: 'Look-alikes', hint: 'Images that have a near-duplicate', single: true, values: [{ value: '1', label: 'Near-duplicates' }] },
 ]
 
@@ -63,7 +64,7 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
     const single = (x: string) => (x ? { in: [x], not: [] } : undefined)
     Object.assign(dims, {
       kind: list(value.kind), date: single(value.date), tag: list(value.tags), uploader: list(value.uploader), mime: list(value.mime),
-      usage: single(value.usage), alt: single(value.alt), duplicates: single(value.duplicates ? '1' : ''),
+      usage: single(value.usage), alt: single(value.alt), suggested: single(value.suggested ? '1' : ''), duplicates: single(value.duplicates ? '1' : ''),
     })
     for (const k of Object.keys(dims)) if (!dims[k]) delete dims[k]
     return {
@@ -80,6 +81,7 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
           case 'mime': return onChange({ mime: vals })
           case 'usage': return onChange({ usage: one(v) as MediaFilters['usage'] })
           case 'alt': return onChange({ alt: one(v) === 'missing' ? 'missing' : '' })
+          case 'suggested': return onChange({ suggested: one(v) === '1' })
           case 'duplicates': return onChange({ duplicates: one(v) === '1' })
         }
       },
@@ -103,6 +105,7 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
       case 'mime': return facets.mimeTypes.slice(0, 40).map((m) => ({ value: m.mime, count: m.count }))
       case 'usage': return [{ value: 'used', label: 'Used in documents', count: facets.usage.used ?? 0 }, { value: 'unused', label: 'Not used anywhere', count: facets.usage.unused ?? 0 }]
       case 'alt': return [{ value: 'missing', label: 'Missing alt text', count: facets.altText?.missing ?? 0 }]
+      case 'suggested': return [{ value: '1', label: 'Waiting for review', count: facets.suggestedTags ?? 0 }]
       case 'duplicates': return value.duplicates && facets.nearDuplicates !== undefined ? [{ value: '1', label: 'Near-duplicates', count: facets.nearDuplicates }] : undefined
     }
     return undefined

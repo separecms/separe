@@ -119,7 +119,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
         if (a.detail === true) return { ...r, plugin }
         // 0.121: about 48,000 characters for one plugin (README, changelog, options schema): those on request.
         const entries = Array.isArray(r.changelog?.entries) ? r.changelog.entries : []
-        const props = r.optionsSchema?.properties && typeof r.optionsSchema.properties === 'object' ? Object.keys(r.optionsSchema.properties) : null
+        const props = Array.isArray(r.optionsSchema) ? r.optionsSchema.map((f: { name: string }) => f.name) : null
         return { ...r, plugin, readme: typeof r.readme === 'string' ? { chars: r.readme.length } : r.readme ?? null,
           changelog: r.changelog ? { ...r.changelog, entries: entries.slice(0, 1), more: Math.max(entries.length - 1, 0) } : null,
           optionsSchema: props ? { keys: props } : r.optionsSchema ?? null, hint: 'detail: true adds the README, every changelog entry and the whole options schema' }

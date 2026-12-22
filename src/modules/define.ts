@@ -38,6 +38,8 @@ export type RegisterRoutes = (http: Http, app: App, h: Helpers) => void
 
 export interface ModuleDefinition {
   name: ModuleName
+  /** Parts with a switch of their own (`<name>.<part>`), each declared like a module: its routes, tools and jobs are off with either switch. */
+  parts?: readonly ModuleDefinition[]
   /** Read when an App is made, never while the files load: the features import each other. */
   adds?(): ModuleContributions
   /** When an App is made, on or off: listeners and hooks. Nothing is looked up yet. */
@@ -46,7 +48,7 @@ export interface ModuleDefinition {
   middleware?(app: App, http: Hono<any>): void
   /** Its routes. They are registered with the module as their fact, so all of them answer 404 module_disabled while it is off. */
   routes?: readonly RegisterRoutes[]
-  /** Its routes also answer while one of these modules is on (comments, for notes). */
+  /** Its routes also answer while one of these modules is on (comments, for a note's discussion). */
   openedBy?: readonly ModuleName[]
   /** Its timers and workers, when the server starts (not in the CLI). A periodic job names the module: app.jobs.every(…, { module }). */
   jobs?(app: App): unknown

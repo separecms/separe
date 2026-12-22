@@ -20,7 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState, ErrorState, Page, PageHeader } from '@/components/app/common'
 import { NewAutomationDialog } from '@/components/automations/NewAutomationDialog'
-import { TemplatesDialog } from '@/components/automations/TemplateGallery' // TES-774
+import { AutomationTemplates } from '@/components/automations/AutomationTemplates' // TES-774
 import { RunList, RunStatusBadge } from '@/components/automations/RunViews'
 import { SecretsTab } from '@/components/automations/SecretsTab'
 import { triggerIcon } from '@/components/automations/meta'
@@ -115,7 +115,7 @@ function AutomationList() {
       <HookKeyDialog hook={hookKey} onClose={() => setHookKey(null)} />
       <NewAutomationDialog pid={p.pid} open={creating} onOpenChange={setCreating} existing={q.data ?? []} onTemplates={() => setTemplates(true)}
         onCreated={(a) => { invalidateAutomations(qc, p.pid); navigate(p.to('automations', a.id)) }} />
-      <TemplatesDialog pid={p.pid} open={templates} onOpenChange={setTemplates} onCreated={(id) => { invalidateAutomations(qc, p.pid); navigate(p.to('automations', id)) }} />
+      <AutomationTemplates pid={p.pid} open={templates} onOpenChange={setTemplates} onCreated={(id) => { invalidateAutomations(qc, p.pid); navigate(p.to('automations', id)) }} />
     </Page>
   )
 }

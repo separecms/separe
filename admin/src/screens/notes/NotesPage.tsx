@@ -1,4 +1,4 @@
-// TES-586: Notes (the notes module). Notebooks as a filter row (All, each notebook, No notebook) with Create notebook,
+// TES-586: Notes (the notes part). Notebooks as a filter row (All, each notebook, No notebook) with Create notebook,
 // Write a note, and the notes as cards grouped by date (Pinned first, then Today, Yesterday, This week, …): the icon and
 // title, an excerpt, the author, the date, the comment count and a ⋯ menu (pin, move to a notebook, share or make
 // personal, delete with Undo). A notebook may have an emoji icon (Create or Edit notebook). A grid on wide screens, a

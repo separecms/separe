@@ -384,8 +384,8 @@ export const careers: UseCase = {
   key: 'careers', case: 'careers', name: 'Careers site',
   summary: 'Fennick Robotics, a maker of warehouse robots: job postings with JobPosting markup and closing dates, departments and locations, an application form with a private CV, applications triaged by the hiring managers, automations that close postings and route applications, and the hiring team\'s discussions and notes.',
   private: false,
-  modules: ['forms', 'automations', 'comments', 'discussions', 'notes', 'ai'],
-  plugins: ['og'],
+  modules: ['forms', 'automations', 'workspace.comments', 'workspace.discussions', 'workspace.notes', 'ai'],
+  plugins: ['seo.images'],
   pins: ['submissions', 'notes'],
   members: { mira: 'editor', elif: 'editor', jonas: 'editor', amara: 'editor', kenji: 'editor', leo: 'contributor', priya: 'admin' },
   settings: {

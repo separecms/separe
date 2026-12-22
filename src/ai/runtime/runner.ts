@@ -917,7 +917,7 @@ export class AgentRunner {
             const held = floorApproved ? runApprovals(app.admin.db).byKey(run.id, callKey) : null
             const approver = held ? /^user:(.+)$/.exec(held.decidedBy ?? '')?.[1] : undefined
             const call = () => this.#runTool(run, agent, ctx, tool, args, state, step.seq, callKey, floorApproved, tools.some((t) => t.name === 'read_result'))
-            out = await (approver && held && ctx.access.agent ? runApprovedBy({ userId: approver, tag: ctx.access.agent, heldAt: held.createdAt }, call) : call())
+            out = await (approver && held && ctx.access.agent ? runApprovedBy({ userId: approver, tag: ctx.access.agent, heldAt: held.createdAt, task: `aicall:${held.id}` }, call) : call())
             wrote = !out.isError && !facts.readOnly && !tool.proposes && args.dryRun !== true
           }
         }

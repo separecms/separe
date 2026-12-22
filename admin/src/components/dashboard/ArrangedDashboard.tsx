@@ -9,7 +9,7 @@ import { useDashboard } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DashboardBody, GridSkeleton } from './Dashboard'
-import { TemplateGallery } from './TemplateGallery'
+import { DashboardTemplates } from './DashboardTemplates'
 import type { EditorTarget } from './DashboardEditor'
 import { pageColumn } from '@/components/app/layout'
 
@@ -72,7 +72,7 @@ export function ArrangedDashboard({ a, label, testId, galleryToo = false, toolba
         )
         : body(label)}
       {(editable || galleryToo) && (
-        <TemplateGallery target={on.target} open={gallery} onOpenChange={setGallery}
+        <DashboardTemplates target={on.target} open={gallery} onOpenChange={setGallery}
           tab={q.data && q.data.tabs.length > 1 ? { key: q.data.tab, title: current?.title ?? 'Dashboard' } : undefined} />
       )}
     </>

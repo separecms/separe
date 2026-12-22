@@ -45,11 +45,11 @@ const owner = (): Ctx => ({ project: project(), ds: ds(), access: app.identity.a
 // ------------------------------------------------------------------------------------------------ instrumentation
 
 /** The listeners as the app registered them, in the order `listeners` gives. */
-const LISTENERS = ['routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'activity', 'image-hashes', 'live', 'passages', 'plugins', 'releases', 'comments', 'notes', 'ai-goals', 'analytics', 'agent', 'translation', 'preview-links', 'cdn-purge', 'feeds-websub']
+const LISTENERS = ['routes', 'webhooks', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 'activity', 'image-hashes', 'ai-tags', 'live', 'passages', 'plugins', 'releases', 'comments', 'notes', 'ai-goals', 'analytics', 'agent', 'translation', 'preview-links', 'cdn-purge', 'feeds-websub']
 /** The listeners of every write (drafts included) after the commit; the others hear published changes only. */
-const EVERY_WRITE = ['activity', 'image-hashes', 'live', 'passages', 'plugins', 'releases', 'comments', 'notes', 'ai-goals', 'analytics', 'agent', 'translation', 'preview-links'] // TES-894: the core's, then the optional modules' (src/modules/index.ts); TES-763: passages (src/knowledge/passages.ts); TES-561: preview links end with their deleted document; TES-773: standing goals mark the goals that listen to a publish or an upload
+const EVERY_WRITE = ['activity', 'image-hashes', 'ai-tags', 'live', 'passages', 'plugins', 'releases', 'comments', 'notes', 'ai-goals', 'analytics', 'agent', 'translation', 'preview-links'] // TES-894: the core's, then the optional modules' (src/modules/index.ts); TES-763: passages (src/knowledge/passages.ts); TES-561: preview links end with their deleted document; TES-773: standing goals mark the goals that listen to a publish or an upload
 /** TES-432: every listener that hears every write: the search index (inside the transaction), then EVERY_WRITE. */
-const EVERY_COMMIT = ['routes', 'asset-webhooks', 'search', 'ai-run-writes', ...EVERY_WRITE] // TES-544: asset webhooks hear every write (inside the transaction); TES-551 (M2): an AI run's writes; TES-570: the route index follows every write
+const EVERY_COMMIT = ['routes', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', ...EVERY_WRITE] // TES-584: document reviews follow their drafts; TES-544: asset webhooks hear every write (inside the transaction); TES-551 (M2): an AI run's writes; TES-570: the route index follows every write
 
 interface Heard { tx: string; ids: string[]; kinds: string[]; events: string[]; by: string[] }
 
@@ -107,6 +107,7 @@ test('the listener list: in-transaction listeners first, then every write, then 
     ['routes', true, true],
     ['webhooks', true, false],
     ['asset-webhooks', true, true],
+    ['document-reviews', true, true],
     ['search', true, true],
     ['ai-run-writes', true, true],
     ...EVERY_WRITE.map((n) => [n, false, true]),
@@ -119,7 +120,7 @@ test('the listener list: in-transaction listeners first, then every write, then 
     app.content.listen({ name: 't-every', drafts: true, inTransaction: false, run() {} }),
     app.content.listen({ name: 't-inside', drafts: true, inTransaction: true, run() {} }),
   ]
-  assert.deepEqual(app.content.listeners.map((l) => l.name), ['routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 't-inside', ...EVERY_WRITE, 't-every', 'cdn-purge', 'feeds-websub', 't-published'])
+  assert.deepEqual(app.content.listeners.map((l) => l.name), ['routes', 'webhooks', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 't-inside', ...EVERY_WRITE, 't-every', 'cdn-purge', 'feeds-websub', 't-published'])
   for (const f of off) f()
   assert.deepEqual(app.content.listeners.map((l) => l.name), LISTENERS)
 })
@@ -127,17 +128,17 @@ test('the listener list: in-transaction listeners first, then every write, then 
 test('the order of one commit: transaction, store, every-write listeners, content version, published-change listeners', async () => {
   // A draft: no published-document change, so neither the webhooks nor the CDN purge hear it, and public caches stay.
   let r = await during(async () => ok(await act([create('o1', 'post', { title: 'Order' })])))
-  assert.deepEqual(r.trace, ['store:begin', 'routes', 'asset-webhooks', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE])
+  assert.deepEqual(r.trace, ['store:begin', 'routes', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE])
   // A publish of a public document: the webhooks are enqueued inside the store's commit.
   r = await during(async () => ok(await act([publish('o1')])))
-  assert.deepEqual(r.trace, ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE, 'content-version', 'cdn-purge', 'feeds-websub'])
+  assert.deepEqual(r.trace, ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE, 'content-version', 'cdn-purge', 'feeds-websub'])
   // A publish of a private document: the same listeners (each decides what it does with it), the public version stays.
   r = await during(async () => ok(await act([create('o2', 'note', { title: 'Private' }), publish('o2')])))
-  assert.deepEqual(r.trace, ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE, 'cdn-purge', 'feeds-websub'])
+  assert.deepEqual(r.trace, ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE, 'cdn-purge', 'feeds-websub'])
   // A server-managed write (an upload): every-write listeners, then the public version.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
   r = await during(async () => ok(await call('POST', `${P}/assets/images/production`, { raw: png, headers: { 'content-type': 'image/png' } }), 201))
-  assert.deepEqual(r.trace, ['store:begin', 'routes', 'asset-webhooks', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE, 'content-version'])
+  assert.deepEqual(r.trace, ['store:begin', 'routes', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 'store:end', ...EVERY_WRITE, 'content-version'])
 })
 
 test('a caller\'s inTransaction runs after the in-transaction listeners, inside the store\'s commit', async () => {
@@ -145,8 +146,8 @@ test('a caller\'s inTransaction runs after the in-transaction listeners, inside 
   const r = await during(() => {
     app.content.actions(owner(), [{ actionType: 'create', type: 'post', id: 'o3', attributes: { title: 'T' } }, { actionType: 'publish', id: 'o3' }], { inTransaction: () => { inside = [...trace] } })
   })
-  assert.deepEqual(inside, ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes'])
-  assert.deepEqual(r.trace.slice(0, 7), ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'store:end'])
+  assert.deepEqual(inside, ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes'])
+  assert.deepEqual(r.trace.slice(0, 8), ['store:begin', 'routes', 'webhooks', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes', 'store:end'])
 })
 
 // ------------------------------------------------------------------------------------------------ every write path
@@ -250,9 +251,9 @@ test('an import without notify is stored and announced to nobody but the route a
   const r = await during(() => { replaceDataset(app, project(), ds(), docs, { author: 'test', kind: 'import' }) })
   assert.equal(raw().get('quiet1')?.title, 'Quiet')
   // TES-432: the search index is data derived inside the server (CommitListener.quiet); nothing leaves the server.
-  // TES-570: so is the route index. TES-763: and the passages.
-  assert.deepEqual(r.commits.map((c) => c.by), [['routes', 'search', 'passages']])
-  assert.deepEqual(r.trace.filter((x) => LISTENERS.includes(x)), ['routes', 'search', 'passages'])
+  // TES-570: so is the route index. TES-763: and the passages. TES-584: and the document reviews.
+  assert.deepEqual(r.commits.map((c) => c.by), [['routes', 'document-reviews', 'search', 'passages']])
+  assert.deepEqual(r.trace.filter((x) => LISTENERS.includes(x)), ['routes', 'document-reviews', 'search', 'passages'])
 })
 
 test('a throw inside the transaction rolls the write back; a throw after the commit is logged and nothing else', async (t) => {
@@ -263,7 +264,7 @@ test('a throw inside the transaction rolls the write back; a throw after the com
   })
   off()
   assert.equal(raw().get('drafts.veto1'), undefined, 'rolled back')
-  assert.deepEqual(r.commits.map((c) => c.by), [['routes', 'asset-webhooks', 'search', 'ai-run-writes']], 'only the in-transaction listeners before the veto ran (their writes rolled back with it); no listener after the commit heard about it')
+  assert.deepEqual(r.commits.map((c) => c.by), [['routes', 'asset-webhooks', 'document-reviews', 'search', 'ai-run-writes']], 'only the in-transaction listeners before the veto ran (their writes rolled back with it); no listener after the commit heard about it')
   assert.equal(r.commits.length, 1)
 
   off = app.content.listen({ name: 't-broken', drafts: true, inTransaction: false, run() { throw new Error('broken listener') } })

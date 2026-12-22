@@ -23,9 +23,9 @@ import { Button } from '@/components/ui/button'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
 export const TEAM_TABS: { id: TeamKind; label: string; icon: typeof Trash2; shows: (p: ProjectCtxValue) => boolean }[] = [
-  { id: 'comments', label: 'Comments', icon: MessageSquare, shows: (p) => p.moduleOn('comments') && p.can('content:read') },
-  { id: 'notes', label: 'Notes', icon: NotebookPen, shows: (p) => p.moduleOn('notes') && p.can('content:read') },
-  { id: 'discussions', label: 'Discussions', icon: MessagesSquare, shows: (p) => p.moduleOn('discussions') && p.can('discussions:read') },
+  { id: 'comments', label: 'Comments', icon: MessageSquare, shows: (p) => p.moduleOn('workspace.comments') && p.can('content:read') },
+  { id: 'notes', label: 'Notes', icon: NotebookPen, shows: (p) => p.moduleOn('workspace.notes') && p.can('content:read') },
+  { id: 'discussions', label: 'Discussions', icon: MessagesSquare, shows: (p) => p.moduleOn('workspace.discussions') && p.can('discussions:read') },
 ]
 
 const WHAT: Record<TeamKind, { empty: string; intro: string; noun: string; one: string }> = {

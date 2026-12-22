@@ -3,6 +3,7 @@
 // through the release service, which applies the same permission checks as everywhere else.
 import type { App } from '../server/context.ts'
 import type { Action, Ctx, WriteResult } from '../content/service.ts'
+import type { ReviewOptions } from '../content/types.ts'
 import type { VersionInput } from './service.ts'
 import { releases } from './service.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -12,7 +13,7 @@ type Obj = Record<string, any>
 
 export const DOCUMENT_ACTIONS = ['create', 'edit', 'publish', 'unpublish', 'discard', 'delete', 'version.create', 'version.discard', 'version.replace', 'version.unpublish'].map((n) => `sanity.action.document.${n}`)
 export const RELEASE_ACTIONS = ['create', 'edit', 'publish', 'schedule', 'unschedule', 'archive', 'unarchive', 'delete'].map((n) => `sanity.action.release.${n}`)
-export const SEPARE_ACTIONS = ['separe.action.document.duplicate', 'separe.action.document.restore', 'separe.action.document.translate', 'separe.action.document.visibility', 'separe.action.release.revert', 'separe.action.document.correction'] // TES-567: correction
+export const SEPARE_ACTIONS = ['separe.action.document.duplicate', 'separe.action.document.restore', 'separe.action.document.translate', 'separe.action.document.visibility', 'separe.action.release.revert', 'separe.action.document.correction', 'separe.action.document.requestReview'] // TES-567: correction
 /** TES-560: actions only a person may run (not offered to agents: the MCP enum leaves them out). */
 export const PEOPLE_ACTIONS = ['separe.action.document.review']
 export const ACTION_TYPES = [...DOCUMENT_ACTIONS, ...RELEASE_ACTIONS, ...SEPARE_ACTIONS]
@@ -44,6 +45,7 @@ function publishedIdOf(a: Obj, i: number): string {
 
 type Step =
   | { kind: 'doc'; action: Action }
+  | { kind: 'review'; id: string; releaseId?: string; note?: unknown }
   | { kind: 'version'; release: string; documentId: string; input: VersionInput; discard?: boolean }
   | { kind: 'release'; actionType: string; releaseId: string; a: Obj }
 
@@ -119,6 +121,8 @@ function translateAction(raw: unknown, i: number): Step {
       return { kind: 'doc', action: { actionType: 'restore', id: publishedIdOf(a, i), revision: str(a, 'revision', i)!, fields: a.fields, block: a.block } } // TES-482 (N4): fields, block
     case 'separe.action.document.review': // TES-560: a person marks AI-written content as reviewed
       return { kind: 'doc', action: { actionType: 'review', id: publishedIdOf(a, i) } }
+    case 'separe.action.document.requestReview': // TES-584: ask for the review a rule wants before it is published
+      return { kind: 'review', id: publishedIdOf(a, i), releaseId: str(a, 'releaseId', i, false), note: a.note }
     case 'separe.action.document.visibility': // TES-455
       if (!('visibility' in a)) throw bad(i, 'visibility needs "visibility": "public", "private" or null (the type default)')
       return { kind: 'doc', action: { actionType: 'setVisibility', id: publishedIdOf(a, i), visibility: a.visibility } }
@@ -171,6 +175,8 @@ interface ActionsResult extends Omit<WriteResult, 'validation'> {
   validation?: WriteResult['validation']
   /** Release and version actions: what each one returned, in order. */
   releases?: unknown[]
+  /** TES-584: the requested reviews, in order: { id, review, created }. */
+  reviews?: unknown[]
 }
 
 /**
@@ -178,7 +184,7 @@ interface ActionsResult extends Omit<WriteResult, 'validation'> {
  * version actions, the steps run in order: consecutive document actions as one transaction, consecutive version
  * actions on one release as one transaction (`putVersions`), and each release action on its own.
  */
-export function runActions(app: App, ctx: Ctx, list: unknown, opts: { dryRun?: boolean; strict?: boolean; returnDocuments?: boolean; /** TES-560: the Studio's write route */ personEdits?: boolean } = {}): ActionsResult {
+export function runActions(app: App, ctx: Ctx, list: unknown, opts: { dryRun?: boolean; strict?: boolean; returnDocuments?: boolean; /** TES-560: the Studio's write route */ personEdits?: boolean; /** TES-584 */ review?: ReviewOptions } = {}): ActionsResult {
   if (!Array.isArray(list) || !list.length) throw new SepareError(400, 'bad_request', 'actions must be a non-empty array', { hint: '{ "actions": [{ "actionType": "sanity.action.document.publish", "publishedId": "post-1" }] }' })
   // The same bound as mutations: one request, one transaction of a size the pipeline validates in reasonable time.
   if (list.length > 1000) throw new SepareError(413, 'too_large', 'At most 1000 actions per request', { hint: 'Split the actions into several requests' })
@@ -202,6 +208,11 @@ export function runActions(app: App, ctx: Ctx, list: unknown, opts: { dryRun?: b
       if (r.documents) (out.documents ??= []).push(...r.documents)
       if (r.warnings) (out.warnings ??= []).push(...r.warnings) // 0.29
       if (r.published) (out.published ??= []).push(...r.published) // 2026-12-02
+      continue
+    }
+    if (s.kind === 'review') { // several in one call: one after another, each after the changes before it
+      ;(out.reviews ??= []).push(app.reviews.request(ctx, s, { dryRun: opts.dryRun }))
+      i++
       continue
     }
     if (s.kind === 'version') {
@@ -234,8 +245,8 @@ export function runActions(app: App, ctx: Ctx, list: unknown, opts: { dryRun?: b
     switch (s.actionType) {
       case 'sanity.action.release.create': out.releases!.push(svc.create(ctx, { id: s.releaseId || undefined, ...metadataInput(a.metadata) })); break
       case 'sanity.action.release.edit': out.releases!.push(svc.update(ctx, s.releaseId, releasePatch(a.patch))); break
-      case 'sanity.action.release.publish': out.releases!.push(svc.publish(ctx, s.releaseId, { dryRun: opts.dryRun })); break
-      case 'sanity.action.release.schedule': out.releases!.push(svc.schedule(ctx, s.releaseId, { publishAt: a.publishAt, timezone: a.timezone })); break
+      case 'sanity.action.release.publish': out.releases!.push(svc.publish(ctx, s.releaseId, { dryRun: opts.dryRun, review: opts.review })); break
+      case 'sanity.action.release.schedule': out.releases!.push(svc.schedule(ctx, s.releaseId, { publishAt: a.publishAt, timezone: a.timezone, ...(opts.review?.exception ? { reviewException: opts.review.exception } : {}) })); break
       case 'sanity.action.release.unschedule': out.releases!.push(svc.unschedule(ctx, s.releaseId)); break
       case 'sanity.action.release.archive': out.releases!.push(svc.archive(ctx, s.releaseId)); break
       case 'sanity.action.release.unarchive': out.releases!.push(svc.unarchive(ctx, s.releaseId)); break

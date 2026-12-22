@@ -1,7 +1,7 @@
 // The settings of a project: one tree (lib/nav-tree.ts) read by the settings page and its search, the breadcrumb, ⌘K and
 // the assistant's location. Adding a section or a page: an entry here, and its screen in SCREENS of
 // screens/settings/SettingsPage.tsx.
-import { BrickWallShield, Database, Image, KeyRound, Languages, Mail, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, Timer, Users, Fingerprint, Link2, BellRing, Newspaper } from 'lucide-react'
+import { BrickWallShield, Database, Image, KeyRound, Languages, Mail, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, Timer, Users, Fingerprint, Link2, BellRing } from 'lucide-react'
 import type { ProjectCtxValue } from './project'
 import { visible, type NavNode, type NavTree } from './nav-tree'
 
@@ -21,14 +21,15 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
       pages: [{ id: 'languages', label: 'Languages & URLs', use: 'schema:write' }, { id: 'redirects', label: 'Redirects', use: 'content:publish' }] },
     { id: 'structure', label: 'Structure', icon: PanelsTopLeft, group: 'Project', use: 'schema:write', hint: 'The navigation editors see in Content' },
     { id: 'media', label: 'Media', icon: Image, group: 'Content and AI', use: 'admin', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
-    // 0.99 (TES-557): RSS, Atom and JSON feeds of the website (the feeds module).
-    { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds: which types have one, full text, term and author feeds, WebSub and the feed URLs' },
+    // TES-891: everything the feeds module publishes, in one place: the website's feeds, the custom ones and how both are delivered.
+    { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds of the website, custom XML, JSON and CSV feeds, where they are served and WebSub',
+      pages: [{ id: 'website', label: 'Website feeds' }, { id: 'custom', label: 'Custom feeds' }, { id: 'delivery', label: 'Delivery' }] },
     // 0.37 (TES-374): AI governance of the project. Instructions opens the effective prompt (project admins); Agents has
     // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
     // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or
     // activity:read), the conversations (admin) and the runs (own runs, all for admins).
-    { id: 'ai', label: 'AI', icon: Sparkles, group: 'Content and AI', module: 'ai', hint: 'Who may use AI, instructions, the assistant\'s personas, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, the calls, conversations and runs, and chat channels',
-      pages: [{ id: 'settings', label: 'Settings', use: 'admin' }, { id: 'instructions', label: 'Instructions', items: true }, { id: 'personas', label: 'Personas', use: 'admin' }, { id: 'agents', label: 'Agents', items: true }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls', items: true }, { id: 'chat', label: 'Chat channels', use: 'admin', module: 'chat' }] }, // TES-833: chat app connections (the chat module)
+    { id: 'ai', label: 'AI', icon: Sparkles, group: 'Content and AI', module: 'ai', hint: 'Who may use AI, instructions, the assistant\'s personas, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, and the calls, conversations and runs',
+      pages: [{ id: 'settings', label: 'Settings', use: 'admin' }, { id: 'instructions', label: 'Instructions', items: true }, { id: 'personas', label: 'Personas', use: 'admin' }, { id: 'agents', label: 'Agents', items: true }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls', items: true }] },
     { id: 'members', label: 'Members', icon: Users, group: 'People and access', hint: 'People with access and their roles',
       // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
       pages: [{ id: 'members', label: 'Members', items: true }, { id: 'invitations', label: 'Invitations', perm: 'admin' }, { id: 'roles', label: 'Roles' }, { id: 'two-factor', label: 'Two-factor', perm: 'admin' }, { id: 'approvals', label: 'Approvals' }, { id: 'profiles', label: 'Profiles', module: 'profiles', items: true }] }, // TES-825: Invitations is a tab of its own, not a tab inside Members. TES-881: Two-factor next to Roles, as in Organization settings
@@ -42,10 +43,9 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
     { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, branding and the domain check' },
     // TES-517 (A4): the project's module switches (they were at the bottom of General) and its plugins on one page, as in
     // Admin and the organization; a plugin's settings open with Configure on its card (settings/plugin-settings/<name>).
-    // The notifications module: rules that send chosen activity of the project to a team chat, email addresses or phones.
-    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Delivery and extensions', perm: 'admin', module: 'notifications', hint: 'Send chosen activity to Google Chat, Slack, Teams, Discord, a webhook, email addresses or SMS' },
-    // TES-819: the digests module: scheduled emails with what happened, for chosen people or subscribers.
-    { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Delivery and extensions', perm: 'admin', module: 'digests', hint: 'Scheduled emails with what happened: recent edits, tasks, submissions, activity, project health' },
+    // The notifications module: what leaves for a team chat, a webhook, email addresses or phones, and the scheduled digests.
+    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Delivery and extensions', perm: 'admin', module: 'notifications', hint: 'Send activity to Google Chat, Slack, Teams, Discord, a webhook, email addresses or SMS, as it happens or as a scheduled digest',
+      pages: [{ id: 'rules', label: 'Rules' }, { id: 'channels', label: 'Channels' }, { id: 'digests', label: 'Digests', items: 'sheet' }, { id: 'chat', label: 'Chat app', module: 'ai' }, { id: 'log', label: 'Delivery log' }] },
     { id: 'plugins', label: 'Modules & plugins', icon: Puzzle, group: 'Delivery and extensions', use: 'admin', hint: 'Turn modules and plugins on or off for this project, and configure plugins' },
     { id: 'data', label: 'Data', icon: Database, group: 'Data and safety', hint: 'Datasets, backups, export and import',
       pages: [{ id: 'datasets', label: 'Datasets', use: 'admin', items: true }, { id: 'backups', label: 'Backups', use: 'admin', items: true }, { id: 'transfer', label: 'Export / Import' }, { id: 'promote', label: 'Promote', use: 'admin' }] },

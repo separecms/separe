@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # MCP: plugin tools
@@ -16,7 +16,7 @@ This page lists the MCP tools that plugins add, the transcript tool, and how to 
 
 - Enabled plugins can add tools in the policy group `plugins.tools`. Each plugin's tools are the toolset named after the plugin, as in `?toolsets=core,seo` ([Plugins: MCP tools](../plugin-api/routes-and-tools.md#mcp-tools)).
 - The built-in SEO plugin adds `seo_audit` (a document or the whole site), `seo_meta`, `seo_sitemap_check` and `seo_settings_check`. They are read-only and need `content:read`. It also adds `seo_configure` (`admin`, with `dryRun`): it switches types on or off for SEO, and always waits for a person's approval in All tasks, whatever the agent policy; a dry run runs at once. Every other plugin option, here and in every plugin, is a settings page: `update_plugin_settings` ([SEO: agents](../../guides/seo/settings-and-agents.md#agents-and-mcp-tools), [sitemap settings per site](../../guides/seo/sitemaps.md#sitemap-settings-per-site)).
-- The built-in Share images plugin (off until a project turns it on) adds `og_templates` and `og_preview` (read-only, `content:read`), `og_regenerate` (`content:publish`), `og_configure` and `og_install_font` (`admin`; downloads a Google font for the cards), with dry runs for the last three. `og_configure` and `og_install_font` always wait for a person's approval in All tasks; a dry run runs at once ([Share images: agents](../../guides/share-images.md#agents)).
+- Its part Share images (off until a project turns it on) adds `seo_card_templates` and `seo_card_preview` (read-only, `content:read`), `seo_card_regenerate` (`content:publish`), `seo_card_types` and `seo_card_font` (`admin`; downloads a Google font for the cards), with dry runs for the last three. `seo_card_types` and `seo_card_font` always wait for a person's approval in All tasks; a dry run runs at once ([Share images: agents](../../guides/share-images.md#agents)).
 - **Plugin settings**: `get_plugin_settings` and `update_plugin_settings` are the one read and write path for plugin options. See [Settings pages](../http-api/schema-and-structure.md#plugins-and-taxonomies) and [Plugin API: settings screens](../plugin-api/options-and-hooks.md#settings-screens).
   - **`get_plugin_settings`** `{ scope?, plugin?, section?, detail? }` (read-only, `content:read`): without `plugin`, the plugins that are on in the project with their settings pages. With `plugin` (and `section`, a page id), one page:
     - its fields, one line each: name, type, title, allowed values. `detail: true` returns the full field definitions;
@@ -80,7 +80,7 @@ Plugins add tools for projects where they are enabled ([Plugins: MCP tools](../p
 - They are in the `instance` toolset (`?toolsets=core,instance`), and can always be called by name.
 - A tool that declares a read permission (`content:read`, `analytics:read`, `automations:read`, `email:read`, `activity:read`) or none runs with read-only access. Its content, asset and plugin-call writes are refused with `403 forbidden`, whatever the caller may do.
 - A tool with any other permission is never listed as read-only, and the [agent policies](policies.md#agent-policies) hold it like a write: "Ask before every change" always, "Ask before publishing" when the caller may publish.
-- The built-in [AI visibility plugin](../../guides/geo.md#for-agents) (GEO) adds six read-only tools: `geo_audit`, `geo_llms_txt` (the file, its configuration or a section test), `geo_llms_txt_check_site`, `geo_page` (Markdown or JSON-LD of a page), `geo_robots` and `geo_crawler_hits`, and `geo_llms_txt_update` (`admin`), which always waits for a person's approval in All tasks, whatever the agent policy; a dry run runs at once.
+- [AI visibility](../../guides/geo.md#for-agents), a part of the SEO plugin, adds six read-only tools: `seo_ai_audit`, `seo_llms_txt` (the file, its configuration or a section test), `seo_llms_txt_check`, `seo_ai_page` (Markdown or JSON-LD of a page), `seo_robots` and `seo_crawler_hits`, and `seo_llms_txt_update` (`admin`), which always waits for a person's approval in All tasks, whatever the agent policy; a dry run runs at once.
 
 ## Extending the tool list
 

@@ -39,7 +39,7 @@ import { schemaJsonSchema } from '../../schema/jsonschema.ts' // WS-R (TES-148)
 import { runActions, ACTION_TYPES } from '../../releases/actions.ts' // 0.17: Sanity actions
 import { decide, describePolicy, changesPublished } from '../policy.ts'
 import { registerToolProvider, toolHelpers, ANN, globalProviders, type Tool } from '../registry.ts'
-import { projectPurposes } from '../../dashboards/purposes.ts' // TES-817
+import { projectUseCases } from '../../use-cases.ts' // TES-817
 import { availableToolsets, coreToolsFor, globalListed, inToolsets, listingFacts, projectDigest, projectTools, unknownToolsets, validToolsets } from '../toolsets.ts'
 
 const ds = toolHelpers.dataset
@@ -402,7 +402,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
           policySummary: describePolicy(cred?.policy),
           tools: { loaded, requireApproval: approval, unavailable: denied },
           modules: { on: modules.filter((m) => m.enabled).map((m) => m.name), off: modules.filter((m) => !m.enabled).map((m) => m.name) },
-          purposes: projectPurposes(app, project, ctx.ds), // TES-817: what the project is for (computed; the dashboard templates follow it)
+          useCases: projectUseCases(app, project, ctx.ds), // TES-817: what the project is for (computed; the dashboard templates follow it)
           // TES-777: the assistant's personas here (with the ai module): change them with update_settings section ai.personas.
           ...(moduleEnabled(app, 'ai', project.id) ? { personas: ((v) => ({ default: v.default, list: v.personas.map((p) => ({ id: p.id, name: p.name, description: p.description, source: p.source, enabled: p.enabled })) }))(personasAt(app, { projectId: project.id })) } : {}),
           toolsets: { loaded: [...toolsets].filter((n) => !unknown.some((u) => u.name === n)), available,
@@ -428,9 +428,9 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     {
       name: 'run_document_actions', toolset: 'content', perm: 'content:write', group: 'content.write', annotations: { title: 'Run document and release actions', ...ANN.destructiveWrite },
       policyFor: (a) => ({ group: changesPublished({ actions: a.actions }) ? 'content.publish' : 'content.write', readOnly: false }),
-      description: 'Several Sanity actions in one call (POST /data/actions): document actions that commit together, release actions (sanity.action.release.publish | schedule | unschedule | archive | unarchive | delete | edit), ' +
-        'version actions (sanity.action.document.version.*), separe.action.document.duplicate, separe.action.document.translate (a linked translation draft), separe.action.document.visibility ({ publishedId, visibility: public | private | null }; get_schema { format: "guide" }) and separe.action.release.revert. ' +
-        'Single steps have their own tools. Examples: {"actionType":"sanity.action.release.publish","releaseId":"spring"} · {"actionType":"separe.action.document.translate","publishedId":"post-1","lang":"de","attributes":{"title":"Hallo"}} (copyTranslatable: true copies the other text fields). dryRun: true checks (document and version actions, release publish).',
+      description: 'Several actions in one call (POST /data/actions): document actions that commit together, release actions (sanity.action.release.publish | schedule | unschedule | archive | unarchive | delete | edit), ' +
+        'version actions (sanity.action.document.version.*), separe.action.document.duplicate | translate (a linked draft) | visibility ({ publishedId, visibility: public | private | null }; get_schema { format: "guide" }) | requestReview ({ publishedId, releaseId?, note? }: on 409 review_required) and separe.action.release.revert. ' +
+        'Single steps have own tools. {"actionType":"sanity.action.release.publish","releaseId":"spring"} · {"actionType":"separe.action.document.translate","publishedId":"post-1","lang":"de","attributes":{"title":"Hallo"}} (copyTranslatable: true copies the other text fields). dryRun: true checks (document and version actions, release publish).',
       inputSchema: obj({ actions: { type: 'array', minItems: 1, items: { type: 'object', properties: { actionType: { type: 'string', enum: ACTION_TYPES } }, required: ['actionType'] } }, dryRun: dry, returnDocuments: withDocs, dataset: ds }, ['actions']),
       run: (a, ctx) => {
         return lean(a, runActions(app, ctx, a.actions, { dryRun: a.dryRun, strict: true }))

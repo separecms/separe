@@ -223,12 +223,12 @@ test('Run re-checks everything: expiry, the person\'s role, the module, the proj
   r = await runCard(c.cards[0].approvalId, c.conv, editor)
   assert.equal(r.status, 403)
   assert.ok(!titles().includes('Demoted'))
-  // The notes module was switched off in between.
+  // The notes part was switched off in between.
   c = await holdCalls([{ name: 'write_note', args: { title: 'A note' } }])
-  app.admin.updateProject(pid, { settings: { modules: { notes: false } } } as never)
+  app.admin.updateProject(pid, { settings: { modules: { 'workspace.notes': false } } } as never)
   r = await runCard(c.cards[0].approvalId, c.conv)
   assert.equal(r.status, 403)
-  app.admin.updateProject(pid, { settings: { modules: { notes: true } } } as never)
+  app.admin.updateProject(pid, { settings: { modules: { 'workspace.notes': true } } } as never)
   // The route's dataset or project is not the conversation's.
   c = await holdCalls([{ name: 'create_release', args: { title: 'Elsewhere' } }])
   assert.equal((await runCard(c.cards[0].approvalId, c.conv, {}, 'kb')).status, 404)

@@ -9,10 +9,10 @@ import type { AddressInfo } from 'node:net'
 process.env.SEPARE_SECRET_KEY ??= 'test-secret-key-for-notification-channels-0123'
 const { securityHarness } = await import('./security-helpers.ts')
 const { notifications } = await import('../src/notifications/service.ts')
-const { setSmsApiBase } = await import('../src/notifications/send.ts')
+const { setSmsApiBase } = await import('../src/channels/kinds/sms.ts')
 const { quietUntil, inLevel } = await import('../src/notifications/rules.ts')
-const { webhookPayload, buildMessage, deliveryEvent } = await import('../src/notifications/render.ts')
-const { PAUSE_AFTER_FAILURES } = await import('../src/notifications/channels.ts')
+const { buildMessage, deliveryEvent } = await import('../src/notifications/render.ts')
+const { PAUSE_AFTER_FAILURES, renderFor } = await import('../src/channels/registry.ts')
 const { callApi } = await import('../src/mcp/dispatch.ts')
 
 // ------------------------------------------------------------------------------------------- the local receiver
@@ -90,11 +90,11 @@ test('denial: anonymous, an editor and a project admin of another level are refu
 let hook = ''
 let secret = ''
 test('a signed JSON webhook: the URL is never shown, the test message is signed', async () => {
-  const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Hook', kind: 'webhook', format: 'json', url: 'ftp://x' } })
+  const bad = await call('POST', `${P}/notification-channels`, { body: { name: 'Hook', kind: 'webhook', url: 'ftp://x' } })
   assert.equal(bad.status, 422)
   assert.equal(bad.json.error.code, 'invalid_notification_channel')
   assert.ok(bad.json.error.hint)
-  const r = await call('POST', `${P}/notification-channels`, { body: { name: 'Hook', kind: 'webhook', format: 'json', url: `${base}/hook/secret-path-123` } })
+  const r = await call('POST', `${P}/notification-channels`, { body: { name: 'Hook', kind: 'webhook', url: `${base}/hook/secret-path-123` } })
   assert.equal(r.status, 201, r.text)
   hook = r.json.channel.id
   secret = r.json.signingSecret
@@ -126,7 +126,7 @@ test('a signed JSON webhook: the URL is never shown, the test message is signed'
 let gchat = ''
 let rule = ''
 test('a rule sends a matching entry to Google Chat with a link back to the Studio', async () => {
-  const c = await call('POST', `${P}/notification-channels`, { body: { name: 'Team chat', kind: 'webhook', format: 'google_chat', url: `${base}/chat` } })
+  const c = await call('POST', `${P}/notification-channels`, { body: { name: 'Team chat', kind: 'google_chat', url: `${base}/chat` } })
   assert.equal(c.status, 201, c.text)
   assert.ok(c.json.warnings.length, 'a URL outside chat.googleapis.com is warned about')
   gchat = c.json.channel.id
@@ -377,33 +377,34 @@ test('email: typed-in addresses go through the email pipeline', async () => {
 test('formats: Google Chat cards, Slack, Teams and Discord payloads', () => {
   const m = { title: 'Published “Hello”', text: '', url: 'https://cms.example/admin/x', lines: [], more: 0, subtitle: 'Acme · Agency', thread: 'separe-abc',
     facts: [{ label: 'Who', value: 'Ann <users/all>' }, { label: 'When', value: '2026-12-14 09:30 UTC' }] }
-  const meta = { id: 'd', test: false, channelId: 'c', rule: null, count: 1, events: [], imageUrl: 'https://cms.example/admin/brand/icon-192.png' }
-  const chat = webhookPayload('google_chat', m, { ...meta, threads: true }) as any
+  const meta = { id: 'd', test: false, rule: null, count: 1, events: [], imageUrl: 'https://cms.example/admin/brand/icon-192.png', publicUrl: 'https://cms.example' }
+  const payload = (kind: 'google_chat' | 'slack' | 'teams' | 'discord', threads = true) => renderFor({ id: 'c', kind, config: { threads } }, m, meta).payload as any
+  const chat = payload('google_chat')
   assert.equal(chat.cardsV2[0].card.header.imageUrl, meta.imageUrl)
   assert.equal(chat.cardsV2[0].card.sections[0].widgets[0].decoratedText.text, 'Ann &lt;users/all&gt;', 'card text is escaped HTML')
   assert.deepEqual(chat.thread, { threadKey: 'separe-abc' })
-  assert.equal((webhookPayload('google_chat', m, { ...meta, threads: false }) as any).thread, undefined)
-  const slack = webhookPayload('slack', m, meta) as any
+  assert.equal(payload('google_chat', false).thread, undefined)
+  const slack = payload('slack')
   assert.ok(slack.text && Array.isArray(slack.blocks))
   assert.deepEqual(slack.blocks.find((b: any) => b.fields).fields.map((f: any) => f.text), ['*Who*\nAnn &lt;users/all&gt;', '*When*\n2026-12-14 09:30 UTC'])
-  const teams = webhookPayload('teams', m, meta) as any
+  const teams = payload('teams')
   assert.equal(teams.type, 'message')
   assert.equal(teams.attachments[0].contentType, 'application/vnd.microsoft.card.adaptive')
   assert.equal(teams.attachments[0].content.actions[0].url, m.url)
   assert.equal(teams.attachments[0].content.body.find((b: any) => b.type === 'FactSet').facts.length, 2)
-  const discord = webhookPayload('discord', m, meta) as any
+  const discord = payload('discord')
   assert.ok(discord.content.length <= 2000)
   assert.deepEqual(discord.allowed_mentions, { parse: [] })
 })
 
 test('the server and an organization have their own channels and rules', async () => {
-  const s = await call('POST', '/v1/instance/notification-channels', { body: { name: 'Ops', kind: 'webhook', format: 'slack', url: `${base}/slack` } })
+  const s = await call('POST', '/v1/instance/notification-channels', { body: { name: 'Ops', kind: 'slack', url: `${base}/slack` } })
   assert.equal(s.status, 201, s.text)
   assert.equal((await call('GET', `${P}/notification-channels`)).json.channels.some((c: any) => c.id === s.json.channel.id), false, 'levels do not mix')
   const cross = await call('POST', `${P}/notification-rules`, { body: { name: 'X', filters: { action: ['*'] }, channels: [s.json.channel.id] } })
   assert.equal(cross.status, 422, 'a rule sends to its own level\'s channels only')
   const oid = app.admin.project(pid)!.organizationId!
-  const o = await call('POST', `/v1/organizations/${oid}/notification-channels`, { body: { name: 'Org chat', kind: 'webhook', format: 'discord', url: `${base}/discord` } })
+  const o = await call('POST', `/v1/organizations/${oid}/notification-channels`, { body: { name: 'Org chat', kind: 'discord', url: `${base}/discord` } })
   assert.equal(o.status, 201, o.text)
   const r = await call('POST', `/v1/organizations/${oid}/notification-rules`, { body: { name: 'Org publishes', filters: { action: ['document.*'], project: [pid] }, channels: [o.json.channel.id] } })
   assert.equal(r.status, 201, r.text)
@@ -432,7 +433,7 @@ test('TES-847: the project picker: an organization\'s rule names its own project
   assert.ok(cat.json.projects.some((x: any) => x.id === pid && x.name), 'the organization\'s projects, with their names')
   assert.ok(!cat.json.projects.some((x: any) => x.id === foreign), 'not another organization\'s')
   assert.equal((await call('GET', `${P}/notification-rules/actions`)).json.projects, undefined, 'a project\'s rule picks no project')
-  const ch = await call('POST', `/v1/organizations/${oid}/notification-channels`, { body: { name: 'Org picker chat', kind: 'webhook', format: 'json', url: `${base}/picker` }, ...as })
+  const ch = await call('POST', `/v1/organizations/${oid}/notification-channels`, { body: { name: 'Org picker chat', kind: 'webhook', url: `${base}/picker` }, ...as })
   assert.equal(ch.status, 201, ch.text)
   const rule = (filters: Record<string, string[]>) => call('POST', `/v1/organizations/${oid}/notification-rules`, { body: { name: 'Picked', filters: { action: ['document.*'], ...filters }, channels: [ch.json.channel.id], dryRun: true }, ...as })
   const denied = await rule({ project: [pid, foreign] })

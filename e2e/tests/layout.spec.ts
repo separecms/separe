@@ -37,7 +37,7 @@ const SCREENS = [
   studio('/content/collections/topic'), // 0.16 WS-J: the taxonomy tree
   // 0.17: ten settings sections; related pages are tabs (settings/<section>/<tab>). Email and analytics moved in here.
   ...['general', 'websites', 'languages', 'languages/redirects', 'structure', 'media', 'members', 'members/roles', 'api', 'api/connections', 'api/cors', 'api/webhooks',
-    'email', 'plugins', 'plugins/seo-insights', 'plugin-settings/seo-insights', 'plugin-settings/seo/analysis', 'plugin-settings/og/brand', 'data', 'data/backups', 'data/transfer', 'data/promote', 'firewall'].map((t) => studio(`/settings/${t}`)),
+    'email', 'plugins', 'plugins/seo-insights', 'plugin-settings/seo-insights', 'plugin-settings/seo/analysis', 'plugin-settings/seo/brand', 'data', 'data/backups', 'data/transfer', 'data/promote', 'firewall'].map((t) => studio(`/settings/${t}`)),
 ]
 
 test('every screen fits the viewport and has one page heading', async ({ page }) => {

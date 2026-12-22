@@ -1,4 +1,4 @@
-// TES-894: the comments module's dashboard widgets (src/dashboards/registry.ts), people only.
+// TES-894: the comments part's dashboard widgets (src/dashboards/registry.ts), people only.
 //   comments-for-you   your unread mentions and replies
 //   comments-awaiting  open comment threads that wait for your answer
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
@@ -17,7 +17,7 @@ export const COMMENT_WIDGETS: DashboardWidgetDef[] = [
     id: 'comments-for-you', before: 'site-status', scope: 'project', title: 'Comments for you', category: 'editorial', width: 6, inDefault: false,
     description: 'Your unread mentions and replies in this project, newest first, each linking to its document or discussion (the Inbox\'s unread Updates of comments, page mentions, discussions and notes). People only.',
     settings: settingsOf({ limit: rows(5, 3, 15) }),
-    visible: (a) => a.moduleOn('comments') && !!a.person && a.can('content:read'),
+    visible: (a) => a.moduleOn('workspace.comments') && !!a.person && a.can('content:read'),
     data: async (ctx, s) => {
       // TES-879: the Inbox's unread Updates, without its own notifications (review requests, agents, automations).
       const r = await ctx.call<{ items?: Record<string, any>[] }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/inbox`, query: { tab: 'updates', unread: 'true', limit: 200 } })
@@ -38,7 +38,7 @@ export const COMMENT_WIDGETS: DashboardWidgetDef[] = [
     id: 'comments-awaiting', before: 'email-delivery', scope: 'project', title: 'Comments waiting for you', category: 'editorial', width: 6, inDefault: false,
     description: 'Open comment threads in this dataset that wait for your answer: you were mentioned and have not written since, or someone replied to a thread you started. People only.',
     settings: settingsOf({ limit: rows(5, 3, 10) }),
-    visible: (a) => a.moduleOn('comments') && !!a.person && a.can('content:read'),
+    visible: (a) => a.moduleOn('workspace.comments') && !!a.person && a.can('content:read'),
     data: (ctx, s) => commentsAwaiting(ctx, s),
     digest: async (ctx, s) => {
       const d = await commentsAwaiting(ctx, s)

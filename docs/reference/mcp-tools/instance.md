@@ -121,10 +121,10 @@ Starting dashboards, for project admins:
 
 | Tool | Annotations | Arguments | What |
 |---|---|---|---|
-| `list_dashboard_templates` | read-only | `scope?`, `dataset?` | The project's purposes (computed from its sites, types, modules, plugins, webhooks and views; never stored) and each template built for it: its sections, the widgets it leaves out and why, and the suggested one (`GET …/templates`). The organization's saved templates follow with `saved: true`. `scope: "organization"` lists the organization dashboard's: `default` and its saved ones. |
+| `list_dashboard_templates` | read-only | `scope?`, `dataset?` | The project's use cases (computed from its sites, types, modules, plugins, webhooks and views; never stored) and each template built for it: its sections, the widgets it leaves out and why, and the suggested one (`GET …/templates`). The organization's saved templates follow with `saved: true`. `scope: "organization"` lists the organization dashboard's: `default` and its saved ones. |
 | `apply_dashboard_template` | destructive, idempotent | `template`, `scope?`, `mode?`, `tab?`, `dryRun?`, `dataset?` | Makes a template the dashboard (`mode: "replace"`, the default) or adds its sections below (`"append"`); on a dashboard with tabs, of the tab `tab` (the first by default; a new key adds a tab). Run it with `dryRun: true` first and show the user `changes` (`POST …/templates/<template>/apply`). Group `settings`, like `update_settings`. |
 
-On a dashboard managed in code, `apply_dashboard_template` answers `409 dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<project>/templates/<template>/code` returns the template as code instead. `get_project_context` names the project's `purposes` too. The routes and errors: [HTTP API › Templates](../http-api/organizations.md#templates). An administrator of the organization saves a dashboard as a template with `call_api POST /v1/dashboards/project/<project>/templates { title, description?, tab?, dryRun? }` and deletes one with `DELETE …/templates/<id>` ([Templates of the organization](../http-api/organizations.md#templates-of-the-organization)).
+On a dashboard managed in code, `apply_dashboard_template` answers `409 dashboard_managed_in_code`; `call_api GET /v1/dashboards/project/<project>/templates/<template>/code` returns the template as code instead. `get_project_context` names the project's `useCases` too. The routes and errors: [HTTP API › Templates](../http-api/organizations.md#templates). An administrator of the organization saves a dashboard as a template with `call_api POST /v1/dashboards/project/<project>/templates { title, description?, tab?, dryRun? }` and deletes one with `DELETE …/templates/<id>` ([Templates of the organization](../http-api/organizations.md#templates-of-the-organization)).
 
 The widgets to place are in `call_api GET /v1/dashboards/project/<project>/catalog`. The shape and the limits are in [HTTP API › Dashboards](../http-api/organizations.md#the-project-dashboards-definition); the guide is [Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard).
 
@@ -253,7 +253,7 @@ The parts:
 - **Turning modules on or off**: the `modules` section of [`update_settings`](settings.md#settings) with `scope: "instance"`.
   - A change always waits for a person's approval (in the Inbox), whatever the agent policy. `dryRun: true` runs at once.
   - `value: { "<module>": true | false }` changes those modules. The others keep their state.
-  - `null` puts a module back to its default: `ai`, `forms` and `discussions` on, the others off.
+  - `null` puts a module back to its default: `ai`, `forms`, `workspace` and `workspace.discussions` on, the others off.
   - `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` and `knowledge` are not modules: they answer `not_a_module`, with a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)).
   - `mode: "replace"` stores exactly the given map. Modules left out go back to their default.
   - Per organization: the sections `modules` and `plugins` in scope `organization`, `{ "<name>": false }`. An organization only turns things off for its projects.

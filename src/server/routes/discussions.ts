@@ -1,4 +1,4 @@
-// TES-585: project discussions (the `discussions` module; src/discussions/service.ts has the rules,
+// TES-585: project discussions (the `workspace.discussions` part; src/discussions/service.ts has the rules,
 // docs/guides/discussions.md the guide). Project-level routes: every one needs a person with discussions:read (a Studio
 // session, a person's agent credential) or a project token with discussions:write. While the module is off they answer
 // 404 module_disabled (its scope in src/server/http.ts).
@@ -31,7 +31,7 @@ import { SepareError, badRequest, unauthorized } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { refuseOffsetPaging } from '../../lib/paging.ts'
 import { discussions, type DCtx } from '../../discussions/service.ts'
-import { commentAttachments, DISCUSSIONS } from '../../comments/attachments.ts'
+import { commentAttachments, DISCUSSIONS } from '../../workspace/attachments.ts'
 import { attachmentUpload } from './comments.ts'
 import { sendAttachment } from './comments.ts'
 import { type Env, type Http, type Helpers } from './shared.ts'

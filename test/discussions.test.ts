@@ -13,7 +13,7 @@ import { DEFAULT_ON, MODULES, moduleEnabled, setInstanceModules, setOrganization
 import { organizationOfProject } from '../src/lib/switches.ts'
 import { discussions, DiscussionService } from '../src/discussions/service.ts'
 import { comments } from '../src/comments/service.ts'
-import { commentAttachments } from '../src/comments/attachments.ts'
+import { commentAttachments } from '../src/workspace/attachments.ts'
 import { activityEvents } from './activity-helpers.ts'
 import { ROLE_PERMISSIONS } from '../src/auth/permissions.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
@@ -71,15 +71,15 @@ test('permissions: every built-in role reads discussions, viewers do not write; 
 })
 
 test('discussions is a module, on by default; while off every route answers 404 module_disabled and MCP has no discussion tools', async () => {
-  assert.ok(MODULES.includes('discussions'))
-  assert.ok(DEFAULT_ON.includes('discussions'), 'TES-634: on by default')
+  assert.ok(MODULES.includes('workspace.discussions'))
+  assert.ok(DEFAULT_ON.includes('workspace.discussions'), 'TES-634: on by default')
   setInstanceModules(h.app, onlyModules([]), { replace: true })
-  assert.equal(moduleEnabled(h.app, 'discussions', h.pid), false)
-  assert.equal(moduleAt(h.http, `${D}/categories`), 'discussions')
+  assert.equal(moduleEnabled(h.app, 'workspace.discussions', h.pid), false)
+  assert.equal(moduleAt(h.http, `${D}/categories`), 'workspace.discussions')
   assert.equal(moduleAt(h.http, `${V}/inbox`), 'core')
   for (const [method, path] of [['GET', D], ['POST', D], ['GET', `${D}/dsc_x`], ['PATCH', `${D}/dsc_x`], ['POST', `${D}/dsc_x/replies`], ['GET', `${D}/categories`], ['POST', `${D}/attachments`]] as const) {
     const r = await h.call(method, path, { body: method === 'GET' ? undefined : {} })
-    assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'discussions'], `${method} ${path}: ${r.text}`)
+    assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'workspace.discussions'], `${method} ${path}: ${r.text}`)
   }
   const names = await toolNames(adminToken)
   for (const n of TOOLS) assert.ok(!names.includes(n), n)
@@ -89,9 +89,9 @@ test('discussions is a module, on by default; while off every route answers 404 
 
 let d1 = '', first = '', r1 = '', cat = ''
 
-test('on (without the comments module): categories by admins, a discussion, replies, mentions, the list', async () => {
-  setInstanceModules(h.app, onlyModules(['discussions']), { replace: true })
-  assert.equal(moduleEnabled(h.app, 'comments', h.pid), false, 'it does not need comments')
+test('on (without the comments part): categories by admins, a discussion, replies, mentions, the list', async () => {
+  setInstanceModules(h.app, onlyModules(['workspace.discussions']), { replace: true })
+  assert.equal(moduleEnabled(h.app, 'workspace.comments', h.pid), false, 'it does not need comments')
   const names = await toolNames(adminToken)
   for (const n of TOOLS) assert.ok(names.includes(n), n)
   const noCat = await h.call('POST', `${D}/categories`, { ...as(editor), body: { name: 'Questions' } })
@@ -279,9 +279,9 @@ test('notifications: mentions and followers in the bell; emails by kind and swit
   await h.call('POST', `${D}/${d1}/replies`, { ...as(other), body: { body: 'Yet another' } })
   assert.equal((await updatesOf(h.call, h.pid, as(editor))).json.notifications.length, k)
   // The module off for the project: no discussion item in the bell (the route stays).
-  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { discussions: false } } })).status, 200)
+  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { 'workspace.discussions': false } } })).status, 200)
   assert.ok(!(await updatesOf(h.call, h.pid, as(viewer))).json.notifications.some((x: any) => x.discussion))
-  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { discussions: true } } })).status, 200)
+  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { 'workspace.discussions': true } } })).status, 200)
 })
 
 test('mentions make followers: the mentioned person follows (again after an unfollow), without a second notice for the post', async () => {
@@ -393,9 +393,9 @@ test('MCP: the tools act as the person; moderation needs an admin; follow is peo
 test('the switch at each level: an organization or the project turns it off, data is kept', async () => {
   const oid = organizationOfProject(h.app, h.pid)
   if (oid) {
-    setOrganizationModules(h.app, oid, { discussions: false })
+    setOrganizationModules(h.app, oid, { 'workspace.discussions': false })
     assert.equal((await h.call('GET', D)).json.error?.code, 'module_disabled')
-    setOrganizationModules(h.app, oid, { discussions: null })
+    setOrganizationModules(h.app, oid, { 'workspace.discussions': null })
   }
   assert.ok((await h.call('GET', D)).json.total >= 2, 'the discussions are still there')
 })
@@ -512,7 +512,7 @@ test('Other files: discussion attachments are a file source (listed once, linked
 // ---------------------------------------------------------------- the security review of TES-585 (five findings)
 
 test('review 1: a crafted snapshot never points a discussion at a comment of another project (thread_id)', async () => {
-  setInstanceModules(h.app, onlyModules(['discussions', 'comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.discussions', 'workspace.comments']), { replace: true })
   const P = `/p/${h.pid}/v1`
   assert.equal((await h.call('POST', `${V}/schema/deploy`, { body: { schema: { types: [{ name: 'page', type: 'document', options: { comments: true }, fields: [{ name: 'title', type: 'string' }] }] } } })).status, 200)
   assert.equal((await h.call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'secretdoc', _type: 'page', title: 'Secret' } }] } })).status, 200)

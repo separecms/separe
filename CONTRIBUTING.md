@@ -28,7 +28,7 @@ Requirements: **Node.js 24+** and npm.
 git clone https://github.com/separecms/separe.git separe
 cd separe
 npm install
-npm --prefix plugins/og install   # the share card renderer (satori) of the built-in Share images plugin
+npm --prefix plugins/seo install   # the share card renderer (satori) of the built-in SEO plugin
 npm run build:admin     # once, so the server can serve the Studio (installs admin/ dependencies only when they changed; never over a linked admin/node_modules)
 npm run demo            # demo project; prints logins and tokens (npm run demo -- --photos adds Pexels photos and videos; needs network)
 npm run dev             # server with --watch on http://localhost:4400
@@ -560,7 +560,7 @@ The stamp, with any missing files it runs first, is one transaction. Numbers con
 
 Every new large optional area is built as a **core module** from the start:
 
-- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, comments, discussions, notes, feeds, knowledge bases, chat channels. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
+- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, the workspace (comments, discussions, notes), feeds, notifications. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
 - **What does not:** core content work (releases, scheduling, webhooks, activity, tasks, MCP), features a project opts into in its schema (Notion-style types, page trees, taxonomies) and plugins, which already have their own switch.
 - **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project.
 - **While off:** no Studio screens, navigation or settings, no MCP tools, routes answer `404 module_disabled` with a hint, and no background jobs run.
@@ -594,6 +594,32 @@ export const example = defineModule({
 - **`install`, `routes` and `jobs`** run whether the module is on or off. The switch is asked when a request, a tool call or a job runs. Name the module in a periodic job: `app.jobs.every(name, { module, … })`.
 - **`middleware`, `stop` and `openedBy`** are for the rare cases (`src/modules/define.ts`).
 - **The order of the list** is the order of the hooks and routes. The core's hooks run before the modules' hooks.
+
+### A module with parts
+
+When a module holds areas that people switch one by one, each area is a part: a name with a dot in `MODULES` (`workspace.notes`) with `partOf` in `MODULE_INFO`.
+
+- A part has a switch at the three levels, stored in the same maps. It is on only while its module is on.
+- Its definition goes in the `parts` of its module's `defineModule` (`src/modules/workspace.ts`). Routes, tools and jobs name the part, not the module.
+- The Studio lists it under its module. The modules index and `Module:` tags name the module only.
+
+### Merging modules
+
+When several modules become one, their stored switches merge in a migration, and nothing that was off starts:
+
+- **The rule** is `mergeSwitches` in `src/lib/switch-merge.ts`. The merged module is on at a level where any of its parts was on. A part that was off there is *held*: the migration pauses what belongs to it. The organization and the project store only "off"; each level is read against the levels above it.
+- **The SQL** of the rule, for the twin migrations:
+
+  ```bash
+  node scripts/merge-modules.mjs sqlite   --into <module> --parts <a>,<b>,<c>
+  node scripts/merge-modules.mjs postgres --into <module> --parts <a>,<b>,<c>
+  ```
+
+  `--on <a>,<b>` names the parts that were on by default, `--default-on` says that the merged module is. The SQL rewrites the switches and fills the table `switch_merge` (`level`, `id`, `part`, `was_on`, `held`).
+- **The migration** turns the held rows into pauses with a reason the Studio shows, only where there is something to hold, and ends with `DROP TABLE switch_merge`. `113_one_notifications_module.sql` is the example.
+- **Parts that keep a switch.** When the merged module has a switch for each part, add `--keep` (and `keepSwitches: true` in `MERGED_MODULES`). Each stored switch is renamed to `<module>.<part>` as it is, so nothing is held and there is no `switch_merge` table. The module itself is off only where a level had turned off every part. `120_one_workspace_module.sql` is the example.
+- **The tests:** `test/switch-merge.test.ts` compares the rule and the SQL over every combination (add your merge to its list), and an upgrade test checks what runs and what does not (`test/notifications-upgrade.test.ts`, `test/workspace-module.test.ts`). Run both on Postgres too.
+- **The old names** leave `MODULES`. In `src/modules.ts`, add each to `NOT_MODULES` (a switch write then says where the setting is) and the merge to `MERGED_MODULES` (a settings file or snapshot from before is read by the same rule).
 
 The core registers no module by name. Removing a module is removing its entry, and `test/module-definitions.test.ts` checks that for each one.
 
@@ -974,7 +1000,7 @@ The map by directory is in [LICENSING.md](LICENSING.md#license-map): the server,
 
 - **No license headers by default.** The directory decides. Do not add headers to existing files.
 - **Nothing in `src/` is MIT.** The engine (GROQ, schema validation, the type generator) is AGPL, and the `separe` package (MIT) holds no module of `src/`. The client CLI lives in `sdk/cli/`; a command that needs the engine asks `localServer()` or `localEngine()` in `sdk/cli/local-backend.ts`, which only the server CLI fills (`src/cli/local-server.ts`), or calls an HTTP route. `scripts/pack.mjs`, `test/packages.test.ts` and `test/cli-client.test.ts` fail when the client imports a module of `src/`.
-- **`// SPDX-License-Identifier: MIT` in `plugins/` is a closed list:** the Next.js helpers of the GEO and SEO plugins (`plugins/geo/next.js`, `plugins/seo/next.js` and their `.d.ts` files), which import nothing from their plugin. Never add the line to another file of `src/` or `plugins/`: code a website needs belongs in `sdk/`, and the maintainer decides ([LICENSING.md](LICENSING.md#file-headers)).
+- **`// SPDX-License-Identifier: MIT` in `plugins/` is a closed list:** the Next.js helpers of the SEO and Menus plugins (`plugins/seo/next.js`, `plugins/menus/next.js` and their `.d.ts` files), which import nothing from their plugin. Never add the line to another file of `src/` or `plugins/`: code a website needs belongs in `sdk/`, and the maintainer decides ([LICENSING.md](LICENSING.md#file-headers)).
 - **Never import server code into `sdk/`** (an `import type` is erased and is fine), and never copy AGPL code (server, Studio, first-party plugins) into an MIT part. The server may import `sdk/`: `sdk/cli/` also holds the small helpers both sides use (the error class, the config and `.env` readers, the skills installer).
 - **Third-party code:** copy only code whose license allows use under both the AGPL and the MIT License (MIT, BSD, Apache-2.0, ISC), keep its notice in a comment at the top of the file, and say so in the pull request. Never copy GPL, AGPL or unlicensed code.
 - **New packages, plugins and skills:** a first-party plugin has `"license": "AGPL-3.0-only"` in `manifest.json` and `package.json`; a client skill has `license: MIT` in its front matter; an npm package has a `LICENSE` file that matches its `license` field (`scripts/pack.mjs` checks it).

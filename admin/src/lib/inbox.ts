@@ -142,7 +142,7 @@ export function snoozeChoices(now = new Date()): { id: string; label: string; at
 
 /** What a notification kind is, in a few words (Updates' filter and the row's label). */
 export const KIND_LABEL: Record<string, string> = {
-  'review.requested': 'Review request',
+  'review.requested': 'Review request', 'review.decided': 'Review decision',
   'agents.escalated': 'Agent question', 'agents.goals': 'Agent goal report', 'agents.run': 'Agent action',
   'automations.failed': 'Failed automation', 'automations.message': 'Automation', 'views.matched': 'Saved view', // TES-857: a Notify people step
 }

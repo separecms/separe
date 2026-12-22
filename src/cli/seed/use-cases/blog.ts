@@ -541,8 +541,8 @@ export const blog: UseCase = {
   key: 'blog', case: 'blog', name: 'News magazine',
   summary: 'The Kettleford Ledger, a local news magazine: stories with bylines, sections, tags and series, a story under embargo, a scheduled publish, a scheduled series launch, corrections for readers, planned drafts in the calendar, newsletters, news tips from readers and feeds per section and author.',
   private: false,
-  modules: ['feeds', 'comments', 'forms', 'ai', 'discussions', 'notes'],
-  plugins: ['og'],
+  modules: ['feeds', 'workspace.comments', 'forms', 'ai', 'workspace.discussions', 'workspace.notes'],
+  plugins: ['seo.images'],
   pins: ['calendar', 'discussions'],
   members: { mira: 'editor', kenji: 'editor', sofia: 'contributor', leo: 'contributor', sam: 'developer', priya: 'admin', ines: 'viewer' },
   settings: {

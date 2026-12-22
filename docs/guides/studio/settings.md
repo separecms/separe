@@ -117,7 +117,7 @@ The sections:
     - OpenFreeMap is the default and needs no key.
     - You can pick another OpenFreeMap style, or a custom MapLibre style URL with an API key (MapTiler, Stadia).
     - You can add an extra attribution line. A live preview shows the result.
-- **Feeds**: with the feeds module. The RSS, Atom and JSON feeds of the website ([Feeds](../feeds.md), [Custom feeds](../custom-feeds.md)).
+- **Feeds**: with the feeds module. In tabs: Website feeds (RSS, Atom and JSON), Custom feeds (XML, JSON and CSV) and Delivery ([Feeds](../feeds.md)).
 - **AI**: whether the project has AI, who may use it, its models, budget, knowledge sources, instructions, agents and AI activity. It has four tabs: **Settings**, **Instructions**, **Agents** and **Activity** ([Server AI › Settings › AI in a project](../ai/projects.md#settings--ai-in-a-project)).
 - **Members**: up to six tabs.
   - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
@@ -160,5 +160,5 @@ The sections:
   - The screens of the logs (Activity, Analytics settings, Email, Settings › AI) show the days with a link here; this is the only place that changes them. Agents: `get_settings` and `update_settings` with `section: "retention"`.
   - Data never outlives its days while a module is off: the analytics request log, the AI log, form submissions and automation runs are still cleaned up.
 - **Client details**: for project admins. How every log of the project keeps IP addresses, and what the project records about the client of submissions, activity and token use, within the server's limits: an area the server records can be turned off here ([Client details](../client-details.md)).
-- **Notifications**: for project admins, while the notifications module is on. Rules that send chosen activity of the project to a team chat, email addresses or phones, their channels and the delivery log ([Notifications to channels](../notification-channels.md)).
+- **Notifications**: for project admins, while the notifications module is on. **Rules** send chosen activity of the project to a team chat, a webhook, email addresses or phones ([Notifications to channels](../notification-channels.md)); **Channels** are where they go; **Digests** are emails on a schedule ([Digests](../digests.md)); **Chat app** connects Google Chat while the AI module is on ([Chat app](../chat-channels.md)); **Delivery log** lists every message to a channel.
 - **Firewall**: the firewall module. You need `firewall:write` to change it, or `analytics:read` to look. It holds rules, presets, bans and the test console for the API and the website ([Firewall](../../self-hosting/firewall.md)). Traffic analytics are the **Analytics** page in the sidebar's **Insights** section.

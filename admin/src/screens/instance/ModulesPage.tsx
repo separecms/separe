@@ -13,7 +13,7 @@ import { Loader2, Puzzle, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { instanceModulesKey, type ModulesView } from '@/lib/modules'
-import { instancePluginApi, pluginCatalogKey, usePluginCatalog, type CatalogEntry, type PluginLoadError } from '@/lib/plugins'
+import { instancePluginApi, pluginCatalogKey, usePluginCatalog, type CatalogEntry, type PluginLoadError, type PluginPartEntry } from '@/lib/plugins'
 import { instanceSettingsPath, invalidatePluginSettings } from '@/lib/plugin-settings'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -21,7 +21,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState, PageHeader } from '@/components/app/common'
 import { LoadErrors } from '@/components/plugins/LoadErrors'
 import { AuthorLine, PluginIconBox, categoryLabel } from '@/components/plugins/PluginOverview'
-import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow, type RowStatus, type CatalogTab } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleCatalogRows, moduleDependants, pluginOffSummary, type CatalogRow, type RowStatus, type CatalogTab } from '@/components/modules/ModulesPlugins'
 import { toastError } from '@/lib/toast'
 
 const SERVER = { phrase: 'for this server' }
@@ -48,8 +48,8 @@ export function ModulesPanel({ defaultTab }: { defaultTab?: CatalogTab }) {
     if (!on && !(await confirmTurnOff({ kind: 'module', title: m?.title ?? name, level: SERVER, summary: m?.offSummary, dependants: moduleDependants(name, v?.modules, isOn, llmPluginsOf(catalog.data?.plugins)) }))) return
     save.mutate({ [name]: on })
   }
-  const modules: CatalogRow[] | undefined = v?.modules.map((m) => moduleCatalogRow(m, {
-    on: m.enabled, disabled: save.isPending, switchLabel: `${m.title} module`, idPrefix: 'module', onToggle: (on) => toggle(m.name, on), titleOf, showDefault: true,
+  const modules: CatalogRow[] | undefined = v && moduleCatalogRows(v.modules, (m) => moduleCatalogRow(m, {
+    on: m.enabled, disabled: save.isPending, isOn, idPrefix: 'module', onToggle: (on) => toggle(m.name, on), titleOf, showDefault: true,
     note: 'This server decides what is available. An organization can turn it off for its projects, and a project admin for one project.',
   }))
   const plugins = useInstancePlugins(catalog)
@@ -71,12 +71,14 @@ function useInstancePlugins(q: ReturnType<typeof usePluginCatalog>) {
   const qc = useQueryClient()
   const v = q.data
   const [busy, setBusy] = useState<string | null>(null)
-  const setEnabled = async (p: CatalogEntry, on: boolean) => {
-    if (!on && !(await confirmTurnOff({ kind: 'plugin', title: p.title, level: SERVER, summary: pluginOffSummary('server') }))) return
-    setBusy(p.name)
+  const setEnabled = async (p: CatalogEntry, on: boolean, part?: PluginPartEntry) => {
+    const title = part?.title ?? p.title
+    const name = part ? `${p.name}.${part.name}` : p.name
+    if (!on && !(await confirmTurnOff({ kind: 'plugin', title, level: SERVER, summary: pluginOffSummary('server') }))) return
+    setBusy(name)
     try {
-      await instancePluginApi.setEnabled(p.name, on)
-      toast.success(`${p.title} turned ${on ? 'on' : 'off'} for this server`)
+      await instancePluginApi.setEnabled(name, on)
+      toast.success(`${title} turned ${on ? 'on' : 'off'} for this server`)
       await Promise.all([qc.invalidateQueries({ queryKey: pluginCatalogKey }), qc.invalidateQueries({ queryKey: ['plugin-details', p.name] }), qc.invalidateQueries({ queryKey: ['plugins'] }), qc.invalidateQueries({ queryKey: ['project'] }), invalidatePluginSettings(qc)])
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
@@ -109,6 +111,10 @@ function useInstancePlugins(q: ReturnType<typeof usePluginCatalog>) {
           <Switch checked={p.instance.enabled} disabled={busy !== null} onCheckedChange={(on) => setEnabled(p, on)} aria-label={`${p.title} on for this server`} />
         </span>
       ) : <Button asChild variant="outline" size="sm"><Link to={detailsTo} aria-label={`Install ${p.title}`}>Install</Link></Button>,
+      parts: !loaded ? undefined : p.parts?.map((x) => ({
+        name: `${p.name}.${x.name}`, title: x.title, description: x.description, on: p.instance.enabled && x.instance.enabled, disabled: busy !== null || !p.instance.enabled,
+        badges: x.defaultEnabled ? undefined : <RowBadge>Off by default</RowBadge>, switchLabel: `${x.title} on for this server`, onToggle: (on) => setEnabled(p, on, x),
+      })),
       details: <>
         <p className="text-foreground/90">{p.description}</p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

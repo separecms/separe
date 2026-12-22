@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # SEO: structured data (JSON-LD)
@@ -27,7 +27,7 @@ The presets:
 - **`LocalBusiness`**: name (or the site name), `url`, `telephone`, image, and the address from `address`, `locality`, `postalCode` and `country`.
 - **`Event`**: name, `startDate`, `endDate`, `location`.
 - **`BreadcrumbList`**: home › the primary category › the page when the type has a [primary category](#breadcrumbs-and-the-article-section) with a URL. Else one item per path segment of the canonical URL.
-- **`NewsArticle`**: a news story. It replaces the GEO plugin's `Article` on the page ([News articles and live blogs](#news-articles-and-live-blogs)).
+- **`NewsArticle`**: a news story. It replaces the page's `Article` on the page ([News articles and live blogs](#news-articles-and-live-blogs)).
 - **`LiveBlogPosting`**: live coverage of an event: the article properties, `coverageStartTime`, `coverageEndTime` and the updates as `liveBlogUpdate` ([News articles and live blogs](#news-articles-and-live-blogs)).
 - **`JobPosting`**: title, the full description, `datePosted`, `validThrough`, `employmentType`, the site identity as `hiringOrganization`, the job location (or `TELECOMMUTE` and the country for a remote job), `baseSalary`, `identifier`, `directApply`. It reads the fields of the [Careers](../careers.md#structured-data-jobposting) model.
 - **`RealEstateListing`**: name, description, url, image, `datePosted`, an offer (price, currency, sale or rent, availability from the status) and the property as `about`: its type, address, coordinates, floor size in m², rooms. It reads the fields of the [Real estate](../real-estate.md#listing-and-office-json-ld) model.
@@ -75,10 +75,10 @@ Two more checks belong to the same features:
 - **`paywall`** (an improvement): the page is not free to read (`isAccessibleForFree: false`), but no [paywalled section class](#paywalled-content) is set.
 - **`news-sitemap`** (an improvement): the page's type is in the [Google News sitemap](sitemaps.md#google-news-sitemap), but the page has no published date, so it never enters it.
 
-**Article, FAQPage, HowTo and author Person** come from the GEO plugin (`geoFaq`, `geoHowTo`, `geoEntity`; `GET /plugins/geo/:pid/jsonld`).
+**Article, FAQPage, HowTo and author Person** come from [AI visibility](../geo.md#faq-how-to-and-author-data) (`geoFaq`, `geoHowTo`, `geoEntity`), while it is on.
 
 - The Article's `publisher` is the site identity: `{ "@type": "Organization", "@id": "<origin>/#organization", "name": … }`.
-- When GEO is on, `meta.jsonLd` already holds them, because SEO calls GEO's route on the server. So `seo.jsonLd(meta)` renders both in one script.
+- `meta.jsonLd` holds them, so `seo.jsonLd(meta)` renders everything in one script. `GET /plugins/seo/:pid/jsonld` returns them alone.
 
 ### Breadcrumbs and the article section
 
@@ -91,7 +91,7 @@ defineField({ name: 'categories', type: 'array', of: [{ type: 'reference', to: [
 The primary category (or the first category, before one is stored) is used for:
 
 - **`article:section`**: `openGraph.section` on article pages. `toNextMetadata` passes it to Next.
-- **`articleSection`**: added to the GEO plugin's Article when it has none.
+- **`articleSection`**: added to the page's Article when it has none.
 - **The `BreadcrumbList` preset**: home › the category › the page. The category needs a URL (a permalink for the category type). Without one, the trail follows the path segments.
 - **The meta route**: `section: { id, title, url? }` in `GET /plugins/seo/:pid/meta`.
 
@@ -104,11 +104,11 @@ A page's authors come from its type's [byline](../content-modeling/fields.md#aut
 - **The meta route**: `authors: [{ id, name, url? }]` in `GET /plugins/seo/:pid/meta`. `url` is the author's page, when they have one.
 - **`article:author`**: `openGraph.authors` on article pages, each author's page URL, else the name.
 - **`toNextMetadata`** passes them to Next as `authors` (a `<meta name="author">` and a `<link rel="author">` per person) and `openGraph.authors`.
-- **The Article's `author`** lists every author too. It comes from the GEO plugin ([Authors and bylines](../geo.md#authors-and-bylines)).
+- **The Article's `author`** lists every author too. It comes from AI visibility ([Authors and bylines](../geo.md#authors-and-bylines)).
 
 ### Corrections in the Article
 
-A type with a [corrections log](../drafts-and-publishing.md#corrections-and-updates) (`options.corrections`) adds it to the GEO plugin's Article:
+A type with a [corrections log](../drafts-and-publishing.md#corrections-and-updates) (`options.corrections`) adds it to the page's Article:
 
 - **`correction`**: each note of kind *correction*, newest first, as a schema.org `CorrectionComment` with `text` and `datePublished`. Updates and clarifications are not listed.
 - **`dateModified`**: the date of the latest correction or update, when the type keeps no updated date of its own (`options.dates.updated`). A type with one keeps its `dateModified`.
@@ -128,7 +128,7 @@ A type with a [corrections log](../drafts-and-publishing.md#corrections-and-upda
 }
 ```
 
-The type's date fields date the GEO plugin's Article too: `datePublished` from `options.dates.published` and `dateModified` from `options.dates.updated`, when the page has them.
+The type's date fields date the page's Article too: `datePublished` from `options.dates.published` and `dateModified` from `options.dates.updated`, when the page has them.
 
 ### News articles and live blogs
 
@@ -145,14 +145,14 @@ An editor can also add the item on one page in **SEO › Structured data**.
 
 What the node holds:
 
-- `headline`, `description`, `url`, `image`, `inLanguage` and the `publisher` (the site identity), like the GEO plugin's Article.
+- `headline`, `description`, `url`, `image`, `inLanguage` and the `publisher` (the site identity), like the page's Article.
 - `datePublished` from the type's published date (`options.dates.published`, else `publishedAt`).
 - `dateModified` from the type's updated date (`options.dates.updated`), else the last save.
 - `author`: every author of the byline, each in its own entry, as Google asks.
 - `articleSection` from the [primary category](#breadcrumbs-and-the-article-section), and the [corrections](#corrections-in-the-article).
 - `isAccessibleForFree` and the paywalled section, when the page says so ([Paywalled content](#paywalled-content)).
 
-The page carries one article node. With GEO on, the preset's node replaces GEO's `Article` and takes over its authors, editors and contributors.
+The page carries one article node. The preset's node replaces the `Article` of AI visibility and takes over its authors, editors and contributors.
 
 A `LiveBlogPosting` adds:
 
@@ -210,7 +210,7 @@ What the article node then holds:
 
 - Nothing when the field is empty. The plugin never guesses.
 
-It applies to the preset's `NewsArticle` and `LiveBlogPosting` and to the GEO plugin's `Article`.
+It applies to the preset's `NewsArticle` and `LiveBlogPosting` and to the page's `Article`.
 
 Only class selectors count: Google reads no other kind. Several sections: separate the classes with commas (`.paywall, .members-only`). A value that is not a class selector is refused when it is saved.
 

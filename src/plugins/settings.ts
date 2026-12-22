@@ -48,8 +48,10 @@ export interface SettingsPage {
   sections?: SettingsSection[]
   /** A settings component of the plugin's Studio module (project pages only). */
   component?: string
-  /** A Studio tool of the plugin that edits these options ("share-images", "geo#llms"); the settings screen links there (project pages). */
+  /** A Studio tool of the plugin that edits these options ("share-images", "ai#llms"); the settings screen links there (project pages). */
   tool?: string
+  /** TES-892: the part of the plugin the page belongs to (shown while the part is on). */
+  part?: string
   /** Sort key within the scope (default: the declaration order). */
   order?: number
   /** A live preview next to the form, drawn by the plugin's `settingsPreview` from the unsaved values (project fields pages). */
@@ -65,7 +67,7 @@ export interface ResolvedSettingsPage extends Omit<SettingsPage, 'fields' | 'pre
 const PAGE_ID = /^[a-z][a-z0-9-]{0,47}$/
 const COMPONENT = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 const LUCIDE = /^[A-Za-z][A-Za-z0-9-]{0,63}$/
-const PAGE_KEYS = new Set(['id', 'title', 'description', 'scope', 'icon', 'fields', 'sections', 'component', 'order', 'preview', 'empty', 'tool'])
+const PAGE_KEYS = new Set(['id', 'title', 'description', 'scope', 'icon', 'fields', 'sections', 'component', 'order', 'preview', 'empty', 'tool', 'part'])
 const TOOL_REF = /^[a-z][a-z0-9-]{0,47}(#[a-z0-9][a-z0-9-]{0,47})?$/
 const PREVIEW_KEYS = new Set(['title', 'description', 'aspect'])
 const ASPECT = /^\d{1,5}\s*\/\s*\d{1,5}$/
@@ -83,7 +85,7 @@ export function usesMedia(f: FieldDef): boolean {
  * Check a `settings` declaration. `options` is the options schema when known (the definition's or the manifest's), so
  * field names can be checked; `instanceOnly` the manifest's `instanceOnlyOptions`.
  */
-export function checkSettings(settings: unknown, options: FieldDef[] | null, instanceOnly: string[] = []): { errors: string[]; warnings: string[] } {
+export function checkSettings(settings: unknown, options: FieldDef[] | null, instanceOnly: string[] = [], parts: string[] = []): { errors: string[]; warnings: string[] } {
   const errors: string[] = []
   const warnings: string[] = []
   if (!Array.isArray(settings)) return { errors: ['settings must be a list of pages: [{ "id", "title", "scope", "fields" | "sections" | "component" }]'], warnings }
@@ -107,12 +109,13 @@ export function checkSettings(settings: unknown, options: FieldDef[] | null, ins
     if (p.icon !== undefined && (typeof p.icon !== 'string' || !LUCIDE.test(p.icon))) errors.push(`${where}: icon must be a lucide icon name, e.g. "Gauge"`)
     if (p.order !== undefined && (typeof p.order !== 'number' || !Number.isFinite(p.order))) errors.push(`${where}: order must be a number`)
     if (p.tool !== undefined) {
-      if (typeof p.tool !== 'string' || !TOOL_REF.test(p.tool)) errors.push(`${where}: tool must name a Studio tool of the plugin, e.g. "share-images" or "geo#llms"`)
+      if (typeof p.tool !== 'string' || !TOOL_REF.test(p.tool)) errors.push(`${where}: tool must name a Studio tool of the plugin, e.g. "share-images" or "ai#llms"`)
       if (p.scope !== 'project') errors.push(`${where}: tool is for project pages (the Studio tools live in projects)`)
       if (p.component !== undefined || p.preview !== undefined) errors.push(`${where}: a tool page has no component or preview (the tool shows them)`)
     }
     const kinds = ['fields', 'sections', 'component'].filter((k) => p[k] !== undefined)
     if (kinds.length !== 1) { errors.push(`${where}: give exactly one of fields, sections or component`); return }
+    if (p.part !== undefined && !parts.includes(p.part as string)) errors.push(`${where}: part must be one of the plugin's parts${parts.length ? ` (${parts.join(', ')})` : ''}`)
     const extra = Object.keys(p).filter((k) => !PAGE_KEYS.has(k))
     if (extra.length) warnings.push(`${where}: unknown key(s) ${extra.join(', ')}`)
     if (p.preview !== undefined) {

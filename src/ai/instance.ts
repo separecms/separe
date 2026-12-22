@@ -1,6 +1,6 @@
 // 0.21 (WS-W) / 0.22 (TES-336): the server's LLM, configured in Server admin › AI and built like Server admin › Email
 // (src/email/instance.ts). It runs the core AI actions (agent actions, AI automation steps, AI translation) and plugins
-// that use ctx.llm (such as AI Assets). Stored in the admin database (the setting `instance.llm`):
+// that use ctx.llm (such as SEO insights). Stored in the admin database (the setting `instance.llm`):
 // Server admin › AI is its only source (TES-517: no environment variables). Without a stored setting AI features are off.
 //
 // 0.22 settings: `providers` (connections: Anthropic, OpenAI, OpenRouter or a custom OpenAI-compatible endpoint, each

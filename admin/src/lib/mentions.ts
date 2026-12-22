@@ -1,4 +1,4 @@
-// TES-482 (N3): mentions of people in page text (server: src/comments/mentions.ts, src/server/routes/mentions.ts).
+// TES-482 (N3): mentions of people in page text (server: src/workspace/mentions.ts, src/server/routes/mentions.ts).
 // The "@" menu lists the people who may read the open document (mentionablePeople: editors only); a mention chip
 // names a person as the reader may see them (usePersonNames: project members and organization administrators), "Former member" when the
 // id is no member any more.

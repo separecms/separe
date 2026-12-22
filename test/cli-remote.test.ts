@@ -477,7 +477,7 @@ test('TES-703: separe-server api without --url loads the plugins, so a plugin ro
   try {
     assert.equal(cli('users', 'create', '--email', 'admin@example.test', '--password', 'a-long-test-password', '--admin').status, 0)
     assert.equal(cli('project', 'create', 'Plugins').status, 0)
-    const answer = cli('api', 'GET', '/plugins/geo/:pid/llms/config')
+    const answer = cli('api', 'GET', '/plugins/seo/:pid/llms/config')
     assert.equal(answer.status, 0, answer.stderr + answer.stdout)
     assert.equal(JSON.parse(answer.stdout).defaultLanguage, 'en')
     const unknown = cli('api', 'GET', '/plugins/nope/:pid/anything')

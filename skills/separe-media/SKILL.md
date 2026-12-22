@@ -73,7 +73,9 @@ Errors, each with a hint: `409 transcription_unavailable` (the project's models 
 
 ## AI tags
 
-With the AI Assets plugin on (`?toolsets=core,ai-assets`), its tag tool names what an image shows in a few tags, in the project's default language, as a suggestion for an editor or applied at once. It never identifies people. Projects can tag every new upload (the plugin option `uploadTags`). The plugin's own skill, `ai-assets`, has the steps ([Tags](../../docs/extending/ai-assets.md#tags)).
+`run_agent_action` with `describeImage` and `paths: ["tags"]` names what an image shows, in the project's default language. It never identifies people; do not add names, ages or origins of people as tags yourself either. It writes nothing: add what you keep with `update_assets` (`addTags`).
+
+A project can tag every new upload (`settings.media.aiTags.onUpload`: `off`, `suggest` or `apply`), so do not ask again for new images there. `list_assets` with `suggested: true` lists the images whose tags wait for a review ([Tags for new images](../../docs/guides/images-and-media/library.md#tags-for-new-images)).
 
 ## Alt text and metadata
 
@@ -81,7 +83,7 @@ With the AI Assets plugin on (`?toolsets=core,ai-assets`), its tag tool names wh
 - One file: `update_assets { ids: [id], set: { … } }` with only the fields to change: `title`, `altText`, `altTextI18n`, `description`, `tags` (replaces the whole list), `creditLine`, `source`, `license`. The answer has the `asset`.
 - Many files at once ("tag the 40 photos from the shoot and set the credit"): one `update_assets` call with `ids` (up to 500), `addTags` / `removeTags` (other tags stay) and `set: { creditLine, license, source }` (`null` or `""` clears). Run `dryRun: true` first and show `changes` (the fields per file); `unchanged` files are not written. It is one transaction, live at once. Alt text, title, description, tags (as a whole list), hotspot and crop describe one file: they need exactly one id.
 - When AI actions are enabled, `run_agent_action` with `action: "altText"` drafts alt text from the image itself (`assetId` returns a suggestion; `documentId` + `path` writes the field's `alt`).
-- `run_agent_action` with `action: "describeImage"` and an `assetId` suggests a title and a description from the image (`paths: ["title"]` for one of them). It writes nothing: set what you keep with `update_assets`.
+- `run_agent_action` with `action: "describeImage"` and an `assetId` suggests a title and a description from the image; `paths` picks `title`, `description`, `tags` or `hotspot` (the focal point). It writes nothing: set what you keep with `update_assets`.
 - Alt text is inherited: an image field whose `alt` is empty uses the asset's alt text (`altTextI18n` in the document's language, else `altText`), and a required `alt` is met by it. So write alt text once on the asset; set the field's own `alt` (`set: { "mainImage.alt": "…" }`) only when this document needs different wording. `imageValue` from `upload_asset` has no `alt` on purpose.
 - To see what a page will render, `query` with `separe::imageAlt(mainImage, "<locale>")`; `get_document` shows only the field's own `alt`.
 - The project's alt text policy is `get_project_context` → `media.altText`: `warn` (default) reports images without alt text (own or inherited) as the warning `alt_text_missing`; `required` makes publishing fail with the same code until each one has alt text. Fix it once on the asset with `update_assets` (`set: { altText }`, or the field's `alt`), then publish again.

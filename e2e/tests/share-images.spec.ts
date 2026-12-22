@@ -1,4 +1,4 @@
-// 0.44 (TES-414): the Share images plugin (on in the demo). The settings page with its live preview of a real document
+// 0.44 (TES-414): Share images (a part of SEO, on in the demo). The settings page with its live preview of a real document
 // and the locks for what the schema owns, and the Share image view in the editor. Desktop and 375 px.
 // 0.50: the redesigned page (explanations per setting, the preview's selects never overlap) and Google Fonts (the
 // server's download is stubbed with page.route: no network).
@@ -15,7 +15,7 @@ test('share images: settings with locks, a live preview of a document, save and 
   // is often another spec's author or page: preview a post of this test's own.
   const title = uid('Share card post ')
   await createDoc(api, 'post', { title })
-  await page.goto(studio('/plugins/og/share-images'))
+  await page.goto(studio('/plugins/seo/share-images'))
   const tool = page.getByTestId('og-tool')
   await tool.getByTestId('og-preview-doc').click()
   await page.getByRole('option', { name: new RegExp(title) }).click()
@@ -59,7 +59,7 @@ test('share images: a long document title never makes the preview selects overla
   const slug = uid('long-')
   const title = `A remarkably long document title that keeps going and going so the selects would collide ${slug}`
   await createDoc(api, 'page', { title: { en: title }, slug: { _type: 'slug', current: slug }, _sites: ['main'] })
-  await page.goto(studio('/plugins/og/share-images'))
+  await page.goto(studio('/plugins/seo/share-images'))
   const doc = page.getByTestId('og-preview-doc')
   const template = page.getByTestId('og-preview-template')
   await doc.click()
@@ -76,20 +76,20 @@ test('share images: a long document title never makes the preview selects overla
 
 test('share images: add a Google font (download stubbed) and use it as the body font', async ({ page }) => {
   let installs = 0
-  await page.route('**/plugins/og/*/fonts/google**', async (route) => {
+  await page.route('**/plugins/seo/*/cards/fonts/google**', async (route) => {
     installs++
     const body = route.request().postDataJSON()
     expect(body.family).toBe('Playfair Display')
     await route.fulfill({ json: { dryRun: false, family: 'Playfair Display', installed: true, dataset: 'production', files: [{ weight: 400, asset: 'file-e2e-400', from: 400 }, { weight: 700, asset: 'file-e2e-700', from: 700 }], substituted: [] } })
   })
   // After the install, the overview lists the family (the stub did not really store it).
-  await page.route('**/plugins/og/*/templates**', async (route) => {
+  await page.route('**/plugins/seo/*/cards/templates**', async (route) => {
     const res = await route.fetch()
     const json = await res.json()
     if (installs) json.googleFonts.installed = [...json.googleFonts.installed, { family: 'Playfair Display', source: 'google', inDataset: true, weights: { 400: 400, 700: 700 }, assets: [], datasets: ['production'] }]
     await route.fulfill({ response: res, json })
   })
-  await page.goto(studio('/plugins/og/share-images'))
+  await page.goto(studio('/plugins/seo/share-images'))
   const tool = page.getByTestId('og-tool')
   await expect(tool.getByTestId('og-card')).toBeVisible()
   await tool.getByRole('button', { name: 'Add a Google font for the body font' }).click()

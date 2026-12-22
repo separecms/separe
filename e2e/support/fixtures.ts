@@ -215,14 +215,14 @@ export async function groq(api: APIRequestContext, query: string, perspective: '
 }
 
 /**
- * 0.121: put one document type back to its default in a plugin's Applies to list (seo: the "content" settings page,
- * og: "templates"), through the settings pages, the one write path for plugin options.
+ * 0.121: put one document type back to its default in the SEO plugin's Applies to list (the "content" settings page)
+ * or the list of types with a share card ("templates"), through the settings pages, the one write path for plugin options.
  */
-export async function resetAppliesTo(api: APIRequestContext, plugin: 'seo' | 'og', type: string) {
-  const path = `/v1/projects/${PID}/plugins/${plugin}/settings/${plugin === 'seo' ? 'content' : 'templates'}`
-  const cur = (await (await api.get(path)).json()).values?.appliesTo ?? {}
+export async function resetAppliesTo(api: APIRequestContext, list: 'appliesTo' | 'cardTypes', type: string) {
+  const path = `/v1/projects/${PID}/plugins/seo/settings/${list === 'appliesTo' ? 'content' : 'templates'}`
+  const cur = (await (await api.get(path)).json()).values?.[list] ?? {}
   const drop = (l: unknown) => (Array.isArray(l) ? l.filter((t) => t !== type) : [])
-  return api.put(path, { data: { values: { appliesTo: { on: drop(cur.on), off: drop(cur.off) } } } })
+  return api.put(path, { data: { values: { [list]: { on: drop(cur.on), off: drop(cur.off) } } } })
 }
 
 /** Creates (and optionally publishes) a document through the actions API; returns its id. */

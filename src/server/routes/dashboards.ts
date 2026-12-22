@@ -141,7 +141,7 @@ export function registerDashboards(http: Http, app: App, h: Helpers) {
     if (!isObj(b)) throw badRequest('The body is { "owner": "code" | "live", "dryRun"?: true }', undefined, 'PUT …/owner { "owner": "live", "dryRun": true }')
     return c.json(svc.setOwner(place, b.owner, { dryRun: b.dryRun === true || h.bool(c.req.query('dryRun')) }))
   })
-  // TES-817: starting dashboards by purpose (src/dashboards/templates.ts), each built for this project.
+  // TES-817: starting dashboards by use case (src/dashboards/templates.ts), each built for this project.
   http.get('/v1/dashboards/:scope/:id/templates', (c) => {
     const place = adminPlace(c)
     c.header('Cache-Control', 'private, no-store')

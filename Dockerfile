@@ -84,7 +84,7 @@ RUN node scripts/pack.mjs --out /pack
 # ---- Server: @separecms/server and separe from those tarballs, production dependencies only (hono, @hono/node-server,
 # sharp with its prebuilt libvips for this platform), plus the optional Postgres driver `pg` (not a dependency of the
 # package; loaded only with SEPARE_DATABASE_URL, docs/self-hosting/storage.md) and the share card renderer `satori`
-# (a dependency of the built-in Share images plugin, plugins/og/package.json; imported on its first render only)
+# (a dependency of the built-in SEO plugin, plugins/seo/package.json; imported on the first share image only)
 FROM ${NODE_IMAGE} AS deps
 ARG PG_VERSION=8.16.3
 ARG SATORI_VERSION=0.33.5

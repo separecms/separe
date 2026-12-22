@@ -1,15 +1,15 @@
-// TES-817: dashboards by purpose. A project's purposes are computed from its facts (never stored); each template is
+// TES-817: dashboards by use case. A project's use cases are computed from its facts (never stored); each template is
 // built for the project and never places a widget whose requirement fails (it lists it in `skipped`). Applying one has
 // a dry run with the change list, replaces or appends, and records dashboard.updated. Denials: an editor (403),
 // anonymous (401), an unknown template (404), a template that places nothing new (400), a dashboard managed in code
 // (409, whose hint names the template's code route). MCP: list_dashboard_templates and apply_dashboard_template;
-// get_project_context names the purposes.
+// get_project_context names the use cases.
 import './all-modules.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { activityEvents } from './activity-helpers.ts'
-import { scorePurposes, type PurposeFacts } from '../src/dashboards/purposes.ts'
+import { scoreUseCases, type UseCaseFacts } from '../src/use-cases.ts'
 import { buildRecommended, type TemplateFacts } from '../src/dashboards/templates.ts'
 
 const h = await securityHarness({}, {})
@@ -20,26 +20,26 @@ const T = `${P}/templates`
 const editor = await h.member('editor@tpl.test', 'editor')
 const as = (s: { cookie: string; csrf: string }) => ({ cookie: s.cookie, csrf: s.csrf })
 
-const none: PurposeFacts = { sites: false, publicSlugType: false, plugins: [], modules: [], webhooks: 0, pages: false, privateDataset: false, viewLayouts: [], templates: false, formTypes: 0 }
+const none: UseCaseFacts = { sites: false, publicSlugType: false, plugins: [], modules: [], webhooks: 0, pages: false, privateDataset: false, viewLayouts: [], templates: false, formTypes: 0 }
 
-test('purposes: computed from the facts; 2 points apply; leads on its own signal; ties in order', () => {
-  assert.deepEqual(scorePurposes(none), { primary: 'general', purposes: [] })
-  assert.equal(scorePurposes({ ...none, publicSlugType: true }).primary, 'general', 'one point is not a purpose')
-  const web = scorePurposes({ ...none, sites: true, publicSlugType: true, plugins: ['seo'], modules: ['analytics'], webhooks: 2 })
-  assert.deepEqual(web.purposes, [{ id: 'website', score: 5, signals: ['sites', 'public pages with a slug', 'SEO plugin', 'analytics', 'webhooks'] }])
-  const work = scorePurposes({ ...none, pages: true, privateDataset: true, viewLayouts: ['board'] })
-  assert.deepEqual([work.primary, work.purposes[0].score], ['workspace', 3])
+test('use cases: computed from the facts; 2 points apply; leads on its own signal; ties in order', () => {
+  assert.deepEqual(scoreUseCases(none), { primary: 'general', looksLike: 'nothing in particular yet', matches: [] })
+  assert.equal(scoreUseCases({ ...none, publicSlugType: true }).primary, 'general', 'one point is not a purpose')
+  const web = scoreUseCases({ ...none, sites: true, publicSlugType: true, plugins: ['seo'], modules: ['analytics'], webhooks: 2 })
+  assert.deepEqual(web.matches, [{ id: 'website', score: 5, signals: ['sites', 'public pages with a slug', 'SEO plugin', 'analytics', 'webhooks'] }])
+  const work = scoreUseCases({ ...none, pages: true, privateDataset: true, viewLayouts: ['board'] })
+  assert.deepEqual([work.primary, work.matches[0].score], ['workspace', 3])
   // TES-849: page and database templates are a workspace signal (the design's fourth); with pages they make one.
-  assert.deepEqual(scorePurposes({ ...none, pages: true, templates: true }).purposes, [{ id: 'workspace', score: 2, signals: ['pages', 'templates'] }])
-  assert.equal(scorePurposes({ ...none, templates: true }).primary, 'general', 'templates alone are one signal')
-  assert.equal(scorePurposes({ ...none, modules: ['forms'], formTypes: 1 }).primary, 'leads')
-  const tie = scorePurposes({ ...none, publicSlugType: true, sites: true, modules: ['forms'], formTypes: 1 })
-  assert.deepEqual(tie.purposes.map((p) => p.id), ['website', 'leads'], 'a tie goes workspace, website, leads')
+  assert.deepEqual(scoreUseCases({ ...none, pages: true, templates: true }).matches, [{ id: 'workspace', score: 2, signals: ['pages', 'templates'] }])
+  assert.equal(scoreUseCases({ ...none, templates: true }).primary, 'general', 'templates alone are one signal')
+  assert.equal(scoreUseCases({ ...none, modules: ['forms'], formTypes: 1 }).primary, 'leads')
+  const tie = scoreUseCases({ ...none, publicSlugType: true, sites: true, modules: ['forms'], formTypes: 1 })
+  assert.deepEqual(tie.matches.map((p) => p.id), ['website', 'leads'], 'a tie goes workspace, website, leads')
 })
 
 test('the recommended template keeps the built-in dashboard\'s plugin widgets it does not place, in a Plugins section', () => {
   const f: TemplateFacts = {
-    purposes: { primary: 'leads', purposes: [{ id: 'leads', score: 2, signals: ['forms'] }] },
+    useCases: { primary: 'leads', looksLike: 'forms and leads', matches: [{ id: 'leads', score: 2, signals: ['forms'] }] },
     problem: (w) => (w === 'off.widget' ? 'its plugin is off' : null), repeatable: () => false, title: (w) => w,
     views: [], slugTypes: [], formTypes: ['contact'],
     defaultWidgets: [{ widget: 'tasks', width: 6 }, { widget: 'reading-time.longest-reads', width: 6 }, { widget: 'off.widget', width: 6 }],
@@ -60,11 +60,11 @@ test('setup: posts with a slug in a public dataset, a contact form; every module
   assert.ok(v.status < 300, v.text)
 })
 
-test('the gallery: the purposes, each template built for the project, the suggested one with the stacked purposes', async () => {
+test('the gallery: the use cases, each template built for the project, the suggested one with the stacked ones', async () => {
   const r = await call('GET', T)
   assert.equal(r.status, 200, r.text)
-  assert.equal(r.json.purposes.primary, 'website')
-  assert.deepEqual(r.json.purposes.purposes.map((p: any) => p.id), ['website', 'leads'])
+  assert.equal(r.json.useCases.primary, 'website')
+  assert.deepEqual(r.json.useCases.matches.map((p: any) => p.id), ['website', 'leads'])
   assert.deepEqual(r.json.templates.map((t: any) => t.id), ['website', 'workspace', 'leads', 'default'])
   const byId = Object.fromEntries(r.json.templates.map((t: any) => [t.id, t]))
   assert.equal(byId.website.recommended, true)
@@ -72,7 +72,7 @@ test('the gallery: the purposes, each template built for the project, the sugges
   const titles = byId.website.definition.sections.map((s: any) => s.title)
   assert.deepEqual(titles, ['Today', 'Content', 'Website', 'Team', 'Inbox'])
   const placed = byId.website.definition.sections.flatMap((s: any) => s.widgets.map((w: any) => w.widget))
-  assert.equal(placed.filter((w: string) => w === 'tasks').length, 1, 'no widget placed twice when purposes stack')
+  assert.equal(placed.filter((w: string) => w === 'tasks').length, 1, 'no widget placed twice when use cases stack')
   assert.ok(placed.includes('query'), 'a Query number of the shared view of a type with a slug')
   assert.ok(byId.website.skipped.some((s: any) => s.widget === 'seo.score' && /plugin/.test(s.reason)), 'a plugin that is not installed is skipped with its reason')
   assert.ok(byId.workspace.skipped.some((s: any) => s.widget === 'view' && /board/.test(s.reason)), 'no shared board view: no View widget')
@@ -193,7 +193,7 @@ test('a dashboard managed in code: apply answers 409 naming the code route; Copy
   } finally { await call('PUT', `${P}/owner`, { body: { owner: 'live' } }) }
 })
 
-test('MCP: list_dashboard_templates and apply_dashboard_template for a project admin; refused for an editor; purposes in get_project_context', async () => {
+test('MCP: list_dashboard_templates and apply_dashboard_template for a project admin; refused for an editor; useCases in get_project_context', async () => {
   const tool = async (token: string, name: string, args: Record<string, unknown> = {}) => {
     const r = await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
     return r.json.result as { isError?: boolean; content: { text: string }[] }
@@ -202,12 +202,12 @@ test('MCP: list_dashboard_templates and apply_dashboard_template for a project a
   assert.ok(admin)
   const list = await tool(admin, 'list_dashboard_templates')
   assert.ok(!list.isError, list.content[0].text)
-  assert.equal(JSON.parse(list.content[0].text).purposes.primary, 'website')
+  assert.equal(JSON.parse(list.content[0].text).useCases.primary, 'website')
   const dry = await tool(admin, 'apply_dashboard_template', { template: 'website', dryRun: true })
   assert.ok(!dry.isError, dry.content[0].text)
   assert.equal(JSON.parse(dry.content[0].text).dryRun, true)
   const ctx = await tool(admin, 'get_project_context')
-  assert.equal(JSON.parse(ctx.content[0].text).purposes.primary, 'website')
+  assert.equal(JSON.parse(ctx.content[0].text).useCases.primary, 'website')
   const mine = (await call('POST', '/v1/auth/agent-tokens', { ...as(editor), body: { label: 'tpl editor', permissions: ['content:read', 'content:write'] } })).json.secret as string
   const denied = await tool(mine, 'apply_dashboard_template', { template: 'website', dryRun: true })
   assert.ok(denied.isError)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Project settings as code
@@ -26,7 +26,7 @@ Keep a project's setup in one reviewable file: pull it, commit it, review change
 - **`ai`**: the AI settings ([Server AI: Projects](ai/projects.md#projects)). Provider keys belong to the connections of **Server admin › AI** and are never in the file.
   - `roles` (custom roles by name), `knowledge` and `privateMedia`: project admins change them.
   - `enabled`, `models` and `budget`: only an instance admin changes them.
-  - `ai.agents`: the built-in agents' `name` and `enabled`, by agent: `assistant` and `actions` ([The assistant agent](ai-assistant.md#the-assistant-agent)), and `digest` (**Digest summaries**, [Digests: AI summary](digests.md#ai-summary)) while the digests module is on in the project. A file that changes `digest` needs the module on in the target project, or turns it on itself under `settings.modules`.
+  - `ai.agents`: the built-in agents' `name` and `enabled`, by agent: `assistant` and `actions` ([The assistant agent](ai-assistant.md#the-assistant-agent)), and `digest` (**Digest summaries**, [Digests: AI summary](digests.md#ai-summary)) while the notifications module is on in the project. A file that changes `digest` needs the module on in the target project, or turns it on itself under `settings.modules`.
   - `ai.instructions`: the project's own [instructions](ai-instructions.md#instructions-as-code) (levels project, dataset and agent), matched by level, dataset or agent and slug. Instance and organization instructions are not in the file.
 - **`retention`**: the values of **Settings › Data retention**: `activity`, `analytics`, `email` and `ai` in days, `history` in days (`null` keeps every revision) and `historyKeepLast`. Only what the project keeps is listed.
 - **`views`**: the shared saved views of each dataset (table, board, list and the other layouts), by dataset and id. Filters travel as they are, with values such as `@me`. Personal views stay their owner's.

@@ -1,5 +1,6 @@
 // What the routes, the MCP tools and the sitemap hook share. Every function takes the plugin context (`ctx`), so
 // it runs with the caller's permissions.
+import { SeoError } from './error.js'
 import { analyze, authorFacts, ratingOf, effectiveTitle, effectiveDescription } from '../studio/lib/analyze.js'
 import { extract, seoPerLanguage } from '../studio/lib/extract.js'
 import { localized } from '../studio/lib/text.js'
@@ -8,17 +9,8 @@ import { checkOptions, codeRulesOf, resolveSettings, sitemapOverrides } from '..
 import { REASONS, appliesOption, appliesRows, withTypes } from '../studio/lib/applies.js'
 import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceLabel } from '../studio/lib/site.js'
 import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
-import { coreRows, currentDoc, geoJsonLd, keyphrases, loadAssets, loadDocs, ogCard, ogTypeCards, originOf, sitesOf } from './data.js'
+import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, originOf, shareCard, sitesOf, typeCards } from './data.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
-
-/**
- * A PluginError (plugin API 2) without importing separe/schema, so the plugin loads from any folder: the runtime
- * recognises the `separe.pluginError` brand and answers with the status, code and hint (HTTP and MCP alike).
- */
-export class SeoError extends Error {
-  constructor(status, code, message, hint) { super(message); this.name = 'PluginError'; this.status = status; this.code = code; if (hint) this.hint = hint }
-}
-Object.defineProperty(SeoError.prototype, Symbol.for('separe.pluginError'), { value: true })
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -385,7 +377,7 @@ function explainSources(ctx, sources, info) {
 
 /**
  * Resolved metadata for any page (TES-354): documents (the front page included), archives, app routes and language
- * roots without a front page document, through one cascade with sources. Sync; pageMeta() adds GEO's JSON-LD.
+ * roots without a front page document, through one cascade with sources. Sync; pageMeta() adds the answer markup.
  */
 export function metaFor(ctx, { id, path, home, lang, site, url, perspective = 'published', explain = false }) {
   let found
@@ -489,45 +481,44 @@ function withDates(nodes, dates, doc) {
 }
 
 /**
- * TES-558: a page with a NewsArticle or LiveBlogPosting preset has one article node: the preset's, with the GEO
- * Article's people (author, editor and contributor carry job titles and profiles there); GEO's Article is dropped.
- * Returns `[own, geo]`, the page's nodes and GEO's other nodes (FAQPage, HowTo).
+ * TES-558: a page with a NewsArticle or LiveBlogPosting preset has one article node: the preset's, with the
+ * generated Article's people (author, editor and contributor carry job titles and profiles there); the generated Article is dropped.
+ * Returns `[own, answers]`, the page's nodes and the other answer nodes (FAQPage, HowTo).
  */
-function mergeArticle(own, geo) {
+function mergeArticle(own, answers) {
   const i = own.findIndex((n) => isObj(n) && OWN_ARTICLES.has(n['@type']))
-  if (i < 0) return [own, geo]
-  const g = geo.find((n) => isObj(n) && ARTICLE_TYPES.has(n['@type']))
+  if (i < 0) return [own, answers]
+  const g = answers.find((n) => isObj(n) && ARTICLE_TYPES.has(n['@type']))
   const people = g ? Object.fromEntries(['author', 'editor', 'contributor'].filter((k) => g[k] !== undefined).map((k) => [k, g[k]])) : {}
-  return [own.map((n, j) => (j === i ? { ...n, ...people } : n)), geo.filter((n) => !(isObj(n) && ARTICLE_TYPES.has(n['@type'])))]
+  return [own.map((n, j) => (j === i ? { ...n, ...people } : n)), answers.filter((n) => !(isObj(n) && ARTICLE_TYPES.has(n['@type'])))]
 }
 
 /**
- * metaFor() plus the GEO plugin's JSON-LD (Article, FAQPage, HowTo) for published documents when GEO is on (TES-327:
- * ctx.plugins.call), so a website renders one `jsonLd` array in one script. SEO owns the publisher (TES-354): GEO
- * leaves it out here (`publisher=none`) and its Article points at the site identity's `@id`.
+ * metaFor() plus the answer markup of the AI visibility part (Article, FAQPage, HowTo) for published documents, so a
+ * website renders one `jsonLd` array in one script. The Article points at the site identity's `@id` (TES-354).
  */
 export async function pageMeta(ctx, args) {
   const { _identity: who, _card: placing, ...found } = metaFor(ctx, args)
   if ((args.perspective ?? 'published') !== 'published' || !found.id) return found
-  // 0.44 (TES-414): the Share images plugin's card, after the document's own seo.ogImage (ctx.plugins.call).
-  const card = found.kind === 'document' ? await ogCard(ctx, { id: found.id, lang: found.locale, site: found.site ?? args.site }) : null
+  // 0.44 (TES-414): the generated share card, after the document's own seo.ogImage.
+  const card = found.kind === 'document' ? shareCard(ctx, { id: found.id, lang: found.locale, site: found.site ?? args.site }) : null
   const meta = card ? applyCard(found, card, placing) : found
-  const geo = await geoJsonLd(ctx, { id: meta.id, lang: meta.locale, site: meta.site ?? args.site, publisher: 'none' })
+  const answers = answerJsonLd(ctx, { id: meta.id, lang: meta.locale, site: meta.site ?? args.site })
   const publisher = who ? { '@type': who['@type'], ...(who['@id'] ? { '@id': who['@id'] } : {}), name: who.name, ...(who.url ? { url: who.url } : {}), ...(who.logo ? { logo: who.logo } : {}) } : null
-  const withPublisher = geo.map((n) => (publisher && n && ARTICLE_TYPES.has(n['@type']) && !n.publisher ? { ...n, publisher } : n))
+  const withPublisher = answers.map((n) => (publisher && n && ARTICLE_TYPES.has(n['@type']) && !n.publisher ? { ...n, publisher } : n))
     // 0.44 (TES-424): the primary category is the Article's section.
     .map((n) => (meta.section?.title && n && ARTICLE_TYPES.has(n['@type']) && !n.articleSection ? { ...n, articleSection: meta.section.title } : n))
-  // TES-560: the GEO plugin's Article, FAQPage and HowTo say where the text came from too (digitalSourceType).
+  // TES-560: the Article, FAQPage and HowTo say where the text came from too (digitalSourceType).
   const published = loadDocs(ctx, [meta.id], 'published').get(meta.id)
   const ai = published?._ai
   const typeDef = published ? ctx.schema?.type?.(published._type) : null
-  // TES-558: one article node (a NewsArticle or LiveBlogPosting preset wins over GEO's Article), the type's dates on
-  // GEO's Article, and the paywalled-content markup from the document's isAccessibleForFree.
-  const [own, geoRest] = mergeArticle(meta.jsonLd, withDates(withPublisher, datesOf(ctx, published?._type), published))
+  // TES-558: one article node (a NewsArticle or LiveBlogPosting preset wins over the generated Article), the type's
+  // dates on it, and the paywalled-content markup from the document's isAccessibleForFree.
+  const [own, rest] = mergeArticle(meta.jsonLd, withDates(withPublisher, datesOf(ctx, published?._type), published))
   const selectors = resolveSettings(ctx.options, meta.site ?? undefined).paywallSelectors
   // TES-567: the corrections log (options.corrections): CorrectionComment nodes, and dateModified when the type keeps no updated date.
   const fix = (list, types) => withAccess(withCorrections(list, typeDef, published, types), published, selectors, types)
-  return { ...meta, jsonLd: withAiSource([...fix(own, OWN_ARTICLES), ...fix(geoRest, ARTICLE_TYPES)], ai) }
+  return { ...meta, jsonLd: withAiSource([...fix(own, OWN_ARTICLES), ...fix(rest, ARTICLE_TYPES)], ai) }
 }
 
 /**
@@ -841,8 +832,8 @@ export async function panelContext(ctx, { id, locale, site }) {
     // 0.44 (TES-421): how the Studio reads the per-language SEO texts (as on the website).
     i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {} },
     otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, appliesOf(ctx).applies).filter((k) => k.id !== base) : [],
-    // TES-742: the Share images plugin's card for the type ({ prefer, template }), or null: the analysis counts it.
-    card: doc ? (await ogTypeCards(ctx, [doc])).get(doc._type) ?? null : null,
+    // TES-742: the Share images card for the type ({ prefer, template }), or null: the analysis counts it.
+    card: doc ? typeCards(ctx, [doc]).get(doc._type) ?? null : null,
     assets, settings,
   }
 }
@@ -894,7 +885,7 @@ export async function analyzeDocument(ctx, { id, locale, site }) {
   const assets = loadAssets(ctx, x.images.map((i) => i.ref), lang)
   const assetAlts = Object.fromEntries(Object.entries(assets).map(([k, a]) => [k, a.alt]))
   const sc = siteContext(ctx, settings, site)(lang)
-  const card = (await ogTypeCards(ctx, [doc])).get(doc._type) ?? null // TES-742: the generated share card counts
+  const card = typeCards(ctx, [doc]).get(doc._type) ?? null // TES-742: the generated share card counts
   return {
     ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
     url: row?.url ?? null, isDraft: String(doc._id).startsWith('drafts.'), isHome: sc.homeId === x.id,
@@ -916,7 +907,7 @@ export async function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
   const kps = settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined
   const siteOf = siteContext(ctx, settings, site)
   const authorshipOf = authorshipReader(ctx) // TES-688
-  const cards = await ogTypeCards(ctx, [...docs.values()]) // TES-742: the generated share card per type
+  const cards = typeCards(ctx, [...docs.values()]) // TES-742: the generated share card per type
   const results = []
   const titles = new Map()
   const descs = new Map()

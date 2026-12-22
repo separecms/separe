@@ -13,7 +13,7 @@ export const siteSettings = defineType({
   title: 'Site settings',
   icon: 'settings',
   description: 'Global settings: site name, tagline, contact and social links. The navigation is in Menus.',
-  // Comments are on for every type while the comments module is on; the site settings have none.
+  // Comments are on for every type while comments are on (the workspace module); the site settings have none.
   options: { comments: false },
   fields: [
     defineField({ name: 'siteName', type: 'string', localized: true, validation: { required: true, max: 60 } }),
@@ -245,7 +245,7 @@ export const post = defineType({
     corrections: true,
     // The planned date of a draft: the publishing calendar shows the draft on that day.
     dates: { published: 'publishedAt', updated: 'updatedAt', planned: 'plannedFor' },
-    // The generated share card (Share images plugin): the demo template, the first category as the eyebrow.
+    // The generated share card (Share images): the demo template, the first category as the eyebrow.
     og: { template: DEMO_OG_TEMPLATE, eyebrow: 'categories[0]->title' },
   },
   fields: [

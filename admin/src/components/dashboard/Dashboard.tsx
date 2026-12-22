@@ -38,7 +38,7 @@ export function DashboardBody<S extends DashboardScope>({ scope, id, enabled = t
       </EmptyState>
     )
   }
-  // TES-817: a project nobody arranged may show its purpose's template, in sections too.
+  // TES-817: a project nobody arranged may show its use case's template, in sections too.
   if (q.data.dashboard.custom || tabs.length > 1 || q.data.sections.length > 1 || q.data.sections.some((s) => s.title)) {
     const sections = q.data.sections.map((s) => ({ key: s.key, title: s.title, cells: s.widgets.flatMap((w) => cells.get(w.key) ?? []) }))
     return <DashboardSections sections={sections} label={label} testId={testId} />

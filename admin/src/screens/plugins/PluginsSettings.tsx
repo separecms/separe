@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState, SectionCard } from '@/components/app/common'
-import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
+import { DetailBlock, DetailLinks, LearnMore, ModulesPluginsLayout, SitePage, PLUGIN_GROUPS, RowBadge, confirmTurnOff, moduleCatalogRow, moduleCatalogRows, moduleDependants, pluginOffSummary, type CatalogRow } from '@/components/modules/ModulesPlugins'
 import { useInstanceModules } from '@/lib/modules'
 import { qk } from '@/lib/queries'
 import { confirmDialog } from '@/components/app/confirm'
@@ -36,8 +36,10 @@ import type { ModuleName } from '@/lib/types'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 import { BackLink } from '@/components/app/detail-page'
 
+/** TES-892: is the part of the plugin that owns something on here? What has no part is the plugin's own. */
+const partOn = (plugin: ServerPlugin, part: string | null | undefined) => !part || !!plugin.parts?.find((x) => x.name === part)?.enabled
 /** The plugin's project settings pages (they show while it is on in the project). */
-const projectPages = (plugin: ServerPlugin) => (plugin.settings ?? []).filter((x) => x.scope === 'project')
+const projectPages = (plugin: ServerPlugin) => (plugin.settings ?? []).filter((x) => x.scope === 'project' && partOn(plugin, x.part))
 const isOn = (plugin: ServerPlugin) => plugin.enabled && plugin.instanceEnabled !== false && !plugin.offByModule
 const PROJECT = { phrase: 'for this project' }
 
@@ -49,6 +51,7 @@ export function PluginsSettings({ name }: { name?: string }) {
   const view = useInstanceModules()
   const catalog = usePluginCatalog()
   const [busy, setBusy] = useState<string | null>(null)
+  const toggles = useToggle()
   const plugins = ctx.server
   if (name && ctx.status === 'success') {
     const plugin = plugins.find((x) => x.name === name)
@@ -72,13 +75,13 @@ export function PluginsSettings({ name }: { name?: string }) {
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const instanceLink = me?.user.isInstanceAdmin ? <Link className="underline underline-offset-2" to="/instance/modules">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'
-  const modules: CatalogRow[] | undefined = view.data?.modules.map((m) => {
+  const modules: CatalogRow[] | undefined = view.data && moduleCatalogRows(view.data.modules, (m) => {
     const source = p.moduleSource(m.name)
     const on = p.moduleOn(m.name)
     const available = on || source === 'project'
     const above = source === 'organization' ? 'Off for the organization' : 'Off on this server'
     return moduleCatalogRow(m, {
-      on, unavailable: !available, disabled: ro || !available || busy === m.name, switchLabel: `${m.title} module for this project`, idPrefix: 'project-module',
+      on, unavailable: !available, disabled: ro || !available || busy === m.name, switchFor: 'for this project', isOn: (n) => p.moduleOn(n as ModuleName), idPrefix: 'project-module',
       onToggle: (v) => setModule(m.name, v), titleOf, badges: !available ? <RowBadge locked testId="row-off-above">{above}</RowBadge> : undefined,
       note: !available
         ? (source === 'organization' ? 'Off for the organization of this project: an organization administrator chooses its modules.' : <>Turned on by an instance admin in {instanceLink}.</>)
@@ -96,7 +99,7 @@ export function PluginsSettings({ name }: { name?: string }) {
             intro: 'While a module is off, its screens, settings and agent tools are hidden in this project. Its data stays.',
             empty: <EmptyState icon={Puzzle} title="No optional modules" variant="card">This server has no modules a project can switch.</EmptyState> }}
           plugins={{
-            rows: ctx.status === 'success' ? plugins.map((s) => pluginRow(s, p, ctx.errors[s.name], llmOf(s.name), !!catalog.data?.plugins.find((x) => x.name === s.name)?.firstParty)) : undefined,
+            rows: ctx.status === 'success' ? plugins.map((s) => pluginRow(toggles, s, p, ctx.errors[s.name], llmOf(s.name), !!catalog.data?.plugins.find((x) => x.name === s.name)?.firstParty)) : undefined,
             loading: ctx.status === 'pending', error: ctx.status === 'error' ? ctx.error : undefined, onRetry: () => qc.invalidateQueries({ queryKey: pluginsKey(p.pid) }),
             categories: PLUGIN_GROUPS, testId: 'project-plugins-list',
             intro: 'Installed for the server by an instance admin. Turn one on to use it in this project; Configure opens its settings for this project.',
@@ -112,44 +115,67 @@ export function PluginsSettings({ name }: { name?: string }) {
   )
 }
 
-function useToggle(plugin: ServerPlugin) {
+/** Switches a plugin, or one of its parts, for the project. */
+function useToggle() {
   const p = useProject()
   const qc = useQueryClient()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: pluginsKey(p.pid) }), qc.invalidateQueries({ queryKey: ['schema', p.pid] }), invalidatePluginSettings(qc)])
-  const toggle = async (enabled: boolean, force = false): Promise<void> => {
+  const toggle = async (target: { name: string; title: string }, enabled: boolean, force = false): Promise<void> => {
     // modules-ui: turning off asks first (the plugin_types_in_use check below asks again when the schema uses its types).
-    if (!enabled && !force && !(await confirmTurnOff({ kind: 'plugin', title: plugin.title, level: PROJECT, summary: pluginOffSummary('project') }))) return
-    setBusy(true)
+    if (!enabled && !force && !(await confirmTurnOff({ kind: 'plugin', title: target.title, level: PROJECT, summary: pluginOffSummary('project') }))) return
+    setBusy(target.name)
     try {
-      await p.papi.send('/plugins', { method: 'PATCH', body: { plugins: { [plugin.name]: enabled }, force } }) // TES-677: one way to switch, like the server and the organization
-      toast.success(`${plugin.title} ${enabled ? 'turned on' : 'turned off'} for this project`)
+      await p.papi.send('/plugins', { method: 'PATCH', body: { plugins: { [target.name]: enabled }, force } }) // TES-677: one way to switch, like the server and the organization
+      toast.success(`${target.title} ${enabled ? 'turned on' : 'turned off'} for this project`)
       await refresh()
     } catch (e) {
       if (e instanceof ApiError && e.code === 'plugin_types_in_use') {
         const types = (e.details?.types ?? []).join(', ')
-        if (await confirmDialog({ title: `Turn off ${plugin.title}?`, description: `Your schema uses types provided by this plugin (${types}). Fields of those types will fail validation until you remove them.`, confirmLabel: 'Turn off anyway', destructive: true })) return toggle(enabled, true)
+        if (await confirmDialog({ title: `Turn off ${target.title}?`, description: `Your schema uses types provided by this plugin (${types}). Fields of those types will fail validation until you remove them.`, confirmLabel: 'Turn off anyway', destructive: true })) return toggle(target, enabled, true)
       } else toastError(e)
-    } finally { setBusy(false) }
+    } finally { setBusy(null) }
   }
-  return { busy, toggle, refresh }
+  return { busy, toggle }
 }
 
 function PluginSwitch({ plugin }: { plugin: ServerPlugin }) {
   const p = useProject()
-  const { busy, toggle } = useToggle(plugin)
+  const { busy, toggle } = useToggle()
   const instanceOff = plugin.instanceEnabled === false || !!plugin.offByModule // 0.54: or a module it needs is off
   const on = plugin.enabled && !instanceOff
   return (
     <span className="flex items-center gap-2">
       {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" />}
-      <Switch checked={on} disabled={!p.can('admin') || busy || instanceOff} onCheckedChange={(v) => toggle(v)} aria-label={`${on ? 'Turn off' : 'Turn on'} ${plugin.title}`} />
+      <Switch checked={on} disabled={!p.can('admin') || !!busy || instanceOff} onCheckedChange={(v) => toggle(plugin, v)} aria-label={`${on ? 'Turn off' : 'Turn on'} ${plugin.title}`} />
     </span>
   )
 }
 
+/** The plugin's parts with their switches (TES-892), as under its row in Modules & plugins. */
+function PartsCard({ plugin, on }: { plugin: ServerPlugin; on: boolean }) {
+  const p = useProject()
+  const { busy, toggle } = useToggle()
+  return (
+    <SectionCard title="Parts" description={on ? 'Each part has its own switch in this project.' : 'Turn the plugin on to use its parts.'}>
+      <ul className="divide-y rounded-lg border" data-testid="plugin-parts">
+        {plugin.parts!.map((x) => {
+          const id = `part-${plugin.name}-${x.name}`
+          return (
+            <li key={x.name} className="flex items-start gap-4 px-3 py-2.5 text-sm">
+              <label htmlFor={id} className="min-w-0 flex-1"><span className="block font-medium">{x.title}</span>
+                <span className="text-xs text-muted-foreground">{x.instanceEnabled ? x.description : 'Off for this server.'}</span></label>
+              <Switch id={id} checked={on && x.enabled} disabled={!on || !x.instanceEnabled || !p.can('admin') || !!busy} onCheckedChange={(v) => toggle({ name: `${plugin.name}.${x.name}`, title: x.title }, v)} />
+            </li>
+          )
+        })}
+      </ul>
+    </SectionCard>
+  )
+}
+
 /** A plugin as a row of the Plugins tab (components/modules/ModulesPlugins.tsx). */
-function pluginRow(plugin: ServerPlugin, p: ReturnType<typeof useProject>, studioError?: string, llm?: string | null, firstParty?: boolean): CatalogRow {
+function pluginRow(toggles: ReturnType<typeof useToggle>, plugin: ServerPlugin, p: ReturnType<typeof useProject>, studioError?: string, llm?: string | null, firstParty?: boolean): CatalogRow {
   const instanceOff = plugin.instanceEnabled === false
   const failures = p.can('admin') ? plugin.health?.errors.length ?? 0 : 0
   const on = isOn(plugin)
@@ -165,6 +191,11 @@ function pluginRow(plugin: ServerPlugin, p: ReturnType<typeof useProject>, studi
     </>,
     action: on && projectPages(plugin).length > 0 ? { to: p.to('settings', 'plugin-settings', plugin.name), label: 'Configure', ariaLabel: `Configure ${plugin.title}`, testId: 'plugin-configure' } : undefined,
     control: <PluginSwitch plugin={plugin} />,
+    parts: plugin.parts?.map((x) => ({
+      name: `${plugin.name}.${x.name}`, title: x.title, description: x.description, on: on && x.enabled, disabled: !on || !x.instanceEnabled || !p.can('admin') || !!toggles.busy,
+      badges: !instanceOff && !x.instanceEnabled ? <RowBadge locked testId="row-off-above">Off on this server</RowBadge> : undefined,
+      switchLabel: `${x.enabled ? 'Turn off' : 'Turn on'} ${x.title}`, onToggle: (v) => toggles.toggle({ name: `${plugin.name}.${x.name}`, title: x.title }, v),
+    })),
     details: <>
       {plugin.description && <p className="text-foreground/90">{plugin.description}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><span>{categoryLabel(plugin.category) ?? 'Other'}</span>{author && <span>{author}</span>}</div>
@@ -210,7 +241,7 @@ function PluginPage({ plugin, studioError }: { plugin: ServerPlugin; studioError
             {plugin.description && <p className="max-w-3xl text-sm text-muted-foreground">{plugin.description}</p>}
             {entry && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><AuthorLine p={entry} />{entry.category && <span>{categoryLabel(entry.category)}</span>}{entry.license && <span>{entry.license} licence</span>}
               {entry.firstParty && <a href={siteCatalogUrl('plugin', plugin.name)} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 underline-offset-2 hover:text-foreground hover:underline" data-testid="plugin-site-page">On separe.dev<ArrowUpRight className="size-3" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a>}{/* TES-753 */}</div>}
-            {/* 0.33: the plugin's own Studio pages (GEO: "AI visibility", where llms.txt is edited with a preview). */}
+            {/* 0.33: the plugin's own Studio pages (SEO: "AI visibility", where llms.txt is edited with a preview). */}
             {(tools.length > 0 || (on && pages.length > 0)) && plugin.enabled && !instanceOff && (
               <div className="flex flex-wrap gap-2 pt-1" data-testid="plugin-tools">
                 {on && pages.length > 0 && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'plugin-settings', plugin.name)} data-testid="plugin-open-settings"><Settings2 />Configure</Link></Button>}
@@ -251,6 +282,7 @@ function PluginPage({ plugin, studioError }: { plugin: ServerPlugin; studioError
               </ul>
             ) : undefined}
           </SectionCard>
+          {!!plugin.parts?.length && <PartsCard plugin={plugin} on={on} />}
           {on && <PluginTypesCard plugin={plugin.name} pluginTitle={plugin.title} />}
           {entry ? <ReadmeCard markdown={readme.data} name={plugin.name} loading={readme.isLoading && !!entry.readme} /> : null}
           {entry && <WhatItAdds p={entry} developers={false} />}

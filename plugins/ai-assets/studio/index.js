@@ -1,22 +1,16 @@
 // AI Assets Studio module. Plain browser ES module: React and the Studio API come from the Studio's import map (no
-// build step, no JSX). Contributes (0.30, the Studio's media extension points):
+// build step, no JSX). Contributes:
 // - an asset source: a "Generate" tab in the image picker of image and gallery fields;
-// - media actions: "Generate image" next to Upload in Media, "Generate alt text" and "Suggest focal points" for the
-//   selected images;
-// - an asset panel: an "AI" tab on an image's details (its prompt and model, TES-549 tag suggestions waiting from the
-//   upload, to accept or dismiss; TES-547 "Edit with AI": a preview the person accepts, saved as the image's next version);
-// - TES-837 asset AI actions: alt text in every language, tags and a focal point in the ✨ menus of an image's details,
-//   as proposals the person reviews (dryRun) before saving;
-// - a media action "Suggest tags" for the selected images;
-// - the "AI assets" tool page: fill missing alt text across the library, review tag suggestions, and the provider.
-// TES-517 (C5): usage and cost of every generated image are in Settings › AI › Activity with the rest of the project's AI.
+// - a media action: "Generate image" next to Upload in Media;
+// - an asset panel: an "AI" tab on an image's details (its prompt and model; TES-547 "Edit with AI": a preview the person
+//   accepts, saved as the image's next version).
+// Usage and cost of every generated image are in Settings › AI › Activity with the rest of the project's AI.
 // Every action calls the plugin's routes, which are the same code path as its MCP tools.
 import { createElement as h, Fragment, useEffect, useId, useRef, useState } from 'react'
 import {
-  Alert, AlertDescription, AlertTitle, AssetScopeChoice, Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  EmptyState, ErrorState, Input, Label, Link, PageHeader, Progress, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Tabs,
-  TabsContent, TabsList, TabsTrigger, Textarea, defineStudioPlugin, describeError, icons, pluginFetch, toast, useMutation, usePluginApi, useProject,
-  useQuery, useQueryClient,
+  Alert, AlertDescription, AlertTitle, AssetScopeChoice, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  EmptyState, ErrorState, Input, Label, Link, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton,
+  Textarea, defineStudioPlugin, describeError, icons, toast, useMutation, usePluginApi, useProject, useQuery, useQueryClient,
 } from '@separecms/studio'
 
 const NAME = 'ai-assets'
@@ -24,9 +18,6 @@ const money = (v) => (v === null || v === undefined ? '—' : v === 0 ? '$0' : `
 const ratioNum = (r) => { const [w, hh] = String(r).split(':').map(Number); return w && hh ? w / hh : 1 }
 const Spinner = (p = {}) => h(icons.Loader2, { className: 'aia-spin', 'aria-hidden': true, ...p })
 const toastError = (e) => { const d = describeError(e); toast.error(d.title, { description: d.description }) }
-const STOPPERS = ['ai_assets_provider_auth', 'ai_assets_no_vision', 'ai_assets_provider_quota', 'ai_assets_not_configured', 'forbidden', 'llm_not_configured', 'ai_disabled', 'ai_forbidden', 'ai_budget_exceeded', 'ai_private_media']
-const PRIVATE_DS = 'This dataset is private, so AI does not send its images to a provider. A project admin allows it in Settings › AI › Access ("AI may send files of private datasets").'
-const NO_VISION = 'Alt text and focal points come from the server\'s LLM: an instance admin sets up a model that accepts images in Server admin › AI, and you need AI in this project (ai:use).'
 
 // ------------------------------------------------------------------------------------------------ data
 
@@ -51,7 +42,7 @@ function Ready({ status, children, needsWrite = true }) {
   if (status.isError) return h(ErrorState, { error: status.error, onRetry: () => status.refetch() })
   const s = status.data
   if (!s.configured) return h(SetupState, { status: s })
-  if (needsWrite && !s.canWrite) return h(Alert, null, h(icons.Info), h(AlertTitle, null, 'Read-only'), h(AlertDescription, null, 'You need the assets:write permission to generate images or write alt text.'))
+  if (needsWrite && !s.canWrite) return h(Alert, null, h(icons.Info), h(AlertTitle, null, 'Read-only'), h(AlertDescription, null, 'You need the assets:write permission to generate images.'))
   return children(s)
 }
 
@@ -228,102 +219,7 @@ function GenerateDialogBody({ status, onBusy, onClose, reload }) {
       h(GenerateButtons, { g, saveLabel: 'Save to media library' })))
 }
 
-// ------------------------------------------------------------------------------------------------ alt text, focal points
-
 const isRaster = (a) => a.kind === 'image' || (String(a.mimeType ?? '').startsWith('image/') && a.mimeType !== 'image/svg+xml')
-
-/** Media action (selection): alt text for the selected images, one request each, with progress and a stop button. */
-function AltTextDialog({ assets, onClose, reload }) {
-  const { api, status } = useAi()
-  const [overwrite, setOverwrite] = useState(false)
-  const [run, setRun] = useState(null) // { done, failed, results, running, stopped }
-  const stop = useRef(false)
-  const images = assets.filter(isRaster)
-  const start = async () => {
-    stop.current = false
-    let state = { done: 0, failed: 0, processed: 0, results: [], running: true }
-    setRun(state)
-    for (const a of images) {
-      if (stop.current) break
-      let row
-      try {
-        const r = await api.post('/describe', { assetId: a._id, overwrite })
-        row = { asset: a, ok: true, text: r.skipped ? 'Already has alt text' : r.altText, written: !!r.written }
-      } catch (e) { row = { asset: a, ok: false, text: describeError(e).title, code: e?.code } }
-      state = { ...state, processed: state.processed + 1, done: state.done + (row.ok && row.written ? 1 : 0), failed: state.failed + (row.ok ? 0 : 1), results: [...state.results, row] }
-      setRun(state)
-      if (!row.ok && STOPPERS.includes(row.code)) break
-    }
-    setRun({ ...state, running: false, stopped: stop.current })
-    await reload()
-  }
-  const running = !!run?.running
-  const pct = run ? Math.round((run.processed / Math.max(1, images.length)) * 100) : 0
-  const guard = (e) => { if (running) e.preventDefault() }
-  return h(Dialog, { open: true, onOpenChange: (o) => { if (!o && !running) onClose() } },
-    h(DialogContent, { className: 'aia-dialog sm:max-w-lg', onEscapeKeyDown: guard, onInteractOutside: guard },
-      h(DialogHeader, null,
-        h(DialogTitle, null, 'Generate alt text'),
-        h(DialogDescription, null, `${images.length} image${images.length === 1 ? '' : 's'}. Alt text is written on each image in every project locale; image fields without their own alt text use it.`)),
-      h(Ready, { status }, (s) => s.media && !s.media.allowed
-        ? h(Alert, { 'data-testid': 'ai-private-dataset' }, h(icons.Info), h(AlertTitle, null, 'Not sent from a private dataset'), h(AlertDescription, null, PRIVATE_DS))
-        : !s.vision?.available
-        ? h(Alert, null, h(icons.Info), h(AlertTitle, null, 'No vision model available'), h(AlertDescription, null, NO_VISION))
-        : h('div', { className: 'aia-dialog-body' },
-          h('label', { className: 'flex items-center gap-2 text-sm' }, h(Checkbox, { checked: overwrite, disabled: running || !!run, onCheckedChange: (v) => setOverwrite(v === true) }), 'Replace existing alt text'),
-          run ? h('div', { className: 'space-y-1.5' },
-            h(Progress, { value: pct, 'aria-label': 'Alt text progress' }),
-            h('p', { className: 'aia-help', 'aria-live': 'polite' }, running ? `Writing alt text… ${run.processed} of ${images.length}` : `${run.stopped ? 'Stopped' : 'Finished'}: ${run.done} written${run.failed ? `, ${run.failed} failed` : ''}.`)) : null,
-          run?.results.length ? h('div', { className: 'aia-list', 'aria-label': 'Results' }, run.results.map((r) => h('div', { key: r.asset._id, className: 'aia-item' },
-            r.asset.url ? h('img', { className: 'aia-thumb', alt: '', src: `${r.asset.url}?w=96&h=96&fit=crop` }) : h('div', { className: 'aia-thumb' }),
-            h('div', { className: 'min-w-0' },
-              h('div', { className: 'aia-item-title' }, r.asset.title || r.asset.originalFilename || r.asset._id),
-              h('div', { className: r.ok ? 'aia-item-sub' : 'aia-item-sub aia-err' }, r.text))))) : null)),
-      h(DialogFooter, null,
-        running ? h(Button, { type: 'button', variant: 'outline', onClick: () => { stop.current = true } }, h(icons.X), 'Stop')
-          : h(Button, { type: 'button', variant: 'outline', onClick: onClose }, run ? 'Close' : 'Cancel'),
-        !run && status.data?.configured && status.data.canWrite && status.data.vision?.available
-          ? h(Button, { type: 'button', onClick: start, disabled: !images.length }, h(icons.Sparkles), 'Generate') : null)))
-}
-
-/** Media action (selection): focal points for the selected images, saved as each image's default. */
-async function suggestFocalPoints({ assets, projectId, dataset, reload }) {
-  let ok = 0
-  const failed = []
-  for (const a of assets.filter(isRaster)) {
-    try {
-      await studioPost(projectId, dataset, '/hotspot', { assetId: a._id })
-      ok++
-    } catch (e) {
-      failed.push(describeError(e).title)
-      if (STOPPERS.includes(e?.code)) break
-    }
-  }
-  await reload()
-  if (ok) toast.success(`Focal point set on ${ok} image${ok === 1 ? '' : 's'}`, { description: 'Image fields without their own focal point use it.' })
-  if (failed.length) toast.error(`${failed.length} image${failed.length === 1 ? '' : 's'} failed`, { description: failed[0] })
-}
-
-/** TES-549 media action (selection): tag suggestions for the selected images (review them in the AI tab or the tool page). */
-async function suggestTagsFor({ assets, projectId, dataset, reload }) {
-  let ok = 0, tags = 0
-  const failed = []
-  for (const a of assets.filter(isRaster)) {
-    try {
-      const r = await studioPost(projectId, dataset, '/tags', { assetId: a._id })
-      ok++; tags += r.suggested.length
-    } catch (e) {
-      failed.push(describeError(e).title)
-      if (STOPPERS.includes(e?.code)) break
-    }
-  }
-  await reload()
-  if (ok) toast.success(`${tags} tag${tags === 1 ? '' : 's'} suggested for ${ok} image${ok === 1 ? '' : 's'}`, { description: 'Accept them on each image\'s AI tab, or all at once under AI assets › Tags.' })
-  if (failed.length) toast.error(`${failed.length} image${failed.length === 1 ? '' : 's'} failed`, { description: failed[0] })
-}
-
-// Media action `run` functions are not components, so they cannot use usePluginApi; this is the same request.
-const studioPost = (pid, ds, path, body) => pluginFetch(NAME, `/${encodeURIComponent(pid)}${path}`, { method: 'POST', body, query: { dataset: ds } })
 
 // ------------------------------------------------------------------------------------------------ AI edit (TES-547)
 
@@ -414,9 +310,7 @@ function AiEditDialog({ asset, status, open, onOpenChange, onSaved }) {
 }
 
 /**
- * Asset panel: the "AI" tab of an image: how it was generated, "Edit with AI" and the tag suggestions waiting from the
- * upload. TES-837: alt text, tags and the focal point on demand are AI actions of the file's details (assetAiActions
- * below): the ✨ menus there propose them for review.
+ * Asset panel: the "AI" tab of an image: how it was generated, and "Edit with AI".
  */
 function AiAssetPanel({ asset, readOnly, reload, replaced }) {
   const { status } = useAi()
@@ -444,204 +338,7 @@ function AiAssetPanel({ asset, readOnly, reload, replaced }) {
           h('p', { className: 'aia-help' }, `${s.edit.operations.map((o) => EDIT_LABELS[o] ?? o).join(', ')}. You see the result before it is saved as a new version; the current file stays in Versions.`),
           h(Button, { type: 'button', size: 'sm', variant: 'outline', onClick: () => setEditOpen(true), 'data-testid': 'ai-edit-open' }, h(icons.Wand), 'Edit with AI…'),
           h(AiEditDialog, { asset, status: s, open: editOpen, onOpenChange: setEditOpen, onSaved: (id) => (replaced ? replaced(id) : reload()) }))
-        : h('p', { className: 'aia-help', 'data-testid': 'ai-edit-unavailable' }, s.edit.reason)) : null,
-    s?.configured && asset.mimeType !== 'image/svg+xml' ? h(TagSuggestions, { asset, readOnly: readOnly || !s.canWrite, status: s, reload }) : null,
-    h('p', { className: 'aia-help' }, 'Alt text, tags and a focal point on demand: the ✨ AI menu of the details. Agents use ai_assets_describe_image, ai_assets_suggest_tags and ai_assets_suggest_hotspot.'))
-}
-
-// ------------------------------------------------------------------------------------------------ AI actions (TES-837)
-
-// The file's details run these as proposals (dryRun: nothing is written); the person accepts fields into the form and
-// saves. Same routes as the media actions and the MCP tools.
-const propose = (t, path, body) => studioPost(t.projectId, t.dataset, path, { assetId: t.asset._id, ...body, dryRun: true })
-async function proposeAltText(t) {
-  const r = await propose(t, '/describe', { locales: t.altTextLocales, overwrite: true })
-  return { values: { altText: r.suggestions ?? {} }, model: r.model ?? null }
-}
-async function proposeTags(t) {
-  const r = await propose(t, '/tags', {})
-  return { values: { tags: r.suggested ?? [] }, model: r.model ?? null, note: 'People are never identified' }
-}
-async function proposeFocalPoint(t) {
-  const r = await propose(t, '/hotspot', {})
-  return { values: { hotspot: r.hotspot }, model: r.model ?? null, note: r.method === 'ai' ? (r.subject ? `Subject: ${r.subject}` : undefined) : 'Found by local saliency' }
-}
-
-/** TES-549: the image's tag suggestion: suggest, then accept tags one by one or all, or dismiss them. */
-function TagSuggestions({ asset, readOnly, status, reload }) {
-  const { api, pid, ds } = useAi()
-  const qc = useQueryClient()
-  const key = ['ai-assets', 'tags', pid, ds, asset._id]
-  const q = useQuery({ queryKey: key, queryFn: () => api.get('/tags', { query: { assetId: asset._id } }), retry: false })
-  const done = async () => { await qc.invalidateQueries({ queryKey: ['ai-assets', 'tags'] }); await reload() }
-  const suggest = useMutation({ mutationFn: () => api.post('/tags', { assetId: asset._id }), onSuccess: done, onError: toastError })
-  const accept = useMutation({ mutationFn: (tags) => api.post('/tags/accept', { assetId: asset._id, ...(tags ? { tags } : {}) }), onSuccess: done, onError: toastError })
-  const dismiss = useMutation({ mutationFn: () => api.post('/tags/dismiss', { assetId: asset._id }), onSuccess: done, onError: toastError })
-  const pending = q.data?.suggestion?.tags ?? []
-  const busy = suggest.isPending || accept.isPending || dismiss.isPending
-  const blocked = status.tags && !status.tags.allowed
-  return h('section', { className: 'space-y-3 border-t pt-4', 'data-testid': 'ai-tags' },
-    h('div', { className: 'flex flex-wrap items-center justify-between gap-2' },
-      h('h3', { className: 'text-sm font-medium' }, 'Suggested tags'),
-      !readOnly && status.vision?.available && !blocked ? h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: busy, onClick: () => suggest.mutate(), 'data-testid': 'ai-tags-suggest' },
-        suggest.isPending ? h(Spinner) : h(icons.Tag), pending.length ? 'Suggest again' : 'Suggest tags') : null),
-    q.isLoading ? h(Skeleton, { className: 'h-8 w-full' })
-      : q.isError ? h(ErrorState, { error: q.error, onRetry: () => q.refetch() })
-      : blocked ? h('p', { className: 'aia-help' }, PRIVATE_DS)
-      : !status.vision?.available ? h('p', { className: 'aia-help' }, NO_VISION)
-      : pending.length ? h(Fragment, null,
-        h('div', { className: 'aia-chips', role: 'group', 'aria-label': 'Suggested tags' }, pending.map((t) => h('button', {
-          key: t, type: 'button', className: 'aia-chip', disabled: readOnly || busy, onClick: () => accept.mutate([t]), 'aria-label': `Add tag ${t}`, 'data-testid': 'ai-tag-chip',
-        }, h(icons.Plus, { className: 'size-3.5', 'aria-hidden': true }), t))),
-        !readOnly ? h('div', { className: 'flex flex-wrap gap-2' },
-          h(Button, { type: 'button', size: 'sm', disabled: busy, onClick: () => accept.mutate(undefined), 'data-testid': 'ai-tags-accept-all' }, accept.isPending ? h(Spinner) : h(icons.Check), 'Add all'),
-          h(Button, { type: 'button', size: 'sm', variant: 'ghost', disabled: busy, onClick: () => dismiss.mutate(), 'data-testid': 'ai-tags-dismiss' }, h(icons.X), 'Dismiss')) : null,
-        h('p', { className: 'aia-help' }, `From ${q.data.suggestion.model ?? 'the server\'s LLM'}${q.data.suggestion.source === 'upload' ? ' when the image was uploaded' : ''}. People are never identified.`))
-      : h('p', { className: 'aia-help' }, status.tags?.mode && status.tags.mode !== 'off'
-        ? `No suggestions waiting. New uploads get them on their own (${status.tags.mode === 'apply' ? 'applied at once' : 'to accept here'}).`
-        : 'No suggestions. Suggest tags names what the image shows, in the project\'s language; nothing is added until you accept it.'))
-}
-
-// ------------------------------------------------------------------------------------------------ tool page
-
-function AltTextPanel({ status }) {
-  const { api, pid, ds } = useAi()
-  const qc = useQueryClient()
-  const missing = useQuery({ queryKey: ['ai-assets', 'missing-alt', pid, ds], queryFn: () => api.get('/missing-alt', { query: { limit: 50 } }), retry: false })
-  const [run, setRun] = useState(null) // { total, done, failed, results, stopped }
-  const stop = useRef(false)
-  const start = async () => {
-    stop.current = false
-    const total = missing.data?.total ?? 0
-    const thumbs = Object.fromEntries((missing.data?.assets ?? []).map((a) => [a._id, a.url]))
-    let state = { total, done: 0, failed: 0, processed: 0, thumbs, results: [], running: true }
-    setRun(state)
-    const skip = []
-    for (;;) {
-      if (stop.current) break
-      let r
-      try { r = await api.post('/describe/missing', { limit: 5, skip }) } catch (e) { state = { ...state, error: e }; break }
-      for (const x of r.results) if (!x.ok) skip.push(x.assetId)
-      state = { ...state, done: state.done + r.filled, failed: state.failed + r.failed, processed: state.processed + r.processed, total: Math.max(state.total, state.processed + r.processed + r.remaining), results: [...r.results, ...state.results].slice(0, 100) }
-      setRun(state)
-      if (!r.processed || !r.remaining) break
-      if (r.results.some((x) => !x.ok && STOPPERS.includes(x.error?.code))) break
-    }
-    setRun({ ...state, running: false, stopped: stop.current })
-    qc.invalidateQueries({ queryKey: ['ai-assets'] })
-    qc.invalidateQueries({ queryKey: ['assets'] })
-  }
-  if (!status.vision?.available) {
-    return h(Alert, null, h(icons.Info), h(AlertTitle, null, 'No vision model available'),
-      h(AlertDescription, null, NO_VISION))
-  }
-  if (missing.isLoading) return h('div', { className: 'space-y-3' }, h(Skeleton, { className: 'h-20 w-full' }), h(Skeleton, { className: 'h-40 w-full' }))
-  if (missing.isError) return h(ErrorState, { error: missing.error, onRetry: () => missing.refetch() })
-  const m = missing.data
-  const pct = run ? (run.running ? (run.total ? Math.min(100, Math.round((run.processed / run.total) * 100)) : 0) : 100) : 0
-  return h('div', { className: 'space-y-4' },
-    h('section', { className: 'aia-panel space-y-3' },
-      h('div', { className: 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between' },
-        h('div', { className: 'min-w-0' },
-          h('h3', { className: 'text-sm font-medium' }, m.total ? `${m.total} image${m.total === 1 ? '' : 's'} without alt text` : 'Every image has alt text'),
-          h('p', { className: 'aia-help mt-1' }, `Written in ${m.locales.map((l) => l.toUpperCase()).join(', ')} by the server's LLM (${status.vision.model}). Existing alt text is kept.`)),
-        run?.running
-          ? h(Button, { type: 'button', variant: 'outline', onClick: () => { stop.current = true } }, h(icons.X), 'Stop')
-          : h(Button, { type: 'button', disabled: !m.total, onClick: start }, h(icons.Sparkles), 'Fill missing alt text')),
-      run ? h('div', { className: 'space-y-1.5' },
-        h(Progress, { value: pct, 'aria-label': 'Alt text progress' }),
-        h('p', { className: 'aia-help', 'aria-live': 'polite' }, run.running ? `Writing alt text… ${run.done} done${run.failed ? `, ${run.failed} failed` : ''}` : `${run.stopped ? 'Stopped' : 'Finished'}: ${run.done} written${run.failed ? `, ${run.failed} failed` : ''}.`)) : null,
-      run?.error ? h(ErrorState, { error: run.error }) : null),
-    run?.results?.length
-      ? h('div', { className: 'aia-list', 'aria-label': 'Results' }, run.results.map((r) => h('div', { key: r.assetId, className: 'aia-item' },
-        run.thumbs[r.assetId] ? h('img', { className: 'aia-thumb', alt: '', src: `${run.thumbs[r.assetId]}?w=96&h=96&fit=crop` }) : h('div', { className: 'aia-thumb' }),
-        h('div', { className: 'min-w-0' },
-          h('div', { className: 'aia-item-title' }, r.ok ? r.altText : r.assetId),
-          h('div', { className: r.ok ? 'aia-item-sub' : 'aia-item-sub aia-err' }, r.ok ? Object.entries(r.altTextI18n ?? {}).map(([l, t]) => `${l.toUpperCase()}: ${t}`).join(' · ') || 'Saved' : r.error?.message)))))
-      : m.assets.length ? h('div', { className: 'aia-list', 'aria-label': 'Images without alt text' }, m.assets.slice(0, 12).map((a) => h('div', { key: a._id, className: 'aia-item' },
-        a.url ? h('img', { className: 'aia-thumb', alt: '', src: `${a.url}?w=96&h=96&fit=crop` }) : h('div', { className: 'aia-thumb' }),
-        h('div', { className: 'min-w-0' }, h('div', { className: 'aia-item-title' }, a.title), h('div', { className: 'aia-item-sub' }, `Missing: ${a.missing.map((l) => l.toUpperCase()).join(', ')}`))))) : null)
-}
-
-/** TES-549: images with tag suggestions waiting, newest first: accept or dismiss each. */
-function TagsPanel({ status }) {
-  const { api, pid, ds } = useAi()
-  const qc = useQueryClient()
-  const list = useQuery({ queryKey: ['ai-assets', 'tags', pid, ds, 'list'], queryFn: () => api.get('/tags', { query: { limit: 100 } }), retry: false })
-  const act = useMutation({
-    mutationFn: ({ assetId, dismiss }) => api.post(dismiss ? '/tags/dismiss' : '/tags/accept', { assetId }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['ai-assets', 'tags'] }); qc.invalidateQueries({ queryKey: ['assets'] }) }, onError: toastError,
-  })
-  const p = useProject()
-  const mode = status.tags?.mode ?? 'off'
-  if (list.isLoading) return h('div', { className: 'space-y-3' }, h(Skeleton, { className: 'h-16 w-full' }), h(Skeleton, { className: 'h-40 w-full' }))
-  if (list.isError) return h(ErrorState, { error: list.error, onRetry: () => list.refetch() })
-  const rows = list.data.assets
-  return h('div', { className: 'space-y-4', 'data-testid': 'ai-tags-review' },
-    h('section', { className: 'aia-panel space-y-1.5' },
-      h('h3', { className: 'text-sm font-medium' }, rows.length ? `${list.data.total} image${list.data.total === 1 ? '' : 's'} with suggested tags` : 'No tag suggestions waiting'),
-      h('p', { className: 'aia-help' }, mode === 'off'
-        ? h(Fragment, null, 'New uploads are not tagged. Suggest tags for selected images in Media, or turn on tags for new images in ', p.can('admin') ? h(Link, { to: p.to('settings', 'plugin-settings', 'ai-assets', 'tags'), className: 'underline underline-offset-2' }, 'the Tags settings') : 'the plugin\'s Tags settings', '.')
-        : `New uploads get tags ${mode === 'apply' ? 'at once' : 'as suggestions to review here'}, from ${status.vision?.model ?? 'the server\'s LLM'}. People are never identified.`)),
-    rows.length ? h('div', { className: 'aia-list', 'aria-label': 'Suggested tags' }, rows.map((r) => h('div', { key: r.assetId, className: 'aia-item', style: { gridTemplateColumns: '3rem minmax(0, 1fr) auto' } },
-      r.asset.url ? h('img', { className: 'aia-thumb', alt: '', src: `${r.asset.url}?w=96&h=96&fit=crop` }) : h('div', { className: 'aia-thumb' }),
-      h('div', { className: 'min-w-0' },
-        h(Link, { to: p.to('media', r.assetId), className: 'aia-item-title block hover:underline' }, r.asset.title),
-        h('div', { className: 'aia-item-sub' }, r.tags.join(', '))),
-      h('div', { className: 'flex flex-wrap justify-end gap-1' },
-        h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: act.isPending, onClick: () => act.mutate({ assetId: r.assetId }), 'aria-label': `Add the tags of ${r.asset.title}` }, h(icons.Check), h('span', { className: 'hidden sm:inline' }, 'Add')),
-        h(Button, { type: 'button', size: 'icon-sm', variant: 'ghost', disabled: act.isPending, onClick: () => act.mutate({ assetId: r.assetId, dismiss: true }), 'aria-label': `Dismiss the tags of ${r.asset.title}` }, h(icons.X)))))) : null)
-}
-
-/** The provider and limits in effect in this project. Usage and costs: Settings › AI › Activity (one view for all AI). */
-function SetupPanel({ status }) {
-  const p = useProject()
-  const stat = (label, value) => h('div', { className: 'aia-stat' }, h('div', { className: 'aia-stat-label' }, label), h('div', { className: 'aia-stat-value' }, value))
-  const canSeeUsage = p.can('admin') || p.can('analytics:read')
-  return h('div', { className: 'space-y-4' },
-    h('div', { className: 'aia-stats' },
-      stat('Images today', status.usage.limit ? `${status.usage.images} / ${status.usage.limit}` : String(status.usage.images)),
-      stat('Cost today', money(status.usage.costUsd))),
-    h('p', { className: 'aia-help' }, 'Every generated image is in the project\'s AI log with its model and cost, next to the rest of the project\'s AI use. ',
-      canSeeUsage ? h(Link, { to: p.to('settings', 'ai', 'usage'), className: 'underline underline-offset-2', 'data-testid': 'ai-usage-link' }, 'Open AI usage') : null),
-    h('section', { className: 'aia-panel' },
-      h('dl', { className: 'aia-kv' },
-        h('dt', null, 'Provider'), h('dd', null, status.provider ? `${status.provider.title} · ${status.provider.model}` : '—'),
-        h('dt', null, 'Edits'), h('dd', null, status.provider?.capabilities.edit.join(', ') || 'none'),
-        h('dt', null, 'Negative prompt'), h('dd', null, status.provider?.capabilities.negativePrompt ? 'supported' : 'not supported'),
-        h('dt', null, 'Alt text'), h('dd', null, status.vision.available ? `Server LLM · ${status.vision.model}` : 'not available'),
-        h('dt', null, 'Locales'), h('dd', null, status.locales.map((l) => l.toUpperCase()).join(', ')),
-        h('dt', null, 'Daily limit'), h('dd', null, status.limits.maxImagesPerDay ? `${status.limits.maxImagesPerDay} images` : 'none'),
-        h('dt', null, 'Tags for new images'), h('dd', null, { off: 'off', suggest: 'suggested', apply: 'applied at once' }[status.tags?.mode ?? 'off']))))
-}
-
-function AiAssetsTool() {
-  const { status } = useAi()
-  const p = useProject()
-  const [tab, setTab] = useState('alt')
-  const s = status.data
-  const header = h(PageHeader, {
-    title: 'AI assets', icon: icons.Sparkles,
-    description: h(Fragment, null, 'Alt text in every locale, tag suggestions and the image provider of this project. Generate images from ', h(Link, { to: p.to('media'), className: 'underline' }, 'Media'), ' (Generate image) or from the picker of any image field.'),
-    badge: s?.configured ? h(Badge, { variant: 'secondary', className: 'font-normal' }, s.provider.title) : null,
-    actions: p.can('admin') ? h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: p.to('settings', 'plugin-settings', 'ai-assets'), 'data-testid': 'tool-settings' }, h(icons.Settings, { className: 'size-4', 'aria-hidden': true }), 'Settings')) : null,
-  })
-  let body
-  if (status.isLoading) body = h('div', { className: 'space-y-3' }, h(Skeleton, { className: 'h-10 w-72' }), h(Skeleton, { className: 'h-64 w-full' }))
-  else if (status.isError) body = h(ErrorState, { error: status.error, onRetry: () => status.refetch() })
-  else if (!s.configured) body = h(SetupState, { status: s })
-  else if (!s.canWrite) body = h(Alert, null, h(icons.Info), h(AlertTitle, null, 'Read-only'), h(AlertDescription, null, 'You need the assets:write permission to generate images or write alt text.'), h('div', { className: 'mt-4' }, h(SetupPanel, { status: s })))
-  else {
-    body = h(Tabs, { value: tab, onValueChange: setTab, className: 'space-y-4' },
-      h('div', { className: 'overflow-x-auto' }, h(TabsList, null,
-        h(TabsTrigger, { value: 'alt' }, 'Alt text'),
-        h(TabsTrigger, { value: 'tags' }, 'Tags'),
-        h(TabsTrigger, { value: 'setup' }, 'Provider'))),
-      h(TabsContent, { value: 'alt' }, h(AltTextPanel, { status: s })),
-      h(TabsContent, { value: 'tags' }, h(TagsPanel, { status: s })),
-      h(TabsContent, { value: 'setup' }, h(SetupPanel, { status: s })))
-  }
-  return h('div', { className: 'aia-page' }, header, body)
+        : h('p', { className: 'aia-help', 'data-testid': 'ai-edit-unavailable' }, s.edit.reason)) : null)
 }
 
 export default defineStudioPlugin({
@@ -650,15 +347,6 @@ export default defineStudioPlugin({
   assetSources: [{ name: 'generate', title: 'Generate', icon: 'Sparkles', kinds: ['image'], component: GenerateSource }],
   mediaActions: [
     { name: 'generate', title: 'Generate image', icon: 'Sparkles', placement: 'toolbar', dialog: GenerateImageDialog },
-    { name: 'alt-text', title: 'Generate alt text', icon: 'FileText', placement: 'selection', kinds: ['image'], dialog: AltTextDialog },
-    { name: 'focal-points', title: 'Suggest focal points', icon: 'Search', placement: 'selection', kinds: ['image'], run: suggestFocalPoints },
-    { name: 'tags', title: 'Suggest tags', icon: 'Tag', placement: 'selection', kinds: ['image'], run: suggestTagsFor },
   ],
   assetPanels: [{ name: 'ai', title: 'AI', icon: 'Sparkles', kinds: ['image'], component: AiAssetPanel }],
-  assetAiActions: [
-    { name: 'alt-text', title: 'Write alt text in every language', icon: 'FileText', kinds: ['image'], fills: ['altText'], run: proposeAltText },
-    { name: 'tags', title: 'Suggest tags', icon: 'Tag', kinds: ['image'], fills: ['tags'], run: proposeTags },
-    { name: 'focal-point', title: 'Suggest focal point', icon: 'Search', kinds: ['image'], fills: ['hotspot'], run: proposeFocalPoint },
-  ],
-  tools: [{ name: 'studio', title: 'AI assets', icon: 'Sparkles', section: 'content', component: AiAssetsTool }],
 })

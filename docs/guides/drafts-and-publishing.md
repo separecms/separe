@@ -104,6 +104,7 @@ A draft can be saved in any state, but publishing checks it:
 2. **References must point at published documents.** In drafts, a missing reference target is a warning. When publishing, it is an error (`reference_missing`). Weak references are exempt.
 3. **Unpublishing and deleting keep references intact.** If published documents strongly reference a document, unpublishing or deleting it fails with `409 reference_integrity` and lists the referrers. Remove the references, unpublish the referrers in the same request, or pass `force` on `delete`.
 4. **Translations keep their source.** Deleting the source of a document-level translation group fails with `409 translation_integrity`.
+5. **A review, where a rule asks for one.** Publishing without the approval fails with `409 review_required` ([Review before publishing](approvals.md#review-before-publishing)). No project has such a rule by default.
 
 For example, deleting `hello-world` in the demo project, which the published `field-showcase` references, answers `409`:
 
@@ -315,7 +316,7 @@ A type without the option answers `422 corrections_not_enabled`; the hint names 
 ### On the website
 
 - **Structured data:** the [SEO plugin](seo/structured-data.md#corrections-in-the-article)'s Article lists each `correction` note as a schema.org `CorrectionComment`. A type without an updated date of its own (`options.dates.updated`) gets `dateModified` from the latest correction or update.
-- **Markdown and `llms-full.txt`:** the [GEO plugin](geo.md#markdown-pages) ends the page with a *Corrections and updates* section.
+- **Markdown and `llms-full.txt`:** [AI visibility](geo.md#markdown-pages) ends the page with a *Corrections and updates* section.
 - **The Next.js example** lists the notes under each post, in the post's language ("Correction, 2 November 2026: …").
 
 ## Embargoes

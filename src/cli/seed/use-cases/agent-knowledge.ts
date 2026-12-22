@@ -614,7 +614,7 @@ export const agentKnowledge: UseCase = {
   key: 'agent-knowledge', case: 'ai-agents', name: 'Agent knowledge base',
   summary: 'Tillbook\'s private support knowledge base: policies, help articles, FAQ entries and procedures that an AI support agent searches over MCP and cites by passage, with project AI instructions and a read-only agent token. Nothing is public.',
   private: true,
-  modules: ['ai', 'agents', 'comments'],
+  modules: ['ai', 'agents', 'workspace.comments'],
   pins: ['query', 'schema'],
   members: { amara: 'editor', kenji: 'editor', sofia: 'contributor', priya: 'admin', jonas: 'admin', elif: 'developer', ines: 'viewer' },
   settings: { timeZone: 'Europe/Prague' },

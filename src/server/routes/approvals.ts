@@ -6,8 +6,8 @@
 //   GET|PUT /v1/projects/:pid/approval-rules               members read them, admins write them
 //   GET|PUT /v1/organizations/:oid/approval-rules          the organization's administrators
 //   GET|PUT /v1/instance/approval-rules                    instance admins
-// PUT takes { rules, dryRun? } (a project's also remindAfterHours): the whole list of the level. The answers carry
-// `inherited`: the rules of the levels above, which hold too. Guide: docs/guides/approvals.md.
+// PUT takes { rules, off?, dryRun? } (a project's also remindAfterHours): the whole list of the level. The answers carry
+// `inherited`: the rules of the levels above with their state here (on, off, replaced). Guide: docs/guides/approvals.md.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'

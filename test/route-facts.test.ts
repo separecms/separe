@@ -133,12 +133,12 @@ test('a route without facts, or a write route without an agent tier, does not st
 
 test('the facts of a scope reach its routes, and a route\'s own facts win', () => {
   const http = fresh()
-  const notes = new Routes(http, { module: 'core' }).scope({ base: '/p/:pid', module: 'notes', openedBy: ['comments'] })
+  const notes = new Routes(http, { module: 'core' }).scope({ base: '/p/:pid', module: 'workspace.notes', openedBy: ['workspace.comments'] })
   notes.get('/notes', (c) => c.text(''))
   notes.delete('/notes/:id', { module: 'core', dryRun: true }, (c) => c.text(''))
   assert.deepEqual(http.routes.map((r) => [r.path, factsOf(r)]), [
-    ['/p/:pid/notes', { module: 'notes', openedBy: ['comments'] }],
-    ['/p/:pid/notes/:id', { module: 'core', openedBy: ['comments'], dryRun: true }],
+    ['/p/:pid/notes', { module: 'workspace.notes', openedBy: ['workspace.comments'] }],
+    ['/p/:pid/notes/:id', { module: 'core', openedBy: ['workspace.comments'], dryRun: true }],
   ])
   function fresh() { return new Hono<Env>() }
 })

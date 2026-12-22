@@ -10,7 +10,7 @@ import { env } from '../config.ts'
 import type { Env } from './routes/shared.ts'
 import { SepareError } from '../lib/errors.ts'
 import { FORM_INTAKE_PATH } from './routes/forms.ts'
-import { ATTACHMENT_LIMITS } from '../comments/attachments.ts'
+import { ATTACHMENT_LIMITS } from '../workspace/attachments.ts'
 
 const MB = 1024 * 1024
 const ASSETS = /^\/p\/[^/]+\/[^/]+\/assets\//

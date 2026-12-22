@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Dashboards
@@ -102,18 +102,18 @@ The open tab is part of the address (`?tab=site-health`), so a link opens it. A 
 
 ## Start from a template
 
-A template is a whole dashboard built for one purpose. Separe works out what the project is for from what it has:
+A template is a whole dashboard built for one use case. Separe works out what the project is for from what it has:
 
-- **Website**: websites, public types with a slug, the SEO plugins, feeds or analytics, webhooks.
+- **Website**: websites, public types with a slug, the SEO plugin, feeds or analytics, webhooks.
 - **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views, page or database templates.
 - **Leads**: forms.
 
-A purpose applies from two signals. Nothing is stored: the purposes follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
+A use case applies from two signals. Nothing is stored: the use cases follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
 
 To use a template:
 
 1. Choose **Edit dashboard**, then **Start from a template**. On an empty dashboard the button is there too.
-2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's purpose. The sections of its other purposes are stacked below it.
+2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's use case. The sections of its other use cases are stacked below it.
 3. Choose **Replace** to make the template the dashboard, or **Add below** to add its sections under the current ones. Add below skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
 4. The confirmation says what changes, such as "Adds 6 widgets, removes 3". Confirm, and everyone in the project sees the new dashboard.
 
@@ -331,13 +331,13 @@ The plugins' widgets follow:
 
 - **SEO score** (the SEO plugin): the average score, how many pages are good, need work or are poor, the common issues and the weakest pages.
 - **Search insights** (the SEO insights plugin): clicks and impressions from Google Search Console, the top queries and pages with opportunities.
-- **AI visibility** (the AI visibility plugin): AI crawler visits and how citation-ready the pages are.
+- **AI visibility** (the SEO plugin): AI crawler visits and how citation-ready the pages are.
 
 More widgets for the templates, which a project admin can also place:
 
 - **Content at a glance**: a tile per document type (up to 6): documents, published, drafts and how many were created in the period, with the change and a curve.
 - **Coming up**: scheduled publishes, releases and planned dates of the next 7 days.
-- **Comments for you** (the comments module): your unread mentions and replies.
+- **Comments for you** (comments on): your unread mentions and replies.
 - **Website**: the websites, the last publish and, for project admins, the last deploy hook delivery.
 - **AI agents** (the agents module): the background runs of the period (done, failed, waiting for you), the last three and, for project admins, the AI spend against the budget.
 
@@ -399,7 +399,7 @@ A widget of the instance dashboard:
 }
 ```
 
-`get_dashboard` describes each widget, so an agent can pick the one that answers a question. `get_project_context` names the project's `purposes`. Quick links has no data of its own: `get_widget_data` returns the links.
+`get_dashboard` describes each widget, so an agent can pick the one that answers a question. `get_project_context` names the project's `useCases`. Quick links has no data of its own: `get_widget_data` returns the links.
 
 `call_api GET /v1/dashboards/project/<id>/definition/code` (needs `schema:write`) returns the project dashboard as a `separe.dashboard.ts` module: what a developer agent adds to the site's repository to [define it in code](#define-the-dashboard-in-code).
 

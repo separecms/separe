@@ -1,9 +1,10 @@
-// HTTP routes under /plugins/seo/. Website-facing routes (meta, site, robots) are public for published content of public
+// HTTP routes of the search part, under /plugins/seo/. Website-facing routes (meta, site, news sitemap) are public for published content of public
 // datasets, like the core route resolver; everything else needs a token or session with content:read.
-import { composeRobots, newsSitemapXml, robotsTxt } from '../studio/lib/sitemap.js'
-import { SeoError, analyzeDocument, appliesOf, auditSite, newsSitemap, pageMeta, panelContext, robotsOf, settingsCheck, siteMeta, sitemapCheck } from './service.js'
+import { SeoError } from './error.js'
+import { newsSitemapXml } from '../studio/lib/sitemap.js'
+import { analyzeDocument, appliesOf, auditSite, newsSitemap, pageMeta, panelContext, settingsCheck, siteMeta, sitemapCheck } from './service.js'
 import { REASONS } from '../studio/lib/applies.js'
-import { geoRobots, keyphrases } from './data.js'
+import { keyphrases } from './data.js'
 import { resolveSettings } from '../studio/lib/settings.js'
 
 const num = (v, d) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : d)
@@ -16,7 +17,7 @@ const handle = (fn) => fn
  * response when the caller's ETag still matches (api.cache: Cache-Control from the project's cache settings, ETag
  * over the content version, Cache-Tag), else the context to build the answer with.
  */
-function website(api, c) {
+export function website(api, c) {
   const perspective = c.req.query('perspective') === 'drafts' ? 'drafts' : 'published'
   // Published content of a public dataset is open; drafts and private datasets need content:read (401 for anonymous callers).
   const ctx = api.context(c, { permission: perspective === 'drafts' ? 'content:read' : 'public' })
@@ -40,25 +41,6 @@ export function routes(router, api) {
     const q = c.req.query()
     return c.json(siteMeta(ctx, { site: q.site || undefined, lang: q.lang || undefined, perspective }))
   }))
-  // TES-327: with the GEO plugin on, its AI crawler rules join SEO's in the same robots.txt (ctx.plugins.call, declared
-  // in the manifest's "calls"). The answer's ETag covers GEO's settings too (api.cache stamps the called plugins).
-  const robots = async (c) => {
-    const { ctx, notModified } = website(api, c)
-    if (notModified) return { notModified }
-    const site = c.req.query('site')
-    const own = robotsOf(ctx, { site, host: c.req.query('host') || undefined })
-    // A site that blocks every crawler gets no AI allow groups.
-    return { robots: resolveSettings(ctx.options, site).robots.blockAll ? own : composeRobots(own, await geoRobots(ctx, site)) }
-  }
-  router.get('/:pid/robots', handle(async (c) => {
-    const r = await robots(c)
-    return r.notModified ?? c.json(r.robots)
-  }))
-  router.get('/:pid/robots.txt', handle(async (c) => {
-    const r = await robots(c)
-    return r.notModified ?? c.body(robotsTxt(r.robots), 200, { 'content-type': 'text/plain; charset=utf-8' })
-  }))
-
   // TES-558: the Google News sitemap of a site (?site=, ?lang=): public like the sitemap; published pages only. The
   // ETag also changes every hour, as pages leave the two-day window without a content change.
   const news = (c) => {

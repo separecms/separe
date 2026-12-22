@@ -39,7 +39,7 @@ The generic `PATCH /v1/projects/<project>` refuses `settings.ai`.
 - **`connection`** (default `auto`, **Connection** in the Studio): whose AI connection the project uses: `auto`, `organization` or `instance` ([Connections of an organization](#connections-of-an-organization)). Studio only for agents.
 - **`roles`** (default `["owner", "admin"]`): built-in role names and custom role ids whose members may use AI. A custom role's name is accepted, and stored as its id.
 - **`knowledge`** (default `{ sources: [] }`): datasets (and optionally document types) that the assistant may read as knowledge besides the open dataset, as `[{ dataset, types? }]`. It always reads with the user's own access. Datasets and types must exist.
-- **`privateMedia`** (default `false`, **AI may send files of private datasets**): whether AI features may send the files of the project's private datasets to a provider: alt text, AI focal points, AI image edits, [AI tags](../../extending/ai-assets.md#tags) and [transcripts](../images-and-media/video-and-audio.md#transcripts). While it is off, they answer `403 ai_private_media` there, and `GET /p/<project>/v1/agent/status` lists those datasets in `mediaBlockedDatasets` (the Studio does not offer them there). Private files (form uploads) are never sent. See [Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai).
+- **`privateMedia`** (default `false`, **AI may send files of private datasets**): whether AI features may send the files of the project's private datasets to a provider: [alt text, tags and focal points](../images-and-media/library.md#ai-for-images), [AI image edits](../../extending/ai-assets.md#edit-an-image) and [transcripts](../images-and-media/video-and-audio.md#transcripts). While it is off, they answer `403 ai_private_media` there, and `GET /p/<project>/v1/agent/status` lists those datasets in `mediaBlockedDatasets` (the Studio does not offer them there). Private files (form uploads) are never sent. See [Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai).
 - **`suggestions`** (default `[]`, **Agent suggestions**): what happens to an agent's suggested edit, per document type and field: `[{ type, field, mode: "show" | "hide" | "apply" }]`. See [Agent suggestions](../custom-agents.md#agent-suggestions).
 
 Two things are not AI settings:
@@ -226,7 +226,7 @@ Every AI entry point checks it:
 - AI automation steps;
 - the assistant;
 - [saved actions](../ai-instructions.md#saved-ai-actions);
-- plugins that call `ctx.llm` (AI Assets).
+- plugins that call `ctx.llm`, and AI Assets' image edits.
 
 Writes still need `content:write`. Without `ai:use`, a call answers with a hint:
 

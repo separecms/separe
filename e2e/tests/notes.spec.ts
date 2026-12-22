@@ -135,11 +135,11 @@ test('notes: notebooks, write a note, cards by date, pin and share, the note pag
     await expect(page.locator('[data-testid="notes-group"][data-group="Today"]')).toContainText('Launch checklist')
 
     // The module off for the project: the entry and the screen go; on again, the note is still there.
-    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { notes: false } } })).ok()).toBe(true)
+    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.notes': false } } })).ok()).toBe(true)
     await page.goto(studio('/notes'))
     await expect(page.getByTestId('notes-page')).toHaveCount(0)
     expect((await api.get(N)).status()).toBe(404)
-    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { notes: true } } })).ok()).toBe(true)
+    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.notes': true } } })).ok()).toBe(true)
     expect((await (await api.get(N)).json()).total).toBe(1)
   } finally {
     await api.delete(`/v1/projects/${PID}?confirm=${PID}`)

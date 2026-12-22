@@ -438,7 +438,7 @@ Your website runs elsewhere and has its own `robots.txt`. This server keeps its 
 What each kind of path gets:
 
 - **The administration** (the Studio, the APIs, MCP, OAuth, sign-in and setup, private files): always `X-Robots-Tag: noindex, nofollow`, and disallowed in `robots.txt`. This is not a setting.
-- **Images, thumbnails and share cards** (`/images/`, `/thumbs/`, [`/plugins/og/`](../guides/share-images.md)): crawlable, and search engines may index them, as on any image CDN.
+- **Images, thumbnails and share cards** (`/images/`, `/thumbs/`, [`/plugins/seo/…/card/`](../guides/share-images.md)): crawlable, and search engines may index them, as on any image CDN.
 - **Public files** (`/files/`): crawlable, with `X-Robots-Tag: noindex`, so documents such as PDFs stay out of search results.
 - **Everything else** (other plugin routes, preview links, `llms.txt`, errors): crawlable, with `X-Robots-Tag: noindex, nofollow`.
 

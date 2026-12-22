@@ -24,9 +24,10 @@ import { addFieldMember } from '../../schema/members.ts' // 2026-11-22: Add to f
 import { generateQueryTypes } from '../../query/typegen.ts' // TES-019
 import { schemaJsonSchema } from '../../schema/jsonschema.ts' // TES-148
 import { parse as parseGroq, QueryError } from '../../query/index.ts' // TES-021
-import { signBody, customHeaders, SECRET_UNREADABLE } from '../../webhooks/worker.ts'
+import { customHeaders, SECRET_UNREADABLE } from '../../webhooks/worker.ts'
+import { post } from '../../channels/transport.ts'
 import { applyPreset, checkDebounce } from '../../webhooks/presets.ts' // C4
-import { outboundRequest, assertPublicUrl, allowPrivateNetwork } from '../../lib/outbound.ts'
+import { assertPublicUrl, allowPrivateNetwork } from '../../lib/outbound.ts'
 import { type Env, type Http, type Helpers } from './shared.ts'
 import { previewComputed } from '../../schema/computed-preview.ts' // TES-482 (N2)
 import { readPaging, MAX_PAGE_SIZE, pageInfo, pageArray } from '../../lib/paging.ts' // TES-364
@@ -776,12 +777,11 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const tested = (r: { status: number; error?: string }) => { app.activity.record({ action: 'webhook.tested', projectId: a.projectId, actor: a.principal, target: { type: 'webhook', id: hook.id, label: hook.name }, details: { status: r.status, ...(r.error ? { error: r.error } : {}) } }); return c.json(r) }
     if (!hook.secret) return tested({ status: 0, error: SECRET_UNREADABLE }) // TES-242
     const payload = JSON.stringify({ _id: 'test', _type: 'separe.test', _operation: 'test' })
-    const res = await outboundRequest(hook.url, { method: 'POST', body: payload, timeoutMs: 10_000, maxBytes: 64 * 1024, allowPrivate: allowPrivateNetwork(app.config.publicUrl), // TES-212
-      headers: { ...customHeaders(hook), 'content-type': 'application/json', 'separe-operation': 'test', 'separe-project-id': hook.projectId,
+    const r = await post(hook.url, payload, { secret: hook.secret, allowPrivate: allowPrivateNetwork(app.config.publicUrl),
+      headers: { ...customHeaders(hook), 'separe-operation': 'test', 'separe-project-id': hook.projectId,
         'separe-dataset': app.admin.datasets(hook.projectId).find((d) => d.id === hook.datasetId)?.name ?? '', // TES-147
-        'separe-webhook-id': hook.id, 'separe-signature': signBody(hook.secret, payload) } })
-      .then((r): { status: number; error?: string } => ({ status: r.status })).catch((e) => ({ status: 0, error: (e as Error).message }))
-    return tested(res)
+        'separe-webhook-id': hook.id } })
+    return tested(r.status ? { status: r.status } : { status: 0, error: r.error ?? 'failed' })
   })
   http.post('/v1/projects/:pid/hooks/deliveries/:id/retry', (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')

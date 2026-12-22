@@ -17,7 +17,8 @@ import { normalizeAssetFields } from './fields.ts'
 import { ingest, withTransformSlot, transformImage, blobLocalPath, forcedDeleteRefused, decoded } from './media.ts'
 import { deliverySettings, uploadSettings, type MediaSettings } from './settings.ts' // QQ
 import { presetUrls, transformSettings } from './presets.ts' // TES-543
-import { ensureHash, isHashable, projectHashes, libraryImages, nearDuplicateIds, similarTo, DEFAULT_MAX_DISTANCE, MAX_DISTANCE_LIMIT } from './similar.ts' // TES-548
+import { ensureHash, isHashable, projectHashes, libraryImages, nearDuplicateIds, similarTo, DEFAULT_MAX_DISTANCE, MAX_DISTANCE_LIMIT } from './similar.ts'
+import { aiTags } from './ai-tags.ts' // TES-549
 import { deliveryTransform, isAnimated } from './optimize.ts' // QQ
 import { sniff } from './detect.ts'
 import { assetAlt } from '../query/image-alt.ts' // RR
@@ -59,6 +60,8 @@ interface ListQuery {
   similarTo?: string
   /** TES-548: only images that have a near-duplicate in the dataset. */
   duplicates?: boolean
+  /** TES-549: only images with AI tag suggestions waiting. */
+  suggested?: boolean
   /** TES-546: a folder (id, path or "root" for the top level); `subfolders` also lists the folders below it. */
   folder?: string
   subfolders?: boolean
@@ -73,10 +76,10 @@ export function missingAlt(d: Obj, env: { defaultLocale?: string; fallbacks?: Re
   return d._type === 'separe.imageAsset' && assetAlt(d, env.defaultLocale, env) === null
 }
 
-type Facet = 'kind' | 'tags' | 'uploader' | 'usage' | 'mime' | 'alt' | 'duplicates'
+type Facet = 'kind' | 'tags' | 'uploader' | 'usage' | 'mime' | 'alt' | 'duplicates' | 'suggested'
 
 export interface Uploader { id: string; kind: 'user' | 'token' | 'system'; name: string }
-export type LibraryAsset = Doc & { kind: AssetKind; usageCount: number; uploadedBy: Uploader | null }
+export type LibraryAsset = Doc & { kind: AssetKind; usageCount: number; uploadedBy: Uploader | null; /** TES-549: tags AI suggested for the image, waiting for an editor */ suggestedTags?: string[] }
 
 /** The aspect ratio of an asset's dimensions, if known. */
 const aspectOf = (d: Obj) => ((d.metadata as Obj | undefined)?.dimensions as { aspectRatio?: number } | undefined)?.aspectRatio
@@ -120,6 +123,7 @@ export function parseListQuery(src: Record<string, unknown>): ListQuery {
     from: src.from ? String(src.from) : undefined, to: src.to ? String(src.to) : undefined, q: src.q || src.search ? String(src.q ?? src.search) : undefined,
     accept: src.accept ? String(src.accept) : undefined,
     similarTo: src.similarTo ? String(src.similarTo) : undefined, duplicates: src.duplicates === true || src.duplicates === 'true' || src.duplicates === '1' || undefined, // TES-548
+    suggested: src.suggested === true || src.suggested === 'true' || src.suggested === '1' || undefined,
     folder: src.folder === undefined || src.folder === null || src.folder === '' ? undefined : String(src.folder),
     subfolders: src.subfolders === true || src.subfolders === 'true' || src.subfolders === '1',
     paging: readPaging(src, { sorts: SORTS, defaultSort: 'created', defaultOrder: src.sort === 'name' ? 'asc' : 'desc', ...LIST_PAGE }), // A–Z unless order says otherwise
@@ -223,7 +227,8 @@ class MediaLibrary {
 
   decorate(ctx: Ctx, docs: Doc[], uploaders = assetUploaders(this.app.admin.db, ctx.ds.id)): LibraryAsset[] {
     const name = this.#uploaderNames(ctx)
-    return docs.map((d) => ({ ...d, kind: kindOf(String(d.mimeType)), usageCount: this.usageCount(ctx, d._id), uploadedBy: name(uploaders.get(d._id)) }))
+    const suggested = aiTags(this.app).suggestions(ctx.ds.id)
+    return docs.map((d) => ({ ...d, kind: kindOf(String(d.mimeType)), usageCount: this.usageCount(ctx, d._id), uploadedBy: name(uploaders.get(d._id)), ...(suggested.has(d._id) ? { suggestedTags: suggested.get(d._id) } : {}) }))
   }
 
   list(ctx: Ctx, q: ListQuery) {
@@ -243,6 +248,7 @@ class MediaLibrary {
     // TES-548: near-duplicates among the library's images (only when the "Near-duplicates" filter asks; then also its
     // facet), and the images that look like one asset (similarTo; the list keeps its sort).
     const dups = q.duplicates ? nearDuplicateIds(this.app, ctx, all) : null
+    const suggested = aiTags(this.app).suggestions(ctx.ds.id)
     let like: Set<string> | null = null
     if (q.similarTo) {
       const target = this.get(ctx, q.similarTo)
@@ -253,6 +259,7 @@ class MediaLibrary {
       if (inFolder && !inFolder(d)) return false
       if (like && !like.has(d._id)) return false
       if (skip !== 'duplicates' && dups && !dups.has(d._id)) return false
+      if (skip !== 'suggested' && q.suggested && !suggested.has(d._id)) return false
       const mime = String(d.mimeType ?? '').toLowerCase()
       if (skip !== 'kind' && q.kind && !q.kind.includes(kindOf(mime))) return false
       if (skip !== 'mime' && mimes && !mimes.some((m) => (m.endsWith('/*') ? mime.startsWith(m.slice(0, -1)) : m === mime))) return false
@@ -298,6 +305,7 @@ class MediaLibrary {
       uploaders: [...count('uploader', (d) => [uploaders.get(d._id) ?? ''])].filter(([id]) => id).map(([id, n]) => ({ ...nameOf(id)!, count: n })).sort((a, b) => b.count - a.count),
       usage: Object.fromEntries([...count('usage', (d) => [usage.get(d._id)! > 0 ? 'used' : 'unused'])]) as { used?: number; unused?: number },
       altText: Object.fromEntries([...count('alt', (d) => (d._type === 'separe.imageAsset' ? [noAlt(d) ? 'missing' : 'present'] : []))]) as { missing?: number; present?: number },
+      ...(suggested.size ? { suggestedTags: count('suggested', (d) => (suggested.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-549
       ...(dups ? { nearDuplicates: count('duplicates', (d) => (dups.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-548: with duplicates=1 only
     }
     return { assets: this.decorate(ctx, page, uploaders), ...pageInfo(pg, rows.length), facets }
@@ -340,6 +348,12 @@ class MediaLibrary {
       out.history = this.app.store.history(ctx.ds, id, 50).map((r) => ({ rev: r.rev, kind: r.kind, createdAt: r.createdAt, author: name(r.author), agent: r.agent ?? null }))
     }
     return out
+  }
+
+  /** TES-549: drop AI tag suggestions of an image (some, or all of them); adding a suggested tag to the image does it too. */
+  dismissTags(ctx: Ctx, id: string, tags?: string[]) {
+    this.needWrite(ctx)
+    return { id: this.get(ctx, id)._id, suggestedTags: aiTags(this.app).dismiss(ctx.ds.id, id, tags) }
   }
 
   /** The stored hash of an image ('' when it has none yet: the background job or ensureHash adds it). */
@@ -570,6 +584,12 @@ class MediaLibrary {
       const schema = this.app.schemas.get(ctx.project.id)
       const tag = writeTag(ctx.access)
       const review = isAiTag(tag) && !approvalFor(tag) ? touched.filter((t) => !t.draft && requiresHumanReview(schema.get(t.type))) : []
+      // TES-584: and published documents a review rule covers change in their drafts, then ask for the review.
+      const covered = review.length ? [] : touched.filter((t) => !t.draft && this.app.reviews.covering(ctx, t.type).length)
+      if (covered.length) {
+        return { needs, allowed: false as const, required: 'review', denied: covered.map((t) => t.id),
+          hint: `${[...new Set(covered.map((t) => t.type))].join(', ')} documents are published only after a review: use scope "drafts", then request the review of each draft` }
+      }
       if (!review.length) return { needs, allowed: true as const }
       return { needs, allowed: false as const, required: 'human_review', denied: review.map((t) => t.id),
         hint: `${[...new Set(review.map((t) => t.type))].join(', ')} documents are published only after a person's review: use scope "drafts" (each document changes when a person publishes it)` }
@@ -583,6 +603,7 @@ class MediaLibrary {
   /** Refuse a plan the caller may not carry out (before an upload or a write). */
   #assertAllowed(p: { allowed: boolean; required?: string; denied?: string[]; hint?: string }) {
     if (p.allowed) return
+    if (p.required === 'review') throw new SepareError(409, 'review_required', `${p.denied!.length} published document(s) that use the file are published only after a review`, { details: { documents: p.denied!.map((id) => ({ id })) }, hint: p.hint })
     if (p.required === 'human_review') {
       throw new SepareError(409, 'human_review_required', `${p.denied!.length} published document(s) that use the file are published only after a person's review`, { details: { rule: 'ai.requireHumanReview', documents: p.denied }, hint: p.hint })
     }

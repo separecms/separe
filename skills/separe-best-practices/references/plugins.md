@@ -8,7 +8,7 @@ Docs: [Plugins](../../../docs/extending/plugins.md) (a full tutorial), [Plugin A
 
 ## Before you write one
 
-1. Does a plugin already do it? The [built-in and first-party plugins](../../../docs/extending/plugins.md#built-in-plugins) (SEO, GEO, Share images, SEO insights, AI Assets), and on a running server `GET /v1/plugins/catalog` (`npx separe api GET /v1/plugins/catalog`: every plugin with what it adds, its permissions and where it is on).
+1. Does a plugin already do it? The [built-in and first-party plugins](../../../docs/extending/plugins.md#built-in-plugins) (SEO, Menus, SEO insights, AI Assets), and on a running server `GET /v1/plugins/catalog` (`npx separe api GET /v1/plugins/catalog`: every plugin with what it adds, its permissions and where it is on).
 2. Is it already core? Media, languages, Presentation, releases, redirects, forms, automations and webhooks are built in ([documentation index](../../../docs/README.md)).
 3. Can a webhook or an automation do it without code in the server? Prefer those.
 

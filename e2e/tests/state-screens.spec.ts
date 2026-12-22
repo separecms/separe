@@ -104,10 +104,10 @@ test('no access: a screen the role may not open names the permission and the way
 })
 
 test('module off: the page says so, with Turn on for an admin and the way back', async ({ page }) => {
-  await patchProject(page, (b) => ({ ...b, modules: (b.modules as { name: string }[]).map((m) => (m.name === 'notes' ? { ...m, enabled: false, source: 'project' } : m)) }))
+  await patchProject(page, (b) => ({ ...b, modules: (b.modules as { name: string }[]).map((m) => (m.name === 'workspace.notes' ? { ...m, enabled: false, source: 'project' } : m)) }))
   await page.goto(studio('/notes'))
   const panel = page.locator('[data-state="module_off"]')
-  await expect(panel.getByTestId('module-off')).toHaveAttribute('data-module', 'notes')
+  await expect(panel.getByTestId('module-off')).toHaveAttribute('data-module', 'workspace.notes')
   await expect(panel).toContainText('Notes is off')
   await expect(panel.getByRole('link', { name: 'Turn on' })).toHaveAttribute('href', `/admin/p/${PID}/production/settings/plugins#modules`)
   await expect(panel.getByRole('link', { name: 'Go to the dashboard' })).toBeVisible()

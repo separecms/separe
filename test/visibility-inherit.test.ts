@@ -11,7 +11,7 @@ import type { Doc } from '../src/query/index.ts'
 import { replaceDataset, systemCtx } from '../src/dataops/core.ts'
 import { releases } from '../src/releases/service.ts'
 
-const h = await securityHarness({}, { plugins: ['builtin:geo'] })
+const h = await securityHarness({}, { plugins: ['builtin:seo'] })
 test.after(async () => { await h.app.plugins.dispose(); h.cleanup() })
 const P = `/p/${h.pid}/v1`
 const slug = (current: string) => ({ _type: 'slug', current })
@@ -242,7 +242,7 @@ test('anonymous readers and read tokens without the grant: inherited privacy on 
   assert.equal((await h.call('GET', `${P}/data/history/production/documents/bonus`, { token: site })).status, 404)
   assert.ok((await tool(site, 'get_document', { id: 'bonus' })).error)
   assert.doesNotMatch((await tool(site, 'query', { query: '*[_type == "doc"]{title}', perspective: 'raw' })).text, /TEAM/)
-  const llms = await h.call('GET', `/plugins/geo/${h.pid}/llms.txt`, anon)
+  const llms = await h.call('GET', `/plugins/seo/${h.pid}/llms.txt`, anon)
   assert.equal(llms.status, 200, llms.text)
   assert.match(llms.text, /Intro/)
   assert.doesNotMatch(llms.text, /TEAM|KB ROOT|KB KEYS/)

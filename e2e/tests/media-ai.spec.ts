@@ -1,8 +1,8 @@
 // TES-457, TES-549: transcripts and AI tags in the Studio, desktop and 375 px. The server's LLM is a tiny
 // OpenAI-compatible mock in the test process (/chat/completions for the image tags, /audio/transcriptions for the
-// transcript), so this spec starts its own throwaway server with AI Assets loaded (the seeded server's Server admin › AI must
+// transcript), so this spec starts its own throwaway server (the seeded server's Server admin › AI must
 // stay untouched). Flows: Transcribe on an audio field, edit a line, captions in the player, the draft and its WebVTT;
-// a private dataset refuses to send its media; an image's AI tab suggests tags, one is accepted, then all; the file
+// a private dataset refuses to send its media; tags for new uploads; AI for a selection; the file
 // page's ✨ AI menu (TES-837): Fill missing metadata and a field's ✨ come back for review, Save writes them.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
@@ -61,7 +61,7 @@ test.beforeAll(async () => {
   const out = join(TMP, `${name}.json`)
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/serve-seeded.ts', '--no-seed', '--data-dir', join(TMP, `data-${name}`), '--out', out], {
     cwd: ROOT, stdio: 'ignore',
-    env: { ...process.env, SEPARE_UPDATE_CHECK: '0', SEPARE_CONFIG: 'e2e/support/media-ai.config.mjs', SEPARE_AI_ASSETS_MOCK: '1', SEPARE_SECRET_KEY: Buffer.alloc(32, 9).toString('base64') },
+    env: { ...process.env, SEPARE_UPDATE_CHECK: '0', SEPARE_CONFIG: 'e2e/support/media-ai.config.mjs', SEPARE_SECRET_KEY: Buffer.alloc(32, 9).toString('base64') },
   })
   const until = Date.now() + 60_000
   while (!existsSync(out)) {
@@ -82,8 +82,6 @@ test.beforeAll(async () => {
   await ok(api.patch('/v1/instance/ai', { data: { providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: llm }], models: [{ provider: 'main', model: 'e2e-vision-1' }], secrets: { main: { apiKey: 'sk-e2e-media-ai-0123456789' } } } }))
   await ok(api.patch('/v1/instance/ai', { data: { purposes: { transcription: [{ provider: 'main', model: 'whisper-1' }] } } }))
   await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
-  await ok(api.put('/v1/instance/plugins/ai-assets/settings/provider', { data: { values: { provider: 'mock' } } }))
-  await ok(api.patch(`/v1/projects/${PID}/plugins`, { data: { plugins: { 'ai-assets': true } } }))
   await ok(api.post(`/v1/projects/${PID}/datasets`, { data: { name: 'vault', visibility: 'private' } }))
   await ok(api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } }))
   await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'episode', type: 'document', title: 'Episode', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'audio', type: 'audio', title: 'Audio' }] }] } }))
@@ -181,45 +179,83 @@ test('transcripts: a private dataset does not send its media until Settings › 
   }
 })
 
-test('AI tags: suggest on the image\'s AI tab, accept one, then all; the Tags tab of the AI assets page', async ({ browser }, info) => {
-  const mobile = info.project.name === 'mobile'
-  const api = await apiFor()
-  const { context, page } = await signedIn(browser, mobile)
-  try {
-    const up = await api.post(`/p/${PID}/v1/assets/images/production?filename=${uid('harbour-')}.png`, { data: png(96, 64), headers: { 'content-type': 'image/png' } })
-    expect(up.ok(), await up.text()).toBe(true)
-    const asset = (await up.json()).document as { _id: string }
-    const tags = async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/${asset._id}`)).json()).documents[0].tags ?? []
-    await page.goto(`/admin/p/${PID}/production/media/${asset._id}`)
-    await page.getByRole('tab', { name: 'AI', exact: true }).click()
-    const section = page.getByTestId('ai-tags')
-    await expect(section).toContainText('No suggestions')
-    await section.getByTestId('ai-tags-suggest').click()
-    await expect(section.getByTestId('ai-tag-chip')).toHaveCount(3)
-    await expect(section).toContainText('People are never identified')
-    if (mobile) await noOverflow(page)
-    await shot(page, `tags-${mobile ? 'mobile' : 'desktop'}.png`)
-    expect(await tags()).toEqual([]) // a suggestion is not written
-    await section.getByRole('button', { name: 'Add tag harbour' }).click()
-    await expect.poll(tags).toEqual(['harbour'])
-    await expect(section.getByTestId('ai-tag-chip')).toHaveCount(2)
-    await section.getByTestId('ai-tags-accept-all').click()
-    await expect.poll(tags).toEqual(['harbour', 'fishing boats', 'blue sky'])
-    await expect(section).toContainText('No suggestions')
-    // The AI log has the tag call under plugin:ai-assets.
-    expect(JSON.stringify((await (await api.get(`/v1/projects/${PID}/ai/usage`)).json()).byFeature)).toContain('plugin:ai-assets')
+/** The project's tags for new uploads (Settings › Media › AI tags for new images). */
+const tagUploads = async (api: APIRequestContext, onUpload: string) => { const r = await api.patch(`/v1/projects/${PID}`, { data: { settings: { media: { aiTags: { onUpload, max: 8, perDay: 200 } } } } }); expect(r.ok(), await r.text()).toBe(true) }
 
-    // The review list: empty again, with how new uploads are handled.
-    await page.goto(`/admin/p/${PID}/production/plugins/ai-assets/studio`)
-    await page.getByRole('tab', { name: 'Tags', exact: true }).click()
-    await expect(page.getByTestId('ai-tags-review')).toContainText('No tag suggestions waiting')
-    await expect(page.getByTestId('ai-tags-review')).toContainText('New uploads are not tagged')
-    if (mobile) await noOverflow(page)
+test('AI tags for new images: the setting, the suggestions of an upload, add one, then all; the filter; dismiss', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  const api = await apiFor()
+  const { context, page } = await signedIn(browser, false)
+  const upload = async (prefix: string) => {
+    const up = await api.post(`/p/${PID}/v1/assets/images/production?filename=${uid(prefix)}.png`, { data: png(96, 64), headers: { 'content-type': 'image/png' } })
+    expect(up.ok(), await up.text()).toBe(true)
+    return (await up.json()).document._id as string
+  }
+  try {
+    // The setting is off until an admin chooses.
+    await page.goto(`/admin/p/${PID}/production/settings/media`)
+    const mode = page.getByTestId('media-ai-tags')
+    await mode.scrollIntoViewIfNeeded()
+    await expect(mode).toContainText('Off')
+    await tagUploads(api, 'suggest')
+
+    const id = await upload('harbour-')
+    const tags = async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/${id}`)).json()).documents[0].tags ?? []
+    // The background job tags it within seconds; the suggestion is not written to the asset.
+    await expect.poll(async () => (await (await api.get(`/p/${PID}/v1/assets/production?suggested=1`)).json()).assets.map((a: { _id: string }) => a._id), { timeout: 30_000 }).toContain(id)
+    expect(await tags()).toEqual([])
+    await page.goto(`/admin/p/${PID}/production/media/${id}`)
+    const section = page.getByTestId('asset-suggested-tags')
+    await expect(section).toContainText('harbour')
+    await shot(page, 'suggested-tags-desktop.png')
+    await section.getByRole('button', { name: 'Add tag harbour' }).click()
+    await expect(section).not.toContainText('harbour')
+    await section.getByRole('button', { name: 'Add all' }).click()
+    await expect(section).toHaveCount(0)
+    expect(await tags()).toEqual([]) // in the form, not saved
+    await page.getByTestId('asset-save').click()
+    await expect.poll(tags).toEqual(['harbour', 'fishing boats', 'blue sky'])
+
+    // Another one is dismissed.
+    const other = await upload('pier-')
+    await expect.poll(async () => (await (await api.get(`/p/${PID}/v1/assets/production?suggested=1`)).json()).total, { timeout: 30_000 }).toBe(1)
+    await page.goto(`/admin/p/${PID}/production/media/${other}`)
+    await page.getByTestId('asset-suggested-tags').getByRole('button', { name: 'Dismiss' }).click()
+    await expect(page.getByTestId('asset-suggested-tags')).toHaveCount(0)
+    await expect.poll(async () => (await (await api.get(`/p/${PID}/v1/assets/production?suggested=1`)).json()).total).toBe(0)
+  } finally { await tagUploads(api, 'off'); await context.close(); await api.dispose() }
+})
+
+test('AI for a selection: fills only what is empty and saves it', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  const api = await apiFor()
+  const { context, page } = await signedIn(browser, false)
+  try {
+    const names = [uid('bulk-a-'), uid('bulk-b-')]
+    const ids: string[] = []
+    for (const n of names) {
+      const up = await api.post(`/p/${PID}/v1/assets/images/production?filename=${n}.png`, { data: png(96, 64), headers: { 'content-type': 'image/png' } })
+      ids.push((await up.json()).document._id)
+    }
+    const doc = async (id: string) => (await (await api.get(`/p/${PID}/v1/data/doc/production/${id}`)).json()).documents[0]
+    const kept = await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ patch: { id: ids[1], set: { altText: 'Written by a person' } } }] } })
+    expect(kept.ok(), await kept.text()).toBe(true)
+    await page.goto(`/admin/p/${PID}/production/media`)
+    for (const n of names) await page.getByRole('checkbox', { name: `Select ${n}.png` }).click()
+    await page.getByTestId('bulk-ai').click()
+    const dialog = page.getByTestId('bulk-ai-dialog')
+    if (await dialog.getByTestId('bulk-ai-altText').getAttribute('aria-checked') !== 'true') await dialog.getByTestId('bulk-ai-altText').click()
+    if (await dialog.getByTestId('bulk-ai-tags').getAttribute('aria-checked') !== 'true') await dialog.getByTestId('bulk-ai-tags').click()
+    await shot(page, 'bulk-ai-desktop.png')
+    await dialog.getByTestId('bulk-ai-start').click()
+    await expect(dialog.getByTestId('bulk-ai-progress')).toContainText('Finished: 2 images filled in.', { timeout: 30_000 })
+    expect(await doc(ids[0])).toMatchObject({ altText: 'Fishing boats in a small harbour', tags: ['harbour', 'fishing boats', 'blue sky'] })
+    expect(await doc(ids[1])).toMatchObject({ altText: 'Written by a person', tags: ['harbour', 'fishing boats', 'blue sky'] })
   } finally { await context.close(); await api.dispose() }
 })
 
-// TES-837: the AI area of a media file's page. The ✨ AI menu lists the registry's actions (core alt text, core title
-// and description, AI Assets' tags and focal point); Fill missing metadata runs them for the empty fields and shows one
+// TES-837: the AI area of a media file's page. The ✨ AI menu lists the registry's actions (alt text, title and
+// description, tags, focal point); Fill missing metadata runs them for the empty fields and shows one
 // review; accepted values go
 // into the form and only Save writes them. A field's ✨ runs one action; Reject leaves the form as it was. A file of a
 // private dataset says why AI is off.
@@ -238,8 +274,8 @@ test('the file page: Fill missing metadata and a field\'s ✨ come back for revi
     await expect(page.getByTestId('asset-ai-action-core.alt-text')).toBeVisible()
     await expect(page.getByTestId('asset-ai-action-core.title-description')).toBeVisible()
     await expect(page.getByTestId('asset-ai-fill-missing')).toContainText('Alt text, Title, Description, Tags, Focal point')
-    await expect(page.getByTestId('asset-ai-action-plugin:ai-assets.tags')).toBeVisible()
-    await expect(page.getByTestId('asset-ai-action-plugin:ai-assets.focal-point')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-action-core.tags')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-action-core.focal-point')).toBeVisible()
     await page.getByTestId('asset-ai-fill-missing').click()
     const review = page.getByTestId('asset-ai-review')
     await expect(review).toContainText('Fishing boats in a small harbour')

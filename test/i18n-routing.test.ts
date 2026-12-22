@@ -18,7 +18,7 @@ import { formatMessage, createTranslator, compileRedirects, matchRedirect, redir
 import { routeRequest, localePath } from '../sdk/next/index.js'
 import { createFetchHelpers } from '../sdk/next/fetch.js' // defineLive() minus <SepareLive/> (react)
 import { createRevalidateHandler } from '../sdk/next/revalidate.js'
-import { signBody } from '../src/webhooks/worker.ts'
+import { signBody } from '../src/channels/transport.ts'
 
 // ---------------------------------------------------------------- engine: date tokens, ?lang=, pathnames
 

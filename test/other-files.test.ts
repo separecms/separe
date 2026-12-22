@@ -14,7 +14,7 @@ import { securityHarness } from './security-helpers.ts'
 import { definePlugin } from '../sdk/schema.js'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { privateBlobKey } from '../src/forms/signed.ts'
-import { attachmentBlobKey, commentAttachments } from '../src/comments/attachments.ts'
+import { attachmentBlobKey, commentAttachments } from '../src/workspace/attachments.ts'
 import { runQueuedScans, runHygiene, ORPHAN_MIN_AGE_MS } from '../src/files/orphans.ts'
 import { usageOf } from '../src/organizations/usage.ts'
 import { parseFileId } from '../src/files/registry.ts'
@@ -69,7 +69,7 @@ let shotId = '', pendingId = '', formFileId = '', memoFileId = '', unusedFileId 
 
 test('setup: two comment files (one never sent), a form upload, a private document file and an unused private file', async () => {
   assert.equal((await call('POST', `${V}/schema/deploy`, { body: { schema: SCHEMA } })).status, 200)
-  setInstanceModules(app, onlyModules(['comments', 'forms']), { replace: true })
+  setInstanceModules(app, onlyModules(['workspace.comments', 'forms']), { replace: true })
   await call('PATCH', '/v1/instance/plugins', { body: { plugins: { vault: true } } })
   await call('PATCH', `${V}/plugins`, { body: { plugins: { vault: true } } })
   editor = await h.member('edith@files.test', 'editor')

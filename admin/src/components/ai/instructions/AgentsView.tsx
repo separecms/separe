@@ -41,7 +41,7 @@ const ABOUT: Record<string, { does: string; off: string; autonomy: string }> = {
     off: 'AI actions, saved AI actions, the bulk action Run AI action… and the automation step ai.saved_action stop at once: they answer ai_agent_disabled before any model call.',
     autonomy: 'Proposes drafts you accept',
   },
-  // TES-819: the digests module's agent (listed while the module is on).
+  // TES-819: the digests' agent (listed while the notifications module is on).
   digest: {
     does: 'Writes the AI summary that opens a digest whose summary is on: 2 to 4 sentences from that copy\'s own sections, one model call per distinct copy in a run. It changes nothing.',
     off: 'Digests still go out, with one plain line where the summary would be. No model call is made.',

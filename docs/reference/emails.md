@@ -94,7 +94,7 @@ A notice to a person is sent only to an active account with a valid email addres
 - A sender sends through `notifyPerson()` (`src/email/notices.ts`). It checks the person's switch (`deliveryOf(app, userId, kind)`, `src/email/notifications.ts`) right before it sends, holds the notice for the [daily digest](#daily-digest) when the person chose it, and adds the [unsubscribe link](#one-click-unsubscribe). A sender that cannot use it calls `deliveryOf()` and `optOut()` itself. A new kind is added to `NOTIFICATION_KINDS`, named `<area>.<event>`.
 - Every email a person can turn off carries `List-Unsubscribe` and `List-Unsubscribe-Post` (RFC 8058) and the same link in its footer. Nothing else carries them.
 - No opt-out: account and security emails, invitations, and mail to addresses an admin typed in (a form's notification list, analytics alert addresses). Those are changed where they are configured.
-- Mail goes only to people who can read what it is about, checked for the recipient at send time (roles, type scopes, private datasets and types), never for the sender. Comment emails (comment mentions and replies) exist for document types that turn comments on, and for the discussion of a [note](../guides/notes.md), with the comments module on or off. Page mention emails do not need comments.
+- Mail goes only to people who can read what it is about, checked for the recipient at send time (roles, type scopes, private datasets and types), never for the sender. Comment emails (comment mentions and replies) exist for document types that turn comments on, and for the discussion of a [note](../guides/notes.md), with comments on or off. Page mention emails do not need comments.
 - The digest holds only kinds that can wait (`DIGEST_KINDS`). Alerts, reminders with a deadline, security and account mail always go out at once. Otherwise batch: one email per action (assigning ten submissions sends one email), one per failing streak, one per episode of a condition.
 
 ### Deduplication
@@ -137,6 +137,7 @@ The kinds:
 - `publishing.failed`: a publish you scheduled (a document or a release) failed.
 - `review.waiting`: a new task waits for your decision ([Inbox](../guides/inbox.md#what-notifies-you)). Approval steps, held MCP calls and failed schedules have their own emails and add none.
 - `review.requested`: someone asks you to review a document.
+- `review.decided`: someone approved or rejected the [review before publishing](../guides/approvals.md#approve-or-reject) you requested.
 - `review.reminder`: a task you may decide expires within a day, or waited longer than the project's reminder time. Not in the digest.
 - `agents.escalated`: an AI agent asks for a person.
 - `agents.goals`: a standing goal of an agent found issues.
@@ -473,7 +474,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 #### Defined digest
 
-- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `digests` module), at its hour in each recipient's own time zone, or **Send now**. Organization digests are the same, through the organization's transport and its email log; server digests go to instance admins through the server's transport. Nothing is sent while the digests are [paused](../guides/digests.md#pause-every-digest).
+- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `notifications` module), at its hour in each recipient's own time zone, or **Send now**. Organization digests are the same, through the organization's transport and its email log; server digests go to instance admins through the server's transport. Nothing is sent while the digests are [paused](../guides/digests.md#pause-every-digest).
 - **Recipients:** the people and roles the digest names, or the members who subscribed; each gets their own copy, rendered with their own access. Nobody gets an empty one unless the digest says so.
 - **Template:** `definedDigestEmail`, tag `digest`. Subject: `<digest>: 12 updates · <project>` (or `3 sections` when the sections have no lists); `[Test] ` before it for a test.
 - **Link:** the project in the Studio, and the links of each section's items.
@@ -506,7 +507,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 #### Comment mention
 
-- **Trigger:** a comment, or an edit of one, mentions a person (`<@user id>`; the `comments` module). The author is never emailed about their own comment.
+- **Trigger:** a comment, or an edit of one, mentions a person (`<@user id>`; `workspace.comments`). The author is never emailed about their own comment.
 - **Recipients:** the mentioned person, only while they may read the document (checked for them at send time). A mention of anyone else is refused when the comment is written.
 - **Template:** `commentEmail`, tag `comments.mention`. Subject: `Mention from <author> · <project>`: no document, since every `email:read` holder sees subjects in the log. The body names the document and its type.
 - **Link:** the document in its dataset with the comments panel open at the comment (`/admin/p/<project>/<dataset>/content/<type>/<id>?comment=<id>`).
@@ -524,7 +525,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 #### Discussion mention
 
-- **Trigger:** a post in a project discussion, or an edit of one, mentions a person (`<@user id>`; the `discussions` module). The author is never emailed about their own post.
+- **Trigger:** a post in a project discussion, or an edit of one, mentions a person (`<@user id>`; `workspace.discussions`). The author is never emailed about their own post.
 - **Recipients:** the mentioned person, only while they may read the project's discussions (checked again at send time). A mention of anyone else is refused when the post is written.
 - **Template:** `discussionEmail`, tag `discussions.mention`. Subject: `Mention from <author> · <project>`: no discussion title, since every `email:read` holder sees subjects in the log. The body names the discussion.
 - **Link:** the discussion at the post (`/admin/p/<project>/<default dataset>/discussions/<id>?post=<postId>`).
@@ -542,7 +543,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 #### Page mention
 
-- **Trigger:** a saved document adds a mention of a person to its text (`{ _type: "mention", user }`; [Mentions of people](../guides/notion-style-pages/connected-pages.md#mentions-of-people)). Only the first save with the mention (at most once per person and page a day), never the author, never in See as another user, never from a template, an import or a copy. Sent whether or not the `comments` module is on (page mentions are core). A scheduled publish notifies in the name of whoever scheduled it.
+- **Trigger:** a saved document adds a mention of a person to its text (`{ _type: "mention", user }`; [Mentions of people](../guides/notion-style-pages/connected-pages.md#mentions-of-people)). Only the first save with the mention (at most once per person and page a day), never the author, never in See as another user, never from a template, an import or a copy. Sent whether or not `workspace.comments` is on (page mentions are core). A scheduled publish notifies in the name of whoever scheduled it.
 - **Recipients:** the mentioned person, only while they may read the document (checked when the mention is saved and again at send time).
 - **Template:** `mentionEmail`, tag `content.mention`. Subject: `Mention from <author> · <project>`: no document. The body names the document and its type.
 - **Link:** the page at the block the mention is in (`/admin/p/<project>/<dataset>/content/<type>/<id>?block=<key>`).

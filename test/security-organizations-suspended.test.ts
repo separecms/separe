@@ -186,7 +186,7 @@ test('TES-894: a suspended organization refuses its administrators every write o
   const { hashPassword } = await import('../src/auth/password.ts')
   const user = app.admin.createUser({ email: 'org-admin@sierra.test', name: 'Org admin', passwordHash: await hashPassword('member-password-1'), status: 'active' })
   app.identity.orgs.setMember(S, user.id, 'administrator')
-  assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true, digests: true } } })).status, 200)
+  assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } })).status, 200)
   const admin = await h.login('org-admin@sierra.test', 'member-password-1')
   const as = { cookie: admin.cookie, csrf: admin.csrf }
   const org = `/v1/organizations/${S}`

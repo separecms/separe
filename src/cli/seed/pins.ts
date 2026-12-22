@@ -27,14 +27,14 @@ const TOOLS: Record<DemoPinTool, { label: string; on: (app: App, project: Projec
   translations: { label: 'Translations', on: (_, p) => (p.settings.i18n?.languages?.length ?? 0) > 1 },
   trash: { label: 'Trash', on: () => true },
   submissions: { label: 'Submissions', on: (app, p) => moduleEnabled(app, 'forms', p.id) && app.schemas.get(p.id).def.types.some(isFormType) },
-  notes: { label: 'Notes', on: moduleOn('notes') },
-  discussions: { label: 'Discussions', on: moduleOn('discussions') },
+  notes: { label: 'Notes', on: moduleOn('workspace.notes') },
+  discussions: { label: 'Discussions', on: moduleOn('workspace.discussions') },
   automations: { label: 'Automations', on: moduleOn('automations') },
   analytics: { label: 'Analytics', on: moduleOn('analytics') },
   email: { label: 'Email log', on: () => true },
   schema: { label: 'Schema', on: () => true },
   query: { label: 'Query', on: () => true },
-  'seo/seo': { label: 'SEO', on: plugin('seo', 'seo') },
+  'seo/seo': { label: 'SEO', on: plugin('seo.search', 'seo') },
 }
 
 /** The Demo site's pins: its live preview, its German translations and the form submissions waiting for the team. */
@@ -43,7 +43,7 @@ export const DEMO_SITE_PINS: readonly DemoPinTool[] = ['presentation', 'translat
 function moduleOn(m: ModuleName) { return (app: App, p: Project) => moduleEnabled(app, m, p.id) }
 function plugin(name: string, tool: string) {
   return (app: App, p: Project) => {
-    const lp = app.plugins.plugins.get(name)
+    const lp = app.plugins.plugins.get(name.split('.')[0])
     const tools = (lp?.manifest?.provides as { studio?: { tools?: unknown } } | undefined)?.studio?.tools
     return !!lp && app.plugins.instanceEnabled(name) && app.plugins.isEnabled(p, name) && !app.plugins.offByModule(p, lp) && Array.isArray(tools) && tools.includes(tool)
   }

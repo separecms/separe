@@ -251,7 +251,7 @@ test('no comments: a type that opts out (options.comments: false), and the modul
   await expect(page.getByTestId('open-comments')).toHaveCount(0)
   await expect(page.getByTestId('field-comment')).toHaveCount(0)
   const article = await create('article', { title: 'Off switch' })
-  expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { comments: false } } })).ok()).toBe(true)
+  expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.comments': false } } })).ok()).toBe(true)
   try {
     await open(page, 'article', article)
     await expect(page.getByTestId('open-comments')).toHaveCount(0)
@@ -264,7 +264,7 @@ test('no comments: a type that opts out (options.comments: false), and the modul
     await open(page, 'article', article, '?comments')
     await expect(panel(page)).toHaveCount(0)
   } finally {
-    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { comments: true } } })).ok()).toBe(true)
+    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.comments': true } } })).ok()).toBe(true)
   }
   await open(page, 'article', article)
   await expect(page.getByTestId('open-comments')).toBeVisible()
@@ -284,13 +284,13 @@ test('the type builder: Settings › Comments is a switch, and says when the mod
   await section.getByRole('switch', { name: 'People can comment' }).click()
   await expect(page.getByTestId('type-option-comments-state')).toHaveText('On')
   await noSideScroll(page)
-  expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { comments: false } } })).ok()).toBe(true)
+  expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.comments': false } } })).ok()).toBe(true)
   try {
     section = await settings('article')
     await expect(page.getByTestId('type-option-comments-state')).toHaveText('On (module off)')
     await expect(section.getByTestId('comments-module-off')).toBeVisible()
   } finally {
-    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { comments: true } } })).ok()).toBe(true)
+    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.comments': true } } })).ok()).toBe(true)
   }
 })
 

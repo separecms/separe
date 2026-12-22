@@ -29,7 +29,7 @@ Your Inbox in a project holds what needs you, what happened that concerns you, t
 
 - the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
 - agents' calls that act on an organization or the server you administer ([Outside projects](#outside-projects));
-- the comment threads that wait for your answer (with the comments module on);
+- the comment threads that wait for your answer (with comments on);
 - direct asks until you open them: review requests, agents' questions, and mentions of you in a page or a discussion.
 
 A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver. A mention in a comment is listed once, as its thread that waits for your answer.
@@ -74,6 +74,7 @@ When nothing needs you and you have unread updates, the bell shows a dot instead
 - **All**: every open task, with a search and filters (kind, who asked, document type, how long it has waited). Select several to approve or reject them together.
 - **AI proposals**: what AI agents propose and ask for, held agent calls and proposed instructions.
 - **Agent drafts**: what agents changed in drafts. Keep the change, undo it, or publish the draft ([Agent drafts](ai-agents.md#agent-drafts)).
+- **Reviews before publishing**: documents that go live only after an approval ([Review before publishing](approvals.md#review-before-publishing)).
 - **Requests**: agent tool calls that wait for an approval.
 - **Automations**: approval steps of automations (with the automations module on). **Show** picks **For me**, **All open** or **Closed**.
 - **Failed schedules**: scheduled publishes that failed.
@@ -116,6 +117,7 @@ Separe notifies only people who may read what the notification is about. A perso
 - **Needs your decision** (`review.waiting`): a new task waits for you. It goes to everyone who may decide it.
 - **Reminder** (`review.reminder`): a task you may decide expires within a day, or has waited longer than the project's reminder time. Once per task.
 - **Review request** (`review.requested`): someone asks you to review a document.
+- **Review decisions** (`review.decided`): someone approved or rejected the review you requested before publishing.
 
 The first two are about a task, which already waits in Needs you. They reach you by email or in a chat channel, and are not listed in Updates.
 - **Agent question** (`agents.escalated`): an AI agent asks for a person. It goes to the people or roles the agent names, else to whoever started the run, else to the project's admins.

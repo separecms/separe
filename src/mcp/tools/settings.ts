@@ -6,7 +6,7 @@
 import { toolHelpers, ANN, registerToolProvider, type Tool } from '../registry.ts'
 import { apiTool, str, bool } from './_api.ts'
 import { callApi } from '../dispatch.ts'
-import { moduleEnabled, MODULES, type ModuleName } from '../../modules.ts'
+import { DEFAULT_ON, moduleEnabled, MODULES, type ModuleName } from '../../modules.ts'
 import { SepareError } from '../../lib/errors.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { registerScopedTools, scopeOf, scopeProp, organizationIdProp, projectOf, instanceAs, adminAs, organizationAs, organizationIdOf, type Scope, type ScopeEnv, type ScopedTool } from './_scope.ts'
@@ -129,6 +129,7 @@ const PROJECT: Record<string, Section> = {
       'types? (document types), datasets?, risk? (low, medium, high), approvers? { roles?: [role names or custom role names/ids], users?: [user ids or emails] }, count? (1–5 different people, default 1) }], remindAfterHours? (0 = no reminders, default 24) }. ' +
       'Accepting an agent\'s draft change is content, publishing it is publish; each has its own approvals. A rule covers a task when every list it sets matches; covered tasks need count approvals (the highest count of the rules that cover it) from people every rule with approvers names. Agents and tokens never count as approvers. ' +
       'Example: two approvers for schema changes and publishing: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }. hold: true also makes agents\' calls the rule covers wait for a person (else a call waits when the agent\'s own policy or the server\'s fixed list says so). The rules of the organization and the server hold too (section approvals of those scopes): a project only adds. ' +
+      'review: true: what the rule covers is published only after its approval, whoever publishes (409 review_required); exception: false forbids administrators to publish without it. enforcement: "recommended" (the server or an organization) lets the levels below stand in for it (replaces) or switch it off (off); inherited shows each rule with its state. ' +
       'rules is always the whole list; mode merge (the default) keeps remindAfterHours when you send only rules. dryRun: true checks it and returns affected: the open tasks each rule would cover now. 400 invalid_approval_rules names the field' },
   // TES-385: the map style of map (geopoint) fields in the Studio; stored in the project settings.
   map: { read: '', merge: '', group: 'settings', in: (v) => ({ settings: { map: v } }), out: (r) => r.project?.settings?.map ?? {},
@@ -158,7 +159,7 @@ const PROJECT: Record<string, Section> = {
   plugins: { dryRun: true, group: 'plugins.config',
     get: async (c) => pluginSwitches(await callApi(c.env.app, c.as(true), { method: 'GET', path: `${c.base}/plugins` })),
     set: async (c, value, mode, extra) => pluginSwitches(await callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: await switchMap(c, value, mode, `${c.base}/plugins`), ...extra } })),
-    about: 'the plugins of this project, on or off: { "<plugin>": true | false } (null takes the default again: on, or off for a plugin whose manifest says defaultEnabled: false); mode "replace" stores exactly the given map. ' +
+    about: 'the plugins of this project, on or off: { "<plugin>": true | false }, a part of one as "<plugin>.<part>" (null takes the default again: on, or off for a plugin whose manifest says defaultEnabled: false); mode "replace" stores exactly the given map. ' +
       'A project turns on only what the instance and its organization leave on. Turning off a plugin whose types the schema uses answers 409 plugin_types_in_use (force: true turns it off anyway; dryRun checks first). ' +
       'Reading lists every installed plugin with enabled and the level that decided (source: default, instance, organization, project; module when the AI module it needs is off) and stored (what the project chose). ' +
       'Options are not here: get_plugin_settings and update_plugin_settings. list_plugin_catalog says what each plugin does' },
@@ -346,13 +347,13 @@ const INSTANCE: Record<string, Section> = {
       'compression and projectCompression: auto | zstd | gzip | none, encrypt (needs a passphrase, which only a person sets), includeSecretKey, notify, diskWarnPercent, localEnabled }; only the keys sent change (400 invalid_backup_settings with a hint). ' +
       'Reading returns these settings; the backup status (runs, targets, free space, warnings) is get_server_backups. One project\'s switch: scope "project", section "backups"' },
   modules: { read: '/v1/instance/modules', group: 'instance', set: setInstanceModules,
-    about: `which modules are on for the whole server (${MODULES.join(', ')}; parts of the core, unlike plugins: section "plugins"): { "<module>": true | false } changes those modules, null puts one back to its default (ai, forms, discussions and type_locks on, the others off); mode "replace" stores exactly the given map. The magic link is switched in section "signin" only (400 here). ` +
+    about: `which modules are on for the whole server (${MODULES.join(', ')}; a name with a dot is a part that is off with its module; plugins: section "plugins"): { "<module>": true | false } changes those modules, null puts one back to its default (${DEFAULT_ON.join(', ')} on, the others off); mode "replace" stores exactly the given map. The magic link is switched in section "signin" only (400 here). ` +
       'Reading lists every module with what it adds, what keeps working while it is off (whenOff: tell the person before turning one off) and the level that decided (source); stored is what the server saved' },
   // TES-677: Server admin › Modules & plugins › Plugins.
   plugins: { group: 'plugins.config',
     get: async (c) => pluginSwitches(await callApi(c.env.app, c.as(true), { method: 'GET', path: '/v1/instance/plugins' })),
     set: async (c, value, mode) => pluginSwitches(await callApi(c.env.app, c.as(), { method: 'PATCH', path: '/v1/instance/plugins', body: { plugins: await switchMap(c, value, mode, '/v1/instance/plugins') } })),
-    about: 'which installed plugins are on for the whole server: { "<plugin>": true | false }; plugins left out keep their state, null puts one back to its default (on); mode "replace" stores exactly the given map. ' +
+    about: 'which installed plugins (and parts, "<plugin>.<part>") are on for the whole server: { "<plugin>": true | false }; plugins left out keep their state, null puts one back to its default (on); mode "replace" stores exactly the given map. ' +
       'While a plugin is off for the server it has no routes, MCP tools, hooks, schema types or Studio module in any project. list_plugin_catalog shows what is installed and the permissions and hosts each plugin uses: tell the person before turning on a plugin that calls out. ' +
       'Reading lists every installed plugin with enabled and source, and stored (what the server saved). Installing: call_api POST /v1/instance/plugins/<name>/install; options: update_plugin_settings { scope: "instance" }' },
   // TES-700: Server admin › Client details (the module's own settings; its switch is section "modules").

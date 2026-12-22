@@ -44,7 +44,7 @@ const NOT_INPUTS = new Set(['node_modules', '.git', 'TODO.md', 'internal'])
 export const HOLDS_SQL = /\b(?:SELECT|INSERT (?:OR \w+ )?INTO|UPDATE \w+ SET|DELETE FROM|CREATE (?:TABLE|INDEX|UNIQUE INDEX|TRIGGER|VIEW)|ALTER TABLE|DROP (?:TABLE|INDEX)|ON CONFLICT|PRAGMA|WHERE|ORDER BY|GROUP BY|JOIN|COALESCE|RETURNING|COLLATE)\b|\b(?:stmt|prepare)\(|\b(?:db|database|conn|client|tx)\w*\.(?:exec|query|all|get|run)\(/
 /** Inputs of every unit test file (with the Node version and the engine). */
 export const GLOBAL_INPUTS = [
-  'package.json', 'package-lock.json', 'admin/package-lock.json', 'plugins/og/package-lock.json', 'tsconfig.json',
+  'package.json', 'package-lock.json', 'admin/package-lock.json', 'plugins/seo/package-lock.json', 'tsconfig.json',
   // The runner and its cache: a change to how passes are recorded re-runs everything.
   'scripts/run-tests.mjs', 'scripts/gates-deps.mjs', 'scripts/test-trace.mjs', 'scripts/test-reporter.mjs', 'scripts/test-watchdog.mjs', 'scripts/test-database.mjs', 'scripts/test-resolve.mjs',
   // The schema every server under test starts from.

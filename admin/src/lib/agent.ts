@@ -34,8 +34,8 @@ export interface AgentActionResult {
   documents: { id: string; type: string; created: boolean }[]
   changes: FieldChange[]
   proposalId?: string
-  /** altText on an asset, describeImage (TES-837): a suggestion for the asset, nothing written. */
-  suggestion?: { assetId: string; altText?: string; title?: string; description?: string }
+  /** altText on an asset, describeImage (TES-837; the fields of `paths`): a suggestion for the asset, nothing written. */
+  suggestion?: { assetId: string; altText?: string; title?: string; description?: string; tags?: string[]; hotspot?: { x: number; y: number; width: number; height: number } }
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
   model: string
   provider: string

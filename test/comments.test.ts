@@ -106,17 +106,17 @@ test('setup: schema, members, tokens and documents', async () => {
 })
 
 test('comments is a module, off by default; while off every route answers 404 module_disabled and MCP has no comment tools', async () => {
-  assert.ok(MODULES.includes('comments'))
-  assert.equal(moduleEnabled(h.app, 'comments', h.pid), false)
-  assert.equal(moduleAt(h.http, `${C}/counts`), 'comments') // TES-586: a note's discussion is served while the notes module is on
+  assert.ok(MODULES.includes('workspace.comments'))
+  assert.equal(moduleEnabled(h.app, 'workspace.comments', h.pid), false)
+  assert.equal(moduleAt(h.http, `${C}/counts`), 'workspace.comments') // TES-586: a note's discussion is served while the notes part is on
   assert.equal(moduleAt(h.http, I), 'core', 'the Inbox of a person is core (TES-482 N3: page mentions notify without comments)')
   assert.equal(moduleAt(h.http, `${I}/state`), 'core')
   assert.equal(moduleAt(h.http, `${V}/comments/notifications`), null, 'TES-879: no notification route of its own')
   assert.equal(moduleAt(h.http, '/v1/auth/notifications'), 'core', 'a person can always turn comment emails off')
   for (const [method, path] of [['GET', C], ['POST', C], ['GET', `${C}/counts?ids=p1`], ['GET', `${C}/people?documentId=p1`], ['PATCH', `${C}/cmt_x`], ['DELETE', `${C}/cmt_x`]] as const) {
     const r = await h.call(method, path, { body: method === 'GET' || method === 'DELETE' ? undefined : {} })
-    assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'comments'], `${method} ${path}: ${r.text}`)
-    assert.match(r.json.error.hint, /"comments": true/)
+    assert.deepEqual([r.status, r.json.error?.code, r.json.error?.details?.module], [404, 'module_disabled', 'workspace.comments'], `${method} ${path}: ${r.text}`)
+    assert.match(r.json.error.hint, /"workspace\.comments": true/)
   }
   const names = await toolNames(adminToken)
   for (const n of TOOLS) assert.ok(!names.includes(n), n)
@@ -132,7 +132,7 @@ test('comments is a module, off by default; while off every route answers 404 mo
 let t1 = '', reply = '', t2 = ''
 
 test('on: a thread on a block, a reply, a mention, and the lists', async () => {
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   assert.ok((await toolNames(adminToken)).includes('add_comment'))
   const people = await h.call('GET', `${C}/people?documentId=p1`, as(editor))
   assert.equal(people.status, 200, people.text)
@@ -425,20 +425,20 @@ test('retention: trashed comments follow the Trash; the Data retention page list
 })
 
 test('the module switch at each level: project, organization; tools and routes follow, data stays', async () => {
-  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { comments: false } } })).status, 200)
+  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { 'workspace.comments': false } } })).status, 200)
   assert.equal((await h.call('GET', `${C}?documentId=p1`)).json.error.code, 'module_disabled')
   assert.ok(!(await toolNames(adminToken)).includes('list_comments'))
-  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { comments: true } } })).status, 200)
+  assert.equal((await h.call('PATCH', `${V}/modules`, { body: { modules: { 'workspace.comments': true } } })).status, 200)
   const oid = organizationOfProject(h.app, h.pid)!
   assert.ok(oid)
-  assert.equal((await h.call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { comments: false } } })).status, 200)
+  assert.equal((await h.call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { 'workspace.comments': false } } })).status, 200)
   // TES-482 (N3): a person's notifications are core; while comments are off they hold no comment item.
   const offList = await updatesOf(h.call, h.pid)
   assert.equal(offList.status, 200, offList.text)
   assert.ok(offList.json.notifications.every((n: any) => n.reason === 'text_mention'))
   assert.equal((await h.call('GET', `${C}/counts?ids=p1`)).json.error.code, 'module_disabled')
   assert.ok(!(await toolNames(adminToken)).includes('add_comment'))
-  assert.equal((await h.call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { comments: null } } })).status, 200)
+  assert.equal((await h.call('PATCH', `/v1/organizations/${oid}/modules`, { body: { modules: { 'workspace.comments': null } } })).status, 200)
   setOrganizationModules(h.app, oid, {}) // nothing stored for comments
   const back = await h.call('GET', `${C}?documentId=p1&status=all`)
   assert.equal(back.status, 200)

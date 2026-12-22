@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Notes
@@ -10,7 +10,7 @@ A note is a page like a [Notion-style page](notion-style-pages.md): a cover imag
 
 Each note is **personal** (only you can read it) or **shared** with the project. Websites, GROQ queries, `llms.txt`, sitemaps, webhooks and the search index never see notes.
 
-Notes are an optional [module](../self-hosting/modules.md#notes-notes), off until an instance admin turns it on in **Server admin › Modules & plugins**. It does not need the comments module.
+Notes are a part of the [Workspace module](../self-hosting/modules.md#workspace-workspace-on-by-default), off until an instance admin turns them on in **Server admin › Modules & plugins**. They do not need Comments.
 
 **On this page**
 
@@ -218,13 +218,13 @@ Below each note is a discussion: the comments engine of [Comments](comments.md).
 
 - Threads are numbered #1, #2, … in the order they started.
 - Replies, `@mentions`, reactions and files work as on documents.
-- The discussion works whether or not the comments module is on. Comments on other documents still need the comments module.
+- The discussion works whether or not comments are on. Comments on other documents still need Comments.
 
 The comment tools and routes take the note's id as `documentId`.
 
 ## Who may do what
 
-Everyone below needs the notes module on for the project.
+Everyone below needs notes on for the project.
 
 - **Read shared notes and notebooks:** a person (a Studio session or a person's agent credential) with `content:read` in the dataset, or a project token with `content:write`. A website's read token never reads notes.
 - **Read a personal note:** its author only.

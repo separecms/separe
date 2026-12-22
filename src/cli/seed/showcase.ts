@@ -171,12 +171,6 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
     app.admin.db.prepare(`INSERT INTO webhook_deliveries (id, webhook_id, transaction_id, document_id, operation, body, status, attempts, last_status, last_error, created_at, completed_at)
       VALUES (?, ?, ?, ?, 'published', '{}', ?, ?, ?, ?, ?, ?)`).run(`dlv_demo_${deploy.id}_${i}`, deploy.id, `demo-${i}`, 'readable-type-for-long-articles', ok ? 'succeeded' : 'failed', ok ? 1 : 6, ok ? 201 : 404, ok ? null : 'HTTP 404', when, when)
   }
-  if (app.plugins.plugins.has('geo')) {
-    app.plugins.configure(pid, 'geo', { options: { sites: [
-      { site: 'main', summary: 'The Separe Demo: a content platform and headless CMS, and the services of the team behind it.', notes: 'Prices and dates on this site are sample content.' },
-      { site: 'blog', summary: 'The Separe Journal: short guides on structured content, AI agents and building websites that stay fast.' },
-    ] } })
-  }
 
   // ---------------------------------------------------------------- media metadata
   const lib = mediaLibrary(app)

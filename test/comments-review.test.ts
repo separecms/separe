@@ -44,7 +44,7 @@ let editor: Member, viewer: Member, scoped: Member, other: Member
 
 test('setup', async () => {
   assert.equal((await h.call('POST', `${V}/schema/deploy`, { body: { schema: SCHEMA } })).status, 200)
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   editor = await h.member('edith@rev.test', 'editor')
   viewer = await h.member('vera@rev.test', 'viewer')
   other = await h.member('otto@rev.test', 'contributor')
@@ -278,5 +278,5 @@ test('retention while the module is off: runRevisionRetention still empties the 
     const report = await runRevisionRetention(h.app, h.pid, { now: Date.now() + 400 * 864e5, days: 30 })
     assert.ok((report.commentsExpired ?? 0) >= 1)
     assert.equal(h.app.admin.db.prepare('SELECT COUNT(*) AS n FROM comments WHERE id = ?').get(c.comment.id)!.n, 0)
-  } finally { setInstanceModules(h.app, onlyModules(['comments']), { replace: true }) }
+  } finally { setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true }) }
 })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # SDK: client
@@ -79,7 +79,7 @@ const client = createClient({
 - **`maxRetries`**: how often a read is sent again after it failed on the way. `0` turns it off.
   - Retried: a `GET` or `HEAD` that got no answer (no connection, a reset), or the answer `502`, `503` or `504`. A `429` is retried when its `Retry-After` is at most 5 seconds.
   - Never retried: writes (mutations, actions, uploads, form submissions), an aborted request, and answers that will not change (`400`, `401`, `403`, `404`, `500`).
-  - The Next.js helpers `separe/next/seo` and `separe/next/geo` retry the same way, with the client's setting.
+  - The Next.js helpers of `separe/next/seo` retry the same way, with the client's setting.
   - The live stream reconnects on its own.
 - **`retryDelay`**: `(attempt) => milliseconds`, the wait before retry 1, 2, …. Default: 250 ms, doubling up to 4 s, with jitter.
 - **`clientName`**: the `X-Separe-Client` header, `<name>/<version>`. See [Request tags](#request-tags).
@@ -362,7 +362,7 @@ The [Feeds](../../guides/feeds.md) module's routes (public for public datasets; 
 
 - **`client.feeds.fetch(options)`**: one feed as the server sends it, `{ status, body, contentType, etag, lastModified }`. Pass `path` (the website path, `/blog/feed.xml`; the format comes from the extension), or `format` (`rss`, `atom`, `json`) with `type`, `term` or `author` and `lang`. `ifNoneMatch` and `ifModifiedSince` may answer `status: 304`.
 - **`client.feeds.get(options)`**: the body only.
-- **`client.feeds.fetch({ custom, format })`**: a [custom feed](../../guides/custom-feeds.md) by name, in `format` `xml`, `json` (the default) or `csv`, with `site` and `lang`. A website path (`path: '/feeds/products.csv'`) works too.
+- **`client.feeds.fetch({ custom, format })`**: a [custom feed](../../guides/feeds.md#custom-feeds) by name, in `format` `xml`, `json` (the default) or `csv`, with `site` and `lang`. A website path (`path: '/feeds/products.csv'`) works too.
 - **`client.feeds.custom(name, options?)`**: a custom feed's items as JSON, the array of objects its fields describe.
 - `client.feeds.list()` also returns `custom`: the site's custom feeds with their URLs per format (not with `path`).
 

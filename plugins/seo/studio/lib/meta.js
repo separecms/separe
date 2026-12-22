@@ -286,7 +286,7 @@ export function resolvePage(o = {}) {
 }
 
 /**
- * 0.44 (TES-414): put a generated share card (the Share images plugin) into resolved metadata. Order: the document's
+ * 0.44 (TES-414): put a generated share card (Share images) into resolved metadata. Order: the document's
  * own seo.ogImage → the card → the featured image and the rest. With `prefer: "image"` on the type, any image of the
  * document itself (its featured image first) wins and only documents without one get the card. JSON-LD keeps the
  * real images. `ogSource`, `twitterOwn` and `twitterCardOwn` come from resolvePage's sources (the source of og:image; whether
@@ -297,7 +297,7 @@ export function applyCard(meta, card, { ogSource = null, twitterOwn = false, twi
   if (ogSource?.level === 'document' && /(^|\.)ogImage$/.test(String(ogSource.field))) return meta
   if (card.prefer === 'image' && ogSource?.level === 'document') return meta
   const image = { url: card.url, ...(card.width ? { width: card.width, height: card.height } : {}), ...(card.mimeType ? { type: card.mimeType } : {}), ...(card.alt ? { alt: card.alt } : {}) }
-  const source = { level: 'plugin', field: 'og', plugin: 'og', template: card.template, label: `Share images › ${card.template} template` }
+  const source = { level: 'plugin', field: 'og', plugin: 'seo', template: card.template, label: `Share images › ${card.template} template` }
   const out = { ...meta, openGraph: { ...meta.openGraph, images: [image] } }
   if (!twitterOwn) out.twitter = { ...meta.twitter, images: [card.url], ...(meta.twitter?.card === 'summary' && !twitterCardOwn ? { card: 'summary_large_image' } : {}) }
   if (meta.sources) out.sources = { ...meta.sources, ogImage: source, ...(twitterOwn ? {} : { twitterImage: source }) }
@@ -337,7 +337,7 @@ export function siteJsonLd(site, { origin = '', assets = {}, tag = 'en', locale 
 
 /**
  * schema.org objects for the document's `jsonLd` presets (most values come from the document by convention). Article,
- * FAQPage and HowTo come from the GEO plugin; WebSite and the Organization come with the homepage (siteJsonLd).
+ * FAQPage and HowTo come from the AI visibility part; WebSite and the Organization come with the homepage (siteJsonLd).
  */
 export function jsonLdFor(doc, o) {
   const { x } = o
@@ -416,7 +416,7 @@ export function presetJsonLd(item, o) {
     })
   }
   if (ARTICLE_PRESETS.includes(preset)) {
-    // TES-558: NewsArticle and LiveBlogPosting from the document: the same properties as the GEO plugin's Article
+    // TES-558: NewsArticle and LiveBlogPosting from the document: the same properties as the AI visibility part's Article
     // (pageMeta merges the two, so a page carries one article node), plus a live blog's coverage and updates.
     const dates = isObj(o.dates) ? o.dates : {}
     const published = text(first(dates.published ? d[dates.published] : undefined, d.publishedAt), locale)
@@ -511,7 +511,7 @@ export function presetJsonLd(item, o) {
  * TES-589, and TES-558's news, live blog and product presets (Product's ratings included).
  */
 export const VERTICAL_PRESETS = ['JobPosting', 'RealEstateListing', 'RealEstateAgent', 'NewsArticle', 'LiveBlogPosting', 'Product', 'ProductGroup']
-/** TES-558: the article presets; pageMeta merges the GEO plugin's Article into them (one article node per page). */
+/** TES-558: the article presets; pageMeta merges the AI visibility part's Article into them (one article node per page). */
 export const ARTICLE_PRESETS = ['NewsArticle', 'LiveBlogPosting']
 /** TES-558: the variant properties Google reads in `variesBy` (schema.org property names; emitted as full URLs). */
 export const VARIES_BY = ['color', 'size', 'material', 'pattern', 'suggestedGender']
@@ -531,7 +531,7 @@ export function accessJsonLd(doc, selectors = []) {
   return { isAccessibleForFree: false, ...(parts.length ? { hasPart: parts.length === 1 ? parts[0] : parts } : {}) }
 }
 
-/** accessJsonLd() on the article nodes of a list (the GEO plugin's Article) that do not say it already. */
+/** accessJsonLd() on the article nodes of a list (the AI visibility part's Article) that do not say it already. */
 export function withAccess(nodes, doc, selectors, articleTypes) {
   const add = accessJsonLd(doc, selectors)
   if (!Object.keys(add).length) return nodes

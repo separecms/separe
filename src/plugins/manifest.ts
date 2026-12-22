@@ -18,6 +18,7 @@ import { PLUGIN_API_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from '../../sdk/sch
 import { rangeProblem, satisfies } from '../lib/semver.ts'
 import { checkOptionsSchema } from './options.ts'
 import { checkAbout, checkFieldHints, checkSettings, type PluginAbout, type SettingsPage } from './settings.ts'
+import { checkPartListing, type PartListing } from './parts.ts' // TES-892
 import type { FieldDef } from '../schema/types.ts'
 
 export const MANIFEST_VERSION = 1
@@ -42,7 +43,9 @@ const KNOWN_KEYS = new Set(['$schema', 'manifestVersion', 'name', 'version', 'ti
   // 0.30 (TES-327): the plugins whose routes it calls (ctx.plugins.call)
   'calls',
   // 2026-11-17: settings screens (src/plugins/settings.ts) and what they say first
-  'settings', 'about'])
+  'settings', 'about',
+  // TES-892: parts with their own switch (src/plugins/parts.ts)
+  'parts'])
 
 export interface PluginManifest {
   manifestVersion: 1
@@ -81,6 +84,8 @@ export interface PluginManifest {
   settings?: SettingsPage[]
   /** 2026-11-17: what the settings screens say first (what the plugin does, where its results show, the guide). */
   about?: PluginAbout
+  /** TES-892: the parts of the plugin that have their own switch (`<plugin>.<part>`); src/plugins/parts.ts. */
+  parts?: PartListing[]
   [extra: string]: unknown
 }
 
@@ -312,6 +317,7 @@ export function checkManifest(m: unknown, def?: Obj, env?: { separe?: string; no
       if (missing.length) errors.push(`instanceOnlyOptions names unknown option(s): ${missing.join(', ')}`)
     }
   }
+  errors.push(...checkPartListing(m.parts))
   if (m.llm !== undefined && m.llm !== 'required' && m.llm !== 'optional') errors.push('llm must be "required" or "optional"')
   if (m.test !== undefined) {
     const t = m.test
@@ -321,14 +327,14 @@ export function checkManifest(m: unknown, def?: Obj, env?: { separe?: string; no
   }
   // 0.30 (TES-327): plugin-to-plugin calls
   if (m.calls !== undefined) {
-    if (!Array.isArray(m.calls) || m.calls.some((x) => typeof x !== 'string' || !NAME.test(x) || x === m.name)) errors.push('calls must be a list of other plugins\' names, e.g. ["geo"]')
+    if (!Array.isArray(m.calls) || m.calls.some((x) => typeof x !== 'string' || !NAME.test(x) || x === m.name)) errors.push('calls must be a list of other plugins\' names, e.g. ["seo"]')
     else if (def && Array.isArray(def.calls) && JSON.stringify([...def.calls].sort()) !== JSON.stringify([...m.calls].sort())) warnings.push('calls differs from the plugin definition\'s calls; the definition wins (take both from the manifest)')
   }
   // 2026-11-17: settings screens. Field names are checked against the options schema (the definition's wins).
   if (m.settings !== undefined) {
     const opts = Array.isArray(def?.options) ? def!.options as FieldDef[] : Array.isArray(m.options) ? m.options as FieldDef[] : null
     const only = Array.isArray(m.instanceOnlyOptions) ? (m.instanceOnlyOptions as unknown[]).filter((x): x is string => typeof x === 'string') : []
-    const r = checkSettings(m.settings, opts, only)
+    const r = checkSettings(m.settings, opts, only, Array.isArray(m.parts) ? (m.parts as { name?: unknown }[]).map((p) => String(p?.name)) : [])
     errors.push(...r.errors)
     warnings.push(...r.warnings)
     if (def && def.settings !== undefined && JSON.stringify(def.settings) !== JSON.stringify(m.settings)) warnings.push('settings differs from the plugin definition\'s settings; the definition wins (take both from the manifest)')

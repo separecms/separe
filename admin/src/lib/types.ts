@@ -121,6 +121,8 @@ export interface MediaSettings {
   presets?: Record<string, string>; transforms?: { mode?: 'any' | 'presets'; widths?: number[] }
   /** TES-707: sizes made before the first visitor (defaults on, 3840). */
   warm?: { enabled?: boolean; maxWidth?: number; qualities?: number[]; aspectRatios?: string[] }
+  /** TES-549: AI tags for new images (defaults off, 8 tags, 200 images a day; perDay 0: no limit). */
+  aiTags?: { onUpload?: 'off' | 'suggest' | 'apply'; max?: number; perDay?: number }
 }
 export interface ProjectSettings {
   /** TES-865: every member signed in to the Studio sees the members' emails (default: admins and who may publish). */
@@ -191,7 +193,8 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
 export type { ModuleName } from '@separecms/module-names'
 import type { ModuleName } from '@separecms/module-names'
-export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
+export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project'
+  /** Off because this module (one it needs, or the one it is a part of) is off */ missing?: ModuleName; /** The module it is a part of (workspace.notes: workspace) */ partOf?: ModuleName }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }
 export interface Doc extends Obj { _id: string; _type: string; _rev: string; _createdAt: string; _updatedAt: string }
@@ -222,6 +225,8 @@ export interface DocInfo {
   visibilitySource?: 'explicit' | 'inherited' | 'type'
   /** With `inherited`: the parent page whose visibility applies (null: not readable, or a move waiting to be published). */
   inheritedFrom?: string | null
+  /** TES-584: only where an approval rule asks for a review before publishing. */
+  review?: import('./reviews').DocReview
 }
 export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null }
 /** WS-R (TES-014): consecutive edits by one author within the project's window (GET …/history?group=1). Newest first. */

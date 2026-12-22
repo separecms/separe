@@ -3,7 +3,7 @@
 import './all-modules.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { MODULES } from '../src/modules.ts'
+import { MODULES, MODULE_INFO } from '../src/modules.ts'
 import { MODULE_DEFINITIONS } from '../src/modules/index.ts'
 import type { ModuleDefinition } from '../src/modules/define.ts'
 import { providers, globalProviders } from '../src/mcp/registry.ts'
@@ -36,7 +36,9 @@ async function server(list: ModuleDefinition[]) {
 }
 
 test('every optional module has one definition', () => {
-  assert.deepEqual(all.map((m) => m.name).sort(), [...MODULES].sort())
+  assert.deepEqual(all.flatMap((m) => [m, ...(m.parts ?? [])]).map((m) => m.name).sort(), [...MODULES].sort())
+  for (const m of all) for (const x of m.parts ?? []) assert.ok(x.name.startsWith(`${m.name}.`) && MODULE_INFO[x.name].partOf === m.name, x.name)
+  for (const n of MODULES) assert.equal(MODULE_INFO[n].partOf, n.includes('.') ? n.split('.')[0] : undefined, `${n}: the name says what it is a part of`)
 })
 
 test('without the list the core stands alone; with it every module adds its tools once', async () => {
@@ -45,7 +47,7 @@ test('without the list the core stands alone; with it every module adds its tool
   assert.deepEqual([providers.length, globalProviders.length], before, 'an empty list registers no module tools')
   await server(all)
   const full = [providers.length, globalProviders.length]
-  const declared = all.reduce((n, m) => n + (m.adds?.().tools?.length ?? 0), 0)
+  const declared = all.flatMap((m) => [m, ...(m.parts ?? [])]).reduce((n, m) => n + (m.adds?.().tools?.length ?? 0), 0)
   assert.ok(declared > 0 && full[0] + full[1] >= before[0] + before[1] + declared, 'every declared registration ran')
   await server(all)
   assert.deepEqual([providers.length, globalProviders.length], full, 'a second App adds nothing')
@@ -56,12 +58,13 @@ test('removing a module is removing its entry: its routes go, every other route 
   for (const m of all) {
     const rest = await server(all.filter((x) => x !== m))
     const gone = [...full].filter(([k]) => !rest.has(k))
-    if (m.routes?.length) assert.ok(gone.length, `${m.name}: some routes go`)
-    const own = new Set([...full].filter(([, mod]) => mod === m.name).map(([k]) => k))
+    const names = [m, ...(m.parts ?? [])].map((x) => x.name as string)
+    if ([m, ...(m.parts ?? [])].some((x) => x.routes?.length)) assert.ok(gone.length, `${m.name}: some routes go`)
+    const own = new Set([...full].filter(([, mod]) => names.includes(mod!)).map(([k]) => k))
     // A module's area may hold a route with a fact of its own ('core': a public link; 'agents' in the AI area).
     const other = gone.filter(([k, mod]) => !own.has(k) && mod !== 'core' && !(m.name === 'ai' && mod === 'agents'))
     assert.deepEqual(other, [], `${m.name}: takes another module's routes with it`)
     // The agents module's routes are in the AI area's route file.
-    if (m.name !== 'agents') assert.deepEqual([...rest].filter(([k, mod]) => mod === m.name && !CORE_AREAS.test(k)).map(([k]) => k), [], `${m.name}: routes left behind`)
+    if (m.name !== 'agents') assert.deepEqual([...rest].filter(([k, mod]) => names.includes(mod!) && !CORE_AREAS.test(k)).map(([k]) => k), [], `${m.name}: routes left behind`)
   }
 })

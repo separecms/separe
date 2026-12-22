@@ -79,12 +79,10 @@ test('AI presets: training and search are separate, each with its trade-off; onl
   expect((await (await api.get(`/v1/projects/${PID}/firewall`)).json()).firewall.presets).toEqual(['ai-training'])
 })
 
-test('GEO plugin: the citation warning shows while ai-search is on and disappears with only ai-training', async ({ page, api }) => {
-  const geo = (await (await api.get(`/v1/projects/${PID}/plugins/geo`)).json()).plugin
-  test.skip(!geo?.enabled, 'the GEO plugin is off in this project')
+test('AI visibility: the citation warning shows while ai-search is on and disappears with only ai-training', async ({ page, api }) => {
   const set = async (presets: string[]) => expect((await api.patch(`/v1/projects/${PID}/firewall`, { data: { mode: 'monitor', presets } })).ok()).toBeTruthy()
   await set(['ai-training', 'ai-search'])
-  await page.goto(studio('/plugins/geo/geo'))
+  await page.goto(studio('/plugins/seo/ai'))
   await page.getByRole('tab', { name: 'Crawlers' }).click()
   await expect(page.getByText('Firewall conflict')).toBeVisible()
   await expect(page.getByText(/Turn off the "ai-search" firewall preset/)).toBeVisible()

@@ -10,8 +10,8 @@ import type { Locator, Page } from '@playwright/test'
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1024
 const LAST_PROJECT = 'separe.lastProject'
 const MODULES = ['automations', 'firewall', 'translation', 'analytics'] as const
-const ON_BY_DEFAULT = ['ai', 'forms'] as const // 0.54: modules too, but on until an admin turns them off
-const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Data', 'Data retention', 'Client details', 'Firewall', 'Email', 'Notifications', 'Digests', 'Modules & plugins'] // TES-819: Digests; TES-822: in the order of the five groups; TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
+const ON_BY_DEFAULT = ['ai', 'forms', 'workspace'] as const // on until an admin turns them off (Discussions, a part of Workspace, is left out here)
+const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Data', 'Data retention', 'Client details', 'Firewall', 'Email', 'Notifications', 'Modules & plugins'] // TES-819: Digests; TES-822: in the order of the five groups; TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
 
 /** /v1/auth/me answers with only the demo project, plus `extra` projects (so other specs' projects do not count). */
 async function meWithProjects(page: Page, extra: { id: string; name: string }[] = []) {
@@ -34,7 +34,7 @@ async function lastProject(page: Page, pid: string | null) {
 }
 
 /**
- * Every module off but ai and forms, as on a fresh instance: GET /v1/projects/<demo> and GET /v1/instance/modules say so (the
+ * Every module off but the ones on by default: GET /v1/projects/<demo> and GET /v1/instance/modules say so (the
  * seeded e2e instance turns them all on, and that setting is shared by the specs running at the same time).
  */
 async function modulesOff(page: Page) {
@@ -259,7 +259,7 @@ test.describe('sidebar', () => {
   })
 
   test('TES-517: SEO is one page with tabs from four plugins; every tab has its own URL and keeps SEO active', async ({ page }) => {
-    await page.goto(studio('/plugins/geo/geo#llms'))
+    await page.goto(studio('/plugins/seo/ai#llms'))
     const tabs = page.getByTestId('tool-tabs')
     await expect(tabs).toHaveAttribute('data-tool', 'seo/seo')
     const labels = (await tabs.getByRole('link').allTextContents()).filter((x) => x !== 'Search insights') // on when the project turned it on
@@ -268,7 +268,7 @@ test.describe('sidebar', () => {
     // TES-917: under the tab's own heading, like every page's tabs.
     await expect(page.locator('[data-page-tabs]').getByTestId('tool-tabs')).toBeVisible()
     await tabs.getByRole('link', { name: 'Share images' }).click()
-    await expect(page).toHaveURL(/\/plugins\/og\/share-images$/)
+    await expect(page).toHaveURL(/\/plugins\/seo\/share-images$/)
     await expect(page.getByTestId('og-tool')).toBeVisible()
     await tabs.getByRole('link', { name: 'Audit' }).click()
     await expect(page).toHaveURL(/\/plugins\/seo\/seo$/)

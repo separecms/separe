@@ -19,7 +19,7 @@ test('the sections, in sidebar order, with quiet labels', () => {
 })
 
 // The built-in SEO family as the Studio modules declare it (loaded in any order).
-const SEO_FAMILY = [plugin('og', 'share-images', 'insights', 'seo/seo'), plugin('geo', 'geo', 'insights', 'seo/seo'), plugin('seo-insights', 'insights', 'insights', 'seo/seo'), plugin('seo', 'seo', 'insights')]
+const SEO_FAMILY = [plugin('seo', 'share-images', 'insights', 'seo/seo'), plugin('seo', 'ai', 'insights', 'seo/seo'), plugin('seo-insights', 'insights', 'insights', 'seo/seo'), plugin('seo', 'seo', 'insights')]
 
 test('groupNav with topTools: the owner\'s layout with every built-in tool and plugin', () => {
   const tools = [core('content', 'content'), core('media', 'content'), core('releases', 'content'), core('translations', 'content'), core('trash', 'content'),
@@ -36,7 +36,7 @@ test('groupNav with topTools: the owner\'s layout with every built-in tool and p
 
 test('toolTabs: the parent first, then its children in the built-in order, from any tab', () => {
   const tabs = (t: ReturnType<typeof plugin>) => toolTabs(t, SEO_FAMILY).map(toolKey)
-  const want = ['seo/seo', 'seo-insights/insights', 'geo/geo', 'og/share-images']
+  const want = ['seo/seo', 'seo-insights/insights', 'seo/ai', 'seo/share-images']
   for (const t of SEO_FAMILY) assert.deepEqual(tabs(t), want, toolKey(t))
   assert.equal(parentTool(SEO_FAMILY[0], SEO_FAMILY), SEO_FAMILY[3])
   assert.equal(parentTool(SEO_FAMILY[3], SEO_FAMILY), null)
@@ -46,11 +46,11 @@ test('toolTabs: the parent first, then its children in the built-in order, from 
 })
 
 test('a child whose parent is not available keeps its own sidebar entry; one level of tabs only', () => {
-  // The SEO plugin is off: the three others are top-level tools in their own section.
+  // The SEO audit is off: the three others are top-level tools in their own section.
   const noSeo = SEO_FAMILY.slice(0, 3)
-  assert.deepEqual(topTools(noSeo).map(toolKey), ['og/share-images', 'geo/geo', 'seo-insights/insights'])
-  assert.deepEqual(toolTabs(noSeo[1], noSeo).map(toolKey), ['geo/geo'], 'no tab bar')
-  assert.deepEqual(ids(groupNav([], topTools(noSeo))), [['insights', ['seo-insights/insights', 'geo/geo', 'og/share-images']]])
+  assert.deepEqual(topTools(noSeo).map(toolKey), ['seo/share-images', 'seo/ai', 'seo-insights/insights'])
+  assert.deepEqual(toolTabs(noSeo[1], noSeo).map(toolKey), ['seo/ai'], 'no tab bar')
+  assert.deepEqual(ids(groupNav([], topTools(noSeo))), [['insights', ['seo-insights/insights', 'seo/ai', 'seo/share-images']]])
   // A parent that is itself a tab does not take children; a tool naming itself is no tab.
   const chain = [plugin('a', 'root'), plugin('b', 'mid', undefined, 'a/root'), plugin('c', 'leaf', undefined, 'b/mid'), plugin('d', 'self', undefined, 'd/self')]
   assert.deepEqual(topTools(chain).map(toolKey), ['a/root', 'c/leaf', 'd/self'])
@@ -67,9 +67,9 @@ test('groupNav: hidden items leave their section; an empty section disappears', 
 })
 
 test('groupNav: plugin sections, the Developer fallback and load order for unknown plugins', () => {
-  const plugins = [plugin('acme', 'b', 'insights'), plugin('acme', 'a'), plugin('zeta', 'x', 'marketing'), plugin('zeta', 'y', 42), plugin('ai-assets', 'studio', 'content'), plugin('first', 'z', 'developer'), plugin('old', 'seo', 'seo')]
+  const plugins = [plugin('acme', 'b', 'insights'), plugin('acme', 'a'), plugin('zeta', 'x', 'marketing'), plugin('zeta', 'y', 42), plugin('acme', 'c', 'content'), plugin('first', 'z', 'developer'), plugin('old', 'seo', 'seo')]
   assert.deepEqual(ids(groupNav([core('content', 'content'), core('schema', 'developer')], plugins)), [
-    ['content', ['content', 'ai-assets/studio']],
+    ['content', ['content', 'acme/c']],
     ['insights', ['acme/b']],
     // built-ins first, then plugins in load order (unknown or missing sections, the removed "seo" too, fall back to Developer)
     ['developer', ['schema', 'acme/a', 'zeta/x', 'zeta/y', 'first/z', 'old/seo']],
@@ -82,15 +82,18 @@ test('navSectionOf: a known section or Developer', () => {
 })
 
 test('the built-in plugins set the section and the parent their tools sit in', () => {
-  const want: Record<string, [string, string | null]> = { seo: ['insights', null], 'seo-insights': ['insights', 'seo/seo'], geo: ['insights', 'seo/seo'], og: ['insights', 'seo/seo'], 'ai-assets': ['content', null] }
-  for (const [name, [section, parent]] of Object.entries(want)) {
-    const src = readFileSync(new URL(`../plugins/${name}/studio/index.js`, import.meta.url), 'utf8')
-    const tools = /tools:\s*\[\{([^}]*)\}\]/.exec(src)?.[1] ?? ''
+  const want: Record<string, [string, string, string | null]> = {
+    'seo/seo': ['seo/studio/index.js', 'insights', null], 'seo/ai': ['seo/studio/ai/index.js', 'insights', 'seo/seo'], 'seo/share-images': ['seo/studio/cards/index.js', 'insights', 'seo/seo'],
+    'seo-insights/insights': ['seo-insights/studio/index.js', 'insights', 'seo/seo'],
+  }
+  for (const [name, [file, section, parent]] of Object.entries(want)) {
+    const src = readFileSync(new URL(`../plugins/${file}`, import.meta.url), 'utf8')
+    const tools = /tools:\s*\[\{([^}]*)\}/.exec(src)?.[1] ?? ''
     assert.match(tools, new RegExp(`section: '${section}'`), name)
     if (parent) assert.match(tools, new RegExp(`parent: '${parent}'`), name)
     else assert.doesNotMatch(tools, /parent:/, name)
   }
   assert.match(readFileSync(new URL('../plugins/seo/studio/index.js', import.meta.url), 'utf8'), /tabTitle: 'Audit'/)
   // Every entry of the order names a real plugin tool.
-  for (const key of PLUGIN_TOOL_ORDER) assert.ok(Object.keys(want).includes(key.split('/')[0]), key)
+  for (const key of PLUGIN_TOOL_ORDER) assert.ok(key in want, key)
 })

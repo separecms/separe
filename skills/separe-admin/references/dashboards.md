@@ -23,7 +23,7 @@ Pick by the question:
 
   `view` is the id of a shared saved view of the dataset. Nobody types a query, and personal views are refused.
 - **Project, technical:** `api` (requests, error rate, p95; `period` 24h, 7d, 30d, 90d), `activity` (`period`), `health` (what needs fixing: failing emails, webhooks or backups; project admins), `backups` (the last snapshot, the next run, failing schedules; project admins), `webhook-deliveries` (project admins).
-- **Project, marketing:** `seo.score`, `seo-insights.search`, `geo.ai-visibility` (each only where its plugin is on).
+- **Project, marketing:** `seo.score`, `seo-insights.search`, `seo.ai-visibility` (each only where its plugin is on).
 - **Organization:** `projects`, `attention`, `usage`, `activity`; `text { text }` (a note an administrator places); `intro` (as above, without `image` and `layout`).
 - **Instance (the superadmin):** `server-setup`, `instance-health` (the doctor's quick checks, no content scan; `get_instance_status { part: "health" }` runs them all), `backups`, `storage` (free space of the data and backup disks, the database, the media the organizations hold), `updates` (the last daily check, never the network; `checked: false` until the first; nothing is installed).
 
@@ -40,7 +40,7 @@ First check `dashboard.owner` in `get_dashboard`. While it is `code`, the site's
 
 Start from a template when the user wants a dashboard "for" something (a website, a workspace, leads) or asks for a better one:
 
-1. `list_dashboard_templates`: the project's `purposes` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
+1. `list_dashboard_templates`: the project's `useCases` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
 2. `apply_dashboard_template { template, mode: "replace" | "append", tab?, dryRun: true }` (`tab`: the tab it changes on a dashboard with tabs, the first by default; a new key adds a tab): show the user the `changes` ("adds 6 widgets, removes 3"), then run it without `dryRun` once they agree. `append` adds the template's sections below, without widgets already placed.
 3. On a dashboard managed in code it answers `409 dashboard_managed_in_code`: `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as `defineDashboard` code for the repository.
 

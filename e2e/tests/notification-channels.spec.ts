@@ -1,7 +1,7 @@
 // TES-842: notifications to channels (the module is on in the demo). Settings › Notifications lists the demo rule;
-// a signed JSON channel added in the Studio shows its signing secret once, Send a test reaches a local receiver and
+// a signed webhook added in the Studio shows its signing secret once, Send a test reaches a local receiver and
 // shows its answer, the rule editor previews the recent activity without saving, and Esc closes it. Desktop width.
-// TES-847: the demo rule is on and its delivery is in the log; the tab's New button is in the page header.
+// TES-847: the demo rule is on and its delivery is in the log; each page's New button is in its header.
 // TES-853: an enabled rule has no status chip (only Off and Failing show).
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -19,25 +19,24 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => { receiver?.close() })
 
-test('notifications: add a signed JSON channel, send a test, preview the demo rule', async ({ page, api }) => {
+test('notifications: add a signed webhook, send a test, preview the demo rule', async ({ page, api }) => {
   const base = `/v1/projects/${PID}`
   const name = uid('Receiver ')
   const url = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook`
   let channelId: string | null = null
   try {
     await page.goto(studio('/settings/notifications'))
-    await expect(page.getByRole('heading', { name: 'Notifications to channels' })).toBeVisible()
-    const settings = page.getByTestId('notifications-settings')
+    await expect(page.getByRole('heading', { name: 'Notification rules' })).toBeVisible()
+    const settings = page.getByTestId('notifications-area')
     await expect(settings.getByText('Published posts to the team')).toBeVisible()
 
-    // A channel: signed JSON to the local receiver. Its signing secret is shown once.
-    await settings.getByRole('tab', { name: /Channels/ }).click()
+    // A signed webhook to the local receiver. Its signing secret is shown once.
+    await page.getByTestId('settings-tab-channels').click()
     await page.getByTestId('notifications-new-channel').click()
     const sheet = page.getByTestId('notification-channel-sheet')
     await sheet.getByLabel('Name').fill(name)
-    await sheet.getByLabel('Sends to').click()
-    await page.getByRole('option', { name: 'Signed JSON' }).click()
-    await sheet.getByLabel('Webhook URL').fill(url)
+    await sheet.getByRole('radio', { name: 'Signed webhook' }).click()
+    await sheet.getByLabel('URL').fill(url)
     await sheet.getByRole('button', { name: 'Add channel' }).click()
     const secret = page.getByRole('dialog', { name: 'Signing secret' })
     await expect(secret).toBeVisible()
@@ -60,7 +59,7 @@ test('notifications: add a signed JSON channel, send a test, preview the demo ru
     expect(String(last.headers['separe-signature'])).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/)
 
     // The demo rule: the editor previews the latest activity (nothing is saved) and Esc closes it.
-    await settings.getByRole('tab', { name: /Rules/ }).click()
+    await page.getByTestId('settings-tab-rules').click()
     await settings.getByLabel('Edit the rule Published posts to the team').click()
     const editor = page.getByTestId('notification-rule-sheet')
     await expect(editor).toBeVisible()
@@ -74,7 +73,7 @@ test('notifications: add a signed JSON channel, send a test, preview the demo ru
     await expect(settings.getByRole('row').filter({ hasText: 'Published posts to the team' }).getByTestId('rule-status')).toHaveCount(0)
 
     // The delivery log has the test and the demo rule's sent delivery.
-    await settings.getByRole('tab', { name: 'Delivery log' }).click()
+    await page.getByTestId('settings-tab-log').click()
     await expect(settings.getByText(/Separe test: notifications to/).first()).toBeVisible()
     const sent = (await (await api.get(`${base}/notification-deliveries?status=sent&pageSize=200`)).json()).deliveries as { ruleName?: string | null; message: { title: string } }[]
     const seeded = sent.find((d) => d.ruleName === 'Published posts to the team')

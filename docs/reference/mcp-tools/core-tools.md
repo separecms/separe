@@ -88,7 +88,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `tools`: `loaded` (the names `tools/list` lists for this connection, `whoami`, `search_docs` and `read_docs` included), `requireApproval` (the tools that wait for a person) and `unavailable` (how many your permissions or policy leave out);
   - `toolsets`: `loaded` and `available`, each toolset you can add with its `name`, `title` and `count` of tools; `tools: true` gives each its `tools` (the names). Any of them is callable by name. A name that is not a toolset never gets here: the MCP URL refuses it (`unknown_toolset`);
   - `modules`: `{ on, off }` for this project, and `media` (the effective media settings);
-  - `purposes`: what the project looks like it is for (`primary`: `website`, `workspace`, `leads` or `general`, and each purpose with its `score` and `signals`), computed from its facts each time ([Templates](../http-api/organizations.md#templates));
+  - `useCases`: what the project looks like it is for (`primary`: `website`, `workspace`, `leads` or `general`, and in `matches` each use case that applies with its `score` and `signals`), computed from its facts each time ([Templates](../http-api/organizations.md#templates));
   - `setup`: the setup progress (`done`, `total`, `complete`, `open` item ids, `next` with its tools and guide). `setup: true` returns the whole checklist (content model, first publish, website connected, …), `setup: false` none. A step with `person` is a person's by the [agent boundaries](../permissions.md#agent-boundaries): each of `person.steps` has `tier` `studio` (no agent can do it) or `approval` (an agent's call waits for a person), and `person.url` is the Studio screen. Tell the user and give them the link instead of trying;
   - the number of pending approval requests.
   - A credential that reaches no project has no project tools: calling one answers `unknown_tool` with a hint to `create_project` first. After `create_project` the project tools answer by name at once, even when the client keeps the instructions and tool list it got before.
@@ -220,6 +220,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `usage`: `used`, `unused` or `all`;
   - `alt`: `missing`, `present` or `all`, for images with or without alt text in the default language;
   - `from`, `to`: the upload date, `YYYY-MM-DD` (the whole UTC day) or ISO;
+  - `suggested: true`: images with [AI tags](../../guides/images-and-media/library.md#tags-for-new-images) waiting, each with `suggestedTags`;
   - `versions`: `current` (the default) leaves out the earlier versions of replaced files, which `get_asset` lists under `versions`; `all` lists them too;
   - `sort`: `created` (upload time, the default), `name` or `size`; `order`: `desc` (the default; `asc` for `name`) or `asc`;
   - `folder`: one [folder](../../guides/images-and-media/library.md#folders), as an id, a path such as `Brand/Spring 2026`, or `root` (files in no folder); `subfolders: true` adds the folders below it;
@@ -257,11 +258,11 @@ These tools are not in the core set. Call them by name, or load their toolset:
 - **`import_project_settings`** `{ file, dryRun? }` (`admin`; `dryRun: true` lists the changes, applying needs `confirm: true`): applies a settings file to this project. Applying it always waits for a person's approval in All tasks, whatever the agent policy; a dry run runs at once. The file is the project's setup, never a secret: `call_api` `GET /v1/projects/<project>/settings-file` exports it. The import checks the whole file first (`422 invalid_settings_file` lists every problem), merges, and creates or updates plugins, roles and webhooks by name without deleting any. Group `settings`. See [Project settings as code](../../guides/settings-as-code.md).
 - **`list_tasks`** `{ scope?, id?, status?, kind?, dataset?, documentId?, mine?, full?, q?, type?, requestedBy?, olderThanDays?, page?, pageSize?, sort?, order? }`: the [Tasks](../../guides/ai-agents.md#tasks) queue. Read-only.
   - `scope`: `project` (the default), `organization` or `instance` for this credential's calls that wait outside projects ([Approvals outside projects](policies.md#approvals-outside-projects)). `id`: one task, at any level.
-  - `status`: `open` (the default), `closed` or `all`. `kind`: `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call` or `ai_proposal`. `pageSize`: default 100 ([paging](../mcp-tools.md#paging)).
+  - `status`: `open` (the default), `closed` or `all`. `kind`: `draft_review`, `publish_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call` or `ai_proposal`. `pageSize`: default 100 ([paging](../mcp-tools.md#paging)).
   - `q` searches the title, the summary, who asked and the document. `type` (document types), `requestedBy` (the `requestedBy.id` of tasks) and `olderThanDays` narrow the list. They are the parameters of the Studio's **All tasks › All**, so a link from the Studio reads as a call.
   - It holds drafts agents wrote that wait for a person, this credential's tool calls that wait for approval or got a decision (with the result), automation approval steps, and single-document schedules that failed (`mine: true`: the ones you scheduled).
   - Each task has `id`, `kind`, `status`, `title`, `document`, `canDecide` and `details` (a tool call's `tool`, `args`, `status` and `result`). `full: true` adds each held call's approval `preview` and an AI proposal's `view`.
-- **`decide_task`** `{ id | ids, decision, comment?, input?, dryRun? }`: destructive. `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews). Approving an agent's draft keeps the change in the draft; only `publish` publishes it.
+- **`decide_task`** `{ id | ids, decision, comment?, input?, dryRun? }`: destructive. `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews and reviews before publishing). Approving an agent's draft keeps the change in the draft; only `publish` publishes it.
   - `ids` (up to 100) decides several tasks with the same decision, each on its own: `{ decision, ok, failed, results: [{ id, ok, task | error }] }`.
   - `dryRun: true` decides nothing (read-only, so a policy never holds it). It says per task what the decision would do (`outcome`) or the error it would answer. Check with it before a bulk decision.
   - Approve or reject an automation approval step whose step sets `allowAgents`. `input` answers its form.
@@ -309,7 +310,7 @@ The Studio assistant and custom agents never get `call_tool`: they load toolsets
 - document actions: `sanity.action.document.create`, `edit`, `publish`, `unpublish`, `discard`, `delete`;
 - version actions: `sanity.action.document.version.create`, `discard`, `replace`, `unpublish`;
 - release actions: `sanity.action.release.create`, `edit`, `publish`, `schedule`, `unschedule`, `archive`, `unarchive`, `delete`;
-- Separe actions: `separe.action.document.duplicate`, `restore`, `translate`, `visibility` and `separe.action.release.revert`.
+- Separe actions: `separe.action.document.duplicate`, `restore`, `translate`, `visibility`, [`requestReview`](../mutations-and-actions.md#request-a-review-before-publishing) and `separe.action.release.revert`.
 
 Duplicate one document and restore a revision of another:
 

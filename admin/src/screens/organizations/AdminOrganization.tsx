@@ -4,7 +4,7 @@
 // organization opens its own settings.
 // TES-881: the organization's own sections (General, Projects, Usage, Members, Roles, Two-factor) are the Organization
 // group, at /instance/organization/<section>[/<sub>]. A section the server has too (API, Approvals, Client details,
-// Notifications, Digests, Email, AI, Modules & plugins, Activity's settings: `server` in ORGANIZATION) is a part of that
+// Notifications, Email, AI, Modules & plugins, Activity's settings: `server` in ORGANIZATION) is a part of that
 // Server admin page (AdminOrgPart, #organization); its old address here redirects there.
 import { useMemo } from 'react'
 import { Navigate, useParams } from 'react-router'
@@ -23,16 +23,16 @@ import { useOrgModuleOn } from './OrgClientDetails'
 const loading = <div className="space-y-4" aria-busy="true" aria-label="Loading the organization"><Skeleton className="h-7 w-56" /><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="h-64 rounded-xl" /></div>
 
 export function AdminOrganizationPanel() {
-  const { section, sub } = useParams()
+  const { section, sub, item } = useParams()
   const single = useSingleOrganization()
   const oid = single.org?.id ?? ''
   const q = useQuery({ queryKey: orgKeys.detail(oid), queryFn: () => orgApi.get(oid), enabled: !!oid })
   const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, true, adminOrgPath, true, sub) : null), [q.data, oid, sub])
   const moduleOn = useOrgModuleOn(q.data?.organization.settings) // TES-823
-  // TES-881: a section the server has too is part of that Server admin page (its own sub-pages, an email or a digest, stay here).
+  // TES-881: a section the server has too is part of that Server admin page (its own sub-pages and items, an email or a digest, stay here).
   const pair = locate(ORGANIZATION, [section ?? ''])?.node.server
   if (!single.org) return single.loading ? loading : <Navigate to="/instance/organizations" replace />
-  if (pair && (!sub || pair.subs?.includes(sub))) return <Navigate to={adminOrgHref(section, sub)} replace />
+  if (pair && !item && (!sub || pair.subs?.includes(sub))) return <Navigate to={adminOrgHref(section, sub)} replace />
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!ctx) return loading
   const at = resolve(ORGANIZATION, section ? [section] : [], orgEnv(ctx.access, moduleOn))

@@ -6,7 +6,7 @@
 import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { outboundRequest, allowPrivateNetwork } from '../../lib/outbound.ts'
-import { signBody } from '../../webhooks/worker.ts'
+import { post } from '../../channels/transport.ts'
 import { isEmail } from '../../email/mailer.ts'
 import { automationEmail } from '../../email/templates.ts'
 import { reveal, secretsIn, scrubSecrets, assertNoSecrets } from '../expr.ts'
@@ -92,15 +92,12 @@ defineStepRunner('webhook.send', async (ctx, input) => {
   if (Buffer.byteLength(body) > 1024 * 1024) throw new SepareError(422, 'payload_too_large', 'webhook.send payloads are limited to 1 MB')
   const headers: Record<string, string> = {
     ...headersOf(raw.headers), 'content-type': 'application/json', 'user-agent': 'Separe-Webhooks/1', 'idempotency-key': ctx.idempotencyKey,
-    'separe-project-id': ctx.ctx.project.id, 'separe-automation-id': ctx.run.automationId, 'separe-run-id': ctx.run.id, 'separe-signature': signBody(raw.secret, body),
+    'separe-project-id': ctx.ctx.project.id, 'separe-automation-id': ctx.run.automationId, 'separe-run-id': ctx.run.id,
   }
-  let res
-  try { res = await outboundRequest(url, { method: 'POST', headers, body, timeoutMs: 10_000, maxBytes: 64 * 1024, allowPrivate: allowPrivate(ctx), maxRedirects: 0 }) } catch (e) {
-    if (e instanceof SepareError) throw new SepareError(e.status, e.code, scrubSecrets(e.message, secrets))
-    throw new SepareError(502, 'http_unreachable', scrubSecrets(`Webhook failed: ${(e as Error).message}`, secrets))
-  }
-  if (res.status < 200 || res.status >= 300) throw new SepareError(502, 'http_error', `HTTP ${res.status} from ${new URL(url).host}`, { details: scrubSecrets({ status: res.status, body: res.body.toString('utf8').slice(0, 2000) }, secrets) })
-  return { status: res.status }
+  const r = await post(url, body, { headers, secret: raw.secret, allowPrivate: allowPrivate(ctx) })
+  if (!r.status) throw new SepareError(r.httpStatus ?? 502, r.code ?? 'http_unreachable', scrubSecrets(r.code ? r.error! : `Webhook failed: ${r.error}`, secrets))
+  if (!r.ok) throw new SepareError(502, 'http_error', `HTTP ${r.status} from ${new URL(url).host}`, { details: scrubSecrets({ status: r.status, body: (r.response ?? '').slice(0, 2000) }, secrets) })
+  return { status: r.status }
 }, { mock: () => ({ status: 200, mocked: true }) })
 
 defineStepRunner('email.send', async (ctx, input) => {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Discussions
@@ -8,7 +8,7 @@ Talk with your team in one place per project: announcements, questions, ideas an
 
 Discussions are private to the project's team and never part of the content. Websites, GROQ queries, exports, webhooks and the public API never see them.
 
-Discussions are an optional [module](../self-hosting/modules.md#discussions-discussions), on by default. They do not need the Comments module. The demo has six discussions ([What the demo shows](../getting-started/demo/what-the-demo-shows.md)).
+Discussions are a part of the [Workspace module](../self-hosting/modules.md#workspace-workspace-on-by-default), on by default. They do not need Comments. The demo has six discussions ([What the demo shows](../getting-started/demo/what-the-demo-shows.md)).
 
 **On this page**
 
@@ -33,15 +33,15 @@ Discussions are an optional [module](../self-hosting/modules.md#discussions-disc
 
 ## Turn discussions on
 
-The module is on for a new server. An instance admin turns it off, or on again, for the server:
+Discussions are on for a new server. An instance admin turns them off, or on again, for the server:
 
 ```bash
-npx separe-server instance off discussions
+npx separe-server instance off workspace.discussions
 ```
 
-In the Studio: **Server admin › Modules & plugins › Discussions**. An organization or a project can turn it off for itself ([Turn modules on or off](../self-hosting/modules.md#turn-modules-on-or-off)).
+In the Studio: **Server admin › Modules & plugins**, the row **Discussions** under **Workspace**. An organization or a project can turn them off for itself ([Turn modules on or off](../self-hosting/modules.md#turn-modules-on-or-off)).
 
-While it is on, every member with `discussions:read` (every built-in role has it) sees **Discussions** in the project sidebar, under **Work**.
+While they are on, every member with `discussions:read` (every built-in role has it) sees **Discussions** in the project sidebar, under **Work**.
 
 ## The discussion list
 

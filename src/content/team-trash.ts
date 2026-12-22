@@ -1,6 +1,6 @@
 // TES-649: the one Trash for the team's things, next to deleted documents and media (src/content/trash.ts): deleted
-// comments (the comments module), notes (the notes module; a person sees their own, a project admin also the shared
-// ones) and discussions with their replies (the discussions module). The Trash routes serve them with `kind`
+// comments (the comments part), notes (the notes part; a person sees their own, a project admin also the shared
+// ones) and discussions with their replies (the discussions part). The Trash routes serve them with `kind`
 // (src/server/routes/trash.ts: GET …/trash/<dataset>?kind=comments, POST …/trash/<dataset>/restore { kind, id | ids },
 // POST …/purge { kind, id | ids }); each service keeps its own rules (who may restore or delete for good, the module
 // switch, the read access to the document), so the Trash only lists and dispatches. Each kind is added by its feature

@@ -81,8 +81,10 @@ export class ContentService extends ContentCommits {
     // A person's name as this caller may see it (src/content/people.ts: never an email; a token sees public profiles only).
     const ai = provenanceOf({ history: (d, x, n) => this.store.history(d, x, n), userName: (u) => (this.admin.userById(u) ? this.personName?.(ctx, u) ?? 'Member' : null),
       ds: ctx.ds, id: base, draft, published, def: this.schemas.get(ctx.project.id).get(current._type) })
+    const review = this.reviews?.info(ctx, base) // TES-584: only where a rule asks for one
     // TES-858: both versions without private fields for readers without content:private-fields.
     return { id: base, status, published: published && this.redact(ctx, published), draft: draft && this.redact(ctx, draft), validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings }, referencedBy, ...(ai ? { ai } : {}),
+      ...(review ? { review } : {}),
       ...(visibility ? { visibility: visibility.visibility, effectiveVisibility: visibility.effectiveVisibility, visibilitySource: visibility.visibilitySource,
         ...(visibility.inheritedFrom !== undefined ? { inheritedFrom: visibility.inheritedFrom } : {}) } : {}) }
   }
@@ -166,6 +168,7 @@ export class ContentService extends ContentCommits {
     const raw = this.store.load(ctx.ds)
     const mutations: (Mutation | CopyMutation)[] = []
     const kinds = new Map<string, string>()
+    const from = new Map<string, Doc>() // TES-584: the review is of the version
     const aiBase = new Map<string, AiStamp | undefined>() // TES-560: a release version carries its own AI stamp (prepareVersion)
     for (const it of items) {
       const id = baseOf(it.id)
@@ -175,6 +178,7 @@ export class ContentService extends ContentCommits {
         if (existing && !this.canRead(ctx, existing)) throw documentNotFound(id)
         mutations.push({ createOrReplace: { ...(it.document as Obj), _id: id } })
         kinds.set(id, 'publish')
+        from.set(id, it.document as Doc)
         aiBase.set(id, stampOf((it.document as Obj)._ai))
       } else {
         if (!raw.has(id)) continue // already offline
@@ -184,7 +188,7 @@ export class ContentService extends ContentCommits {
       }
     }
     if (!mutations.length) return { transactionId: '', dryRun: !!opts.dryRun, results: [], validation: [] }
-    return write(this, ctx, mutations, { ...opts, report: !!opts.dryRun && !!opts.report, strictIds: new Set(), publishIds: new Set(), kinds, fromActions: true, aiBase })
+    return write(this, ctx, mutations, { ...opts, report: !!opts.dryRun && !!opts.report, strictIds: new Set(), publishIds: new Set(), kinds, fromActions: true, aiBase, versions: from })
   }
 
   /**
@@ -248,7 +252,7 @@ export class ContentService extends ContentCommits {
   swapAssets(ctx: Ctx, o: { assets: Doc[]; remove: string[]; documents: Doc[]; inTransaction?: () => void }): WriteResult {
     assertCan(ctx.access, 'admin', ctx.ds.name)
     const kinds = new Map<string, string>([...o.documents.map((d) => [d._id, 'sync'] as const), ...o.assets.map((d) => [d._id, 'visibility'] as const), ...o.remove.map((id) => [id, 'visibility'] as const)])
-    return write(this, ctx, o.documents.map((d) => ({ createOrReplace: d as Obj })), { strictIds: new Set(), publishIds: new Set(), kinds, fromActions: true, report: true,
+    return write(this, ctx, o.documents.map((d) => ({ createOrReplace: d as Obj })), { review: { exempt: true }, strictIds: new Set(), publishIds: new Set(), kinds, fromActions: true, report: true,
       system: { upserts: o.assets, deletes: o.remove }, inTransaction: o.inTransaction })
   }
 }

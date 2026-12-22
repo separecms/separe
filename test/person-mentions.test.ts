@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { setInstanceModules, onlyModules } from '../src/modules.ts'
 import { inlineBlock, blocksToMarkdown } from '../src/content/markdown.ts'
-import { textMentions } from '../src/comments/mentions.ts'
+import { textMentions } from '../src/workspace/mentions.ts'
 import { updatesOf, readUpdates } from './inbox-helpers.ts' // TES-879: a person's notices are the Inbox's Updates
 
 const h = await securityHarness()
@@ -43,7 +43,7 @@ test('setup', async () => {
   ] }
   const r = await h.call('POST', `${V}/schema/deploy`, { body: { schema } })
   assert.equal(r.status, 200, r.text)
-  setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+  setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   editor = await h.member('edith@mention.test', 'editor')
   viewer = await h.member('vera@mention.test', 'viewer')
   const role = await h.call('POST', `${V}/roles`, { body: { name: 'Notes only', permissions: ['content:read', 'content:write'], types: { read: ['note'], write: ['note'] } } })
@@ -176,7 +176,7 @@ test('templates, copies and bulk writes never notify', async () => {
 
 })
 
-test('with the comments module off, a page mention still emails and shows in the bell; comment items do not', async () => {
+test('with the comments part off, a page mention still emails and shows in the bell; comment items do not', async () => {
   const olive = await h.member('olive@mention.test', 'editor')
   // A comment notification while the module is on (a type with comments), to see it disappear when the module is off.
   const schema = (await h.call('GET', `${V}/schema`)).json.schema
@@ -201,7 +201,7 @@ test('with the comments module off, a page mention still emails and shows in the
     // The comment routes themselves stay off.
     assert.equal((await h.call('GET', `${P}/comments/production?documentId=memo1`)).status, 404)
   } finally {
-    setInstanceModules(h.app, onlyModules(['comments']), { replace: true })
+    setInstanceModules(h.app, onlyModules(['workspace.comments']), { replace: true })
   }
 })
 

@@ -1,4 +1,5 @@
 // Project API (/p/:pid/v<version>): query, documents, mutations, actions, validation, history, assets, self-description.
+import { exceptionOf } from '../../inbox/document-reviews.ts' // TES-584
 import { freezeBy, withHeldFreeze } from '../../content/freeze.ts' // TES-531
 import { localeList } from '../../content/i18n.ts'
 import { uploadLimit } from '../../media/settings.ts' // QQ
@@ -224,7 +225,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     const q = c.req.query()
     const run = () => app.content.mutate(ctx, b.mutations, { dryRun: bool(q.dryRun) || b.dryRun, strict: q.strict !== undefined ? bool(q.strict) : b.strict,
-      transactionId: b.transactionId, returnDocuments: bool(q.returnDocuments), keepCreatedAt: bool(q.keepCreatedAt) || b.keepCreatedAt === true, personEdits: true }) // 0.29: imports by admins; TES-560
+      transactionId: b.transactionId, returnDocuments: bool(q.returnDocuments), keepCreatedAt: bool(q.keepCreatedAt) || b.keepCreatedAt === true, personEdits: true, review: exceptionOf(b) }) // 0.29: imports by admins; TES-560
     // TES-531: the writes of an operation freeze this caller holds (separe-server migration run --url) pass that freeze.
     const held = c.req.header('x-separe-freeze')
     return c.json(held ? withHeldFreeze(app.admin, ctx.project.id, ctx.ds.name, held, freezeBy(ctx.access), run) : run())
@@ -234,7 +235,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     // 0.17: Sanity's action names and shapes, plus release and version actions (src/releases/actions.ts).
     // TES-560: a person's edit sent here (the Studio's editor) is a review of the document's AI content; nothing else is.
-    return c.json(runActions(app, ctx, b.actions, { dryRun: !!b.dryRun || bool(c.req.query('dryRun')), strict: b.strict, returnDocuments: b.returnDocuments, personEdits: true }))
+    return c.json(runActions(app, ctx, b.actions, { dryRun: !!b.dryRun || bool(c.req.query('dryRun')), strict: b.strict, returnDocuments: b.returnDocuments, personEdits: true, review: exceptionOf(b) }))
   })
   // TES-533: one action on many documents (src/content/bulk.ts): publish, unpublish, trash, addToRelease, setField,
   // runAction; per-document outcomes, each document through the write pipeline on its own. dryRun first.

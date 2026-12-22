@@ -3,7 +3,7 @@
 // discussions, who has access) adds them here when it is installed, and the core names none of them:
 //
 //   app.content.lifecycle.purge.add('comments', (ds, rows) => () => comments(app).forgetDocuments(ds, …))
-//   app.content.lifecycle.addTrash({ kind: 'comments', modules: ['comments', 'notes'], list, restore, purge })
+//   app.content.lifecycle.addTrash({ kind: 'comments', modules: ['workspace.comments', 'workspace.notes'], list, restore, purge })
 //   app.content.lifecycle.addRetention({ id: 'comments', counts: 'commentsExpired', dataset, sweep })
 //
 // One set per App; the kinds and steps run in the order they were added.

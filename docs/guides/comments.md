@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Comments
@@ -8,7 +8,7 @@ Discuss a document with your team without changing it. Comment on the whole docu
 
 Comments are private and never part of the content. Websites, GROQ queries, webhooks and the public API never see them. An export holds them only when you ask for them ([Backups, restores and copies](#backups-restores-and-copies)). Only people and credentials that may read the document read them.
 
-Comments are an optional [module](../self-hosting/modules.md#comments-comments), off until an instance admin turns it on in **Server admin › Modules & plugins**. While it is on, every document type except forms has comments, and a type can turn them off in its schema. The demo has comments on every type except the site settings.
+Comments are a part of the [Workspace module](../self-hosting/modules.md#workspace-workspace-on-by-default), off until an instance admin turns them on in **Server admin › Modules & plugins**. While they are on, every document type except forms has comments, and a type can turn them off in its schema. The demo has comments on every type except the site settings.
 
 **On this page**
 
@@ -212,7 +212,7 @@ When an admin deletes such a first comment forever, its text is gone at once and
 
 ## Notifications
 
-> **Page mentions always notify; comment notifications need the module.** The [Inbox](inbox.md) is always there. [Mentions in the text of a page](notion-style-pages/connected-pages.md#mentions-of-people) notify whether or not the comments module is on. Mentions and replies in comments need the module: while it is off (the default), the Inbox lists page mentions only.
+> **Page mentions always notify; comment notifications need comments on.** The [Inbox](inbox.md) is always there. [Mentions in the text of a page](notion-style-pages/connected-pages.md#mentions-of-people) notify whether or not comments are on. Mentions and replies in comments need them: while they are off (the default), the Inbox lists page mentions only.
 
 Your notifications in the project are in the Inbox's **Updates**. Its **Needs you** lists what waits for you: the threads that wait for your answer ([Waiting for me](#waiting-for-me)), the tasks you may decide, and the page mentions you have not opened. Its length is the number on the bell in the project bar ([The count](inbox.md#the-count)). A mention in a comment counts once: as its thread, which waits for your answer until you reply or resolve it.
 

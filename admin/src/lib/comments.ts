@@ -1,5 +1,5 @@
 // TES-521: comments in the Studio (server: src/comments/service.ts, src/server/routes/comments.ts): types, the API
-// client, query keys and hooks. Comments exist when the `comments` module is on for the project and the document's
+// client, query keys and hooks. Comments exist when the `workspace.comments` part is on for the project and the document's
 // type has `options.comments: true` (commentsOn). The panel is components/comments/CommentsPanel.tsx. A person's
 // notifications are the Inbox's Updates (lib/inbox.ts, TES-879).
 //
@@ -92,7 +92,7 @@ export const commentKeys = {
   people: (pid: string, ds: string, id: string) => ['comments', pid, ds, 'people', id] as const,
 }
 
-/** feat/comment-attachments: the limits the server enforces (src/comments/attachments.ts ATTACHMENT_LIMITS). */
+/** feat/comment-attachments: the limits the server enforces (src/workspace/attachments.ts ATTACHMENT_LIMITS). */
 export const ATTACHMENT_MAX = { files: 10, bytes: 25 * 1024 * 1024 }
 /** What the file picker offers (the server checks the bytes, not this list). */
 export const ATTACHMENT_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.md,.zip,text/plain,text/csv,application/zip'
@@ -179,7 +179,7 @@ export function commentsOn(typeDef: CommentsTypeDef | undefined, moduleOn: boole
 type CommentsTypeDef = Pick<TypeDef, 'options'> & { name?: string; type?: string; form?: unknown }
 export function useCommentsOn(typeDef: CommentsTypeDef | undefined): boolean {
   const p = useOptionalProject()
-  return commentsOn(typeDef, !!p?.moduleOn('comments'))
+  return commentsOn(typeDef, !!p?.moduleOn('workspace.comments'))
 }
 
 /**
@@ -188,7 +188,7 @@ export function useCommentsOn(typeDef: CommentsTypeDef | undefined): boolean {
  */
 export function useCommentCounts(typeDef: CommentsTypeDef | undefined, ids: string[]) {
   const p = useOptionalProject()
-  const on = commentsOn(typeDef, !!p?.moduleOn('comments'))
+  const on = commentsOn(typeDef, !!p?.moduleOn('workspace.comments'))
   // TES-538: calendars and timelines show up to 1000 documents; the server takes 500 ids per request.
   const list = [...new Set(ids.map((x) => x.replace(/^drafts\./, '')))].sort().slice(0, 1000)
   return useQuery({

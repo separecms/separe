@@ -70,6 +70,7 @@ test('Settings › Feeds: opt-in per type, locked and private types disabled wit
     // Term feeds on; a WebSub hub saved (a bad URL keeps Save off), then cleared.
     await page.getByTestId('feed-terms').click()
     await expect(page.getByText('Term feeds are on')).toBeVisible()
+    await page.getByTestId('settings-tab-delivery').click()
     const hub = page.getByTestId('feed-hub')
     await hub.fill('not a url')
     await expect(page.getByTestId('feed-hub-save')).toBeDisabled()

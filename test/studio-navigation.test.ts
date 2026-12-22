@@ -25,7 +25,7 @@ const { ACCOUNT, accountEnv, accountPath } = await studioModule('lib/account-nav
 const icon = (i: Any) => i?.displayName ?? i?.name ?? null
 
 // ------------------------------------------------------------------------------------------------ the people
-const MODULES = ['forms', 'notes', 'discussions', 'automations', 'analytics', 'ai', 'chat', 'feeds', 'profiles', 'notifications', 'digests', 'firewall']
+const MODULES = ['forms', 'workspace', 'workspace.notes', 'workspace.discussions', 'automations', 'analytics', 'ai', 'feeds', 'profiles', 'notifications', 'firewall']
 const MODULE_STATES: Record<string, string[]> = { all: MODULES, none: [], some: ['forms', 'ai', 'notifications'] }
 const FORM = { name: 'contact', type: 'document', visibility: 'private', form: {}, fields: [] }
 /** A project as ProjectLayout gives it to the navigation. */
@@ -47,8 +47,8 @@ const PEOPLE: [string, Any][] = [
   ['editor, an empty project', project('editor', MODULES, { full: false })],
 ]
 const PLUGINS = [
-  { plugin: 'og', name: 'share-images', title: 'Share images', section: 'insights', parent: 'seo/seo' }, { plugin: 'other', name: 'tool', title: 'Other', section: 'nowhere' },
-  { plugin: 'seo', name: 'seo', title: 'SEO', tabTitle: 'Audit', section: 'insights' }, { plugin: 'ai-assets', name: 'studio', title: 'AI assets', section: 'content' },
+  { plugin: 'seo', name: 'share-images', title: 'Share images', section: 'insights', parent: 'seo/seo' }, { plugin: 'other', name: 'tool', title: 'Other', section: 'nowhere' },
+  { plugin: 'seo', name: 'seo', title: 'SEO', tabTitle: 'Audit', section: 'insights' }, { plugin: 'other', name: 'gallery', title: 'Gallery', section: 'content' },
 ]
 
 // ------------------------------------------------------------------------------------------------ the project's tools

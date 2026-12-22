@@ -94,23 +94,26 @@ Every route answers `404 module_disabled` while the module is off at that level.
 Channels:
 
 - `GET <level>/notification-channels`: `{ level, canManage, channels }`. A channel never carries its secrets: `secrets` says per key whether one is set, and `target` shows a webhook URL by its host only.
-- `POST <level>/notification-channels`: create a channel. `201 { channel, warnings, signingSecret? }`. `signingSecret` (signed JSON and HTTP SMS gateways) is shown once. `dryRun: true` checks without saving.
+- `POST <level>/notification-channels`: create a channel. `201 { channel, warnings, signingSecret? }`. `signingSecret` (`webhook` channels and HTTP SMS gateways) is shown once. `dryRun: true` checks without saving.
 - `PATCH <level>/notification-channels/:id`: change a channel. Absent fields keep their value; a secret set to `null` is removed; `paused: false` resumes a paused channel; `rotateSecret: true` makes a new signing secret.
 - `DELETE <level>/notification-channels/:id`: delete it with its delivery log. `{ deleted, rulesChanged }` lists the rules that lost it.
 - `POST <level>/notification-channels/:id/test`: send a `Separe test: …` message now. `{ ok, status, response, error, delivery }`. At most 10 per channel in 10 minutes (`429 rate_limited`).
 
+A field the kind does not have is refused with `422 invalid_notification_channel`, and the kind cannot change. The answer has the kind's name as `kindTitle`.
+
 The channel body:
 
 ```text
-{ name, kind: "webhook" | "email" | "sms" | "chat", enabled?,
-  webhook: format: "google_chat" | "slack" | "teams" | "discord" | "json", url,
-           threads (Google Chat: reply in one thread per subject, default true)
-  email:   addresses: [...]                                   (1–20)
-  sms:     provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
-           sender, dailyCap (1–1000, default 50), shortLinks? (the link as <server>/n/<code>),
-           twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token?
-  chat:    connectionId (chc_…, a chat connection of the project), space: "spaces/<id>", threads?
-           (a project's channel only, with the chat module on; the chat app must be in the space) }
+{ name, enabled?, kind: "slack" | "teams" | "discord" | "google_chat" | "webhook" | "email" | "sms",
+  slack, teams, discord:  url (the chat's incoming webhook)
+  webhook:      url (any; signed JSON)
+  google_chat:  url, or in a project connectionId (chc_…, a chat connection) and space: "spaces/<id>"
+                (needs the ai module; the chat app must be in the space);
+                threads? (one thread per subject, default true)
+  email:        addresses: [...]                              (1–20)
+  sms:          provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
+                sender, dailyCap (1–1000, default 50), shortLinks? (the link as <server>/n/<code>),
+                twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token? }
 ```
 
 A secret field (`url`, `authToken`, `apiSecret`, `token`) may be an environment reference such as `"env:TEAM_CHAT_WEBHOOK"`. The channel is checked with the variable's value and stores the reference, not the value. Only an instance admin may set one: anyone else gets `403 env_reference_forbidden`.
@@ -142,12 +145,17 @@ The rule body:
   includePrivate? }
 ```
 
-The preview: `{ checked, matched, entries: [{ id, ts, action, summary, actor, url }], message, channels: [{ id, name, kind, format?, payload? | text? | subject? }], quietUntil? }`. It checks the level's latest 50 activity entries with the same visibility as delivery.
+The preview: `{ checked, matched, entries: [{ id, ts, action, summary, actor, url }], message, channels: [{ id, name, kind, payload? | text? | subject? }], quietUntil? }`. It checks the level's latest 50 activity entries with the same visibility as delivery.
 
 Deliveries:
 
 - `GET <level>/notification-deliveries?channel=&rule=&status=&page=&pageSize=`: the delivery log, newest first, [paged](../http-api.md#paged-lists). `status` is one or more of `pending`, `sent`, `failed`, `skipped`.
 - `POST <level>/notification-deliveries/:id/retry`: send a failed or waiting delivery again now.
+
+Pauses ([what each holds](../../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)):
+
+- `GET <level>/notification-pauses`: `{ level, canManage, parts: { rules, digests, chat } }`, each `{ own, effective }`: this level's pause, and the one in force (possibly a level above). A pause is `{ level, id, until, by, at, reason }` or `null`; `reason` is `upgrade` when an upgrade set it.
+- `PUT <level>/notification-pauses`: `{ part: "rules" | "digests" | "chat", paused, until? }` pauses or resumes the part here → `{ changed, part, own, effective }`. `until` is at most a year ahead. Recorded as `notification.paused` and `notification.resumed`.
 
 A delivery:
 
@@ -451,7 +459,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **GET `/v1/projects/:projectId/tasks`**: `open` in the answer counts the open tasks. Query:
   - `status`: `open` (the default), `closed` or `all`;
-  - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
+  - `kind`: a comma list of `draft_review`, `publish_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
   - `dataset`, and `documentId` (the published id);
   - `mine=1`: only tasks you created or may decide (for `schedule_failed`: the schedules you made);
   - `q`: words in the title, the summary, who asked (`requestedBy.label`), or the document's title or id. Case does not matter;
@@ -466,7 +474,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, revs?, reviewed?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
-  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews only).
+  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews and reviews before publishing).
   - `revs`: `{ "<task id>": "<details.rev>" }`, for draft reviews: the revision you looked at. A draft that changed since answers `409 revision_mismatch`.
   - `reviewed: true`: a person read the whole change at that revision, so the agent's text [counts as the members' own](../../guides/custom-agents.md#a-review-makes-it-your-members-text). For `approve` and `publish` of one draft review, with its `revs` entry (`400 bad_request` otherwise). Only a person signed in to the Studio sends it (`403 human_required`). `details.review` says first whether it will count (`counts`, `reason`), and lists the `texts` that `changes` holds outside its visible text. The `outcome` says whether it did.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
@@ -498,6 +506,13 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - `details.reject`: `{ does, text, reason?, kept? }`. `does` is `undo` (the agent's fields go back), `discard` (the draft holds nothing else), `trash` or `delete` (the agent created the document), or `none` with `reason`: `edited` or `not_recorded`. `kept` lists fields that stay because somebody changed them since.
   - `details.publishes`: the titles of the fields that would go live. `details.problems`: the validation errors that stop it.
   - `details.created`: the agent created the document. `details.recorded: false`: its change was not recorded, so `changes` compares the draft with the published version.
+- **`publish_review`** (`publish:<reviewId>`): somebody asked for the [review before publishing](../../guides/approvals.md#review-before-publishing).
+  - **Approve**: The content may be published as it is; nothing goes live. A person with `content:publish` on the type who did not change the draft (`403 review_own_change`, agents and tokens `403 human_required`).
+  - **Publish**: Approves and publishes the draft. Not for a version in a release (`details.releaseId`).
+  - **Reject**: The draft stays; `comment` (at most 500 characters) reaches whoever asked.
+  - **Cancel**: Only whoever asked withdraws it.
+  - `details.changes`: what would change, `[{ path, label, before, after }]`. `details.authors`: who changed the draft. `details.note`, `details.problems` and, once decided, `details.comment`.
+  - A request whose draft changed is `expired`, with `details.state: "changed"`.
 - **`tool_call`** (`call:<approvalId>`):
   - **Approve**: Runs the call as the agent: a person signed in to the Studio who has the tool's permission. Agents and tokens: `403 human_required`.
   - **Reject**: The same person drops it (`comment` is stored as the reason).

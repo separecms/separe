@@ -444,7 +444,7 @@ export const shop: UseCase = {
   key: 'shop', case: 'shop', name: 'Shop content',
   summary: 'Harrow & Peak, an outdoor clothing brand: product content keyed to the shop\'s handles with its variants, collections, size guides, lookbooks, filter landing pages and GPSR companies, in English, German and French on three storefronts, an autumn campaign in a scheduled release, AI product enrichment set up for review, and the team\'s discussions and notes.',
   private: false,
-  modules: ['ai', 'translation', 'comments', 'discussions', 'notes', 'automations'],
+  modules: ['ai', 'translation', 'workspace.comments', 'workspace.discussions', 'workspace.notes', 'automations'],
   pins: ['translations', 'automations'],
   members: { mira: 'editor', amara: 'editor', lena: 'contributor', sofia: 'contributor', sam: 'developer', priya: 'admin' },
   settings: {

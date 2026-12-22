@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Compliance
@@ -75,7 +75,7 @@ Details: [Retention and GDPR](forms/submissions.md#retention-and-gdpr).
 One list in **Settings › Data retention** shows everything the project deletes by age, with its period:
 
 - the activity log, the analytics request log, the email log, the AI log and conversations;
-- revision history, the Trash, trashed comments and trashed discussions (while the Discussions module is on);
+- revision history, the Trash, trashed comments and trashed discussions (while discussions are on);
 - webhook deliveries, automation runs and form submissions.
 
 Agents and scripts read and change the periods over HTTP ([Data retention](../reference/http-api/documents.md#data-retention)):
@@ -111,7 +111,7 @@ The European Accessibility Act has applied since 28 June 2025. For most consumer
 
 What Separe gives you:
 
-- **Alt text.** A project policy can make alt text required for every image: publishing fails until each image, or its asset, has one ([Alt text policy](images-and-media.md#alt-text-policy)). Media has a **Missing alt text** filter, and the AI Assets plugin fills missing alt text in every language ([AI Assets](../extending/ai-assets.md#alt-text)).
+- **Alt text.** A project policy can make alt text required for every image: publishing fails until each image, or its asset, has one ([Alt text policy](images-and-media.md#alt-text-policy)). Media has a **Missing alt text** filter, and AI fills missing alt text of a selection in every language ([AI for images](images-and-media/library.md#ai-for-images)).
 - **Alt text per language.** `separe::imageAlt(image, $lang)` returns the right text for the page's language. Decorative images keep `alt=""` on the website.
 - **Captions and transcripts.** Video fields hold WebVTT captions and subtitles (`separe::videoTracks()`). Audio and uploaded video get a transcript, made with AI and corrected in the Studio, that websites render as WebVTT ([Video](images-and-media/video-and-audio.md#video), [Transcripts](images-and-media/video-and-audio.md#transcripts)).
 - **Structured rich text.** Portable Text stores headings, lists and links as structure, not styled HTML, so the website renders real `<h2>`, `<ul>` and `<a>` elements.

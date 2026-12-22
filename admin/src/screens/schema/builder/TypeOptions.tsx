@@ -130,8 +130,8 @@ function Toggle({ label, hint, checked, onChange, disabled }: { label: string; h
  */
 function CommentsOption({ t, readOnly, update }: { t: Json; readOnly: boolean; update: (patch: Json) => void }) {
   const on = commentsOf(t)
-  const moduleOn = useOptionalProject()?.moduleOn('comments') ?? true
-  const offNote = !moduleOn && <p className="text-xs text-muted-foreground" data-testid="comments-module-off">The Comments module is off for this project, so no comments show until an admin turns it on (Server admin › Modules).</p>
+  const moduleOn = useOptionalProject()?.moduleOn('workspace.comments') ?? true
+  const offNote = !moduleOn && <p className="text-xs text-muted-foreground" data-testid="comments-module-off">Comments are off for this project, so no comments show until an admin turns them on (Server admin › Modules & plugins).</p>
   return (
     <SettingsSection id="comments" title="Comments" hint="Private comment threads on a document, a field or a block, with @mentions and notifications. Never part of the content or the API websites read."
       state={on ? (moduleOn ? 'On' : 'On (module off)') : 'Off'}>
@@ -207,7 +207,7 @@ const KIND_WORDS = { byline: 'byline', reference: 'reference', references: 'list
 
 /**
  * TES-688: which field holds the authors (`options.byline`): Automatic (the default; the line under it says which field
- * that is right now, by the server's own order), or a byline or reference field of the type. SEO, GEO, feeds and author
+ * that is right now, by the server's own order), or a byline or reference field of the type. SEO, feeds and author
  * archives read the people from it. Without a byline field, a button adds one (like the date fields above).
  */
 function AuthorsOption({ byline, fieldTitle, shown, onChange, onAdd }: { byline: ReturnType<typeof bylineOf>; fieldTitle: (name: string) => string; shown: (name: string | undefined) => ReactNode; onChange: (v: string | undefined) => void; onAdd: () => void }) {

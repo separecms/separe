@@ -5,7 +5,7 @@ import { ACTION_TYPES, CONTENT_VERBS, contentSummary, eventSummary } from '../ac
 import { CATEGORIES, categoryOf, type Category } from '../activity/types.ts'
 import { ALL_ACTIONS, MATCH_DIMS } from '../activity/match.ts'
 import { DEFAULT_TEMPLATE, PLACEHOLDERS, defaultTemplate } from './render.ts'
-import type { Level } from './types.ts'
+import type { Level } from '../channels/types.ts'
 
 const TITLES: Record<Category, string> = {
   content: 'Content', media: 'Media', schema: 'Schema', access: 'Members and access', settings: 'Settings', plugins: 'Plugins', automations: 'Automations',
