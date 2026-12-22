@@ -2,7 +2,8 @@
 // assistant in a thread and decisions from cards. Design: the maintainers' notes (chat-channels-design.md).
 //
 //   1. A platform posts an event to POST /p/:pid/v1/chat/:connection/events (src/server/routes/chat.ts). The
-//      connection's adapter verifies it (Google Chat: a JWT for the app's Cloud project number) and parses it.
+//      connection's adapter verifies it (Google Chat and Teams: the platform's JWT; Slack: an HMAC of the body), checks
+//      that it comes from the connected workspace, and parses it.
 //   2. A message is queued in chat_events (dedupe by the platform's message id, a durable queue with a lease) and
 //      answered right after the route returns; a job picks up what a stopped process left.
 //   3. The sender is a Separe person only through a verified link: the person asks Separe for a one-time code
@@ -11,22 +12,20 @@
 //      senders get instructions and nothing else.
 //   4. A linked person's message is one assistant turn with their own access (the same role, datasets, types, ai:use,
 //      budgets and fixed floor as in the Studio), run trigger `chat`, provenance `chat:<platform>`. The answer streams
-//      into the thread: the first text posts a message, later text edits it at most once a second.
+//      into the thread: the first text posts a message, later text edits it about once a second.
 //   5. Decisions happen in direct messages only: a held call (Run / Cancel), a proposal (Apply / Discard) and a Needs
 //      you item (Approve / Reject with a reason) are cards; a click is decided with the clicker's own access and the
-//      card is updated in place. Shared spaces get answers only when the connection allows it, and never cards.
+//      card is updated in place (Google Chat and Teams in the answer; Slack and Teams through the queue, by an edit). Shared spaces get answers only when the connection allows it, and never cards.
 //   6. New Inbox rows a person wants in chat (Account › Notifications, the chat switch per kind) are sent as direct
 //      messages through a connection of the row's project where the person talked to the app before.
-import { createPrivateKey } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
 import type { Project, User } from '../store/types.ts'
 import type { Ctx } from '../content/types.ts'
 import { SepareError } from '../lib/errors.ts'
-import { isObj } from '../lib/json.ts'
 import { nowIso, sha256 } from '../lib/ids.ts'
-import { sealSecrets, secretState } from '../lib/secrets.ts'
+import { sealSecrets } from '../lib/secrets.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { requestContext } from '../identity/request.ts'
 import { RateLimiter, perMinute, type RateWindow } from '../lib/rate-limit.ts'
@@ -41,13 +40,15 @@ import { registerInboxSink, type InboxRow } from '../inbox/notify.ts'
 import { assistant } from '../ai/assistant/service.ts'
 import { ChatStore, EVENT_RETENTION_DAYS } from './store.ts'
 import { googleChat } from './google-chat.ts'
+import { slack } from './slack.ts'
+import { projectsForUser } from '../organizations/access.ts'
 import { CARD_ACTIONS, REASON_INPUT, callCard, noticeCard, proposalCard, taskCard } from './cards.ts'
-import { CHAT_PLATFORMS, PLATFORM_TITLES, type ChatAdapter, type ChatClickEvent, type ChatConnection, type ChatMessageEvent, type ChatOut, type ChatPlatform, type InboundRequest } from './types.ts'
+import { CHAT_PLATFORMS, PLATFORM_TITLES, invalidConnection as invalid, type ChatAdapter, type ChatAddedEvent, type ChatClickEvent, type ChatInbound, type ChatConnection, type ChatMessageEvent, type ChatOut, type ChatPlatform, type InboundRequest } from './types.ts'
 
 /** How long a link code works. */
 export const CODE_TTL_MS = 10 * 60_000
-/** At most one edit of a streamed answer a second (Google Chat allows about one write a second per space). */
-export const EDIT_INTERVAL_MS = 1000
+/** How long a click waits for its decision before the platform is told it is being worked on (Teams gives up after about ten seconds). */
+const CLICK_ANSWER_MS = 8000
 /** Messages one connection takes in: a minute and an hour (more are dropped; the platform is not asked to retry). */
 export const CONNECTION_LIMITS: RateWindow[] = [{ limit: 60, windowMs: 60_000 }, { limit: 600, windowMs: 3_600_000 }]
 /** Messages one chat account sends a minute. */
@@ -57,13 +58,15 @@ export const MAX_EVENT_BYTES = 256 * 1024
 /** A connection with this many failures in a row shows as failing. */
 const FAILING_AFTER = 3
 
-const ADAPTERS: Record<ChatPlatform, ChatAdapter> = { google_chat: googleChat }
+const ADAPTERS: Record<ChatPlatform, ChatAdapter> = { google_chat: googleChat, slack }
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
 const LINK = /^\/?link\s+([A-Za-z0-9]{6,12})$/i
 const UNLINK = /^\/?unlink$/i
+const TOO_FAST = 'You are sending messages faster than I can answer. Wait a minute, then ask again.'
 const HELP = /^\/?(help|\?)$/i
 
-const invalid = (message: string, hint: string, field?: string) => new SepareError(422, 'invalid_chat_connection', message, { hint, ...(field ? { details: { field } } : {}) })
+/** How a code is stored: with the connection it is for, so it works nowhere else. */
+const codeHash = (code: string, connectionId: string | null) => sha256(connectionId ? `${code}:${connectionId}` : code)
 const notFound = (id: string) => new SepareError(404, 'not_found', `Chat connection ${id} not found`, { hint: 'GET /v1/projects/<pid>/chat-connections (call_api over MCP) lists the project\'s connections' })
 
 export type ConnectionState = 'setup' | 'active' | 'failing' | 'off'
@@ -84,6 +87,7 @@ export class ChatService {
   #work = new Set<Promise<unknown>>()
   #connLimit = new RateLimiter(CONNECTION_LIMITS)
   #senderLimit = new RateLimiter(perMinute(SENDER_LIMIT))
+  #noteLimit = new RateLimiter(perMinute(1))
   constructor(app: App) { this.app = app; this.store = new ChatStore(app.admin.db) }
 
   #private() { return this.allowPrivate ?? allowPrivateNetwork(this.app.config.publicUrl) }
@@ -110,7 +114,7 @@ export class ChatService {
   view(c: ChatConnection) {
     return {
       id: c.id, platform: c.platform, platformTitle: PLATFORM_TITLES[c.platform], name: c.name, dataset: c.dataset, enabled: c.enabled, sharedSpaces: c.sharedSpaces,
-      projectNumber: c.config.projectNumber ?? null, clientEmail: c.config.clientEmail ?? null, serviceAccountKey: secretState(c.secrets, 'privateKey'),
+      ...this.adapter(c.platform).view(c), manifest: this.adapter(c.platform).manifest?.(c, { eventsUrl: this.eventsUrl(c), publicUrl: this.app.config.publicUrl }) ?? null,
       state: this.stateOf(c), missing: this.adapter(c.platform).required(c), eventsUrl: this.eventsUrl(c), people: this.store.linkedUsers(c.id),
       channels: c.projectId ? this.store.channelsUsing(c.projectId, c.id) : [], // the notification channels that send through it
       lastEventAt: c.lastEventAt, lastSentAt: c.lastSentAt, lastFailedAt: c.lastFailedAt, lastError: c.lastError, consecutiveFailures: c.consecutiveFailures, createdAt: c.createdAt, updatedAt: c.updatedAt,
@@ -125,45 +129,27 @@ export class ChatService {
 
   /**
    * Create (id null) or change a connection. A connection can be saved without its credentials (state "setup"): the
-   * events URL comes first, the Cloud project needs it. `dry`: check and answer what would be saved, store nothing.
+   * events URL comes first, the platform's app needs it. `dry`: check and answer what would be saved, store nothing and
+   * ask the platform nothing.
    */
-  upsert(access: Access, id: string | null, b: Record<string, unknown>, dry: boolean) {
+  async upsert(access: Access, id: string | null, b: Record<string, unknown>, dry: boolean) {
     const projectId = access.projectId
     const cur = id ? this.connection(projectId, id) : null
-    const known = ['platform', 'name', 'dataset', 'projectNumber', 'serviceAccountKey', 'enabled', 'sharedSpaces']
-    for (const k of Object.keys(b)) if (!known.includes(k)) throw new SepareError(400, 'bad_request', `Unknown field "${k}"`, { details: { field: k }, hint: `Fields: ${known.join(', ')}` })
     const platform = (b.platform ?? cur?.platform ?? 'google_chat') as ChatPlatform
-    if (!(CHAT_PLATFORMS as readonly unknown[]).includes(platform)) throw invalid(`platform must be one of ${CHAT_PLATFORMS.join(', ')}`, 'Google Chat is the platform this server connects to (google_chat)', 'platform')
+    if (!(CHAT_PLATFORMS as readonly unknown[]).includes(platform)) throw invalid(`platform must be one of ${CHAT_PLATFORMS.join(', ')}`, 'This server connects Google Chat (google_chat), Slack (slack) and Microsoft Teams (teams)', 'platform')
+    const ad = this.adapter(cur?.platform ?? platform)
+    const known = ['platform', 'name', 'dataset', ...ad.fields, 'enabled', 'sharedSpaces']
+    for (const k of Object.keys(b)) if (!known.includes(k)) throw new SepareError(400, 'bad_request', `Unknown field "${k}"`, { details: { field: k }, hint: `Fields of a ${PLATFORM_TITLES[ad.platform]} connection: ${known.join(', ')}` })
     if (cur && b.platform !== undefined && b.platform !== cur.platform) throw invalid('The platform of a connection cannot change', 'Create another connection for another platform', 'platform')
     const name = b.name === undefined ? cur?.name ?? PLATFORM_TITLES[platform] : typeof b.name === 'string' && b.name.trim() && b.name.length <= 100 ? b.name.trim() : null
-    if (name === null) throw invalid('name is 1 to 100 characters', 'A name people recognize, e.g. "Google Chat"', 'name')
+    if (name === null) throw invalid('name is 1 to 100 characters', 'A name people recognize, e.g. "Team chat"', 'name')
     let dataset = cur?.dataset ?? null
     if (b.dataset !== undefined) {
       if (b.dataset !== null && typeof b.dataset !== 'string') throw invalid('dataset is a dataset name or null', 'null uses the project\'s default dataset', 'dataset')
       if (b.dataset && !this.app.admin.dataset(projectId, b.dataset)) throw new SepareError(404, 'not_found', `Dataset ${b.dataset} not found`, { hint: 'Name one of the project\'s datasets, or null for its default' })
       dataset = (b.dataset as string | null) || null
     }
-    const config = { ...(cur?.config ?? {}) }
-    if (b.projectNumber !== undefined) {
-      if (b.projectNumber === null || b.projectNumber === '') delete config.projectNumber
-      else if (typeof b.projectNumber === 'string' && /^\d{6,20}$/.test(b.projectNumber.trim())) config.projectNumber = b.projectNumber.trim()
-      else throw invalid('projectNumber is the Google Cloud project number (digits)', 'Google Cloud console › the Chat app\'s project › Dashboard: Project number', 'projectNumber')
-    }
-    let secretChange: Record<string, string | null> = {}
-    if (b.serviceAccountKey !== undefined) {
-      if (b.serviceAccountKey === null) { secretChange = { privateKey: null }; delete config.clientEmail }
-      else {
-        let key: unknown = b.serviceAccountKey
-        if (typeof key === 'string') { try { key = JSON.parse(key) } catch { key = null } }
-        const k = isObj(key) ? key as { client_email?: unknown; private_key?: unknown } : {}
-        const readable = (pem: string) => { try { createPrivateKey(pem); return true } catch { return false } }
-        if (typeof k.client_email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(k.client_email) || typeof k.private_key !== 'string' || !k.private_key.includes('PRIVATE KEY') || !readable(k.private_key)) {
-          throw invalid('serviceAccountKey is the JSON key file of the Chat app\'s service account', 'Google Cloud console › IAM › Service accounts › the account › Keys › Add key › JSON; paste the whole file', 'serviceAccountKey')
-        }
-        config.clientEmail = k.client_email
-        secretChange = { privateKey: k.private_key }
-      }
-    }
+    const change = ad.settings(cur?.config ?? {}, b)
     const bool = (v: unknown, field: string, def: boolean) => {
       if (v === undefined) return def
       if (typeof v !== 'boolean') throw invalid(`${field} is true or false`, field === 'sharedSpaces' ? 'true lets the app answer in spaces with more people (answers there are visible to everyone in the space)' : 'false stops the app without removing it', field)
@@ -171,24 +157,30 @@ export class ChatService {
     }
     const enabled = bool(b.enabled, 'enabled', cur?.enabled ?? true)
     const sharedSpaces = bool(b.sharedSpaces, 'sharedSpaces', cur?.sharedSpaces ?? false)
-    const secrets = Object.keys(secretChange).length ? (dry ? { ...(cur?.secrets ?? {}), ...(secretChange.privateKey ? { privateKey: { value: '', hint: null, updatedAt: nowIso() } } : {}) } : sealSecrets(cur?.secrets ?? {}, secretChange)) : cur?.secrets ?? {}
-    if (secretChange.privateKey === null) delete secrets.privateKey
+    // The platform is asked last, when everything else is valid; a refused credential saves nothing.
+    const config = dry || !ad.identify ? change.config : await ad.identify(change.config, change.secrets, { allowPrivate: this.#private() })
+    const secrets = !Object.keys(change.secrets).length ? cur?.secrets ?? {}
+      : dry ? Object.fromEntries(Object.entries({ ...(cur?.secrets ?? {}), ...Object.fromEntries(Object.entries(change.secrets).map(([k, v]) => [k, v === null ? null : { value: '', hint: null, updatedAt: nowIso() }])) }).filter(([, v]) => v !== null)) as ChatConnection['secrets']
+        : sealSecrets(cur?.secrets ?? {}, change.secrets)
     const next: ChatConnection = { ...(cur ?? { id: 'chc_new', organizationId: null, projectId, platform, createdBy: access.author, createdAt: nowIso(), updatedAt: nowIso(), lastEventAt: null, lastSentAt: null, lastFailedAt: null, lastError: null, consecutiveFailures: 0 }),
       name, dataset, config, secrets, enabled, sharedSpaces }
-    const changed = cur ? ['name', 'dataset', 'enabled', 'sharedSpaces'].filter((f) => (cur as unknown as Record<string, unknown>)[f] !== (next as unknown as Record<string, unknown>)[f])
-      .concat(b.projectNumber !== undefined && cur.config.projectNumber !== config.projectNumber ? ['projectNumber'] : [], Object.keys(secretChange).length ? ['serviceAccountKey'] : []) : []
-    if (dry) return { dryRun: true, valid: true, connection: { ...this.view(next), ...(cur ? {} : { id: null, eventsUrl: null }) }, ...(cur ? { changed } : {}) }
+    const changed = cur ? [...['name', 'dataset', 'enabled', 'sharedSpaces'].filter((f) => (cur as unknown as Record<string, unknown>)[f] !== (next as unknown as Record<string, unknown>)[f]), ...change.changed] : []
+    // Another app may stand behind the connection now: whoever linked an account did it with the former one.
+    const relink = !!cur && (change.changed.some((f) => ad.relinkOn.includes(f)) || (!dry && ad.relinkOn.includes('teamId') && cur.config.teamId !== config.teamId))
+    const unlinked = relink ? this.store.linksThrough(cur!.id) : 0
+    if (dry) return { dryRun: true, valid: true, connection: { ...this.view(next), ...(cur ? {} : { id: null, eventsUrl: null }) }, ...(cur ? { changed, unlinks: unlinked } : {}) }
     let saved: ChatConnection
     if (cur) {
       this.store.updateConnection(cur.id, next)
+      if (unlinked) this.store.deleteLinksThrough(cur.id)
       saved = this.store.connection(cur.id)!
     } else {
       const newId = this.store.insertConnection({ projectId, platform, name, dataset, config, secrets, enabled, sharedSpaces, createdBy: access.author })
       saved = this.store.connection(newId)!
     }
     this.app.activity.record({ action: cur ? 'chat.connection_updated' : 'chat.connection_created', projectId, actor: access, target: { type: 'chat_connection', id: saved.id, label: saved.name },
-      details: { name: saved.name, platform: saved.platform, ...(cur ? { fields: changed } : {}), state: this.stateOf(saved) } })
-    return { connection: this.view(saved) }
+      details: { name: saved.name, platform: saved.platform, ...(cur ? { fields: changed } : {}), ...(unlinked ? { unlinked } : {}), state: this.stateOf(saved) } })
+    return { connection: this.view(saved), ...(cur ? { unlinked } : {}) }
   }
 
   remove(access: Access, id: string) {
@@ -213,21 +205,21 @@ export class ChatService {
   async test(access: Access, id: string, b: Record<string, unknown>) {
     const c = this.connection(access.projectId, id)
     const missing = this.adapter(c.platform).required(c)
-    if (missing.length) throw new SepareError(409, 'chat_connection_incomplete', `The connection is not set up yet: ${missing.join(', ')} missing`, { details: { missing }, hint: 'Add the Cloud project number and the service account key (PATCH the connection), then test again' })
+    if (missing.length) throw new SepareError(409, 'chat_connection_incomplete', `The connection is not set up yet: ${missing.join(', ')} missing`, { details: { missing }, hint: `${this.adapter(c.platform).hints.setup} (PATCH the connection), then test again` })
     const space = b.space === undefined || b.space === null || b.space === '' ? null : String(b.space)
+    const thread = space ? this.adapter(c.platform).spaceThread(space) : null // 422 when it is not a space of this platform
     let ok = true, error: string | null = null, messageId: string | null = null
     try {
       await this.adapter(c.platform).check(c, { allowPrivate: this.#private() })
-      if (space) {
+      if (thread) {
         const who = access.principal.kind === 'user' ? access.principal.user.name || access.principal.user.email : 'an agent'
-        messageId = await this.adapter(c.platform).post(c, this.adapter(c.platform).spaceThread(space), { text: `Test message from Separe (${this.app.project(access.projectId).name}), sent by ${who}. The connection works.` }, { allowPrivate: this.#private() })
+        messageId = await this.adapter(c.platform).post(c, thread, { text: `Test message from Separe (${this.app.project(access.projectId).name}), sent by ${who}. The connection works.` }, { allowPrivate: this.#private() })
       }
       this.store.sent(c.id)
     } catch (e) {
       ok = false
       error = e instanceof SepareError ? `${e.message}${e.hint ? ` (${e.hint})` : ''}` : (e as Error).message
       this.store.failed(c.id, error)
-      if (e instanceof SepareError && e.code === 'invalid_notification_channel') throw e
     }
     this.app.activity.record({ action: 'chat.connection_tested', projectId: access.projectId, actor: access, outcome: ok ? 'success' : 'failed', target: { type: 'chat_connection', id: c.id, label: c.name }, details: { name: c.name, ok, ...(space ? { space } : {}), ...(error ? { error: clip(error, 300) } : {}) } })
     return { ok, checked: space ? ['credentials', 'message'] : ['credentials'], messageId, error, connection: this.view(this.store.connection(c.id)!) }
@@ -235,18 +227,34 @@ export class ChatService {
 
   // ------------------------------------------------------------------------------------------------ a person's chat accounts
 
-  /** A one-time code the person sends to the app in a direct message ("link <code>"); shown once, valid ten minutes. */
-  linkCode(user: User) {
+  /**
+   * A one-time code the person sends to the app in a direct message ("link <code>"); shown once, valid ten minutes.
+   * With `connectionId` it works in that app only, so another project's app that gets to see it cannot use it; Slack and
+   * Teams accept no other code (a link there holds for one connection).
+   */
+  linkCode(user: User, connectionId: string | null = null) {
+    if (connectionId !== null && !this.appsOf(user).some((a) => a.connectionId === connectionId)) throw new SepareError(404, 'not_found', `Chat app ${connectionId} not found`, { hint: 'GET /v1/auth/chat-links lists the chat apps of your projects (apps)' })
     let code = ''
     const bytes = new Uint8Array(8)
     crypto.getRandomValues(bytes)
     for (const b of bytes) code += CODE_ALPHABET[b % CODE_ALPHABET.length]
     const expiresAt = new Date(Date.now() + CODE_TTL_MS).toISOString()
-    this.store.putCode(sha256(code), user.id, expiresAt)
-    return { code, expiresAt, message: `link ${code}`, hint: 'Send this message to the Separe app in a direct message in your chat within 10 minutes. The code works once.' }
+    this.store.putCode(codeHash(code, connectionId), user.id, expiresAt)
+    return { code, expiresAt, connectionId, message: `link ${code}`, hint: 'Send this message to the Separe app in a direct message in your chat within 10 minutes. The code works once.' }
+  }
+  /** The chat apps a person can link an account to: set up and on, in a project they may read. */
+  appsOf(user: User) {
+    return projectsForUser(this.app, user).filter((p) => chatOn(this.app, p.id)).flatMap((p) => this.store.connections(p.id)
+      .filter((c) => c.enabled && !this.adapter(c.platform).required(c).length && typeof this.#ctxOf(c, user) !== 'string')
+      .map((c) => ({ connectionId: c.id, name: c.name, platform: c.platform, platformTitle: PLATFORM_TITLES[c.platform], project: { id: p.id, name: p.name } })))
   }
   links(user: User) {
-    return this.store.linksOf(user.id).map((l) => ({ id: l.id, platform: l.platform, platformTitle: PLATFORM_TITLES[l.platform], displayName: l.displayName, linkedAt: l.linkedAt, lastUsedAt: l.lastUsedAt }))
+    return this.store.linksOf(user.id).map((l) => {
+      // Where a link holds for one app, its name tells two of them apart.
+      const conn = this.adapter(l.platform).linksPerConnection && l.connectionId ? this.store.connection(l.connectionId) : null
+      const project = conn ? this.app.admin.project(conn.projectId!) : null
+      return { id: l.id, platform: l.platform, platformTitle: PLATFORM_TITLES[l.platform], displayName: l.displayName, app: conn && project ? { connectionId: conn.id, name: conn.name, project: project.name } : null, linkedAt: l.linkedAt, lastUsedAt: l.lastUsedAt }
+    })
   }
   unlink(user: User, id: string) {
     const l = this.store.link(id)
@@ -267,27 +275,68 @@ export class ChatService {
     if (!conn || conn.projectId !== projectId) throw notFound(connectionId)
     const ad = this.adapter(conn.platform)
     if (!(await ad.verify(conn, req, { allowPrivate: this.#private() }))) {
-      throw new SepareError(401, 'chat_signature_invalid', 'The request is not signed by the chat platform for this connection', { hint: ad.required(conn).length ? 'The connection is not set up yet: add the Cloud project number in Settings › Notifications › Chat app' : 'Check the connection\'s Cloud project number, and that the Chat app\'s authentication audience is "Project number"' })
+      throw new SepareError(401, 'chat_signature_invalid', 'The request is not signed by the chat platform for this connection', { hint: ad.required(conn).length ? `The connection is not set up yet (Settings › Notifications › Chat app). ${ad.hints.setup}` : ad.hints.signature })
     }
     if (req.tooLarge) throw new SepareError(413, 'payload_too_large', 'The event is too large', { hint: `At most ${MAX_EVENT_BYTES} bytes` })
     let body: unknown
-    try { body = JSON.parse(req.raw) } catch { throw new SepareError(400, 'bad_request', 'The body is not JSON') }
-    const e = ad.parse(body)
+    try { body = ad.body ? ad.body(req.raw) : JSON.parse(req.raw) } catch { throw new SepareError(400, 'bad_request', 'The body is not JSON') }
+    const e = ad.parse(body, conn)
+    if (e?.kind === 'handshake') return e.answer
+    // Signed for this app, from another workspace or tenant: refused before anything is said or stored.
+    if (e && ad.workspaceOf && (!e.workspace || e.workspace !== ad.workspaceOf(conn))) {
+      throw new SepareError(403, 'chat_workspace_refused', 'The request comes from another workspace than the connected one', { hint: 'A connection answers one Slack workspace or Teams tenant. Connect another project, or save the credentials of the right app' })
+    }
     this.store.heard(conn.id)
     if (!e || !conn.enabled) return {}
     if (e.kind === 'added') {
-      const shared = e.spaceType === 'shared'
-      return ad.addedAnswer(e, shared && !conn.sharedSpaces
-        ? 'Hi. I answer in direct messages only: send me a direct message.'
-        : `Hi, I am the Separe assistant of ${this.app.project(projectId).name}. ${this.store.linkOf(conn.platform, e.workspace, e.senderId) ? 'Ask me anything.' : 'First link your Separe account: in Separe, open Account › Chat accounts, get a code and send it to me here as: link <code>'}`)
+      if (ad.addedAnswer) return ad.addedAnswer(e, this.#greeting(conn, e))
+      const id = this.store.enqueue(conn.id, `added:${e.eventId}`, 'added', e)
+      if (id) void this.#track(this.#process(id))
+      return {}
     }
-    if (e.kind === 'click') return ad.clickAnswer(e, await viaChat(conn, () => this.#click(conn, e)))
+    if (e.kind === 'click') return this.#clicked(conn, ad, e)
     if (e.isBot || !e.senderId || !e.text) return {}
     if (!this.#connLimit.take(conn.id).ok) return {}
-    if (!this.#senderLimit.take(`${conn.id}|${e.senderId}`).ok) return { text: 'You are sending messages faster than I can answer. Wait a minute, then ask again.' }
+    if (!this.#senderLimit.take(`${conn.id}|${e.senderId}`).ok) {
+      if (!ad.queued) return { text: TOO_FAST }
+      if (this.#noteLimit.take(`${conn.id}|${e.senderId}`).ok) void this.#track(this.#post(conn, e.threadId, { text: TOO_FAST }).catch((err) => this.store.failed(conn.id, (err as Error).message)))
+      return {}
+    }
     const id = this.store.enqueue(conn.id, e.messageId, 'message', e)
     if (id) void this.#track(this.#process(id))
     return {}
+  }
+
+  /** What the app says when it is added to a space or a direct message. */
+  #greeting(conn: ChatConnection, e: ChatAddedEvent): string {
+    if (e.spaceType === 'shared' && (!conn.sharedSpaces || e.external)) return 'Hi. I answer in direct messages only: send me a direct message.'
+    return `Hi, I am the Separe assistant of ${this.app.project(conn.projectId!).name}. ${this.#personOf(conn, e) ? 'Ask me anything.' : 'First link your Separe account: in Separe, open Account › Chat accounts, get a code and send it to me here as: link <code>'}`
+  }
+
+  /**
+   * A click. Google Chat waits for the decision and shows it. Slack and Teams go through the queue (a retry decides
+   * nothing twice, a stopped process finishes it) and the card is edited; Teams also shows what is known in time.
+   */
+  async #clicked(conn: ChatConnection, ad: ChatAdapter, e: ChatClickEvent): Promise<unknown> {
+    if (!ad.queued) return ad.clickAnswer!(e, await viaChat(conn, () => this.#click(conn, e)))
+    const say = (out: ChatOut) => ad.clickAnswer?.(e, out) ?? {}
+    if (!e.senderId || !this.#connLimit.take(conn.id).ok || !this.#senderLimit.take(`${conn.id}|${e.senderId}`).ok) return say({ text: TOO_FAST, refused: true })
+    const id = this.store.enqueue(conn.id, `click:${e.eventId}`, 'click', e)
+    if (!id) return say({ text: 'This click is already being handled.', refused: true })
+    const work = this.#track(this.#process(id))
+    if (!ad.clickAnswer) { void work.then((out) => this.#refusal(conn, e, out)); return {} }
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<'late'>((done) => { timer = setTimeout(() => done('late'), CLICK_ANSWER_MS) })
+    const out = await Promise.race([work, late])
+    clearTimeout(timer)
+    if (out !== 'late') return say(out ?? { text: 'Not done. Open it in Separe.', refused: true })
+    void work.then((o) => this.#refusal(conn, e, o))
+    return say({ text: 'Working on it. The card changes when it is done.', refused: true })
+  }
+  /** Why a click decided nothing, said in the direct message it came from (the card stays as it is). */
+  #refusal(conn: ChatConnection, e: ChatClickEvent, out: ChatOut | null): Promise<void> {
+    if (!out?.refused || !out.text || e.spaceType !== 'direct') return Promise.resolve()
+    return this.#track(this.#post(conn, e.threadId, { text: out.text }).then(() => {}, (err) => this.store.failed(conn.id, (err as Error).message)))
   }
 
   /** Answer the queued events that are due (the job; also what a stopped process left). */
@@ -296,21 +345,32 @@ export class ChatService {
     this.store.prune(new Date(Date.now() - EVENT_RETENTION_DAYS * 86_400_000).toISOString())
   }
 
-  async #process(id: string): Promise<void> {
+  /** One queued event; returns what a click came to. */
+  async #process(id: string): Promise<ChatOut | null> {
     const now = Date.now()
-    if (!this.store.claim(id, now)) return
+    if (!this.store.claim(id, now)) return null
     const row = this.store.event(id)
     const conn = row ? this.store.connection(row.connectionId) : null
-    if (!row || !conn || !conn.enabled || !conn.projectId || !chatOn(this.app, conn.projectId)) { if (row) this.store.finish(id, 'skipped'); return }
+    if (!row || !conn || !conn.enabled || !conn.projectId || !chatOn(this.app, conn.projectId) || this.app.admin.isArchived(conn.projectId) || this.app.admin.suspendedOrganization(conn.projectId)) { if (row) this.store.finish(id, 'skipped'); return null }
     try {
-      await viaChat(conn, () => this.#answer(conn, row.payload as ChatMessageEvent))
+      const e = row.payload as ChatInbound
+      let out: ChatOut | null = null
+      if (e.kind === 'message') await viaChat(conn, () => this.#answer(conn, e))
+      else if (e.kind === 'added') await this.#post(conn, e.threadId, { text: this.#greeting(conn, e) })
+      else {
+        out = await viaChat(conn, () => this.#click(conn, e))
+        // Decided: a card that cannot be edited is no reason to decide again.
+        if (!out.refused && e.messageId) await this.adapter(conn.platform).edit(conn, e.messageId, out, { allowPrivate: this.#private() }).catch((err) => this.store.failed(conn.id, (err as Error).message))
+      }
       this.store.finish(id, 'done')
+      return out
     } catch (e) {
       const msg = (e as Error).message ?? String(e)
       this.store.failed(conn.id, msg)
       const f = this.store.queue.failure(row.attempts, Date.now())
       if (f.gaveUp) this.store.finish(id, 'failed', msg)
       else this.store.retry(id, f.attempts, f.nextAttemptAt!, msg)
+      return null
     }
   }
 
@@ -318,9 +378,11 @@ export class ChatService {
     return this.adapter(conn.platform).post(conn, threadId, m, { allowPrivate: this.#private() }).then((id) => { this.store.sent(conn.id); return id })
   }
 
+  /** Where a link of this connection counts (ChatAdapter.linksPerConnection). */
+  #scope(conn: ChatConnection, workspace: string) { return this.adapter(conn.platform).linksPerConnection ? `${workspace}/${conn.id}` : workspace }
   /** The person behind a chat account: a verified link to an active person, or null. */
   #personOf(conn: ChatConnection, e: { workspace: string; senderId: string }): { user: User; linkId: string } | null {
-    const link = this.store.linkOf(conn.platform, e.workspace, e.senderId)
+    const link = this.store.linkOf(conn.platform, this.#scope(conn, e.workspace), e.senderId)
     const user = link ? this.app.admin.userById(link.userId) : null
     return link && user && user.status === 'active' ? { user, linkId: link.id } : null
   }
@@ -339,11 +401,13 @@ export class ChatService {
     // 1. "link <code>": the signed event proves the chat account, the code the person. In direct messages only.
     const linkCmd = LINK.exec(m.text)
     if (linkCmd) {
-      if (!direct) { await this.#post(conn, m.threadId, { text: 'Send the code in a direct message to me, not in a shared space.' }); return }
-      const userId = this.store.takeCode(sha256(linkCmd[1].toUpperCase()))
+      const code = linkCmd[1].toUpperCase()
+      const userId = this.store.takeCode(codeHash(code, conn.id)) ?? (this.adapter(conn.platform).linksPerConnection ? null : this.store.takeCode(codeHash(code, null)))
+      // Everyone in the space can read it: the code is spent, so nobody else links with it.
+      if (!direct) { await this.#post(conn, m.threadId, { text: 'Never send a code in a shared space: this one no longer works. Get a new one in Separe and send it to me in a direct message.' }); return }
       const user = userId ? this.app.admin.userById(userId) : null
-      if (!user || user.status !== 'active') { await this.#post(conn, m.threadId, { text: 'That code is not valid or has expired. Get a new one in Separe: Account › Chat accounts.' }); return }
-      this.store.setLink({ userId: user.id, platform: conn.platform, workspace: m.workspace, platformUserId: m.senderId, displayName: m.senderName || null, connectionId: conn.id })
+      if (!user || user.status !== 'active') { await this.#post(conn, m.threadId, { text: 'That code is not valid or has expired. Get a new one for this app in Separe: Account › Chat accounts.' }); return }
+      this.store.setLink({ userId: user.id, platform: conn.platform, workspace: this.#scope(conn, m.workspace), platformUserId: m.senderId, displayName: m.senderName || null, connectionId: conn.id })
       this.store.setThread(conn.id, m.threadId, user.id, { direct: true })
       this.app.activity.record({ action: 'chat.account_linked', projectId: conn.projectId, actor: { kind: 'user', user }, target: { type: 'user', id: user.id, label: user.name || user.email }, details: { platform: conn.platform, connectionId: conn.id } })
       await this.#post(conn, m.threadId, { text: `Linked. I answer you as ${user.name || user.email}, with your access in Separe. Things that wait for your decision arrive here too (Account › Chat accounts chooses which). Send "unlink" to undo this.` })
@@ -359,7 +423,7 @@ export class ChatService {
       await this.#post(conn, m.threadId, { text: 'Unlinked. I no longer know you here; link again from Separe whenever you want.' })
       return
     }
-    if (!direct && !conn.sharedSpaces) { await this.#post(conn, m.threadId, { text: 'Ask me in a direct message: answers here would be visible to everyone in this space.' }); return }
+    if (!direct && (!conn.sharedSpaces || m.external)) { await this.#post(conn, m.threadId, { text: 'Ask me in a direct message: answers here would be visible to everyone in this space.' }); return }
     const ctx = this.#ctxOf(conn, user)
     if (typeof ctx === 'string') { await this.#post(conn, m.threadId, { text: ctx }); return }
     this.store.usedLink(who.linkId)
@@ -384,7 +448,7 @@ export class ChatService {
       if (!body || body === shown) return
       try {
         if (!messageId) { messageId = await this.#post(conn, threadId, { text: body }); shown = body; lastEdit = Date.now(); return }
-        if (!final && Date.now() - lastEdit < EDIT_INTERVAL_MS) return
+        if (!final && Date.now() - lastEdit < this.adapter(conn.platform).editIntervalMs) return
         await this.adapter(conn.platform).edit(conn, messageId, { text: body }, { allowPrivate: this.#private() })
         shown = body; lastEdit = Date.now()
       } catch (e) {
@@ -427,7 +491,7 @@ export class ChatService {
 
   /** A click on a card: decided now with the clicker's own access; the answer is the card as it is after. */
   async #click(conn: ChatConnection, e: ChatClickEvent): Promise<ChatOut> {
-    const refuse = (text: string): ChatOut => ({ text })
+    const refuse = (text: string): ChatOut => ({ text, refused: true })
     if (e.spaceType !== 'direct') return refuse('Decide in a direct message with me.')
     const who = this.#personOf(conn, e)
     if (!who) return refuse('I don\'t know you yet. In Separe, open Account › Chat accounts, get a code and send it to me as: link <code>')
@@ -444,7 +508,7 @@ export class ChatService {
       try { task = getTask(this.app, ctx.access, p.task ?? '') } catch (err) { return refuse(failed(err)) }
       const show = (outcome: string | null) => ({ card: taskCard(task, url(taskPath(task)), { project: ctx.project.name, outcome }) })
       if (!decision) return show(null)
-      if (decision === 'reject' && !reason) return { text: 'Write a reason in the field, then click Reject again.', card: taskCard(task, url(taskPath(task)), { project: ctx.project.name }) }
+      if (decision === 'reject' && !reason) return { refused: true, text: 'Write a reason in the field, then click Reject again.', card: taskCard(task, url(taskPath(task)), { project: ctx.project.name }) }
       try {
         task = await decideTask(this.app, ctx.access, task.id, { decision, ...(reason ? { comment: reason } : {}) })
         return show(task.status === 'open' ? `Your approval is recorded; it waits for more approvals (${who.user.name || who.user.email}).` : `${decision === 'approve' ? 'Approved' : 'Rejected'} by ${who.user.name || who.user.email}${reason ? `: ${reason}` : ''}.${task.outcome ? ` ${task.outcome}` : ''}`)
@@ -484,9 +548,9 @@ export class ChatService {
     const links = this.store.linksOf(userId)
     if (!links.length) return null
     for (const conn of this.store.connections(projectId)) {
-      if (!conn.enabled || this.adapter(conn.platform).required(conn).length || !links.some((l) => l.platform === conn.platform)) continue
+      if (!conn.enabled || this.adapter(conn.platform).required(conn).length || !links.some((l) => l.platform === conn.platform && (!this.adapter(conn.platform).linksPerConnection || l.connectionId === conn.id))) continue
       const threadId = this.store.directThread(conn.id, userId)
-      if (threadId) return { conn, threadId }
+      if (threadId) return { conn, threadId: this.adapter(conn.platform).noticeThread?.(threadId) ?? threadId }
     }
     return null
   }

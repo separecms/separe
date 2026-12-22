@@ -19,36 +19,14 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { createSign, generateKeyPairSync, verify } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { securityHarness } from './security-helpers.ts'
+import { FakeChat } from './chat-helpers.ts'
 import { agents } from '../src/agent/index.ts'
-import type { ChatEvent, ChatRequest, ChatToolCall, LlmProvider } from '../src/ai/provider.ts'
 import { setBuiltin } from '../src/ai/agents.ts'
 import { chat } from '../src/chat/service.ts'
 import { setGoogleApiBase, parseGoogleChatEvent, chatText } from '../src/chat/google-chat.ts'
 import { notify } from '../src/inbox/notify.ts'
 import { stmt } from '../src/store/sqlite/db.ts'
 import { parseActivityDims } from '../src/activity/filters.ts'
-
-type Step = () => { text?: string[]; calls?: { name: string; args: Record<string, unknown> }[] }
-/** The scripted model: text in chunks (streamed into one chat message), or tool calls. */
-class FakeChat implements LlmProvider {
-  name = 'fake'
-  model = 'fake-chat-1'
-  canSeeImages: boolean | null = null
-  canReadPdf = false
-  requests: ChatRequest[] = []
-  script: Step[] = []
-  async complete(): Promise<never> { throw new Error('not used') }
-  async *chat(req: ChatRequest): AsyncGenerator<ChatEvent> {
-    this.requests.push(req)
-    const n = this.requests.length
-    const r = (this.script.shift() ?? ((): ReturnType<Step> => ({ text: ['Done.'] })))()
-    for (const t of r.text ?? []) yield { type: 'text', text: t }
-    const toolCalls: ChatToolCall[] = (r.calls ?? []).map((c, i) => ({ id: `call_${n}_${i}`, name: c.name, arguments: c.args }))
-    for (const call of toolCalls) yield { type: 'tool_call', call }
-    yield { type: 'done', result: { stopReason: toolCalls.length ? 'tool_use' : 'end', model: this.model, provider: this.name,
-      message: { role: 'assistant', content: (r.text ?? []).join(''), ...(toolCalls.length ? { toolCalls } : {}) }, usage: { inputTokens: 100, outputTokens: 20 }, raw: { stopReason: 'stub', usage: {} } } }
-  }
-}
 
 // ------------------------------------------------------------------------------------------------ the local "Google"
 const googleKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -203,10 +181,14 @@ test('an unknown sender gets instructions only, and a display name never links',
 
 test('linking: a code from Account › Chat accounts, sent in a direct message; once; a replay is answered once', async () => {
   assert.equal((await call('POST', '/v1/auth/chat-link-codes', { token: await h.token(['content:read']) })).status, 401, 'a project token is not a person')
-  const code = (await call('POST', '/v1/auth/chat-link-codes', { cookie: editor.cookie, csrf: editor.csrf })).json.code as string
-  assert.match(code, /^[A-Z0-9]{8}$/)
-  await send(event(`link ${code}`, { shared: true }))
+  const newCode = async () => (await call('POST', '/v1/auth/chat-link-codes', { cookie: editor.cookie, csrf: editor.csrf })).json.code as string
+  const shown = await newCode()
+  assert.match(shown, /^[A-Z0-9]{8}$/)
+  await send(event(`link ${shown}`, { shared: true }))
   assert.match(lastText(), /in a direct message/, 'never in a shared space')
+  await send(event(`link ${shown}`, { sender: 'users/999' }))
+  assert.match(lastText(), /not valid or has expired/, 'a code others could read is spent')
+  const code = await newCode()
   const e = event(`link ${code}`)
   await send(e)
   assert.match(lastText(), /^Linked\. I answer you as editor@chat\.test/)

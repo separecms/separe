@@ -12,6 +12,9 @@ import { parentNotInTrash } from '../store/live-projects.ts' // TES-925: nothing
 type Row = Record<string, any>
 const json = <T>(s: unknown, fallback: T): T => { if (typeof s !== 'string' || !s) return fallback; try { return JSON.parse(s) as T } catch { return fallback } }
 
+/** The links that hold for one connection only: linked through it, their workspace ending with "/<connection id>". */
+const THROUGH = 'connection_id = ? AND workspace LIKE ?'
+
 /** Retry delays of an inbound event in seconds; after the last one it fails. */
 export const EVENT_BACKOFF_S = [5, 30, 120]
 /** How long a worker holds an event it answers (a turn streams for a while). */
@@ -71,8 +74,15 @@ export class ChatStore {
   deleteConnection(id: string) {
     this.#run('DELETE FROM chat_events WHERE connection_id = ?', id)
     this.#run('DELETE FROM chat_threads WHERE connection_id = ?', id)
+    this.#run(`DELETE FROM chat_links WHERE ${THROUGH}`, id, `%/${id}`) // a link that holds for this app only means nothing without it
     this.#run('UPDATE chat_links SET connection_id = NULL WHERE connection_id = ?', id)
     this.#run('DELETE FROM chat_connections WHERE id = ?', id)
+  }
+  /** Accounts linked for this connection only (ChatLink.workspace ends with its id). */
+  linksThrough(id: string): number { return Number((this.#get(`SELECT COUNT(*) AS n FROM chat_links WHERE ${THROUGH}`, id, `%/${id}`) as { n: number | bigint }).n) }
+  deleteLinksThrough(id: string) {
+    this.#run(`DELETE FROM chat_links WHERE ${THROUGH}`, id, `%/${id}`)
+    this.#run('DELETE FROM chat_threads WHERE connection_id = ?', id)
   }
   heard(id: string) { this.#run('UPDATE chat_connections SET last_event_at = ? WHERE id = ?', nowIso(), id) }
   sent(id: string) { this.#run('UPDATE chat_connections SET last_sent_at = ?, consecutive_failures = 0 WHERE id = ?', nowIso(), id) }
@@ -100,7 +110,8 @@ export class ChatStore {
   deleteLink(id: string): ChatLink | null {
     const l = this.link(id)
     if (!l) return null
-    this.#run('DELETE FROM chat_threads WHERE user_id = ? AND connection_id IN (SELECT id FROM chat_connections WHERE platform = ?)', l.userId, l.platform)
+    if (l.connectionId && l.workspace.endsWith(`/${l.connectionId}`)) this.#run('DELETE FROM chat_threads WHERE user_id = ? AND connection_id = ?', l.userId, l.connectionId)
+    else this.#run('DELETE FROM chat_threads WHERE user_id = ? AND connection_id IN (SELECT id FROM chat_connections WHERE platform = ?)', l.userId, l.platform)
     this.#run('DELETE FROM chat_links WHERE id = ?', id)
     return l
   }

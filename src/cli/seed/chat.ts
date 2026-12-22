@@ -11,12 +11,12 @@ import { chat } from '../../chat/service.ts'
 /** The sample chat account of the demo admin. */
 export const DEMO_CHAT_ACCOUNT = { workspace: '', platformUserId: 'users/separe-demo-admin', displayName: 'Demo admin (sample)' }
 
-export function seedChat(app: App, o: { projectId: string; owner: User }) {
+export async function seedChat(app: App, o: { projectId: string; owner: User }) {
   const svc = chat(app)
   if (svc.store.connections(o.projectId).length) return // a seed over an existing project keeps its connections
   const access = app.identity.userAccess(o.projectId, o.owner)
   if (!access) return
-  const { connection } = svc.upsert(access, null, { name: 'Google Chat' }, false) as { connection: { id: string } }
+  const { connection } = await svc.upsert(access, null, { name: 'Google Chat' }, false) as { connection: { id: string } }
   if (!svc.store.linkOf('google_chat', DEMO_CHAT_ACCOUNT.workspace, DEMO_CHAT_ACCOUNT.platformUserId)) {
     svc.store.setLink({ userId: o.owner.id, platform: 'google_chat', ...DEMO_CHAT_ACCOUNT, connectionId: connection.id })
   }

@@ -1319,7 +1319,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // subscribe; the demo admin has) (src/cli/seed/digests.ts).
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedDigests(app, { projectId: project.id, owner })
   // TES-833: a Google Chat connection in its setup state and the demo admin's sample linked chat account (src/cli/seed/chat.ts).
-  if (showcase && moduleEnabled(app, 'notifications', project.id)) seedChat(app, { projectId: project.id, owner })
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedChat(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)

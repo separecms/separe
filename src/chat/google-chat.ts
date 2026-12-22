@@ -21,13 +21,16 @@
 // Two event shapes arrive: a Chat app's interaction events ({ type: "MESSAGE" | "CARD_CLICKED" | "ADDED_TO_SPACE",
 // message, space, user, common }) and a Workspace add-on's ({ chat: { messagePayload | buttonClickedPayload |
 // addedToSpacePayload }, commonEventObject }). Both are parsed; a click is answered in the shape it came in.
-import { createHash, createPublicKey, createSign, verify as verifySig } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, createSign } from 'node:crypto'
 import { outboundRequest } from '../lib/outbound.ts'
 import { SepareError } from '../lib/errors.ts'
 import { clip } from '../activity/actions.ts'
 import { chatEsc, htmlEsc } from '../channels/format.ts'
-import { openSecret } from '../lib/secrets.ts'
-import type { ChatAdapter, ChatAddedEvent, ChatCard, ChatClickEvent, ChatConnection, ChatInbound, ChatOut, InboundRequest } from './types.ts'
+import { openSecret, secretState } from '../lib/secrets.ts'
+import { isObj } from '../lib/json.ts'
+import { KeySet, verifyBearer } from './jwt.ts'
+import { mrkdwn } from './text.ts'
+import { invalidConnection as invalid, type ChatAdapter, type ChatAddedEvent, type ChatCard, type ChatClickEvent, type ChatConnection, type ChatInbound, type ChatOut, type InboundRequest } from './types.ts'
 
 export const GOOGLE_CHAT_ISSUER = 'chat@system.gserviceaccount.com'
 const DEFAULT_API = {
@@ -39,7 +42,7 @@ const DEFAULT_API = {
 const API = { ...DEFAULT_API }
 export function setGoogleApiBase(base: Partial<typeof API> | null) {
   Object.assign(API, DEFAULT_API, base ?? {})
-  certs = null
+  certs.clear()
   tokens.clear()
 }
 
@@ -52,15 +55,12 @@ type Obj = Record<string, any>
 
 // ------------------------------------------------------------------------------------------------ inbound: verify
 
-/** Google Chat's signing certificates by key id (PEM), kept an hour. */
-let certs: { at: number; pems: Record<string, string> } | null = null
-async function issuerKeys(allowPrivate: boolean, refresh = false): Promise<Record<string, string>> {
-  if (certs && !refresh && Date.now() - certs.at < 3600_000) return certs.pems
+/** Google Chat's signing certificates by key id, kept an hour. */
+const certs = new KeySet(3600_000, async (allowPrivate) => {
   const r = await outboundRequest(API.certs, { timeoutMs: 5000, maxBytes: 64 * 1024, allowPrivate })
   if (r.status !== 200) throw new Error(`Google Chat certificates: HTTP ${r.status}`)
-  certs = { at: Date.now(), pems: JSON.parse(r.body.toString('utf8')) as Record<string, string> }
-  return certs.pems
-}
+  return Object.entries(JSON.parse(r.body.toString('utf8')) as Record<string, string>).map(([kid, pem]) => ({ kid, key: createPublicKey(pem) }))
+})
 
 /**
  * Is this request from Google Chat for this app? "Project number" audience: the Authorization bearer is a JWT signed by
@@ -68,21 +68,8 @@ async function issuerKeys(allowPrivate: boolean, refresh = false): Promise<Recor
  * app's Cloud project number, not expired. Fails closed: no audience configured, no token, an unknown key, a bad claim.
  */
 export async function verifyGoogleChat(authorization: string | undefined, projectNumber: string | undefined, o: { allowPrivate: boolean; now?: number }): Promise<boolean> {
-  if (!projectNumber || !authorization?.startsWith('Bearer ')) return false
-  const [h, p, s, extra] = authorization.slice(7).trim().split('.')
-  if (!h || !p || !s || extra !== undefined) return false
-  try {
-    const head = JSON.parse(unb64(h).toString('utf8')) as { alg?: string; kid?: string }
-    if (head.alg !== 'RS256' || typeof head.kid !== 'string') return false
-    let pem = (await issuerKeys(o.allowPrivate))[head.kid]
-    // A key id we have not seen: Google rotated its keys; read them again (once).
-    if (typeof pem !== 'string') pem = (await issuerKeys(o.allowPrivate, true))[head.kid]
-    if (typeof pem !== 'string') return false
-    if (!verifySig('RSA-SHA256', Buffer.from(`${h}.${p}`), createPublicKey(pem), unb64(s))) return false
-    const c = JSON.parse(unb64(p).toString('utf8')) as { iss?: string; aud?: string; exp?: number; iat?: number }
-    const now = Math.floor((o.now ?? Date.now()) / 1000)
-    return c.iss === GOOGLE_CHAT_ISSUER && c.aud === projectNumber && typeof c.exp === 'number' && c.exp > now - 30 && (c.iat ?? 0) <= now + 300
-  } catch { return false }
+  if (!projectNumber) return false
+  return !!(await verifyBearer(authorization, certs, { issuer: GOOGLE_CHAT_ISSUER, audience: projectNumber, skewS: 30, ...o }))
 }
 
 // ------------------------------------------------------------------------------------------------ inbound: parse
@@ -163,12 +150,7 @@ export function parseGoogleChatEvent(body: Obj): ChatInbound | null {
  * The assistant's Markdown as Google Chat text: angle brackets become look-alikes (no <users/all> pings, no forged links),
  * **bold** becomes *bold*, headings become bold lines and [text](https://…) becomes Google Chat's <url|text> link.
  */
-export function chatText(md: string): string {
-  return chatEsc(md)
-    .replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,2000})\)/g, (_m, t: string, u: string) => `<${u}|${t.replace(/\|/g, '/')}>`)
-    .replace(/\*\*([^*\n]+)\*\*/g, '*$1*')
-    .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
-}
+export const chatText = (md: string): string => mrkdwn(md, chatEsc)
 
 /** A card as Google Chat cardsV2 (user text is escaped; Google Chat card text is a small HTML subset). */
 export function googleCard(c: ChatCard, cardId = 'separe'): Obj {
@@ -243,6 +225,42 @@ const SPACE = /^spaces\/[A-Za-z0-9_-]+$/
 
 export const googleChat: ChatAdapter = {
   platform: 'google_chat',
+  fields: ['projectNumber', 'serviceAccountKey'],
+  hints: {
+    signature: 'Check the connection\'s Cloud project number, and that the Chat app\'s authentication audience is "Project number"',
+    setup: 'Add the Cloud project number and the service account key',
+  },
+  editIntervalMs: 1000, // about one write a second per space
+  linksPerConnection: false,
+  relinkOn: [],
+  settings(cur, b) {
+    const config = { ...cur }
+    const changed: string[] = []
+    let secrets: Record<string, string | null> = {}
+    if (b.projectNumber !== undefined) {
+      if (b.projectNumber === null || b.projectNumber === '') delete config.projectNumber
+      else if (typeof b.projectNumber === 'string' && /^\d{6,20}$/.test(b.projectNumber.trim())) config.projectNumber = b.projectNumber.trim()
+      else throw invalid('projectNumber is the Google Cloud project number (digits)', 'Google Cloud console › the Chat app\'s project › Dashboard: Project number', 'projectNumber')
+      if (cur.projectNumber !== config.projectNumber) changed.push('projectNumber')
+    }
+    if (b.serviceAccountKey !== undefined) {
+      changed.push('serviceAccountKey')
+      if (b.serviceAccountKey === null) { secrets = { privateKey: null }; delete config.clientEmail }
+      else {
+        let key: unknown = b.serviceAccountKey
+        if (typeof key === 'string') { try { key = JSON.parse(key) } catch { key = null } }
+        const k = isObj(key) ? key as { client_email?: unknown; private_key?: unknown } : {}
+        const readable = (pem: string) => { try { createPrivateKey(pem); return true } catch { return false } }
+        if (typeof k.client_email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(k.client_email) || typeof k.private_key !== 'string' || !k.private_key.includes('PRIVATE KEY') || !readable(k.private_key)) {
+          throw invalid('serviceAccountKey is the JSON key file of the Chat app\'s service account', 'Google Cloud console › IAM › Service accounts › the account › Keys › Add key › JSON; paste the whole file', 'serviceAccountKey')
+        }
+        config.clientEmail = k.client_email
+        secrets = { privateKey: k.private_key }
+      }
+    }
+    return { config, secrets, changed }
+  },
+  view: (c) => ({ projectNumber: c.config.projectNumber ?? null, clientEmail: c.config.clientEmail ?? null, serviceAccountKey: secretState(c.secrets, 'privateKey') }),
   required(c) {
     return [...(c.config.projectNumber ? [] : ['projectNumber']), ...(c.config.clientEmail && c.secrets.privateKey ? [] : ['serviceAccountKey'])]
   },

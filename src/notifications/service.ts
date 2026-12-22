@@ -334,6 +334,7 @@ export class NotificationService {
       if (o.level !== 'project' || !o.projectId) throw new SepareError(422, 'invalid_notification_channel', 'A channel that posts as a chat app belongs to a project', { hint: 'Add it in the project\'s Settings › Notifications; for the server and organizations send url, the space\'s incoming webhook' })
       const conn = chat(this.app).store.connection(c.config.connectionId!)
       if (!conn || conn.projectId !== o.projectId) throw new SepareError(422, 'invalid_notification_channel', `Chat connection ${c.config.connectionId} not found in this project`, { hint: 'GET /v1/projects/<pid>/chat-connections lists them (call_api over MCP)' })
+      if (conn.platform !== 'google_chat') throw new SepareError(422, 'invalid_notification_channel', `The chat connection "${conn.name}" is not a Google Chat app`, { hint: 'A google_chat channel posts through a Google Chat connection; for Slack and Teams add a channel with the incoming webhook URL' })
     }
     const draft: Channel = { ...(prev ?? { id: 'nch_dry_run', ...o, pausedAt: null, pausedReason: null, consecutiveFailures: 0, lastSentAt: null, lastFailedAt: null, lastError: null, createdBy: null, createdAt: '', updatedAt: '' }),
       name: c.name, kind: c.kind, enabled: c.enabled, config: c.config, secrets: c.secrets, ...(c.resume ? { pausedAt: null, pausedReason: null, consecutiveFailures: 0 } : {}) }

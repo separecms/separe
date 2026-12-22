@@ -6,6 +6,8 @@
 // (family()); modules that word their own sentence (comments, discussions, notes, releases) pass `summary` and these
 // are what an event without one reads.
 
+import { PLATFORM_TITLES, type ChatPlatform } from '../chat/types.ts'
+
 type D = Record<string, any>
 /** A sentence from the event's details and its target's label (else its id; '' when it has neither). */
 export type Sentence = (d: D, label: string, target: { type?: string | null; id?: string | null; label?: string | null }) => string
@@ -18,6 +20,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : typ
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 /** "3 documents", "1 document". */
 const count = (n: unknown, one: string, many = `${one}s`) => { const x = num(n); return x === null ? `some ${many}` : `${x} ${x === 1 ? one : many}` }
+const chatTitle = (p: unknown): string => PLATFORM_TITLES[p as ChatPlatform] ?? str(p) ?? 'chat'
 /** " (title, slug)": the names of changed fields or settings, never values. */
 const fields = (v: unknown, max = 6) => (Array.isArray(v) && v.length ? ` (${v.slice(0, max).map(String).join(', ')}${v.length > max ? ', …' : ''})` : '')
 /** The noun with its name: "the webhook “Deploy”", else "a webhook". */
@@ -569,12 +572,12 @@ const SUMMARIES = {
 
   // TES-833: connected chat apps and people's chat accounts
   ...family('chat', {
-    connection_created: (d, l) => `Connected the chat app ${quote(named(d, l, 'name'))}${str(d.platform) ? ` (${d.platform === 'google_chat' ? 'Google Chat' : d.platform})` : ''}`,
+    connection_created: (d, l) => `Connected the chat app ${quote(named(d, l, 'name'))}${str(d.platform) ? ` (${chatTitle(d.platform)})` : ''}`,
     connection_updated: (d, l) => `Changed the chat connection ${quote(named(d, l, 'name'))}${fields(d.fields)}`,
     connection_deleted: (d, l) => `Removed the chat connection ${quote(named(d, l, 'name'))}`,
     connection_tested: (d, l) => `Tested the chat connection ${quote(named(d, l, 'name'))}${d.ok === false ? ' (it failed)' : ''}`,
-    account_linked: (d) => `Linked a ${d.platform === 'google_chat' ? 'Google Chat' : 'chat'} account`,
-    account_unlinked: (d) => `Unlinked a ${d.platform === 'google_chat' ? 'Google Chat' : 'chat'} account`,
+    account_linked: (d) => `Linked a ${chatTitle(d.platform)} account`,
+    account_unlinked: (d) => `Unlinked a ${chatTitle(d.platform)} account`,
   }),
 
   // Security: firewall, instance tokens
