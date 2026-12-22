@@ -276,8 +276,8 @@ export interface SiteReading {
   /** SEPARE_SERVER_IPS of this machine. */
   serverIps: string[]
 }
-/** The newest releases the update check found (src/updates/check.ts), with whether each has security fixes. */
-export interface UpdateReading { current: string; versions: { version: string; security: boolean }[] }
+/** The newest releases the update check found (src/updates/check.ts), with whether each has security fixes and what they are. */
+export interface UpdateReading { current: string; versions: { version: string; security: boolean; fixes?: string[] }[] }
 /**
  * What the checks measure; tests pass their own numbers (null: skip the check). Network checks (the update check, the
  * certificate and DNS) run only when given: startNotices passes the real ones, tests inject theirs.
@@ -319,7 +319,7 @@ export async function realMeasure(app: App): Promise<Measure> {
     // The update check's own cache (a day) and switch (SEPARE_UPDATE_CHECK=0): at most one request a day.
     updates: async () => {
       const c = await checkForUpdates({ dataDir: app.config.dataDir })
-      return c.status === 'ok' ? { current: c.current, versions: c.versions.map((v) => ({ version: v.version, security: (v.notes?.security ?? 0) > 0 })) } : null
+      return c.status === 'ok' ? { current: c.current, versions: c.versions.map((v) => ({ version: v.version, security: (v.notes?.security ?? 0) > 0, fixes: v.notes?.fixes ?? [] })) } : null
     },
     site: async () => {
       const view = site.siteAddressView(app)
@@ -621,7 +621,7 @@ async function securityNotice(app: App, now: number, measure: Measure): Promise<
   const results: Promise<Outcome>[] = []
   for (const user of admins) {
     results.push(notifyPerson(app, { user, kind: 'server.security', projectId: null, source: 'system', ref: { check: 'security-release', version: newest }, key: `security-release:${newest}`,
-      message: (to, manage) => securityReleaseEmail({ to, server: app.config.publicUrl, current: u.current, version: newest, versions: claimed.map((c) => c.version), url: `${studio(app)}/instance/updates`, manage }) }))
+      message: (to, manage) => securityReleaseEmail({ to, server: app.config.publicUrl, current: u.current, version: newest, versions: claimed.map((c) => c.version), fixes: u.versions.filter((v) => claimed.some((c) => c.version === v.version)).map((v) => ({ version: v.version, fixes: v.fixes ?? [] })), url: `${studio(app)}/instance/updates`, manage }) }))
   }
   if (!(await all(results))) release()
 }

@@ -8,8 +8,8 @@
 //   approval   a row of document_reviews is for one content (content_key). A later change of the draft closes it (state
 //              changed) and asks again. The rules, the approvers and their rights are read when the document goes live,
 //              so a schedule or a release that runs later is checked again then.
-//   authors    everyone who changed the draft since it was last published or discarded; the person behind an agent and
-//              the person who applied a suggestion included. They do not approve it. Who only asked may.
+//   authors    everyone who changed the draft since it was last published or discarded; the person behind an agent, the
+//              person who created an API token and the person who applied a suggestion included. They do not approve it. Who only asked may.
 //   exception  an administrator of the project, signed in to the Studio, publishes without the approval with a written
 //              reason, unless a rule forbids it. Agents, tokens and "see as" never do.
 //
@@ -62,6 +62,8 @@ const NOT_CONTENT = new Set(['_id', '_type', '_rev', '_createdAt', '_updatedAt',
 export const reviewKey = (d: Obj): string => createHash('sha256').update(stableStringify(Object.fromEntries(Object.entries(d).filter(([k, v]) => !NOT_CONTENT.has(k) && v !== undefined)))).digest('hex').slice(0, 40)
 
 /** Revision kinds that change no content of the draft. */
+/** Where a token's creator is, by the prefix of its id. */
+const TOKEN_TABLES: Record<string, string> = { tok_: 'api_tokens', otk_: 'organization_tokens', itk_: 'instance_tokens' }
 const NO_EDIT = new Set(['sync', 'visibility', 'cleanup', 'review', 'unpublish'])
 const MAX_REASON = 500
 
@@ -301,13 +303,31 @@ export class DocumentReviews implements ReviewHook {
       if (by?.approvedBy) out.add(by.approvedBy)
       if (by?.userId) out.add(by.userId)
     }
+    return this.#withTokenOwners(ctx.ds, out)
+  }
+
+  /**
+   * The person who created an API token wrote what it wrote: else they would approve their own change by sending it with
+   * a token. Tokens of a project, an organization and the server; not the credential of a custom agent (agent_id), whose
+   * drafts people review. A deleted token is looked up in the activity log, so deleting it does not hide its owner.
+   */
+  #withTokenOwners(ds: Ctx['ds'], ids: Iterable<string>): string[] {
+    const out = new Set(ids)
+    for (const id of [...out]) {
+      const table = TOKEN_TABLES[id.slice(0, 4)]
+      if (!table) continue
+      const row = stmt(this.#db, `SELECT * FROM ${table} WHERE id = ?`).get(id) as Row | undefined
+      const owner = row ? (row.agent_id ? null : row.created_by)
+        : (stmt(this.#db, `SELECT COALESCE(as_user_id, actor_id) AS id FROM audit_log WHERE project_id ${table === 'api_tokens' ? '= ?' : 'IS NULL'} AND target_id = ? AND action IN ('token.created', 'organization.token.created', 'instance_token.created') AND (as_user_id IS NOT NULL OR actor_kind = 'user') LIMIT 1`).get(...(table === 'api_tokens' ? [ds.projectId] : []), id) as Row | undefined)?.id
+      if (typeof owner === 'string') out.add(owner)
+    }
     return [...out]
   }
 
   /** The authors of a version that goes live: of the draft, and whoever sends content of its own (the person behind an agent). */
   #writers(ctx: Ctx, v: PublishedVersion): string[] {
     const by = this.authorsOf(ctx, v.id)
-    return v.direct ? [...new Set([...by, ctx.access.author])] : by
+    return v.direct ? this.#withTokenOwners(ctx.ds, [...by, ctx.access.author]) : by
   }
 
   /** Somebody else approves what this person changed. */
@@ -322,7 +342,7 @@ export class DocumentReviews implements ReviewHook {
     }
     const r = stmt(this.#db, "SELECT doc, doc_type, rev, created_by, editors FROM release_documents WHERE dataset_id = ? AND release_id = ? AND document_id = ? AND action = 'upsert'").get(ctx.ds.id, releaseId, documentId) as Row | undefined
     if (!r?.doc) return null
-    return { doc: { ...(parseJsonColumn(r.doc, {}) as Obj), _id: documentId, _type: r.doc_type } as Doc, rev: r.rev, authors: r.editors ? parseJsonColumn(r.editors, []) as string[] : [r.created_by as string] }
+    return { doc: { ...(parseJsonColumn(r.doc, {}) as Obj), _id: documentId, _type: r.doc_type } as Doc, rev: r.rev, authors: this.#withTokenOwners(ctx.ds, r.editors ? parseJsonColumn(r.editors, []) as string[] : [r.created_by as string]) }
   }
 
   /** Ask for the review of a draft (or of its version in a release). The same content is asked about once. */

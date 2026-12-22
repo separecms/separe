@@ -436,7 +436,7 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 
 - **Trigger:** the hourly check reads the update check ([Learning about new releases](../self-hosting/deployment.md#learning-about-new-releases); at most one request a day, `SEPARE_UPDATE_CHECK=0` turns both off) and finds a newer release whose notes have a Security section. While no instance admin has an address that can get mail, nothing is marked as told: the email goes out once one has.
 - **Recipients:** every active instance admin.
-- **Template:** `securityReleaseEmail`, tag `server.security`. Subject: `Security release: Separe <version> · <host>`; the body lists the other new releases with security fixes.
+- **Template:** `securityReleaseEmail`, tag `server.security`. Subject: `Security release: Separe <version> · <host>`; the body names the other new releases with security fixes, and lists what each release fixes: the entries of the Security section of its notes, one line each, up to eight per release.
 - **Link:** Server admin › Updates.
 - **Opt-out:** `server.security`.
 - **Deduplication:** once per release (`notice:security:<version>`, kept in the database); a release whose email could not be logged is tried again on the next check.

@@ -16,6 +16,8 @@ export interface NotesSummary {
   removed: number
   /** TES-775: the entries under **Breaking** (one short line each): the changes that need something from you. */
   breaking: string[]
+  /** The entries under **Security** (one short line each): what the release fixes. */
+  fixes: string[]
 }
 
 const ORDER = ['Breaking', 'Security', 'Added', 'Changed', 'Removed', 'Fixed']
@@ -95,7 +97,7 @@ export function summarizeNotes(list: NotesSections[]): NotesSummary {
       if (t && !highlights.includes(t)) highlights.push(name === 'Security' || name === 'Breaking' ? `${name}: ${t}` : t)
     }
   }
-  return { highlights, security: security.length, changed: changed.length, removed: removed.length, breaking: all('Breaking').map(entryTitle).filter(Boolean) }
+  return { highlights, security: security.length, changed: changed.length, removed: removed.length, breaking: all('Breaking').map(entryTitle).filter(Boolean), fixes: security.map(entryTitle).filter(Boolean) }
 }
 
 /** The versions after `from` up to and including `to`, newest first. */

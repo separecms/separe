@@ -143,7 +143,7 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
     nextCheckAt, latest, updateAvailable,
     versions: [{
       version, kind: "major" | "minor" | "patch", published, deprecated, url,
-      notes: { highlights, security, changed, removed, breaking } | null
+      notes: { highlights, security, changed, removed, breaking, fixes } | null
     }],
     summary: { security, highlights } | null,
     notes: "ok" | "unavailable" | "none", currentDeprecated, releaseNotesUrl,
@@ -161,7 +161,7 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
   - `?refresh=1` checks now, at most once a minute. Otherwise `429 rate_limited` with `Retry-After`.
   - `status: "unavailable"` means no update source, and is not an error. `reason` is `not_found`, `http_error`, `network`, `timeout`, `malformed` or `invalid_source`.
   - `status: "off"` means `SEPARE_UPDATE_CHECK=0`.
-  - `notes` counts the entries under **Security**, **Changed** and **Removed** of that release; `highlights` are up to five one-line entries, security fixes first; `breaking` lists the entries under **Breaking**, one line each.
+  - `notes` counts the entries under **Security**, **Changed** and **Removed** of that release; `highlights` are up to five one-line entries, security fixes first; `breaking` and `fixes` list the entries under **Breaking** and **Security**, one line each.
   - `install.steps` are the shell commands that upgrade this installation to `latest`. The server never runs them. The list is empty while no newer release exists.
   - `install.dir` is the npm install or the git checkout. In Docker it is the folder on the host from `SEPARE_INSTALL_DIR`, which the [install script](../../self-hosting/install-script.md#upgrade) writes into `.env`. Without it, `install.dir` is `null` and the steps say `cd <your install folder>`: the container does not know the folder.
   - `install.installer` is `server` or `local` for an install by the [install script](../../self-hosting/install-script.md#upgrade), by `SEPARE_SERVER_IPS` or `SEPARE_INSTALLER=local` in `.env`; `null` for any other install.

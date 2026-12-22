@@ -10,6 +10,16 @@ Also with security fixes: 0.77.1.
 
 Server admin › Updates shows what changed and the steps to upgrade this installation.
 
+FIXED IN 0.78.2
+
+An agent could restore a deleted comment without approval, by adding dryRun: true
+
+Provider errors do not name the server's account
+
+FIXED IN 0.77.1
+
+Tokens are hashed
+
 Open Server admin › Updates: https://cms.example.com/admin/instance/updates
 
 --
