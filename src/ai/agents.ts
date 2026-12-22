@@ -26,7 +26,7 @@ export const BUILTIN_AGENTS = ['assistant', 'actions'] as const
  * TES-819 (4): built-in agents of a module, listed while their module is on in the project (created on first use like
  * the others). `digest` writes the AI summary of a digest (src/digest/summary.ts); its switch stops every summary.
  */
-export const MODULE_AGENTS = { digest: 'digests' } as const satisfies Record<string, ModuleName>
+export const MODULE_AGENTS = { digest: 'notifications' } as const satisfies Record<string, ModuleName>
 export type BuiltinAgent = (typeof BUILTIN_AGENTS)[number] | keyof typeof MODULE_AGENTS
 const isBuiltinSlug = (s: string): s is BuiltinAgent => (BUILTIN_AGENTS as readonly string[]).includes(s) || s in MODULE_AGENTS
 

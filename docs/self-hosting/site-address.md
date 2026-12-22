@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Site address
@@ -232,7 +232,7 @@ curl -X PUT "$SEPARE_URL/v1/instance/site-address/serve-probe" \
 ```
 
 - The answer is `{ changed, serveProbe: { enabled, updatedAt, updatedBy }, siteAddress }`. `GET /v1/instance/site-address` returns `serveProbe` too.
-- An agent asks with `call_api` on the same route. The change waits for a person's approval in **Server admin › Approvals** ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+- An agent asks with `call_api` on the same route. The change waits for an instance admin's approval in the Inbox ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 - Each change is recorded as `instance.serve_probe_changed`.
 - While it is off, `POST /v1/reach-probe` answers `404 probe_not_served`.
 

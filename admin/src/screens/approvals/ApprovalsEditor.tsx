@@ -1,0 +1,224 @@
+// TES-771, TES-890: Approvals, the approval rules of one level: a project (Settings › Members › Approvals), an organization
+// (Organization settings › Approvals) or the server (Server admin › Approvals). A rule covers what it matches (what is
+// done, the document types and datasets, the risk) and says who approves it, how many people, and whether agents' calls
+// it covers wait at all. The rules of the levels above hold too and show read-only with their level. The server enforces
+// them on every approval; "Check" is the dry run (the open tasks each rule covers now). Agents read the rules
+// (get_settings { section: "approvals" }); only people change them.
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Inbox, Plus, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { useProject } from '@/lib/project'
+import { refreshInbox } from '@/lib/inbox'
+import { OUTSIDE_INBOX_PATH, outsideTasksKey, RISKS, RULE_ACTIONS, rulesApi, rulesKey, type ApprovalRule, type ApprovalSettings, type RuleLevel, type RulesAnswer, type RulesAt } from '@/lib/approvals'
+import { BUILTIN_ROLE_INFO } from '@/lib/ai-governance'
+import { toastError } from '@/lib/toast'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { Badge } from '@/components/ui/badge'
+import { EmptyState, ErrorState, SectionCard } from '@/components/app/common'
+import { SaveBar } from '@/components/app/SaveBar'
+import { confirmDialog } from '@/components/app/confirm'
+import { ReadOnlyNotice, SettingRow, SettingsHeader } from '@/screens/settings/shared'
+import { DatasetPicker, RolesPeoplePicker, TypePicker, type RolesPeopleSource } from '@/components/app/scope-pickers'
+
+const ACTION_LABEL: Record<string, string> = {
+  publish: 'Publishing', schema: 'Schema changes', content: 'Content changes', call: 'Other agent calls', instruction: 'Agent instructions', automation: 'Automation steps',
+}
+const RISK_LABEL: Record<string, string> = { low: 'Low: proposed instructions', medium: 'Medium: drafts, other calls', high: 'High: publishing, schema, deleting' }
+const LEVEL_LABEL: Record<RuleLevel, string> = { instance: 'Server', organization: 'Organization', project: 'Project' }
+/** The roles a rule above projects can name: the administrators, and the built-in roles people have in each project. */
+export const LEVEL_ROLES: RolesPeopleSource['roles'] = [
+  { id: 'instance:admin', label: 'Instance admin', hint: 'The admins of this server' },
+  { id: 'organization:administrator', label: 'Organization administrator', hint: 'The administrators of the organization it happens in' },
+  ...BUILTIN_ROLE_INFO.map((r) => ({ id: r.id, label: r.label, hint: `${r.desc} (in the project it happens in)` })),
+]
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'rule'
+
+/** Settings › Members › Approvals: every member reads the rules, admins change them. */
+export function ProjectApprovals() {
+  const p = useProject()
+  return (
+    <ApprovalsEditor at={{ level: 'project', id: p.pid }} readOnly={!p.can('admin') || !!p.project.archivedAt} notice={<ReadOnlyNotice hidden="Changing the rules needs the admin role." />}
+      description="Who must approve what in this project, how many people, and which calls of agents wait. Agents and tokens never count as approvers." />
+  )
+}
+
+export function ApprovalsEditor({ at, description, readOnly: ro = false, notice, source }: {
+  at: RulesAt; description: string; readOnly?: boolean; notice?: ReactNode
+  /** The roles and people a rule above projects can name; a project's own come from the open project. */ source?: RolesPeopleSource
+}) {
+  const qc = useQueryClient()
+  const rules = rulesApi(at)
+  const project = at.level === 'project' ? at.id : null
+  const q = useQuery({ queryKey: rulesKey(at), queryFn: rules.get })
+  const [draft, setDraft] = useState<ApprovalSettings | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [check, setCheck] = useState<RulesAnswer['affected'] | null>(null)
+  useEffect(() => { setDraft(null); setCheck(null) }, [q.data])
+  const saved = q.data?.approvals
+  const cur = draft ?? saved
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(saved)
+  const problems = useMemo(() => (cur?.rules ?? []).map((r) => (!r.id ? 'Give the rule a name.' : (r.count ?? 1) < 2 && !r.hold && !r.approvers?.roles?.length && !r.approvers?.users?.length ? 'The rule changes nothing yet: name the approvers, ask for two or more approvals, or let agents\' calls wait.' : null)), [cur])
+  const ids = (cur?.rules ?? []).map((r) => r.id)
+  const dupe = ids.some((x, i) => ids.indexOf(x) !== i)
+  const set = (next: ApprovalSettings) => { setDraft(next); setCheck(null) }
+  const setRule = (i: number, r: ApprovalRule) => cur && set({ ...cur, rules: cur.rules.map((x, j) => (j === i ? r : x)) })
+  const add = (preset?: ApprovalRule) => cur && set({ ...cur, rules: [...cur.rules, preset ?? { id: `rule-${cur.rules.length + 1}`, title: '', actions: ['publish'], count: 2 }] })
+  const remove = async (i: number) => {
+    if (!cur) return
+    const ok = await confirmDialog({ title: 'Remove this rule?', description: "After you save, what it covers needs only its usual approval, and agents' calls it holds run if nothing else holds them. Calls that wait already keep waiting for a person.", confirmLabel: 'Remove', destructive: true })
+    if (ok) set({ ...cur, rules: cur.rules.filter((_, j) => j !== i) })
+  }
+  const send = async (dryRun: boolean) => {
+    if (!cur) return
+    setBusy(true)
+    try {
+      const r = await rules.save(cur, dryRun)
+      if (dryRun) { setCheck(r.affected ?? []); return }
+      qc.setQueryData(rulesKey(at), r)
+      // A rule above projects shows in every project below it.
+      void qc.invalidateQueries({ queryKey: ['approval-rules'], refetchType: 'none', predicate: (x) => x.queryKey[1] !== at.level })
+      if (project) refreshInbox(qc, project); else void qc.invalidateQueries({ queryKey: outsideTasksKey })
+      toast.success('Approval rules saved')
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="space-y-6" data-testid="approval-rules" data-level={at.level}>
+      <SettingsHeader title="Approvals" description={description}
+        actions={project ? undefined : <Button variant="outline" size="sm" asChild><Link to={OUTSIDE_INBOX_PATH} data-testid="approvals-inbox"><Inbox />What waits now</Link></Button>} />
+      {notice}
+      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        : !cur ? <div className="space-y-3" aria-busy="true" aria-label="Loading the rules">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+        : (
+          <>
+            <InheritedRules rules={q.data!.inherited} source={source} />
+            {!cur.rules.length ? (
+              <EmptyState icon={ShieldCheck} title="No rules here" variant="card" data-testid="approval-rules-empty"
+                action={ro ? undefined : <div className="flex flex-wrap justify-center gap-2">
+                  <Button size="sm" onClick={() => add({ id: 'two-for-publish', title: 'Two people approve publishing and schema changes', actions: ['publish', 'schema'], count: 2 })} data-testid="approval-rules-preset"><Users />Two approvers for publishing</Button>
+                  <Button size="sm" variant="outline" onClick={() => add()} data-testid="approval-rules-add-empty"><Plus />Add a rule</Button>
+                </div>}>
+                One approval from anyone who may decide is enough, and an agent's call waits when its connection or its autonomy says so. Add a rule to ask for more people, for certain roles, or to make agents' calls wait.
+              </EmptyState>
+            ) : cur.rules.map((r, i) => <RuleCard key={i} rule={r} idPrefix={`${at.level}-rule-${i}`} source={source} ro={ro} problem={problems[i] ?? (dupe && ids.indexOf(r.id) !== i ? 'Two rules have this name.' : null)} onChange={(x) => setRule(i, x)} onRemove={() => void remove(i)} affected={check?.find((a) => a.rule === r.id)?.tasks} />)}
+            {!ro && cur.rules.length > 0 && <Button variant="outline" size="sm" onClick={() => add()} data-testid="approval-rules-add"><Plus />Add a rule</Button>}
+            {project && <SectionCard title="Reminders" description="An open task that waits longer than this reminds the people it waits for, once. Tasks that expire within a day remind them too.">
+              <SettingRow label="Remind after" htmlFor="remind-after" description="0 turns waiting reminders off.">
+                <div className="flex items-center gap-2">
+                  <Input id="remind-after" type="number" min={0} max={720} className="h-8 w-20 tabular-nums" disabled={ro} value={cur.remindAfterHours ?? 24}
+                    onChange={(e) => set({ ...cur, remindAfterHours: e.target.value === '' ? 0 : Math.max(0, Math.min(720, Math.round(Number(e.target.value)))) })} data-testid="approval-remind-after" />
+                  <span className="text-sm text-muted-foreground">hours</span>
+                </div>
+              </SettingRow>
+            </SectionCard>}
+            {!ro && (
+              <SaveBar dirty={dirty} saving={busy} disabled={problems.some(Boolean) || dupe} onSave={() => send(false)} onReset={() => set(saved!)} saveTestId="approval-rules-save"
+                status={dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void send(true)} data-testid="approval-rules-check">Check which open tasks they cover</Button> : undefined} />
+            )}
+          </>
+        )}
+    </div>
+  )
+}
+
+/** The rules of the levels above: they hold here too, and only their own level changes them. */
+function InheritedRules({ rules, source }: { rules: RulesAnswer['inherited']; source?: RolesPeopleSource }) {
+  if (!rules.length) return null
+  const role = (id: string) => source?.roles.find((r) => r.id === id)?.label ?? LEVEL_ROLES.find((r) => r.id === id)?.label ?? 'a role of the organization'
+  const says = (r: ApprovalRule) => {
+    const who = [...(r.approvers?.roles ?? []).map(role), ...(r.approvers?.users?.length ? [`${r.approvers.users.length} named ${r.approvers.users.length === 1 ? 'person' : 'people'}`] : [])]
+    return [
+      r.actions?.length ? r.actions.map((a) => ACTION_LABEL[a] ?? a).join(', ') : 'Everything that waits',
+      r.types?.length ? `${r.types.join(', ')} documents` : '', r.datasets?.length ? `in ${r.datasets.join(', ')}` : '', r.risk?.length ? `${r.risk.join(', ')} risk` : '',
+      `${r.count ?? 1} ${(r.count ?? 1) === 1 ? 'approval' : 'approvals'}${who.length ? ` by ${who.join(' or ')}` : ''}`,
+      r.hold ? "agents' calls wait" : '',
+    ].filter(Boolean).join(' · ')
+  }
+  return (
+    <SectionCard title="Rules from the levels above" description="They hold here too. Only the administrators of their level change them.">
+      <ul className="-my-3 divide-y" data-testid="approval-rules-inherited">
+        {rules.map((r) => (
+          <li key={`${r.level}:${r.id}`} className="flex items-start gap-3 py-3" data-testid="approval-rule-inherited" data-id={r.id} data-level={r.level}>
+            <span className="min-w-0 flex-1 space-y-0.5"><span className="block text-sm font-medium">{r.title || r.id}</span><span className="block text-xs text-muted-foreground">{says(r)}</span></span>
+            <Badge variant="outline" className="shrink-0 font-normal">{LEVEL_LABEL[r.level]}</Badge>
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
+  )
+}
+
+function RuleCard({ rule, idPrefix: id, source, ro, problem, onChange, onRemove, affected }: { rule: ApprovalRule; idPrefix: string; source?: RolesPeopleSource; ro: boolean; problem: string | null; onChange: (r: ApprovalRule) => void; onRemove: () => void; affected?: { id: string; title: string }[] }) {
+  const toggle = (arr: string[] | undefined, v: string, on: boolean) => { const s = new Set(arr ?? []); if (on) s.add(v); else s.delete(v); return [...s] }
+  return (
+    <SectionCard title={<span className="font-mono text-sm font-normal text-muted-foreground" title="The rule's id">{rule.id || 'new-rule'}</span>}
+      actions={!ro ? <Button variant="ghost" size="icon-sm" aria-label={`Remove ${rule.title || `untitled rule ${rule.id}`}`} onClick={onRemove} data-testid="approval-rule-remove"><Trash2 /></Button> : undefined}>
+      <div className="space-y-4" data-testid="approval-rule" data-id={rule.id}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-title`}>Name</Label>
+            <Input id={`${id}-title`} disabled={ro} value={rule.title ?? ''} placeholder="Two people approve publishing" onChange={(e) => onChange({ ...rule, title: e.target.value, ...(rule.title ? {} : { id: slug(e.target.value) }) })} data-testid="approval-rule-title" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-count`}>Approvals needed</Label>
+            <Input id={`${id}-count`} type="number" min={1} max={5} disabled={ro} className="w-20 tabular-nums" value={rule.count ?? 1} onChange={(e) => onChange({ ...rule, count: Math.max(1, Math.min(5, Math.round(Number(e.target.value) || 1))) })} data-testid="approval-rule-count" />
+          </div>
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">What it covers</legend>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
+            {RULE_ACTIONS.map((a) => (
+              <label key={a} className="flex items-center gap-2 text-sm">
+                <Checkbox disabled={ro} checked={!!rule.actions?.includes(a)} onCheckedChange={(v) => onChange({ ...rule, actions: toggle(rule.actions, a, v === true) })} data-testid={`approval-rule-action-${a}`} />{ACTION_LABEL[a]}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">None ticked: everything that waits for a person. On an agent's draft, Content changes covers Approve and Publishing covers Publish.</p>
+        </fieldset>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-types`}>Document types</Label>
+            <TypePicker id={`${id}-types`} disabled={ro} value={rule.types ?? []} onChange={(v) => onChange({ ...rule, types: v })} testId="approval-rule-types" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-datasets`}>Datasets</Label>
+            <DatasetPicker id={`${id}-datasets`} disabled={ro} value={rule.datasets ?? []} onChange={(v) => onChange({ ...rule, datasets: v })} testId="approval-rule-datasets" />
+          </div>
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Risk</legend>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
+            {RISKS.map((x) => (
+              <label key={x} className="flex items-center gap-2 text-sm">
+                <Checkbox disabled={ro} checked={!!rule.risk?.includes(x)} onCheckedChange={(v) => onChange({ ...rule, risk: toggle(rule.risk, x, v === true) })} data-testid={`approval-rule-risk-${x}`} />{RISK_LABEL[x]}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">None ticked: any risk.</p>
+        </fieldset>
+        <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+          <Label htmlFor={`${id}-hold`} className="flex-col items-start gap-0.5"><span>Agents' calls wait</span><span className="leading-normal font-normal text-muted-foreground">A call that an agent makes over MCP or in a run waits for a person when the rule covers it. Programs that write over the HTTP API are not held. Off: the rule only says who approves what waits anyway.</span></Label>
+          <Switch id={`${id}-hold`} disabled={ro} checked={!!rule.hold} onCheckedChange={(v) => onChange({ ...rule, hold: v || undefined })} data-testid="approval-rule-hold" />
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Approved by</legend>
+          <div data-testid="approval-rule-approvers"><RolesPeoplePicker id={`${id}-approvers`} disabled={ro} source={source} value={rule.approvers ?? {}} onChange={(a) => onChange({ ...rule, approvers: a })} /></div>
+          <p className="text-xs text-muted-foreground">Nobody named: anyone who may decide it. Named: only them, and they still need the permission it uses.</p>
+        </fieldset>
+        {problem && <p className="text-sm text-destructive" role="alert" data-testid="approval-rule-problem">{problem}</p>}
+        {affected && (
+          <div className="rounded-md bg-muted/50 px-3 py-2 text-sm" data-testid="approval-rule-affected">
+            {affected.length ? <>Covers {affected.length} open {affected.length === 1 ? 'task' : 'tasks'} now: <span className="text-muted-foreground">{affected.slice(0, 5).map((t) => t.title).join(', ')}{affected.length > 5 ? ', …' : ''}</span></> : 'Covers no open task now.'}
+          </div>
+        )}
+      </div>
+    </SectionCard>
+  )
+}

@@ -122,8 +122,8 @@ The same pages are in three more places:
 | [Visual editing](guides/visual-editing.md) | Click-to-edit on the draft-mode site: the Presentation tool, content source maps and stega. |
 | [Live content](guides/live-content.md) | Server-Sent Events of content changes for websites, the Studio and agents. |
 | [Webhooks](guides/webhooks.md) | Events, deploy hooks for Vercel, Netlify, Cloudflare Pages and GitHub Actions, waiting for more changes, filters and projections, signing secrets, recipes. |
-| [Notifications to channels](guides/notification-channels.md) | Send chosen activity to Google Chat, Slack, Microsoft Teams, Discord, signed JSON, email addresses or SMS: channels, rules with a preview, bursts, limits, quiet hours and the delivery log, at the server, an organization or a project. An optional module. |
-| [Digests](guides/digests.md) | Scheduled emails an administrator defines for a project or an organization: sections from the dashboard widgets, recipients by role or subscription, a schedule, a live preview and the history. Each recipient sees only what they may read. An optional module. |
+| [Notifications to channels](guides/notification-channels.md) | Send chosen activity to Google Chat, Slack, Microsoft Teams, Discord, a signed webhook, email addresses or SMS: channels, rules with a preview, bursts, limits, quiet hours and the delivery log, at the server, an organization or a project. An optional module. |
+| [Digests](guides/digests.md) | Scheduled emails an administrator defines for a project or an organization: sections from the dashboard widgets, recipients by role or subscription, a schedule, a live preview and the history. Each recipient sees only what they may read. Part of the Notifications module. |
 
 ## SEO and AI search
 
@@ -144,12 +144,12 @@ The same pages are in three more places:
 | Page | What it covers |
 |---|---|
 | [Agent policies, AI actions and Tasks](guides/ai-agents.md) | Managing projects with agents, approvals, the ✨ AI actions, the task queue, rate limits and security. |
-| [Approvals](guides/approvals.md) | What waits for a person: agent calls held by a policy, held calls of agent runs, automation approval steps. |
+| [Approvals](guides/approvals.md) | What waits for a person and who may approve it: the approval rules of a project, an organization and the server, agents' calls, held calls of agent runs, automation approval steps. |
 | [Custom AI agents and background runs](guides/custom-agents.md) | Agents with their own instructions, tools, role, autonomy and budget that work in the background: runs, approvals, limits, kill switches, revert, the `ai.agent` step. |
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
 | [AI feedback, evals and traces](guides/ai-evals.md) | Thumbs on answers and runs, eval cases of custom agents as dry runs, comparing an edited instruction, cost per agent, the OpenTelemetry trace export. |
 | [AI assistant](guides/ai-assistant.md) | The Studio's chat panel: tool steps, proposals you apply to drafts, schema changes, the knowledge base with citations, the assistant agent and its persona, what the model reads, runs, governance, privacy and audit, limits. |
-| [Chat channels](guides/chat-channels.md) | The assistant and approvals in Google Chat: a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. An optional module. |
+| [Chat app](guides/chat-channels.md) | The assistant and approvals in Google Chat: a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. Part of the Notifications module. |
 
 ## Self-hosting and operations
 

@@ -86,7 +86,7 @@ import { demoPageSections } from './seed/demo-pages.ts'
 import { DEMO_AUTHORS, MEDIA_POSTS, mediaPosts } from './seed/media-posts.ts'
 import { DEMO_NEWS_OPTIONS, NEWS_POSTS, newsPosts } from './seed/news.ts' // TES-558: a NewsArticle and a LiveBlogPosting
 import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/seo.ts' // SEO texts for the site audit
-import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting in the organization's Approvals
+import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting at the organization
 import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
 import { seedOrganizationBackups } from './seed/backups.ts' // TES-925
 import { seedUseCases, type SeededUseCase } from './seed/use-cases/index.ts' // the use-case projects next to the Demo site
@@ -1309,7 +1309,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) seedRestricted(app, { ctx, owner })
   // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).
   if (showcase) seedLocked(app, { ctx, owner })
-  // TES-842, TES-847: an email channel, a sample signed JSON channel, the rule "Published posts to the team" (on, with a
+  // TES-842, TES-847: an email channel, a sample signed webhook channel, the rule "Published posts to the team" (on, with a
   // sent delivery) and a night digest rule, off (src/cli/seed/notifications.ts).
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedNotifications(app, { projectId: project.id, owner })
   // TES-857: automations of the no-code editor: a condition, Notify people, Post to a channel, Wait, Find documents, For
@@ -1317,9 +1317,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) await seedAutomationRecipes(app, ctx)
   // TES-819: the digests "Weekly editorial digest" (sent once: a run in its history) and "Daily agent report" (members
   // subscribe; the demo admin has) (src/cli/seed/digests.ts).
-  if (showcase && moduleEnabled(app, 'digests', project.id)) await seedDigests(app, { projectId: project.id, owner })
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedDigests(app, { projectId: project.id, owner })
   // TES-833: a Google Chat connection in its setup state and the demo admin's sample linked chat account (src/cli/seed/chat.ts).
-  if (showcase && moduleEnabled(app, 'chat', project.id)) seedChat(app, { projectId: project.id, owner })
+  if (showcase && moduleEnabled(app, 'notifications', project.id)) seedChat(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
@@ -1364,7 +1364,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
   // TES-694: an agent's call that waits outside projects. The owner's connection "Ops assistant" asks before admin
-  // changes; it asked to create the project "Spring campaign", which waits in Organization settings › Approvals.
+  // changes; it asked to create the project "Spring campaign", which waits in Needs you of the administrators.
   if (demoOrg && showcase && !ownOrg) {
     const svc = agents(app).credentials
     const ops = svc.createPersonal({ userId: owner.id, label: 'Ops assistant', permissions: ['content:read', 'admin'], scope: 'organizations', organizations: [{ organizationId: demoOrg.id, projects: null }],

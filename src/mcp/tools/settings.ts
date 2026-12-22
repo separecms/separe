@@ -78,6 +78,10 @@ const PERSONAS_ABOUT = (level: string) => `the AI assistant's personas (how it a
   'Built-ins: separe (the default), short, detailed, technical. Personas and instructions are Studio only (agent boundaries): reading works, a change answers 403 studio_only with the Studio address. dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
 
 /** TES-835: the manual of the twoFactor section, the same at the project, organization and instance. */
+/** TES-890: the approval rules of a level, with the rules it takes over from the levels above. */
+const approvalsOut = (r: Obj) => ({ ...(r.approvals as Obj), ...((r.inherited as unknown[] | undefined)?.length ? { inherited: r.inherited } : {}), ...(r.affected ? { affected: r.affected } : {}) })
+const APPROVALS_ABOUT = (level: string) => `approval rules of ${level}, in the shape of the project section "approvals" without remindAfterHours; they hold in every project below, which only adds to them, and for agents' calls that wait outside projects. ` +
+  'approvers.roles: "instance:admin", "organization:administrator", built-in project roles, or an organization\'s custom role by id. A person changes them in the Studio (Approvals)'
 const TWO_FACTOR_ABOUT = (level: string, roles: string) => `whether people of ${level} must use two-factor authentication. ` +
   `Value: { required, roles: null (everyone) | [${roles}], graceDays: 0-90 (default 7) }; required: false removes it. ` +
   'The strictest policy of the server, organizations and projects wins. After the grace period the person\'s Studio session opens only the setup (403 two_factor_setup_required); until it is on they cannot add agent tokens or apps. ' +
@@ -120,11 +124,11 @@ const PROJECT: Record<string, Section> = {
       'revision history and the Trash, webhook deliveries, automation runs and form submissions. value: { activity?, analytics?, email?, ai?, clientDetails?, previewLinks?: days, history?: days | null, historyKeepLast?: 1–100000 } changes only the logs named (history: null keeps every revision; historyKeepLast: the newest revisions per document that always stay, however old; the history item shows it as keepLast); each value is saved where it was (the activity, analytics, email, ai, clientDetails, previewLinks and history sections) with that section\'s limits. This is the only way to change a log\'s retention: the activity, analytics, email, ai and history sections and the project section show the values but refuse another one (400 with a hint here). ' +
       '422 invalid_retention names the allowed range; 409 retention_unavailable for a log whose module is off. Fixed and per-item values (webhook deliveries, automation runs, forms) are listed with where they are set' },
   // TES-771: approval rules (who must approve what, how many people) and the Needs you reminders.
-  approvals: { read: '/approval-rules', replace: '/approval-rules', dryRun: true, group: 'settings', out: (r) => ({ ...(r.approvals as Obj), ...(r.affected ? { affected: r.affected } : {}) }),
+  approvals: { read: '/approval-rules', replace: '/approval-rules', dryRun: true, group: 'settings', out: approvalsOut,
     about: 'approval rules of the project\'s tasks (enforced on every approval: the Studio, HTTP and decide_task): { rules: [{ id (lower case, dashes), title?, kinds? (draft_review, tool_call, automation_step, ai_call, ai_proposal, ai_instruction), actions? (publish, schema, content, call, instruction, automation), ' +
       'types? (document types), datasets?, risk? (low, medium, high), approvers? { roles?: [role names or custom role names/ids], users?: [user ids or emails] }, count? (1–5 different people, default 1) }], remindAfterHours? (0 = no reminders, default 24) }. ' +
       'Accepting an agent\'s draft change is content, publishing it is publish; each has its own approvals. A rule covers a task when every list it sets matches; covered tasks need count approvals (the highest count of the rules that cover it) from people every rule with approvers names. Agents and tokens never count as approvers. ' +
-      'Example: two approvers for schema changes and publishing: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }. Whether an agent\'s call is held at all is the agent\'s autonomy (not a rule here). ' +
+      'Example: two approvers for schema changes and publishing: { rules: [{ id: "two-for-publish", actions: ["publish", "schema"], count: 2 }] }. hold: true also makes agents\' calls the rule covers wait for a person (else a call waits when the agent\'s own policy or the server\'s fixed list says so). The rules of the organization and the server hold too (section approvals of those scopes): a project only adds. ' +
       'rules is always the whole list; mode merge (the default) keeps remindAfterHours when you send only rules. dryRun: true checks it and returns affected: the open tasks each rule would cover now. 400 invalid_approval_rules names the field' },
   // TES-385: the map style of map (geopoint) fields in the Studio; stored in the project settings.
   map: { read: '', merge: '', group: 'settings', in: (v) => ({ settings: { map: v } }), out: (r) => r.project?.settings?.map ?? {},
@@ -241,6 +245,7 @@ const ORGANIZATION: Record<string, Section> = {
     get: async (c) => { const r = await callApi(c.env.app, c.as(true), { method: 'GET', path: c.base }); return { stored: r.organization?.settings?.plugins ?? {} } },
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/plugins`, body: { plugins: value } }),
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
+  approvals: { read: '/approval-rules', replace: '/approval-rules', dryRun: true, confirm: true, group: 'organizations', out: approvalsOut, about: APPROVALS_ABOUT('the organization') }, // TES-890
   twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
   brand: { group: 'organizations', about: `${BRAND_ABOUT('the organization (administrators change it)')}; its projects fall back to it`, // TES-830
     get: async (c) => (await callApi<Obj>(c.env.app, c.as(true), { method: 'GET', path: c.base })).organization?.brand,
@@ -365,6 +370,7 @@ const INSTANCE: Record<string, Section> = {
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
       '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },
+  approvals: { read: '/v1/instance/approval-rules', replace: '/v1/instance/approval-rules', dryRun: true, confirm: true, group: 'instance', out: approvalsOut, about: APPROVALS_ABOUT('the server') }, // TES-890
   twoFactor: { read: '/v1/instance/two-factor', merge: '/v1/instance/two-factor', dryRun: true, confirm: true, group: 'instance', about: TWO_FACTOR_ABOUT('the whole server', '"admin" (instance admins)') }, // TES-835
 }
 
@@ -416,8 +422,8 @@ function getSettingsTool(env: ScopeEnv): ScopedTool {
   return {
     name: 'get_settings', toolset: 'content', title: 'Get settings', group: 'content.read', perm: 'content:read', annotations: ANN.read,
     description: `Settings by section. ${SECTION_LIST} ` +
-      'No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.',
-    inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, about: bool('Return the manual of the section (or of every section of the scope) instead of the values'), organizationId: organizationIdProp }),
+      'No section: all you may read (larger ones as keys only). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.',
+    inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, about: bool('The manual of the section (or of all) instead of the values'), organizationId: organizationIdProp }),
     policyFor: (a) => (a.scope === 'instance' || a.scope === 'organization' ? { group: groupOf(a, 'content.read'), readOnly: true } : undefined),
     run: async (a) => {
       const scope = scopeOf(env, a)
@@ -448,7 +454,7 @@ function getSettingsTool(env: ScopeEnv): ScopedTool {
 function updateSettingsTool(env: ScopeEnv): ScopedTool {
   return {
     name: 'update_settings', toolset: 'admin', title: 'Change settings', group: 'settings', perm: 'admin', annotations: ANN.update,
-    description: 'Change one settings section of the project (default), its organization or the instance (scope; the sections are those of get_settings). Read get_settings { scope, section, about: true } first (the section\'s keys and rules). ' +
+    description: 'Change one settings section (those of get_settings) of the project (default), its organization or the instance. Read get_settings { scope, section, about: true } first (the section\'s keys and rules). ' +
       'One rule everywhere: mode "merge" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode "replace" sets the whole section. ' +
       'dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. ' +
       'Modules and plugins switch the same way at every scope: section "modules" or "plugins" with { "<name>": true | false }; each waits for a person\'s approval. Brand, AI keys, email transport, personas and sign-in: Studio only.',

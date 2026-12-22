@@ -6,13 +6,14 @@ import type { App } from '../../server/context.ts'
 import type { Tool } from '../../mcp/registry.ts'
 import { callAnnotations, callFacts } from '../../mcp/server.ts'
 import { covers } from '../../mcp/policy.ts'
+import { holdingRules, projectPlace } from '../../inbox/rules.ts' // TES-890
 import { toolBoundary } from '../../auth/agent-boundaries.ts'
 import { decideCall, type Autonomy, type CallDecision, type TrustLevel } from '../autonomy.ts'
 import { callEffects } from './classify.ts'
 import { publishes, runFacts, sendsOut, type TaintLevel } from './taint.ts'
 
 /** The settings a call is decided by: the agent's, with the starter's ask-first list united into requireApproval. */
-export interface CallRules { autonomy: Autonomy; requireApproval?: readonly string[]; trust?: Readonly<Record<string, TrustLevel>> | null; /** tools.deny */ deny?: readonly string[]; taint?: TaintLevel | null }
+export interface CallRules { /** The project whose approval rules hold for the call (with those of its organization and the server). */ projectId?: string | null; autonomy: Autonomy; requireApproval?: readonly string[]; trust?: Readonly<Record<string, TrustLevel>> | null; /** tools.deny */ deny?: readonly string[]; taint?: TaintLevel | null }
 
 export interface CallVerdict {
   decision: CallDecision
@@ -31,10 +32,13 @@ export function judgeCall(app: App | undefined, tool: Tool, args: Record<string,
   const facts = callFacts(tool, args)
   const effects = callEffects(published, tool.name, args)
   const egress = sendsOut(tool, effects)
+  // TES-890: an approval rule that holds agents' calls works like an entry of the ask-first list (it only adds).
+  const held = !!app && !!rules.projectId && holdingRules(app, projectPlace(rules.projectId), 'agent',
+    { ...facts, readOnly: facts.readOnly && !egress, args }, { boundary: false, kind: 'ai_call' }).length > 0
   const decision = decideCall(rules.autonomy, {
     approval: toolBoundary(tool.name, args, app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress,
     untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, destroys: effects.destroys, exposes: effects.exposes, publishes: publishes(facts), launches: effects.launches,
-  }, runFacts(rules.taint), rules.requireApproval ?? [], { trust: rules.trust })
+  }, runFacts(rules.taint), [...(rules.requireApproval ?? []), ...(held ? [tool.name] : [])], { trust: rules.trust })
   return { decision, facts, effects, egress, denied: deniedBy(rules.deny, { name: tool.name, group: facts.group, readOnly: facts.readOnly, also: facts.also }) }
 }
 

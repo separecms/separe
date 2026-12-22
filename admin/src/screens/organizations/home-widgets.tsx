@@ -5,7 +5,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, CheckCircle2, FolderKanban, Gauge, History, Inbox, ListChecks, Plus } from 'lucide-react'
+import { ArrowRight, CheckCircle2, FolderKanban, Gauge, Hand, History, Inbox, ListChecks, Plus } from 'lucide-react'
+import { OUTSIDE_INBOX_PATH } from '@/lib/approvals' // TES-890
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -90,12 +91,21 @@ export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
 /** One list of what waits for the person: what needs them in each project (TES-879: its Inbox's Needs you) and new form submissions. */
 export function OrgAttentionWidget({ ctx: { overview: o } }: Props) {
   const total = o.tasks.open + o.submissions.unread
-  const empty = !o.tasks.items.length && !o.submissions.byProject.length
+  const empty = !o.tasks.outside && !o.tasks.items.length && !o.submissions.byProject.length
   return (
     <WidgetCard id="org-attention" title="Needs your attention" icon={ListChecks} flush
       hint={total > 0 && <span className="tabular-nums" data-testid="org-attention-count">{[o.tasks.open ? `${o.tasks.open} need${o.tasks.open === 1 ? 's' : ''} you` : '', o.submissions.unread ? `${o.submissions.unread} new submission${o.submissions.unread === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>}
       empty={empty && <span className="flex items-center gap-2" data-testid="org-attention-empty"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />Nothing waits for you right now.</span>}>
       <ul className="divide-y" data-testid="org-attention-list">
+        {o.tasks.outside > 0 && (
+          <li>
+            <Link to={OUTSIDE_INBOX_PATH} className={widgetRowLinkClass} data-testid="org-attention-outside">
+              <Hand className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-sm"><span className="font-medium">{o.tasks.outside} agent call{o.tasks.outside === 1 ? '' : 's'}</span> <span className="text-muted-foreground">on the organization {o.tasks.outside === 1 ? 'waits' : 'wait'} for you</span></span>
+              <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            </Link>
+          </li>
+        )}
         {o.submissions.byProject.map((b) => (
           <li key={`submissions-${b.project.id}`}>
             <Link to={projectPath(b.project, '/submissions')} className={widgetRowLinkClass}>

@@ -274,7 +274,9 @@ Archived projects are read-only and hidden from project lists. `list_projects` w
 
 ### Approvals
 
-A call to a tool the policy covers does not run. It waits for a person, and the agent gets `status: "approval_required"`. A project's calls wait in **All tasks › Requests**; calls that act on no project wait in **Organization settings › Approvals** or **Server admin › Approvals**.
+A call to a tool the policy covers does not run. It waits for a person, and the agent gets `status: "approval_required"`. People find it in **Needs you** of the [Inbox](inbox.md). A project's calls are also in **All tasks › Requests**.
+
+[Approval rules](approvals.md#approval-rules) of the project, the organization or the server can make more calls wait, whatever the agent's policy.
 
 The request card, who decides, the email, dry runs and what the agent sees are on [Approvals](approvals.md).
 
@@ -356,7 +358,7 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 
 **All tasks**, a tab of the [Inbox](inbox.md#all-tasks), is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. Open it from the Inbox, with `G` `T` or with ⌘K. What waits for you is the Inbox's **Needs you**, and the bell in the top bar shows its count ([The count](inbox.md#the-count)).
 
-Your own view of it is the [Inbox](inbox.md) (**Inbox** in the sidebar): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](inbox.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
+Your own view of it is the [Inbox](inbox.md) (**Inbox** in the sidebar): what waits for your decision, your notifications and your work in flight, with snooze. [Approval rules](approvals.md#approval-rules) ask for more approvals, such as two people for publishing: a covered task shows **1 of 2 approvals** and stays open until the last one. In **All**, the ⋯ menu of a row opens the task, snoozes it in your Inbox or copies its link.
 
 ### The views
 

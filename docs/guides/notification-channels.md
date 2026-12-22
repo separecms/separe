@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 # Notifications to channels
 
-Send chosen activity to the places your team already reads: a Google Chat space, a Slack, Microsoft Teams or Discord channel, any URL as signed JSON, a list of email addresses, or phones by SMS. A page was published, a form arrived, an automation failed, two-factor authentication was reset: the message arrives with a link back to the Studio.
+Send chosen activity to the places your team already reads: a Google Chat space, a Slack, Microsoft Teams or Discord channel, any URL as a signed webhook, a list of email addresses, or phones by SMS. A page was published, a form arrived, an automation failed, two-factor authentication was reset: the message arrives with a link back to the Studio.
 
-Notifications to channels is an optional [module](../self-hosting/modules.md#notifications-notifications). It is off until an instance admin turns it on. A person's own notifications (the bell and **Account › Notifications**) are not part of it and work either way.
+Notifications to channels are part of the optional [Notifications module](../self-hosting/modules.md#notifications-notifications). The module also has [digests](digests.md) and the [chat app](chat-channels.md). It is off until an instance admin turns it on. A person's own notifications (the bell and **Account › Notifications**) are not part of it and work either way.
 
 **On this page**
 
@@ -17,7 +17,7 @@ Notifications to channels is an optional [module](../self-hosting/modules.md#not
 - [Set up Slack](#set-up-slack)
 - [Set up Microsoft Teams](#set-up-microsoft-teams)
 - [Set up Discord](#set-up-discord)
-- [Signed JSON](#signed-json)
+- [Signed webhook](#signed-webhook)
 - [Email addresses](#email-addresses)
 - [SMS](#sms)
 - [Rules](#rules)
@@ -25,6 +25,7 @@ Notifications to channels is an optional [module](../self-hosting/modules.md#not
 - [The message](#the-message)
 - [Bursts, limits and quiet hours](#bursts-limits-and-quiet-hours)
 - [Delivery, retries and pausing](#delivery-retries-and-pausing)
+- [Pause rules, digests or the chat app](#pause-rules-digests-or-the-chat-app)
 - [In the settings file](#in-the-settings-file)
 - [Agents and the API](#agents-and-the-api)
 
@@ -43,7 +44,7 @@ npx separe-server instance on notifications
 
 ## Three levels
 
-Each level has its own channels, rules and delivery log:
+Each level has its own rules, channels, digests and delivery log:
 
 - **The server**: **Server admin › Notifications**. Instance admins. Its rules see every activity entry of the server.
 - **An organization**: **Organization settings › Notifications**. Organization administrators. Its rules see the activity of the organization and of its projects.
@@ -57,10 +58,12 @@ An organization or a project can turn the module off for itself in its **Modules
 
 A channel is where messages go. It has a name, a kind and its settings:
 
-- **Chat or webhook**: a chat's incoming webhook URL (Google Chat, Slack, Microsoft Teams, Discord), or any URL for [signed JSON](#signed-json).
+- **Slack**, **Microsoft Teams**, **Google Chat** and **Discord**: the chat's incoming webhook URL. In a project, a Google Chat channel can post as the project's [chat app](chat-channels.md#post-activity-to-a-space) instead.
+- **Signed webhook**: any URL. It gets JSON [signed](#signed-webhook) like a content webhook.
 - **Email**: up to 20 addresses.
 - **SMS**: up to 10 phone numbers, through Twilio, Vonage or your own HTTP gateway.
-- **Chat app**: a Google Chat space, posted by the project's connected chat app instead of a webhook. Only at the project level, with the [chat channels](chat-channels.md#post-activity-to-a-space) module on.
+
+Rules, [digests](digests.md#channels) and the automation step [Post to a channel](automations/flows.md) send through the same channels, with the same checks, retries and log.
 
 Webhook URLs, auth tokens and API secrets are secrets:
 
@@ -84,7 +87,7 @@ Treat a chat's webhook URL like a password: anyone with it can post to the chann
 2. Open the space's menu (its name at the top) › **Apps & integrations** › **Webhooks** › **Add webhook**.
 3. Give it a name, for example `Separe`, and save.
 4. Copy the URL. It starts with `https://chat.googleapis.com/v1/spaces/`.
-5. In Separe, **Notifications › Channels › New channel** › **Chat or webhook**, **Sends to: Google Chat**, paste the URL, and add the channel.
+5. In Separe, **Notifications › Channels › New channel** › **Google Chat**, paste the URL, and add the channel.
 6. Click **Send a test**. The space shows *Separe test: notifications to “…” work*.
 
 A Google Workspace administrator may have to allow incoming webhooks for your organization.
@@ -103,7 +106,7 @@ A message in Google Chat is a card:
 2. Open **Incoming Webhooks**, turn them on, and click **Add New Webhook to Workspace**.
 3. Choose the channel and allow it.
 4. Copy the URL. It starts with `https://hooks.slack.com/services/`.
-5. In Separe, add a channel with **Sends to: Slack** and paste the URL.
+5. In Separe, add a **Slack** channel and paste the URL.
 
 Slack messages have the title in bold, where it happened, the facts as fields, and an **Open in Separe** button.
 
@@ -115,7 +118,7 @@ Teams receives webhooks through the Workflows app:
 2. Choose the template **Post to a channel when a webhook request is received**.
 3. Confirm the team and the channel, and finish.
 4. Copy the URL it shows.
-5. In Separe, add a channel with **Sends to: Microsoft Teams** and paste the URL.
+5. In Separe, add a **Microsoft Teams** channel and paste the URL.
 
 Separe posts an Adaptive Card with the title, where it happened, the facts and an **Open in Separe** button.
 
@@ -123,13 +126,13 @@ Separe posts an Adaptive Card with the title, where it happened, the facts and a
 
 1. In Discord, open the channel's settings › **Integrations** › **Webhooks** › **New Webhook**.
 2. Click **Copy Webhook URL**.
-3. In Separe, add a channel with **Sends to: Discord** and paste the URL.
+3. In Separe, add a **Discord** channel and paste the URL.
 
 Messages never ping anyone: `@everyone` and other mentions in a title are not resolved.
 
-## Signed JSON
+## Signed webhook
 
-**Sends to: Signed JSON** posts to any URL, for your own service or a tool such as n8n. Adding the channel shows its signing secret once. Rotate it with `rotateSecret: true` on the API.
+A **Signed webhook** channel posts JSON to any URL, for your own service or a tool such as n8n. Adding the channel shows its signing secret once. Rotate it with `rotateSecret: true` on the API.
 
 The body:
 
@@ -178,7 +181,7 @@ Choose a connector:
 
 - **Twilio**: the Account SID, the auth token, and the sender (a Twilio number, or a Messaging Service SID that starts with `MG`).
 - **Vonage**: the API key, the API secret, and the sender (a number or a name of up to 11 characters).
-- **HTTP gateway**: your own URL. Separe posts `{ "to", "from", "text", "id", "test" }` as JSON, signed like [signed JSON](#signed-json), with an optional bearer token.
+- **HTTP gateway**: your own URL. Separe posts `{ "to", "from", "text", "id", "test" }` as JSON, signed like [a signed webhook](#signed-webhook), with an optional bearer token.
 
 Text messages cost money. Each channel has a daily cap (50 by default, at most 1000, counted per UTC day). Messages over the cap are skipped and logged with `sms_daily_cap`. A text holds the title and the link.
 
@@ -258,6 +261,35 @@ Delivery never slows down the action that caused it. Separe records the activity
 - After 10 failed attempts in a row, the channel pauses itself. The page shows it as *Paused* with the last error, and the activity log records `notification.channel_paused`. Its messages wait. Fix the URL or the credentials, **Send a test**, then **Resume**.
 - **Delivery log** lists every message for 30 days: when, channel, rule, status, HTTP status, error and attempts. **Retry** sends a failed message again.
 
+## Pause rules, digests or the chat app
+
+Three parts of the module send by themselves, and each can be paused for a whole place: a holiday, an incident or a migration. Nothing is turned off or deleted.
+
+1. Open **Notifications** at the level, then **Rules**, **Digests** or **Chat app** (projects).
+2. Select **Pause all** (**Pause** for the chat app), and choose: until you resume, for a day, for a week or for 30 days.
+3. To end it, select **Resume** on the notice. A pause with an end lifts itself.
+
+What each pause holds:
+
+- **Rules**: new activity matches no rule. Messages that already wait stay in the delivery log until it ends, the automations' messages to channels too.
+- **Digests**: scheduled digests are skipped. Each person's next one covers the time since their last. **Send now** is refused.
+- **Chat app**: it answers nobody and posts nothing.
+
+A test still works: a channel's, a digest to yourself, a connection's.
+
+A pause reaches down. The server's holds the part everywhere, an organization's its own and that of its projects. The pages below show it, and only the level that paused can resume.
+
+A part that was off before an upgrade joined it into this module is paused with that reason. Nothing was started; resume it when you want it.
+
+Agents and scripts use one route at each level ([HTTP API](../reference/http-api/automations-and-webhooks.md#notifications-to-channels)):
+
+```text
+PUT /v1/projects/<id>/notification-pauses
+{ "part": "rules", "paused": true, "until": "2026-12-31T08:00:00Z" }
+```
+
+`until` is optional. The activity log records `notification.paused` and `notification.resumed`.
+
 ## In the settings file
 
 A project's channels and rules travel in its [settings file](settings-as-code.md), in the `notifications` section, while the module is on:
@@ -266,7 +298,7 @@ A project's channels and rules travel in its [settings file](settings-as-code.md
 "notifications": {
   "channels": [
     { "name": "Editorial team inbox", "kind": "email", "enabled": true, "addresses": ["editorial-team@example.com"] },
-    { "name": "Team chat", "kind": "webhook", "enabled": true, "format": "google_chat", "threads": true, "url": "env:TEAM_CHAT_WEBHOOK" }
+    { "name": "Team chat", "kind": "google_chat", "enabled": true, "threads": true, "url": "env:TEAM_CHAT_WEBHOOK" }
   ],
   "rules": [
     { "name": "Published posts to the team", "enabled": true, "channels": ["Editorial team inbox"],

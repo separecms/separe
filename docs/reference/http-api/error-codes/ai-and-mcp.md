@@ -138,7 +138,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `proposal_replaced` | Applying or discarding a proposal that a newer one for the same document replaced (`details.replacedBy`). Decide the newer one. |
 | 410 | `proposal_expired` | A proposal older than 30 minutes (on its stored time; a restart does not expire it). AI action proposals too. Ask again for the change. |
 | 499 | `client_closed` | The request was cancelled while the model was answering (the panel's Stop button, a closed tab). The partial answer is kept. |
-| 400 | `approval_unavailable` | A call the agent policy holds, outside projects, that nobody could ever decide. |
+| 400 | `approval_unavailable` | A call that has to wait outside projects and that too few people could ever approve. |
 | 403 | `studio_only` | An agent (MCP, an API token of any kind, an AI agent, the assistant, `call_api`) made a change that only a person in the Studio makes, or read an area agents cannot read (the firewall, security traffic, sign-ins, sessions, other people's AI preferences). `details.area` names the area and `details.url` the Studio screen ([Agent boundaries](../../permissions.md#agent-boundaries)). |
 | 403 | `approval_required` | An agent's call of a route that always waits for a person (modules, plugins, webhooks, CORS, promoting, settings files, copying to another server) reached the route without being held: from an AI run or tool that was not approved, a non-JSON request, or a credential without an MCP form. `details.url` is the Studio screen. |
 | – | `credential_gone` | An approved call could not run because the agent credential was deleted or its user lost access; the approval is marked failed. Reconnect the agent. |
@@ -164,7 +164,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_instructions_too_large`**: `details.surfaces` lists the prompts (project, dataset, agent, surface, characters). Shorten it, narrow it with `appliesTo`, or make it `on_request`.
 - **`ai_agent_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/actions` with `{ "enabled": true }`, in the Studio.
 - **`ai_run_limit`**: As the error of a run (not an HTTP answer), it stopped at a limit before its task was done. `details` is `{ limit, max, setting, left? }`, with `limit` `output_tokens`, `steps`, `tool_calls`, `writes` or `minutes`. The run is `failed` (`timed_out` for `minutes`). Continue it, or raise `details.setting` on the agent ([When a run stops at a limit](../../../guides/custom-agents.md#when-a-run-stops-at-a-limit)). A run that spent its budget has `ai_budget_exceeded` instead and is continued the same way.
-- **`approval_unavailable`**: The organization has no active administrator and the server no active instance admin (or, for a server call, no active instance admin). `details.scope`, `details.organizationId`. Make someone an administrator, or connect without "Ask me before admin changes" ([Approvals outside projects](../../../guides/approvals.md#approvals-outside-projects)).
+- **`approval_unavailable`**: Too few people could approve the call: the organization has no active administrator and the server no active instance admin (for a server call: no active instance admin), or an approval rule asks for more people than there are. `details`: `scope`, `organizationId`, `need`, `have`, `rules`. Make someone an administrator or change the rule in **Approvals** ([Approvals outside projects](../../../guides/approvals.md#approvals-outside-projects)).
 - **`studio_only`**: Nothing changed. Tell the user what you wanted to change and why, and give them `details.url`. Do not retry: no role, policy or approval lets an agent through.
 - **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in All tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.
 - **`invalid_arguments`**: `details` is `{ tool, unknown, known }`; the hint lists the tool's arguments. Nothing runs.
@@ -213,17 +213,17 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`invalid_persona`**: Fix the field the message names; the hint shows the shape.
 - **`human_required`**: Tell the user to decide it under **All tasks**.
 
-## Chat channels
+## Chat app
 
-The [chat module](../../../guides/chat-channels.md): a project's chat app connections, the platform's events and a person's linked chat accounts.
+The [chat app](../../../guides/chat-channels.md): a project's chat app connections, the platform's events and a person's linked chat accounts.
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
 | 401 | `chat_signature_invalid` | `POST /p/:projectId/v1/chat/:id/events`: the request is not signed by the chat platform for this connection (a missing or bad token, another audience, expired). Check the connection's Cloud project number, and that the Chat app's authentication audience is **Project number**. |
 | 422 | `invalid_chat_connection` | `POST` or `PATCH …/chat-connections`: a field is invalid (`details.field`), for example the project number is not digits or the service account key is not the JSON key file. |
 | 409 | `chat_connection_incomplete` | `POST …/chat-connections/:id/test` (or a send) while the project number or the key is missing (`details.missing`), or the stored key cannot be read (was `SEPARE_SECRET_KEY` changed?). Add them with `PATCH`, then test again. |
-| 409 | `chat_connection_in_use` | `DELETE …/chat-connections/:id` while notification channels of kind `chat` send through the connection. `details.channels` lists them (`id`, `name`). Delete them, or pick another connection in them (Settings › Notifications › Channels), then delete the connection. |
-| 409 | `chat_connection_off` | A notification channel of kind `chat` sends through a connection that is turned off. Turn it on in Settings › AI › Chat channels. |
+| 409 | `chat_connection_in_use` | `DELETE …/chat-connections/:id` while Google Chat channels send through the connection. `details.channels` lists them (`id`, `name`). Delete them, or pick another connection in them (Settings › Notifications › Channels), then delete the connection. |
+| 409 | `chat_connection_off` | A Google Chat channel sends through a connection that is turned off. Turn it on in Settings › Notifications › Chat app. |
 | 502 | `chat_platform_error` | Google refused the app's credentials or a message (`details.status`). Check the service account key, that the Google Chat API is enabled in its Cloud project, and that the app is a member of the space. |
 
 ## OAuth error codes

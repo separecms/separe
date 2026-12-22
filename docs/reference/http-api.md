@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # HTTP API reference
@@ -78,7 +78,8 @@ Each area below names its path prefixes (every route of the area starts with one
 - **Comments and a person's comment notifications** (module `comments`, [Comments](http-api/collaboration.md#comments)): `/p/:projectId/v1/comments`, `/v1/projects/:projectId/comments`. A person, or a token with `content:write`. Trashed comments are in the [Trash](http-api/documents.md#trash).
 - **Preview links** ([Preview links](http-api/documents.md#preview-links)): `/v1/projects/:projectId/preview-links` with `preview:share`, and the public page `/preview/:token`.
 - **Project discussions** (module `discussions`, [Discussions](http-api/collaboration.md#discussions)): `/v1/projects/:projectId/discussions`. A person with `discussions:read`, or a token with `discussions:write`.
-- **A person's Inbox and the approval rules** (core, [Inbox](http-api/collaboration.md#inbox)): `/v1/projects/:projectId/inbox`, `/v1/projects/:projectId/approval-rules`. A person with `content:read`; changing the rules needs `admin`.
+- **A person's Inbox** (core, [Inbox](http-api/collaboration.md#inbox)): `/v1/projects/:projectId/inbox`. A person with `content:read`. The agent calls that wait outside projects: `/v1/inbox/tasks` ([Approvals outside projects](http-api/organizations.md#approvals-outside-projects)).
+- **Approval rules** (core, [Approval rules](http-api/collaboration.md#approval-rules)): `/v1/projects/:projectId/approval-rules`, `/v1/organizations/:oid/approval-rules`, `/v1/instance/approval-rules`. Members read a project's; changing them needs the administrators of the level.
 - **Feeds: RSS, Atom and JSON Feed of a site, and their settings** (module `feeds`, [Feeds](http-api/sites-and-localization.md#feeds)): `/p/:projectId/:version/feeds`, `/v1/projects/:projectId/feeds`. None for public datasets (feeds); members read and admins change the settings.
 - **Site address, project hosts, first-run wizard and setup checklist, TLS ask, reachability check** ([Site address](http-api/operations.md#site-address)): `/v1/instance/site-address`, `/v1/instance/setup`, `/internal/tls/ask`, `/.well-known/separe-check`. An instance admin; the last two none.
 

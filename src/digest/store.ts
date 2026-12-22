@@ -1,4 +1,4 @@
-// TES-819: the digests module's SQL (migration 090_digests.sql, both engines): definitions, runs, deliveries and
+// TES-819: the SQL of digests (migration 090_digests.sql, both engines): definitions, runs, deliveries and
 // people's subscriptions. One SQL text in the SQLite dialect; the Postgres adapter runs it unchanged. A project digest
 // has its project_id, an organization digest its organization_id only, and the server's own digest (instance admins)
 // neither.

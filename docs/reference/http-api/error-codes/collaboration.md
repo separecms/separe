@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-22
 ---
 
 # Error codes: comments, discussions, notes and the Inbox
@@ -96,7 +96,7 @@ Posts reuse the [comment error codes](#comment-error-codes): `comment_not_yours`
 
 ## Inbox error codes
 
-The [Inbox](../collaboration.md#inbox) and the approval rules ([Inbox guide](../../../guides/inbox.md#approval-rules)).
+The [Inbox](../collaboration.md#inbox) and the approval rules ([Approvals](../../../guides/approvals.md#approval-rules)).
 
 - **`403 inbox_people_only`**: a project token asked for an Inbox, its state or a saved view subscription. They belong to a person: use a Studio session, a personal agent token or an OAuth connection.
 - **`400 invalid_snooze`**: `snoozeUntil` is not an ISO date and time, is in the past, or is more than a year ahead. Send `null` to wake an item.

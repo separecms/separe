@@ -5,11 +5,12 @@ import { cn } from "@/lib/utils"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { EscapeGuardRoot, useEscapeGuard } from "@/components/ui/escape-guard"
 
 function AlertDialog({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  return <EscapeGuardRoot Root={AlertDialogPrimitive.Root} props={props} />
 }
 
 function AlertDialogTrigger({
@@ -47,10 +48,14 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  ref,
+  onEscapeKeyDown,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
 }) {
+  const guard = useEscapeGuard(ref, onEscapeKeyDown, onCloseAutoFocus)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -62,6 +67,9 @@ function AlertDialogContent({
           className
         )}
         {...props}
+        ref={guard.ref}
+        onEscapeKeyDown={guard.onEscapeKeyDown}
+        onCloseAutoFocus={guard.onCloseAutoFocus}
       />
     </AlertDialogPortal>
   )

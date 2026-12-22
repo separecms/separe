@@ -16,8 +16,9 @@ import type { Project, User } from '../store/types.ts'
 import type { AutomationDefinition, AutomationSettings, ValidationIssue } from './definition/types.ts'
 import { SepareError, notFound } from '../lib/errors.ts'
 import { stmt } from '../store/sqlite/db.ts'
-import { outboundRequest, allowPrivateNetwork } from '../lib/outbound.ts'
-import { signBody } from '../webhooks/worker.ts'
+import { allowPrivateNetwork } from '../lib/outbound.ts'
+import { emailEach } from '../channels/email.ts'
+import { post } from '../channels/transport.ts'
 import { isEmail } from '../email/mailer.ts'
 import { automationAlertEmail, automationPausedEmail } from '../email/templates.ts'
 import { wantsEmail } from '../email/notifications.ts' // TES-530
@@ -269,17 +270,13 @@ class AutomationAlerts {
     const to = [...new Set(app.admin.members(project.id).filter((m) => m.status === 'active' && (m.role === 'owner' || m.role === 'admin') && isEmail(m.email) && wantsEmail(app, m.id, 'automations.alert')).map((m) => m.email))].slice(0, 50)
     const brand = app.email.brand(project.id)
     this.#track((async () => {
-      const result: AlertNotified = { at: new Date().toISOString(), email: [], webhook: null }
-      for (const addr of to) {
-        try {
+      const email = await emailEach(app.email, to, { projectId: project.id, source: 'alert', ref: { automationId }, key: (addr) => `paused:${project.id}:${automationId}:${problem.at}:${addr.toLowerCase()}`,
+        message: (addr) => {
           const o = personalOptOut(app, project.id, addr)
           const msg = automationPausedEmail({ to: addr, project: project.name, automation: title, reason: problem.message, url, brand, manage: o.manage })
-          const r = await app.email.send({ projectId: project.id, source: 'alert', ref: { automationId }, idempotencyKey: `paused:${project.id}:${automationId}:${problem.at}:${addr.toLowerCase()}`,
-            message: { ...msg, headers: { ...(msg.headers ?? {}), ...o.headers } } })
-          const ok = r.status === 'sent' || r.status === 'captured' || r.status === 'queued'
-          result.email.push({ to: addr, ok, ...(ok ? {} : { error: r.error?.message ?? r.status }) })
-        } catch (e) { result.email.push({ to: addr, ok: false, error: (e as Error).message }) }
-      }
+          return { ...msg, headers: { ...(msg.headers ?? {}), ...o.headers } }
+        } })
+      const result: AlertNotified = { at: new Date().toISOString(), email, webhook: null }
       try { this.store.setNotified(project.id, automationId, problem.at, result) } catch { /* database closed */ }
     })())
   }
@@ -307,18 +304,14 @@ class AutomationAlerts {
     const runUrl = this.studioUrl(project, run.automationId, run) // TES-530: the email opens the failed run
     const brand = app.email.brand(project.id)
     const error = alert.lastError ?? { code: 'failed', message: 'The run failed' }
-    const result: AlertNotified = { at: new Date().toISOString(), email: [], webhook: null }
-    for (const to of alertRecipients(app, project, settings)) {
-      // WS-N: through the project's email pipeline (settings, log with source "alert"); a queued retry counts as sent.
-      try {
+    // WS-N: through the project's email pipeline (settings, log with source "alert").
+    const email = await emailEach(app.email, alertRecipients(app, project, settings), { projectId: project.id, source: 'alert', ref: { automationId: run.automationId, runId: run.id }, key: (to) => `alert:${run.id}:${to.toLowerCase()}`,
+      message: (to) => {
         const o = personalOptOut(app, project.id, to)
         const msg = automationAlertEmail({ to, project: project.name, automation: title, failures: alert.failures, error: `${error.code}: ${error.message}`, runId: run.id, url: runUrl, brand, manage: o.manage })
-        const r = await app.email.send({ projectId: project.id, source: 'alert', ref: { automationId: run.automationId, runId: run.id },
-          message: { ...msg, headers: { ...(msg.headers ?? {}), ...o.headers } }, idempotencyKey: `alert:${run.id}:${to.toLowerCase()}` })
-        const ok = r.status === 'sent' || r.status === 'captured' || r.status === 'queued'
-        result.email.push({ to, ok, ...(ok ? {} : { error: r.error?.message ?? r.status }) })
-      } catch (e) { result.email.push({ to, ok: false, error: (e as Error).message }) }
-    }
+        return { ...msg, headers: { ...(msg.headers ?? {}), ...o.headers } }
+      } })
+    const result: AlertNotified = { at: new Date().toISOString(), email, webhook: null }
     if (typeof settings.webhook === 'string' && settings.webhook) result.webhook = await this.#webhook(engine, project, run, alert, title, url, settings.webhook)
     try { this.store.setNotified(project.id, run.automationId, alert.openedAt!, result) } catch { /* database closed */ }
     return result
@@ -341,15 +334,11 @@ class AutomationAlerts {
       since: alert.openedAt,
     })
     const headers = {
-      'content-type': 'application/json', 'user-agent': 'Separe-Webhooks/1', 'idempotency-key': `alert:${project.id}:${run.automationId}:${alert.openedAt}`,
-      'separe-project-id': project.id, 'separe-automation-id': run.automationId, 'separe-run-id': run.id, 'separe-signature': signBody(secret, body),
+      'idempotency-key': `alert:${project.id}:${run.automationId}:${alert.openedAt}`,
+      'separe-project-id': project.id, 'separe-automation-id': run.automationId, 'separe-run-id': run.id,
     }
-    try {
-      const res = await outboundRequest(target, { method: 'POST', headers, body, timeoutMs: 10_000, maxBytes: 64 * 1024, maxRedirects: 0, allowPrivate: allowPrivateNetwork(this.app.config.publicUrl) })
-      return res.status >= 200 && res.status < 300 ? { ok: true, status: res.status } : { ok: false, status: res.status, error: `HTTP ${res.status}` }
-    } catch (e) {
-      return { ok: false, error: e instanceof SepareError ? `${e.code}: ${e.message}` : (e as Error).message }
-    }
+    const r = await post(target, body, { headers, secret, allowPrivate: allowPrivateNetwork(this.app.config.publicUrl) })
+    return { ok: r.ok, ...(r.status ? { status: r.status } : {}), ...(r.ok ? {} : { error: r.code ? `${r.code}: ${r.error}` : r.error ?? 'failed' }) }
   }
 
   // ---------------------------------------------------------------- API (routes and MCP)

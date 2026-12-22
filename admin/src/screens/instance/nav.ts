@@ -14,13 +14,13 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, Newspaper, UsersRound, Trash2 } from 'lucide-react'
+import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, UsersRound, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { ORGANIZATION, orgAccess, orgApi, orgEnv, orgKeys, orgModuleOn, useOrganizations, useSingleOrganization, type OrgSectionId } from '@/lib/organizations'
 import { destinations, visible, type NavEnv, type NavNode, type NavTree } from '@/lib/nav-tree'
 
-export type AdminSection = 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications' | 'digests'
+export type AdminSection = 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications'
 
 /** What decides whether a page shows: the server's modules, and whether it has organizations. Everyone here is an instance admin. */
 export interface ServerEnv extends NavEnv { organizations: boolean }
@@ -77,10 +77,14 @@ export const SERVER_ADMIN: NavTree<ServerEnv, ServerNode> = {
     ] },
     // TES-475. TES-881: "API" at every level (a project's Settings › API, an organization's API).
     { id: 'tokens', label: 'API', icon: KeyRound, group: 'security', hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tokens tsi service credential api key monitoring read ops' },
-    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'security', hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy', wide: true }, // TES-694
+    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'security', hint: 'Rules for the whole server: who must approve what, how many people, and which calls of agents wait', keywords: 'approve approval rules agent request held call wait policy two approvers four eyes' }, // TES-890
     { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'security', hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention' }, // TES-700; TES-888: the areas (forms, security) are its switches
-    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'services', hint: 'Send chosen activity of the whole server to a team chat, email addresses or phones', keywords: 'google chat slack teams discord webhook sms twilio vonage alerts channels rules', module: 'notifications' },
-    { id: 'digests', label: 'Digests', icon: Newspaper, group: 'services', hint: 'Scheduled emails about this server for its instance admins: health, backups, disk, updates', keywords: 'digest weekly report summary email schedule pause health backups disk updates', module: 'digests' }, // TES-819
+    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'services', hint: 'Send chosen activity of the whole server to a team chat, email addresses or phones, as it happens or as a scheduled digest', keywords: 'alerts google chat slack teams discord webhook sms', module: 'notifications', pages: [
+      { id: 'rules', label: 'Rules', hint: 'Which activity goes to which channel', keywords: 'alerts activity template quiet hours' },
+      { id: 'channels', label: 'Channels', hint: 'Where rules and digests send: a team chat, any URL, email addresses or phones', keywords: 'google chat slack teams discord webhook email sms twilio vonage' },
+      { id: 'digests', label: 'Digests', hint: 'Scheduled emails about this server for its instance admins: health, backups, disk, updates', keywords: 'digest weekly report summary email schedule pause health backups disk updates', items: 'sheet' }, // TES-819
+      { id: 'log', label: 'Delivery log', hint: 'Every message to a channel, with its attempts and the answer', keywords: 'deliveries failed retry' },
+    ] },
     { id: 'email', label: 'Email', icon: Mail, group: 'services', hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },
     { id: 'ai', label: 'AI', icon: Bot, group: 'services', hint: 'The language models this server uses and who may use them', keywords: 'llm model provider assistant', module: 'ai', menu: true, pages: [ // 0.21 (WS-W); 0.37 (TES-374): sub-pages
       { id: 'providers', label: 'Providers', hint: 'Connections, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },
@@ -105,7 +109,7 @@ export const SERVER_ADMIN: NavTree<ServerEnv, ServerNode> = {
 
 /**
  * TES-624: the Organization group, while the server has one organization (the superadmin sees every section). TES-871: a
- * section of a module (Notifications, Digests) only while the module is on for the organization. TES-881: only the
+ * section of a module (Notifications) only while the module is on for the organization. TES-881: only the
  * organization's own sections; one the server has too (API, Email, AI…) is part of that page.
  */
 export const organizationNodes = (name: string, moduleOn: (m: string) => boolean): ServerNode[] => visible(ORGANIZATION, orgEnv(orgAccess(null, true), moduleOn)).filter((s) => !s.server).map((s) => ({

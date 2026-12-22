@@ -54,13 +54,14 @@ function DialogContent({
   overlayClassName,
   ref,
   onEscapeKeyDown,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   /** TES-335: e.g. a lighter backdrop for dialogs that review the page behind them. */
   overlayClassName?: string
 }) {
-  const guard = useEscapeGuard(ref, onEscapeKeyDown)
+  const guard = useEscapeGuard(ref, onEscapeKeyDown, onCloseAutoFocus)
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
@@ -75,6 +76,7 @@ function DialogContent({
         {...props}
         ref={guard.ref}
         onEscapeKeyDown={guard.onEscapeKeyDown}
+        onCloseAutoFocus={guard.onCloseAutoFocus}
       >
         {children}
         {showCloseButton && (

@@ -74,7 +74,7 @@ export const TOOLSETS: readonly { name: string; title: string; description: stri
   { name: 'collaboration', title: 'Collaboration', description: 'Comments, discussions, notes, mentionable people, the task queue with its reviews and approvals, and the person\'s Inbox (its notifications).' },
   { name: 'forms', title: 'Forms', description: 'Forms (create, change) and their submissions.' },
   { name: 'automations', title: 'Automations', description: 'Automations: step types, definitions, drafts and test runs, enabling, runs, retries and hook keys.' },
-  { name: 'email', title: 'Email', description: 'The email log, suppressions, the domain check, test emails and resending, and the digests administrators define (digests module).' },
+  { name: 'email', title: 'Email', description: 'The email log, suppressions, the domain check, test emails and resending, and the digests administrators define (notifications module).' },
   { name: 'analytics', title: 'Analytics and dashboards', description: 'Traffic, queries, requests, usage and alerts, and the dashboards with their widget data.' },
   { name: 'ai', title: 'AI', description: 'The AI governance, instructions, AI actions, custom agents with their runs and evals, feedback, preferences, usage and the AI call log.' },
   { name: 'admin', title: 'Project administration', description: 'Members and roles, tokens, datasets, project settings and archiving, the activity log, the firewall, snapshots and promotion, the search index, plugin settings and jobs.' },
@@ -98,7 +98,7 @@ export const inToolsets = (toolsets: ReadonlySet<string>, t: { name: string; too
  * Listed for a credential without projects, whatever its toolsets: how an agent gets its first project, and (TES-694)
  * how it follows a call that waits for a person's approval outside projects.
  */
-export const STARTER_TOOLS = new Set(['create_project', 'list_organizations', 'list_approvals'])
+export const STARTER_TOOLS = new Set(['create_project', 'list_organizations', 'list_tasks'])
 /**
  * TES-875: the tools of an account (a personal agent credential or an organization token): where it can act and how it
  * makes a project. They stay in the default list with a project too (one project, or a default one), because the

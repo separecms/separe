@@ -48,8 +48,8 @@ export interface NavPage<E extends NavEnv = NavEnv> extends NavRule<E> {
   keywords?: string
   /** A page of many things (a table, charts) takes the full width (layout.tsx PAGE_WIDTH). */
   wide?: boolean
-  /** The segment after it is an item with a page of its own (settings/data/datasets/<name>). */
-  items?: boolean
+  /** The segment after it is an item: with a page of its own (settings/data/datasets/<name>), or open in a sheet over this one. */
+  items?: boolean | 'sheet'
 }
 
 /** A place in a hub's menu. */

@@ -22,6 +22,7 @@
 import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
 import { isObj } from './lib/json.ts'
+import { mergeSwitches, type SwitchMerge } from './lib/switch-merge.ts'
 import { MODULES, type ModuleName } from './module-names.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
@@ -72,16 +73,11 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
     whenOff: 'Form types stay in the schema and their submissions stay readable in Content for members. The intake answers 404 module_disabled, so the website\'s forms stop accepting submissions; the Submissions screen and form settings are hidden. Retention keeps deleting submissions past their retention period.' },
   automations: { title: 'Automations', summary: 'Visual flows with triggers, steps, approvals and runs', offSummary: 'Automations stop running, and their screens and tools are hidden. The flows and their runs are kept, and turning it on again brings everything back.', category: 'content', docs: 'guides/automations', description: 'Visual automation flows: triggers, steps, approvals, runs and alerts.',
     whenOff: 'Webhooks, scheduled publishing and releases keep working. Automations are kept but do not run, and their screens and tools are hidden. Waiting runs continue when it is on again; schedules and date-relative triggers that come due meanwhile are skipped.' },
-  // Admin-defined rules that send chosen activity to channels outside Separe (src/notifications/). Not a person's own
-  // notifications (Account › Notifications, core): those never depend on this module.
-  notifications: { title: 'Notifications', summary: 'Send chosen activity to chats, webhooks, email addresses and SMS', offSummary: 'No activity is sent to channels, and the Notifications pages, routes and tools are hidden. Channels, rules and the delivery log are kept, and turning it on again brings everything back.', category: 'collaboration', docs: 'guides/notification-channels',
-    description: 'Rules that send chosen activity of the server, an organization or a project to channels outside Separe: a chat (Google Chat, Slack, Microsoft Teams, Discord) or any URL as signed JSON over a webhook, email addresses through the email pipeline, and text messages through Twilio, Vonage or an HTTP gateway (with a daily cap). A rule names the activity (actions with wildcards, document types, datasets, who acted), its channels, a message template, a burst window, a limit per hour and quiet hours, and sends only what its level\'s administrators read in their activity log; private types stay out unless the rule opts in. Deliveries retry with backoff and are logged; a channel that keeps failing pauses itself. The notification tools for agents preview a rule on recent activity before it is saved.',
-    whenOff: 'A person\'s own notifications (the bell, Account › Notifications and their emails) keep working: they are not part of this module. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes answer 404 module_disabled. Channels, rules and the delivery log are kept; deliveries that wait go out when it is on again.' },
-  // TES-819: digests an administrator defines (src/digest/). A person's own daily digest (Account › Notifications) is core
-  // and never depends on this module.
-  digests: { title: 'Digests', summary: 'Scheduled email digests of a project, organization or server for chosen people', offSummary: 'No defined digest is sent and its pages and tools are hidden; definitions and history are kept. A person\'s own daily digest keeps working.', category: 'collaboration', docs: 'guides/digests',
-    description: 'Digests an administrator defines for a project or an organization, and instance admins for the server: a name, sections (the dashboard widgets that can tell what happened in a period: tasks, recent edits, submissions, activity, project health, API traffic, AI runs, agent goals, AI spend, automation runs, comments waiting for you, email delivery, saved views, plugin sections, a note; for the server its health, backups, disk and updates), the recipients (people and roles the administrator names, or members who subscribe) and a schedule (daily, weekly, monthly or a cron expression, at most four runs a day, quiet weekdays, at the hour in each recipient\'s own time zone). At each run every recipient gets a digest rendered with their own access: a section they may not see is left out, and nobody gets an empty digest. Every recipient can unsubscribe with one click, and an administrator cannot subscribe them again. Every digest of a place can be paused at once. Preview, a test to yourself, a dry run of a send and the history of every run are in the Studio, the digest tools for agents and separe digest.',
-    whenOff: 'A person\'s own daily digest (Account › Notifications) keeps working: it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes answer 404 module_disabled. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.' },
+  // What leaves Separe for a team (src/notifications/, src/digest/, src/chat/), through the channel kinds of
+  // src/channels/. Not a person's own notifications (Account › Notifications, core): those never depend on this module.
+  notifications: { title: 'Notifications', summary: 'Rules, digests and a chat app that send to chats, webhooks, email and SMS', offSummary: 'No rule or digest sends anything, the chat app stops, and their pages are hidden. Everything set up is kept, and turning it on again brings it back.', category: 'collaboration', docs: 'guides/notification-channels',
+    description: 'What the server, an organization or a project sends to its team. Channels: Slack, Microsoft Teams, Discord, Google Chat, any URL as signed JSON, email addresses, and text messages (with a daily cap). Rules send chosen activity to channels as it happens, with a template, a burst window, a limit per hour and quiet hours; private types stay out unless the rule opts in. Digests gather a period (tasks, recent edits, submissions, activity, health, traffic, AI spend; for the server its health, backups and updates) and go out on a schedule to people, each with their own access, and to channels. The chat app connects a project to Google Chat: people who linked their account ask the assistant there and decide what waits for them in Needs you (it needs the AI module). One delivery path retries and logs every message to a channel, and a channel that keeps failing pauses itself. Rules, digests and the chat app can each be paused for a place.',
+    whenOff: 'A person\'s own notifications (the Inbox, Account › Notifications, their emails and daily digest), content webhooks and form emails keep working: they are not part of this module. No rule or digest sends anything, digests that came due meanwhile are skipped, the chat app\'s events are refused, the Notifications pages and tools are hidden, and the routes answer 404 module_disabled. Everything set up is kept; messages that wait go out when it is on again. A person can still see and remove their linked chat accounts.' },
   firewall: { title: 'Firewall', summary: 'Request rules, bot lists, rate limits and bans', offSummary: 'Requests are served without the firewall\'s rules, lists and bans. The rules are kept, and turning it on again brings everything back.', category: 'security', docs: 'self-hosting/firewall', description: 'Request rules, bot and AI-crawler lists, rate limits and bans for the API and the website.',
     whenOff: 'Requests are served without these rules; sign-in protection and per-token rate limits keep working.' },
   translation: { title: 'Translation workflow', summary: 'Translation jobs, review and a glossary', offSummary: 'Translation jobs, review and the glossary are hidden. Their data is kept, and turning it on again brings everything back.', category: 'content', docs: 'guides/localization', description: 'Translation jobs (with the server\'s AI or an agent), review and the glossary.',
@@ -103,9 +99,6 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
   feeds: { title: 'Feeds', summary: 'RSS, Atom and JSON Feed of the website\'s content, with WebSub', offSummary: 'The feeds stop answering, and Settings › Feeds is hidden. The feed settings are kept, and turning it on again brings everything back.', category: 'website', docs: 'guides/feeds',
     description: 'RSS 2.0, Atom 1.0 and JSON Feed 1.1 feeds of published content: one for the whole site, one per document type under its archive path, and optionally one per taxonomy term and per author, per site and language. Types opt in (Settings › Feeds or options.feed in the schema); items carry the summary, or the full text as HTML where a feed turns it on. A WebSub hub hears about every publish. The feeds are cached, with ETag and Last-Modified, and the website serves them (an SDK helper or a rewrite) or Separe does.',
     whenOff: 'Content, URLs, the sitemap and options.feed in the schema stay as they are. The feed routes answer 404 module_disabled, Settings › Feeds and the feeds settings section are hidden, and no WebSub ping is sent. The feed settings are kept.' },
-  chat: { title: 'Chat channels', summary: 'Talk to the assistant and decide approvals from Google Chat', offSummary: 'The chat app stops answering and sends nothing, and Settings › AI › Chat channels is hidden. Connections and linked accounts are kept, and turning it on again brings everything back.', category: 'ai', requires: ['ai'], docs: 'guides/chat-channels',
-    description: 'Connect a project to a chat app (Google Chat first). A person links their chat account once with a one-time code from Account › Chat accounts; after that, they ask the AI assistant in a direct message (or, when the connection allows it, in a shared space) and it answers with their own access, streamed into the thread. Items that wait for them in Needs you arrive as cards they approve or reject (with a reason) in the direct message. People who have not linked an account get instructions and nothing else. The platform\'s requests are verified, rate limited and deduplicated; the app\'s key is stored encrypted. Notification rules can also send to a chat space through a connection. Needs the AI module.',
-    whenOff: 'The assistant in the Studio and over MCP keeps working. The chat app\'s events answer 404 module_disabled, nothing is sent to chat, Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts in Account › Chat accounts.' },
 }
 
 /**
@@ -121,21 +114,32 @@ export const NOT_MODULES: Record<string, string> = {
   client_details: 'Client details are switched by their areas: Server admin › Client details, then the organization\'s and the project\'s Client details settings (PATCH /v1/<instance | organizations/<id> | projects/<project>>/client-details { "forms": true | false, "security": true | false }; MCP update_settings { section: "clientDetails" })',
   // TES-763: the knowledge module is removed (owner, 2026-12-20); passages and file text stay in the core
   knowledge: 'A knowledge base is ordinary content, a document type with the tree option: search it with search_documents { passages: true }, read and cite passages with get_passages, and filter with query',
+  // TES-889: parts of the notifications module
+  digests: 'Digests are part of the notifications module: switch notifications, or pause the digests of a place with PUT …/notification-pauses { "part": "digests", "paused": true } (Studio: Notifications › Digests)',
+  chat: 'The chat app is part of the notifications module: switch notifications, or pause it with PUT …/notification-pauses { "part": "chat", "paused": true } (Studio: Settings › Notifications › Chat app)',
 }
 
 /**
  * TES-888: the project settings of a file made before the former modules left (a snapshot, an archive): their project
  * switches become the settings that own them now, as migration 101_modules_trim did for stored settings (preview_links
- * off: nobody shares; client_details off: both areas off), and the names leave `modules`.
+ * off: nobody shares; client_details off: both areas off), and the names leave `modules`. Merged modules follow
+ * MERGED_MODULES: off where every part was off (a file cannot pause a part, so one that was off is reported nowhere).
  */
 export function withoutFormerModules(s: Record<string, unknown>): Record<string, unknown> {
   if (!isObj(s.modules) || !Object.keys(s.modules).some((k) => Object.hasOwn(NOT_MODULES, k))) return s
-  const modules = Object.fromEntries(Object.entries(s.modules).filter(([k]) => !Object.hasOwn(NOT_MODULES, k)))
+  let merged = readSwitchMap(s.modules)
+  for (const m of MERGED_MODULES) if (Object.keys(m.parts).some((p) => p !== m.into && Object.hasOwn(s.modules as object, p))) merged = mergeSwitches(m, merged, Object.keys(m.parts)).stored
+  const modules = Object.fromEntries(Object.entries(merged ?? {}).filter(([k]) => !Object.hasOwn(NOT_MODULES, k)))
   const out: Record<string, unknown> = { ...s, modules: Object.keys(modules).length ? modules : null }
   if (s.modules.preview_links === false) out.previewLinks = { ...(isObj(s.previewLinks) ? s.previewLinks : {}), share: 'nobody' }
   if (s.modules.client_details === false) out.clientDetails = { ...(isObj(s.clientDetails) ? s.clientDetails : {}), forms: false, security: false }
   return out
 }
+
+/** Modules that became one (src/lib/switch-merge.ts), each merged for stored switches by a migration. */
+export const MERGED_MODULES: readonly SwitchMerge[] = [
+  { into: 'notifications', defaultOn: false, parts: { notifications: false, digests: false, chat: false } }, // 113_one_notifications_module.sql
+]
 
 /** Modules that are on until an admin turns them off. */
 const defaultOn: ModuleName[] = ['ai', 'forms', 'discussions'] // TES-634: Discussions on by default

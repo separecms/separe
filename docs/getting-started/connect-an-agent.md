@@ -40,7 +40,7 @@ One connection is enough for all your work on that server. It reaches every proj
 1. An instance admin, or an organization's administrator or developer, connects with **All my projects** and ticks `admin` under **Custom**.
 2. The agent creates the first project with `create_project`. That tool and `list_organizations` are listed while the connection has no project.
 
-With "Ask me before admin changes", `create_project` waits in the organization's **Approvals** for an administrator ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
+With "Ask me before admin changes", `create_project` waits in the Inbox of the organization's administrators ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
 
 Preview the changes first, or configure only some agents:
 

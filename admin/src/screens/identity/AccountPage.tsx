@@ -63,8 +63,9 @@ export function AccountPage() {
   const q = useQuery({ queryKey: KEY, queryFn: accountApi.get })
   // TES-624: while the server has one organization there is no Overview (it summed up organizations): Account opens on Profile.
   const single = useSingleOrganization().single
-  // TES-833: Chat accounts while the chat module is on for the server, or while the person still has a linked account to remove.
-  const chatOn = useInstanceModuleOn('chat')
+  // TES-833: Chat accounts while chat apps can answer on the server (the notifications and ai modules), or while the person still has a linked account to remove.
+  const notificationsOn = useInstanceModuleOn('notifications'), aiOn = useInstanceModuleOn('ai')
+  const chatOn = notificationsOn === false || aiOn === false ? false : notificationsOn && aiOn
   const chatLinks = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list, enabled: chatOn === false })
   const showChat = chatOn !== false || (chatLinks.data?.length ?? 0) > 0
   const env = accountEnv({ single, chat: showChat })

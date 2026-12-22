@@ -1,6 +1,6 @@
 // TES-771: the one Inbox (GET/POST /v1/projects/:pid/inbox…): what waits for the person's decision (Needs you), what
 // happened that concerns them (Updates), and My work; snooze, done and read per item; review requests; saved view
-// subscriptions; the approval rules (GET/PUT /v1/projects/:pid/approval-rules).
+// subscriptions. The approval rules and the calls that wait outside projects: lib/approvals.ts.
 // TES-843: one live stream per project (GET …/inbox/events, useInboxStream in the project layout) keeps the counts,
 // the lists, the bell and All tasks current without polling; they poll only while the stream is down.
 // TES-879: one count, Needs you (counts.needs): the bell's only badge. Tasks is the Inbox's All tasks tab (tasksTo).
@@ -25,7 +25,9 @@ export interface InboxItem {
   readAt?: string | null
   snoozedUntil?: string | null
   expiresAt?: string | null
-  /** A Studio path inside the project and dataset (inbox?tab=tasks&view=…, content/<type>/<id>, …). */
+  /** TES-890: an agent's call that waits at the organization or the server, not in this project. */
+  outside?: true
+  /** A Studio path inside the project and dataset (inbox?tab=tasks&view=…, content/<type>/<id>, …); with a leading slash, outside projects. */
   path: string
   dataset: string
   task?: Task
@@ -39,17 +41,8 @@ export interface MyWork { waiting: number; drafts: MyItem[]; scheduled: MyItem[]
  * unread review requests, agent questions and mentions in it; `updates` the unread updates that are not asks (no
  * number anywhere: the bell's dot when nothing needs you).
  */
-export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; updates: number; snoozed: number }
+export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; outside: number; updates: number; snoozed: number }
 export type InboxView = 'open' | 'snoozed' | 'done'
-
-export const RULE_ACTIONS = ['publish', 'schema', 'content', 'call', 'instruction', 'automation'] as const
-export const RISKS = ['low', 'medium', 'high'] as const
-export interface ApprovalRule {
-  id: string; title?: string; kinds?: string[]; actions?: string[]; types?: string[]; datasets?: string[]; risk?: (typeof RISKS)[number]
-  approvers?: { roles?: string[]; users?: string[] }; count?: number
-}
-export interface ApprovalSettings { rules: ApprovalRule[]; remindAfterHours?: number }
-export interface RulesAnswer { approvals: ApprovalSettings; dryRun?: boolean; affected?: { rule: string; tasks: { id: string; title: string }[] }[] }
 
 const enc = encodeURIComponent
 export function inboxApi(pid: string) {
@@ -64,8 +57,6 @@ export function inboxApi(pid: string) {
       api<{ asked: { id: string; name: string }[]; skipped: { user: string; reason: string }[] }>(`${base}/review-requests`, { method: 'POST', body: b }),
     subscriptions: () => api<{ subscriptions: { viewId: string; type: string; dataset: string }[] }>(`${base}/subscriptions`),
     subscribe: (b: { dataset: string; viewId: string; on: boolean }) => api<{ following: boolean }>(`${base}/subscriptions`, { method: 'PUT', body: b }),
-    rules: () => api<RulesAnswer>(`/v1/projects/${enc(pid)}/approval-rules`),
-    saveRules: (body: ApprovalSettings, dryRun = false) => api<RulesAnswer>(`/v1/projects/${enc(pid)}/approval-rules`, { method: 'PUT', body: { ...body, dryRun } }),
   }
 }
 
@@ -73,7 +64,6 @@ export const inboxKeys = {
   all: (pid: string) => ['inbox', pid] as const,
   list: (pid: string, tab: InboxTab, view: InboxView) => ['inbox', pid, tab, view] as const,
   counts: (pid: string) => ['inbox', pid, 'counts'] as const,
-  rules: (pid: string) => ['inbox', pid, 'rules'] as const,
   subscriptions: (pid: string) => ['inbox', pid, 'subscriptions'] as const,
 }
 
@@ -115,7 +105,7 @@ export function useInboxStream(pid: string, enabled = true) {
 
 /** The lists and All tasks read again (not the counts: the stream brought them). */
 function refreshLists(qc: QueryClient, pid: string) {
-  void qc.invalidateQueries({ queryKey: inboxKeys.all(pid), predicate: (q) => q.queryKey[2] !== 'counts' && q.queryKey[2] !== 'rules' && q.queryKey[2] !== 'subscriptions' })
+  void qc.invalidateQueries({ queryKey: inboxKeys.all(pid), predicate: (q) => q.queryKey[2] !== 'counts' && q.queryKey[2] !== 'subscriptions' })
   void qc.invalidateQueries({ queryKey: ['tasks', pid] })
 }
 

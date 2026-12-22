@@ -1,6 +1,6 @@
 // TES-842, TES-847: the demo's notifications to channels (docs/getting-started/demo/what-the-demo-shows.md, checked by
 // test/demo-showcase.test.ts and e2e/tests/notification-channels.spec.ts):
-//   - an email channel to a sample team inbox, and a signed JSON webhook to a sample address when the server can seal
+//   - an email channel to a sample team inbox, and a signed webhook to a sample address when the server can seal
 //     secrets (SEPARE_SECRET_KEY);
 //   - the rule "Published posts to the team", on, to the email channel, with one sent delivery of the latest published
 //     post in the delivery log;
@@ -20,7 +20,7 @@ export async function seedNotifications(app: App, o: { projectId: string; owner:
   if (svc.channels(owner).length) return // a seed over an existing project keeps its channels
   const actor: Principal = { kind: 'user', user: o.owner }
   const email = svc.upsertChannel(owner, null, { name: 'Editorial team inbox', kind: 'email', addresses: ['editorial-team@example.com'] }, actor).channel.id
-  const chat = secretKeyMaterial() ? svc.upsertChannel(owner, null, { name: 'Team chat (sample)', kind: 'webhook', format: 'json', url: 'https://hooks.example.com/separe-demo' }, actor).channel.id : null
+  const chat = secretKeyMaterial() ? svc.upsertChannel(owner, null, { name: 'Team chat (sample)', kind: 'webhook', url: 'https://hooks.example.com/separe-demo' }, actor).channel.id : null
   const rule = svc.upsertRule(owner, null, {
     name: 'Published posts to the team', enabled: true, channels: [email],
     filters: { action: ['document.published'], docType: ['post'] }, batchSeconds: 60,

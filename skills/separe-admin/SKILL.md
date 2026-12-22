@@ -40,7 +40,7 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 3. **When unsure, read the docs.** `search_docs` finds the section, `read_docs` reads the page. Do not guess routes, body shapes or setting keys.
 4. **Least privilege.** Websites get `viewer`, writing agents `contributor`, and `admin` only with a policy that asks before sensitive groups. Change only what the user asked for.
 5. **Dry run, show, confirm.** Where a tool or route accepts `dryRun: true`, run it first and show the user the result in plain words. Pass `confirm: true` only after the user agreed. Destructive calls refuse to run without it: `promote_dataset`, `import_archive`, `call_api` with `DELETE` or a destructive `POST` (import, deploy).
-6. **`approval_required` is not an error to retry.** The call was queued for a person (All tasks › Requests) and did not run. Modules, plugins, webhooks, CORS, `promote_dataset` and `import_project_settings` always wait, whatever your policy; their dry runs run at once. Tell the user; follow it with `list_tasks`, withdraw it with `decide_task` (toolset `collaboration`, or call it by name) and `decision: "cancel"`. Outside projects: `list_approvals`, `decide_approval`.
+6. **`approval_required` is not an error to retry.** The call was queued for a person (their Inbox) and did not run. Modules, plugins, webhooks, CORS, `promote_dataset` and `import_project_settings` always wait; approval rules can hold more. Dry runs run at once. Tell the user; follow it with `list_tasks`, withdraw it with `decide_task` (toolset `collaboration`, or call it by name) and `decision: "cancel"`.
 7. **Secrets are shown once and never stored.** Token secrets, webhook signing secrets, generated passwords and preview secrets go to the user once. Never put them into documents, settings, commits, logs or later messages; never ask for credentials to be pasted into chat when a person can enter them in the Studio. Invite links are never shown to agents.
 8. **Studio-only changes stay with people.** Tokens, members and roles, brand, AI providers, agents and instructions, email transports, channels, backup targets, the firewall, deleting and restoring answer `403 studio_only` ([Agent boundaries](../../docs/reference/permissions.md#agent-boundaries)). Do not retry. Tell the user what to change and why, and give them `details.url`.
 9. **Settings through one model.** Every settings section (CORS too) goes through `get_settings` and `update_settings` with a `section`. Members and roles: `list_members`, `list_roles` (reads); datasets: `update_dataset`. The rest goes through `call_api`; `describe_api { filter }` finds a route and `{ route }` gives its body.
@@ -65,8 +65,8 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 ### Instance and operations
 
 - [modules-and-plugins](references/modules-and-plugins.md) - modules at three levels and how they differ from plugins, plugin catalog, instance and project switches, bundled plugin installs, plugin settings pages
-- [notification-channels](references/notification-channels.md) - chat, email and SMS channels, rules, deliveries
-- [chat-channels](references/chat-channels.md) - the chat module
+- [notification-channels](references/notification-channels.md) - channels, rules, deliveries, pausing
+- [chat-channels](references/chat-channels.md) - the project's chat app
 - [digests](references/digests.md) - scheduled email digests
 - [email](references/email.md) - project email delivery, providers, tests, domain checks, sandbox, suppressions, the organization transport and the server's own
 - [custom-agents](references/custom-agents.md) - custom AI agents (the agents module): plan one for a person to create, role and autonomy, limits and budgets, start and follow runs, held calls in the Inbox, kill switches, revert

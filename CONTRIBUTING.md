@@ -560,7 +560,7 @@ The stamp, with any missing files it runs first, is one transaction. Numbers con
 
 Every new large optional area is built as a **core module** from the start:
 
-- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, comments, discussions, notes, feeds, knowledge bases, chat channels. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
+- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, comments, discussions, notes, feeds, notifications. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
 - **What does not:** core content work (releases, scheduling, webhooks, activity, tasks, MCP), features a project opts into in its schema (Notion-style types, page trees, taxonomies) and plugins, which already have their own switch.
 - **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project.
 - **While off:** no Studio screens, navigation or settings, no MCP tools, routes answer `404 module_disabled` with a hint, and no background jobs run.
@@ -594,6 +594,23 @@ export const example = defineModule({
 - **`install`, `routes` and `jobs`** run whether the module is on or off. The switch is asked when a request, a tool call or a job runs. Name the module in a periodic job: `app.jobs.every(name, { module, … })`.
 - **`middleware`, `stop` and `openedBy`** are for the rare cases (`src/modules/define.ts`).
 - **The order of the list** is the order of the hooks and routes. The core's hooks run before the modules' hooks.
+
+### Merging modules
+
+When several modules become one, their stored switches merge in a migration, and nothing that was off starts:
+
+- **The rule** is `mergeSwitches` in `src/lib/switch-merge.ts`. The merged module is on at a level where any of its parts was on. A part that was off there is *held*: the migration pauses what belongs to it. The organization and the project store only "off"; each level is read against the levels above it.
+- **The SQL** of the rule, for the twin migrations:
+
+  ```bash
+  node scripts/merge-modules.mjs sqlite   --into <module> --parts <a>,<b>,<c>
+  node scripts/merge-modules.mjs postgres --into <module> --parts <a>,<b>,<c>
+  ```
+
+  `--on <a>,<b>` names the parts that were on by default, `--default-on` says that the merged module is. The SQL rewrites the switches and fills the table `switch_merge` (`level`, `id`, `part`, `was_on`, `held`).
+- **The migration** turns the held rows into pauses with a reason the Studio shows, only where there is something to hold, and ends with `DROP TABLE switch_merge`. `113_one_notifications_module.sql` is the example.
+- **The tests:** `test/switch-merge.test.ts` compares the rule and the SQL over every combination (add your merge to its list), and an upgrade test like `test/notifications-upgrade.test.ts` checks what sends and what does not. Run both on Postgres too.
+- **The old names** leave `MODULES`. In `src/modules.ts`, add each to `NOT_MODULES` (a switch write then says where the setting is) and the merge to `MERGED_MODULES` (a settings file or snapshot from before is read by the same rule).
 
 The core registers no module by name. Removing a module is removing its entry, and `test/module-definitions.test.ts` checks that for each one.
 

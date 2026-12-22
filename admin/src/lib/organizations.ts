@@ -3,7 +3,7 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, BellRing, Newspaper, Trash2 } from 'lucide-react'
+import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, BellRing, Trash2 } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
@@ -95,7 +95,7 @@ export interface OrgOverview {
   quotas: OrgQuotas
   usage: OrgUsageValues
   activity: { scope: 'organization' | 'projects' | 'none'; events: (ActivityEvent & { project: OrgProjectRef | null })[] }
-  tasks: { open: number; byProject: { project: OrgProjectRef; open: number }[]; /** TES-791: one row per document; `count` tasks of `kinds` (several about one document share a row). */
+  tasks: { open: number; /** TES-890: agents' calls that wait at the organization (part of `open`). */ outside: number; byProject: { project: OrgProjectRef; open: number }[]; /** TES-791: one row per document; `count` tasks of `kinds` (several about one document share a row). */
     items: { id: string; kind: string; kinds?: string[]; count?: number; title: string; summary: string; createdAt: string; project: OrgProjectRef; document?: { id: string; type: string; dataset: string; title: string } }[] }
   submissions: { unread: number; byProject: { project: OrgProjectRef; unread: number }[] }
 }
@@ -247,12 +247,12 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'backups' | 'notifications' | 'digests' | 'deleted-projects'
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'backups' | 'notifications' | 'deleted-projects'
 /**
  * TES-881: the Server admin page that is the same thing at the server level (Email, API, AI…). While the server has one
  * organization the two are one page there: the server's part, then the organization's (single-organization mode).
  * `subs`: the organization page's own tabs that are sub-pages of the server item too (AI › Instructions), with `home`
- * the one its default page is; other sub-pages of the organization's page (an email, a digest) stay its own.
+ * the one its default page is; other sub-pages of the organization's page (an email), and an item of a shared one (a digest), stay its own.
  */
 export interface OrgServerPair { item: string; subs?: string[]; home?: string
   /** The server sub-pages that carry the organization's part, when not all of `subs` (Activity: only Settings; its events are the server's). */
@@ -297,8 +297,8 @@ export const ORGANIZATION: NavTree<NavEnv, OrgNode> = {
     // TES-517 (B13): organization tokens and the agents people connected with their account (TES-446) on one page.
     // TES-881: "API" at every level (a project's Settings › API, Server admin › API).
     { id: 'tokens', label: 'API', icon: KeyRound, group: 'Access', hint: 'Organization tokens, and the agents people connected with their own account', perm: 'administrator', server: { item: 'tokens' } },
-    // TES-694: agent calls on the organization (outside projects) that wait for an administrator.
-    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Agent calls on the organization that wait for an administrator', perm: 'administrator', server: { item: 'approvals' } },
+    // TES-890: the organization's approval rules; its projects can add to them. What waits is in the Inbox.
+    { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Rules for every project of the organization: who must approve what, how many people, and which calls of agents wait', perm: 'administrator', server: { item: 'approvals' } },
     // TES-835: required two-factor authentication for the organization's members.
     { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', perm: 'administrator' },
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', perm: 'administrator', server: { item: 'modules' } },
@@ -307,10 +307,8 @@ export const ORGANIZATION: NavTree<NavEnv, OrgNode> = {
     { id: 'backups', label: 'Backups', adminLabel: 'Project backups', icon: DatabaseBackup, group: 'Resources', hint: 'Back up every project of the organization by one policy, and see how it goes', perm: 'administrator' },
     // TES-823: the client details settings, and the IP policy of every log, for the organization's projects.
     { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', perm: 'administrator', server: { item: 'client-details' } }, // TES-838: the IP policy of every log; TES-888: the areas are its switches
-    // The notifications module: the organization's channels and rules (while the module is on for it).
-    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send chosen activity of the organization and its projects to a team chat, email addresses or phones', perm: 'administrator', module: 'notifications', server: { item: 'notifications' } },
-    // TES-819: the digests module: the organization's scheduled emails (while the module is on for it).
-    { id: 'digests', label: 'Digests', icon: Newspaper, group: 'Resources', hint: 'Scheduled emails about the organization: projects that need attention, usage and activity', perm: 'administrator', module: 'digests', server: { item: 'digests' } },
+    // The notifications module: the organization's rules, channels and digests (while the module is on for it).
+    { id: 'notifications', label: 'Notifications', icon: BellRing, group: 'Resources', hint: 'Send activity of the organization and its projects to a team chat, email addresses or phones, as it happens or as a scheduled digest', perm: 'administrator', module: 'notifications', server: { item: 'notifications', subs: ['rules', 'channels', 'digests', 'log'], home: 'rules' } },
     // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
     { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas, agents and AI connections of the organization\'s projects: their voice, binding policy, the agents\' kill switch, providers and keys', server: { item: 'ai', subs: ['instructions', 'personas', 'agents'], home: 'instructions' } },
   ],
@@ -324,7 +322,7 @@ export const orgModuleOn = (settings: OrgSettings | undefined | null, instanceOn
 export function adminOrgHref(section?: string, sub?: string): string {
   const pair = ORGANIZATION.nodes.find((s) => s.id === section)?.server
   if (!pair) return adminOrgPath(section, sub)
-  if (sub && !pair.subs?.includes(sub)) return adminOrgPath(section, sub) // the organization's own sub-page (an email, a digest)
+  if (sub && !pair.subs?.includes(sub)) return adminOrgPath(section, sub) // the organization's own sub-page (an email)
   const page = sub ?? pair.home
   return `/instance/${pair.item}${page ? `/${page}` : ''}${pairPartOn(pair, page) ? '#organization' : ''}`
 }

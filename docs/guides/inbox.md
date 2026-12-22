@@ -1,18 +1,19 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Inbox
 
 Your Inbox in a project holds what needs you, what happened that concerns you, the work you started, and every task of the project. Open it from the bell in the top bar, from **Inbox** in the sidebar, with `G` `I`, or with ⌘K and "Inbox".
 
-Approval rules decide who must approve a task, and how many people. They are in **Settings › Members › Approval rules**.
+[Approval rules](approvals.md#approval-rules) decide who must approve a task, how many people, and which calls of agents wait. They are in **Settings › Members › Approvals**.
 
 **On this page**
 
 - [The tabs](#the-tabs)
 - [The count](#the-count)
 - [All tasks](#all-tasks)
+- [Outside projects](#outside-projects)
 - [Snooze, done and read](#snooze-done-and-read)
 - [What notifies you](#what-notifies-you)
 - [Email or the Inbox only](#email-or-the-inbox-only)
@@ -27,6 +28,7 @@ Approval rules decide who must approve a task, and how many people. They are in 
 **Needs you** lists what waits for you:
 
 - the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
+- agents' calls that act on an organization or the server you administer ([Outside projects](#outside-projects));
 - the comment threads that wait for your answer (with the comments module on);
 - direct asks until you open them: review requests, agents' questions, and mentions of you in a page or a discussion.
 
@@ -59,7 +61,7 @@ The Inbox has one number: **Needs you**. It is the length of the Needs you list:
 - the comment threads waiting for your answer;
 - the direct asks you have not opened yet.
 
-Snoozed and done items do not count. The count is per project.
+Snoozed and done items do not count. The count is per project; calls that wait at an organization count in each of its projects, calls that wait at the server in every project.
 
 You see the same number on the bell in the top bar, on the **Needs you** tab, and in the dashboard's **Needs you** widget. The organization's home lists it per project under **Needs your attention**.
 
@@ -77,6 +79,14 @@ When nothing needs you and you have unread updates, the bell shows a dot instead
 - **Failed schedules**: scheduled publishes that failed.
 
 `G` `T` opens All tasks. An automation task has its own address, `inbox/tasks/<task id>`, which opens it highlighted in **Automations**. The addresses `/tasks?tab=<view>` and `/tasks/<task id>` open the matching view too.
+
+## Outside projects
+
+An agent's call that acts on no project, such as creating one, waits for the administrators of the organization or the server ([Approvals outside projects](approvals.md#approvals-outside-projects)).
+
+You find it in **Needs you** of the organization's projects; a call on the server, in every project. On the pages outside projects (the project list, an organization, Server admin) the bell opens an Inbox with only these calls and shows how many wait. **Waiting** lists what you may decide, **All** also the closed ones.
+
+Administrators of an organization and instance admins have this bell.
 
 ## Snooze, done and read
 
@@ -163,45 +173,11 @@ Send `"on": false` to stop following. `GET /v1/projects/<project>/inbox/subscrip
 
 ## Approval rules
 
-By default, one approval from anyone who may decide a task is enough. A rule asks for more approvals, or for approvals from certain roles or people.
-
-To add one:
-
-1. Open **Settings › Members › Approval rules**.
-2. Choose **Two approvers for publishing**, or **Add a rule**.
-3. Pick what the rule covers and who approves.
-4. Choose **Check which open tasks they cover** to see the effect, then **Save**.
-
-A rule covers a task when every part it sets matches:
-
-- **Tasks that**: publishing, schema changes, content changes, other agent calls, agent instructions, automation steps. None ticked covers every kind. An agent's draft has two decisions: **Content changes** covers **Approve** (the change stays in the draft), **Publishing** covers **Publish**. Each counts its own approvals.
-- **Document types** and **Datasets**: picked from the project's schema and datasets; none picked covers all.
-- **Risk**: high (publish, schema, delete), medium (other changes), low (agent instructions).
-
-What it asks for:
-
-- **Approved by**: roles (every role of the project: built-in, the project's own and its organization's) and people (picked from the members; an agent may also name an email). Nobody named means anyone who may decide the task. A named person still needs the permission the task uses.
-- **Approvals needed**: 1 to 5 different people.
-
-When several rules cover a task, it needs the highest count, from people every naming rule allows.
-
-The server enforces the rules on every approval: the Studio, the HTTP API and `decide_task`.
-
-- The first approvals are recorded and the task stays open, showing **1 of 2 approvals** (on an agent's draft under a publishing rule: **1 of 2 approvals to publish**).
-- Approvals of an agent's draft count for the draft as it was: when it changes, they start again.
-- The last approval decides the task.
-- The same person approving twice gets `409 already_approved`.
-- Someone a rule does not name gets `403 approval_rule_forbids`.
-- Agents and tokens never count as approvers (`403 human_required`).
-- A rejection needs one person and ends the task.
-
-Whether an agent's call waits for a person at all is the agent's autonomy, not a rule ([Custom AI agents](custom-agents.md)). Rules only decide who approves and how many.
-
-Everyone reads the rules. Admins change them.
+A rule asks for more approvals, or for approvals from certain people, before a task is decided. The project's rules are in **Settings › Members › Approvals**; the organization and the server can have their own, which hold too. What a rule covers and how approvals count: [Approval rules](approvals.md#approval-rules).
 
 ## Reminders
 
-A task that waits longer than the project's reminder time reminds the people it waits for, once. The default is 24 hours; 0 turns waiting reminders off. Tasks that were already open when the Inbox started (the first time it ran for the project, for example after an upgrade) count as the backlog: they get no waiting reminder, only the one before their deadline. Set it under **Approval rules › Reminders**.
+A task that waits longer than the project's reminder time reminds the people it waits for, once. The default is 24 hours; 0 turns waiting reminders off. Tasks that were already open when the Inbox started (the first time it ran for the project, for example after an upgrade) count as the backlog: they get no waiting reminder, only the one before their deadline. Set it under **Settings › Members › Approvals › Reminders**.
 
 A task that expires within a day, such as a held agent call or an approval step with a due time, reminds them too. People who snoozed the task or already approved it are not reminded.
 

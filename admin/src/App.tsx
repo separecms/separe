@@ -42,6 +42,7 @@ const AcceptInvite = named(() => import('@/screens/Auth'), 'AcceptInvite')
 const ForgotPassword = named(() => import('@/screens/Auth'), 'ForgotPassword')
 const ResetPassword = named(() => import('@/screens/Auth'), 'ResetPassword')
 const ConfirmEmail = named(() => import('@/screens/Auth'), 'ConfirmEmail')
+const OutsideInboxPage = named(() => import('@/screens/inbox/OutsideInbox'), 'OutsideInboxPage') // TES-890
 const ProjectsPage = named(() => import('@/screens/Projects'), 'ProjectsPage')
 const OrgHomePage = named(() => import('@/screens/organizations/OrgHome'), 'OrgHomePage') // TES-416
 const AllOrganizationsPage = named(() => import('@/screens/organizations/AllOrganizations'), 'AllOrganizationsPage') // TES-416
@@ -157,14 +158,15 @@ export function App() {
                 <Route path="/instance/activity/:sub?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />{/* 0.34 (TES-365) */}
                 {/* TES-624: the one organization's sections while the server has one (single-organization mode) */}
                 <Route path="/instance/organization/:section?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
-                <Route path="/instance/organization/:section/:sub" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
+                <Route path="/instance/organization/:section/:sub/:item?" element={<RequireAuth>{page(<AdminPage />)}</RequireAuth>} />
                 {/* 0.18 (WS-O2): organization settings */}
                 {/* TES-416: All organizations and each organization's home (/projects opens the current one's) */}
                 <Route path="/organizations" element={<RequireAuth>{page(<AllOrganizationsPage />)}</RequireAuth>} />
                 <Route path="/organizations/:oid" element={<RequireAuth>{page(<OrgHomePage />)}</RequireAuth>} />
                 <Route path="/organizations/:oid/settings/:section?" element={<RequireAuth>{page(<OrgSettingsPage />)}</RequireAuth>} />
-                <Route path="/organizations/:oid/settings/:section/:sub" element={<RequireAuth>{page(<OrgSettingsPage />)}</RequireAuth>} />{/* 0.34: Activity › Archive, Settings */}
+                <Route path="/organizations/:oid/settings/:section/:sub/:item?" element={<RequireAuth>{page(<OrgSettingsPage />)}</RequireAuth>} />{/* 0.34: Activity › Archive, Settings */}
                 <Route path="/" element={<RequireAuth><Landing /></RequireAuth>} />
+                <Route path="/inbox" element={<RequireAuth>{page(<OutsideInboxPage />)}</RequireAuth>} />{/* TES-890: agents' calls that wait outside projects */}
                 <Route path="/projects" element={<RequireAuth>{page(<ProjectsPage />)}</RequireAuth>} />
                 <Route path="/new" element={<RequireAuth>{page(<NewProjectPage />)}</RequireAuth>} />{/* 0.12 WS-B */}
                 <Route path="/help/*" element={<RequireAuth><InstanceShell bare>{page(<HelpPage />)}</InstanceShell></RequireAuth>} />

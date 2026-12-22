@@ -7,7 +7,8 @@ import { DurableQueue, seconds } from '../lib/queue.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import type { StoredSecrets } from '../lib/secrets.ts'
 import type { ActivityMatch } from '../activity/match.ts'
-import type { Channel, ChannelConfig, ChannelKind, Delivery, DeliveryEvent, DeliveryStatus, Level, Message, Owner, QuietHours, Rule, RuleTemplate } from './types.ts'
+import type { Channel, ChannelConfig, ChannelKind, DeliveryEvent, Level, Message, Owner } from '../channels/types.ts'
+import type { Delivery, DeliveryStatus, QuietHours, Rule, RuleTemplate } from './types.ts'
 import { notInTrash, parentNotInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 type Row = Record<string, any>
@@ -33,7 +34,7 @@ const toRule = (r: Row): Rule => ({
 })
 const toDelivery = (r: Row): Delivery => ({
   id: r.id, channelId: r.channel_id, ruleId: r.rule_id ?? null, status: r.status as DeliveryStatus, events: json<DeliveryEvent[]>(r.events, []), eventCount: Number(r.event_count ?? 0),
-  message: json<Message>(r.message, { title: '', text: '', url: null, lines: [], more: 0 }), test: !!Number(r.test), units: Number(r.units ?? 0),
+  batchKey: r.batch_key ?? null, message: json<Message>(r.message, { title: '', text: '', url: null, lines: [], more: 0 }), test: !!Number(r.test), units: Number(r.units ?? 0),
   progress: json<{ sent?: string[] } | null>(r.progress, null), attempts: Number(r.attempts ?? 0), nextAttemptAt: r.status === 'pending' ? r.next_attempt_at ?? null : null,
   lastStatus: r.last_status === null || r.last_status === undefined ? null : Number(r.last_status), lastError: r.last_error ?? null, lastResponse: r.last_response ?? null,
   createdAt: r.created_at, completedAt: r.completed_at ?? null, ...(r.channel_name !== undefined ? { channelName: r.channel_name, channelKind: r.channel_kind } : {}),

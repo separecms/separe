@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # CLI: code and content
@@ -399,7 +399,7 @@ The server makes the image sizes websites ask for on its own: after uploads, pub
 
 ## digest
 
-`separe digest list | preview | send` works with the [digests](../../guides/digests.md) of the digests module: of the project (default), of an organization (`--org <id>`) or of the server (`--instance`). It needs an admin token of the project, an organization administrator for `--org` and an instance admin for `--instance`; without `--url` it runs on this machine's data as the instance admin.
+`separe digest list | preview | send` works with the [digests](../../guides/digests.md) of the notifications module: of the project (default), of an organization (`--org <id>`) or of the server (`--instance`). It needs an admin token of the project, an organization administrator for `--org` and an instance admin for `--instance`; without `--url` it runs on this machine's data as the instance admin.
 
 ```bash
 npx separe digest list
@@ -418,7 +418,7 @@ Daily agent report                5 sections  next 2026-12-18 06:00 UTC       di
   - **`--as <user id>`**: as this recipient, with their access and time zone.
   - **`--html`**: print the email's HTML instead.
 - **`send <id> --dry-run`**: every recipient and what would happen (`would_send`, `skipped_empty`, `opted_out`, `unreachable`); nothing is sent.
-- **`send <id> --yes`**: send it to every recipient now. Without `--yes` the command stops with `confirmation_required`. A paused digest answers `digests_paused`.
+- **`send <id> --yes`**: send it to every recipient now. Without `--yes` the command stops with `confirmation_required`. A paused digest answers `notifications_paused`.
 - **`--json`**: the API's answer.
 
 Over HTTP these are `GET …/digests`, `POST …/digests/:id/preview` and `POST …/digests/:id/send` under `/v1/projects/:projectId`, `/v1/organizations/:organizationId` or `/v1/instance` ([HTTP API: digests](../http-api/email.md#digests)).

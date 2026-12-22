@@ -10,7 +10,8 @@ import sharp from 'sharp'
 import { securityHarness } from './security-helpers.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Ctx } from '../src/content/service.ts'
-import { deliver, signBody } from '../src/webhooks/worker.ts'
+import { deliver } from '../src/webhooks/worker.ts'
+import { signBody } from '../src/channels/transport.ts'
 import { fileFollow } from '../src/media/follow.ts'
 
 // The receiver below listens on 127.0.0.1; webhooks to private addresses need the explicit opt-in (TES-212).

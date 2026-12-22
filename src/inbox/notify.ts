@@ -71,7 +71,7 @@ const ROW = (r: Record<string, unknown>): InboxRow => ({
   subject: parseJsonColumn(r.subject, { title: '', path: '' }) as InboxSubject, actor: parseJsonColumn(r.actor, null), createdAt: String(r.created_at), readAt: (r.read_at as string | null) ?? null,
 })
 
-/** TES-833: more places a new row goes (the chat module sends it as a direct message). A sink never throws into notify. */
+/** TES-833: more places a new row goes (the chat app sends it as a direct message). A sink never throws into notify. */
 export type InboxSink = (app: App, project: Project, user: User, row: InboxRow) => void
 const sinks: InboxSink[] = []
 export function registerInboxSink(sink: InboxSink): void { sinks.push(sink) }

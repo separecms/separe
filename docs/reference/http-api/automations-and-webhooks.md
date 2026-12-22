@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -94,23 +94,26 @@ Every route answers `404 module_disabled` while the module is off at that level.
 Channels:
 
 - `GET <level>/notification-channels`: `{ level, canManage, channels }`. A channel never carries its secrets: `secrets` says per key whether one is set, and `target` shows a webhook URL by its host only.
-- `POST <level>/notification-channels`: create a channel. `201 { channel, warnings, signingSecret? }`. `signingSecret` (signed JSON and HTTP SMS gateways) is shown once. `dryRun: true` checks without saving.
+- `POST <level>/notification-channels`: create a channel. `201 { channel, warnings, signingSecret? }`. `signingSecret` (`webhook` channels and HTTP SMS gateways) is shown once. `dryRun: true` checks without saving.
 - `PATCH <level>/notification-channels/:id`: change a channel. Absent fields keep their value; a secret set to `null` is removed; `paused: false` resumes a paused channel; `rotateSecret: true` makes a new signing secret.
 - `DELETE <level>/notification-channels/:id`: delete it with its delivery log. `{ deleted, rulesChanged }` lists the rules that lost it.
 - `POST <level>/notification-channels/:id/test`: send a `Separe test: …` message now. `{ ok, status, response, error, delivery }`. At most 10 per channel in 10 minutes (`429 rate_limited`).
 
+A field the kind does not have is refused with `422 invalid_notification_channel`, and the kind cannot change. The answer has the kind's name as `kindTitle`.
+
 The channel body:
 
 ```text
-{ name, kind: "webhook" | "email" | "sms" | "chat", enabled?,
-  webhook: format: "google_chat" | "slack" | "teams" | "discord" | "json", url,
-           threads (Google Chat: reply in one thread per subject, default true)
-  email:   addresses: [...]                                   (1–20)
-  sms:     provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
-           sender, dailyCap (1–1000, default 50), shortLinks? (the link as <server>/n/<code>),
-           twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token?
-  chat:    connectionId (chc_…, a chat connection of the project), space: "spaces/<id>", threads?
-           (a project's channel only, with the chat module on; the chat app must be in the space) }
+{ name, enabled?, kind: "slack" | "teams" | "discord" | "google_chat" | "webhook" | "email" | "sms",
+  slack, teams, discord:  url (the chat's incoming webhook)
+  webhook:      url (any; signed JSON)
+  google_chat:  url, or in a project connectionId (chc_…, a chat connection) and space: "spaces/<id>"
+                (needs the ai module; the chat app must be in the space);
+                threads? (one thread per subject, default true)
+  email:        addresses: [...]                              (1–20)
+  sms:          provider: "twilio" | "vonage" | "http", numbers: ["+421900123456"] (1–10, E.164),
+                sender, dailyCap (1–1000, default 50), shortLinks? (the link as <server>/n/<code>),
+                twilio: accountSid, authToken · vonage: apiKey, apiSecret · http: url, token? }
 ```
 
 A secret field (`url`, `authToken`, `apiSecret`, `token`) may be an environment reference such as `"env:TEAM_CHAT_WEBHOOK"`. The channel is checked with the variable's value and stores the reference, not the value. Only an instance admin may set one: anyone else gets `403 env_reference_forbidden`.
@@ -142,12 +145,17 @@ The rule body:
   includePrivate? }
 ```
 
-The preview: `{ checked, matched, entries: [{ id, ts, action, summary, actor, url }], message, channels: [{ id, name, kind, format?, payload? | text? | subject? }], quietUntil? }`. It checks the level's latest 50 activity entries with the same visibility as delivery.
+The preview: `{ checked, matched, entries: [{ id, ts, action, summary, actor, url }], message, channels: [{ id, name, kind, payload? | text? | subject? }], quietUntil? }`. It checks the level's latest 50 activity entries with the same visibility as delivery.
 
 Deliveries:
 
 - `GET <level>/notification-deliveries?channel=&rule=&status=&page=&pageSize=`: the delivery log, newest first, [paged](../http-api.md#paged-lists). `status` is one or more of `pending`, `sent`, `failed`, `skipped`.
 - `POST <level>/notification-deliveries/:id/retry`: send a failed or waiting delivery again now.
+
+Pauses ([what each holds](../../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)):
+
+- `GET <level>/notification-pauses`: `{ level, canManage, parts: { rules, digests, chat } }`, each `{ own, effective }`: this level's pause, and the one in force (possibly a level above). A pause is `{ level, id, until, by, at, reason }` or `null`; `reason` is `upgrade` when an upgrade set it.
+- `PUT <level>/notification-pauses`: `{ part: "rules" | "digests" | "chat", paused, until? }` pauses or resumes the part here → `{ changed, part, own, effective }`. `until` is at most a year ahead. Recorded as `notification.paused` and `notification.resumed`.
 
 A delivery:
 

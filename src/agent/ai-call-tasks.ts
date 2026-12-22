@@ -7,7 +7,8 @@ import type { Permission } from '../store/types.ts'
 import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
 import { redactWhole } from '../lib/redact.ts'
 import { moduleEnabled } from '../modules.ts'
-import { agentRunTools, callPermissions } from '../mcp/server.ts'
+import { agentRunTools, callPermissions, groupsOf } from '../mcp/server.ts'
+import { callRuleFacts } from '../inbox/rules.ts'
 import { agentOfProject } from '../ai/agents.ts'
 import { agentAccess, agentTokenOf } from '../ai/custom-agents.ts'
 import { callEffects } from '../ai/runtime/classify.ts'
@@ -51,6 +52,11 @@ function aiCallPerms(app: App, r: RunApproval): { perms: Permission[]; type?: st
   const { destroys } = callEffects((id) => app.store.load(ds).has(id), r.tool, r.args)
   return { perms: callPermissions(tool, r.args, { destroys }) as Permission[], ...(type ? { type } : {}) }
 }
+/** TES-890: what the approval rules look at in the held call (a tool the agent no longer has: its name only). */
+function aiCallRules(app: App, r: RunApproval) {
+  const tool = aiCallTool(app, r)
+  return callRuleFacts(app, r.projectId, r.tool, tool ? groupsOf(tool, r.args) : [], { dataset: r.dataset, ...r.args })
+}
 /** May `access` do everything the held call does, in its dataset (and type, or with no type limits when it names none)? */
 const mayApprove = (app: App, access: Access, r: RunApproval) => { const { perms, type } = aiCallPerms(app, r); return perms.every((p) => can(access, p, r.dataset, type)) }
 /**
@@ -91,7 +97,7 @@ function aiCallTask(app: App, access: Access, r: RunApproval): Task {
     ...callDocument(preview),
     canDecide: status === 'open' && isPerson(access) && shown && !!run && ['waiting', 'queued', 'running'].includes(run.status) && mayApprove(app, access, r),
     details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, because: heldBecause(app, access, new RunStore(app.admin.db), r), dataset: r.dataset,
-      args: shown ? redactWhole(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(preview ? { preview } : {}), ...(shown ? {} : { hidden: true }),
+      args: shown ? redactWhole(r.args) : null, ...(shown ? { rules: aiCallRules(app, r) } : {}), argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(preview ? { preview } : {}), ...(shown ? {} : { hidden: true }),
       run: runRef(app, access, r.runId) },
   }
 }

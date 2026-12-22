@@ -9,7 +9,8 @@ import type { AddressInfo } from 'node:net'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
-import { deliver, signBody, pruneDeliveries, DELIVERY_RETENTION_DAYS } from '../src/webhooks/worker.ts'
+import { deliver, pruneDeliveries, DELIVERY_RETENTION_DAYS } from '../src/webhooks/worker.ts'
+import { signBody } from '../src/channels/transport.ts'
 
 // The receiver below listens on 127.0.0.1; webhooks to private addresses need the explicit opt-in (TES-212).
 process.env.SEPARE_ALLOW_PRIVATE_NETWORK = '1'

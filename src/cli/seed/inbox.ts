@@ -2,7 +2,7 @@
 // test/demo-showcase.test.ts). demo@example.com opens Inbox with updates of every kind: a review request from the editor
 // and an agent's question (TES-879: both direct asks, so they wait in Needs you too until opened), a standing goal's
 // report, a failed automation run and a saved view's new match; one of them is read, one is snoozed until tomorrow. They follow the saved view "Reading list". An approval rule asks two
-// people to approve publishing policies. No email goes out from the seed (email: false).
+// people to approve publishing policies, and one of the organization (TES-890) makes agents wait before they publish one. No email goes out from the seed (email: false).
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import { notify, type InboxNotice } from '../../inbox/notify.ts'
@@ -15,6 +15,8 @@ type Person = 'editor' | 'contributor' | 'developer'
 export function seedInbox(app: App, { projectId, dataset, owner, people, policyType }: { projectId: string; dataset: string; owner: User; people: Record<string, User>; policyType: string }) {
   const by = (k: Person) => { const u = people[k] ?? owner; return { kind: 'user', id: u.id, label: u.name || u.email } }
   app.admin.updateProject(projectId, { settings: { approvals: { rules: [{ id: 'two-for-policies', title: 'Two people approve publishing policies', actions: ['publish'], types: [policyType], count: 2 }], remindAfterHours: 24 } } })
+  const org = app.identity.orgs.get(app.project(projectId).organizationId)
+  if (org && !org.settings.approvals) app.identity.orgs.update(org.id, { settings: { ...org.settings, approvals: { rules: [{ id: 'agents-ask-for-policies', title: 'Agents ask before they publish a policy', kinds: ['tool_call', 'ai_call'], actions: ['publish'], types: [policyType], hold: true }] } } })
   const hours = (h: number) => new Date(Date.now() - h * 3600e3).toISOString()
   const notices: (Omit<InboxNotice, 'projectId' | 'dataset' | 'email'> & { at: string; read?: boolean; snooze?: boolean })[] = [
     { kind: 'review.requested', key: 'demo:review-request', at: hours(2), actor: by('editor'),

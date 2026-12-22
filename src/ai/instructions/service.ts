@@ -5,6 +5,7 @@
 //
 // Who may write is decided by the routes before they call this (one enforcement point; MCP tools call the routes):
 // instance: instance admins; organization: organization administrators; project, dataset and agent: project admins.
+import { clearApprovals } from '../../inbox/rules.ts' // TES-890
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { App } from '../../server/context.ts'
 import type { Principal } from '../../auth/permissions.ts'
@@ -252,6 +253,8 @@ export function saveInstruction(app: App, editor: Editor, scope: InstructionScop
   }
   let saved = !prev ? store.insert({ ...cols, slug: c.slug, ...content, status: pendingNow ? 'pending' : 'active', origin, createdBy: by(editor), expiresAt: c.expiresAt, proposal: opts.propose ?? opts.source ?? null })
     : changed ? store.update(prev.id, content, by(editor), { expiresAt: c.expiresAt }) : prev
+  // TES-890: an approval of a proposed text was for that text: a changed proposal asks for its approvals again.
+  if (prev?.status === 'pending' && changed && !opts.accept && prev.projectId) clearApprovals(app, prev.projectId, `aiinstr:${prev.id}`)
   if (opts.accept && prev) { store.activate(prev.id, by(editor), c.expiresAt); saved = store.get(prev.id)! }
   if (!opts.quiet) record(app, editor, opts.accept ? 'ai.instruction_accepted' : opts.propose ? 'ai.instruction_proposed' : prev ? 'ai.instruction_updated' : 'ai.instruction_created', saved, opts.accept && changed ? { edited: true } : {})
   return { instruction: instructionView(saved), created: !prev, warnings }

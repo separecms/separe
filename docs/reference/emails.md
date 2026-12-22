@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Emails reference
@@ -407,15 +407,15 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 
 #### Agent call waiting
 
-- **Trigger:** an agent's call waits for approval because its connection's policy holds it: in a project's Inbox ([Approvals](../guides/ai-agents.md#approvals)), or outside projects at an organization or the server ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
+- **Trigger:** an agent's call waits for approval (its connection's policy, an approval rule, or a call that always needs a person): in a project's Inbox ([Approvals](../guides/ai-agents.md#approvals)), or outside projects at an organization or the server ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
 - **Recipients:**
   - A project's call: the project's active members and its organization's administrators who may decide it in All tasks (they read the call's dataset and type and have the permission the tool needs); the active instance admins when none of them may.
-  - An organization's call: its active administrators, or the instance admins when it has none.
+  - An organization's call: its active administrators, or everyone who may decide it when there are too few of them. An approval rule narrows both to the people it names.
   - A server call: the active instance admins.
   - The agent's own person is one of them when they may decide it.
 - **Level and transport:** the project's transport and brand for a project's call, the organization's transport for an organization's call, else the server's.
 - **Template:** `agentCallWaitingEmail`, tag `tasks.approval.agent`. Subject: `Approval waiting: <tool> · <project>` (or `· <organization>`, `· Server admin`).
-- **Link:** the project's All tasks › Requests, Organization settings › Approvals, or Server admin › Approvals.
+- **Link:** the project's All tasks › Requests, or the request on the Inbox page outside projects.
 - **Private data:** the agent's name, the tool's title and the deadline. Never the call's arguments.
 - **Opt-out:** `tasks.approval`.
 - **Deduplication:** once per request and person.
@@ -473,7 +473,7 @@ Sent through the project's transport (its own, else its organization's, else the
 
 #### Defined digest
 
-- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `digests` module), at its hour in each recipient's own time zone, or **Send now**. Organization digests are the same, through the organization's transport and its email log; server digests go to instance admins through the server's transport. Nothing is sent while the digests are [paused](../guides/digests.md#pause-every-digest).
+- **Trigger:** the schedule of a digest a project admin defined ([Digests](../guides/digests.md), the `notifications` module), at its hour in each recipient's own time zone, or **Send now**. Organization digests are the same, through the organization's transport and its email log; server digests go to instance admins through the server's transport. Nothing is sent while the digests are [paused](../guides/digests.md#pause-every-digest).
 - **Recipients:** the people and roles the digest names, or the members who subscribed; each gets their own copy, rendered with their own access. Nobody gets an empty one unless the digest says so.
 - **Template:** `definedDigestEmail`, tag `digest`. Subject: `<digest>: 12 updates · <project>` (or `3 sections` when the sections have no lists); `[Test] ` before it for a test.
 - **Link:** the project in the Studio, and the links of each section's items.

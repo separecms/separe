@@ -38,6 +38,7 @@ import { optOut } from './unsubscribe.ts'
 import { holdForDigest, runDigests, type DigestItem } from '../digest/personal.ts'
 import { nextDigestTime } from '../digest/schedule.ts'
 import type { ApprovalRequest } from '../agent/credentials.ts'
+import { outsideApprovers, outsideInboxUrl } from '../agent/approvals.ts' // TES-890
 import { callDeciders } from '../agent/tool-call-tasks.ts' // TES-719
 import { organizationBackups } from '../backups/organization.ts' // TES-925
 import { taskAddress, tasksView } from '../inbox/paths.ts' // TES-879
@@ -191,18 +192,17 @@ export function notifyApproval(app: App, project: Project, ds: Dataset, t: { id:
 
 /**
  * TES-694: an agent's call outside projects waits at an organization or at the instance (src/agent/approvals.ts): tell
- * the people who decide it, once per request (fire and forget; the agent goes on waiting). An organization request goes
- * to its administrators (through the organization's transport), or to the instance admins when it has none; an
- * instance request to the instance admins. The content rules of the approval email of an automation: the subject and
+ * the people who may decide it (outsideApprovers: the approval rules of the level included), once per request (fire and
+ * forget; the agent goes on waiting). An organization request goes to its administrators through the organization's
+ * transport, or to the instance admins when they cannot decide it alone; an instance request to the instance admins. The content rules of the approval email of an automation: the subject and
  * the body name the tool and where it waits, never its arguments. Never held for the digest: an agent waits for it.
  */
 export function notifyAgentCallWaiting(app: App, r: ApprovalRequest, tool: string): void {
   if (r.projectId) return notifyProjectCallWaiting(app, r, r.projectId, tool)
   const oid = r.scope === 'organization' ? r.organizationId : null
   const org = oid ? app.identity.orgs.get(oid) : undefined
-  const instanceAdmins = () => app.admin.listUsers().filter((u) => u.isInstanceAdmin).filter(reachable)
-  const people = oid ? (orgAdministrators(app, oid).length ? orgAdministrators(app, oid) : instanceAdmins()) : instanceAdmins()
-  const url = oid ? `${studio(app)}/organizations/${encodeURIComponent(oid)}/settings/approvals` : `${studio(app)}/instance/approvals`
+  const people = outsideApprovers(app, r).filter(reachable)
+  const url = outsideInboxUrl(app, r.id)
   void (async () => {
     await Promise.resolve() // after the request is stored
     for (const user of people.slice(0, 50)) {

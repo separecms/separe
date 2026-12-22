@@ -4,7 +4,7 @@ to: a@example.com
 
 An agent waits for your approval
 
-Claude Code · Laptop asked to run “Publish” in Demo site. Its connection asks a person before changes like this, so nothing has happened yet.
+Claude Code · Laptop asked to run “Publish” in Demo site. A person has to approve this call, so nothing has happened yet.
 
 Decide by 2026-12-10 10:00 UTC. After that the request expires and the agent has to ask again.
 

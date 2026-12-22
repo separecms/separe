@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// TES-819: `separe digest list | preview | send`: the digests module's scheduled email digests, of a project (default),
+// TES-819: `separe digest list | preview | send`: scheduled email digests, of a project (default),
 // an organization (--org <id>) or the server (--instance, an instance admin). Remote over HTTP (/v1/projects/:id/digests,
 // /v1/organizations/:oid/digests, /v1/instance/digests) with an admin token, or local on this machine's data directory
 // as the instance admin. The routes decide who may (project admins, organization administrators, instance admins).

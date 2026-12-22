@@ -61,7 +61,7 @@ const tool = async (token: string, name: string, args: Record<string, unknown>) 
 async function approve(approval: { id: string; scope: string; project?: string }): Promise<any> {
   const d = approval.scope === 'project'
     ? await call('POST', `/v1/projects/${approval.project}/tasks/decide`, { body: { ids: [`call:${approval.id}`], decision: 'approve' } })
-    : await call('POST', `/v1/instance/approvals/${approval.id}/decide`, { body: { decision: 'approve' } })
+    : await call('POST', `/v1/inbox/tasks/call:${approval.id}/decide`, { body: { decision: 'approve' } })
   assert.equal(d.status, 200, d.text)
   const r = agents(app).credentials.approval(approval.id)!
   assert.equal(r.status, 'approved', JSON.stringify(r.result))

@@ -197,26 +197,6 @@ export interface ApprovalRequest {
   /** TES-699: what the call would do, in words (absent when the tool or its credential is gone). */
   preview?: CallPreview
 }
-/**
- * TES-694: a held call that waits outside projects: in Server admin › Approvals (scope instance) or in an organization's
- * Approvals (scope organization). Its people decide it there (src/agent/approvals.ts).
- */
-export interface OutsideApproval extends ApprovalRequest {
-  scope: 'organization' | 'instance'
-  organizationId: string | null
-  organization: { id: string; name: string } | null
-  /** The Studio page where it is decided. */
-  url: string
-  canDecide: boolean
-}
-/** Where a queue of calls outside projects is: the instance, or one organization. */
-export type ApprovalLevel = { scope: 'instance' } | { scope: 'organization'; organizationId: string }
-const levelPath = (l: ApprovalLevel) => (l.scope === 'instance' ? '/v1/instance/approvals' : `/v1/organizations/${encodeURIComponent(l.organizationId)}/approvals`)
-export const outsideApprovalKeys = { level: (l: ApprovalLevel) => ['outside-approvals', l.scope === 'instance' ? 'instance' : l.organizationId] as const }
-export const outsideApprovalsApi = (l: ApprovalLevel) => ({
-  list: (status: 'open' | 'all') => api<{ approvals: OutsideApproval[]; open: number }>(levelPath(l), { query: { status } }),
-  decide: (id: string, decision: 'approve' | 'reject', comment?: string) => api<{ approval: OutsideApproval }>(`${levelPath(l)}/${encodeURIComponent(id)}/decide`, { body: { decision, ...(comment ? { comment } : {}) } }),
-})
 /** TES-699: the server's preview of a held call (src/agent/call-preview.ts). */
 export interface CallPreview {
   title: string; about: string; effect: 'read' | 'change' | 'destructive'; external: boolean
@@ -331,13 +311,6 @@ export function agentApi(papi: ProjectApi) {
     setAgent: (tokenId: string, agentId: string | null, proof: { currentPassword?: string; code?: string } = {}) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: { agentId, ...proof } }),
     catalog: () => papi.get<{ groups: ToolGroup[]; toolsets: Toolset[]; presets: Record<string, PolicyPreset>; tools: CatalogTool[] }>('/agent/tools'),
     // 0.17: tool calls waiting for approval are tasks of the Tasks queue (kind tool_call, ids call:<id>).
-    approvals: (status?: string) => tasksApi(papi.pid).list({ kind: ['tool_call'], status: status === 'pending' ? 'open' : 'all', limit: 200 })
-      .then((r) => ({ approvals: r.tasks.map((t) => t.details as unknown as ApprovalRequest), pending: r.tasks.filter((t) => t.status === 'open').length })),
-    decide: (id: string, verdict: 'approve' | 'reject', reason?: string) => tasksApi(papi.pid).decide(`call:${id}`, verdict, reason ? { comment: reason } : {}).then((t) => {
-      const approval = t.details as unknown as ApprovalRequest
-      const err = t.status === 'failed' ? (approval.result as { error?: { code: string; message: string } } | null)?.error : undefined
-      return { approval, ...(err ? { error: err } : {}) }
-    }),
   }
 }
 

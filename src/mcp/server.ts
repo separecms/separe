@@ -43,7 +43,9 @@ import { projectApi } from '../setup/project-hosts.ts' // TES-417
 import { agents } from '../agent/index.ts'
 import { OAUTH_SCOPES } from '../agent/oauth.ts' // TES-873
 import type { ApprovalRequest } from '../agent/credentials.ts'
-import { approvalDeciders, approvalHome, approvalsUrl, homeLabel } from '../agent/approvals.ts' // TES-694
+import { approvalHome, approvalUnavailable, type ApprovalHome, INBOX_LABEL, outsideInboxUrl, outsideRulePlace } from '../agent/approvals.ts' // TES-694
+import { holdingRules, projectPlace, type HoldReason } from '../inbox/rules.ts' // TES-890: the one evaluator
+import { outsideChanged } from '../inbox/live.ts'
 import { notifyAgentCallWaiting } from '../email/notices.ts' // TES-694
 import { redact, redactText } from '../lib/redact.ts'
 import { toolBoundary, toolIds, studioOnly } from '../auth/agent-boundaries.ts' // TES-856
@@ -196,6 +198,14 @@ function credTools(app: App, project: Project, access: Access, cred: McpCredenti
 export const needsConfirm = (t: Tool, args: Record<string, unknown>) => needsConfirmation(t, args)
 /** TES-551 (M2): the policy facts of one call (call-dependent groups: update_settings by its section). */
 export const callFacts = (t: Tool, args: Record<string, unknown>) => policyTool(t, args)
+/** TES-890: every policy group a call counts as (the approval rules look at them); none for a call that only reads. */
+export function groupsOf(t: Tool | GlobalTool, args: Record<string, unknown>): string[] {
+  const f = policyTool(t, args)
+  return f.readOnly ? [] : [f.group, ...(f.also ?? [])]
+}
+/** Does a tool wait for a person as it is listed, before its arguments are known (the note in its description)? */
+const holdsListed = (app: App, cred: McpCredential, project: Project | null, t: Tool | GlobalTool): boolean =>
+  holdingRules(app, project ? projectPlace(project.id) : { scope: 'instance' }, 'agent', listingFacts(t), { boundary: toolBoundary(t.name).tier === 'approval', policy: cred.policy }).length > 0
 /**
  * TES-711: the error a tool's `check` refuses one call with (an agent's call_api outside its toolsets), or null. The
  * agent runtime asks before it decides the call, so a refused call is never held for a person.
@@ -280,9 +290,7 @@ function allowedTools(app: App, project: Project, access: Access, cred: McpCrede
     if (!mayUse(access, t)) continue
     if (!inToolsets(toolsets, t, core)) continue
     if (cred.agent && !agentOffers(cred, t, new Set([...core, ...AGENT_CORE_EXTRA]))) continue // TES-551 (M3): a token linked to an agent lists the agent's tools only
-    const d = decide(cred.policy, listingFacts(t))
-    if (!d.ok) continue
-    const description = d.approval || toolBoundary(t.name).tier === 'approval' ? `${t.description}${APPROVAL_NOTE}` : t.description
+    const description = holdsListed(app, cred, project, t) ? `${t.description}${APPROVAL_NOTE}` : t.description
     out.push({ name: t.name, title: t.title, description, inputSchema: t.inputSchema, annotations: t.annotations })
   }
   return out
@@ -564,7 +572,7 @@ async function runByName(app: App, cred: McpCredential, args: Record<string, any
     if ('outcome' in r) { const o = withheldOr(app, cred, name, r.outcome); return o.unknownTool ? notFound : o }
     const t = 'global' in r ? r.global : r.tool
     if (!('global' in r) && !mayUse(r.access, t)) return { error: forbidden(t.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
-    const approval = decide(cred.policy, listingFacts(t)).approval || toolBoundary(t.name).tier === 'approval'
+    const approval = holdsListed(app, cred, 'global' in r ? null : r.project, t)
     const confirm = t.confirm ? 'always' : 'confirmFor' in t && t.confirmFor ? 'for some arguments' : 'never'
     return { result: { name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations, toolset: toolsetOf(t).name,
       dryRun: supportsDryRun(t), confirm, requiresApproval: approval,
@@ -673,6 +681,17 @@ export const supportsDryRun = (t: Tool | GlobalTool) => !!(t.inputSchema as { pr
 /** Does this call need confirm: true (always for the tool, or for these arguments)? */
 const needsConfirmation = (t: Tool | GlobalTool, args: Record<string, any>) => !!t.confirm || ('confirmFor' in t && !!t.confirmFor?.(args))
 
+/**
+ * Where a call acts outside its project, when it does: an instance or organization route (heldOutside, TES-712), or
+ * (TES-890) a scoped tool on another organization than its project's, which that organization's people decide.
+ */
+function outsideOf(app: App, project: Project | null, tool: Tool | GlobalTool, args: Record<string, any>): ApprovalHome | null {
+  const own = tool.heldOutside?.(args) ?? null
+  if (own || !project || args.scope !== 'organization') return own
+  const oid = typeof args.organizationId === 'string' ? args.organizationId : ''
+  return oid && oid !== project.organizationId && app.identity.orgs.get(oid) ? { scope: 'organization', organizationId: oid } : null
+}
+
 async function execute(app: App, cred: McpCredential, project: Project | null, access: Access | null, tool: Tool | GlobalTool, args: Record<string, any>, opts: { approvalId?: string; approvedBy?: string; heldAt?: string }): Promise<ToolOutcome> {
   const svc = agents(app)
   const t0 = performance.now()
@@ -701,7 +720,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
       // TES-551 (M3, security review 3): a read that reaches outside Separe (egress, open-world) is judged as a write, so
       // a "writes" entry or its group in requireApproval holds it, as the agent runtime does (src/ai/autonomy.ts).
       const pf = policyTool(tool, args)
-      const d = { ...decide(cred.policy, pf.readOnly && (tool.egress || tool.annotations.openWorldHint === true) ? { ...pf, readOnly: false } : pf) }
+      const judged = pf.readOnly && (tool.egress || tool.annotations.openWorldHint === true) ? { ...pf, readOnly: false } : pf
       // TES-348: required arguments (and their basic types) before confirmation, approval or the tool itself
       checkRequiredArgs(tool, args)
       // A dry run skips the confirmation and the approval below, so it must be one: a tool without a dryRun argument
@@ -720,22 +739,23 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
       // decides it; an approval-tier call waits for a person whatever the policy says (its dry run does not).
       const boundary = toolBoundary(tool.name, args, app)
       if (boundary.tier === 'studio') throw studioOnly(app, boundary.area!, toolIds(tool.name, args, project?.id ?? null, cred.organizationId), { read: pf.readOnly })
-      if (boundary.tier === 'approval' && !scope.approved) {
-        d.approval = true
-        if (args.dryRun !== true) assertMayHold(app, cred, project, access, tool, args)
-      }
+      // TES-890: one evaluator for every reason a call waits: the boundary, the agent's own policy, and the rules of the
+      // server, the organization and the project. The calls an approved call makes were part of what the person approved.
+      const outside = outsideOf(app, project, tool, args)
+      const why: HoldReason[] = holdingRules(app, project && !outside ? projectPlace(project.id) : outsideRulePlace(app, cred, args, outside), 'agent', { ...judged, args }, { boundary: boundary.tier === 'approval', policy: cred.policy })
+        .filter((x) => x.by === 'policy' || !scope.approved)
+      if (args.dryRun !== true && why.some((x) => x.by === 'boundary')) assertMayHold(app, cred, project, access, tool, args)
       // 3. confirmation: a tool that declares confirm (destructive, or hard to take back like set_schema_owner; TES-747:
       // the message no longer calls every such tool destructive, its annotations say what it does)
       if (needsConfirmation(tool, args) && args.dryRun !== true && args.confirm !== true) {
         throw new SepareError(400, 'confirmation_required', `${tool.name} runs only with confirm: true`, { hint: 'Run it with dryRun: true first when the tool supports it, show the result to the user, then call again with confirm: true' })
       }
       // 4. approval: queue the call for a human instead of running it (dry runs never need approval)
-      if (d.approval && !opts.approvalId && args.dryRun !== true) {
+      if (why.length && !opts.approvalId && args.dryRun !== true) {
         const summary = `${tool.title ?? tool.name}: ${JSON.stringify(redact(maskSensitive(args, tool.sensitiveArgs))).slice(0, 300)}`
         const credential = { kind: cred.ref.kind, id: cred.id, label: cred.client ? `${cred.client} · ${cred.label}` : cred.label }
         // A project call waits in the project's Tasks; so does any call of a project token (it always has its project).
         // TES-712: a call that acts at the instance or in an organization (call_api) waits there instead.
-        const outside = tool.heldOutside?.(args) ?? null
         const pid = outside ? null : project?.id ?? (cred.kind === 'token' ? cred.defaultProjectId() : null)
         if (pid) {
           const a = svc.credentials.createApproval({ projectId: pid, credential, userId: cred.user?.id ?? null, tool: tool.name, args: project ? args : { ...args }, summary })
@@ -750,12 +770,8 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
         }
         // TES-694: a call outside projects waits at its organization, or at the instance (src/agent/approvals.ts).
         const home = outside ?? approvalHome(app, cred, args)
-        if (!approvalDeciders(app, home).length) {
-          throw new SepareError(400, 'approval_unavailable', `${tool.name} requires approval, but nobody can decide it: ${home.scope === 'instance' ? 'the server has no active instance admin' : 'the organization has no active administrator and the server no instance admin'}`, {
-            details: { scope: home.scope, ...(home.scope === 'organization' ? { organizationId: home.organizationId } : {}) },
-            hint: 'Ask the person to make someone an administrator of the organization (or an instance admin), or to connect again without "Ask me before admin changes" (Account › Connections shows the connection\'s policy)',
-          })
-        }
+        const nobody = approvalUnavailable(app, home, tool, args)
+        if (nobody) throw nobody
         const organizationId = home.scope === 'organization' ? home.organizationId : null
         // TES-712: a project tool's call keeps its project in the arguments, so the approved call runs there again.
         const a = svc.credentials.createApproval({ projectId: null, scope: home.scope, organizationId, credential, userId: cred.user?.id ?? null, tool: tool.name, args: { ...args, ...(project ? { project: project.id } : {}) }, summary })
@@ -763,12 +779,12 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
         approvalId = a.id
         heldIn = organizationId
         notifyAgentCallWaiting(app, a, tool.title ?? tool.name)
-        const where = homeLabel(app, home)
+        outsideChanged(app)
         return {
           status: 'approval_required',
-          approval: { id: a.id, scope: home.scope, ...(organizationId ? { organization: organizationId } : {}), tool: tool.name, summary: a.summary, expiresAt: a.expiresAt, url: approvalsUrl(app, home) },
-          message: `Not run yet: ${tool.name} needs a person's approval. It waits in the Studio under ${where}.`,
-          hint: `Tell the user what you asked for and where to decide it (${where}); check the decision later with list_approvals { id: "${a.id}" } (an approved call has its result there). Do not retry the same call.`,
+          approval: { id: a.id, scope: home.scope, ...(organizationId ? { organization: organizationId } : {}), tool: tool.name, summary: a.summary, expiresAt: a.expiresAt, url: outsideInboxUrl(app, a.id) },
+          message: `Not run yet: ${tool.name} needs a person's approval. It waits in the Studio's Inbox (${INBOX_LABEL}) of the people who may decide it.`,
+          hint: `Tell the user what you asked for and where to decide it (the url); check the decision later with list_tasks { scope: "${home.scope}", id: "call:${a.id}" } (an approved call has its result there). Do not retry the same call.`,
         }
       }
       if (!project || !access) return (tool as GlobalTool).run(args)
@@ -893,6 +909,11 @@ export function approvalTool(app: App, approval: ApprovalRequest): { tool: Tool 
   if (!access) return null
   const t = credTools(app, app.project(approval.projectId), access, cred).find((x) => x.name === approval.tool)
   return t ? { tool: t, global: false } : null
+}
+/** TES-890: the policy groups of a held call, for the approval rules (none when the tool is gone). */
+export function approvalGroups(app: App, approval: ApprovalRequest): string[] {
+  const found = approvalTool(app, approval)
+  return found ? groupsOf(found.tool, approval.args ?? {}) : []
 }
 export function toolPermission(app: App, approval: ApprovalRequest): { perm: string; group: string } | null {
   const found = approvalTool(app, approval)

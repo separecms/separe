@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Studio: Settings and your account
@@ -124,7 +124,7 @@ The sections:
   - **Invitations** (admins): the invitations and their status, with **Resend** and **Revoke**.
   - **Roles** has the custom roles with their permissions and scopes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
   - **Two-factor** (admins): the project's two-factor policy, next to **Roles** as in an organization's settings ([Two-factor authentication required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)). The **Members** tab filters who has it on or off.
-  - **Approval rules**: who must approve what in All tasks.
+  - **Approvals**: who must approve what, how many people, which calls of agents wait, and the reminders ([Approval rules](../approvals.md#approval-rules)).
   - **Profiles**, with the profiles module: the members' profiles ([Profiles](../profiles.md)).
 - **API**: four tabs.
   - **Tokens**: the **API address** card comes first. It shows where the project API answers, `<site address>/p/<projectId>/v1`, with a copy button. With [project hosts](../../self-hosting/project-hosts.md) on, the **API host** (`https://<projectId>.<base domain>/v1`) comes first, with the JavaScript client options for it. Instance admins get a link to turn project hosts on.
@@ -160,5 +160,5 @@ The sections:
   - The screens of the logs (Activity, Analytics settings, Email, Settings › AI) show the days with a link here; this is the only place that changes them. Agents: `get_settings` and `update_settings` with `section: "retention"`.
   - Data never outlives its days while a module is off: the analytics request log, the AI log, form submissions and automation runs are still cleaned up.
 - **Client details**: for project admins. How every log of the project keeps IP addresses, and what the project records about the client of submissions, activity and token use, within the server's limits: an area the server records can be turned off here ([Client details](../client-details.md)).
-- **Notifications**: for project admins, while the notifications module is on. Rules that send chosen activity of the project to a team chat, email addresses or phones, their channels and the delivery log ([Notifications to channels](../notification-channels.md)).
+- **Notifications**: for project admins, while the notifications module is on. **Rules** send chosen activity of the project to a team chat, a webhook, email addresses or phones ([Notifications to channels](../notification-channels.md)); **Channels** are where they go; **Digests** are emails on a schedule ([Digests](../digests.md)); **Chat app** connects Google Chat while the AI module is on ([Chat app](../chat-channels.md)); **Delivery log** lists every message to a channel.
 - **Firewall**: the firewall module. You need `firewall:write` to change it, or `analytics:read` to look. It holds rules, presets, bans and the test console for the API and the website ([Firewall](../../self-hosting/firewall.md)). Traffic analytics are the **Analytics** page in the sidebar's **Insights** section.

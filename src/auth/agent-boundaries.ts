@@ -2,7 +2,7 @@
 // route of the HTTP API and every MCP tool (docs/reference/permissions.md#agent-boundaries). Three tiers:
 //
 //   agent      runs by the caller's role and the agent policy (what admins tune per agent)
-//   approval   always waits in Tasks (or the organization's or the server's Approvals) for a person; no agent policy
+//   approval   always waits in the Inbox for a person; no agent policy
 //              switches it off. The approved call then runs as the agent (src/mcp/server.ts runApprovedCall)
 //   studio     refused to every agent (403 studio_only with the Studio address of the screen); its MCP write tools do
 //              not exist. Reads stay open, except the areas marked `reads: false` (the firewall, security traffic,
@@ -24,6 +24,7 @@ import { callScope } from '../activity/scope.ts'
 import { aiCall } from '../ai/runtime/scope.ts'
 import { DigestStore } from '../digest/store.ts'
 import { changesTargets, targetsOf } from '../digest/audience.ts'
+import { ownPause, PARTS, type Place } from '../notifications/pause.ts'
 
 export type Tier = 'agent' | 'approval' | 'studio'
 
@@ -35,15 +36,15 @@ const AREAS = {
   'ai-providers': { label: 'AI providers and their keys', project: 'settings/ai/settings', organization: 'settings/ai/connections', instance: 'ai/providers' },
   'ai-governance': { label: 'AI settings (who may use AI, models and budget)', project: 'settings/ai/settings', instance: 'ai/projects' },
   'ai-telemetry': { label: 'AI trace export', instance: 'ai' },
-  'chat-connections': { label: 'Chat channels', project: 'settings/ai/chat' },
-  'notification-channels': { label: 'Notification channels', project: 'settings/notifications', organization: 'settings/notifications', instance: 'notifications' },
-  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/digests', organization: 'settings/digests', instance: 'digests' },
+  'chat-connections': { label: 'Chat app', project: 'settings/notifications/chat' },
+  'notification-channels': { label: 'Notification channels', project: 'settings/notifications/channels', organization: 'settings/notifications/channels', instance: 'notifications/channels' },
+  'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/notifications/digests', organization: 'settings/notifications/digests', instance: 'notifications/digests' },
   'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
   members: { label: 'Members, invitations and roles', project: 'settings/members/members', organization: 'settings/members', instance: 'users' },
-  'approval-rules': { label: 'Approval rules', project: 'settings/members/approvals' },
+  'approval-rules': { label: 'Approvals', project: 'settings/members/approvals', organization: 'settings/approvals', instance: 'approvals' },
   'sign-in': { label: 'Sign-in methods, sessions and two-factor authentication', project: 'settings/members/two-factor', organization: 'settings/two-factor', instance: 'sign-in', account: 'security' },
   organization: { label: 'Organization settings', organization: 'settings/general' },
   transfer: { label: 'Project transfer', project: 'settings/data/transfer' },
@@ -123,7 +124,7 @@ function pluginSettingsBoundary(app: App | undefined, plugin: string | undefined
 }
 
 /**
- * TES-819 (owner, 2026-12-17): where a digest goes besides people (notification channels, chat spaces) and the role
+ * TES-819 (owner, 2026-12-17): where a digest goes besides people (notification channels) and the role
  * its copy is rendered as are Studio only. A write that adds, changes or removes them (its dry run too) is refused to
  * agents; a write that leaves them as stored is agent work, and so is everything else of a digest. Deleting a digest
  * that has targets removes them, so it is the Studio's too. Without the app (no stored digest to compare), naming
@@ -137,6 +138,16 @@ function digestBoundary(app: App | undefined, place: { pid?: string; oid?: strin
   if (deleting) return targetsOf(prev?.definition).length ? studio('digest-targets') : AGENT
   if (id && !app) return has(body, 'targets', 'audienceRole') ? studio('digest-targets') : AGENT
   return changesTargets(prev?.definition ?? null, body) ? studio('digest-targets') : AGENT
+}
+
+/**
+ * TES-889: pausing a part of the notifications module, and lifting a pause, is agent work. Changing a pause an upgrade
+ * left (the part was off here as a module of its own; an end time would lift it too) needs a person's approval, as
+ * turning a module on does.
+ */
+function partPauseBoundary(app: App | undefined, place: Place, body: unknown): Boundary {
+  if (!app) return approval('modules')
+  return PARTS.some((p) => isObj(body) && p === body.part && ownPause(app, p, place)?.reason === 'upgrade') ? approval('modules') : AGENT
 }
 
 // ---------------------------------------------------------------- routes
@@ -180,7 +191,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/sessions`, studio('sign-in')], [W, `${I}/sign-in-methods`, studio('sign-in')], [W, `${I}/two-factor/**`, studio('sign-in')],
   [W, `${I}/tokens/**`, studio('tokens')],
   ['*', `${I}/firewall/**`, studio('firewall')], ['*', `${I}/security/**`, studio('security-traffic')],
-  [W, `${I}/approvals/:id/decide`, A], // an agent only withdraws its own request (the route refuses it the rest)
+  [W, `${I}/approval-rules`, studio('approval-rules')], [W, '/v1/inbox/tasks/:id/decide', A], // an agent only withdraws its own request (the route refuses it the rest)
   [W, `${I}/updates/start`, studio('updates')],
   [W, `${I}/deleted-projects`, studio('project-trash')], // TES-925: how long a deleted project can be restored
   [W, `${I}/modules`, approval('modules')], [W, `${I}/plugins`, approval('modules')],
@@ -194,6 +205,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/ai`, studio('ai-providers')],
   ['DELETE', `${I}/email`, studio('email-transport')], [W, `${I}/email`, ({ body }) => emailBoundary(body)], [W, `${I}/email/**`, A],
   [W, `${I}/notification-channels/**`, studio('notification-channels')], [W, `${I}/notification-rules/**`, A], [W, `${I}/notification-deliveries/**`, A],
+  ['PUT', `${I}/notification-pauses`, ({ body, app }) => partPauseBoundary(app, { level: 'instance', projectId: null, organizationId: null }, body)],
   [W, `${I}/backups/targets/**`, studio('backup-targets')],
   ['DELETE', `${I}/backups/archives/:id`, studio('server-backups')], [W, `${I}/backups/archives/:id/restore/**`, studio('server-backups')], [W, `${I}/backups/restore/**`, studio('server-backups')],
   [W, `${I}/backups/**`, A],
@@ -219,10 +231,11 @@ export const ROUTE_RULES: RouteRule[] = [
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
   [W, `${O}/backups/**`, studio('backup-targets')], // TES-925: the policy, its targets and its runs
   [W, `${O}/notification-channels/**`, studio('notification-channels')],
+  ['PUT', `${O}/notification-pauses`, ({ body, params, app }) => partPauseBoundary(app, { level: 'organization', projectId: null, organizationId: params.oid }, body)],
   ['POST', `${O}/ai/test`, A], ['POST', `${O}/ai/models`, A], [W, `${O}/ai`, studio('ai-providers')], // TES-864
   [W, `${O}/ai/instructions/**`, studio('ai-instructions')], [W, `${O}/ai/personas`, studio('ai-personas')], [W, `${O}/ai/agent-templates/**`, studio('ai-agents')],
   ['PUT', `${O}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
-  [W, `${O}/approvals/:id/decide`, A],
+  [W, `${O}/approval-rules`, studio('approval-rules')],
   [W, `${O}/modules`, approval('modules')], [W, `${O}/plugins`, approval('modules')],
   ['POST', `${O}/digests`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, null, body)],
   ['PATCH', `${O}/digests/:id`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, params.id, body)],
@@ -244,6 +257,7 @@ export const ROUTE_RULES: RouteRule[] = [
   // secrets and connections
   ['DELETE', `${P}/email`, studio('email-transport')], [W, `${P}/email`, ({ body }) => emailBoundary(body)],
   [W, `${P}/notification-channels/**`, studio('notification-channels')],
+  ['PUT', `${P}/notification-pauses`, ({ body, params, app }) => partPauseBoundary(app, { level: 'project', projectId: params.pid, organizationId: null }, body)],
   [W, `${P}/chat-connections/**`, studio('chat-connections')],
   [W, `${P}/backup/targets/**`, studio('backup-targets')],
   [W, `${P}/embed/settings`, studio('social-embeds')],
@@ -346,12 +360,12 @@ const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
   },
   organization: {
     brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
-    modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
+    approvals: studio('approval-rules'), modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
     activity: AGENT, dashboard: AGENT,
   },
   instance: {
     ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'),
-    twoFactor: studio('sign-in'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
+    twoFactor: studio('sign-in'), approvals: studio('approval-rules'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
     clientDetails: (a) => clientDetailsBoundary(a.value), logging: AGENT, backups: AGENT, geocode: AGENT, searchEngines: AGENT,
   },
 }
@@ -418,7 +432,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   // collaboration and Tasks
   'list_comments', 'add_comment', 'edit_comment', 'delete_comment', 'react_to_comment', 'resolve_comment', 'list_mentionable_people', 'list_notes',
   'get_note', 'write_note', 'update_note', 'delete_note', 'set_note_reminder', 'list_discussions', 'get_discussion', 'start_discussion', 'reply_to_discussion', 'update_discussion',
-  'get_document_access', 'share_document', 'unshare_document', 'list_tasks', 'decide_task', 'list_inbox', 'update_inbox', 'list_approvals', 'decide_approval',
+  'get_document_access', 'share_document', 'unshare_document', 'list_tasks', 'decide_task', 'list_inbox', 'update_inbox',
   // forms
   'get_form', 'list_submissions', 'add_submission_note', 'update_submission_status', 'send_test_submission',
   // automations and notification rules
@@ -471,7 +485,7 @@ export function isAgentCaller(p: Principal | null | undefined): boolean {
 }
 
 /**
- * Did a person approve the call this code runs for? An MCP call a person approved in Tasks or Approvals (the call
+ * Did a person approve the call this code runs for? An MCP call a person approved in the Inbox (the call
  * scope), or an AI run's held call a person approved (the AI call scope). In-process dispatches share both scopes.
  */
 export function personApproved(): boolean {

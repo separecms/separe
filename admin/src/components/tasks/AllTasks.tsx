@@ -16,7 +16,7 @@ import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListS
 import type { ListDisplaySpec } from '@/lib/list-view'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { BulkDecideButtons, targetsOf } from './BulkDecide' // TES-796
-import { ApprovalProgress } from './ReviewInbox' // TES-771
+import { ApprovalProgress } from '@/components/agent/ApprovalQueue' // TES-771
 import { TaskRowActions } from './TaskRowActions' // TES-771
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {

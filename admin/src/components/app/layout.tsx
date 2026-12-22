@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
  *   the right edge (`lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]`).
  * - READING_WIDTH (narrow): forms: every section of Settings and Organization settings (their lists and item pages
  *   included, the Settings pattern), Account, and Server admin's pages of forms. Server admin's lists, logs and charts
- *   (Users, Organizations, Modules & plugins, Approvals, Activity, Health, Live traffic, AI › Usage…) and their items'
+ *   (Users, Organizations, Modules & plugins, Activity, Health, Live traffic, AI › Usage…) and their items'
  *   pages take PAGE_WIDTH (`wide` in screens/instance/nav.ts), as an organization's tool pages do.
  * - READING_MEASURE: text people read (a discussion's posts, a description) keeps a comfortable line length inside a
  *   wide page; the page itself does not get narrower for it.

@@ -1,6 +1,6 @@
-// TES-819: the digests module for agents: digests a project or organization administrator (or an instance admin, for
+// TES-819: digests for agents (the notifications module): digests a project or organization administrator (or an instance admin, for
 // the server) defines (sections from the dashboard widgets, recipients, a schedule), their preview, a test to yourself,
-// a send with dryRun and the history. Pausing every digest of a place is a route (PUT …/digests/pause) agents reach
+// a send with dryRun and the history. Pausing every digest of a place is a route (PUT …/notification-pauses) agents reach
 // with call_api: one PUT adds nothing a tool would (CONTRIBUTING § Agent tools: the budget); list_digests shows it.
 // Thin adapters over the HTTP routes (src/server/routes/digests.ts), run in-process as the caller, so the routes'
 // checks decide (project admin, organization administrator). Guide: guides/digests.
@@ -19,7 +19,7 @@ const scopeArg = scopeProp(SCOPES, 'Whose digests')
 const ann = (title: string, a: ToolHints) => ({ title, ...a })
 const GROUP = 'admin.integrations'
 const policy = (readOnly: boolean) => (a: { scope?: unknown }) => (a.scope === 'organization' ? { group: 'organizations', readOnly } : a.scope === 'instance' ? { group: 'instance', readOnly } : undefined)
-const common = { toolset: 'email', module: 'digests', group: GROUP, perm: 'admin' } as const
+const common = { toolset: 'email', module: 'notifications', group: GROUP, perm: 'admin' } as const
 
 function target(env: ScopeEnv, a: { scope?: unknown; organizationId?: unknown }): { base: string; as: Principal } {
   const scope = scopeOf(env, a, SCOPES)
@@ -50,13 +50,13 @@ const SCHEDULE = {
 export const registerDigestTools = () => registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_digest_sources', ...common, title: 'List digest sources', annotations: ann('List digest sources', ANN.read), policyFor: policy(true),
-    description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget. It also has targets (the place\'s notification channels, a project\'s chat connections; set in the Studio only) and aiSummary (whether a summary can be written now).',
+    description: 'The sections a digest can have: dashboard widgets with a digest view (id, title, description, settingsSchema, visibleToYou). A recipient sees a section only where they could see the widget. It also has targets (the place\'s notification channels; set in the Studio only) and aiSummary (whether a summary can be written now).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/digest-sources` })),
   },
   {
     name: 'list_digests', ...common, title: 'List digests', annotations: ann('List digests', ANN.read), policyFor: policy(true),
-    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, aiSummary, targets (channels and chat spaces, read only), audienceRole, nextRunAt, lastRun, and the place\'s pause (set it with call_api PUT …/digests/pause { paused, until? }). id: one digest; with runs: true its history (each run with every recipient\'s and target\'s outcome, and the summary\'s).',
+    description: 'Digests of a project, organization or (instance) the server: name, enabled, sections, recipients, schedule, aiSummary, targets (channels, read only), audienceRole, nextRunAt, lastRun, paused (every digest of a place: call_api PUT …/notification-pauses { part: "digests", paused, until? }). id: one digest; with runs: true its history (each run with every recipient\'s and target\'s outcome, and the summary\'s).',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, id: str('One digest'), runs: bool('The history of id'), page: int('History page, from 1', { minimum: 1 }), pageSize: int('Runs per page (default 20, max 100)', { minimum: 1, maximum: 100 }) }),
     run: (a: any) => run(env, a, (base) => (a.id
       ? (a.runs ? { method: 'GET', path: `${base}/digests/${enc(a.id)}/runs`, query: { page: a.page, pageSize: a.pageSize } } : { method: 'GET', path: `${base}/digests/${enc(a.id)}` })
