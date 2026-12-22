@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Organization backups
@@ -90,13 +90,87 @@ When a backup fails or is late, the organization's administrators get a notifica
 
 Open the project's **Settings › Data › Backups** and choose **Restore…** on a snapshot. It works as without a policy, with a dry run and a safety snapshot first ([Restore](../self-hosting/backups-and-migration.md#6-restore)).
 
+## A new project from a snapshot
+
+An administrator of the organization makes a new project from a snapshot, in the same organization. The snapshot can be of:
+
+- **a project of the organization**, to try something out on a copy;
+- **a deleted project**, in the trash;
+- **a project deleted for good**, whose snapshots are still on an organization target or the server disk.
+
+The project the snapshot comes from is not changed.
+
+### Where
+
+- **The snapshot's page** in the project's **Settings › Data › Backups**: the menu › **New project from it…**
+- **Organization settings › Backups**: **New project from a snapshot…**, then choose the project and the snapshot.
+- **Organization settings › Deleted projects**: **Deleted for good, with snapshots** lists the projects that are gone and still have snapshots, each with **New project…**
+
+The dialog reads the snapshot first and says what comes along, what is off and what stays behind. After it, the same lists link to the screens of the new project.
+
+### What comes along
+
+- The schema, every dataset with its visibility, the documents with their drafts and history, and the files.
+- Comments, discussions and notes, with their files. Their authors stay as long as they have an account on the server.
+- Redirects, custom roles, and who may open the restricted documents.
+- The settings the content needs: languages, websites, URL patterns, the time zone, media, maps, feeds, forms' statuses and retention, dashboards, type locks and the plugins.
+
+### What is off
+
+A copy must not act as the real website:
+
+- **Webhooks**: none come along.
+- **Automations**: the module is off in the new project. No flow and no secret comes along.
+- **Scheduled publishing**: nothing is scheduled. Releases and document schedules are not in a snapshot.
+
+### What does not come along
+
+- **Members**: whoever makes the project owns it. The organization's administrators can open it too.
+- **API tokens**: a website or an agent needs a new token and the new project id.
+- **Website addresses**: domains, the preview address and allowed origins are empty. Each website gets a placeholder address on `example.com`.
+- **Form notifications**: who gets an email about a submission, and which websites may send one.
+- **Notifications and email**: channels, chat connections, digests and the project's email settings.
+- **AI**: settings, agents, instructions and approval rules.
+- **Snapshots and backup schedules**: the organization's policy backs the new project up like any other.
+
+### Whose snapshots
+
+The server decides from its own records whose a snapshot is, never from the files on a target. A target can be shared, so one organization never reaches another's snapshots.
+
+- **A project of the organization**, live or in the trash: its snapshots, on its targets and the server disk.
+- **A project deleted for good**: the activity entry `project.deleted` names its organization. Without it, the history of the backups names the organization's targets this server wrote it to.
+- **The server disk** of a project deleted for good needs the activity entry. After the activity log's retention, only an instance admin can use those snapshots. They see such projects marked **Unknown organization**.
+- **A project's own targets** are gone with the project. Copy a snapshot to an organization target first if you need it later.
+
+### What can stand in the way
+
+- **The organization's quota** of projects or storage is full: `409 quota_exceeded`. It is checked before anything is written.
+- **A damaged snapshot**: `422 invalid_snapshot`. Choose another one.
+- **The organization is suspended**: `423 organization_suspended`.
+- **A file of the snapshot is missing**: the documents come without it, and the result says how many.
+- **A setting of the snapshot is not valid any more**: it stays behind, with a warning.
+
+The new project appears only when it is whole. When the server stops halfway, nobody sees what there is, and the hourly job of the trash removes it.
+
+### On the server
+
+`separe-server` makes the project from the command line, also from a project that is deleted:
+
+```bash
+npx separe-server backup list --project <deleted project id>
+npx separe-server backup restore <snapshot id> --project <project id> --new-project --dry-run
+npx separe-server backup restore <snapshot id> --project <project id> --new-project --name "Shop, spring"
+```
+
+`--organization <slug>` names the organization when nothing on the server does. `--target <name>` reads the snapshot from that target.
+
 ## When something changes
 
 - **A target fails**: the other targets still get their backup. The project shows as failing, and the next run tries again.
 - **You delete a target the policy uses**: refused with `409 backup_target_in_use`. Take it out of the policy first. The files on the target stay, but its snapshots are not listed any more.
 - **A project is archived**: it stays covered.
 - **A project moves to another organization**: the new organization's policy covers it from then on. Snapshots on the old organization's targets stay there, and the project cannot reach them. The transfer's preview says so. Take a snapshot on the server disk first if you need them.
-- **A project is deleted**: its backups stop, and it is in no list or alert. When it is [restored](projects.md#deleted-projects), the policy covers it again from the next run. When it is deleted for good, its backups stay in `projects/<project id>/` on the targets, unless the person has them deleted too. The policy's retention does not remove them.
+- **A project is deleted**: its backups stop, and it is in no list or alert. When it is [restored](projects.md#deleted-projects), the policy covers it again from the next run. When it is deleted for good, its backups stay in `projects/<project id>/` on the targets, unless the person has them deleted too. The policy's retention does not remove them, and [a new project can be made from them](#a-new-project-from-a-snapshot).
 - **The organization is suspended**: backups go on. The policy cannot be changed.
 
 ## Several websites on one server
@@ -107,7 +181,7 @@ A setup that survives a lost server, for an agency or a company with several web
 2. **A daily policy** with the default retention: the last 7, and 7 daily, 4 weekly and 6 monthly.
 3. **The server disk as a second target**, if there is room. It makes a restore of yesterday's content quick.
 4. **[Server backups](../self-hosting/server-backups.md) as well**, by the instance admin. They hold what a project's snapshot does not: the accounts, the server's settings and the secret key.
-5. **A restore to try it out.** Restore one project into a test project or server before you need it.
+5. **A restore to try it out.** Make a [new project from a snapshot](#a-new-project-from-a-snapshot) before you need it, and look at it.
 
 `separe-server doctor` counts the projects a policy covers as backed up. It warns while a policy's only target is the server disk.
 
@@ -122,6 +196,12 @@ An agent reads the policy and the state of every project:
 It needs a connection of an administrator, or an administrator token of the organization. Credentials are never in the answer. Changing the policy and its targets is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
 
 On a covered project, `create_snapshot` still works. It uses the policy's first target.
+
+An agent previews a new project from a snapshot with `call_api`. Making it is a person's:
+
+```json
+{ "tool": "call_api", "arguments": { "method": "POST", "path": "/v1/organizations/org_…/project-snapshots/<project id>/<snapshot id>/new-project", "body": { "dryRun": true } } }
+```
 
 The routes are in [HTTP API: Organization backups](../reference/http-api/organizations.md#organization-backups).
 

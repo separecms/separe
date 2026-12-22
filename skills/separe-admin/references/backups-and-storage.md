@@ -72,6 +72,7 @@ An organization's administrators can set one backup policy for every project ([O
 2. Report `failing` and `late` with their error, `none` as projects nothing backs up, and a policy whose only target is `local` as unsafe: a lost server loses the backups too.
 3. Changing the policy, its targets and running it are Studio only: send the person to Organization settings › Backups.
 4. `403 organization_backup_policy` on a project means the policy covers it: do not look for another way. `create_snapshot` still works there (leave `target` out), and so does the dry run of a restore. A schedule of its own is possible only when an administrator leaves the project out.
+5. A new project from a snapshot (a copy to try something on, or a deleted project's content): `call_api GET /v1/organizations/<oid>/project-snapshots` lists the projects with snapshots (`state`: `live`, `deleted`, `gone`), `…/project-snapshots/<project id>` their snapshots. Preview with `call_api POST …/project-snapshots/<project id>/<snapshot id>/new-project { "dryRun": true }`, tell the person what is `off` and `notBrought`, and send them to Organization settings › Backups to make it ([A new project from a snapshot](../../../docs/guides/organization-backups.md#a-new-project-from-a-snapshot)).
 
 ## Server backups
 

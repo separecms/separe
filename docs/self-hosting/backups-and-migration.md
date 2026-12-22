@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Backups and migration
@@ -574,6 +574,12 @@ npx separe-server backup prune --target offsite --keep-daily 14 --yes
    ```
 
 In the Studio, open the snapshot's menu or its page › **Restore…**, pick datasets, click **Preview changes**, then **Restore now**. Every restore is recorded in the audit log.
+
+To leave the project as it is, make a new project from the snapshot instead. It can also be a snapshot of a deleted project ([A new project from a snapshot](../guides/organization-backups.md#a-new-project-from-a-snapshot)):
+
+```bash
+npx separe-server backup restore <id> --project <project id> --new-project --dry-run
+```
 
 What happens:
 

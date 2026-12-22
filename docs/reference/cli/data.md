@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # CLI: datasets, backups and the database
@@ -118,6 +118,8 @@ npx separe-server backup show <id> --project $PROJECT --out snapshot.tar.gz
 # Preview, then restore (a safety snapshot is taken first)
 npx separe-server backup restore <id> --project $PROJECT --dry-run
 npx separe-server backup restore <id> --project $PROJECT --datasets production --yes
+# A new project from it, also from a snapshot of a deleted project
+npx separe-server backup restore <id> --project $PROJECT --new-project --dry-run
 npx separe-server backup delete <id> --project $PROJECT --yes
 npx separe-server backup prune --project $PROJECT --target offsite --keep-last 7 --keep-weekly 4 --yes
 
@@ -149,6 +151,10 @@ npx separe-server backup schedule remove <id> --project $PROJECT
   - `--against live|<id>`: how it differs from the live content or from another snapshot: schema changes, and per dataset the documents added, changed, removed and unchanged.
   - `--out <file>`: writes the snapshot's archive (mode `0600`). A folder gets `snapshot-<id>.tar.gz`.
 - `restore` takes `--datasets`, `--ids`, `--no-schema`, `--settings` and `--no-redirects` (leave the datasets' redirects as they are; by default a restore of whole datasets puts back the snapshot's). `--dry-run` previews it.
+- `restore <id> --new-project` makes a new project from the snapshot, in the organization of the project it comes from ([A new project from a snapshot](../../guides/organization-backups.md#a-new-project-from-a-snapshot)). Server CLI only.
+  - `--project <id>` can be a deleted project, also one deleted for good. `list --project <id>` lists its snapshots.
+  - `--name` (default: the project's name with "(restored)"), `--organization <id or slug>` when nothing on the server names it, `--target`, `--dry-run`, `--json`.
+  - It takes no `--datasets`, `--ids` or `--settings`: the new project gets the whole snapshot.
 - `prune` takes `--keep-last`, `--keep-hourly`, `--keep-daily`, `--keep-weekly` and `--keep-monthly`, whole numbers of at least 0.
 
 `delete`, `prune` and `restore` need a [confirmation](../cli.md#confirmations).

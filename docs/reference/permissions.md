@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Permissions reference
@@ -398,7 +398,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 
 - Deleting a dataset, a project or an organization.
 - Restoring a [deleted project](../guides/projects.md#deleted-projects), deleting it for good, and how long deleted projects are kept. An organization administrator's agent reads the list.
-- Restoring and deleting snapshots, and pruning snapshots and revisions.
+- Restoring and deleting snapshots, and pruning snapshots and revisions. Making a new project from a snapshot (an agent previews it).
 - Deleting permanently from the Trash, deleting other files and orphaned files, erasing analytics data.
 - Restoring, deleting and downloading server backups; updating the server.
 
