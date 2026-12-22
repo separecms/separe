@@ -498,7 +498,7 @@ Document types:
  },
  {
   "name": "list_assets",
-  "description": "Search and filter the media library (images, SVGs, PDFs, documents, video, audio, archives). Filters combine with AND; list values with OR. from/to filter the upload time (a YYYY-MM-DD date is the whole UTC day). Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page (page from 1, pageSize default 20, max 200), sorted by created (upload time, the default), name or size. Use usage: \"unused\" to find files no document references, alt: \"missing\" for images without alt text in the default language. Put an image into a field as { \"_type\": \"image\", \"asset\": { \"_type\": \"reference\", \"_ref\": \"<id>\" } }.",
+  "description": "Search and filter the media library (images, SVGs, PDFs, documents, video, audio, archives). Filters combine with AND; list values with OR. from/to filter the upload time (a YYYY-MM-DD date is the whole UTC day). Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page (page from 1, pageSize default 20, max 200), sorted by created (upload time, the default), name or size. Use usage: \"unused\" to find files no document references. Put an image into a field as { \"_type\": \"image\", \"asset\": { \"_type\": \"reference\", \"_ref\": \"<id>\" } }.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -630,7 +630,7 @@ Document types:
     },
     "suggested": {
      "type": "boolean",
-     "description": "With AI tags waiting (suggestedTags)"
+     "description": "With AI tags waiting"
     }
    },
    "required": [],
