@@ -112,7 +112,7 @@ Rules:
 - They run as the credential's person, with the route's own checks and audit, exactly as from the Studio. A change that needs a person's step-up confirmation stays with people (`403 step_up_people_only`), and so does deciding an approval (`403 human_required`).
 - The Studio-only areas answer `403 studio_only` with the Studio link in `details.url`: users and invitations, instance tokens, sign-in methods, sessions and two-factor, the AI providers, the email transport, notification channels, backup targets, restoring and deleting server backups, updating the server, the firewall and security traffic ([Agent boundaries](../permissions.md#agent-boundaries)). Modules and plugin installs always wait for a person's approval.
 - `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` (see `confirm` above); an invitation or a file move retry does not. The routes with a dry run take `dryRun: true` (`describe_api` marks them).
-- They count in the policy group `instance` (plugin writes also count as `plugins.config`). A call the policy holds waits for an instance admin, at the instance ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)); follow it with `list_approvals`.
+- They count in the policy group `instance` (plugin writes also count as `plugins.config`). A call the policy holds waits for an instance admin, at the instance ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)); follow it with `list_tasks` and its id.
 - Organization tokens, project tokens, other people's credentials and credentials limited to some projects or an organization get `403 path_not_allowed`, before any approval.
 - Invite links are never returned.
 - `describe_api { filter: "/v1/instance" }` lists the routes for these credentials only.
@@ -190,7 +190,7 @@ The agent policy judges each call by the policy group of its route. So a `requir
 | `/plugins` | `plugins.config` |
 | `/submissions` | `forms` |
 | `/taxonomies`, `/terms` | `content.read` (GET), `content.write` |
-| `/tasks`, `/approvals`, `/reviews`, `/agent/reviews` | `content.read` (GET), `reviews` |
+| `/tasks`, `/reviews`, `/agent/reviews` | `content.read` (GET), `reviews` |
 | `/files` (Other files; `POST /files/zip` reads) | `media.files` |
 | `/assets`, `/media` | `content.read` (GET), `media` |
 | `/schedules`, `/releases` | `content.read` (GET), `content.publish` |

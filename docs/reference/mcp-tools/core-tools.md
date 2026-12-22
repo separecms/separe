@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # MCP: core tools
@@ -255,7 +255,8 @@ These tools are not in the core set. Call them by name, or load their toolset:
 - **`get_settings`** `{ scope?, section?, about?, organizationId? }`: settings by scope and section ([Settings](settings.md#settings)). `about: true` returns the manual of a section instead of its values.
 - **`update_settings`** `{ scope?, section, value, mode?, dryRun?, force?, organizationId?, confirm? }`: change one settings section of the project, its organization or the instance ([Settings](settings.md#settings)). `mode`: `merge` (the default) or `replace`.
 - **`import_project_settings`** `{ file, dryRun? }` (`admin`; `dryRun: true` lists the changes, applying needs `confirm: true`): applies a settings file to this project. Applying it always waits for a person's approval in All tasks, whatever the agent policy; a dry run runs at once. The file is the project's setup, never a secret: `call_api` `GET /v1/projects/<project>/settings-file` exports it. The import checks the whole file first (`422 invalid_settings_file` lists every problem), merges, and creates or updates plugins, roles and webhooks by name without deleting any. Group `settings`. See [Project settings as code](../../guides/settings-as-code.md).
-- **`list_tasks`** `{ status?, kind?, dataset?, documentId?, mine?, full?, q?, type?, requestedBy?, olderThanDays?, page?, pageSize?, sort?, order? }`: the [Tasks](../../guides/ai-agents.md#tasks) queue. Read-only.
+- **`list_tasks`** `{ scope?, id?, status?, kind?, dataset?, documentId?, mine?, full?, q?, type?, requestedBy?, olderThanDays?, page?, pageSize?, sort?, order? }`: the [Tasks](../../guides/ai-agents.md#tasks) queue. Read-only.
+  - `scope`: `project` (the default), `organization` or `instance` for this credential's calls that wait outside projects ([Approvals outside projects](policies.md#approvals-outside-projects)). `id`: one task, at any level.
   - `status`: `open` (the default), `closed` or `all`. `kind`: `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call` or `ai_proposal`. `pageSize`: default 100 ([paging](../mcp-tools.md#paging)).
   - `q` searches the title, the summary, who asked and the document. `type` (document types), `requestedBy` (the `requestedBy.id` of tasks) and `olderThanDays` narrow the list. They are the parameters of the Studio's **All tasks › All**, so a link from the Studio reads as a call.
   - It holds drafts agents wrote that wait for a person, this credential's tool calls that wait for approval or got a decision (with the result), automation approval steps, and single-document schedules that failed (`mine: true`: the ones you scheduled).

@@ -288,3 +288,13 @@ test('call_api: an instance route waits at the instance, an organization route i
   assert.equal((await tool(bot, 'call_api', { path: '/v1/projects/nope/members' })).error.code, 'project_required')
   assert.ok(!(await tool(bot, 'call_api', { path: `/v1/organizations/${acme}` })).ok, 'another organization is the route\'s to refuse')
 })
+
+test('a credential that reaches several projects follows and withdraws a call outside them by its id alone', async () => {
+  for (const name of ['One', 'Two']) assert.equal((await call('POST', '/v1/projects', owner, { name, organizationId: acme })).status, 201)
+  const r = await tool(ownerAgent, 'create_organization', { name: 'Gamma' })
+  const id = `call:${r.data.approval.id}`
+  assert.equal((await tool(ownerAgent, 'list_tasks', {})).error?.code, 'project_required', 'the tasks of a project still need one')
+  const seen = await tool(ownerAgent, 'list_tasks', { id })
+  assert.equal(seen.data?.task?.status, 'open', JSON.stringify(seen.raw))
+  assert.equal((await tool(ownerAgent, 'decide_task', { id, decision: 'cancel' })).data?.status, 'cancelled')
+})

@@ -114,7 +114,7 @@ export function approvalUnavailable(app: App, home: ApprovalHome, tool: Tool | G
   const { people, need, rules } = deciding(app, home, { tool: tool.name, groups: groupsOf(tool, args), args })
   if (people.length >= need) return null
   const where = home.scope === 'instance' ? 'the server' : 'the organization'
-  return new SepareError(403, 'approval_unavailable', `${tool.name} needs approval, but ${people.length ? `only ${people.length} of the ${need} people it needs` : 'nobody'} at ${where} can give it`, {
+  return new SepareError(400, 'approval_unavailable', `${tool.name} needs approval, but ${people.length ? `only ${people.length} of the ${need} people it needs` : 'nobody'} at ${where} can give it`, {
     details: { scope: home.scope, ...(home.scope === 'organization' ? { organizationId: home.organizationId } : {}), need, have: people.length, ...(rules.length ? { rules } : {}) },
     hint: rules.length ? 'An approval rule asks for people who are not there: an administrator changes it in Approvals (Studio), or adds the people' : home.scope === 'instance' ? 'The server has no active instance admin' : 'Ask an instance admin to add an administrator to the organization',
   })

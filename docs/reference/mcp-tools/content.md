@@ -461,4 +461,4 @@ An example:
 Also in this group:
 
 - `list_tasks` (in the core set) and `decide_task` ([Core tools](core-tools.md#settings-tasks-and-the-api));
-- `list_approvals` and `decide_approval`, for an agent's held calls outside projects ([Approvals](policies.md#approvals)).
+- the same two tools with `scope` or the id, for an agent's held calls outside projects ([Approvals](policies.md#approvals-outside-projects)).

@@ -71,7 +71,7 @@ The agent policy judges each call by the policy group of its section.
 Each section also has a tier ([Agent boundaries](../permissions.md#agent-boundaries)):
 
 - **agent**: runs by the caller's role and agent policy.
-- **approval**: always waits for a person in All tasks (the organization's or the server's **Approvals** for those scopes), whatever the agent policy. A dry run runs at once.
+- **approval**: always waits for a person in the Inbox, whatever the agent policy. A dry run runs at once.
 - **Studio**: agents get `403 studio_only` with the Studio link in `details.url`. Give the person the link.
 - **by key**: Studio only for some keys, agent work for the rest. In `project`: `name`, `settings.brand` and `settings.preview.secret` are Studio only. In `email`: the transport, its credentials, the sender and the branding. In `ai`: `enabled`, `models`, `budget` and `roles`.
 
@@ -165,7 +165,7 @@ The value of each project section:
   - Keys: `activity`, `analytics`, `email`, `ai` (instance admins), `history` (`null` keeps every revision) and `historyKeepLast` (the newest revisions per document that always stay). Each value is saved in its own section, with that section's limits.
   - It is the only way to change these values: the `activity`, `analytics`, `email`, `ai`, `history` and `project` sections show them and refuse another one.
   - Errors: `422 invalid_retention`, `409 retention_unavailable`.
-- **`approvals`**: the approval rules of All tasks and the Needs you reminders ([Inbox](../../guides/inbox.md#approval-rules)): `{ rules, remindAfterHours }`. Agents read them; changing them is Studio only.
+- **`approvals`** (every scope): the [approval rules](../../guides/approvals.md#approval-rules) of the level, as [`GET …/approval-rules`](../http-api/collaboration.md#approval-rules): `{ rules }`, with `inherited`, the rules of the levels above. A project's also has `remindAfterHours`, the Needs you reminders. Agents read them; changing them is Studio only.
 - **`map`**: `{ style, apiKey, attribution, origins }` ([Maps](../../guides/maps.md#change-the-map-style)).
 - **`modules`**: `{ "<module>": false }` turns a module off for the project (`PATCH /v1/projects/:pid/modules`). `true` turns it on where the instance and the organization allow it, `null` removes the switch. A project never turns on a module that the instance or its organization keeps off. Reading lists each module with `enabled` and `source`, and `stored`. A change waits for a person's approval.
 - **`plugins`**: `{ "<plugin>": true | false }` turns plugins on or off for the project; `null` takes the default again; `mode: "replace"` stores exactly the map. The same value as the `plugins` sections of the organization and the instance. A project never turns on a plugin the instance or its organization keeps off. `409 plugin_types_in_use` when the schema uses the types of a plugin being turned off: `force: true` turns it off anyway. Reading lists each plugin with `enabled` and `source`, and `stored`. Options are not here: `update_plugin_settings`. A change waits for a person's approval; a dry run runs at once.

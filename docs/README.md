@@ -144,7 +144,7 @@ The same pages are in three more places:
 | Page | What it covers |
 |---|---|
 | [Agent policies, AI actions and Tasks](guides/ai-agents.md) | Managing projects with agents, approvals, the ✨ AI actions, the task queue, rate limits and security. |
-| [Approvals](guides/approvals.md) | What waits for a person: agent calls held by a policy, held calls of agent runs, automation approval steps. |
+| [Approvals](guides/approvals.md) | What waits for a person and who may approve it: the approval rules of a project, an organization and the server, agents' calls, held calls of agent runs, automation approval steps. |
 | [Custom AI agents and background runs](guides/custom-agents.md) | Agents with their own instructions, tools, role, autonomy and budget that work in the background: runs, approvals, limits, kill switches, revert, the `ai.agent` step. |
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
 | [AI feedback, evals and traces](guides/ai-evals.md) | Thumbs on answers and runs, eval cases of custom agents as dry runs, comparing an edited instruction, cost per agent, the OpenTelemetry trace export. |

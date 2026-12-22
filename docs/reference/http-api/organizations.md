@@ -346,40 +346,37 @@ The answer, shortened:
 
 ## Approvals outside projects
 
-Agent calls that a connection's policy holds and that act on no project: they wait at their organization or at the server ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)). A call in a project waits in its Tasks instead ([Tasks](automations-and-webhooks.md#tasks)).
+Agent calls that act on no project and wait for a person: at their organization or at the server ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)). A call in a project is one of the project's [Tasks](automations-and-webhooks.md#tasks).
 
-| Method | Path | Who | Description |
-|---|---|---|---|
-| GET | `/v1/organizations/:oid/approvals?status=&limit=` | administrator, superadmin | The organization's queue → `{ approvals, open }`. `status`: `open` (default), `closed` or `all`; `limit` up to 200. |
-| GET | `/v1/organizations/:oid/approvals/:id` | administrator, superadmin | One request → `{ approval }`. The id may carry the `call:` prefix. |
-| POST | `/v1/organizations/:oid/approvals/:id/decide` | administrator, superadmin (a person); the asking agent for `cancel` | `{ decision: "approve" \| "reject" \| "cancel", comment? }` → `{ approval }`. |
-| GET | `/v1/instance/approvals?status=&limit=` | superadmin | The server's queue, the same shape. |
-| GET | `/v1/instance/approvals/:id` | superadmin | One request → `{ approval }`. |
-| POST | `/v1/instance/approvals/:id/decide` | superadmin (a person) | The same body and answer. |
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/inbox/tasks?status=&limit=` | The calls you may see → `{ tasks, open }`. |
+| GET | `/v1/inbox/tasks/:id` | One call → `{ task }`. |
+| POST | `/v1/inbox/tasks/:id/decide` | `{ decision, comment? }` → `{ task }`. |
 
-- **The request**:
+- **Who sees what.** A person sees the calls of the organizations they administer; an instance admin sees all of them, the server's included. Someone who administers nothing gets an empty list. An organization-scoped session sees its organizations only.
+- `status`: `open` (default), `closed` or `all`. `limit`: up to 200, default 100. `open` counts all that wait.
+- `decision`: `approve` and `reject` are a person's. `cancel` is the asking agent's.
+- **The task** has the shape of the project's tasks, with the level and the page where it is decided:
 
   ```text
-  { id, scope, organizationId, organization: { id, name }, projectId: null,
-    credential: { kind, id, label }, userId, tool, args, summary, status, result,
-    decidedBy, decidedAt, createdAt, expiresAt, url, preview, canDecide }
+  { id: "call:apr_…", kind: "tool_call", status, title, summary, createdAt, canDecide, outcome?,
+    requestedBy: { kind, id, label },
+    level: { scope: "organization", organization: { id, name } } | { scope: "instance" },
+    url,
+    approval?: { need, by, rules, approvers, mayApprove, reason? },
+    details: { tool, args, status, result, expiresAt, preview, … } }
   ```
-  - `status` is `pending`, `approved`, `rejected`, `failed`, `cancelled` or `expired`. Requests expire after 7 days.
-  - `preview` is [the description of the call](automations-and-webhooks.md#the-description-of-a-held-call). `args` and `result` have secrets redacted.
-  - `url` is the Studio page where it is decided.
-- **Approve** runs the call as the agent at that moment, with its credential, permissions and policy checked again. A call that fails then is `failed`, with the error in `result.error`; the answer is still `200`.
-- **Who may not**:
-  - signed out: `401`;
-  - an organization member who is not an administrator, or a person with an organization-scoped session on the server queue: `403 forbidden`;
-  - someone outside the organization, or a project token: `404 organization_not_found`;
-  - an instance token or a project token on the server queue: `403 forbidden` (`instance:admin`);
-  - a personal connection limited to some projects: `403 forbidden`.
+  - `status` is `open`, `approved`, `rejected`, `failed`, `cancelled` or `expired`. Requests expire after 7 days.
+  - `approval` is there when an [approval rule](collaboration.md#approval-rules) of the organization or the server covers the call.
+  - `details.preview` is [the description of the call](automations-and-webhooks.md#the-description-of-a-held-call). `args` and `result` have secrets redacted.
+- **Approve** records your approval while the rules ask for more people (`status` stays `open`). The last one runs the call as the agent at that moment, with its credential, permissions and policy checked again. A call that fails then is `failed`, with the error in `details.result.error`; the answer is still `200`.
 - **Agents** (an organization token, a personal agent token, an OAuth connection) see only their own requests here.
   - They never approve or reject: `403 human_required` (with `details.url`).
   - They withdraw their own request with `decision: "cancel"`. A person who sends `cancel` gets `403 forbidden`.
-  - A token with an agent policy cannot write over HTTP at all (`403 agent_policy_requires_mcp`). It withdraws over MCP with `decide_approval` ([MCP: approvals outside projects](../mcp-tools/policies.md#approvals-outside-projects)).
-- A request that is not pending answers `409 task_closed`. Another level's request, or an unknown id, answers `404 not_found`.
-- Each decision is in the activity log: `agent_approval.approved`, `agent_approval.failed` or `agent_approval.rejected`, in the organization's activity for an organization request.
+  - A token with an agent policy cannot write over HTTP at all (`403 agent_policy_requires_mcp`). It withdraws over MCP with `decide_task` ([MCP: approvals outside projects](../mcp-tools/policies.md#approvals-outside-projects)).
+- **Refused**: signed out `401`; a project token, an instance token or a connection limited to some projects `403 forbidden`; a call you may not see, or an unknown id, `404 not_found`; a call that is already decided `409 task_closed`; someone a rule does not name `403 approval_rule_forbids`; a second approval of the same person `409 already_approved`.
+- Each decision is in the activity log: `agent_approval.approved`, `agent_approval.failed`, `agent_approval.rejected`, or `task.approval_recorded` while more approvals are needed; in the organization's activity for an organization's call.
 
 ## Dashboards
 

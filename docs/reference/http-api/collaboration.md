@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: comments, discussions, notes and the Inbox
@@ -466,14 +466,12 @@ A person's Inbox in a project: Needs you, Updates and My work, with snooze, done
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/inbox` | a person with `content:read` | `?tab=needs\|updates\|mine&snoozed=&done=&unread=&limit=` (default 100, at most 200). |
-| GET | `/v1/projects/:projectId/inbox/counts` | a person with `content:read` | `{ needs, tasks, threads, asks, updates, snoozed }` ([The count](#the-count)). |
+| GET | `/v1/projects/:projectId/inbox/counts` | a person with `content:read` | `{ needs, tasks, outside, threads, asks, updates, snoozed }` ([The count](#the-count)). |
 | GET | `/v1/projects/:projectId/inbox/events` | a person with `content:read` | The person's live Inbox: Server-Sent Events `welcome` and `inbox`, each with the counts. |
 | POST | `/v1/projects/:projectId/inbox/state` | a person with `content:read` | `{ ids, snoozeUntil?, done?, read? }` → `{ changed, ids }`. |
 | POST | `/v1/projects/:projectId/inbox/review-requests` | `content:read` | `{ documentId, users, dataset?, note? }` → `{ asked, skipped }`. |
 | GET | `/v1/projects/:projectId/inbox/subscriptions` | a person with `content:read` | `{ subscriptions: [{ viewId, type, dataset }] }`. |
 | PUT | `/v1/projects/:projectId/inbox/subscriptions` | a person with `content:read` | `{ viewId, dataset?, on? }` → `{ following, … }`. |
-| GET | `/v1/projects/:projectId/approval-rules` | `content:read` | `{ approvals: { rules, remindAfterHours }, actions, risks }`. |
-| PUT | `/v1/projects/:projectId/approval-rules` | `admin` | `{ rules, remindAfterHours?, dryRun? }` → `{ dryRun, approvals, affected }`. |
 
 **Needs you and Updates.** `tab=needs` (the default) and `tab=updates` answer `{ tab, items, total, counts: { open, unread, snoozed } }`. Each item:
 
@@ -481,6 +479,7 @@ A person's Inbox in a project: Needs you, Updates and My work, with snooze, done
 - `source`: `task`, `thread` or `notification`; `kind`: the task kind or the notification kind;
 - `title`, `summary`, `createdAt`, `readAt` (updates), `expiresAt` (tasks), `snoozedUntil` (with `snoozed=true`);
 - `path`: the Studio path inside the dataset (`inbox?tab=tasks&view=drafts`, `content/post/hello-world?comment=<id>`, …), and `dataset`;
+- `level`: the organization or the server, for an agent's call that waits outside projects. Its `path` starts with `/` and is a Studio path of its own (`/inbox?task=call:apr_…`);
 - `task` (with its `approval`) or `notification`: `{ id, reason, createdAt, readAt, comment, document, discussion?, mention?, note?, inbox? }`, the notice in its own source.
 
 Needs you lists the open tasks the person may decide, the comment threads that wait for their answer, and the direct asks (kinds `review.requested`, `agents.escalated`, `content.mention`, `discussions.mention`) while unread. Updates lists every notification, the asks included, except `review.waiting` and `review.reminder`: those are about a task that already waits in Needs you, and go out by email and to channels only.
@@ -502,7 +501,7 @@ POST /v1/projects/<project>/inbox/state
 { "ids": ["aiprop:prp_1", "inb_2"], "snoozeUntil": "2026-12-15T08:00:00Z" }
 ```
 
-<a id="the-count"></a>**The count.** `needs` is the Studio's one number, on the bell: the length of Needs you without the snoozed and done items, `tasks + threads + asks`. `updates` is the unread updates that are not asks (the bell's dot when `needs` is 0), counted up to 1000. Each count is for one person in one project. An agent reads them with `list_inbox { counts: true }`, and `get_project_context` answers `inbox: { needs, unreadUpdates }`.
+<a id="the-count"></a>**The count.** `needs` is the Studio's one number, on the bell: the length of Needs you without the snoozed and done items, `tasks + threads + asks`. `outside` is how many of `tasks` wait at an organization or the server. `updates` is the unread updates that are not asks (the bell's dot when `needs` is 0), counted up to 1000. Each count is for one person in one project. An agent reads them with `list_inbox { counts: true }`, and `get_project_context` answers `inbox: { needs, unreadUpdates }`.
 
 **Review requests.** `users` are 1 to 20 user ids or emails of members. Each one who may read the document gets a `review.requested` notification. `skipped` names the others with `not_a_member` or `cannot_read`. The activity log records `document.review_requested`.
 
@@ -516,17 +515,32 @@ An event carries the person's own counts only, never an item, an id or anything 
 
 **Subscriptions.** Following stores what the view matches now; the `inbox` job (every minute, after activity in the project) notifies the new matches with `views.matched`. A view the person may not read is `404 not_found`.
 
-**Approval rules.** The body is the whole setting:
+## Approval rules
+
+Who must approve what, how many people, and which calls of agents wait ([Approval rules](../../guides/approvals.md#approval-rules)). Each level has its own list. The rules of all levels hold together.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/v1/projects/:projectId/approval-rules` | `content:read` |
+| PUT | `/v1/projects/:projectId/approval-rules` | `admin` |
+| GET, PUT | `/v1/organizations/:oid/approval-rules` | the organization's administrators, instance admins |
+| GET, PUT | `/v1/instance/approval-rules` | instance admins |
+
+- `GET` answers `{ approvals: { rules, remindAfterHours? }, inherited, actions, risks, defaultRemindAfterHours }`. `inherited` lists the rules of the levels above, each with its `level` (`instance` or `organization`). They hold too.
+- `PUT` takes the whole list of the level and answers `{ dryRun, approvals, affected, inherited, … }`. An agent gets `403 studio_only`.
+- `remindAfterHours` belongs to a project.
+
 
 ```json
 { "rules": [{ "id": "two-for-publish", "title": "Two people approve publishing", "actions": ["publish", "schema"], "count": 2 }], "remindAfterHours": 24 }
 ```
 
-- A rule: `id` (lower case, digits and dashes), `title?`, `kinds?` (task kinds), `actions?` (`publish`, `schema`, `content`, `call`, `instruction`, `automation`), `types?`, `datasets?`, `risk?` (`low`, `medium`, `high`), `approvers?: { roles?, users? }`, `count?` (1 to 5).
-- At most 50 rules. A rule with `count` 1 must name approvers.
+- A rule: `id` (lower case, digits and dashes), `title?`, `kinds?` (task kinds), `actions?` (`publish`, `schema`, `content`, `call`, `instruction`, `automation`), `types?`, `datasets?`, `risk?` (`low`, `medium`, `high`), `approvers?: { roles?, users? }`, `count?` (1 to 5), `hold?` (`true`: agents' calls the rule covers wait, whatever the agent's policy).
+- At most 50 rules. A rule with `count` 1 must name approvers or set `hold`.
+- `approvers.roles` of an organization's or the server's rule are built-in roles, `organization:administrator`, `instance:admin`, and at an organization the ids of its own roles. A role made in a project is refused there.
 - `dryRun: true` stores nothing and lists in `affected` the open tasks each rule covers now.
 - Errors: `400 invalid_approval_rules` with `details.field`.
-- The activity log records `project.approval_rules_updated`.
+- The activity log records `project.approval_rules_updated`, `organization.approval_rules_updated` or `instance.approval_rules_updated`.
 
-Covered tasks carry `approval: { need, by, rules, approvers, mayApprove, reason? }` in `GET …/tasks`. Approving through `POST …/tasks/decide` records the approval (`task.approval_recorded`) until the count is reached; the last approval decides the task. A draft review has two: `approval` for `approve` (rule action `content`) and `publish.approval` for `publish` (rule action `publish`); a change to the draft starts them again. Errors: `409 already_approved`, `403 approval_rule_forbids`, `403 human_required`. A dry run of the decision says which one happens.
+Covered tasks carry `approval: { need, by, rules, approvers, mayApprove, reason? }` in `GET …/tasks`. An inherited rule is named with its level (`organization:<id>`, `instance:<id>`). Approving through `POST …/tasks/decide` records the approval (`task.approval_recorded`) until the count is reached; the last approval decides the task. A draft review has two: `approval` for `approve` (rule action `content`) and `publish.approval` for `publish` (rule action `publish`); a change to the draft starts them again. Errors: `409 already_approved`, `403 approval_rule_forbids`, `403 human_required`. A dry run of the decision says which one happens.
 
