@@ -22,6 +22,7 @@ import { downloadCsv } from '@/components/csv/store' // TES-489
 import { defOf, invalidateRows, linkedViewKey, newViewId, sameDef, savedIdOf, useDatabaseHeader, useViews, viewsApi, viewsKey, type ViewDef } from './api'
 import { columnsOf, fieldsForLayouts, viewFields } from './fields'
 import { LAYOUTS, newPageValues, type ViewFilter, type ViewLayout } from './model'
+import { useListState } from '@/screens/desk/listMemory' // TES-883
 import { parseFilter, parseSort, writeContentList } from '@/lib/content-screens'
 
 export interface ViewStateOptions {
@@ -65,7 +66,7 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
   const select = (id: string) => setParams((cur) => { const n = dropUrl(new URLSearchParams(cur)); n.set('view', id); return n }, { replace: true })
   /** The saved definition the view starts from (a default view takes the pane's base). */
   const baseOf = (v: DocumentView): ViewDef => (v.default && opts.base ? { ...defOf(v), ...opts.base } : defOf(v))
-  const [drafts, setDrafts] = useState<Record<string, ViewDef>>({})
+  const [drafts, setDrafts] = useListState<Record<string, ViewDef>>('drafts', {})
   const urlFilter = url ? parseFilter(params.get('filter')) : null
   const urlSort = url ? parseSort(params.get('sort')) : null
   const fromUrl: Partial<ViewDef> = { ...(urlFilter ? { filter: urlFilter as ViewFilter[] } : {}), ...(urlSort ? { sort: urlSort } : {}) }

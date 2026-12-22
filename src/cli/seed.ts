@@ -948,6 +948,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const project = app.admin.createProject({ name: 'Demo site', ownerId: owner.id, ...(ownOrg ? { organizationId: ownOrg.id } : {}) })
   // WS-C: two websites share the content.
   app.admin.updateProject(project.id, { settings: { sites: DEMO_SITES, preview: { url: `${EXAMPLE_ORIGIN}/api/draft-mode/enable?redirect={path}`, secret: opts.previewSecret ?? DEMO_PREVIEW_SECRET } } }) // local demo: matches examples/next-site/.env.example
+  app.admin.updateProject(project.id, { settings: { content: { pinned: ['post'] } } }) // TES-883: Blog posts at the top of Content, out of their folder
   app.admin.updateProject(project.id, { settings: { i18n: DEMO_I18N } }) // WS-K (after the schema below is saved, the permalinks apply)
   // TES-543: named image presets (Settings › Media › Image presets). The demo keeps free parameters for everyone
   // (transforms.mode "any"): the example's images carry the editor's hotspot and crop, which a preset URL cannot.

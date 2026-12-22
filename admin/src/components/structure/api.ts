@@ -77,7 +77,7 @@ export interface ResolvedItem {
 }
 export interface DocumentListSpec { types: string[]; filter: string | null; params: Record<string, unknown>; ordering: OrderingTerm[]; initialValues: Record<string, unknown>; /** WS-C site-scoped types to narrow to $site */ siteTypes: string[] }
 export type ResolvedPane =
-  | { kind: 'list'; path: string; id: string; title: string; icon?: string; items: ResolvedItem[] }
+  | { kind: 'list'; path: string; id: string; title: string; icon?: string; items: ResolvedItem[]; /** The document types the list reaches at any depth (TES-883). */ types: string[] }
   | { kind: 'documents'; path: string; id: string; title: string; icon?: string; list: DocumentListSpec }
   | { kind: 'document'; path: string; id: string; title: string; icon?: string; type: string; documentId: string }
 export interface ResolveResult { source: 'custom' | 'default'; version: number; panes: ResolvedPane[]; rest: string[]; notFound?: string; redirect?: string; warnings?: StructureIssue[]; /** inspect mode */ coverage?: StructureCoverage }

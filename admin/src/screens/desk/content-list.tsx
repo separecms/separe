@@ -153,7 +153,7 @@ export function ContentListToolbar({ compact = false, search, filters, sort, vie
 }
 
 /**
- * TES-824: a Content list's filters as the filter bar's dimensions: Language and Visibility take one value, Date has its
+ * TES-824: a Content list's filters as the filter bar's dimensions: Status (TES-883), Language and Visibility take one value, Date has its
  * own editor (the field and the shared DateChoice). TES-863: then each field of the open view (its shown columns first)
  * with its value picker, under "Fields", and Advanced (the view's filter rows: AND / OR groups and every operator) last.
  */
@@ -162,6 +162,23 @@ function useContentListDims(f: ContentListFilters | null, view: { s: ViewState; 
   const dims: ListDim[] = []
   const active: Partial<Record<string, DimFilter>> = {}
   const one = (v: string): DimFilter => ({ in: [v], not: [] })
+  // The view's own filter rows: Status, and below the fields.
+  const adv = f?.advanced
+  const draft = adv && view ? view.s.draft : undefined
+  const filter = useMemo(() => (draft?.filter ?? []) as FilterItem[], [draft?.filter])
+  const entries = useMemo(() => (draft && view ? fieldEntries(view.s.fields, view.shown) : []), [draft, view?.s.fields, view?.shown.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const values = useMemo(() => new Map(entries.flatMap((e) => { const v = readEntry(filter, e).value; return v ? [[e.id, v] as const] : [] })), [entries, filter])
+  const labelOf = useEntryLabels(entries, values)
+  const setFilter = (next: FilterItem[]) => view?.s.change({ filter: next as ViewFilter[] })
+  // TES-883: the status is no field of the type: it stands first, beside Language and Visibility, and one pick applies
+  // it. It reads and writes the same filter row as before, so saved views and `filter=` addresses keep working.
+  const statusId = view?.s.fields.find((x) => x.status)?.id
+  const status = entries.find((e) => e.id === statusId)
+  if (status) {
+    dims.push({ id: entryDimId(status.id), label: status.label, hint: status.hint, single: true, values: status.values })
+    const v = values.get(status.id)
+    if (v) active[entryDimId(status.id)] = v
+  }
   if (f?.language) {
     dims.push({ id: 'language', label: 'Language', hint: 'Documents in one language', single: true, values: locales.map((l) => ({ value: l.id, label: l.title })) })
     if (f.language.value !== 'all') active.language = one(f.language.value)
@@ -177,14 +194,8 @@ function useContentListDims(f: ContentListFilters | null, view: { s: ViewState; 
     if (date.value) active.date = one(formatDateFilter(date.value)!)
   }
   // TES-863: the view's fields, read from and written to the view's own filter rows.
-  const adv = f?.advanced
-  const draft = adv && view ? view.s.draft : undefined
-  const filter = useMemo(() => (draft?.filter ?? []) as FilterItem[], [draft?.filter])
-  const entries = useMemo(() => (draft && view ? fieldEntries(view.s.fields, view.shown) : []), [draft, view?.s.fields, view?.shown.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const values = useMemo(() => new Map(entries.flatMap((e) => { const v = readEntry(filter, e).value; return v ? [[e.id, v] as const] : [] })), [entries, filter])
-  const labelOf = useEntryLabels(entries, values)
-  const setFilter = (next: FilterItem[]) => view?.s.change({ filter: next as ViewFilter[] })
   for (const e of entries) {
+    if (e === status) continue
     const id = entryDimId(e.id)
     const label = (v: string) => labelOf(e, v)
     dims.push({ id, label: e.label, hint: e.hint, group: 'Fields', labelled: true,
@@ -201,12 +212,14 @@ function useContentListDims(f: ContentListFilters | null, view: { s: ViewState; 
     const x = v?.in[0]
     if (id === 'language') f?.language?.onChange(x ?? 'all')
     else if (id === 'visibility') f?.visibility?.onChange((x ?? 'all') as Visibility)
+    else if (status && id === entryDimId(status.id)) setFilter(writeEntry(filter, status, v))
     else if (id === 'date' && !v) date?.onChange(null)
     else if (id === 'properties' && !v) setFilter(filter.filter((_, i) => !rest.includes(i)))
     else if (!v) { const e = entries.find((x) => entryDimId(x.id) === id); if (e) setFilter(writeEntry(filter, e, null)) }
   }
   const valueLabel = (dim: string, v: string) => dim === 'date' && date?.value ? describeDateFilter(date.value, date.options)
     : dim === 'properties' ? `${v} advanced filter${v === '1' ? '' : 's'}`
+    : status && dim === entryDimId(status.id) ? status.values?.find((x) => x.value === v)?.label ?? v
     : dim === 'language' ? locales.find((l) => l.id === v)?.title ?? v.toUpperCase()
     : dim === 'visibility' ? (v === 'private' ? 'Private' : 'Public')
     : v

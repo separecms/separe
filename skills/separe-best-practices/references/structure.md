@@ -10,7 +10,7 @@ Docs: [Structure](../../../docs/guides/structure.md) (every item kind, recipes, 
 
 | Situation | Do |
 |---|---|
-| A few document types, no singletons that need a fixed place | Nothing: without `structure` the default applies (singletons first, a divider, then every document type in schema order; taxonomies in a folder; form types left out, they live in Submissions). |
+| A few document types, no singletons that need a fixed place | Nothing: without `structure` the default applies (singletons first, a divider, then every document type in schema order; taxonomies last, under a heading with up to 12 types and in a folder with more; form types left out, they live in Submissions). |
 | Settings and pages first, collections grouped, editorial lists ("Needs review") | A custom Structure. |
 | Several sites in one project | One folder per site with `.sites()` or `S.dynamic().fromSites()`. |
 | Lists only some roles should see | `.roles()` or `.hiddenFor()` on the item. |

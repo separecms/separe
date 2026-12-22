@@ -30,6 +30,19 @@ export function StatusBadge({ status, compact }: { status: string; compact?: boo
   )
   return <ToneBadge tone={s.tone} className="gap-1.5 font-medium"><span className={cn('size-1.5 rounded-full', TONE_DOT[s.tone])} />{s.label}</ToneBadge>
 }
+/** TES-883: a list row's status in a line of small text: the dot and, for a draft or unpublished changes, the word. */
+export function RowStatus({ status, sep }: { status?: string; /** A separator before the text that follows. */ sep?: boolean }) {
+  if (!status) return null
+  const word = status === 'published' ? null : STATUS[status]?.label ?? status
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid="row-status">
+      <StatusBadge compact status={status} />
+      {/* The dot is named for screen readers, so the word is for the eye. */}
+      {word && <span className="font-medium text-foreground/80" aria-hidden>{word}</span>}
+      {word && sep && <span aria-hidden>·</span>}
+    </span>
+  )
+}
 export const statusDot = (status: string) => TONE_DOT[STATUS[status]?.tone ?? 'none']
 /** The small dot of a document's status beside its title in a tree, a chip or a picker. Without a `label` it is decoration next to words that say the same. */
 export function StatusDot({ status, label, className, ...rest }: Omit<ComponentProps<'span'>, 'children'> & { status: string; label?: string }) {

@@ -10,7 +10,7 @@ import { settingsKeys } from './settings-keys.ts' // TES-894
 
 /**
  * Validate and normalize a settings patch against the current settings: cache (400 invalid_cache_settings),
- * analytics (400 invalid_analytics_settings), media (400 invalid_media_settings), history (400 invalid_history_settings), map (400 invalid_map_settings), members (400 invalid_member_settings), feeds (400 invalid_feed_settings), sites and i18n (422 invalid_settings).
+ * analytics (400 invalid_analytics_settings), media (400 invalid_media_settings), history (400 invalid_history_settings), map (400 invalid_map_settings), members (400 invalid_member_settings), content (400 invalid_content_settings), feeds (400 invalid_feed_settings), sites and i18n (422 invalid_settings).
  * The API writes languages with their own route (PATCH …/i18n, `updateI18n`); here `i18n` comes from an archive or a snapshot.
  * `settings.firewall` is not handled here (it has its own store and lockout check); callers remove it first.
  * Returns the patch to store and whether sites or languages changed (documents need revalidation).

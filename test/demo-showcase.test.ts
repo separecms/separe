@@ -672,6 +672,14 @@ test('TES-589: Submission triage, alt text and a signed hook in the demo automat
   assert.ok(dry.steps[0].output && 'estimate' in (dry.steps[0].output as object), JSON.stringify(dry.steps[0]))
 })
 
+test('TES-883: Blog posts is pinned to the top of Content, out of its folder; its table starts with the status', async () => {
+  const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
+  const { DEMO_VIEWS } = await import('../src/cli/seed/views.ts')
+  assert.deepEqual(app.project(pid).settings.content, { pinned: ['post'] })
+  assert.ok(!DEMO_STRUCTURE.items.some((i) => i.kind === 'type' && i.type === 'post'), 'the pin shows something: the type is in a folder')
+  assert.equal((DEMO_VIEWS['all-posts'].columns as string[])[0], 'status')
+})
+
 test('TES-826: forms live in Submissions, not in Content; consultation requests can be added by hand', async () => {
   const { DEMO_STRUCTURE } = await import('../src/cli/seed.ts')
   const { DEMO_FORM_TYPES } = await import('../src/cli/seed/forms.ts')

@@ -39,6 +39,7 @@ import { requestReviews } from '@/lib/reviews' // TES-584
 import { refreshInbox } from '@/lib/inbox'
 import { toastError } from '@/lib/toast'
 import { ActionError } from '@/components/app/common'
+import { useListState } from '@/screens/desk/listMemory' // TES-883
 
 /** TES-772: the documents one run may be handed (the server's MAX_RUN_DOCUMENTS). */
 const MAX_DELEGATE = 50
@@ -406,9 +407,11 @@ function Skipped({ items, hrefFor, title }: { items: BulkOutcome[]; hrefFor: (id
  * The selection of a list: on or off (`selecting`), the picked ids, a toggle that selects the range from the last row
  * clicked when Shift is held, and select all (the rows loaded). `ids` are the rows in list order.
  */
+const NONE_PICKED: Set<string> = new Set()
 export function useBulkSelection(ids: string[]) {
-  const [selecting, setSelecting] = useState(false)
-  const [picked, setPicked] = useState<Set<string>>(new Set())
+  // TES-883: kept while a document of the list opens and closes.
+  const [selecting, setSelecting] = useListState('selecting', false)
+  const [picked, setPicked] = useListState<Set<string>>('picked', NONE_PICKED)
   const anchor = useRef<string | null>(null)
   const toggle = (id: string, range = false) => setPicked((cur) => {
     const next = new Set(cur)

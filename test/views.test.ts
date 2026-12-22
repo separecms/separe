@@ -95,7 +95,7 @@ test('list: default views of a type without saved views (Table; Board when group
   const r = await call('GET', `${V()}?type=note`)
   assert.equal(r.status, 200, r.text)
   assert.deepEqual(r.json.views.map((v: any) => [v.id, v.name, v.kind, v.groupBy ?? null, v.default]), [['default.note.table', 'Table', 'table', null, true], ['default.note.board', 'Board', 'board', 'status', true]])
-  assert.deepEqual(r.json.views[0].columns, ['status', 'priority', 'due', 'done', 'tags', 'author', 'related'])
+  assert.deepEqual(r.json.views[0].columns, ['_status', 'status', 'priority', 'due', 'done', 'tags', 'author', 'related'])
   assert.deepEqual(r.json.views[0].sort, [{ field: '_updatedAt', dir: 'desc' }])
   assert.ok(!r.json.views[1].columns.includes('status'), 'the board does not repeat its group as a column')
   // A boolean is groupable too; a type with nothing groupable gets only a table.

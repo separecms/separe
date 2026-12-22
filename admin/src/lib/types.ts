@@ -127,6 +127,8 @@ export interface MediaSettings {
 export interface ProjectSettings {
   /** TES-865: every member signed in to the Studio sees the members' emails (default: admins and who may publish). */
   members?: { showEmails?: boolean } | null
+  /** TES-883: document types pinned to the top of Content for everyone, in order (src/structure/pins.ts). */
+  content?: { pinned?: string[] } | null
   /** WS-S, QQ: media handling (Settings › Media; src/media/settings.ts) */
   media?: MediaSettings
   defaultDataset: string

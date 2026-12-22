@@ -571,10 +571,10 @@ export class ViewService {
   defaults(t: TypeDef, ctx?: Ctx): DocumentView[] {
     const columns = this.defaultColumns(t)
     const base = { type: t.name, sort: [{ field: '_updatedAt', dir: 'desc' as const }], filter: [], createdBy: null, updatedAt: null, default: true as const }
-    // TES-863: the table also shows the language of a type translated per document, and the sites of a site-scoped type
+    // TES-883: the publication status is the first column, in words. TES-863: the table also shows the language of a type translated per document, and the sites of a site-scoped type
     // in a project with more than one site.
     const extra = [...(isDocI18n(t) ? ['_lang'] : []), ...(isSiteScoped(t) && (ctx?.project.settings.sites?.length ?? 0) > 1 ? ['_sites'] : [])]
-    const out: DocumentView[] = [{ ...base, id: `default.${t.name}.table`, name: 'Table', kind: 'table', columns: [...columns, ...extra], position: 0 }]
+    const out: DocumentView[] = [{ ...base, id: `default.${t.name}.table`, name: 'Table', kind: 'table', columns: [this.statusField(t), ...columns, ...extra], position: 0 }]
     const props = editorOptions(t)?.properties ?? columns
     const groupable = this.groupableFields(t)
     const groupBy = props.find((p) => groupable.includes(p) && (t.fields ?? []).find((f) => f.name === p)?.type === 'string') ?? props.find((p) => groupable.includes(p))

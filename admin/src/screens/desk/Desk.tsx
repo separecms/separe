@@ -19,6 +19,7 @@ import { useProject } from '@/lib/project'
 import { useMediaQuery } from '@/lib/hooks'
 import { namedType } from '@/lib/schema'
 import { typeIcon } from '@/lib/icons'
+import { isSiteScoped } from '@/lib/sites'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -39,6 +40,7 @@ import { pinTarget } from '@/lib/nav-rules'
 import { PANE_WIDTH_LIMITS, PaneFrame, PaneStrip, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
 import { deskPlan, keepListParams } from '@/lib/content-screens' // TES-793
 import { ContentRecent } from './ContentRecent'
+import { LAST_OPENED, ListMemoryProvider, type ListMemory } from './listMemory'
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
 // TES-015: the editor (field inputs, history, agent assist) and the taxonomy tree load on demand, so a list pane
@@ -86,14 +88,15 @@ export function Desk() {
   }, [segs])
   const q = useStructureResolve(p, resolvePath, { site: p.site ?? undefined })
   const data = q.data
-  useEffect(() => { if (data && !q.isPlaceholderData && !data.redirect) lastRef.current = data }, [data, q.isPlaceholderData])
+  useEffect(() => { if (data && !q.isPlaceholderData && data.redirect === undefined) lastRef.current = data }, [data, q.isPlaceholderData])
   // Legacy /content/<type>/<id> links (palette, references, dashboard): replace with the canonical structure path, keeping
   // the query (?write=, ?date= and other list or editor state).
+  const memory = useRef<{ key: string; map: ListMemory }>({ key: '', map: new Map() })
   const { search } = useLocation()
   const query = new URLSearchParams(search)
   const historyOpen = query.has('history') // the editor's History view (screens/editor/HistoryView.tsx)
   useEffect(() => {
-    if (!data?.redirect || q.isPlaceholderData) return
+    if (data?.redirect === undefined || q.isPlaceholderData) return // '' is the content root (TES-883)
     const target = segsOf(data.redirect)
     const term = data.panes.at(-1)
     if (term) qc.setQueryData(structureKeys.resolve(p.pid, p.ds, segsOf(term.path).map(encodeURIComponent).join('/'), p.site ?? undefined), { ...data, redirect: undefined, rest: [] })
@@ -125,11 +128,12 @@ export function Desk() {
     if (!last || last.kind === 'list') return null
     const listPane = last.kind === 'documents' ? last : panes[panes.length - 2]
     return {
-      listHref: href(listPane?.path ?? ''),
-      docHref: (id, type) => (last.kind === 'documents' ? href(last.path, id) : p.to('content', type ?? last.type, id)),
+      // TES-883: back to the list, and to another of its documents, with the list's view, search, filters and sort.
+      listHref: last.kind === 'documents' ? keepListParams(href(last.path), query) : href(listPane?.path ?? ''),
+      docHref: (id, type) => (last.kind === 'documents' ? keepListParams(href(last.path, id), query) : p.to('content', type ?? last.type, id)),
       crumbs: crumbs(panes),
     }
-  }, [panes, last, p.ds])
+  }, [panes, last, p.ds, search]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 0.54: the deepest pane is the plain list of a document-mode type: its home takes the list and editor columns.
   const pagesType = docsPane && singleType && !docsPane.list.filter ? typeOf(singleType) : undefined
@@ -138,9 +142,8 @@ export function Desk() {
   const viewsType = docsPane && singleType ? typeOf(singleType) : undefined
   const viewsList = viewsType?.type === 'document' && !viewsType.taxonomy && !(viewsType.tree && !docsPane?.list.filter) && !pagesHome
   const docTypes = (docsPane?.list.types ?? []).map(typeOf).filter((t): t is TypeDef => !!t && t.type === 'document')
-  const docList = !!docsPane && !pagesHome && docTypes.length > 0 && !(docTypes.length === 1 && (docTypes[0].taxonomy || docTypes[0].tree) && !docsPane.list.filter)
-  const atRoot = panes.length === 1 && last?.kind === 'list' && !rest.length && !data?.notFound && !pending
-  const plan = deskPlan({ wide, atRoot, viewsList, docList, docOpen: !!openDocId })
+  const docList = !!docsPane && !pagesHome && docTypes.length > 0
+  const plan = deskPlan({ wide, viewsList, docList, docOpen: !!openDocId })
   const fullList = plan.wideList ? viewsType : undefined
   const withView = (to: string) => keepListParams(to, query)
   // TES-803: with a document open, the list's crumb opens the list wide (keeping its view, search, filters and sort).
@@ -161,6 +164,8 @@ export function Desk() {
         node: <div data-pane-index={columns.length} className="h-full"><StructurePane title={i === 0 ? pane.title || 'Content' : pane.title} icon={i === 0 ? undefined : pane.icon} items={pane.items} selectedId={selectedId}
           focused={!next && !pending} hrefFor={(it) => (it.opens === 'tool' ? p.to('plugins', it.plugin, it.tool) : href(pane.path, it.id))} typeIcon={(t) => typeIcon(typeOf(t))}
           pinFor={(it) => (it.opens === 'tool' && it.plugin && it.tool ? pinTarget.tool(`${it.plugin}/${it.tool}`) : it.opens && it.opens !== 'link' && it.opens !== 'tool' ? pinTarget.place([...segsOf(pane.path), it.id]) : null)}
+          // TES-883: a row that is at the root of a custom Structure already has its place there: a pin would change nothing.
+          topTypeOf={(it) => (it.kind === 'type' && it.type && (i > 0 || data?.source === 'default' || p.project.settings.content?.pinned?.includes(it.type)) ? it.type : undefined)}
           backHref={i > 0 ? href(panes[i - 1].path) : undefined} editHref={i === 0 && p.can('admin') ? p.to('settings', 'structure') : undefined}
           problems={i === 0 && p.can('admin') ? data?.warnings?.filter((w) => !!w.code).length ?? 0 : 0}
           actions={i === 0 && p.can('content:write') ? <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Import documents" onClick={openItemsImport} data-testid="content-import-archive"><FileArchive /></Button></TooltipTrigger><TooltipContent>Import documents and media (an export archive)</TooltipContent></Tooltip> : undefined} /></div>,
@@ -182,6 +187,10 @@ export function Desk() {
     }
   })
 
+  // TES-883: one memory per open list, shared by its wide view and its pane; another list, dataset or site starts empty.
+  const listKey = docsPane ? `${p.pid}:${p.ds}:${p.site ?? ''}:${docsPane.path}` : ''
+  if (listKey && memory.current.key !== listKey) memory.current = { key: listKey, map: new Map() }
+  if (docsPane && openDocId) memory.current.map.set(LAST_OPENED, openDocId)
   // The rightmost (flexible) column: editor, placeholder, not found or loading.
   if (!data && q.error) {
     columns.push({ key: 'error', kind: 'empty', href: '', title: 'Error', node: <div className="p-6"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div> })
@@ -221,10 +230,17 @@ export function Desk() {
     columns.push({ key: 'loading-doc', kind: 'loading', href: '', title: 'Loading', node: <EditorSkeleton /> })
   } else if (last?.kind === 'list' && (data.notFound || rest.length)) {
     columns.push({ key: 'nf', kind: 'empty', href: '', title: 'Not found', node: <StatePanel framed={false} className="h-full justify-center" data-state="not_found" icon={SearchX} title={`“${data.notFound ?? rest[0]}” is not in the desk`} description="The link may be outdated, or the item is hidden for your role or site." actions={<Button variant="outline" size="sm" asChild><Link to={href(last.path)}>Back to {last.title || 'Content'}</Link></Button>} /> })
-  } else if (plan.recent) {
-    columns.push({ key: 'recent', kind: 'empty', href: '', title: 'Recently edited', node: <ContentRecent /> }) // TES-793
   } else {
-    columns.push({ key: 'empty', kind: 'empty', href: '', title: '', node: <EmptyState className="h-full" icon={last?.kind === 'documents' ? (structureIcon(last.icon, typeIcon(typeOf(singleType)))) : FolderIcon} title={last?.kind === 'documents' ? 'Select a document' : 'Select an item'}>{last?.kind === 'documents' ? 'Pick a document from the list, or create a new one.' : 'Choose an item on the left.'}</EmptyState> })
+    // TES-793, TES-883: no document is open: what was edited last in this place, and New.
+    const list = last?.kind === 'documents' ? last : undefined
+    const inFolder = last?.kind === 'list' && segsOf(last.path).length > 0 ? last : undefined
+    columns.push({
+      key: 'recent', kind: 'empty', href: '', title: 'Recently edited',
+      node: plan.recent && <ContentRecent key={last?.path ?? ''} order={last?.kind === 'list' ? last.types : undefined} title={list?.title ?? inFolder?.title} listed={!!list} initialValues={list?.list.initialValues}
+        scope={list ? { types: list.list.types, filter: list.list.filter, params: list.list.params, siteTypes: list.list.siteTypes ?? [] }
+          : { types: inFolder?.types ?? null, siteTypes: p.site ? p.schema.types.filter(isSiteScoped).map((t) => t.name) : [] }}
+        hrefFor={(id, type) => (list ? withView(href(list.path, id)) : p.to('content', type, id))} />,
+    })
   }
 
   // A new project has nothing to list: say what comes first instead of an empty desk ("Nothing here", a dead end).
@@ -244,11 +260,11 @@ export function Desk() {
   if (!wide) {
     // Mobile: only the deepest meaningful pane (an empty placeholder never wins over a list).
     const visible = [...columns].reverse().find((c) => c.kind !== 'empty' || columns.length === 1) ?? columns[columns.length - 1]
-    return <div className="h-full overflow-hidden"><ScreenTitle>Content</ScreenTitle>{visible.node}</div>
+    return <div className="h-full overflow-hidden"><ScreenTitle>Content</ScreenTitle><ListMemoryProvider value={memory.current.map}>{visible.node}</ListMemoryProvider></div>
   }
   // TES-793: the structure panes left of the list fold into the breadcrumb.
   const fold = plan.fold ? new Set(columns.filter((c) => c.kind === 'list').map((c) => c.key)) : NO_FOLD
-  return <PaneColumns columns={columns} settled={!!data && !pending} fold={fold} wideHref={wideHref} />
+  return <ListMemoryProvider value={memory.current.map}><PaneColumns columns={columns} settled={!!data && !pending} fold={fold} wideHref={wideHref} list={docsPane && !pagesHome ? { href: href(docsPane.path), to: withView(href(docsPane.path)) } : null} /></ListMemoryProvider>
 }
 const NO_FOLD: ReadonlySet<string> = new Set()
 
@@ -262,7 +278,9 @@ const writeCollapsed = (keys: Set<string>) => { try { sessionStorage.setItem(SES
  * TES-415: the desktop desk. paneLayout.ts decides which panes are strips; this renders them, keeps a pane's content
  * mounted while it is a strip (its search and scroll survive), animates the widths and wires the collapse controls.
  */
-function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; settled: boolean; fold: ReadonlySet<string>
+function PaneColumns({ columns, settled, fold, wideHref, list }: { columns: Column[]; settled: boolean; fold: ReadonlySet<string>
+  /** The open list and its address with its view (null: none). */
+  list: { href: string; to: string } | null
   /** TES-803: the wide list's link, for the crumb of the list beside the open document. */
   wideHref: string | null }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -356,10 +374,10 @@ function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; 
   const neighbourCollapsed = !!neighbour && plan.collapsed.has(neighbour.key)
   const editorCtx = useMemo<DeskEditorControl>(() => ({
     setExtra,
-    previous: neighbour && single ? { title: neighbour.title, href: neighbour.href }
+    previous: neighbour && single ? { title: neighbour.title, href: list?.href === neighbour.href ? list.to : neighbour.href }
       : neighbour && neighbourCollapsed ? { title: neighbour.title, href: neighbour.href, show: () => expand(neighbour.key) }
       : undefined,
-  }), [neighbour?.key, neighbour?.title, neighbour?.href, single, neighbourCollapsed])
+  }), [neighbour?.key, neighbour?.title, neighbour?.href, single, neighbourCollapsed, list?.to])
   // TES-793: a crumb of a folded pane shows it (the focus moves into it) and hides it again (the focus stays on the crumb).
   const foldedKey = plan.folded.join('\n')
   const structureCtx = useMemo<DeskStructureControl>(() => ({
@@ -370,7 +388,8 @@ function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; 
       return { open, toggle: () => (open ? setExpanded((x) => (x === c.key ? null : x)) : expand(c.key)) }
     },
     wide: (href) => (wideHref && fixed.at(-1)?.kind === 'documents' && fixed.at(-1)?.href === href ? wideHref : null),
-  }), [fixedKeys, foldedKey, fold, wideHref]) // eslint-disable-line react-hooks/exhaustive-deps
+    to: (href) => (list?.href === href ? list.to : href),
+  }), [fixedKeys, foldedKey, fold, wideHref, list?.to]) // eslint-disable-line react-hooks/exhaustive-deps
   const flexNode = flex && <DeskStructureCtx.Provider value={structureCtx}><DeskEditorCtx.Provider value={editorCtx}>{flex.node}</DeskEditorCtx.Provider></DeskStructureCtx.Provider>
 
   if (single) {

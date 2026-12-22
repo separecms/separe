@@ -24,6 +24,7 @@ By default the Structure lists your singletons and document types. A custom Stru
 - [Problems and stale items](#problems-and-stale-items)
 - [Migrating from Sanity's Structure Builder](#migrating-from-sanitys-structure-builder)
 - [The default structure](#the-default-structure)
+- [Pinned types](#pinned-types)
 - [Reference](#reference)
 
 ## Quick start
@@ -676,12 +677,18 @@ When a project has no custom Structure (a config without `structure`), the serve
 1. singletons, classic and per-site;
 2. a divider;
 3. every other document type, in schema order;
-4. a divider and the sections that features contribute.
+4. the sections that features contribute.
+
+**With 12 document types or fewer, every type is at the root.** The sections are headings over their types, not folders: *Page*, *Post*, then **Taxonomies** over *Tag*. Twelve rows and a heading fit a small laptop's screen without scrolling. The count is the project's types, not only those a person may read, so an address is the same for everyone. **With more types, the sections are folders.**
+
+A Structure of your own is never rearranged: its folders and its order stay as you wrote them, with any number of types.
+
+Addresses work both ways. When a project grows past the limit or shrinks under it, a link through the folder and a link without it (`/content/taxonomies/topic/…` and `/content/topic/…`) both open the document.
 
 Built in:
 
-- **Taxonomies**: a *Taxonomies* folder with every [taxonomy](taxonomies.md). Unfiltered taxonomy lists open the term tree manager.
-- **Form types** (private types that accept submissions) are left out. Submissions are read in the Submissions screen. A custom Structure can add a folder of submissions ([recipe](#a-submissions-folder-3-levels)). While the [forms module](../self-hosting/modules.md) is off, there is no Submissions screen, and the default Structure lists the form types in a *Form submissions* folder.
+- **Taxonomies**: a *Taxonomies* section with every [taxonomy](taxonomies.md). Unfiltered taxonomy lists open the term tree manager.
+- **Form types** (private types that accept submissions) are left out. Submissions are read in the Submissions screen. A custom Structure can add a folder of submissions ([recipe](#a-submissions-folder-3-levels)). While the [forms module](../self-hosting/modules.md) is off, there is no Submissions screen, and the default Structure lists the form types in a *Form submissions* section.
 
 Server code (a plugin or a feature module) can add sections with `registerDefaultStructureContributor` from `src/structure/defaults.ts`:
 
@@ -703,6 +710,43 @@ registerDefaultStructureContributor('reviews', ({ schema, project }) => {
 ```
 
 Contributors run by `order`, lowest first. The built-in ones use 100 and 200, and the default is 500. Registering an existing name (`taxonomies` or `submissions`) replaces that contributor.
+
+A contributed group that holds only plain types and single documents becomes a heading in a project with few types, like the built-in ones. A group with filtered lists or folders of its own stays a folder.
+
+## Pinned types
+
+A project admin can pin document types to the top of Content, for everyone in the project. Use it to lift the types editors open every day out of a folder.
+
+1. Open the folder in **Content**.
+2. Point at the type and open its **⋯** menu.
+3. Choose **Pin to the top for everyone**.
+
+The type shows under **Pinned**, first in Content. **Unpin from the top for everyone** in the same menu takes it back.
+
+- The Structure does not change. The type stays in its folder too, and the pin uses that item's title, icon and order.
+- The code can own the Structure: a pin is a project setting, not a part of `structure`.
+- A person sees a pinned type only when they may read it and the Structure does not hide it from them.
+- A type that is at the root of your own Structure keeps its place there. In the default Structure it moves up.
+- At most 10 types, in the order you pin them.
+
+Pins of your own, in the sidebar, are [another thing](studio.md#pins): they are yours alone.
+
+Agents and scripts set the whole list. Over MCP, preview it first:
+
+```json
+{ "tool": "update_settings", "arguments": { "scope": "project", "section": "project",
+  "value": { "settings": { "content": { "pinned": ["post", "page"] } } }, "dryRun": true } }
+```
+
+Over HTTP, with an admin's token:
+
+```bash
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "settings": { "content": { "pinned": ["post", "page"] } } }'
+```
+
+`"pinned": null` removes every pin. A settings file carries the setting too ([Project settings](../reference/configuration.md#project-settings)).
 
 ## Reference
 

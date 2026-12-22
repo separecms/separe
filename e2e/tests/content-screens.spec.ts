@@ -6,7 +6,8 @@
 // wide in place of the pane's Open full width. TES-803: the wide table has the pane's keys (J / K move, X
 // selects, Enter opens). TES-807: + New opens the editor with the new document; the table's new row names the type.
 // TES-822: the Classic look has the same screens (only the style differs). TES-863: a first-level Filter entry per field
-// (chips in the URL), Language and Sites as columns, +N chips, and a chart group that opens the filtered list. Desktop only.
+// (chips in the URL), TES-883: pinned types, recent edits beside every open place, a list that keeps its place, the status first in Filter;
+// TES-863: Language and Sites as columns, +N chips, and a chart group that opens the filtered list. Desktop only.
 import { test, expect, studio, uid, createDoc, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -262,11 +263,9 @@ test.describe('Content', () => {
     await expect(count).toHaveText(/^\d+ documents?$/)
     await list.getByTestId('add-filter').click()
     await page.getByTestId(/^filter-dim-field-_?status$/).click()
-    const picker = page.getByTestId('field-filter-picker')
-    await picker.getByTestId('field-filter-value').filter({ hasText: /^Draft$/ }).click()
-    await picker.getByTestId('field-filter-apply').click()
+    await page.getByRole('option', { name: 'Draft' }).click() // TES-883: one pick applies the status
     const chip = list.getByTestId(/^filter-chip-field-_?status$/)
-    await expect(chip).toContainText(/Status:\s*Draft/)
+    await expect(chip).toContainText(/Status\s*is\s*Draft/)
     await expect(page).toHaveURL(/[?&]filter=/)
     // One click takes every filter away: the field chip, the language, the URL's parameters and the button itself.
     await list.getByTestId('list-clear-filters').click()
@@ -372,6 +371,97 @@ test.describe('Content', () => {
     await page.getByTestId('menu-history').click()
     await expect(page).toHaveURL(/[?&]history=revisions\b/)
     await expect(page.getByTestId('history-view')).toBeVisible()
+  })
+})
+
+test.describe('TES-883: paths to content', () => {
+  const DRAFTS = `?filter=${encodeURIComponent(JSON.stringify([{ field: 'status', op: '==', value: 'draft' }]))}`
+  const recent = (page: Page) => page.getByTestId('content-recent')
+
+  test('a pinned type is at the top; a folder, a page tree and a taxonomy show their recent edits; New makes a document there', async ({ page, api }) => {
+    await page.goto(studio('/content'))
+    const root = page.getByRole('navigation', { name: 'Content', exact: true })
+    await expect(root.getByText('Pinned')).toBeVisible()
+    await expect(root.locator('[data-desk-item]').first()).toHaveText('Blog posts')
+
+    await page.goto(studio('/content/collections'))
+    await expect(recent(page).getByRole('heading', { name: 'Recently edited in Content collections' })).toBeVisible()
+    await expect(recent(page).getByText(/Blog post ·/).first()).toBeVisible()
+    await expect(recent(page).getByText(/Guide page ·/)).toHaveCount(0) // another folder's type
+    await page.goto(studio('/content/page'))
+    await expect(recent(page).getByRole('heading', { name: 'Recently edited in Pages' })).toBeVisible()
+    await expect(page.locator('[data-desk-pane][data-folded]')).toHaveCount(1) // the Structure folds beside a tree too
+    await page.goto(studio('/content/collections/category'))
+    await expect(recent(page).getByTestId('content-recent-row').first()).toBeVisible()
+
+    await page.goto(studio('/content/collections'))
+    await recent(page).getByTestId('content-recent-new').click()
+    await page.getByRole('menuitem', { name: 'Author' }).click()
+    await expect(page).toHaveURL(/\/content\/collections\/author\/[^/?]+$/)
+    const id = new URL(page.url()).pathname.split('/').at(-1)!
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ delete: { id: `drafts.${id}` } }] } })
+  })
+
+  test('an admin pins a type for everyone and takes it back', async ({ page, api }) => {
+    const restore = () => api.patch(`/v1/projects/${PID}`, { data: { settings: { content: { pinned: ['post'] } } } })
+    try {
+      await page.goto(studio('/content/collections'))
+      const row = page.getByRole('navigation', { name: 'Content collections' }).locator('[data-desk-item]').filter({ hasText: 'Authors' })
+      await row.hover()
+      await page.getByRole('button', { name: 'Actions for Authors' }).click()
+      await page.getByRole('menuitem', { name: 'Pin to the top for everyone' }).click()
+      const root = page.getByRole('navigation', { name: 'Content', exact: true })
+      await expect(root.locator('[data-desk-item]').filter({ hasText: 'Authors' })).toBeVisible()
+      await root.locator('[data-desk-item]').filter({ hasText: 'Authors' }).hover()
+      await root.getByRole('button', { name: 'Actions for Authors' }).click()
+      await page.getByRole('menuitem', { name: 'Unpin from the top for everyone' }).click()
+      await expect(root.locator('[data-desk-item]').filter({ hasText: 'Authors' })).toHaveCount(0)
+    } finally { await restore() }
+  })
+
+  test('list, document and back keep the place, the filter and the selected rows; the back arrow keeps the filter', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 })
+    await page.goto(studio(`${LIST}${DRAFTS}`))
+    const rows = flex(page).getByTestId('view-row')
+    await expect(rows.nth(6)).toBeAttached()
+    const pickedId = await rows.nth(5).getAttribute('data-id')
+    const openId = await rows.nth(6).getAttribute('data-id')
+    await rows.nth(5).hover()
+    await rows.nth(5).getByTestId('select-row').click()
+    const frame = flex(page).getByTestId('view-table-frame')
+    await rows.nth(6).getByRole('link').first().click()
+    const pane = page.getByTestId('desk-list')
+    await expect(pane.locator(`li[data-id="${openId}"]`)).toBeInViewport()
+    await expect(pane.locator(`li[data-id="${pickedId}"]`).getByTestId('row-marked')).toBeVisible()
+    await expect(pane.getByTestId('doc-selection-bar')).toBeVisible()
+    await expect(pane.locator(`li[data-id="${openId}"]`).getByTestId('row-status')).toContainText('Draft')
+
+    await page.goBack()
+    const row = frame.locator(`[data-id="${openId}"]`)
+    await expect(row).toBeInViewport()
+    await expect(row.getByTestId('view-title-cell')).toBeFocused()
+    await expect(frame.locator(`[data-id="${pickedId}"]`)).toHaveAttribute('aria-selected', 'true')
+
+    await row.getByRole('link').first().click()
+    await page.getByTestId('editor-back').click()
+    await expect(page).toHaveURL(/[?&]filter=/)
+    await expect(row).toBeVisible()
+  })
+
+  test('J opens the document that took the place of one that left the list', async ({ page, api }) => {
+    const mark = uid('Paths ')
+    const ids = [1, 2, 3].map((n) => `${mark.toLowerCase().replace(' ', '-')}-${n}`)
+    for (const [i, id] of ids.entries()) await createDoc(api, 'author', { name: `${mark} ${i + 1}` }, { id })
+    try {
+      await page.goto(studio(`/content/collections/author/${ids[1]}?sort=name:asc&filter=${encodeURIComponent(JSON.stringify([{ field: 'status', op: '==', value: 'draft' }, { field: 'name', op: 'match', value: mark }]))}`))
+      const pane = page.getByTestId('desk-list')
+      await expect(pane.getByTestId('doc-list').locator('li')).toHaveCount(3)
+      await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ patch: { id: `drafts.${ids[1]}`, set: { name: 'Elsewhere' } } }] } })
+      await expect(pane.locator(`li[data-id="${ids[1]}"]`)).toHaveCount(0)
+      await page.keyboard.press('j')
+      await expect(page).toHaveURL(new RegExp(`/author/${ids[2]}\\?`))
+    } finally { await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: ids.flatMap((id) => [{ delete: { id } }, { delete: { id: `drafts.${id}` } }]) } }) }
   })
 })
 
