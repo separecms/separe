@@ -377,6 +377,9 @@ export interface DocumentView {
   useBadge?(props: DocumentBadgeProps): DocumentBadgeDescription | null
 }
 
+/** An entry that may belong to a part of the plugin (the manifest's `parts`): it shows while that part is on in the project. */
+export type OfPart<T> = T & { part?: string }
+
 export interface StudioPluginDefinition {
   /** Must equal the server plugin name. */
   name: string
@@ -385,28 +388,28 @@ export interface StudioPluginDefinition {
   fieldComponents?: Record<string, ComponentType<FieldComponentProps>>
   /** Inputs replacing the built-in widget for every field of a type. */
   fieldTypes?: Record<string, ComponentType<FieldComponentProps>>
-  documentActions?: DocumentAction[]
-  documentPanels?: DocumentPanel[]
-  tools?: Tool[]
-  dashboardWidgets?: DashboardWidget[]
+  documentActions?: OfPart<DocumentAction>[]
+  documentPanels?: OfPart<DocumentPanel>[]
+  tools?: OfPart<Tool>[]
+  dashboardWidgets?: OfPart<DashboardWidget>[]
   /** 0.20: items in the ✨ AI assist menus of fields and documents. */
-  assistActions?: AssistAction[]
+  assistActions?: OfPart<AssistAction>[]
   /** 0.28: previews and insert-menu entries for Portable Text block types. */
-  portableTextBlocks?: PortableTextBlock[]
+  portableTextBlocks?: OfPart<PortableTextBlock>[]
   /** 2026-11-22: previews of array items outside rich text (page-builder section cards). */
-  arrayItemPreviews?: ArrayItemPreview[]
+  arrayItemPreviews?: OfPart<ArrayItemPreview>[]
   /** 0.30: buttons in the media library's toolbar and selection bar. */
-  mediaActions?: MediaAction[]
+  mediaActions?: OfPart<MediaAction>[]
   /** 0.30: sections of the asset detail (TES-837: tabs or side cards). */
-  assetPanels?: AssetPanel[]
+  assetPanels?: OfPart<AssetPanel>[]
   /** TES-837: AI actions on a media file (the ✨ menus of the file's details). */
-  assetAiActions?: AssetAiAction[]
+  assetAiActions?: OfPart<AssetAiAction>[]
   /** 0.30: tabs in the asset picker of image, file and gallery fields. */
-  assetSources?: AssetSource[]
+  assetSources?: OfPart<AssetSource>[]
   /** 0.30: badges after the document title in the editor header. */
-  documentBadges?: DocumentBadge[]
+  documentBadges?: OfPart<DocumentBadge>[]
   /** 0.30: full-width tabs next to the editor form. */
-  documentViews?: DocumentView[]
+  documentViews?: OfPart<DocumentView>[]
   /** CSS files (relative to the module) loaded once; the Studio's Tailwind build only contains classes it uses itself. */
   stylesheets?: string[]
   /**

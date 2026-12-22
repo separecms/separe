@@ -31,14 +31,25 @@ export interface PageSummary { id: string; title: string; description: string | 
 const summary = (p: ResolvedSettingsPage): PageSummary => ({ id: p.id, title: p.title, description: p.description ?? null, icon: p.icon ?? null, component: p.component ?? null, preview: p.preview ?? null, empty: p.empty ?? null, tool: p.tool ?? null })
 
 export const pagesOf = (lp: LoadedPlugin, scope: SettingsScope) => lp.settings.filter((p) => p.scope === scope)
+/** The pages whose part is on in the project (TES-892). */
+const projectPages = (app: App, project: Project, lp: LoadedPlugin) => pagesOf(lp, 'project').filter((p) => app.plugins.partOn(project, lp, p.part))
+/** 409 while the plugin, or the part the page belongs to, is off in the project. */
+function assertActive(app: App, project: Project, lp: LoadedPlugin, page: ResolvedSettingsPage) {
+  if (!app.plugins.isEnabled(project, lp.name)) throw notActive(lp, 'project')
+  if (!app.plugins.partOn(project, lp, page.part)) throw notActive(lp, 'project', page.part)
+}
 
 const pluginRef = (lp: LoadedPlugin) => ({ name: lp.name, title: (lp.def.title ?? lp.manifest?.title ?? lp.name) as string, version: lp.version, icon: lp.icon.icon, iconUrl: lp.icon.iconUrl })
 /** 2026-11-17 (owner): what a settings screen says first: what the plugin does, where its results show, what is set where, the guide. */
-const aboutRef = (lp: LoadedPlugin) => ({
-  description: (lp.def.description ?? lp.manifest?.description ?? null) as string | null,
-  about: aboutOf(lp.def as { about?: unknown }, lp.manifest),
-  docs: typeof lp.manifest?.docs === 'string' && lp.manifest.docs.startsWith('https://') ? lp.manifest.docs : null,
-})
+const aboutRef = (lp: LoadedPlugin, part?: string) => {
+  const about = aboutOf(lp.def as { about?: unknown }, lp.manifest)
+  const guide = lp.parts.find((p) => p.name === part)?.guide // a page of a part links to the part's guide (TES-892)
+  return {
+    description: (lp.def.description ?? lp.manifest?.description ?? null) as string | null,
+    about: about && guide ? { ...about, guide } : about,
+    docs: typeof lp.manifest?.docs === 'string' && lp.manifest.docs.startsWith('https://') ? lp.manifest.docs : null,
+  }
+}
 
 /** The installed plugin, or 404 plugin_not_found. */
 export function loadedPlugin(app: App, name: string): LoadedPlugin {
@@ -60,8 +71,8 @@ export function findPage(lp: LoadedPlugin, scope: SettingsScope, id: string): Re
   return page
 }
 
-const notActive = (lp: LoadedPlugin, where: 'server' | 'project') => new SepareError(409, 'plugin_not_active', `"${lp.name}" is off ${where === 'server' ? 'for this server' : 'in this project'}, so its settings are hidden`, {
-  hint: where === 'server' ? 'Turn it on in Server admin › Modules & plugins (PATCH /v1/instance/plugins { "plugins": { "<name>": true } }) first' : `Turn it on in Settings › Modules & plugins (PATCH /v1/projects/:pid/plugins { "plugins": { "${lp.name}": true } }, MCP update_settings { section: "plugins" }) first`,
+const notActive = (lp: LoadedPlugin, where: 'server' | 'project', part?: string) => new SepareError(409, 'plugin_not_active', `"${part ? `${lp.name}.${part}` : lp.name}" is off ${where === 'server' ? 'for this server' : 'in this project'}, so its settings are hidden`, {
+  hint: where === 'server' ? 'Turn it on in Server admin › Modules & plugins (PATCH /v1/instance/plugins { "plugins": { "<name>": true } }) first' : `Turn it on in Settings › Modules & plugins (PATCH /v1/projects/:pid/plugins { "plugins": { "${part ? `${lp.name}.${part}` : lp.name}": true } }, MCP update_settings { section: "plugins" }) first`,
 })
 
 /** Only keys on the page (plus `sites` when the page has perSite fields) may be sent. */
@@ -108,7 +119,7 @@ export function instancePageView(app: App, lp: LoadedPlugin, page: ResolvedSetti
   const locked = configKeys(lp).filter((k) => names.includes(k))
   const defaults = optionDefaults(lp.optionFields)
   return {
-    plugin: { ...pluginRef(lp), ...aboutRef(lp), active: true },
+    plugin: { ...pluginRef(lp), ...aboutRef(lp, page.part), active: true },
     scope: 'instance' as const,
     page: { ...summary(page), sections: page.sections },
     pages: pagesOf(lp, 'instance').map(summary),
@@ -154,15 +165,15 @@ export function putInstancePage(app: App, lp: LoadedPlugin, page: ResolvedSettin
 /** Settings › Plugin settings: the plugins on in the project with project pages. */
 export function projectSettingsList(app: App, project: Project) {
   return {
-    plugins: app.plugins.enabledFor(project).filter((lp) => pagesOf(lp, 'project').length)
-      .map((lp) => ({ ...pluginRef(lp), ...aboutRef(lp), pages: pagesOf(lp, 'project').map(summary) })),
+    plugins: app.plugins.enabledFor(project).filter((lp) => projectPages(app, project, lp).length)
+      .map((lp) => ({ ...pluginRef(lp), ...aboutRef(lp), pages: projectPages(app, project, lp).map(summary) })),
   }
 }
 
 /** One project page: values in effect (secrets masked), which ones the project sets, and the server's values Reset gives. */
 export function projectPageView(app: App, project: Project, lp: LoadedPlugin, page: ResolvedSettingsPage, o: { readOnly: boolean }) {
   const rt = app.plugins
-  if (!rt.isEnabled(project, lp.name)) throw notActive(lp, 'project')
+  assertActive(app, project, lp, page)
   const names = pageFields(page)
   const isSecret = (n: string) => lp.secrets.includes(n)
   const own = rt.projectSettings(project, lp.name).options ?? {}
@@ -176,10 +187,10 @@ export function projectPageView(app: App, project: Project, lp: LoadedPlugin, pa
   const values: Obj = Object.fromEntries(names.filter((n) => !isSecret(n) && effective[n] !== undefined).map((n) => [n, clone(effective[n])]))
   if (sites.length) values[SITES_OPTION] = sites
   return {
-    plugin: { ...pluginRef(lp), ...aboutRef(lp), active: true },
+    plugin: { ...pluginRef(lp), ...aboutRef(lp, page.part), active: true },
     scope: 'project' as const,
     page: { ...summary(page), sections: page.sections },
-    pages: pagesOf(lp, 'project').map(summary),
+    pages: projectPages(app, project, lp).map(summary),
     schema: pageSchema(page, lp.optionFields, siteIdsOf(project)),
     values,
     /** What each field shows after Reset: the server's separe.config entry, else the plugin's default. */
@@ -202,10 +213,10 @@ export function projectPageView(app: App, project: Project, lp: LoadedPlugin, pa
 /**
  * 0.121 (DUP-9): a plugin's whole project options as one `values` per project page, for writers that hold all of them
  * (the settings file): a key the options leave out is null (the server's value again), secrets are never sent, and a
- * page with per-site fields gets the `sites` entries.
+ * page with per-site fields gets the `sites` entries. TES-892: a part that is off (`on`) has no page to write to.
  */
-export function pageWrites(lp: LoadedPlugin, options: Obj): { page: string; values: Obj }[] {
-  return pagesOf(lp, 'project').map((page) => {
+export function pageWrites(lp: LoadedPlugin, options: Obj, on: (part: string) => boolean = () => true): { page: string; values: Obj }[] {
+  return pagesOf(lp, 'project').filter((p) => !p.part || on(p.part)).map((page) => {
     const values: Obj = Object.fromEntries(pageFields(page).filter((k) => !lp.secrets.includes(k)).map((k) => [k, options[k] === undefined ? null : clone(options[k])]))
     if (pagePerSite(page, lp.optionFields).length) values[SITES_OPTION] = Array.isArray(options[SITES_OPTION]) ? clone(options[SITES_OPTION]) : []
     return { page: page.id, values }
@@ -215,7 +226,7 @@ export function pageWrites(lp: LoadedPlugin, options: Obj): { page: string; valu
 /** PUT a project page: the sent keys change at the project level (null: use the server's value again). */
 export function putProjectPage(app: App, project: Project, lp: LoadedPlugin, page: ResolvedSettingsPage, body: unknown, o: { dryRun: boolean }) {
   const rt = app.plugins
-  if (!rt.isEnabled(project, lp.name)) throw notActive(lp, 'project')
+  assertActive(app, project, lp, page)
   const values = valuesOf(body)
   const per = pagePerSite(page, lp.optionFields)
   checkKeys(lp, page, values, per.length ? [SITES_OPTION] : [])
@@ -284,7 +295,7 @@ async function drawPreview(lp: LoadedPlugin, page: ResolvedSettingsPage, scope: 
 /** A project page's preview: the project's options in effect with the unsaved ones on top, in the caller's context. */
 export async function projectPreview(app: App, project: Project, lp: LoadedPlugin, page: ResolvedSettingsPage, body: unknown, access: Access): Promise<SettingsPreviewImage> {
   const rt = app.plugins
-  if (!rt.isEnabled(project, lp.name)) throw notActive(lp, 'project')
+  assertActive(app, project, lp, page)
   const ctx = rt.context(lp, project, app.dataset(project), access)
   return drawPreview(lp, page, 'project', previewOptions(lp, page, rt.options(project, lp.name), body), ctx)
 }

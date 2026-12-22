@@ -55,6 +55,8 @@ export interface CatalogRow {
   action?: { to: string; label: string; ariaLabel: string; testId: string }
   /** The switch, or a link to the page that owns it. */
   control?: ReactNode
+  /** TES-892: the parts of a plugin that have their own switch, listed under the row. */
+  parts?: PartRow[]
   /** What Details opens. */
   details: ReactNode
   /** More words to search by (author, what it adds). */
@@ -62,6 +64,9 @@ export interface CatalogRow {
   /** data-* attributes of the row (data-module, data-plugin, data-status). */
   data: Record<string, string | undefined>
 }
+
+/** A part of a plugin with its own switch (`<plugin>.<part>` in the switches of every level). */
+export interface PartRow { /** The switch: `seo.images`. */ name: string; title: string; description: string; on: boolean; disabled: boolean; badges?: ReactNode; switchLabel: string; onToggle: (on: boolean) => void }
 
 export interface CatalogTabSpec {
   rows: CatalogRow[] | undefined
@@ -126,7 +131,7 @@ function CatalogTabView({ tab, spec, params }: { tab: CatalogTab; spec: CatalogT
   const status = params.status as RowStatus | 'all'
   const category = params.category
   const q = words(params.q)
-  const matches = (r: CatalogRow) => !q.length || q.every((w) => [r.title, r.name, r.summary ?? '', catTitle(catOf(r)), r.keywords ?? ''].join(' ').toLowerCase().includes(w))
+  const matches = (r: CatalogRow) => !q.length || q.every((w) => [r.title, r.name, r.summary ?? '', catTitle(catOf(r)), r.keywords ?? '', ...(r.parts ?? []).map((x) => x.title)].join(' ').toLowerCase().includes(w))
   const shown = (rows ?? []).filter((r) => matches(r) && (status === 'all' || r.status === status) && (category === 'all' || catOf(r) === category))
   const statusCount = (s: RowStatus) => (rows ?? []).filter((r) => r.status === s).length
   const statuses = (spec.statuses ?? ['on', 'off']).filter((s) => s === 'on' || s === 'off' || statusCount(s) > 0 || status === s)
@@ -226,6 +231,19 @@ function CatalogRowView({ row: r }: { row: CatalogRow }) {
             </CollapsibleTrigger>
           </div>
         </div>
+        {!!r.parts?.length && (
+          <ul aria-label={`Parts of ${r.title}`} className={cn('mb-2 space-y-1 px-3 sm:pr-14 sm:pl-16', r.muted && 'text-muted-foreground')} data-testid="row-parts">
+            {r.parts.map((x) => (
+              <li key={x.name} className="flex items-center gap-3 py-1" data-part={x.name} data-status={x.on ? 'on' : 'off'}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">{x.title}{x.badges}</div>
+                  <p className="line-clamp-2 text-xs text-muted-foreground sm:line-clamp-1">{x.description}</p>
+                </div>
+                <Switch size="sm" checked={x.on} disabled={x.disabled} onCheckedChange={x.onToggle} aria-label={x.switchLabel} />
+              </li>
+            ))}
+          </ul>
+        )}
         <CollapsibleContent id={detailsId}>
           <div className="space-y-3 border-t bg-muted/30 px-3 py-3 text-sm sm:px-4 sm:pl-16" data-testid="row-details">{r.details}</div>
         </CollapsibleContent>
