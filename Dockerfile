@@ -23,6 +23,10 @@ COPY admin/ ./
 # @separecms/automation-values → src/automations/definition/values.ts (TES-857: placeholders and condition rules of the no-code editor; no imports),
 # @separecms/editor-layout → src/editor/layout.ts (the article layout and the editor's panels; it imports type-options.ts and groups.ts).
 # Keep this list in sync with those aliases; scripts/check-docker-context.mjs fails CI when it drifts.
+# The SDK's typings are the plugin API and the schema types (@separecms/studio → sdk/studio.d.ts); they name each other.
+COPY sdk /app/sdk
+# The names of the optional modules (@separecms/module-names, types only).
+COPY src/module-names.ts /app/src/module-names.ts
 COPY src/i18n /app/src/i18n
 COPY src/schema/fields/shared /app/src/schema/fields/shared
 COPY src/media/kinds.ts /app/src/media/kinds.ts
@@ -32,10 +36,6 @@ COPY src/automations/definition/values.ts /app/src/automations/definition/values
 COPY src/query/format.ts /app/src/query/format.ts
 COPY src/query/filter-ops.ts /app/src/query/filter-ops.ts
 COPY src/ai/goals/rules.ts /app/src/ai/goals/rules.ts
-COPY sdk/embed.js /app/sdk/embed.js
-COPY sdk/embed.d.ts /app/sdk/embed.d.ts
-COPY sdk/countries.js /app/sdk/countries.js
-COPY sdk/countries.d.ts /app/sdk/countries.d.ts
 COPY src/schema/builder.ts /app/src/schema/builder.ts
 COPY src/schema/byline.ts /app/src/schema/byline.ts
 # Types only: byline.ts and type-editor.ts name the schema's types, which name these (the Studio's tsc needs the files).
@@ -59,9 +59,6 @@ COPY src/schema/pagebuilder.ts /app/src/schema/pagebuilder.ts
 COPY src/content/pt-diff.ts /app/src/content/pt-diff.ts
 COPY src/schema/code.ts /app/src/schema/code.ts
 COPY src/lib/json.ts /app/src/lib/json.ts
-COPY sdk/forms.js /app/sdk/forms.js
-COPY sdk/forms.d.ts /app/sdk/forms.d.ts
-COPY sdk/schema.d.ts /app/sdk/schema.d.ts
 RUN npm run build
 
 # ---- Packages (AA 0.21): compile the server and the client to JavaScript and pack them, exactly as for npm
