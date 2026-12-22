@@ -72,6 +72,12 @@ export function inboxLive(app: App): InboxHub {
   return h
 }
 
+/** TES-890: a held call outside projects came or was decided: it is in Needs you of people in any project. */
+export function outsideChanged(app: App) {
+  const hub = inboxLive(app)
+  for (const pid of new Set(hub.subscribers().map((s) => s.projectId))) inboxChanged(app, pid)
+}
+
 /** Wake the project's Inbox streams (see InboxHub.changed). Safe to call from anywhere: it never throws. */
 export function inboxChanged(app: App, projectId: string | null | undefined, users?: string[]) {
   if (!projectId) return

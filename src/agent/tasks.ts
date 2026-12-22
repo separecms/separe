@@ -18,12 +18,13 @@
 //   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>   aiinstr:<id>
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
+import type { User } from '../store/types.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { redact } from '../lib/redact.ts'
 import { assertWritable } from '../content/archive.ts'
 import { isObj } from '../lib/json.ts'
 import { pageArray, type PageInfo } from '../lib/paging.ts' // TES-364
-import { approvalGate, approvalOf, approvalSettings, clearApprovals } from '../inbox/rules.ts' // TES-771: approval rules
+import { approvalGate, approvalOf, clearApprovals, decider, projectPlace, rulesAt, type GatedDecision } from '../inbox/rules.ts' // TES-771, TES-890: approval rules
 import { DECISION_WORDS, TASK_DECISIONS, TASK_VIEWS, idShapes, isPerson, onlyForAi, taskClosed, taskKinds, taskSources, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource } from './task-types.ts'
 
 // ---------------------------------------------------------------- list, get, decide
@@ -87,14 +88,27 @@ export function getTask(app: App, access: Access, id: string): Task {
 
 /** TES-771: the approval rules' state of open tasks (in place; one read of the rules for the list). */
 function withApprovals(app: App, access: Access, tasks: Task[]): void {
-  const rules = approvalSettings(app, access.projectId).rules
+  const place = projectPlace(access.projectId)
+  const rules = rulesAt(app, place)
   if (!rules.length) return
+  const me = decider(access.principal)
   for (const t of tasks) {
-    const a = approvalOf(app, access, t, rules)
+    const a = approvalOf(app, place, me, t, { rules, mayStill: mayStill(app, access.projectId, t.id, 'approve') })
     if (a) t.approval = a
-    const p = t.publish ? approvalOf(app, access, t, rules, 'publish') : null
+    const p = t.publish ? approvalOf(app, place, me, t, { rules, decision: 'publish', mayStill: mayStill(app, access.projectId, t.id, 'publish') }) : null
     if (p) t.publish!.approval = p
   }
+}
+
+/** TES-890: may a person who approved a task still decide it (their role, their access)? Else their approval does not count. */
+const mayStill = (app: App, projectId: string, id: string, decision: GatedDecision) => (user: User): boolean => {
+  const access = app.identity.userAccess(projectId, user)
+  if (!access) return false
+  const { source, ref } = sourceOf(id)
+  try {
+    const t = source.get(app, access, id, ref)
+    return source.ownPermissions === 'approval' || (decision === 'publish' ? !!t.publish?.canDecide : t.canDecide)
+  } catch { return false }
 }
 
 /**
@@ -133,8 +147,14 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
 const notPublishable = (kind: string) => new SepareError(400, 'bad_request', `A task of kind ${kind} cannot be published`, { hint: 'publish is for draft reviews (review:<dataset>:<id>); approve or reject this one' })
 /** TES-771: what an approval does under the approval rules (throws when the caller may not approve). */
 function gateOutcome(app: App, access: Access, task: Task, d: TaskDecisionInput, outcome: string): string {
-  const g = approvalGate(app, access, task, d.comment ?? null, true, d.decision === 'publish' ? 'publish' : 'approve')
+  const decision = d.decision === 'publish' ? 'publish' : 'approve'
+  const g = approvalGate(app, projectPlace(access.projectId), decider(access.principal), task, d.comment ?? null, { dryRun: true, decision, mayStill: mayStill(app, access.projectId, task.id, decision) })
+  assertWhole(g.approval?.need, d)
   return g.outcome === 'recorded' && g.approval ? recorded(g.approval.need, g.approval.by.length + 1) : outcome
+}
+/** With several approvers everyone approves the same change: nobody applies a part of it or edits it on the way. */
+function assertWhole(need: number | undefined, d: TaskDecisionInput) {
+  if ((need ?? 1) > 1 && (d.fields !== undefined || d.values !== undefined)) throw badRequest('This task needs several approvals: it is approved as it is, without fields or values', undefined, 'Approve it whole, or reject it with a comment that says what to change')
 }
 const recorded = (need: number, have: number) => `Your approval is recorded (${have} of ${need}); the task waits for ${need - have} more`
 
@@ -148,7 +168,7 @@ export async function decideTask(app: App, access: Access, id: string, d: TaskDe
   if (!d || !TASK_DECISIONS.includes(d.decision)) throw badRequest(DECISION_WORDS)
   // TES-771: approval rules. An approval that does not complete what the rules ask is recorded and the task stays open.
   const gated = d.decision === 'publish' ? 'publish' : 'approve'
-  if ((d.decision === 'approve' || d.decision === 'publish') && approvalSettings(app, access.projectId).rules.length) {
+  if ((d.decision === 'approve' || d.decision === 'publish') && rulesAt(app, projectPlace(access.projectId)).length) {
     const { source } = sourceOf(id)
     const open = getTask(app, access, id)
     const approval = gated === 'publish' ? open.publish?.approval : open.approval
@@ -156,7 +176,8 @@ export async function decideTask(app: App, access: Access, id: string, d: TaskDe
       if (source.publishing) checkTaskDecision(app, access, id, d) // the permission, the revision and the draft's problems
       else if (!open.canDecide && source.ownPermissions !== 'approval') throw new SepareError(403, 'forbidden', 'You may not approve this task', { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
       assertWritable(app.admin, access.projectId)
-      const g = approvalGate(app, access, open, d.comment ?? null, false, gated)
+      assertWhole(approval.need, d)
+      const g = approvalGate(app, projectPlace(access.projectId), decider(access.principal), open, d.comment ?? null, { decision: gated, mayStill: mayStill(app, access.projectId, id, gated) })
       if (g.outcome === 'recorded') {
         app.activity.record({ action: 'task.approval_recorded', projectId: access.projectId, dataset: open.document?.dataset ?? null, actor: access, target: { type: 'task', id, label: open.title },
           details: { kind: open.kind, ...(source.publishing ? { decision: d.decision } : {}), have: g.approval!.by.length, need: g.approval!.need, rules: g.approval!.rules, ...(d.comment ? { comment: String(d.comment).slice(0, 500) } : {}) } })

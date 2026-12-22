@@ -434,7 +434,7 @@ Document types:
  },
  {
   "name": "get_settings",
-  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, approvals, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, previewLinks, twoFactor, brand, and while their module is on translation, analytics, ai, ai.personas, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, twoFactor, brand, dashboard, and while their module is on ai, ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, twoFactor, and while their module is on ai.personas, ai. No section: every section you may read (larger ones as keys only: read those by section). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.",
+  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, approvals, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, previewLinks, twoFactor, brand, and while their module is on translation, analytics, ai, ai.personas, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, approvals, twoFactor, brand, dashboard, and while their module is on ai, ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, approvals, twoFactor, and while their module is on ai.personas, ai. No section: all you may read (larger ones as keys only). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -485,7 +485,7 @@ Document types:
     },
     "about": {
      "type": "boolean",
-     "description": "Return the manual of the section (or of every section of the scope) instead of the values"
+     "description": "The manual of the section (or of all) instead of the values"
     },
     "organizationId": {
      "type": "string",
@@ -682,10 +682,23 @@ Document types:
  },
  {
   "name": "list_tasks",
-  "description": "The task queue (kind): agent drafts, your tool calls, automation approvals, failed schedules, AI agents' held calls and proposals, proposed instructions. Each: id, kind, status, title, document, canDecide. An \"approval_required\" answer names a task id to check here.",
+  "description": "What waits for a decision: agent drafts, your held calls, automation approvals, failed schedules, AI proposals. Check an \"approval_required\" answer with its id (the result is there once approved). scope organization or instance: your calls that wait outside projects.",
   "parameters": {
    "type": "object",
    "properties": {
+    "scope": {
+     "type": "string",
+     "description": "Default project",
+     "enum": [
+      "project",
+      "organization",
+      "instance"
+     ]
+    },
+    "id": {
+     "type": "string",
+     "description": "One task"
+    },
     "status": {
      "type": "string",
      "description": "open (default), closed or all",
@@ -717,19 +730,19 @@ Document types:
     },
     "documentId": {
      "type": "string",
-     "description": "Published document id"
+     "description": "Document id"
     },
     "mine": {
      "type": "boolean",
-     "description": "Created by you or yours to decide"
+     "description": "Yours, or yours to decide"
     },
     "full": {
      "type": "boolean",
-     "description": "Add call previews and proposal views"
+     "description": "With call previews"
     },
     "q": {
      "type": "string",
-     "description": "Search title, summary, requester, document"
+     "description": "Search text"
     },
     "type": {
      "type": "array",
@@ -1570,7 +1583,7 @@ Document types:
  },
  {
   "name": "update_settings",
-  "description": "Change one settings section of the project (default), its organization or the instance (scope; the sections are those of get_settings). Read get_settings { scope, section, about: true } first (the section's keys and rules). One rule everywhere: mode \"merge\" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode \"replace\" sets the whole section. dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. Modules and plugins switch the same way at every scope: section \"modules\" or \"plugins\" with { \"<name>\": true | false }; each waits for a person's approval. Brand, AI keys, email transport, personas and sign-in: Studio only.",
+  "description": "Change one settings section (those of get_settings) of the project (default), its organization or the instance. Read get_settings { scope, section, about: true } first (the section's keys and rules). One rule everywhere: mode \"merge\" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode \"replace\" sets the whole section. dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. Modules and plugins switch the same way at every scope: section \"modules\" or \"plugins\" with { \"<name>\": true | false }; each waits for a person's approval. Brand, AI keys, email transport, personas and sign-in: Studio only.",
   "parameters": {
    "type": "object",
    "properties": {

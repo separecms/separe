@@ -23,7 +23,7 @@ const tool = async (token: string, name: string, args: Record<string, unknown> =
 }
 /**
  * TES-856: an approval-tier call (modules and plugins) waits for a person; the owner approves it in the Studio (Tasks of
- * the project, or the Approvals of the organization or the server) and the call runs. Returns the call's result; for the
+ * the project, or Needs you outside projects) and the call runs. Returns the call's result; for the
  * organization and the server, whose module lists are longer than an approval keeps, the section as get_settings reads it.
  */
 const approve = async (held: { data: any }, where: 'project' | 'instance' | string = 'project', section = 'modules') => {
@@ -34,10 +34,9 @@ const approve = async (held: { data: any }, where: 'project' | 'instance' | stri
     assert.equal(r.json.results?.[0]?.ok, true, r.text)
     return r.json.results[0].task.details.result
   }
-  const base = where === 'instance' ? '/v1/instance/approvals' : `/v1/organizations/${where}/approvals`
-  const r = await h.call('POST', `${base}/${id}/decide`, { body: { decision: 'approve' } })
+  const r = await h.call('POST', `/v1/inbox/tasks/call:${id}/decide`, { body: { decision: 'approve' } })
   assert.equal(r.status, 200, r.text)
-  assert.equal(r.json.approval.status, 'approved', r.text)
+  assert.equal(r.json.task.status, 'approved', r.text)
   const read = await tool(pat, 'get_settings', { scope: where === 'instance' ? 'instance' : 'organization', ...(where === 'instance' ? {} : { organizationId: where }), section })
   assert.equal(read.ok, true, JSON.stringify(read.data))
   return read.data
@@ -56,7 +55,7 @@ const REMOVED = ['enable_automation', 'disable_automation', 'get_debug_capture',
   'update_server_backup_settings', 'set_project_backups', 'set_modules', 'get_organization_email', 'update_organization_email', 'get_instance_firewall',
   'update_instance_firewall', 'test_instance_firewall', 'list_instance_tokens', 'create_instance_token', 'revoke_instance_token', 'set_user_project_role',
   'set_user_organization_role', 'remove_user_from_project', 'remove_user_from_organization', 'list_instance_activity', 'get_organization_overview', 'get_organization_usage',
-  'replace_schema', 'propose_type', 'list_schema_versions', 'move_term', 'delete_dictionary_entries', 'preview_computed_field', 'generate_query_types',
+  'list_approvals', 'decide_approval', 'replace_schema', 'propose_type', 'list_schema_versions', 'move_term', 'delete_dictionary_entries', 'preview_computed_field', 'generate_query_types',
   'list_glossary_terms', 'upsert_glossary_term', 'delete_glossary_term', 'cancel_translation_job',
   'list_sites', 'get_translation_overview', 'create_translation', 'upsert_redirect', 'delete_redirects', 'import_redirects'] // 0.121 (workstream B)
 

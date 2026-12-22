@@ -328,7 +328,9 @@ const SUMMARIES = {
   'project.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the project's ${brandSlot(d.slot)}`, // TES-830
   // TES-771: approval rules, approvals that wait for more people, review requests.
   'project.approval_rules_updated': (d) => `Changed the approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
-  'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)! + 1} of ${d.need} approvals)` : ''}`,
+  'organization.approval_rules_updated': (d) => `Changed the organization's approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
+  'instance.approval_rules_updated': (d) => `Changed the server's approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,
+  'task.approval_recorded': (d, l) => `Approved ${l ? quote(l) : 'a task'}${num(d.need) !== null ? ` (${num(d.have)} of ${d.need} approvals)` : ''}`,
   'document.review_requested': (d, _l, t) => `Asked ${count(Array.isArray(d.users) ? d.users.length : d.users, 'person', 'people')} to review ${docName(t.label, t.id)}`,
   // TES-725: the project dashboard's definition.
   'dashboard.updated': (d) => `${d.via === 'code' ? 'Deployed' : 'Changed'} the ${d.scope === 'organization' ? 'organization' : 'project'} dashboard${d.via === 'code' ? ' from code' : ''}${num(d.widgets) !== null ? ` (${count(d.widgets, 'widget')} in ${count(d.sections, 'section')})` : ''}`,

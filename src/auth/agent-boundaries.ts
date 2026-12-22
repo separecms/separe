@@ -43,7 +43,7 @@ const AREAS = {
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
   members: { label: 'Members, invitations and roles', project: 'settings/members/members', organization: 'settings/members', instance: 'users' },
-  'approval-rules': { label: 'Approval rules', project: 'settings/members/approvals' },
+  'approval-rules': { label: 'Approval rules', project: 'settings/members/approvals', organization: 'settings/approvals', instance: 'approvals' },
   'sign-in': { label: 'Sign-in methods, sessions and two-factor authentication', project: 'settings/members/two-factor', organization: 'settings/two-factor', instance: 'sign-in', account: 'security' },
   organization: { label: 'Organization settings', organization: 'settings/general' },
   transfer: { label: 'Project transfer', project: 'settings/data/transfer' },
@@ -180,7 +180,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/sessions`, studio('sign-in')], [W, `${I}/sign-in-methods`, studio('sign-in')], [W, `${I}/two-factor/**`, studio('sign-in')],
   [W, `${I}/tokens/**`, studio('tokens')],
   ['*', `${I}/firewall/**`, studio('firewall')], ['*', `${I}/security/**`, studio('security-traffic')],
-  [W, `${I}/approvals/:id/decide`, A], // an agent only withdraws its own request (the route refuses it the rest)
+  [W, `${I}/approval-rules`, studio('approval-rules')], [W, '/v1/inbox/tasks/:id/decide', A], // an agent only withdraws its own request (the route refuses it the rest)
   [W, `${I}/updates/start`, studio('updates')],
   [W, `${I}/deleted-projects`, studio('project-trash')], // TES-925: how long a deleted project can be restored
   [W, `${I}/modules`, approval('modules')], [W, `${I}/plugins`, approval('modules')],
@@ -222,7 +222,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${O}/ai/test`, A], ['POST', `${O}/ai/models`, A], [W, `${O}/ai`, studio('ai-providers')], // TES-864
   [W, `${O}/ai/instructions/**`, studio('ai-instructions')], [W, `${O}/ai/personas`, studio('ai-personas')], [W, `${O}/ai/agent-templates/**`, studio('ai-agents')],
   ['PUT', `${O}/ai/agents/pause`, ({ body }) => pauseBoundary(body)],
-  [W, `${O}/approvals/:id/decide`, A],
+  [W, `${O}/approval-rules`, studio('approval-rules')],
   [W, `${O}/modules`, approval('modules')], [W, `${O}/plugins`, approval('modules')],
   ['POST', `${O}/digests`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, null, body)],
   ['PATCH', `${O}/digests/:id`, ({ body, params, app }) => digestBoundary(app, { oid: params.oid }, params.id, body)],
@@ -346,12 +346,12 @@ const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
   },
   organization: {
     brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
-    modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
+    approvals: studio('approval-rules'), modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
     activity: AGENT, dashboard: AGENT,
   },
   instance: {
     ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'),
-    twoFactor: studio('sign-in'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
+    twoFactor: studio('sign-in'), approvals: studio('approval-rules'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
     clientDetails: (a) => clientDetailsBoundary(a.value), logging: AGENT, backups: AGENT, geocode: AGENT, searchEngines: AGENT,
   },
 }
@@ -418,7 +418,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   // collaboration and Tasks
   'list_comments', 'add_comment', 'edit_comment', 'delete_comment', 'react_to_comment', 'resolve_comment', 'list_mentionable_people', 'list_notes',
   'get_note', 'write_note', 'update_note', 'delete_note', 'set_note_reminder', 'list_discussions', 'get_discussion', 'start_discussion', 'reply_to_discussion', 'update_discussion',
-  'get_document_access', 'share_document', 'unshare_document', 'list_tasks', 'decide_task', 'list_inbox', 'update_inbox', 'list_approvals', 'decide_approval',
+  'get_document_access', 'share_document', 'unshare_document', 'list_tasks', 'decide_task', 'list_inbox', 'update_inbox',
   // forms
   'get_form', 'list_submissions', 'add_submission_note', 'update_submission_status', 'send_test_submission',
   // automations and notification rules

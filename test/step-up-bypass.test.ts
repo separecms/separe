@@ -300,9 +300,9 @@ test('minor: the modules switch in replace mode leaves the magic link alone whil
       assert.ok(!r.result.isError, r.result.content[0].text)
       const held = JSON.parse(r.result.content[0].text)
       assert.equal(held.status, 'approval_required', r.result.content[0].text)
-      const done = await b.req('POST', `/v1/instance/approvals/${held.approval.id}/decide`, { decision: 'approve' })
+      const done = await b.req('POST', `/v1/inbox/tasks/call:${held.approval.id}/decide`, { decision: 'approve' })
       assert.equal(done.status, 200, done.text)
-      return done.json.approval
+      return { ...done.json.task, ...done.json.task.details }
     }
     const replaced = await heldCall(1, { scope: 'instance', section: 'modules', mode: 'replace', value: { ai: true } })
     assert.equal(replaced.status, 'approved', JSON.stringify(replaced))

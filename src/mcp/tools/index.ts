@@ -52,4 +52,3 @@ import './files.ts' // TES-587: list_other_files, copy_file_to_library, clean_up
 import './type-locks.ts' // TES-684: set_type_locked
 import './corrections.ts' // TES-567: add_correction
 import './sharing.ts' // TES-556: get_document_access, share_document, unshare_document
-import './approvals.ts' // TES-694: list_approvals, decide_approval (calls held outside projects)

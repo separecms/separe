@@ -229,8 +229,9 @@ const RECORDED: [RegExp, string][] = [
   [/^PATCH \/v1\/instance\/modules$/, "'instance.modules'"], [/^PATCH \/v1\/organizations\/:oid\/modules$/, "'organization.modules'"], [/^PATCH \/v1\/organizations\/:oid\/plugins$/, "'organization.plugins'"],
   [/^POST \/v1\/projects\/:pid\/tasks\/(:id\/)?decide$/, "'agent_approval.rejected'"],
   [/^PUT \/v1\/projects\/:pid\/approval-rules$/, "'project.approval_rules_updated'"], // TES-771
+  [/^PUT \/v1\/organizations\/:oid\/approval-rules$/, "'organization.approval_rules_updated'"], [/^PUT \/v1\/instance\/approval-rules$/, "'instance.approval_rules_updated'"], // TES-890
   [/^POST \/v1\/projects\/:pid\/inbox\/review-requests$/, "'document.review_requested'"], // TES-771
-  [/^POST \/v1\/(instance|organizations\/:oid)\/approvals\/:id\/decide$/, "'agent_approval.rejected'"], // TES-694: approvals outside projects (src/agent/approvals.ts)
+  [/^POST \/v1\/inbox\/tasks\/:id\/decide$/, "'agent_approval.rejected'"], // TES-694: approvals outside projects (src/agent/approvals.ts)
   [/^PUT \/v1\/instance\/site-address$/, "'instance.site_address_changed'"], [/^PUT \/v1\/instance\/site-address\/base-domain$/, "'instance.base_domain_changed'"], [/^DELETE \/v1\/instance\/site-address\/previous$/, "'instance.site_address_redirect_ended'"],
   [/^PUT \/v1\/instance\/site-address\/reach-probe$/, "'instance.reach_probe_changed'"], // TES-399
   [/^PUT \/v1\/instance\/site-address\/serve-probe$/, "'instance.serve_probe_changed'"], // TES-888

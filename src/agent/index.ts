@@ -20,7 +20,7 @@ import { documentRef } from '../activity/content.ts'
 import { docName } from '../activity/summary.ts'
 import { baseOf, isDraftId } from '../lib/names.ts'
 import { addChange, changedFields, isGone } from './draft-change.ts' // TES-931
-import { approvalSettings, clearApprovals } from '../inbox/rules.ts'
+import { clearApprovals } from '../inbox/rules.ts'
 
 
 export class AgentService {
@@ -170,8 +170,7 @@ export class AgentService {
     if (!tag && !open.size) return
     const schema = this.app.schemas.get(pid)
     // An approval given under a rule was for the draft as it was then (TES-931).
-    const rules = open.size > 0 && approvalSettings(this.app, pid).rules.length > 0
-    const forgetApprovals = (id: string) => { if (rules) clearApprovals(this.app, pid, `review:${ctx.ds.name}:${id}`) }
+    const forgetApprovals = (id: string) => clearApprovals(this.app, pid, `review:${ctx.ds.name}:${id}`)
     if (!tag) {
       for (const d of drafts) {
         const id = baseOf(d._id)

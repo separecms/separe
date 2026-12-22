@@ -314,6 +314,9 @@ GET /v1/email/unsubscribe/:token  tier=open anonymous=404
 POST /v1/email/unsubscribe/:token  tier=agent anonymous=404:invalid_unsubscribe_link
 GET /v1/field-types  tier=open anonymous=401:unauthorized
 GET /v1/geocode  tier=open anonymous=401:unauthorized
+GET /v1/inbox/tasks  tier=open anonymous=401:unauthorized
+GET /v1/inbox/tasks/:id  tier=open anonymous=401:unauthorized
+POST /v1/inbox/tasks/:id/decide  tier=agent anonymous=401:unauthorized
 GET /v1/instance/activity  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/:id  tier=open anonymous=401:unauthorized
 POST /v1/instance/activity/archive/run  tier=agent anonymous=401:unauthorized
@@ -364,9 +367,8 @@ GET /v1/instance/analytics/requests/:id  module=analytics tier=open anonymous=40
 GET /v1/instance/analytics/routes  module=analytics tier=open anonymous=401:unauthorized
 GET /v1/instance/analytics/timeseries  module=analytics tier=open anonymous=401:unauthorized
 GET /v1/instance/analytics/usage  module=analytics tier=open anonymous=401:unauthorized
-GET /v1/instance/approvals  tier=open anonymous=401:unauthorized
-GET /v1/instance/approvals/:id  tier=open anonymous=401:unauthorized
-POST /v1/instance/approvals/:id/decide  tier=agent anonymous=401:unauthorized
+GET /v1/instance/approval-rules  tier=open anonymous=401:unauthorized
+PUT /v1/instance/approval-rules  tier=studio:approval-rules dry anonymous=401:unauthorized
 GET /v1/instance/backups  tier=open anonymous=401:unauthorized
 GET /v1/instance/backups/archives  tier=open anonymous=401:unauthorized
 DELETE /v1/instance/backups/archives/:id  tier=studio:server-backups anonymous=401:unauthorized
@@ -572,9 +574,8 @@ POST /v1/organizations/:oid/ai/models  module=ai tier=agent anonymous=401:unauth
 GET /v1/organizations/:oid/ai/personas  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/test  module=ai tier=agent anonymous=401:unauthorized
-GET /v1/organizations/:oid/approvals  tier=open anonymous=401:unauthorized
-GET /v1/organizations/:oid/approvals/:id  tier=open anonymous=401:unauthorized
-POST /v1/organizations/:oid/approvals/:id/decide  tier=agent anonymous=401:unauthorized
+GET /v1/organizations/:oid/approval-rules  tier=open anonymous=401:unauthorized
+PUT /v1/organizations/:oid/approval-rules  tier=studio:approval-rules dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/backups  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/backups  tier=studio:backup-targets dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/backups/history  tier=open anonymous=401:unauthorized

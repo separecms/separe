@@ -841,7 +841,7 @@ export class AgentRunner {
       // Decided in code from the agent's settings and the tool's registry facts, never from the model or the content.
       // TES-551 (M3): one rule on every surface (src/ai/runtime/taint.ts): egress or open-world tools and calls that
       // send data out or publish wait for a person once the run is tainted. TES-935: judgeCall is that one function.
-      const verdict = judgeCall(app, tool, args, { autonomy: agent.autonomy, requireApproval: [...new Set([...agent.requireApproval, ...policyOf(starterAcc)])], trust: agent.trust, deny: agent.tools.deny,
+      const verdict = judgeCall(app, tool, args, { projectId: run.projectId, autonomy: agent.autonomy, requireApproval: [...new Set([...agent.requireApproval, ...policyOf(starterAcc)])], trust: agent.trust, deny: agent.tools.deny,
         taint: stricter(run.taint, this.runs.get(run.id)?.taint) }, (id) => app.store.load(dsOfCall).has(id))
       const { facts, egress } = verdict
       readOnly = facts.readOnly

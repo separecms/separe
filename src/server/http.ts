@@ -78,7 +78,7 @@ import { registerTwoFactor } from './routes/two-factor.ts' // TES-835
 import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
 import { registerInbox } from './routes/inbox.ts' // TES-771: the one Inbox, review requests, view subscriptions, approval rules
-import { registerApprovals } from './routes/approvals.ts' // TES-694
+import { registerApprovals } from './routes/approvals.ts' // TES-890
 import { registerReleases } from './routes/releases.ts' // TES-010
 import { registerHistory } from './routes/history.ts' // WS-R (TES-014)
 import { registerRetention } from './routes/retention.ts' // TES-517 (B14)
@@ -926,7 +926,7 @@ export function createHttpApp(app: App) {
   registerTypeLocks(core, app, h) // TES-684: type locks
   registerTasks(core, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
   registerInbox(core, app, h) // TES-771: the one Inbox
-  registerApprovals(core, app, h) // TES-694: agent calls held outside projects (the instance's and each organization's approvals)
+  registerApprovals(core, app, h) // TES-890: the approval rules of every level, and the agent calls held outside projects
   registerOnboarding(core, app, h) // WS-O: GET /v1/instance/doctor, project onboarding checklist
   registerFileMoves(core, app, h) // TES-509: GET /v1/instance/file-moves, POST /v1/instance/file-moves/retry
   registerUpdates(core, app, h) // TES-355: GET /v1/instance/updates

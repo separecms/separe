@@ -98,7 +98,7 @@ export const inToolsets = (toolsets: ReadonlySet<string>, t: { name: string; too
  * Listed for a credential without projects, whatever its toolsets: how an agent gets its first project, and (TES-694)
  * how it follows a call that waits for a person's approval outside projects.
  */
-export const STARTER_TOOLS = new Set(['create_project', 'list_organizations', 'list_approvals'])
+export const STARTER_TOOLS = new Set(['create_project', 'list_organizations', 'list_tasks'])
 /**
  * TES-875: the tools of an account (a personal agent credential or an organization token): where it can act and how it
  * makes a project. They stay in the default list with a project too (one project, or a default one), because the

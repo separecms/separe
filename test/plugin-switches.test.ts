@@ -48,8 +48,7 @@ async function approved(held: { isError: boolean; out: any }) {
   assert.equal(held.out?.status, 'approval_required', JSON.stringify(held.out))
   const a = held.out.approval as { id: string; scope: string; project?: string; organization?: string }
   const d = a.scope === 'project' ? await h.call('POST', `/v1/projects/${a.project}/tasks/decide`, { body: { ids: [`call:${a.id}`], decision: 'approve' } })
-    : a.scope === 'organization' ? await h.call('POST', `/v1/organizations/${a.organization}/approvals/${a.id}/decide`, { body: { decision: 'approve' } })
-      : await h.call('POST', `/v1/instance/approvals/${a.id}/decide`, { body: { decision: 'approve' } })
+    : await h.call('POST', `/v1/inbox/tasks/call:${a.id}/decide`, { body: { decision: 'approve' } })
   assert.equal(d.status, 200, d.text)
   const r = agents(h.app).credentials.approval(a.id)!
   assert.equal(r.status, 'approved', JSON.stringify(r.result))
