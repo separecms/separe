@@ -5,7 +5,7 @@ Summary:
 
 ### Added
 - **Pin to the top for everyone** in the ⋯ menu of a type in Content, for project admins: `settings.content.pinned`, over MCP with `update_settings` (section `project`) and in a settings file ([Pinned types](docs/guides/structure.md#pinned-types)). Error code `invalid_content_settings`.
-- **Recently edited** beside a folder, a page tree, a taxonomy and a list of several types, narrowed to what is open, with **New** for the types a person may write ([The Content screen](docs/guides/studio/lists-and-views.md)).
+- **Recently edited** beside a folder, a page tree, a taxonomy and a list of several types, narrowed to what is open. At the root and in a folder, **New** offers the types a person may write ([The Content screen](docs/guides/studio/lists-and-views.md)).
 - **`types` on list panes** of `GET /p/:projectId/v1/structure/:dataset/resolve`: the document types the list reaches.
 - For the Studio's code: `useRecentlyEdited(limit, scope)`, `NewDocument`, `RowStatus`, and the links that keep a list's view, `docHref` and `listHref` of `useDeskNav()` and `to(href)` of `useStructureCrumbs()`.
 

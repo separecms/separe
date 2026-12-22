@@ -44,7 +44,7 @@ test.describe('Content', () => {
     await expect(crumb).toHaveAttribute('aria-expanded', 'false')
     await crumb.click()
     await expect(crumb).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.locator('[data-desk-item]').filter({ hasText: 'Blog posts' }).first()).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Content collections' }).getByRole('link', { name: 'Blog posts' })).toBeVisible()
     await crumb.click()
     await expect(crumb).toHaveAttribute('aria-expanded', 'false')
 
@@ -401,6 +401,19 @@ test.describe('TES-883: paths to content', () => {
     const id = new URL(page.url()).pathname.split('/').at(-1)!
     await expect(page.getByTestId('editor-footer')).toBeVisible()
     await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ delete: { id: `drafts.${id}` } }] } })
+  })
+
+  test('addresses: a short one goes to the folder of the type; a pinned type opens at the root and in its folder', async ({ page }) => {
+    await page.goto(studio('/content/category/news'))
+    await expect(page).toHaveURL(/\/content\/collections\/category\/news(\?|$)/)
+    for (const place of ['/content/post/hello-world', DOC]) {
+      await page.goto(studio(place))
+      await expect(page.getByTestId('editor-footer')).toBeVisible()
+      expect(new URL(page.url()).pathname.endsWith(place)).toBe(true)
+      await page.getByTestId('editor-back').click()
+      await expect(page).toHaveURL(new RegExp(`${place.replace(/\/[^/]+$/, '')}(\\?|$)`))
+      await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible()
+    }
   })
 
   test('an admin pins a type for everyone and takes it back', async ({ page, api }) => {
