@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Organizations
@@ -308,11 +308,10 @@ Most servers have one organization. While the server has exactly one, the Studio
 - **No switcher** and no **All organizations**. The logo and **All projects** open the organization's home. `/admin/organizations` opens it too.
 - **Server admin › Organization**: for the instance admin, the organization's own sections are a group of Server admin, after **People**: General, Projects, Usage, Members, Roles, Two-factor and Project backups. Each is at `/admin/instance/organization/<section>`.
 - **One page for what both have**: API, Approvals, Client details, Notifications, Digests, Email, AI and Modules & plugins are one Server admin page each, the server's part first and the organization's part under it (**Organization: …**, `#organization`). The organization's AI tabs are the same tabs of Server admin › AI, and its activity settings are part of **Server admin › Activity › Settings**; the server's activity log already has the organization's events.
-- Links to Organization settings, and the sidebar's links on the organization home, open these pages in Server admin. The old addresses (`/admin/instance/organization/tokens`, `/admin/organizations/<id>/settings/email`, …) lead to the shared page.
+- The links on the organization home and its sidebar stay in the organization: **Settings** there opens the [organization's settings](#organization-settings), for the instance admin too. Server admin has the same settings beside the server's.
 - **Account** opens on **Profile** and has no Overview.
-- Other administrators of the organization keep **Settings** at the bottom of the organization's sidebar ([Organization settings](#organization-settings)).
 
-The mode follows the number of organizations, not a setting. Create a second one in **Server admin › Organizations** and the switcher, All organizations, Organization settings and the Account overview come back at once. Delete it and they go again. Agents read the same from `whoami` (`server.singleOrganization` and `studio`, [MCP tools](../reference/mcp-tools/core-tools.md#context-tools)).
+The mode follows the number of organizations, not a setting. Create a second one in **Server admin › Organizations** and the switcher, All organizations and the Account overview come back at once. Delete it and they go again. Agents read the same from `whoami` (`server.singleOrganization` and `studio`, [MCP tools](../reference/mcp-tools/core-tools.md#context-tools)).
 
 ### Several organizations
 

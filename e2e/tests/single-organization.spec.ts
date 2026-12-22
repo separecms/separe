@@ -1,6 +1,6 @@
 // TES-624: single-organization mode, on the `signin` server (global-setup.ts: no seed, one organization). While the
 // server has one organization: no organization switcher, no All organizations, and Account opens on Profile without
-// Overview. The superadmin lands on the organization home, whose sidebar (TES-881) leads to Server admin, where the
+// Overview. The superadmin lands on the organization home, whose sidebar stays in the organization (TES-917); Server admin has the
 // organization's own sections (General, Projects, Usage, Members, Roles, Two-factor) are the Organization group
 // (/instance/organization/<section>). A section the server has too (API, Email, AI, Approvals…) is one page: the server's
 // part, then the organization's (#organization). A second organization brings the usual shape back; deleting it returns
@@ -35,10 +35,13 @@ test('one organization: no switcher or All organizations; its sections in Server
   await expect(page.getByTestId('org-home-title')).toBeVisible()
   await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
   await expect(page.getByTestId('server-getting-started')).toHaveCount(0)
-  // TES-881: the organization's sidebar; for the instance admin its Settings is the organization in Server admin.
+  // TES-881, TES-917: the organization's sidebar, whose links stay in the organization for the instance admin too.
   const orgSidebar = page.getByTestId('org-sidebar')
   await expect(orgSidebar.getByTestId('org-nav-dashboard')).toHaveAttribute('aria-current', 'page')
-  await expect(orgSidebar.getByTestId('org-nav-settings')).toHaveAttribute('href', '/admin/instance/organization/general')
+  await expect(orgSidebar.getByTestId('org-nav-settings')).toHaveAttribute('href', `/admin/organizations/${oid}/settings/general`)
+  await orgSidebar.getByTestId('org-nav-settings').click()
+  await expect(page).toHaveURL(new RegExp(`/admin/organizations/${oid}/settings/general$`))
+  await expect(page.getByTestId('org-settings-nav').getByTestId('org-section-tokens')).toHaveAttribute('href', `/admin/organizations/${oid}/settings/tokens`)
   // /organizations is not a page of its own.
   await page.goto('/admin/organizations')
   await expect(page).not.toHaveURL(/\/admin\/organizations\/?$/)
@@ -69,24 +72,21 @@ test('one organization: no switcher or All organizations; its sections in Server
   await page.getByTestId('org-backups-tab-policy').click()
   await expect(page).toHaveURL(/\/admin\/instance\/organization\/backups\/policy$/)
   await expect(page.getByTestId('org-backups-on')).toBeVisible()
-  // TES-881: a page of both is one page: Server admin › API, then the organization's API (#organization). The old
-  // addresses (Organization settings, Server admin › Organization) lead there.
-  for (const from of [`/admin/organizations/${oid}/settings/tokens`, '/admin/instance/organization/tokens']) {
-    await page.goto(from)
-    await expect(page).toHaveURL(/\/admin\/instance\/tokens#organization$/)
-    await expect(page.getByRole('heading', { name: 'API', level: 1 })).toBeVisible()
-    const part = page.getByTestId('admin-part-organization')
-    await expect(part.getByRole('heading', { name: 'API', level: 2 })).toBeVisible()
-    await expect(part.getByTestId('org-settings-page')).toHaveAttribute('data-section', 'tokens')
-  }
+  // TES-881: a page of both is one page: Server admin › API, then the organization's API (#organization).
+  await page.goto('/admin/instance/organization/tokens')
+  await expect(page).toHaveURL(/\/admin\/instance\/tokens#organization$/)
+  await expect(page.getByRole('heading', { name: 'API', level: 1 })).toBeVisible()
+  const part = page.getByTestId('admin-part-organization')
+  await expect(part.getByRole('heading', { name: 'API', level: 2 })).toBeVisible()
+  await expect(part.getByTestId('org-settings-page')).toHaveAttribute('data-section', 'tokens')
   await page.goto('/admin/instance/organization/email')
   await expect(page).toHaveURL(/\/admin\/instance\/email#organization$/)
   await expect(page.getByTestId('admin-part-organization').getByTestId('org-settings-page')).toHaveAttribute('data-section', 'email')
   // AI: the organization's tab is part of the server's page of the same name.
-  await page.goto(`/admin/organizations/${oid}/settings/ai/personas`)
+  await page.goto('/admin/instance/organization/ai/personas')
   await expect(page).toHaveURL(/\/admin\/instance\/ai\/personas#organization$/)
   // Activity: the server's log has the organization's events; its settings are part of Activity › Settings.
-  await page.goto(`/admin/organizations/${oid}/settings/activity/archive`)
+  await page.goto('/admin/instance/organization/activity/archive')
   await expect(page).toHaveURL(/\/admin\/instance\/activity\/archive$/)
   await expect(page.getByTestId('admin-part-organization')).toHaveCount(0)
   await page.goto('/admin/instance/organization/activity/settings')

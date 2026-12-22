@@ -49,7 +49,7 @@ export function OrgAiInstructions() {
       {!canManage && (
         <Alert><Info /><AlertDescription>Read-only: organization administrators change these.</AlertDescription></Alert>
       )}
-      {tab === 'instructions' && <InstructionsView scope={{ kind: 'organization', oid }} canWrite={canManage} />}
+      {tab === 'instructions' && <InstructionsView scope={{ kind: 'organization', oid }} canWrite={canManage} serverListed={part} />}
       {tab === 'personas' && <PersonasView scope={{ kind: 'organization', oid }} canWrite={canManage} instructionsTo={settingsPath('ai')} />}
       {tab === 'agents' && (
         <>

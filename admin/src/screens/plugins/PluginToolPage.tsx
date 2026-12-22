@@ -1,8 +1,10 @@
 // A top-nav tool page contributed by a Studio plugin: /p/:pid/:ds/plugins/:plugin/:tool
 // TES-517 (C1): a tool with `parent` is a tab of that tool's page (one sidebar entry "SEO" with the
 // tabs Audit, Search insights, AI visibility and Share images, each from its own plugin). Every tab keeps its own URL,
-// so links into a tab and the browser's back button work; the tab bar shows while the page has more than one tab.
-import { useEffect } from 'react'
+// so links into a tab and the browser's back button work; the tab bar shows while the page has more than one tab, under
+// the heading of the tab's PageHeader like every page's tabs (TES-917); a tool without that header has it at the top.
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useParams } from 'react-router'
 import { Puzzle } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,7 +17,7 @@ import { toolKey, toolTabs } from '@/lib/nav-sections'
 import { useScrollFade } from '@/lib/hooks'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
-import { pageColumn } from '@/components/app/layout' // TES-880
+import { PageTabsSlot, pageColumn } from '@/components/app/layout' // TES-880
 
 type PluginTool = Tool & { plugin: string }
 
@@ -23,6 +25,8 @@ export function PluginToolPage() {
   const { plugin = '', tool = '' } = useParams()
   const tools = usePluginTools()
   const { loading, errors } = usePluginsContext()
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [top, setTop] = useState<HTMLElement | null>(null)
   const t = tools.find((x) => x.plugin === plugin && x.name === tool)
   if (!t) {
     if (loading) return <div className={cn('space-y-4 py-6 sm:py-8', pageColumn())}><Skeleton className="h-6 w-48" /><Skeleton className="h-40 w-full" /></div>
@@ -33,11 +37,15 @@ export function PluginToolPage() {
     )
   }
   const tabs = toolTabs(t, tools)
+  const many = tabs.length > 1, at = slot ?? top
   const C = t.component
   return (
     <div className="h-full overflow-y-auto">
-      {tabs.length > 1 && <ToolTabs tabs={tabs} current={t} />}
-      <PluginBoundary key={toolKey(t)} plugin={t.plugin} where={`the “${t.title}” tool`}><C plugin={t.plugin} /></PluginBoundary>
+      <div ref={setTop} className={cn('pt-6 empty:hidden', pageColumn())} />
+      <PageTabsSlot.Provider value={many ? setSlot : null}>
+        <PluginBoundary key={toolKey(t)} plugin={t.plugin} where={`the “${t.title}” tool`}><C plugin={t.plugin} /></PluginBoundary>
+      </PageTabsSlot.Provider>
+      {many && at && createPortal(<ToolTabs tabs={tabs} current={t} />, at)}
     </div>
   )
 }
@@ -50,27 +58,25 @@ function ToolTabs({ tabs, current }: { tabs: PluginTool[]; current: PluginTool }
   const ref = useScrollFade<HTMLElement>()
   useEffect(() => { ref.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [current, ref])
   return (
-    <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className={cn('flex items-center gap-3', pageColumn())}>
-        {/* No page title here: the sidebar names the page and each tab's own heading names the tab (TES-525). */}
-        <nav ref={ref} aria-label={root.title} className="-mb-px min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
-          <ul className="flex w-max items-stretch gap-1" data-testid="tool-tabs" data-tool={toolKey(root)}>
-            {tabs.map((x, i) => {
-              const on = x === current
-              const label = i === 0 ? x.tabTitle ?? x.title : x.title
-              return (
-                <li key={toolKey(x)} className="flex">
-                  <Link to={to(...toolPath(x.plugin, x.name))} aria-current={on ? 'page' : undefined} data-testid={`tool-tab-${x.plugin}-${x.name}`}
-                    className={cn('inline-flex h-11 items-center border-b-2 px-2.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
-                      on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-                    {label}
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </nav>
-      </div>
+    <div className="border-b">
+      {/* No page title here: the sidebar names the page and each tab's own heading names the tab (TES-525). */}
+      <nav ref={ref} aria-label={root.title} className="-mb-px min-w-0 overflow-x-auto [scrollbar-width:none]">
+        <ul className="flex w-max items-stretch gap-1" data-testid="tool-tabs" data-tool={toolKey(root)}>
+          {tabs.map((x, i) => {
+            const on = x === current
+            const label = i === 0 ? x.tabTitle ?? x.title : x.title
+            return (
+              <li key={toolKey(x)} className="flex">
+                <Link to={to(...toolPath(x.plugin, x.name))} aria-current={on ? 'page' : undefined} data-testid={`tool-tab-${x.plugin}-${x.name}`}
+                  className={cn('inline-flex h-11 items-center border-b-2 px-2.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+                    on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+                  {label}
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
     </div>
   )
 }

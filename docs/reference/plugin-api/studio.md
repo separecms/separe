@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Plugin API: Studio plugins
@@ -205,7 +205,7 @@ A tool can be a tab of another plugin's tool instead of a sidebar entry. Name th
 tools: [{ name: 'geo', title: 'AI visibility', icon: 'Sparkles', section: 'insights', parent: 'seo/seo', component: GeoTool }]
 ```
 
-- The parent's page gets a tab bar: the parent first, then its children. The parent's own tab reads its `tabTitle` (default: its `title`). The bar has no page title of its own, so each tool's own heading should name its tab.
+- The parent's page gets a tab bar under the heading of the open tool's `PageHeader`: the parent first, then its children. A tool without a `PageHeader` has the bar at the top. The parent's own tab reads its `tabTitle` (default: its `title`). The bar has no page title of its own, so each tool's own heading should name its tab.
 - Each tab keeps its own URL, so links into a tab, reloads and the back button work. The parent's sidebar entry stays active on every tab.
 - The command palette lists a tab as "*Parent* › *Tab*".
 - While the parent's plugin is off in the project, the tool keeps its own entry, in its own `section`. So set `section` too.
