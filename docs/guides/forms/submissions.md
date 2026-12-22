@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Forms: Submissions
@@ -220,15 +220,11 @@ A newsletter form in Separe collects the address; the newsletter service you use
 
 The example uses MailerLite. Any service with an HTTP API works the same way.
 
-1. Store the API token as a secret, limited to the service's host. The value is the whole header, `Bearer` included:
+1. Store the API token as a secret in the Studio, under **Automations › Secrets**:
 
-   ```bash
-   curl -X PUT "$SEPARE/v1/projects/$PROJECT/automation-secrets/MAILERLITE_AUTH" \
-     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{ "value": "Bearer <MailerLite API token>", "hosts": ["connect.mailerlite.com"] }'
-   ```
-
-   Or set it in the Studio under **Automations › Secrets**.
+   - **Name**: `MAILERLITE_AUTH`
+   - **Value**: the whole header, `Bearer <MailerLite API token>`
+   - **Allowed hosts**: `connect.mailerlite.com`
 
 2. Save the automation as `automations/newsletter-to-mailerlite.json`. Replace the group id with your MailerLite group:
 

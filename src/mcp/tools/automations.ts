@@ -31,7 +31,7 @@ const FORMAT = [
   'approval waits for a person (a task in the Inbox; branch with { "field": "$steps.<id>.decision", "op": "==", "value": "approved" }); waitFor waits for an event ($event in its filter) with a timeout. Both wait durably.',
   'Workflow: upsert_automation { dryRun: true } (validation) → test_automation on a real document or submission → upsert_automation (draft) → set_automation_enabled { enabled: true }. Or start from list_automation_templates.',
   'Debugging: get_automation_run (if/filter: explain; waitFor: why; steps: retries, fallback), retry_automation_run { fromStep }.',
-  'Without a tool (call_api): DELETE /v1/projects/<project>/automations/<id>; secrets PUT|DELETE …/automation-secrets/<NAME> { value, hosts? }; alerts GET …/automation-alerts, POST …/automation-alerts/<id>/acknowledge.',
+  'Without a tool (call_api): DELETE /v1/projects/<project>/automations/<id>; GET …/automation-secrets (names and hosts; a person sets them in the Studio: Automations › Secrets); alerts GET …/automation-alerts, POST …/automation-alerts/<id>/acknowledge.',
 ].join('\n')
 
 /** TES-699: what turning an automation on or off means, for the person who approves the held call. */

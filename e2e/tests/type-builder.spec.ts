@@ -128,21 +128,21 @@ test('build a type: palette, nesting, settings, undo, preview, review and save',
     await builder(page).getByRole('button', { name: 'Add field', exact: true }).click()
     await page.getByTestId('field-palette').locator('button[data-kind=reference]').dblclick()
     await expect(page.getByTestId('field-palette')).toBeHidden()
-    await expect(row(page, 'reference')).toHaveCount(1)
+    await expect(row(page, 'relation')).toHaveCount(1)
     await expect(builder(page).locator(':scope [data-testid=builder-field]')).toHaveCount(10)
 
     // Undo takes the reference away, redo brings it back; Move up from the keyboard menu reorders.
     await page.getByTestId('builder-undo').click()
-    await expect(row(page, 'reference')).toHaveCount(0)
+    await expect(row(page, 'relation')).toHaveCount(0)
     await page.getByTestId('builder-redo').click()
-    await expect(row(page, 'reference')).toBeVisible()
-    await row(page, 'reference').getByRole('button', { name: 'Actions for Reference' }).click()
+    await expect(row(page, 'relation')).toBeVisible()
+    await row(page, 'relation').getByRole('button', { name: 'Actions for Relation' }).click()
     await page.getByRole('menuitem', { name: 'Move up' }).click()
     const order = () => builder(page).locator('[data-testid=builder-field]').evaluateAll((els) => els.filter((e) => !e.parentElement?.closest('[data-testid=builder-field]')).map((e) => e.getAttribute('data-field')))
-    expect(await order()).toEqual(['name', 'bio', 'role', 'status', 'yearsOfExperience', 'listOfItems', 'reference', 'image'])
+    expect(await order()).toEqual(['name', 'bio', 'role', 'status', 'yearsOfExperience', 'listOfItems', 'relation', 'image'])
     // Keyboard reorder with the drag handle: Space, arrow up, Space.
     await keyboardReorder(page, row(page, 'image').last().getByRole('button', { name: /^Move Image\./ }), ['ArrowUp'])
-    await expect.poll(order).toEqual(['name', 'bio', 'role', 'status', 'yearsOfExperience', 'listOfItems', 'image', 'reference'])
+    await expect.poll(order).toEqual(['name', 'bio', 'role', 'status', 'yearsOfExperience', 'listOfItems', 'image', 'relation'])
     expect(await overflowX(page)).toBeLessThanOrEqual(1)
 
     // The preview is the editor's own form: the condition reacts.
@@ -178,12 +178,12 @@ test('build a type: palette, nesting, settings, undo, preview, review and save',
     await expect(page.getByTestId('builder-dirty')).toHaveCount(0)
 
     const t = await typeOf(api, pid, 'person')
-    expect(t.fields.map((f) => f.name)).toEqual(['name', 'bio', 'role', 'status', 'yearsOfExperience', 'listOfItems', 'image', 'reference'])
+    expect(t.fields.map((f) => f.name)).toEqual(['name', 'bio', 'role', 'status', 'yearsOfExperience', 'listOfItems', 'image', 'relation'])
     const by = Object.fromEntries(t.fields.map((f) => [f.name, f]))
     expect(by.status).toMatchObject({ type: 'string', title: 'Status', description: 'Where the profile is in its life', validation: { required: true }, options: { list: [{ value: 'draft', title: 'Draft' }, { value: 'live', title: 'Live' }] } })
     expect(by.yearsOfExperience).toMatchObject({ type: 'number', validation: { min: 0, max: 60, integer: true }, hidden: { field: 'status', op: '!=', value: 'live' } })
     expect(by.listOfItems.of[0].fields.map((f: { name: string }) => f.name)).toEqual(['title', 'image'])
-    expect(by.reference.to).toEqual([{ type: 'person' }])
+    expect(by.relation.to).toEqual([{ type: 'person' }])
     // Back to the explorer; the saved type shows the new fields.
     await builder(page).getByRole('button', { name: 'Back to the type' }).click()
     await expect(page.getByTestId('type-view')).toContainText('Years of experience')
@@ -745,7 +745,7 @@ test('TES-688: Authors under Publishing: Automatic names its field, a byline fie
     await s.getByRole('button', { name: 'Add a “Byline” field' }).click()
     await expect(auto).toContainText('Automatic: Byline (the first byline field)')
     await expect(s.getByRole('button', { name: 'Add a “Byline” field' })).toHaveCount(0)
-    await choose(page, s, 'Authors', 'Editor (reference)')
+    await choose(page, s, 'Authors', 'Editor (relation)')
     await expect(auto).toContainText('read the people from this field')
     expect(await overflowX(page)).toBeLessThanOrEqual(1)
     const review = await save(page)

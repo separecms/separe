@@ -133,6 +133,8 @@ export interface PaletteItem {
   formOnly?: boolean
   /** TES-866: the tab the field goes to when it is added to a type itself (made when the type has none of that title). */
   tab?: string
+  /** TES-911: not an entry of its own when a person adds a field: a setting of this entry makes it (a relation to several documents). */
+  settingOf?: string
 }
 
 export interface NamedType { name: string; title: string }
@@ -187,13 +189,13 @@ export const PALETTE: PaletteItem[] = [
   item('audio', 'Audio', 'An uploaded audio file or an embedded one', 'media', 'audio-lines', 'file', 'podcast sound music', () => ({ type: 'audio' })),
   item('embed', 'Embed', 'A post, a video or a player from another site', 'media', 'code-xml', 'line', 'oembed youtube instagram social', () => ({ type: 'embed' })),
 
-  item('reference', 'Reference', 'A link to one document of another type', 'relation', 'waypoints', 'ref', 'relation relationship link document author', (ctx) => ({ type: 'reference', to: ctx.documentTypes.slice(0, 1).map((t) => ({ type: t.name })) })),
-  item('references', 'List of references', 'Links to several documents, in an order you choose', 'relation', 'list-tree', 'list', 'relation relationship related documents many', (ctx) => ({ type: 'array', of: [{ type: 'reference', to: ctx.documentTypes.slice(0, 1).map((t) => ({ type: t.name })) }] })),
+  item('reference', 'Relation', 'Points at documents of the types you choose: one, or several in an order', 'relation', 'waypoints', 'ref', 'reference references list relationship link related documents author several many', (ctx) => ({ type: 'reference', to: ctx.documentTypes.slice(0, 1).map((t) => ({ type: t.name })) })),
+  { ...item('references', 'Relation to several', 'Points at several documents, in an order editors choose', 'relation', 'list-tree', 'list', 'relation relationship related documents many', (ctx) => ({ type: 'array', of: [{ type: 'reference', to: ctx.documentTypes.slice(0, 1).map((t) => ({ type: t.name })) }] })), settingOf: 'reference' },
   // TES-569: who wrote it, with roles (author, photos, editing, contributor); SEO, GEO, feeds and author archives read it.
   item('byline', 'Byline: several people with roles', 'Authors, photos and editing credits, in display order', 'relation', 'users-round', 'person', 'byline authors author credits contributors photographer editor writers co-author people',
     (ctx) => { const t = ctx.documentTypes.find((x) => /^(authors?|persons?|people|writers?)$/i.test(x.name)) ?? ctx.documentTypes[0]; return { type: 'byline', to: t ? [{ type: t.name }] : [] } }),
   item('user', 'Person', 'A member of this project', 'relation', 'user-round', 'person', 'user owner assignee author member', () => ({ type: 'user' })),
-  item('link', 'Link', 'A link to a document or a web address, with a label', 'relation', 'external-link', 'line', 'button cta internal external', () => ({ type: 'link' })),
+  item('link', 'Link', 'A relation to a document, or a web address, with a label', 'relation', 'external-link', 'line', 'button cta internal external', () => ({ type: 'link' })),
   // TES-482 (N2): computed properties (nothing stored): a calculation over related documents, and an expression.
   item('rollup', 'Rollup', 'A count, sum, date or percentage over the documents of a relation. Computed, nothing stored', 'relation', 'sigma', 'number', 'computed calculated count sum average total aggregate relation notion', () => ({ type: 'rollup', options: { relation: '', calc: 'count' } })),
 
@@ -281,6 +283,24 @@ export function paletteFor(ctx: BuilderContext, opts: { form?: boolean; singleto
         () => ({ type: t.name })), ...(p.tab ? { tab: p.tab } : {}) }
     }),
   ]
+}
+
+/** TES-911: the entries a person picks from: one per idea (one Relation; whether it takes several documents is its setting). */
+export const offeredKinds = (items: PaletteItem[]): PaletteItem[] => items.filter((i) => !i.settingOf)
+
+/**
+ * TES-911: the relation on the other side (`inverse`, src/schema/inverse.ts): offered on a top-level relation of a
+ * document type that is not a form and not translated per language, as the schema check asks.
+ */
+export const takesInverse = (t: Json, f: Json, top: boolean): boolean => {
+  const refs = f.type === 'array' ? memberTypes(f) : []
+  return top && t.type === 'document' && !t.form && !f.localized && (f.type === 'reference' || f.type === 'byline' || (refs.length > 0 && refs.every((m) => m.type === 'reference')))
+}
+/** The name and title a relation gets on the other side until someone changes them: the plural of the type that holds it. */
+export function inverseFor(t: Json): { name: string; title: string } {
+  const one = String(t.title || titleFromName(String(t.name ?? 'document')))
+  const title = /[^aeiou]y$/i.test(one) ? `${one.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/i.test(one) ? (/[^s]s$/i.test(one) ? one : `${one}es`) : `${one}s`
+  return { name: camelName(title) || 'relatedFrom', title }
 }
 
 /** Search the palette by title, description and keywords (every word must match). */
@@ -769,6 +789,7 @@ export function draftIssues(d: Draft, ctx: BuilderContext, opts: { existingTypes
         if (!to.length) say(`${label} needs at least one type to point at`)
         for (const x of to) if (!docTypes.has(x)) say(`${label} points at "${x}", which is not a document type of this schema`)
       }
+      if (isObj(f.inverse) && !FIELD_NAME_RE.test(String(f.inverse.name ?? ''))) say(`${label}: the name on the other side may use letters, digits and "_", starting with a letter`)
       if (f.type === 'array' && !memberTypes(f).length) say(`${label} is a list without an item type`)
       // TES-482 (N2): rollups and formulas are top-level fields of document types; the server checks the rest.
       if (f.type === 'rollup' || f.type === 'formula') {

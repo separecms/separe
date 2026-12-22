@@ -215,6 +215,7 @@ defineField({ name: 'activeCategory', type: 'reference', to: [{ type: 'category'
   options: { filter: 'isActive == true' } }),
 ```
 
+- In the type builder, both are one entry: **Relation**. Choose the types it points at, and **Several documents** for a list.
 - `to` lists the allowed document types. A reference to another type fails with `reference_type`.
 - Several references are an `array` of `reference` members. Each document is listed once; `validation: { unique: false }` allows repeats.
 - One of several can be the main one, like a post's primary category: `options: { primary: true }` adds `primaryCategory` next to `categories`. See [Primary item](../../reference/schema/field-types.md#primary-item).
