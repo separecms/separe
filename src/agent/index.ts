@@ -7,7 +7,7 @@ import type { AgentTag, ApiToken, PreparedWrite } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { AgentStore, type Proposal } from './store.ts'
 import type { Doc } from '../query/index.ts'
-import { approvalFor } from '../ai/provenance.ts'
+import { approvalFor, isPerson, stampOf } from '../ai/provenance.ts'
 import { OAuthServer } from './oauth.ts'
 import { AgentActions } from './actions.ts'
 import { RateLimiter, perMinute } from '../lib/rate-limit.ts'
@@ -207,6 +207,27 @@ export class AgentService {
       }
       this.propose(ctx, { before, after: d, tag, actor: w.author, actorLabel, transactionId: w.transactionId }, p ?? null)
     }
+  }
+
+  /**
+   * TES-931, TES-936: a person keeps an agent's change in the draft; nothing is published. The review closes, and the
+   * draft's AI-written content counts as reviewed (TES-560).
+   */
+  keepDraft(ctx: Ctx, id: string, more: Record<string, unknown> = {}) {
+    const p = this.store.proposalsOf(ctx.ds.id, [id]).get(id)
+    const draft = this.app.store.load(ctx.ds).get(`drafts.${id}`)
+    const stamp = draft && stampOf(draft._ai)
+    if (isPerson(ctx.access) && stamp && !stamp.reviewedAt) this.app.content.actions(ctx, [{ actionType: 'review', id, draftOnly: true }])
+    if (!p) return
+    this.store.resolveProposal(ctx.ds.id, id)
+    clearApprovals(this.app, ctx.project.id, `review:${ctx.ds.name}:${id}`)
+    const ref = documentRef(this.app, ctx, id)
+    this.app.activity.record({
+      action: 'agent.review_approved', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access,
+      target: { type: 'document', id, label: ref.label }, docType: p.type,
+      summary: `Approved the change of ${p.actorLabel || 'an agent'} to ${docName(ref.label, id)} (kept in the draft)`,
+      details: { kind: 'approve', proposedBy: p.actorLabel, agent: p.agent, edits: p.edits, humanEdited: p.humanEdited, ...more },
+    })
   }
 
   /** Put an agent's change to a draft (`before` → `after`) in the review queue, joined with what of it waits there already. */
