@@ -540,11 +540,17 @@ test('http.request, webhook.send and email.send; secrets are revealed only in re
 
 test('secrets HTTP API: write-only values, automations:write, other projects denied', async () => {
   const http = createHttpApp(app)
-  const call = async (method: string, path: string, token: string, body?: unknown) => {
-    const res = await http.request(`http://cms.test${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  const call = async (method: string, path: string, token: string | { cookie: string; csrf: string }, body?: unknown) => {
+    const res = await http.request(`http://cms.test${path}`, { method, headers: { ...(typeof token === 'string' ? { authorization: `Bearer ${token}` } : { cookie: `separe_session=${token.cookie}`, 'x-csrf-token': token.csrf }), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
     return { status: res.status, json: await res.json() as any }
   }
-  const writer = app.admin.createToken({ projectId: project.id, label: 'aw', permissions: ['automations:write'] }).secret
+  // TES-951: people set secrets, in a Studio session: `admin` and `writer` (automations:write, no admin) are cookies.
+  const role = app.identity.store.createRole(project.id, { name: 'Automation writer', permissions: ['content:read', 'automations:write'] })
+  const person = app.admin.createUser({ email: 'secret-writer@example.com', name: 'Secret Writer', status: 'active' })
+  app.identity.store.setMember(project.id, person.id, 'viewer', role.id)
+  const writer = app.admin.createSession(person.id)
+  const admin = app.admin.createSession(owner.id)
+  const token = app.admin.createToken({ projectId: project.id, label: 'aw', permissions: ['admin'] }).secret
   const reader = app.admin.createToken({ projectId: project.id, label: 'ar', permissions: ['automations:read', 'automations:run'] }).secret
   const other = app.admin.createProject({ name: 'Elsewhere', ownerId: owner.id })
   const foreign = app.admin.createToken({ projectId: other.id, label: 'x', permissions: ['admin'] }).secret
@@ -556,6 +562,7 @@ test('secrets HTTP API: write-only values, automations:write, other projects den
   const s = list.json.secrets.find((x: any) => x.name === 'SLACK_URL')
   assert.equal(s.hint, '…th-2')
   assert.ok(!JSON.stringify(list.json).includes('very-secret'))
+  assert.equal((await call('PUT', `${base}/SLACK_URL`, token, { value: 'from-a-token-1234' })).json.error.code, 'studio_only')
   assert.equal((await call('GET', base, reader)).status, 403)
   assert.equal((await call('PUT', `${base}/X`, reader, { value: 'y' })).status, 403)
   assert.ok([403, 404].includes((await call('GET', base, foreign)).status))
@@ -563,7 +570,6 @@ test('secrets HTTP API: write-only values, automations:write, other projects den
   assert.equal((await call('DELETE', `${base}/SLACK_URL`, writer)).status, 200)
   assert.equal((await call('DELETE', `${base}/SLACK_URL`, writer)).status, 404)
   // TES-450: hosts with the value (automations:write); hosts alone need project admin.
-  const admin = app.admin.createToken({ projectId: project.id, label: 'adm', permissions: ['admin'] }).secret
   assert.equal((await call('PUT', `${base}/ERP_KEY`, writer, { value: 'k-0123456789abcdef', hosts: ['ERP.example.com', '*.example.net'] })).status, 201)
   assert.deepEqual((await call('GET', base, writer)).json.secrets.find((x: any) => x.name === 'ERP_KEY').hosts, ['erp.example.com', '*.example.net'])
   const widen = await call('PUT', `${base}/ERP_KEY`, writer, { hosts: ['attacker.test'] })

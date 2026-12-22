@@ -4,6 +4,7 @@
 //   PUT    /v1/projects/:pid/automation-secrets/:name  { value, hosts? } → 201 created | 200 updated; { hosts } alone
 //          changes the hosts of a stored secret (project admin, TES-450)
 //   DELETE /v1/projects/:pid/automation-secrets/:name
+// Writes are a person's, in a Studio session (TES-951, src/auth/agent-boundaries.ts); agents and tokens read the list.
 // Permission: automations:write. Writes and deletes are refused in an archived project. The automation routes, MCP tools and CLI are WS-M's (src/server/routes/automations.ts).
 import type { App } from '../context.ts'
 import { automations } from '../../automations/service.ts'
