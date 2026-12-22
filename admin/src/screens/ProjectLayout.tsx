@@ -44,7 +44,8 @@ import { useLinksLive } from '@/lib/links' // TES-482
 import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // TES-287, TES-311
 import { useInboxStream } from '@/lib/inbox' // TES-843
 import { DASHBOARD, isProjectSection, sectionHelp, toolInUse, toolOpen, type ProjectTool } from '@/lib/tools'
-import { SETTINGS_SECTIONS } from '@/lib/nav'
+import { SETTINGS } from '@/lib/nav'
+import { locate } from '@/lib/nav-tree'
 import { PageTrail, type Crumb } from '@/components/app/layout' // TES-880
 import { SkipLink } from '@/components/app/SkipLink'
 import { PanelToggle } from '@/components/app/PanelToggle'
@@ -185,8 +186,8 @@ function ProjectTrail({ children }: { children: ReactNode }) {
     const out: Crumb[] = [{ label: name, to: p.to('dashboard'), testId: 'crumb-project' }]
     if (section !== 'settings') return out
     out.push({ label: 'Settings', to: p.to('settings'), testId: 'crumb-settings' })
-    const s = SETTINGS_SECTIONS.find((x) => x.id === sub)
-    if (s?.tabs && s.tabs.length > 1) out.push({ label: s.label, to: p.to('settings', s.id), testId: 'crumb-settings-section' })
+    const s = locate(SETTINGS, sub ? [sub] : [])?.node
+    if (s?.pages && s.pages.length > 1) out.push({ label: s.label, to: p.to('settings', s.id), testId: 'crumb-settings-section' })
     return out
   }, [section, sub, name, p.pid, p.ds])
   return <PageTrail.Provider value={trail}>{children}</PageTrail.Provider>

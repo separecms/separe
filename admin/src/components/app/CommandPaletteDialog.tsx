@@ -40,7 +40,8 @@ import { forgetRecent, recentDocs } from '@/lib/recent'
 import { useDocSearch, docSlug } from '@/lib/docs'
 import { DASHBOARD, toolInUse, type ProjectTool } from '@/lib/tools'
 import { useProjectTools } from '@/components/plugins/useProjectTools' // every tool the person may open, in the sidebar's sections and order
-import { visibleSettings } from '@/lib/nav'
+import { SETTINGS, visibleSettings } from '@/lib/nav'
+import { destinations } from '@/lib/nav-tree'
 import { pluginIcon } from '@/components/plugins/PluginsProvider'
 import { needsDocumentLoad } from '@/lib/csp'
 import { useStructureDestinations } from '@/components/structure/PaletteItems' // WS-J
@@ -232,11 +233,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     const help: Row = { value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go(p.to('help')) }
     // TES-879: Tasks is the Inbox's All tasks tab.
     const allTasks: Row = { value: 'go:inbox/tasks', label: 'All tasks', trail: 'Inbox', icon: ListChecks, hint: 'Every task of the project: AI proposals, agent drafts, requests, automation approvals and failed schedules', kind: 'Page', keywords: 'tasks approvals proposals requests queue', run: () => go(tasksTo(p.to)) }
-    const settings: Row[] = visibleSettings(p).flatMap((t) => [
-      { value: `settings:${t.id}`, label: t.label, trail: 'Settings', icon: t.icon, hint: t.hint, kind: 'Settings', keywords: t.id, run: () => go(p.to('settings', t.id)) },
-      // Each tab of a section is a destination of its own (Settings › API › Webhooks).
-      ...(t.tabs ?? []).map((x): Row => ({ value: `settings:${t.id}/${x.id}`, label: x.label, trail: `Settings › ${t.label}`, icon: t.icon, kind: 'Settings', keywords: x.id, run: () => go(p.to('settings', t.id, x.id)) })),
-    ])
+    // Each tab of a section is a destination of its own (Settings › API › Webhooks).
+    const settings: Row[] = destinations(SETTINGS, visibleSettings(p)).map((d) => ({ value: `settings:${d.key}`, label: d.label, trail: d.trail, icon: d.node.icon, hint: d.hint, kind: 'Settings', keywords: (d.page ?? d.node).id, run: () => go(p.to('settings', ...d.path)) }))
     // 2026-11-17: each plugin that is on with project settings, and each of its pages (Settings › Modules & plugins › SEO › Analysis).
     for (const x of pluginSettings ?? []) {
       settings.push({ value: `settings:plugin-settings/${x.name}`, label: x.title, trail: 'Settings › Modules & plugins', icon: pluginIcon(x.icon) as Icon, hint: `${x.title} settings for this project`, kind: 'Settings', keywords: `${x.name} plugin settings options`, run: () => go(p.to('settings', 'plugin-settings', x.name)) })

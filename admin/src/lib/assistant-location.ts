@@ -8,7 +8,8 @@ import { useEffect, useState } from 'react'
 import { create } from '@/components/app/store'
 import { sentenceCase } from './labels'
 import { toolOf } from './tools'
-import { SETTINGS_SECTIONS } from './nav'
+import { SETTINGS } from './nav'
+import { locate } from './nav-tree'
 import { ORG_SECTIONS } from './organizations'
 import { findAdminItem } from '@/screens/instance/nav'
 
@@ -52,7 +53,7 @@ export function useAssistantLocation(loc: ScreenLocation) {
 const screenId = (s: string) => { const id = s.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 64); return /^[a-z]/.test(id) ? id : `screen-${id}`.slice(0, 64) }
 const cap = (v: string) => (v.length > MAX.value ? `${v.slice(0, MAX.value - 1)}…` : v)
 
-const joined = (ids: string[], labels: string[]) => ({ id: screenId(ids.join('.')), label: labels.join(' › ') })
+const joined = (ids: (string | undefined)[], labels: (string | undefined)[]) => ({ id: screenId(ids.filter(Boolean).join('.')), label: labels.filter(Boolean).join(' › ') })
 
 /** TES-781: the screens outside projects (Server admin, organizations, Account, the project list). */
 function outsideScreen(parts: string[]): { id: string; label: string } | null {
@@ -87,10 +88,8 @@ export function routeScreen(pathname: string): { id: string; label: string } {
   const [section, ...rest] = parts[0] === 'p' ? parts.slice(3) : parts
   if (!section) return { id: 'home', label: 'Project home' }
   if (section === 'settings') {
-    const sec = SETTINGS_SECTIONS.find((x) => x.id === (rest[0] ?? 'general'))
-    const tab = sec?.tabs?.find((x) => x.id === rest[1])
-    if (!sec) return { id: 'settings', label: 'Settings' }
-    return { id: screenId(['settings', sec.id, ...(tab ? [tab.id] : [])].join('.')), label: ['Settings', sec.label, ...(tab ? [tab.label] : [])].join(' › ') }
+    const at = locate(SETTINGS, rest.length ? rest : ['general'])
+    return joined(['settings', at?.node.id, at?.page?.id], ['Settings', at?.node.label, at?.page?.label])
   }
   const item = toolOf(section)
   if (item) return { id: item.id, label: item.label }

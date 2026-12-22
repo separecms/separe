@@ -5,19 +5,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { studioModule } from './studio-modules.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 
 /** The project settings sections and their tabs, read from the Studio's navigation. */
-function settingsNav(): Map<string, string[] | null> {
-  const src = readFileSync(join(ROOT, 'admin/src/lib/nav.ts'), 'utf8')
-  const block = src.slice(src.indexOf('export const SETTINGS_SECTIONS'), src.indexOf('export const SETTINGS_GROUPS'))
-  const nav = new Map<string, string[] | null>()
-  for (const m of block.matchAll(/\{ id: '[^']+', label: '([^']+)', icon:[^\n]*(?:\n\s+(?:\/\/[^\n]*\n\s+)*tabs: \[([^\]]*)\])?/g)) {
-    nav.set(m[1], m[2] ? [...m[2].matchAll(/label: '([^']+)'/g)].map((t) => t[1]) : null)
-  }
-  return nav
-}
+const { SETTINGS } = await studioModule('lib/nav')
+const settingsNav = (): Map<string, string[] | null> => new Map(SETTINGS.nodes.map((n: any) => [n.label, n.pages?.map((x: any) => x.label) ?? null]))
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'releases', '.next', 'test', 'changes'])
 function files(dir: string, out: string[] = []): string[] {

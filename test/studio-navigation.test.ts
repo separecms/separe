@@ -13,9 +13,9 @@ import { studioModule } from './studio-modules.ts'
 const FILE = join(import.meta.dirname, 'snapshots/studio-navigation.json')
 const ROOT = join(import.meta.dirname, '..')
 type Any = any
-const nav = await studioModule('lib/nav')
+const { SETTINGS, visibleSettings } = await studioModule('lib/nav')
 const { TOOLS, allowedTools, isProjectSection, pluginTool, sectionHelp, sidebarTools, toolInUse } = await studioModule('lib/tools')
-const { refusal } = await studioModule('lib/nav-tree')
+const { grouped, locate, refusal, resolve } = await studioModule('lib/nav-tree')
 const { searchSettings } = await studioModule('lib/nav-rules')
 const { groupNav, topTools } = await studioModule('lib/nav-sections')
 const orgs = await studioModule('lib/organizations')
@@ -68,29 +68,22 @@ const palette = (p: Any) => allowedTools(p).map((t: Any) => t.id).join(' ')
 const defaults = (p: Any) => sidebarTools(p).join(' ')
 
 // ------------------------------------------------------------------------------------------------ settings
-const ITEM_TABS = ['data/datasets', 'data/backups', 'ai/instructions', 'ai/calls', 'ai/agents', 'members/members', 'members/profiles']
-const settingsList = (): Any[] => nav.SETTINGS_SECTIONS.map((s: Any) => ({ id: s.id, label: s.label, icon: icon(s.icon), group: s.group, hint: s.hint, ...(s.tabs ? { tabs: s.tabs.map((t: Any) => `${t.id}: ${t.label}`) } : {}) }))
-const settingsSeen = (p: Any): string[] => nav.SETTINGS_GROUPS.map((g: string) => `${g}: ${nav.visibleSettings(p).filter((s: Any) => s.group === g).map((s: Any) => s.id + (s.tabs ? `[${s.tabs.map((t: Any) => t.id).join(' ')}]` : '')).join(' ')}`)
-const settingsSearch = (p: Any, q: string) => searchSettings(nav.visibleSettings(p), q).map((h: Any) => (h.tab ? `${h.id}/${h.tab.id}` : h.id)).join(' ')
+const settingsList = (): Any[] => SETTINGS.nodes.map((s: Any) => ({ id: s.id, label: s.label, icon: icon(s.icon), group: s.group, hint: s.hint, ...(s.pages ? { tabs: s.pages.map((t: Any) => `${t.id}: ${t.label}`) } : {}) }))
+const pagesOf = (n: Any) => n.id + (n.pages ? `[${n.pages.map((x: Any) => x.id).join(' ')}]` : '')
+const settingsSeen = (p: Any): string[] => SETTINGS.groups.map((g: Any) => `${g.label}: ${(grouped(SETTINGS, visibleSettings(p)).find((x: Any) => x.id === g.id)?.items ?? []).map(pagesOf).join(' ')}`)
+const settingsSearch = (p: Any, q: string) => searchSettings(visibleSettings(p), q).map((h: Any) => (h.tab ? `${h.id}/${h.tab.id}` : h.id)).join(' ')
+/** What resolve() answers, in words. */
+function answer(a: Any, page: (a: Any) => string, off = (x: Any) => `module ${x.module} is off`): string {
+  return a.kind === 'page' ? page(a) : a.kind === 'off' ? off(a) : a.kind === 'to' ? `→ ${a.to.join('/')}` : 'unknown'
+}
 /** What settings/<address> answers: the screen, a module that is off, no such section, or another address. */
 function settingsAt(p: Any, address: string): string {
-  const [section, sub, item] = address.split('/').filter(Boolean)
-  if (section === 'plugin-settings') return sub ? `plugin settings${item ? ' (item)' : ''}` : `→ ${nav.visibleSettings(p).some((s: Any) => s.id === 'plugins') ? 'plugins' : nav.visibleSettings(p)[0]?.id ?? 'members'}`
-  const sec = nav.SETTINGS_SECTIONS.find((s: Any) => s.id === section)
-  if (sec?.module && !p.moduleOn(sec.module)) return `module ${sec.module} is off`
-  const offTab = sec?.tabs?.find((t: Any) => t.id === sub)
-  if (offTab?.module && !p.moduleOn(offTab.module)) return `module ${offTab.module} is off`
-  const sections = nav.visibleSettings(p)
-  const current = sections.find((s: Any) => s.id === section)
-  if (section && !sec) return 'unknown'
-  if (!current) return `→ ${sections[0]?.id ?? 'members'}`
-  const tab = current.tabs?.find((t: Any) => t.id === sub) ?? current.tabs?.[0]
-  if (current.tabs && sub && tab?.id !== sub) return `→ ${current.id}`
-  const key = tab ? `${current.id}/${tab.id}` : current.id
-  if (item && !ITEM_TABS.includes(key)) return `→ ${current.id}/${sub}`
-  return `${key}${item ? ' (item)' : ''}`
+  const segs = address.split('/').filter(Boolean)
+  // Pages of a plugin's settings sit outside the tree (SettingsPage.tsx).
+  if (segs[0] === 'plugin-settings') return segs[1] ? `plugin settings${segs[2] ? ' (item)' : ''}` : /^→/.test(settingsAt(p, 'plugins')) ? settingsAt(p, 'plugins') : '→ plugins'
+  return answer(resolve(SETTINGS, segs, p), (a) => `${a.node.id}${a.page ? `/${a.page.id}` : ''}${a.page && a.rest.length ? ' (item)' : ''}`)
 }
-const SETTINGS_ADDRESSES = ['', 'nothing', 'nothing/at/all', 'plugin-settings', 'plugin-settings/seo', 'plugin-settings/seo/analysis', ...nav.SETTINGS_SECTIONS.flatMap((s: Any) => [s.id, ...(s.tabs ? [`${s.id}/nothing`, ...s.tabs.flatMap((t: Any) => [`${s.id}/${t.id}`, `${s.id}/${t.id}/one`])] : [`${s.id}/one`])])]
+const SETTINGS_ADDRESSES = ['', 'nothing', 'nothing/at/all', 'plugin-settings', 'plugin-settings/seo', 'plugin-settings/seo/analysis', ...SETTINGS.nodes.flatMap((s: Any) => [s.id, ...(s.pages ? [`${s.id}/nothing`, ...s.pages.flatMap((t: Any) => [`${s.id}/${t.id}`, `${s.id}/${t.id}/one`])] : [`${s.id}/one`])])]
 
 // ------------------------------------------------------------------------------------------------ server admin
 const adminList = (): Any[] => admin.ADMIN_NAV.map((g: Any) => ({ id: g.id, label: g.label, items: g.items.map((i: Any) => ({ id: i.id, label: i.label, icon: icon(i.icon), hint: i.hint, keywords: i.keywords, ...(i.wide ? { wide: true } : {}),
@@ -180,4 +173,10 @@ test('the navigation of the Studio per role, module state and level', () => {
   if (process.env.SEPARE_UPDATE_SNAPSHOTS === '1') writeFileSync(FILE, JSON.stringify(actual, null, 1) + '\n')
   const want = JSON.parse(readFileSync(FILE, 'utf8'))
   for (const k of new Set([...Object.keys(want), ...Object.keys(actual)])) assert.deepEqual(actual[k], want[k], k)
+})
+
+test('every settings page has a screen', () => {
+  const src = readFileSync(join(ROOT, 'admin/src/screens/settings/SettingsPage.tsx'), 'utf8')
+  const screens = [...src.slice(src.indexOf('const SCREENS'), src.indexOf('export function SettingsPage')).matchAll(/^ {2}'?([\w/-]+)'?: \(/gm)].map((m) => m[1])
+  assert.deepEqual(screens.sort(), SETTINGS.nodes.flatMap((n: Any) => (n.pages ? n.pages.map((x: Any) => `${n.id}/${x.id}`) : [n.id])).sort())
 })

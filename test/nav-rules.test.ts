@@ -35,8 +35,8 @@ test('pin targets: the keys the server takes and where they open', () => {
 test('settings search: sections by label, hint and id; tabs by their label', () => {
   const sections = [
     { id: 'general', label: 'General', hint: 'Name, project ID, default dataset, archive and delete' },
-    { id: 'api', label: 'API', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks', tabs: [{ id: 'tokens', label: 'Tokens' }, { id: 'webhooks', label: 'Webhooks' }] },
-    { id: 'languages', label: 'Languages & URLs', hint: 'Languages, fallbacks, URL structure and redirects', tabs: [{ id: 'languages', label: 'Languages & URLs' }, { id: 'redirects', label: 'Redirects' }] },
+    { id: 'api', label: 'API', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks', pages: [{ id: 'tokens', label: 'Tokens' }, { id: 'webhooks', label: 'Webhooks' }] },
+    { id: 'languages', label: 'Languages & URLs', hint: 'Languages, fallbacks, URL structure and redirects', pages: [{ id: 'languages', label: 'Languages & URLs' }, { id: 'redirects', label: 'Redirects' }] },
   ]
   const ids = (q: string) => searchSettings(sections, q).map((h) => (h.tab ? `${h.id}/${h.tab.id}` : h.id))
   assert.deepEqual(ids(''), [])
