@@ -192,9 +192,14 @@ test('translation job: a page of its own; accept a translation there; reload; ba
   await page.reload()
   await expect(page.getByTestId('job-page')).toHaveAttribute('data-state', 'ready')
 
-  // Accept from the job page publishes the translation.
+  // Accept from the job page keeps the draft; Publish… is its own confirmed step.
   await item.getByRole('button', { name: new RegExp(`^Accept .*${title}.*\\(de\\)`) }).click()
   await expect(item).toHaveAttribute('data-status', 'accepted')
+  await expect(item.getByTestId('job-item-status')).toHaveText('Accepted, not published')
+  expect(await groq(api, '*[_translationOf == $id && _lang == "de"][0].title', 'published', { id })).toBeNull()
+  await item.getByRole('button', { name: `Publish ${title} (de)…` }).click()
+  await page.getByTestId('translations-publish-confirm').click()
+  await expect(page.getByTestId('translations-publish-dialog')).toHaveCount(0)
   await expect.poll(() => groq(api, '*[_translationOf == $id && _lang == "de"][0].title', 'published', { id })).toBe(`DE ${title}`)
 
   await page.getByTestId('job-back').click()
