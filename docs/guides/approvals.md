@@ -164,9 +164,12 @@ The people who changed the draft do not approve it (`403 review_own_change`). Au
 
 - everyone who changed the draft since it was last published or discarded, not only the last one;
 - the person behind a personal agent token or an OAuth connection that changed it;
+- the person who created the API token that changed it (of the project, the organization or the server), also after the token is deleted;
 - the person who applied an agent's proposal to it.
 
-Someone who only asked for the review, without a change, may approve. A project API token has no person behind it, so its changes have no author.
+Someone who only asked for the review, without a change, may approve. Whoever created a custom agent may approve what the agent wrote.
+
+If an integration writes drafts with a token, let somebody other than the token's creator approve them.
 
 For a document in a release, the authors are the people who changed that version.
 
