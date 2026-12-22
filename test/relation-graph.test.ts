@@ -54,8 +54,8 @@ test('the walker finds every way to point at a document, once per place, with it
     body: [{ _type: 'block', _key: 'b', children: [{ _type: 'span', text: 'x', marks: ['m'] }, { _type: 'mention', _key: 'c', _ref: 'm1' }, { _type: 'mention', user: 'usr_1' }, { _type: 'aside', about: ref('i1') }],
       markDefs: [{ _key: 'm', _type: 'link', reference: ref('l2') }, { _key: 'h', _type: 'link', href: 'https://example.com' }] }, { _type: 'syncedBlock', _key: 's', _ref: 's1' }],
     cover: { _type: 'image', asset: ref('image-abc') } } as never, type, (r) => seen.push(r))
-  assert.deepEqual(seen.map((r) => `${r.kind} ${r.field} ${r.target}${r.inline ? ' inline' : ''}`), [
-    'field author a1', 'parent parent p1', 'field nested a2', 'field cta l1', 'extra extraProperties e1', 'mention body m1', 'field body i1 inline', 'link body l2', 'synced body s1', 'field cover image-abc'])
+  assert.deepEqual(seen.map((r) => `${r.kind} ${r.field} ${r.target}`), [
+    'field author a1', 'parent parent p1', 'field nested a2', 'field cta l1', 'extra extraProperties e1', 'mention body m1', 'field body i1', 'link body l2', 'synced body s1', 'field cover image-abc'])
   assert.equal(seen[0].title, 'Written by')
   assert.equal(seen[4].title, 'Client')
   assert.equal(seen[5].path, undefined, 'paths only with detail')
@@ -162,6 +162,18 @@ test('findings: nothing points at it, the most linked, a missing target, one tha
   await mutate([{ delete: { id: 'drafts.p2' } }])
   // The number of links of a document is the total of its backlinks.
   for (const d of f.mostLinked) assert.equal(ok(await h.call('GET', `${P}/data/backlinks/production/${d.id}`)).json.total, d.links, d.id)
+})
+
+test('TES-953: a reference inside an inline object of a text is a backlink too, and only for who may read its source', async () => {
+  const aside = (id: string, to: string, extra: Record<string, unknown> = {}) => put({ _id: id, _type: 'post', title: id, ...extra,
+    body: [{ _type: 'block', _key: 'b', markDefs: [], children: [{ _type: 'span', _key: 's', text: 'See ', marks: [] }, { _type: 'aside', _key: 'a', about: ref(to) }] }] })
+  await mutate([put({ _id: 'inl-target', _type: 'post', title: 'Target' }), aside('inl-open', 'inl-target'), aside('inl-hidden', 'inl-target', { _visibility: 'private' })])
+  const links = async (auth: Auth) => ok(await h.call('GET', `${P}/data/backlinks/production/inl-target?perspective=published`, auth)).json
+  const all = await links({})
+  assert.deepEqual(all.backlinks.map((b: any) => b.id).sort(), ['inl-hidden', 'inl-open'])
+  assert.deepEqual(all.backlinks[0].via.map((v: any) => [v.kind, v.field]), [['field', 'body']])
+  assert.deepEqual((await links({ token: publicOnly })).backlinks.map((b: any) => b.id), ['inl-open'])
+  await mutate(['inl-open', 'inl-hidden', 'inl-target'].map((id) => ({ delete: { id } })))
 })
 
 test('the graph follows writes', async () => {
