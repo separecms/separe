@@ -307,6 +307,19 @@ test('Do it: the whole task in one answer: the model, the terms, the drafts, eac
   assert.equal((await act(admin, t.conv, t.proposals[0].id, 'undo')).json.error.code, 'schema_undo_loses_content')
 })
 
+test('TES-947: reading the content model of a project with private types is not reading text from outside', async () => {
+  const minutes = change([{ op: 'add_field', type: 'post', field: field('Minutes', 'minutes', 'number') }])
+  for (const read of [{ name: 'get_schema', args: {} }, { name: 'get_schema', args: { type: 'lead' } }]) {
+    await reset()
+    const t = await turn(admin, [read, minutes], { mode: 'do' })
+    assert.deepEqual([t.proposals[0].status, t.proposals[0].asks], ['applied', undefined], `${JSON.stringify(read)}: ${JSON.stringify(t.results).slice(0, 600)}`)
+  }
+  // A private document no member wrote still ends it.
+  await reset()
+  const t = await turn(admin, [{ name: 'get_schema', args: {} }, { name: 'get_documents', args: { ids: ['l1'] } }, minutes], { mode: 'do' })
+  assert.deepEqual([t.proposals[0].status, t.proposals[0].asks?.reason], ['pending', 'outside_text'])
+})
+
 test('Do it: deleting, removing, converting, renaming, stricter rules, clearing values, changed terms and publishing always ask', async () => {
   await reset(); await clearTopics()
   const asks = async (changes: unknown[], reason: string) => {

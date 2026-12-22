@@ -135,7 +135,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
       },
     },
     {
-      name: 'get_schema', toolset: 'content', group: 'content.read', annotations: { title: 'Get schema', ...ANN.read }, description: 'The content model by format: "compact" (default: every type with its fields and the rules), "full" (JSON type definitions; with type, one type with the value shape of each field), ' +
+      name: 'get_schema', modelOnly: true, toolset: 'content', group: 'content.read', annotations: { title: 'Get schema', ...ANN.read }, description: 'The content model by format: "compact" (default: every type with its fields and the rules), "full" (JSON type definitions; with type, one type with the value shape of each field), ' +
         '"json-schema" (JSON Schema 2020-12 of the stored documents, optionally one type), "typescript" (declarations for website code), ' +
         '"field-types" (each field type: value shape, options; with type: one), "guide" (how to write a type definition; read it before upsert_type) or "versions" (saved versions with their changes). version: one saved version. ' +
         'Types marked [document-mode] are Notion-style pages; with type and format "full" their editor shows the resolved title, body and properties. ' +

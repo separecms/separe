@@ -74,13 +74,14 @@ export function privateTypeIn(types: ReadonlySet<string>, data: unknown, /** TES
  * Does this call taint its run, and how strictly? A tool marked untrustedOutput always does (even when it failed or was
  * held: its marks decide, not its result). TES-935: one marked 'documents' returns documents it reports to the read
  * tracker, so what they are decides; when it reported nothing (it failed, it was held) it counts as text from outside.
- * Otherwise a document of a fully private type does, read or returned.
+ * Otherwise a document of a fully private type does, read or returned (a tool marked modelOnly returns none: only what it
+ * read counts).
  */
-export function taintOf(tool: Pick<Tool, 'name' | 'untrustedOutput'>, data: unknown, privateTypes: ReadonlySet<string>, read: ReadTracker | null = null): TaintSource | null {
+export function taintOf(tool: Pick<Tool, 'name' | 'untrustedOutput' | 'modelOnly'>, data: unknown, privateTypes: ReadonlySet<string>, read: ReadTracker | null = null): TaintSource | null {
   if (tool.untrustedOutput === true || (tool.untrustedOutput === 'documents' && !read?.judged)) return { tool: tool.name, reason: 'untrusted_output' }
   // What the call read (the read tracker), then what its output shows.
   if (read?.touched) return { tool: tool.name, reason: 'private_content', type: read.touched, ...(read.source ? { source: read.source } : {}) }
-  const type = data === undefined ? null : privateTypeIn(privateTypes, data, read?.team)
+  const type = data === undefined || tool.modelOnly ? null : privateTypeIn(privateTypes, data, read?.team)
   if (type) return { tool: tool.name, reason: 'private_content', type }
   const first = read?.team.size ? read.team.values().next().value! : null
   return first ? { tool: tool.name, reason: 'private_content', level: 'team', type: first.source.type, source: first.source } : null

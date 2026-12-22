@@ -380,7 +380,7 @@ export const continuationText = (tool: string, id: string, ran: boolean) =>
 
 /** TES-945: the message that lets the model go on after the person applied its schema change. */
 export const appliedText = (id: string) =>
-  `[Separe] The person applied your schema change (${id}); the outcome is above. Continue: finish what they asked, then report what you made or changed, with links. Make no other change they did not ask for.`
+  `[Separe] The person applied your schema change (${id}); the outcome is above. Continue: finish what they asked, then report in a few sentences what you made or changed. The card links the types and terms already: link only documents whose id a tool gave you. Make no other change they did not ask for.`
 
 /**
  * The assistant's prompt for one request: compiled, with the tools it is offered (its own, the core set and the

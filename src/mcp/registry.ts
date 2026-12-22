@@ -105,6 +105,12 @@ export interface Tool {
    * (src/ai/runtime/taint.ts taintOf). Only for a tool whose whole answer comes from documents.
    */
   untrustedOutput?: boolean | 'documents'
+  /**
+   * TES-947: it answers with the content model alone (types, fields, where they are listed), which only people with
+   * schema:write change: a type's name in it is not a document of that type, so its output is not searched for one
+   * (src/ai/runtime/taint.ts taintOf). What it reads still counts. Never for a tool that can return content.
+   */
+  modelOnly?: true
   /** TES-551 (design §10.3): it can send data out of Separe: in a tainted run it always waits for a person (so does openWorldHint). */
   egress?: boolean
   /** `env`: set when the agent runtime runs the tool (the run, the step, citations, proposals); MCP calls pass none. */
