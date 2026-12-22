@@ -93,6 +93,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
     },
     {
       name: 'move_page', toolset: 'pages', group: 'content.write', perm: 'content:write', title: 'Move or reorder a page or term', policyFor: movesPublished,
+      covers: ['POST /p/:pid/:ver/tree/:dataset/:type/move'],
       annotations: { title: 'Move or reorder a page or term', ...ANN.destructive /* may patch published pages */ },
       description: 'Move a page of a tree type, or a term of a taxonomy, under another one (parent: its id, or null for the top level) and/or reorder it among its siblings (before / after a sibling id, or index). ' +
         'Its children move with it. Cycles, the maxDepth and parents in a flat taxonomy are refused. Applied to the published and draft versions when you can publish (so a policy that asks before publishing holds the move for a person), otherwise to drafts. dryRun previews.',
@@ -109,6 +110,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
     },
     {
       name: 'sync_page_structure', toolset: 'pages', group: 'content.write', perm: 'content:write', title: 'Sync page structure across languages', policyFor: movesPublished,
+      covers: ['POST /p/:pid/:ver/tree/:dataset/:type/sync-structure'],
       annotations: { title: 'Sync page structure across languages', ...ANN.destructive /* moves published pages */ },
       description: 'Translatable page trees (a tree type with i18n "document") have one tree per language. This copies the structure of the fromLang language (default: the default locale) onto the translations in toLangs (default: every other language): ' +
         'each translation moves under the translation of its source\'s parent, in the source\'s order. A translation whose source parent is not translated yet is skipped and listed in skips; pages without a source are left alone. ' +

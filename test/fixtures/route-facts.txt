@@ -321,7 +321,7 @@ GET /v1/inbox/tasks/:id  tier=open anonymous=401:unauthorized
 POST /v1/inbox/tasks/:id/decide  tier=agent anonymous=401:unauthorized
 GET /v1/instance/activity  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/:id  tier=open anonymous=401:unauthorized
-POST /v1/instance/activity/archive/run  tier=agent anonymous=401:unauthorized
+POST /v1/instance/activity/archive/run  tier=agent dry anonymous=401:unauthorized
 GET /v1/instance/activity/archives  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/archives/:month  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/export  tier=open anonymous=401:unauthorized
@@ -546,7 +546,7 @@ GET /v1/organizations/:oid  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid  tier=agent|studio:organization anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/:id  tier=open anonymous=401:unauthorized
-POST /v1/organizations/:oid/activity/archive/run  tier=agent anonymous=401:unauthorized
+POST /v1/organizations/:oid/activity/archive/run  tier=agent dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/archives  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/archives/:month  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/export  tier=open anonymous=401:unauthorized
@@ -555,7 +555,7 @@ GET /v1/organizations/:oid/activity/live  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/settings  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/activity/settings  tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/agent-connections  tier=open anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/agent-connections/:id  tier=studio:tokens anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/agent-connections/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/ai  module=ai tier=studio:ai-providers anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/ai  module=ai tier=studio:ai-providers dry anonymous=401:unauthorized
@@ -614,12 +614,12 @@ POST /v1/organizations/:oid/email/domain-check  tier=agent anonymous=401:unautho
 GET /v1/organizations/:oid/email/messages  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/email/messages/:id  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/email/test  tier=agent anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/invitations/:id  tier=studio:members anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/invitations/:id  tier=studio:members whileArchived anonymous=401:unauthorized
 POST /v1/organizations/:oid/invitations/:id/resend  tier=studio:members anonymous=401:unauthorized
 GET /v1/organizations/:oid/members  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/members  tier=studio:members dry anonymous=401:unauthorized
 POST /v1/organizations/:oid/members  tier=studio:members dry anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/members/:userId  tier=studio:members anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/members/:userId  tier=studio:members whileArchived anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/members/:userId  tier=studio:members anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/modules  tier=approval:modules anonymous=401:unauthorized
 GET /v1/organizations/:oid/notification-channels  module=notifications tier=open anonymous=401:unauthorized
@@ -650,7 +650,7 @@ GET /v1/organizations/:oid/roles/:id  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/roles/:id  tier=studio:members anonymous=401:unauthorized
 GET /v1/organizations/:oid/tokens  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/tokens  tier=studio:tokens anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/tokens/:id  tier=studio:tokens anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/tokens/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/tokens/:id  tier=studio:tokens anonymous=401:unauthorized
 GET /v1/organizations/:oid/two-factor  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/two-factor  tier=studio:sign-in dry anonymous=401:unauthorized
@@ -670,7 +670,7 @@ GET /v1/projects/:pid  tier=open anonymous=401:unauthorized reader=ok
 PATCH /v1/projects/:pid  tier=agent|studio:brand|studio:members|studio:plugin-secrets dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/:id  tier=open anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/activity/archive/run  tier=agent anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/activity/archive/run  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/archives  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/archives/:month  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/documents/:id  tier=open anonymous=401:unauthorized reader=404:not_found
@@ -997,10 +997,10 @@ PUT /v1/projects/:pid/plugins/:name/settings/:page  tier=approval:plugins dry an
 POST /v1/projects/:pid/plugins/:name/settings/:page/preview  tier=agent anonymous=401:unauthorized reader=404:not_found
 GET /v1/projects/:pid/preview-links  tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/preview-links  tier=agent anonymous=401:unauthorized reader=403:forbidden
-DELETE /v1/projects/:pid/preview-links/:id  tier=agent anonymous=401:unauthorized reader=403:forbidden
+DELETE /v1/projects/:pid/preview-links/:id  tier=agent whileArchived anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/preview-links/:id  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/preview-links/:id  tier=agent anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/preview-links/revoke  tier=agent anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/preview-links/revoke  tier=agent whileArchived anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/preview-links/settings  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/preview-links/settings  tier=agent|approval:preview-sharing dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/profiles  module=profiles tier=open anonymous=401:unauthorized reader=ok

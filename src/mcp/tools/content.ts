@@ -43,6 +43,7 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'upload_asset', toolset: 'media', egress: true, untrustedOutput: true, title: 'Upload asset', group: 'media', perm: 'assets:write', annotations: { ...ANN.update, openWorldHint: true },
+      covers: ['POST /p/:pid/:ver/assets/images/:dataset', 'POST /p/:pid/:ver/assets/import/:dataset'],
       description: 'Upload an image or file: from a public url (imported by the server), or bytes you have as a data URL ("data:image/png;base64,…") or base64 plus filename. ' +
         'Same checks as Studio uploads (type sniffing, size limits); identical files are deduplicated. Returns the asset and a ready "imageValue"/"fileValue" to put into an image/file field; a video also "videoValue" (duration, size, codec as read). An audio file (mp3, m4a, ogg, opus, wav, flac, webm) also "audioValue" (duration, codec). ' +
         'Upload WebVTT captions (.vtt) the same way and reference them in the video\'s tracks. ' +

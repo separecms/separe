@@ -281,7 +281,7 @@ A pause reaches down. The server's holds the part everywhere, an organization's 
 
 A part that was off before an upgrade joined it into this module is paused with that reason. Nothing was started; resume it when you want it.
 
-Agents and scripts use one route at each level ([HTTP API](../reference/http-api/automations-and-webhooks.md#notifications-to-channels)):
+Agents use the settings section `notificationPauses` ([Sections](../reference/mcp-tools/settings.md#sections)). Scripts use one route at each level ([HTTP API](../reference/http-api/automations-and-webhooks.md#notifications-to-channels)):
 
 ```text
 PUT /v1/projects/<id>/notification-pauses

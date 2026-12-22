@@ -6,7 +6,7 @@
 //   - TES-864: the project uses the connection of an organization that is suspended      423 organization_suspended
 //   - the project may not use the server's models (not asked on the organization's connection; instance admins are exempt; automations never are)          403 ai_disabled
 //   - the caller lacks ai:use (role not in settings.ai.roles, token without ai:use)        403 ai_forbidden
-//   - the period's spend reached settings.ai.budget (day, week or month, UTC; 0 = unlimited) 402 ai_budget_exceeded
+//   - the period's spend reached settings.ai.budget (day, week or month, UTC; 0 = unlimited), or the cap of the organization's connection 402 ai_budget_exceeded
 //
 // The provider it returns logs every call in the AI log (src/ai/log.ts): the principal, feature, models, tokens, cost,
 // latency, status and the request and response bodies; refused and over-budget attempts are logged too.
@@ -16,14 +16,14 @@ import { can, isSuperadmin, resolveAccess } from '../auth/permissions.ts'
 import { agents } from '../agent/index.ts'
 import { ChainProvider, LLM_HINT, transcriptionPerMinute, transcriptionUnavailable, type ChatEvent, type ChatRequest, type LlmProvider, type LlmRequest, type LlmUsage, type TranscribeRequest, type TranscribeResult } from './provider.ts'
 import { chainModelKeys, llmStatus, providerForProjectModels, providerForPurpose, type AiPurpose } from './instance.ts'
-import { mayUseConnection, organizationConnection, payerOf, projectConnection } from './connection.ts' // TES-864
+import { mayUseConnection, organizationConnection, paidFor, payerOf, projectConnection } from './connection.ts' // TES-864
 import { organizationSuspended } from '../organizations/access.ts'
 import { callErrorBody, callErrorLog, providerFacts } from './provider-errors.ts'
 import { SepareError } from '../lib/errors.ts'
 import { moduleDisabled, moduleEnabled } from '../modules.ts' // 0.54: the AI module
 import { normalizeAiSettings, type ProjectAiSettings } from './settings.ts'
 import { recordAiUsage, type AiCallRecord, type AiFeature } from './log.ts'
-import { overBudget } from './budget.ts'
+import { overBudget, overOrganizationBudget } from './budget.ts'
 
 export type { AiFeature, AiCallRecord } from './log.ts'
 export type { ProjectAiSettings } from './settings.ts'
@@ -200,10 +200,10 @@ export function aiProvider(app: App, access: Access, feature: AiFeature, opts: A
  * TES-819: the model of a call the server makes above projects, for an organization (`organizationId`) or for itself
  * (null): an organization's or the server's digest summary. The organization's connection when it has one (TES-864: its
  * money), else the server's default chain (Server admin › AI), with the AI
- * module on at that level. Above projects there is no budget and no project permission to use the server's models (as
- * for the assistant outside projects, TES-781): the server's money, spent where an organization administrator or an
- * instance admin turned it on. Every call is in the AI log without a project (with its organization). Throws
- * module_disabled or llm_not_configured.
+ * module on at that level. Above projects there is no project permission to use the server's models and no budget on them
+ * (as for the assistant outside projects, TES-781): the server's money, spent where an organization administrator or an
+ * instance admin turned it on. The organization's connection keeps its spending cap. Every call is in the AI log without
+ * a project (with its organization). Throws module_disabled, llm_not_configured or ai_budget_exceeded.
  */
 export function serverAiProvider(app: App, organizationId: string | null, access: Access, feature: AiFeature, opts: AiCallOptions = {}): LlmProvider {
   const err = serverAiRefusal(app, organizationId)
@@ -215,7 +215,8 @@ export function serverAiProvider(app: App, organizationId: string | null, access
 export function serverAiRefusal(app: App, organizationId: string | null): SepareError | null {
   if (!moduleEnabled(app, 'ai', undefined, organizationId)) return moduleDisabled('ai')
   const chain = serverChain(app, organizationId)
-  const unusable = organizationUnusable(app, organizationConnection(app, organizationId), !!chain)
+  const connection = organizationConnection(app, organizationId)
+  const unusable = organizationUnusable(app, connection, !!chain) ?? overOrganizationBudget(app, connection)
   if (unusable) return unusable
   if (!chain) return new SepareError(409, 'llm_not_configured', 'This server has no LLM configured', { hint: LLM_HINT })
   return null
@@ -307,7 +308,7 @@ export class GovernedProvider implements LlmProvider {
   /** Why the next call may not be made, or null. */
   #refused(): SepareError | null { return this.refresh() ?? this.#overBudget() }
 
-  /** The project's budget refusal, or null (a call without a project has no budget: serverAiProvider). */
+  /** The refusal of the project's budget or its organization's cap, or null (a call without a project: serverAiRefusal, through refresh). */
   #overBudget(): SepareError | null {
     return this.access.projectId ? overBudget(this.app, this.access.projectId, projectAiSettings(this.app, this.access.projectId).budget) : null
   }
@@ -328,7 +329,7 @@ export class GovernedProvider implements LlmProvider {
       const extra = r as unknown as { stopReason?: unknown; raw?: { usage?: unknown }; toolCalls?: unknown }
       const usage = r.usage as (LlmUsage & { cachedTokens?: number }) | undefined
       this.lastCallId = recordAiUsage(this.app, {
-        ...meta, paidBy: payerOf(this.inner), status: 'ok', latencyMs: Date.now() - started, usage: usage ?? null, provider: who.provider, connectionId: who.connectionId,
+        ...meta, ...paidFor(this.inner), status: 'ok', latencyMs: Date.now() - started, usage: usage ?? null, provider: who.provider, connectionId: who.connectionId,
         modelRequested: who.modelRequested, modelAnswered: r.model ?? this.inner.model, fallback: Array.isArray(r.fallbackFrom) && r.fallbackFrom.length > 0,
         bodies: { request: requestBody(req), response: {
           output: r.output, toolCalls: extra.toolCalls ?? [], stopReason: extra.stopReason ?? 'end', usage: extra.raw?.usage ?? r.usage ?? null,
@@ -340,7 +341,7 @@ export class GovernedProvider implements LlmProvider {
       const err = e as SepareError
       const who = answered(this.inner, req, null, providerFacts(e).attempts.length)
       this.lastCallId = recordAiUsage(this.app, {
-        ...meta, paidBy: payerOf(this.inner), status: err?.code === 'agent_refused' ? 'refused' : 'error', latencyMs: Date.now() - started, provider: who.provider, connectionId: who.connectionId,
+        ...meta, ...paidFor(this.inner), status: err?.code === 'agent_refused' ? 'refused' : 'error', latencyMs: Date.now() - started, provider: who.provider, connectionId: who.connectionId,
         modelRequested: who.modelRequested, ...callErrorLog(e),
         bodies: { request: requestBody(req), response: { error: callErrorBody(e), stopReason: err?.code === 'agent_output_truncated' ? 'max_tokens' : err?.code === 'agent_refused' ? 'refusal' : 'error' } },
       })
@@ -374,13 +375,13 @@ export class GovernedProvider implements LlmProvider {
         estimated = true
       }
       this.lastCallId = recordAiUsage(this.app, {
-        ...meta, paidBy: payerOf(this.inner), status: 'ok', latencyMs: Date.now() - started, usage: r.usage ?? null, provider: r.provider, modelRequested: r.model, modelAnswered: r.model,
+        ...meta, ...paidFor(this.inner), status: 'ok', latencyMs: Date.now() - started, usage: r.usage ?? null, provider: r.provider, modelRequested: r.model, modelAnswered: r.model,
         details: { ...(meta.details ?? {}), seconds: r.duration ?? null, segments: r.segments.length, ...(estimated ? { costEstimated: true } : {}) },
         bodies: { request, response: { text: r.text, language: r.language ?? null, duration: r.duration ?? null, segments: r.segments.length } },
       })
       return r
     } catch (e) {
-      this.lastCallId = recordAiUsage(this.app, { ...meta, paidBy: payerOf(this.inner), status: 'error', latencyMs: Date.now() - started, provider: this.inner.name, modelRequested: this.inner.model, ...callErrorLog(e),
+      this.lastCallId = recordAiUsage(this.app, { ...meta, ...paidFor(this.inner), status: 'error', latencyMs: Date.now() - started, provider: this.inner.name, modelRequested: this.inner.model, ...callErrorLog(e),
         bodies: { request, response: { error: callErrorBody(e) } } })
       throw e
     }

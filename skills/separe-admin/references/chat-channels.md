@@ -11,6 +11,6 @@ Chat connections are [Studio only](../../../docs/reference/permissions.md#agent-
 5. **Post activity to a space**: a project's `google_chat` channel with `connectionId` and `space`, see [notification-channels](notification-channels.md). A connection with such channels cannot be removed (`409 chat_connection_in_use`, `details.channels`): the person deletes or repoints those channels first.
 6. **Decisions from chat** are recorded in Activity with `via: "chat"`; filter `list_activity` with it to see what people decided there.
 
-To stop the app for a while: `call_api PUT /v1/projects/<pid>/notification-pauses { part: "chat", paused: true, until? }`.
+To stop the app for a while: `update_settings { section: "notificationPauses", value: { part: "chat", paused: true, until? } }`.
 
 Errors: `invalid_chat_connection` (`details.field`), `chat_connection_incomplete` (`details.missing`), `chat_connection_in_use` (`details.channels`), `chat_platform_error` (Google refused: the key, the Chat API, or the app not in the space).

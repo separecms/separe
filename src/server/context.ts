@@ -57,6 +57,7 @@ import { PUBLISH_REVIEW_TASKS } from '../agent/publish-review.ts' // TES-584
 import { installDocumentReviews, type DocumentReviews } from '../inbox/document-reviews.ts' // TES-584
 import { registerTaskSources } from '../agent/task-types.ts'
 import { DRAFT_REVIEW_TASKS } from '../agent/draft-review.ts'
+import { forgetReviews } from '../ai/content-reviews.ts' // TES-935
 import { TOOL_CALL_TASKS } from '../agent/tool-call-tasks.ts'
 import { SCHEDULE_TASKS } from '../releases/schedule-tasks.ts'
 import { installModules } from '../modules/index.ts' // TES-894
@@ -179,6 +180,7 @@ export class App {
     installBranding(this) // TES-830: brand files go with the project or organization deleted
     this.reviews = installDocumentReviews(this) // TES-584: the review before a document goes live
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
+    this.store.hooks.afterPurge.add('content-reviews', (ds, ids) => forgetReviews(this, ds, ids)) // TES-935
     registerTaskSources([DRAFT_REVIEW_TASKS, PUBLISH_REVIEW_TASKS, TOOL_CALL_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
     registerSettingsKeys(coreSettingsKeys())
     registerFileSections([RETENTION_FILE_SECTION, VIEWS_FILE_SECTION])

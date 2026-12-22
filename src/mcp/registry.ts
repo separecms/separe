@@ -41,6 +41,12 @@ export interface Tool {
   annotations: ToolHints
   /** WS-O: the policy group (src/mcp/policy.ts TOOL_GROUPS). TES-644: declared by every tool (test/mcp-tool-metadata.test.ts). */
   group: string
+  /**
+   * TES-893: write routes ("POST /v1/projects/:pid/…") whose work the tool does without calling them (it uses the
+   * services directly) or only with a particular value. test/agent-paths.test.ts sees the routes a tool dispatches by
+   * itself; what it cannot see is declared here, and it fails on a route that does not exist.
+   */
+  covers?: string[]
   /** WS-O: the call must pass confirm: true (or dryRun: true when the tool supports it); enforced by the server. */
   confirm?: boolean
   /** 0.17: the optional module the tool belongs to (src/modules.ts); its tools are hidden while it is off. TES-644: declared, never derived. */

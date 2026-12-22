@@ -6,6 +6,8 @@
 // Before adding a tool, check CONTRIBUTING § Agent tools: a tool must add something a route cannot.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { securityHarness } from './security-helpers.ts'
 import { catalogFor } from '../src/mcp/server.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
@@ -37,6 +39,23 @@ const TOOLSETS: Record<string, [number, number]> = {
   'menus': [2, 2300],
 }
 
+/**
+ * TES-893: what `?toolsets=all` costs, as docs/reference/mcp-tools.md says it, between its markers. Round numbers, so
+ * they may drift by a twentieth; then UPDATE_COST=1 npm test -- test/tool-budget.test.ts writes the measured ones.
+ */
+function checkCost(tools: number, chars: number) {
+  const file = resolve(import.meta.dirname, '../docs/reference/mcp-tools.md')
+  const page = readFileSync(file, 'utf8')
+  const said = /<!-- toolsets-all:start -->\n.*?\*\*(\d+) tools\*\*.*?\*\*([\d,]+) tokens\*\*[^\n]*\n<!-- toolsets-all:end -->/.exec(page)
+  assert.ok(said, 'docs/reference/mcp-tools.md § Toolsets says what toolsets=all costs, between its toolsets-all markers')
+  const tokens = chars / 4 // the usual estimate for English and JSON
+  const near = (a: number, b: number) => Math.abs(a - b) <= b / 20
+  if (near(Number(said[1]), tools) && near(Number(said[2].replaceAll(',', '')), tokens)) return
+  const line = said[0].replace(/\*\*\d+ tools\*\*/, `**${Math.round(tools / 10) * 10} tools**`).replace(/\*\*[\d,]+ tokens\*\*/, `**${(Math.round(tokens / 1000) * 1000).toLocaleString('en-US')} tokens**`)
+  if (process.env.UPDATE_COST) return writeFileSync(file, page.replace(said[0], line))
+  assert.fail(`toolsets=all is ${tools} tools and about ${Math.round(tokens)} tokens now, and docs/reference/mcp-tools.md says ${said[1]} and ${said[2]}. Run UPDATE_COST=1 npm test -- test/tool-budget.test.ts`)
+}
+
 const h = await securityHarness({}, { rich: true }) // 0.121 (DEAD-6): every bundled plugin and a page tree and Notion-style type
 test.after(() => h.cleanup())
 
@@ -47,7 +66,7 @@ test('the whole tool surface and each toolset stay within their budget', async (
   const owner = h.app.admin.userByEmail('owner@sec.test')!
   const toolsetOf = new Map<string, string>(catalogFor(h.app, h.app.project(h.pid), resolveAccess({ kind: 'user', user: owner }, h.pid, () => undefined)).map((t) => [t.name, t.toolset]))
   const total = listed.reduce((n, t) => n + JSON.stringify(t).length, 0)
-  const raise = 'Raise the budget in test/tool-budget.test.ts only after checking CONTRIBUTING § Agent tools (a tool must add something a route cannot)'
+  const raise = 'Shorten a description, use an argument of an existing tool, or write a call_api recipe instead of a tool (CONTRIBUTING § Agent tools: which actions get a tool). Only then raise the budget in test/tool-budget.test.ts, with the reason in the commit'
   assert.ok(listed.length <= SURFACE[0], `${listed.length} tools, budget ${SURFACE[0]}. ${raise}`)
   assert.ok(total <= SURFACE[1], `${total} characters, budget ${SURFACE[1]}. ${raise}`)
   const by: Record<string, [number, number]> = {}
@@ -58,6 +77,7 @@ test('the whole tool surface and each toolset stay within their budget', async (
     row[0]++
     row[1] += JSON.stringify(t).length
   }
+  checkCost(listed.length, total)
   for (const [g, [n, chars]] of Object.entries(by)) {
     const budget = TOOLSETS[g]
     assert.ok(budget, `toolset ${g} (${n} tools, ${chars} characters) has no budget. Add a row to TOOLSETS`)

@@ -13,6 +13,8 @@ interface ApiToolDef {
   perm: string
   ann: keyof typeof ANN | ToolHints
   confirm?: boolean
+  /** TES-893: write routes the call below does not show (Tool.covers). */
+  covers?: string[]
   /** Arguments shown only as their length and a hash in logs, activity and held-call cards (secrets, prompts). */
   sensitiveArgs?: string[]
   /** 0.54: the module the tool belongs to (hidden while it is off). */
@@ -41,7 +43,7 @@ const saysDryRun = (c: ApiCall) => c.method === 'GET' || c.path.endsWith('/dry-r
 export function apiTool(tc: ToolContext, d: ApiToolDef): Tool {
   const ann = typeof d.ann === 'string' ? ANN[d.ann] : d.ann
   return {
-    name: d.name, title: d.title, group: d.group, toolset: d.toolset, perm: d.perm, confirm: d.confirm, description: d.description, ...(d.sensitiveArgs ? { sensitiveArgs: d.sensitiveArgs } : {}), ...(d.module ? { module: d.module } : {}), ...(d.policyFor ? { policyFor: d.policyFor } : {}), ...(d.confirmFor ? { confirmFor: d.confirmFor } : {}), ...(d.egress ? { egress: true } : {}), ...(d.untrustedOutput ? { untrustedOutput: d.untrustedOutput } : {}), ...(d.explain ? { explain: d.explain } : {}),
+    name: d.name, title: d.title, group: d.group, toolset: d.toolset, perm: d.perm, confirm: d.confirm, description: d.description, ...(d.sensitiveArgs ? { sensitiveArgs: d.sensitiveArgs } : {}), ...(d.covers ? { covers: d.covers } : {}), ...(d.module ? { module: d.module } : {}), ...(d.policyFor ? { policyFor: d.policyFor } : {}), ...(d.confirmFor ? { confirmFor: d.confirmFor } : {}), ...(d.egress ? { egress: true } : {}), ...(d.untrustedOutput ? { untrustedOutput: d.untrustedOutput } : {}), ...(d.explain ? { explain: d.explain } : {}),
     annotations: { title: d.title, ...ann },
     inputSchema: toolHelpers.obj(d.props ?? {}, d.required ?? []),
     run: async (a) => {

@@ -495,7 +495,7 @@ export function AgentDocMenu({ typeDef, openPanel = null, onTogglePanel }: { typ
 export const AI_OFF_TEXT: Record<string, string> = {
   ai_disabled: 'AI assist is off for this project.',
   ai_forbidden: 'Your role cannot use AI assist in this project.',
-  ai_budget_exceeded: 'AI assist is paused: the project\'s AI budget is spent until the period resets.',
+  ai_budget_exceeded: 'AI assist is paused: the AI budget is spent until the period resets.',
   actions_agent_disabled: 'AI actions are off for this project. A project admin turns them on in Settings › AI › Agents.',
 }
 

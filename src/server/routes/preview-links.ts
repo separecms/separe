@@ -113,7 +113,7 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     return c.json(settingsView(a.projectId, a))
   })
 
-  http.post(`${base}/revoke`, async (c) => {
+  http.post(`${base}/revoke`, { whileReadOnly: true }, async (c) => {
     const { a, project } = caller(c)
     const b = await h.body<Record<string, unknown>>(c)
     const ids = Array.isArray(b.ids) ? b.ids : null
@@ -134,7 +134,7 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     if (Array.isArray(b)) throw new SepareError(400, 'invalid_preview_link', 'The body must be an object', { hint: 'Send { "label"?: "…", "expiresAt"?: "<ISO time>" | "expiresInDays"?: <days> }' })
     noStore(c); return c.json({ link: svc.update(project, a, c.req.param('id')!, b) })
   })
-  http.delete(`${base}/:id`, (c) => {
+  http.delete(`${base}/:id`, { whileReadOnly: true }, (c) => {
     const { a, project } = caller(c)
     noStore(c); return c.json({ link: svc.revoke(project, a, [c.req.param('id')!])[0] })
   })

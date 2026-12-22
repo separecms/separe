@@ -62,6 +62,7 @@ export const registerFormTools = () => registerToolProvider(({ app, project, acc
     },
     {
       name: 'update_submission_status', toolset: 'forms', group: 'forms', title: 'Triage submissions', perm: 'content:publish', module: 'forms',
+      covers: ['PATCH /p/:pid/:ver/forms/:dataset/:type/submissions'],
       annotations: { title: 'Triage submissions', ...ANN.update },
       description: `Triage one or more submissions (the Submissions work queue): set the status (e.g. mark spam), the assignee and the follow-up date; each is optional, send at least one. Statuses: ${statusHelp}. ` +
         'assignee: a user id or email address of a member who may read the form, "me" (the person your credential acts for), or null to unassign; a new assignee gets an email with a link. followUp: a date (YYYY-MM-DD) or null. ' +
@@ -72,6 +73,7 @@ export const registerFormTools = () => registerToolProvider(({ app, project, acc
     },
     {
       name: 'add_submission_note', toolset: 'forms', group: 'forms', title: 'Add an internal note to a submission', perm: 'content:publish', module: 'forms',
+      covers: ['POST /p/:pid/:ver/forms/:dataset/:type/submissions/:id/notes'],
       annotations: { title: 'Add an internal note to a submission', ...ANN.write },
       description: 'Add an internal note to one submission (who called back, what was agreed). Notes stay in Submissions: never sent to the submitter, erased with the submission. Up to 4000 characters. ' +
         'Notes are in _submission.notes (list_submissions). Delete one with call_api: DELETE /p/<project>/v1/forms/<dataset>/<type>/submissions/<id>/notes/<_key> (its author or an admin).',

@@ -97,7 +97,7 @@ const GROUPS: [RegExp, string | ((m: Method) => string)][] = [
   [/^\/embeds\/refresh$/, 'content.write'],
 ]
 /** Writes that replace or remove data (they had confirm: true as named tools): call_api asks for confirm: true too. */
-const DESTRUCTIVE_POSTS = /^\/(transfer|hooks\/[^/]+\/secret|automations\/[^/]+\/hook-(key|secret)|email\/(test|messages\/[^/]+\/resend)|snapshots\/[^/]+\/restore|deploy|datasets\/[^/]+\/(promote|copy)|migrate\/rename-field|history\/prune|media\/rewrite-urls|forms\/[^/]+\/[^/]+\/submissions\/delete|redirects\/[^/]+\/delete|archive)$/
+const DESTRUCTIVE_POSTS = /^\/(transfer|hooks\/[^/]+\/secret|automations\/[^/]+\/hook-(key|secret)|email\/(test|messages\/[^/]+\/resend)|snapshots\/[^/]+\/restore|copy-to-server|tree\/[^/]+\/[^/]+\/delete|datasets\/[^/]+\/(promote|copy)|migrate\/rename-field|history\/prune|media\/rewrite-urls|forms\/[^/]+\/[^/]+\/submissions\/delete|redirects\/[^/]+\/delete|archive)$/
 /**
  * TES-712: instance POSTs that send, replace or remove something (they had confirm: true as named tools, or a person
  * would want to be asked): test and resent emails, installing and uninstalling a plugin, database maintenance, signing
@@ -444,7 +444,7 @@ export const ROUTE_SHAPES: Record<string, { about?: string; body?: string; query
   'GET /v1/projects/:pid/settings-file': { about: 'The project\'s setup as one reviewable settings file (format "separe-project-settings"): settings, plugin options, custom roles, webhooks, forms, AI settings, retention and shared views; never a secret. Apply it to a project with import_project_settings.' },
   'POST /v1/projects/:pid/cors': { body: '{ origin: "https://example.com" | "*", allowCredentials?: boolean }', example: { origin: 'https://www.example.com', allowCredentials: true } },
   'POST /v1/projects/:pid/hooks': { body: '{ name, url, dataset?, events?: ["published" | "unpublished" | "deleted" | "submitted" | release, asset and AI run events] (default published, unpublished, deleted), filter?: GROQ-lite, projection?: GROQ-lite, headers?: { name: value }, secret? }', example: { name: 'Revalidate', url: 'https://www.example.com/api/revalidate', events: ['published', 'unpublished'], filter: '_type in ["post", "page"]' } },
-  'PATCH /v1/projects/:pid/hooks/:id': { body: 'the fields of POST …/hooks to change (name, url, dataset, events, filter, projection, headers, enabled)' },
+  'PATCH /v1/projects/:pid/hooks/:id': { body: 'the fields of POST …/hooks to change (name, url, events, filter, projection, headers, enabled); the dataset stays' },
   'PATCH /v1/projects/:pid/schema': { about: 'Create or replace several types in one save (MCP upsert_type { types }); types not listed are kept. Checked together, so references among them resolve in any order; one invalid type saves nothing.', body: '{ types: [type definitions], dryRun?, force?, ifVersion? }', query: 'dryRun, force, ifVersion' },
   'PUT /v1/projects/:pid/schema': { body: '{ types: [type definitions] } (the whole schema; get_schema { format: "guide" } explains a definition)', query: 'dryRun, force' },
   'POST /v1/projects/:pid/schema/propose': { body: '{ prompt: "what the type is for", type?: "<name to refine>" }', example: { prompt: 'An event with a date, a venue and a ticket link' } },

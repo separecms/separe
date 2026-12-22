@@ -87,7 +87,7 @@ export function planMembers(app: App, a: Access, projectId: string, userIds: str
     problems.push({ status: 403, code: 'forbidden', message: `You need admin in "${project.name}" to change its members`, hint: 'Only project admins and owners change roles (a credential limited to datasets or document types never can)' })
     return plan
   }
-  if (project.archivedAt) {
+  if (project.archivedAt && op.kind !== 'remove') { // taking access away works in an archived project too
     problems.push({ status: 409, code: 'project_archived', message: `"${project.name}" is archived (read-only)`, hint: 'Unarchive it first (Settings › General), or leave it out' })
     return plan
   }
