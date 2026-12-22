@@ -15,7 +15,7 @@ import { clip } from '../activity/actions.ts'
 import { htmlEsc } from '../channels/format.ts'
 import { platformRequest } from './platform-api.ts'
 import { mrkdwn } from './text.ts'
-import { invalidConnection as invalid, type ChatAdapter, type ChatCard, type ChatConnection, type ChatHandshake, type ChatInbound, type ChatOut } from './types.ts'
+import { appName, invalidConnection as invalid, type ChatAdapter, type ChatCard, type ChatConnection, type ChatHandshake, type ChatInbound, type ChatOut } from './types.ts'
 
 const DEFAULT_API = 'https://slack.com/api'
 /** Where Slack is reached; tests point it at a local receiver. */
@@ -189,10 +189,10 @@ export const slack: ChatAdapter = {
   },
   view: (c) => ({ teamId: c.config.teamId ?? null, teamName: c.config.teamName ?? null, signingSecret: secretState(c.secrets, 'signingSecret'), botToken: secretState(c.secrets, 'botToken') }),
   manifest: (c, o) => ({
-    display_information: { name: clip(c.name, 35), description: 'Ask your Separe project and decide what waits for you' },
+    display_information: { name: appName(c, /slack/i, 35), description: 'Ask your Separe project and decide what waits for you' },
     features: {
       app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
-      bot_user: { display_name: clip(c.name, 80), always_online: true },
+      bot_user: { display_name: appName(c, /slack/i, 80), always_online: true },
     },
     oauth_config: { scopes: { bot: ['app_mentions:read', 'chat:write', 'im:history'] } },
     settings: {

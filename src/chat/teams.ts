@@ -14,7 +14,7 @@ import { clip } from '../activity/actions.ts'
 import { chatEsc, mdEsc } from '../channels/format.ts'
 import { KeySet, verifyBearer } from './jwt.ts'
 import { platformRequest } from './platform-api.ts'
-import { invalidConnection as invalid, type ChatAdapter, type ChatCard, type ChatConnection, type ChatInbound, type ChatOut } from './types.ts'
+import { appName, invalidConnection as invalid, type ChatAdapter, type ChatCard, type ChatConnection, type ChatInbound, type ChatOut } from './types.ts'
 
 export const BOT_ISSUER = 'https://api.botframework.com'
 const DEFAULT_API = {
@@ -229,7 +229,7 @@ export const teams: ChatAdapter = {
     return {
       $schema: 'https://developer.microsoft.com/en-us/json-schemas/teams/v1.19/MicrosoftTeams.schema.json', manifestVersion: '1.19', version: '1.0.0', id: c.config.appId,
       developer: { name: 'Separe', websiteUrl: site, privacyUrl: site, termsOfUseUrl: site },
-      name: { short: clip(c.name, 30), full: clip(c.name, 100) },
+      name: { short: appName(c, /teams|microsoft/i, 30), full: appName(c, /teams|microsoft/i, 100) },
       description: { short: 'Ask your Separe project and decide what waits for you', full: 'Ask the AI assistant of your Separe project, with your own access, and decide what waits for you.' },
       icons: { color: 'color.png', outline: 'outline.png' }, accentColor: '#2B3FD8',
       bots: [{ botId: c.config.appId, scopes: ['personal', 'team', 'groupChat'], supportsFiles: false, isNotificationOnly: false }],

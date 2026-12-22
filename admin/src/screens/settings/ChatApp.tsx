@@ -204,7 +204,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
           </div>
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-4">
-              <div className="space-y-0.5"><Label htmlFor={`chat-shared-${conn.id}`}>{platform.shared}</Label><p className="text-sm text-muted-foreground">Off: direct messages only. Answers there are visible to everyone in it; decisions always stay in direct messages.{platform.sharedNote && ` ${platform.sharedNote}`}</p></div>
+              <div className="space-y-0.5"><Label htmlFor={`chat-shared-${conn.id}`}>{platform.shared}</Label><p className="text-sm text-muted-foreground">Off: direct messages only. Everyone there sees the answers; decisions always stay in direct messages.{platform.sharedNote && ` ${platform.sharedNote}`}</p></div>
               <Switch id={`chat-shared-${conn.id}`} checked={sharedSpaces} onCheckedChange={setSharedSpaces} data-testid="chat-shared" />
             </div>
             <div className="flex items-start justify-between gap-4">

@@ -431,6 +431,7 @@ test('TES-833: chat channels: a connection per platform in its setup state, and 
   const list = svc.connections(pid)
   assert.deepEqual(list.map((c) => [c.name, c.platform, c.state, !!c.manifest]), [['Google Chat', 'google_chat', 'setup', false], ['Microsoft Teams', 'teams', 'setup', true], ['Slack', 'slack', 'setup', true]])
   assert.deepEqual(list.slice(1).map((c) => c.missing), [['clientSecret'], ['signingSecret', 'botToken']], 'no credentials: nothing reaches a platform')
+  assert.equal((list[2].manifest as any).display_information.name, 'Separe', 'an app may not be called Slack')
   const [conn] = list
   assert.ok(conn, 'a connection')
   assert.deepEqual([conn.name, conn.platform, conn.state, conn.enabled, conn.sharedSpaces], ['Google Chat', 'google_chat', 'setup', true, false])

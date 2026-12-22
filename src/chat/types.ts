@@ -196,5 +196,8 @@ export interface ChatAdapter {
   noticeThread?(threadId: string): string
 }
 
+/** The app's name in a manifest: the connection's, or Separe while that is the platform's own name (which it does not allow, and which says nothing there). */
+export const appName = (c: ChatConnection, own: RegExp, max: number) => (own.test(c.name) ? 'Separe' : c.name).slice(0, max).trim()
+
 /** 422 invalid_chat_connection, naming the field. */
 export const invalidConnection = (message: string, hint: string, field?: string) => new SepareError(422, 'invalid_chat_connection', message, { hint, ...(field ? { details: { field } } : {}) })

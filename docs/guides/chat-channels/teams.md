@@ -69,7 +69,7 @@ Copy it from the connection once the app ID is saved. Save it as `manifest.json`
 }
 ```
 
-Put your own company, privacy and terms addresses into `developer`. Teams accepts HTTPS addresses only.
+The app gets the connection's name, or **Separe** while the connection has "Teams" or "Microsoft" in its name. Put your own company, privacy and terms addresses into `developer`. Teams accepts HTTPS addresses only.
 
 ## Channels and group chats
 

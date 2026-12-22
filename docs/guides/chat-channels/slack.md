@@ -35,7 +35,7 @@ When you save the bot token, Separe asks Slack which workspace it belongs to. Th
 
 ## The app manifest
 
-Copy it from the connection: it has your events URL in both places.
+Copy it from the connection: it has your events URL in both places. The app gets the connection's name, or **Separe** while the connection has "Slack" in its name.
 
 ```json
 {
