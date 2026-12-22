@@ -30,7 +30,9 @@ export function callTargets(app: App, projectId: string | null, tool: string, gr
   const project = projectId ? app.admin.project(projectId) : undefined
   const named = typeof a.type === 'string' && a.type ? [a.type] : []
   const ids = args && project ? idsOf(tool, a) : null
-  const own = ids?.length && ids.every((x) => x.dataset === ids[0].dataset) ? ids[0].dataset : undefined
+  // Drafts of several datasets in one decision: no single dataset to judge by, so a rule for any of them covers it.
+  if (ids?.some((x) => x.dataset !== ids[0].dataset)) return { types: named, anyType: true, dataset: null }
+  const own = ids?.[0]?.dataset
   // call_api names its dataset in the path: unknown here.
   const dataset = own ?? (tool === 'call_api' ? null : typeof a.dataset === 'string' && a.dataset ? a.dataset : project?.settings.defaultDataset ?? null)
   const unknown = { types: named, anyType: groups.some((g) => WRITES_CONTENT.test(g)), dataset }

@@ -173,6 +173,16 @@ test('hold: an agent\'s call waits because a rule says so, on every way to publi
   await clear()
 })
 
+test('hold: one decision on drafts of two datasets does not pass a rule for one of them', async () => {
+  await set('project', [{ id: 'staging', actions: ['publish'], datasets: ['staging'], hold: true }])
+  const why = (ids: string[]) => holdingRules(app, projectPlace(pid), 'agent', { name: 'decide_task', group: 'content.publish', readOnly: false, args: { ids, decision: 'publish' } }, { boundary: false }).length
+  assert.equal(why(['review:production:h1']), 0)
+  assert.equal(why(['review:staging:h1']), 1)
+  assert.equal(why(['review:production:h1', 'review:staging:h1']), 1, 'the call names two datasets')
+  assert.equal(why(['review:staging:h1', 'step:x']), 1, 'an id that names no dataset')
+  await clear()
+})
+
 test('outside projects: a rule of the server asks for two people; too few of them refuse the call', async () => {
   const ownerId = app.admin.userByEmail('owner@sec.test')!.id
   const { secret } = agents(app).credentials.createPersonal({ userId: ownerId, label: 'Server agent', scope: 'instance' })
