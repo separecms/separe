@@ -320,7 +320,7 @@ GET /v1/inbox/tasks/:id  tier=open anonymous=401:unauthorized
 POST /v1/inbox/tasks/:id/decide  tier=agent anonymous=401:unauthorized
 GET /v1/instance/activity  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/:id  tier=open anonymous=401:unauthorized
-POST /v1/instance/activity/archive/run  tier=agent anonymous=401:unauthorized
+POST /v1/instance/activity/archive/run  tier=agent dry anonymous=401:unauthorized
 GET /v1/instance/activity/archives  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/archives/:month  tier=open anonymous=401:unauthorized
 GET /v1/instance/activity/export  tier=open anonymous=401:unauthorized
@@ -545,7 +545,7 @@ GET /v1/organizations/:oid  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid  tier=agent|studio:organization anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/:id  tier=open anonymous=401:unauthorized
-POST /v1/organizations/:oid/activity/archive/run  tier=agent anonymous=401:unauthorized
+POST /v1/organizations/:oid/activity/archive/run  tier=agent dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/archives  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/archives/:month  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/export  tier=open anonymous=401:unauthorized
@@ -669,7 +669,7 @@ GET /v1/projects/:pid  tier=open anonymous=401:unauthorized reader=ok
 PATCH /v1/projects/:pid  tier=agent|studio:brand|studio:members|studio:plugin-secrets dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/:id  tier=open anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/activity/archive/run  tier=agent anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/activity/archive/run  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/archives  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/archives/:month  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/activity/documents/:id  tier=open anonymous=401:unauthorized reader=404:not_found

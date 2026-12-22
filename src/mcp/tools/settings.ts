@@ -77,6 +77,13 @@ const PERSONAS_ABOUT = (level: string) => `the AI assistant's personas (how it a
   'enabled ({ "<persona>": true | false | null }: a level turns off what the levels above leave on; an organization only turns off; separe is always on), default (a persona id that is on here, or null). ' +
   'Built-ins: separe (the default), short, detailed, technical. Personas and instructions are Studio only (agent boundaries): reading works, a change answers 403 studio_only with the Studio address. dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
 
+/** TES-893: the pauses of the notifications module, the same at the project, organization and instance. */
+const notificationPauses = (base: string, group: string): Section => ({ module: 'notifications', group,
+  get: async (c) => (await callApi<Obj>(c.env.app, c.as(true), { method: 'GET', path: `${c.base}${base}/notification-pauses` })).parts,
+  set: (c, value) => callApi(c.env.app, c.as(), { method: 'PUT', path: `${c.base}${base}/notification-pauses`, body: value }),
+  about: 'pause one part of the notifications module here and below (administrators): { part: "rules" | "digests" | "chat", paused: true | false, until?: ISO time (at most a year ahead; left out: until resumed) }. ' +
+    'What waits stays in the queue and a test still works. Reading returns each part with own (the pause of this level) and effective (the one in force, perhaps of a level above). ' +
+    'A pause with reason "upgrade" ends only with a person\'s approval: send it with call_api PUT …/notification-pauses (the same body), which waits for one' })
 /** TES-835: the manual of the twoFactor section, the same at the project, organization and instance. */
 /** TES-890: the approval rules of a level, with the rules it takes over from the levels above. */
 const approvalsOut = (r: Obj) => ({ ...(r.approvals as Obj), ...((r.inherited as unknown[] | undefined)?.length ? { inherited: r.inherited } : {}), ...(r.affected ? { affected: r.affected } : {}) })
@@ -181,6 +188,7 @@ const PROJECT: Record<string, Section> = {
       'The value is the settings keys; keys left out keep their value, assistant and knowledge merge one level. Project admins change connection, roles, assistant and knowledge; enabled, models and budget need an instance admin (403 otherwise). ' +
       'ALWAYS dryRun first (400 invalid_ai_settings with details.field and a hint; returns preview and changed); check a new model set with test_ai before saving it' },
   'ai.personas': { read: '/ai/personas', merge: '/ai/personas', module: 'ai', dryRun: true, group: 'ai', about: PERSONAS_ABOUT('this project') },
+  notificationPauses: notificationPauses('', 'admin.integrations'),
   // TES-388: the Meta app token for Instagram and Facebook embeds (write-only).
   embeds: { read: '/embed/settings', merge: '/embed/settings', dryRun: true, group: 'settings',
     about: 'social embeds: { metaToken } sets or removes (null) the Meta app token Instagram and Facebook embeds use ("<app id>|<client token>" of a Meta app with oEmbed Read, or an access token); stored encrypted and never returned. ' +
@@ -224,6 +232,7 @@ const PROJECT: Record<string, Section> = {
 }
 
 const ORGANIZATION: Record<string, Section> = {
+  notificationPauses: notificationPauses('', 'organizations'),
   // 0.22 (TES-333): the transport of every project on provider "inherit" and of the organization's invitations.
   email: { read: '/email', merge: '/email', dryRun: true, confirm: true, group: 'organizations', in: emailBody,
     about: `the organization's email transport (administrators only), used by its projects on provider "inherit" and its invitations: ${TRANSPORT}. ` +
@@ -306,6 +315,7 @@ async function setInstanceAi(c: Ctx, value: Obj, mode: 'merge' | 'replace', extr
 }
 
 const INSTANCE: Record<string, Section> = {
+  notificationPauses: notificationPauses('/v1/instance', 'instance'),
   'ai.personas': { read: '/v1/instance/ai/personas', merge: '/v1/instance/ai/personas', module: 'ai', dryRun: true, confirm: true, group: 'instance', about: PERSONAS_ABOUT('the server (every project and the assistant outside projects)') },
   ai: { module: 'ai', dryRun: true, confirm: true, group: 'instance', get: instanceAiView, set: setInstanceAi,
     about: 'the server\'s LLM (agent actions, AI automation steps, AI translation, plugins). Reading: source (stored; default = none), settings.providers, settings.models (the default chain: main first, then fallbacks), settings.purposes (a chain per purpose; a purpose left out uses the default chain), which keys are set (never the values), the chain in effect and effective.purposes (what each purpose uses). ' +
@@ -386,7 +396,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.i
 export const SECTION_LIST = (Object.entries(SCOPES) as [Scope, Record<string, Section>][]).map(([scope, all]) => {
   const names = Object.keys(all)
   const plain = names.filter((n) => !all[n].module), optional = names.filter((n) => all[n].module)
-  return `scope "${scope}"${scope === 'project' ? ' (default)' : scope === 'instance' ? ' (instance admins)' : ''}: ${plain.join(', ')}${optional.length ? `, and while their module is on ${optional.join(', ')}` : ''}.`
+  return `scope "${scope}"${scope === 'project' ? ' (default)' : scope === 'instance' ? ' (instance admins)' : ''}: ${plain.join(', ')}${optional.length ? `; with their module on: ${optional.join(', ')}` : ''}.`
 }).join(' ')
 /** The policy group of a call (the scope and section decide; unknown ones fail in the tool itself). */
 const groupOf = (a: Obj, fallback: string) => SCOPES[(a.scope as Scope) ?? 'project']?.[String(a.section)]?.group ?? (a.scope === 'instance' ? 'instance' : a.scope === 'organization' ? 'organizations' : fallback)
@@ -423,8 +433,8 @@ function getSettingsTool(env: ScopeEnv): ScopedTool {
   return {
     name: 'get_settings', toolset: 'content', title: 'Get settings', group: 'content.read', perm: 'content:read', annotations: ANN.read,
     description: `Settings by section. ${SECTION_LIST} ` +
-      'No section: all you may read (larger ones as keys only). about: true returns the manual (keys, value shape, rules): read it before writing. No secrets.',
-    inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, about: bool('The manual of the section (or of all) instead of the values'), organizationId: organizationIdProp }),
+      'No section: all you may read (larger ones as keys only). about: true returns the manual: read it before writing. No secrets.',
+    inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, about: bool('The manual instead'), organizationId: organizationIdProp }),
     policyFor: (a) => (a.scope === 'instance' || a.scope === 'organization' ? { group: groupOf(a, 'content.read'), readOnly: true } : undefined),
     run: async (a) => {
       const scope = scopeOf(env, a)
@@ -455,12 +465,13 @@ function getSettingsTool(env: ScopeEnv): ScopedTool {
 function updateSettingsTool(env: ScopeEnv): ScopedTool {
   return {
     name: 'update_settings', toolset: 'admin', title: 'Change settings', group: 'settings', perm: 'admin', annotations: ANN.update,
+    covers: ['POST /v1/projects/:pid/cors', 'DELETE /v1/projects/:pid/cors/:id', 'PUT /v1/instance/logging', 'PATCH /v1/instance/activity/settings', 'DELETE /v1/dashboards/:scope/:id/definition', 'PUT /v1/dashboards/:scope/:id/owner'],
     description: 'Change one settings section (those of get_settings) of the project (default), its organization or the instance. Read get_settings { scope, section, about: true } first (the section\'s keys and rules). ' +
       'One rule everywhere: mode "merge" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode "replace" sets the whole section. ' +
-      'dryRun previews where the section supports it; force confirms removing languages or sites that are in use, URL conflicts and turning off a plugin whose types the schema uses; organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. ' +
+      'Organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. ' +
       'Modules and plugins switch the same way at every scope: section "modules" or "plugins" with { "<name>": true | false }; each waits for a person\'s approval. Brand, AI keys, email transport, personas and sign-in: Studio only.',
     inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, value: { type: 'object', description: 'The settings to set (get_settings { section, about: true } describes them)' },
-      mode: { type: 'string', enum: ['merge', 'replace'], description: 'merge (default) or replace' }, dryRun: bool('Preview without saving (sections that support it)'), force: bool('Remove languages or sites that are still used, accept URL conflicts, turn off a plugin whose types are used'),
+      mode: { type: 'string', enum: ['merge', 'replace'] }, dryRun: bool('Preview without saving (sections that support it)'), force: bool('Remove languages or sites that are still used, accept URL conflicts, turn off a plugin whose types are used'),
       organizationId: organizationIdProp, confirm: toolHelpers.confirm }, ['section', 'value']),
     // Secrets inside the value are kept out of the activity log and approval summaries.
     sensitiveArgs: ['value.apiKey', 'value.password', 'value.serverToken', 'value.secretAccessKey', 'value.secrets', 'value.metaToken', 'value.assistant', 'value.traceExport'],
