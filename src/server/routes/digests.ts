@@ -46,7 +46,7 @@ export function registerDigests(http: Http, app: App, h: Helpers) {
   const target = (c: Context<Env>, level: DigestOwner['level'], write: boolean): Target => {
     // TES-878: a credential limited to some projects reads the organization's digests only; the module is checked at
     // the caller's level (the server's and an organization's here, a project's also in src/modules.ts).
-    const t = h.levelCaller(c, level, { write, module: 'digests', refuse: () => new SepareError(403, 'forbidden', 'Changing digests needs an administrator of the organization', { details: { required: 'organization:administrator' }, hint: 'This credential reads them only; ask an administrator of the organization' }) })
+    const t = h.levelCaller(c, level, { write, module: 'digests' })
     const owner: DigestOwner = { level, projectId: t.projectId, organizationId: t.organizationId }
     if (t.org) return { owner, manage: t.manage, place: svc().organizationPlace(t.org, t.principal), principal: t.principal, user: t.user }
     if (!t.access) return { owner, manage: true, place: svc().instancePlace(t.principal, t.user!), principal: t.principal, user: t.user }

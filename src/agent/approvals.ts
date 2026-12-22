@@ -23,7 +23,7 @@ import { redact, redactWhole } from '../lib/redact.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
 import { activePart } from './reach.ts'
-import { organizationsOf } from '../organizations/access.ts'
+import { organizationSuspended, organizationsOf } from '../organizations/access.ts'
 import { callPreview, type CallPreview } from './call-preview.ts'
 import { runApprovedCall } from '../mcp/server.ts'
 
@@ -188,16 +188,25 @@ export const getApprovalOutside = (app: App, id: string, viewer: ApprovalViewer,
 
 const closed = (r: ApprovalRequest) => new SepareError(409, 'task_closed', `This request is ${r.status}`, { hint: 'Nothing to do; list_approvals with status "closed" shows the outcome' })
 
+function refuseSuspended(app: App, organizationId: string | null, viewer: ApprovalViewer) {
+  const org = organizationId ? app.identity.orgs.get(organizationId) : undefined
+  if (org?.suspendedAt && !(viewer.kind === 'person' && viewer.user.isInstanceAdmin)) throw organizationSuspended(org)
+}
+
 /**
  * Decide one request. People who administer its level approve (the call runs now, as the agent, re-checked) or reject
  * it; the agent that asked may only withdraw it (cancel). An agent never approves or rejects, also not its own call.
  */
 export async function decideApprovalOutside(app: App, id: string, viewer: ApprovalViewer, d: { decision: 'approve' | 'reject' | 'cancel'; comment?: string }, actor: Principal | null, home?: ApprovalHome): Promise<OutsideApproval> {
   if (!d || !['approve', 'reject', 'cancel'].includes(d.decision)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+  // TES-894: a suspended organization refuses this write too, except by the instance admin.
+  const asked = home?.scope === 'organization' ? home.organizationId : null
+  refuseSuspended(app, asked, viewer)
   const store = agents(app).credentials
   const r = approvalOutside(app, id, viewer, home)
   const where = homeOf(r)
   const organizationId = where.scope === 'organization' ? where.organizationId : null
+  if (organizationId !== asked) refuseSuspended(app, organizationId, viewer)
   if (d.decision === 'cancel') {
     if (viewer.kind !== 'agent' || viewer.credentialId !== r.credential.id) throw new SepareError(403, 'forbidden', 'Only the agent that asked can withdraw its request', { hint: 'People reject it instead (decision "reject")' })
     if (r.status !== 'pending') throw closed(r)

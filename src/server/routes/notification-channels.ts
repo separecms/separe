@@ -40,7 +40,7 @@ export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
   const svc = () => notifications(app)
   const target = (c: Context<Env>, level: Level, write: boolean): Target => {
     // TES-878: a credential limited to some projects reads the organization's notifications only; the module is checked at the caller's level.
-    const t = h.levelCaller(c, level, { write, module: 'notifications', refuse: () => new SepareError(403, 'forbidden', 'Changing notifications to channels needs an administrator of the organization', { details: { required: 'organization:administrator' }, hint: 'This credential reads them only; ask an administrator of the organization' }) })
+    const t = h.levelCaller(c, level, { write, module: 'notifications' })
     const principal = t.principal
     const who = principal.kind === 'user' ? principal.user.name || 'an administrator' : 'an agent'
     return { owner: { level, projectId: t.projectId, organizationId: t.organizationId }, manage: t.manage, principal, who }

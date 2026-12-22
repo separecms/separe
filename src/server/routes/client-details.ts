@@ -17,7 +17,6 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import type { Principal } from '../../auth/permissions.ts'
-import { SepareError } from '../../lib/errors.ts'
 import { geoip } from '../../firewall/geoip.ts'
 import { trustedProxies } from '../../identity/request.ts'
 import {
@@ -29,13 +28,11 @@ import { guardRetention } from './retention.ts'
 
 interface Target { level: ClientLevel; pid: string | null; oid: string | null; manage: boolean; principal: Principal }
 
-const denied = () => new SepareError(403, 'forbidden', 'Changing the client details settings needs an administrator', { details: { required: 'admin' }, hint: 'Ask an administrator of this level to change them; you can read them' })
-
 export function registerClientDetails(http: Http, app: App, h: Helpers) {
   // TES-714: a credential limited to some projects reads these settings (no project data) and changes none. TES-838:
   // core routes, so no module is checked here.
   const target = (c: Context<Env>, level: ClientLevel, write = false): Target => {
-    const t = h.levelCaller(c, level, { write, refuse: denied })
+    const t = h.levelCaller(c, level, { write })
     return { level, pid: t.projectId, oid: t.organizationId, manage: t.manage, principal: t.principal }
   }
   const stored = (t: Target): ClientDetailsSettings => (t.level === 'project' ? projectClientDetails(app, t.pid!) : t.level === 'organization' ? organizationClientDetails(app, t.oid) : instanceClientDetails(app))

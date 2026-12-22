@@ -511,7 +511,7 @@ PATCH /v1/organizations/:oid
 
 - **Its projects are read-only.** Every write (project settings, content, schema, uploads, forms, automations, imports) answers `423 organization_suspended` with a hint.
 - **Reads keep working**, and so does the delivery API, so its websites stay up.
-- **The organization's own changes** (members, new tokens, settings, new projects, transfers) answer `423` too, except for the superadmin. Revoking invitations and organization tokens still works.
+- **The organization's own changes** answer `423` too, all of them, except for the superadmin: members and invitations, tokens and agent connections, settings, notification channels, digests, client details, approvals, new projects and transfers. To take somebody's access away meanwhile, ask the instance admin.
 - **It is marked.** `suspended: true` appears in `GET /v1/organizations`, in `GET /v1/organizations/:oid` with `suspendedAt`, and as `organization.suspended` in project lists.
 - **Backups go on.** The [backup policy](organization-backups.md) still runs, and cannot be changed.
 - **It sends no email**, not through its [email transport](#email) and not for its projects. Each message fails with `organization_suspended`. Account emails of its members, such as password resets, still go out through the server.
