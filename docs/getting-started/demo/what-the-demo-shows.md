@@ -494,12 +494,13 @@ The careers site of Fennick Robotics ([Careers](../../guides/careers.md)).
 
 The product content of Harrow & Peak, an outdoor clothing brand, beside its shop ([Commerce content](../../guides/commerce-content.md)).
 
-- **Types:** `product` (titled *Product content*, keyed to the shop's handle), `collection`, `sizeGuide`, `economicOperator`, `lookbook` and `filterPage`.
+- **Types:** `product` (titled *Product content*, keyed to the shop's handle), `collection`, `sizeGuide`, `economicOperator`, `lookbook`, `filterPage` and the taxonomy `activity`.
 - **Three storefronts, three languages:** English, German and French, translated field by field. A product needs only the languages of the storefronts that list it ([Localization](../../guides/localization.md)).
 - **Product safety (GPSR):** manufacturers and EU responsible persons are written once and picked on each product.
 - **A campaign as a release:** *Autumn layers*, scheduled twelve days after the seed, with a new lookbook, a landing page and the parka's German and French texts.
 - **The dashboard:** **Content at a glance** for the catalogue, products without a story, recent edits, your tasks and comments.
 - **AI enrichment, set up:** brand and product instructions, a glossary, the saved action *Write the product story* and the automation *Enrich products with AI*, off, with a test run on two products that have only a title ([AI product enrichment](../../guides/ai-product-enrichment.md)).
+- **The assistant changed the model:** the admin's conversation *Make a taxonomy of activities and let products pick from it*, set to **Do it**. The assistant made the taxonomy `activity` with five terms and the product's field **Activities**. **Undo** on its card works ([Ask or Do it](../../guides/ai-assistant.md#ask-or-do-it)).
 
 ### Real estate
 

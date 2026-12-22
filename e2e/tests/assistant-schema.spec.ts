@@ -36,7 +36,7 @@ function mockReply(body: any): unknown[] {
   if (/The person applied your schema change/.test(asked)) return say('Done. **Topics** has 4 terms, and Projects has a Topics field.')
   if (/Sort projects by topic/.test(asked)) {
     return now ? say('I proposed a taxonomy. Click Apply to make it.') : propose('Sort projects by topic', [
-      { op: 'add_field', type: 'project', field: { title: 'Topics', name: 'topics', kind: 'referenceList', description: 'What the project is about', required: false, options: [], to: ['topic'] } },
+      { op: 'add_field', type: 'project', field: { title: 'Topics', name: 'topics', kind: 'taxonomy', description: 'What the project is about', required: false, options: [], to: ['topic'] } },
       { op: 'add_taxonomy', type: 'topic', title: 'Topics', hierarchical: true, terms: [{ title: 'Design', children: [{ title: 'Branding' }, { title: 'Interfaces' }] }, { title: 'Engineering' }] },
     ])
   }

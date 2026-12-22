@@ -114,6 +114,8 @@ Each event has a category:
   - `agent_approval.*`;
   - `ai.assistant_message`: one [AI assistant](ai-assistant.md) message, with the tools called and the proposals, never the text;
   - `ai.proposal_applied` and `ai.proposal_discarded`: "<user> via AI", with the revision;
+  - `ai.proposal_undone`: a person undid a schema change of the assistant;
+  - `ai.assistant_mode_changed`: a conversation was set to **Ask** or **Do it**;
   - `ai.proposal_sent_to_tasks`: a schema change from the assistant sent to All tasks for approval;
   - `ai.conversation_viewed`: an admin read someone else's conversation; `ai.conversation_deleted`;
   - `mcp.read`: an agent's MCP read call, only when the project [records agents' reads](#what-is-recorded-settings-and-limits).

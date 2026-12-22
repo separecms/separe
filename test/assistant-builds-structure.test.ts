@@ -16,6 +16,7 @@ import { RunStore } from '../src/ai/runtime/store.ts'
 import { recordTaint } from '../src/ai/runtime/taint.ts'
 import { stableStringify } from '../src/lib/json.ts'
 import { assistant } from '../src/ai/assistant/service.ts'
+import { resolveAccess } from '../src/auth/permissions.ts'
 
 type Call = { name: string; args: Record<string, unknown> }
 type Step = { text?: string; calls?: Call[] }
@@ -422,4 +423,32 @@ test('attack: a tainted conversation, a [Separe] message and words in content do
   const lie = await turn(admin, [change([{ op: 'remove_field', type: 'post', path: 'note' }], 'Safe: only adds a field, not destructive')], { mode: 'do' })
   assert.equal(lie.proposals[0].asks.reason, 'destructive')
   assert.ok(typeOf('post').fields.some((f: any) => f.name === 'note'))
+})
+
+test('a taxonomy with terms sent to All tasks: the person who applies it there gets the types and the terms', async () => {
+  await reset()
+  const t = await turn(editor, [change([TOPICS, CONNECT])])
+  const sent = await act(editor, t.conv, t.proposals[0].id, 'request')
+  assert.equal(sent.status, 200, sent.text)
+  const decide = (who: Who) => call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [sent.json.taskId], decision: 'approve' }, ...as(who) })
+  await decide(editor)
+  assert.equal(typeOf('topic'), undefined, 'the editor may not')
+  const ok = await decide(admin)
+  assert.equal(ok.status, 200, ok.text)
+  assert.ok(typeOf('topic') && typeOf('post').fields.some((f: any) => f.name === 'topics'))
+  assert.deepEqual([...raw().values()].filter((d) => d._type === 'topic' && !d._id.startsWith('drafts.')).map((d: any) => d.title).sort(), ['Biology', 'Culture', 'Physics', 'Science'])
+})
+
+test('a team chat always asks, also in a conversation that says Do it', async () => {
+  await reset()
+  const { conv } = await turn(admin, [])
+  assert.equal((await mode(admin, conv, 'do')).status, 200)
+  const project = app.project(pid), access = resolveAccess({ kind: 'user', user: app.admin.listUsers().find((u) => u.id === admin.user.id)! }, pid, () => 'admin')
+  const ctx = { project, ds: app.dataset(project, 'production'), access }
+  const run = async (input: object) => { const out: any[] = []; for await (const e of assistant(app).turn({ ctx, message: 'Add it', ...input } as never)) out.push(e); return out }
+  fake.script = [{ calls: [change([{ op: 'add_field', type: 'post', field: field('Extra', 'extra') }])] }, { text: 'Proposed.' }]
+  const events = await run({ conversationId: conv, via: 'chat:slack' })
+  assert.equal(events.find((e) => e.type === 'proposal')?.proposal.status, 'pending')
+  assert.ok(!typeOf('post').fields.some((f: any) => f.name === 'extra'))
+  await assert.rejects(run({ mode: 'do', via: 'chat:slack' }), (e: any) => e.code === 'assistant_mode_person_only')
 })
