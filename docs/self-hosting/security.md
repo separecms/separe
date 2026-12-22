@@ -310,6 +310,7 @@ The rules:
 - **The administrator role** is granted and taken away by people only. `settings.defaultRole` cannot be `administrator`.
 - **An agent credential with the instance scope** works only while its user is an instance admin.
 - **A suspended organization's projects are read-only** on every path: HTTP, MCP tools, plugin routes, scheduled automations and publishes. Refused requests do not count toward the organization's `apiRequestsPerMonth`. People signed in to the Studio are never locked out by it.
+- **A suspended organization can still shut people and credentials out.** Its administrators revoke tokens, connections, invitations and preview links and remove members, there and in its projects. These requests never create, extend or widen access ([Suspension](../reference/permissions.md#suspension)).
 - **One write still goes through.** A read-only project still accepts the daily form retention job's erasure of expired submissions: deletes only, with no webhooks or live events. Keeping personal data past its retention period is not an option. Archived projects are treated the same.
 - **Project tokens move with a project** when it is transferred, and keep working. The transfer's dry run lists them, so you can rotate the ones the old organization holds.
 - **Storage quotas hold under parallel uploads.** Uploads and form attachments reserve their bytes against the organization's `storageBytes` quota before anything is stored, in one database transaction. Parallel uploads, also from several server processes, cannot pass it together.

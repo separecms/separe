@@ -42,8 +42,11 @@ export interface RouteFacts {
    */
   whilePaused?: boolean
   /**
-   * TES-209: a write method that is served for a read-only project (archived, or its organization suspended): a read
-   * that takes a body, the project's lifecycle, or taking access or work away. Every other write is refused there.
+   * TES-209, TES-894: a write method that is served while the project (archived, or its organization suspended) or the
+   * organization itself (suspended) is read-only: a read that takes a body, the project's lifecycle, or taking access or
+   * work away. It may never create, switch on, extend, widen or move anything, or leave somebody with more than before.
+   * Every other write is refused there: by the guard of src/server/http.ts for a project, by orgCaller
+   * (src/organizations/access.ts, `write: 'removes'`) for an organization.
    */
   whileReadOnly?: boolean
   /** TES-833: the bearer token is another service's own (a chat platform's signed event), which the route verifies. */

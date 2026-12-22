@@ -668,7 +668,7 @@ function categoryOfGroup(group: string | undefined): 'content' | 'media' | 'sche
 }
 
 /** WS-O3 (O3-09): tools that work on read-only (archived, suspended) projects: the HTTP guard, lifecycle, and taking work or access away. */
-const WRITABLE_WHILE_LOCKED = new Set(['call_api', 'set_project_archived', 'cancel_automation_run', 'decide_task', 'test_automation'])
+const WRITABLE_WHILE_LOCKED = new Set(['call_api', 'set_project_archived', 'cancel_automation_run', 'decide_task', 'test_automation', 'revoke_preview_links'])
 /**
  * TES-517: calls that stay usable on a read-only project: the tools above, turning an automation off, and a scoped
  * tool acting outside the project (scope "instance" or "organization": the route of that scope decides).

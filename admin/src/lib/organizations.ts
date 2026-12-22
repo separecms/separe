@@ -341,7 +341,7 @@ export { formatQuotaValue, quotaMessage } from './quota'
 /** The texts for `423 organization_suspended` and for the suspended banner. */
 export const SUSPENDED_TEXT = {
   title: 'This organization is suspended',
-  description: 'Its projects are read-only: you can read, query and export content, but not change it. The instance administrator can lift the suspension.',
+  description: 'Its projects are read-only: you can read, query and export content, but not change it. Administrators can still take access away: revoke tokens, connections, invitations and preview links, and remove people. The instance administrator can lift the suspension.',
 }
 export const isLastAdminError = (e: unknown) => e instanceof ApiError && e.code === 'last_administrator'
 export const isSlugTaken = (e: unknown) => e instanceof ApiError && e.code === 'slug_taken'

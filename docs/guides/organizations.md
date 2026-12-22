@@ -356,7 +356,7 @@ Members see only the projects they can open, and only the numbers their role all
 **A suspended organization.** The instance admin can suspend an organization. Its projects stay readable: content, queries, exports and the delivery API keep working. But they are read-only:
 
 - a banner on every page of the project says so;
-- write actions are disabled (editing, publishing, settings);
+- write actions are disabled (editing, publishing, settings), except those that [take access away](#suspending-an-organization): **Revoke**, **Disconnect** and **Remove**;
 - the server answers writes with `423 organization_suspended`.
 
 The instance admin can **Lift suspension** from the banner or from **Server admin › Organizations**.
@@ -510,7 +510,12 @@ PATCH /v1/organizations/:oid
 
 - **Its projects are read-only.** Every write (project settings, content, schema, uploads, forms, automations, imports) answers `423 organization_suspended` with a hint.
 - **Reads keep working**, and so does the delivery API, so its websites stay up.
-- **The organization's own changes** answer `423` too, all of them, except for the superadmin: members and invitations, tokens and agent connections, settings, notification channels, digests, client details, approvals, new projects and transfers. To take somebody's access away meanwhile, ask the instance admin.
+- **The organization's own changes** answer `423` too, except for the superadmin: invitations, role changes, new tokens, settings, notification channels, digests, client details, approvals, new projects and transfers.
+- **Administrators can still take access away**, each with the permission it always needs:
+  - in the organization: revoke an organization token, an agent connection or an invitation, and remove a member (a member may also leave);
+  - in its projects: revoke a project token, an OAuth connection, an invitation or preview links, and remove a member.
+
+  Nothing else opens with it: a role change, a new link, a longer expiry and unarchiving a project wait until the suspension is lifted. Removing somebody gives nobody else their role; the last administrator and the last owner stay.
 - **It is marked.** `suspended: true` appears in `GET /v1/organizations`, in `GET /v1/organizations/:oid` with `suspendedAt`, and as `organization.suspended` in project lists.
 - **Backups go on.** The [backup policy](organization-backups.md) still runs, and cannot be changed.
 - **It sends no email**, not through its [email transport](#email) and not for its projects. Each message fails with `organization_suspended`. Account emails of its members, such as password resets, still go out through the server.
@@ -865,7 +870,7 @@ Who reads it:
 - **`agent_access_revoked`** (403): an administrator of the project's organization revoked this connection there. It keeps working in the person's other organizations; connect again if they allow it.
 - **`limited_to_projects`** (403): a connection limited to some projects of the organization asked for something that covers the whole organization (its tokens, connections, email, settings, invitations). `details.projects` lists its projects. Connect without a project limit for this organization, or use an organization token.
 - **`already_revoked`** (409): revoking a connection that is already revoked in this organization.
-- **`organization_suspended`** (423): a write in a suspended organization or one of its projects. Reads keep working. The superadmin lifts the suspension.
+- **`organization_suspended`** (423): a write in a suspended organization or one of its projects. Reads keep working, and administrators can still [take access away](#suspending-an-organization). The superadmin lifts the suspension.
 - **`quota_exceeded`** (409, 429): a quota is used up, or the request would pass it (`details: { quota, limit, usage, adding? }`; `adding` is what the request would add, such as the bytes of an upload). `409` for projects, members and storage, `429` for API requests. The hint names what frees that quota (archive or transfer a project, remove a member, delete files, wait for the next month), or ask the superadmin.
 - **`last_administrator`** (409): demoting or removing the last administrator. Make someone else administrator first.
 - **`role_in_use`** (409): deleting an organization role that is still assigned. `details` lists the projects, people and invitations; pass `reassign` to move them first.
