@@ -118,6 +118,11 @@ test('the closed list decides: the argument alone never makes a dry run free of 
   for (const n of ['restore_deleted_document', 'start_ai_run', 'update_settings', 'call_api', 'upsert_automation']) assert.equal(isEffectFreeDryRun(n, { dryRun: true }), false, n)
 })
 
+// The tables of the main database, on either engine.
+const TABLES = process.env.SEPARE_TEST_DB === 'postgres'
+  ? "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
+  : "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+
 test('no check of the list leaves a trace', async () => {
   const access = accessOf(app.admin.userByEmail('owner@sec.test')!)
   const have = tools(access)
@@ -132,7 +137,7 @@ test('no check of the list leaves a trace', async () => {
   }
   assert.deepEqual(Object.keys(calls).sort(), [...EFFECT_FREE_DRY_RUNS].sort(), 'every tool on the list is tried here')
   const tables = () => {
-    const count = (db: any) => Object.fromEntries((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map(({ name }) => { try { return [name, Number(db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get().n)] } catch { return [name, null] } }))
+    const count = (db: any) => Object.fromEntries((db.prepare(TABLES).all() as { name: string }[]).map(({ name }) => { try { return [name, Number(db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get().n)] } catch { return [name, null] } }))
     return JSON.stringify([count(app.admin.db), [...raw()].map(([id, d]) => [id, (d as any)._rev]), JSON.stringify([...(app.schemas.get(pid).types as any).keys?.() ?? []])])
   }
   for (const [name, args] of Object.entries(calls)) {

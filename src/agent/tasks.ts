@@ -187,7 +187,10 @@ const callTitle = (p: CallPreview | null, tool: string) => p?.headline ?? p?.tit
 const callSummary = (p: CallPreview | null, fallback: string) => {
   if (!p) return fallback
   const named = (p.documents ?? []).filter((d) => d.title).slice(0, 3).map((d) => quoted(d.title!))
-  const more = (p.documents?.length ?? 0) > named.length
+  // A call that makes something new names no document yet: its title or name says which one ("Lawyer").
+  const made = named.length ? null : p.facts.find((f) => f.name === 'title' || f.name === 'name')?.value
+  if (made) named.push(/^["“]/.test(made) ? made : quoted(made))
+  const more = (p.documents?.length ?? 0) > named.length && !made
   return [named.length ? `${named.join(', ')}${more ? ' and more' : ''}.` : null, p.consequence ?? p.about].filter(Boolean).join(' ')
 }
 const callDocument = (p: CallPreview | null): Pick<Task, 'document'> => {
