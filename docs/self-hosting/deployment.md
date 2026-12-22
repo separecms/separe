@@ -84,7 +84,7 @@ npm install satori@0.33.5
 git clone https://github.com/separecms/separe.git /opt/separe
 cd /opt/separe
 npm ci --omit=dev
-npm --prefix plugins/og install   # the Share images renderer
+npm --prefix plugins/seo install   # the Share images renderer
 npm run build:admin
 ```
 

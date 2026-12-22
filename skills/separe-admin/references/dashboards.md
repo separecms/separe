@@ -23,7 +23,7 @@ Pick by the question:
 
   `view` is the id of a shared saved view of the dataset. Nobody types a query, and personal views are refused.
 - **Project, technical:** `api` (requests, error rate, p95; `period` 24h, 7d, 30d, 90d), `activity` (`period`), `health` (what needs fixing: failing emails, webhooks or backups; project admins), `backups` (the last snapshot, the next run, failing schedules; project admins), `webhook-deliveries` (project admins).
-- **Project, marketing:** `seo.score`, `seo-insights.search`, `geo.ai-visibility` (each only where its plugin is on).
+- **Project, marketing:** `seo.score`, `seo-insights.search`, `seo.ai-visibility` (each only where its plugin is on).
 - **Organization:** `projects`, `attention`, `usage`, `activity`; `text { text }` (a note an administrator places); `intro` (as above, without `image` and `layout`).
 - **Instance (the superadmin):** `server-setup`, `instance-health` (the doctor's quick checks, no content scan; `get_instance_status { part: "health" }` runs them all), `backups`, `storage` (free space of the data and backup disks, the database, the media the organizations hold), `updates` (the last daily check, never the network; `checked: false` until the first; nothing is installed).
 

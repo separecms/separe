@@ -183,7 +183,7 @@ Which value wins when the server and the project both set one: [Where a value co
 #### Images and per-site values
 
 - An `image` option, such as the SEO plugin's default share image, is picked from the media library and stored as an asset reference. Plugin code gets its URL.
-- In a project with [several sites](../guides/multisite.md), options a plugin marks `perSite` also take a value per site. Examples are SEO's title template and site name, and GEO's crawler policy and llms.txt summary.
+- In a project with [several sites](../guides/multisite.md), options a plugin marks `perSite` also take a value per site. Examples are the SEO plugin's sitemap settings, AI crawler policy and llms.txt summary.
   - The settings page shows a **Per website** card, where each entry picks a site. An empty field there uses the project-wide value.
   - Through the API, that is the `sites` option. An unknown site id answers `422 invalid_options` with the path.
 
@@ -214,11 +214,12 @@ The deploy only compares: it never installs a plugin. With `--dry-run --exit-cod
 
 ## Built-in plugins
 
-Some first-party plugins ship with Separe and load **without a config entry**. SEO and GEO are enabled by default in every project, the way Sanity ships Structure and Vision inside the `sanity` package. They use only the public plugin API, so they are also the reference for writing one. Each first-party plugin has a page on [separe.dev/plugins](https://separe.dev/plugins/) with screenshots and its changelog.
+Some first-party plugins ship with Separe and load **without a config entry**. SEO is enabled by default in every project, the way Sanity ships Structure and Vision inside the `sanity` package. They use only the public plugin API, so they are also the reference for writing one. Each first-party plugin has a page on [separe.dev/plugins](https://separe.dev/plugins/) with screenshots and its changelog.
 
-- **`seo`** ([SEO](../guides/seo.md)): meta fields, Yoast-style content analysis, search and social previews, SEO › Sitemap settings, robots.txt, JSON-LD presets, SEO audits for agents, and a Next.js helper. [On separe.dev](https://separe.dev/plugins/seo/).
-- **`geo`** ([AI visibility (GEO)](../guides/geo.md)): the website's `llms.txt` and Markdown pages, AI crawler robots rules (training vs search), FAQ, how-to and author JSON-LD, citation-readiness checks, and AI crawler hits. [On separe.dev](https://separe.dev/plugins/geo/).
-- **`og`** ([Share images](../guides/share-images.md)): generated share images (`og:image` cards) from templates, configured in code with the schema and in the Studio. **Off** in every project until a project admin turns it on (manifest `defaultEnabled: false`). [On separe.dev](https://separe.dev/plugins/og/).
+- **`seo`**: one plugin with three [parts](../reference/plugin-api/options-and-hooks.md#parts), each with its own switch. [On separe.dev](https://separe.dev/plugins/seo/).
+  - **Search** ([SEO](../guides/seo.md)): meta fields, Yoast-style content analysis, search and social previews, sitemap settings, robots.txt, JSON-LD presets, SEO audits for agents, and a Next.js helper.
+  - **AI visibility** ([AI visibility (GEO)](../guides/geo.md)): the website's `llms.txt` and Markdown pages, AI crawler rules (training vs search), FAQ, how-to and author JSON-LD, citation-readiness checks, and AI crawler hits.
+  - **Share images** ([Share images](../guides/share-images.md)): `og:image` cards drawn from templates, configured in code with the schema and in the Studio. **Off** in every project until a project admin turns it on.
 - **`menus`** ([Menus](../guides/menus.md)): navigation menus as documents with nested items, named locations per site, a tree editor, notices for items whose page is gone, and a Next.js helper. **Off** in every project until a project admin turns it on. [On separe.dev](https://separe.dev/plugins/menus/).
 
 How to control them:
@@ -228,7 +229,7 @@ How to control them:
 - **Instance options, or off by default for projects:** list the built-in in the server config with the `builtin:` prefix:
 
   ```js
-  { use: 'builtin:geo', options: { training: 'disallow' }, enabled: false }
+  { use: 'builtin:seo', options: { aiTraining: 'disallow' }, parts: { search: false } }
   ```
 
 - A config entry for another plugin with the same name replaces the built-in.

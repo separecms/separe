@@ -79,7 +79,7 @@ const client = createClient({
 - **`maxRetries`**: how often a read is sent again after it failed on the way. `0` turns it off.
   - Retried: a `GET` or `HEAD` that got no answer (no connection, a reset), or the answer `502`, `503` or `504`. A `429` is retried when its `Retry-After` is at most 5 seconds.
   - Never retried: writes (mutations, actions, uploads, form submissions), an aborted request, and answers that will not change (`400`, `401`, `403`, `404`, `500`).
-  - The Next.js helpers `separe/next/seo` and `separe/next/geo` retry the same way, with the client's setting.
+  - The Next.js helpers of `separe/next/seo` retry the same way, with the client's setting.
   - The live stream reconnects on its own.
 - **`retryDelay`**: `(attempt) => milliseconds`, the wait before retry 1, 2, …. Default: 250 ms, doubling up to 4 s, with jitter.
 - **`clientName`**: the `X-Separe-Client` header, `<name>/<version>`. See [Request tags](#request-tags).

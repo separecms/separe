@@ -137,7 +137,7 @@ What the plugin uses and provides (optional):
   - Studio: `studio` for any slot, or the slots by name: `studio.fieldComponents`, `studio.fieldTypes`, `studio.documentActions`, `studio.documentPanels`, `studio.tools`, `studio.dashboardWidgets`, `studio.stylesheets`, `studio.assistActions`, `studio.portableTextBlocks`, `studio.mediaActions`, `studio.assetPanels`, `studio.assetAiActions`, `studio.assetSources`, `studio.documentBadges`, `studio.documentViews`, `studio.arrayItemPreviews`.
 - **`provides`**: an object listing what users will see: `routes`, `mcpTools`, `schemaTypes`, `validators`, `skills`, `studio`, … It is free form. The catalog merges it with what the code really provides. The code wins, and the manifest adds names where the code only says that it has MCP tools or routes.
 - **`permissions`**: the permissions the plugin's routes and tools ask for. A list, or `{ "<purpose>": "<permission>" }`. Values: `content:read`, `content:write`, `content:publish`, `assets:write`, `schema:write`, `admin`, …
-- **`calls`**: the plugins whose routes this plugin calls with [`ctx.plugins.call`](plugin-api/context.md#ctxpluginscall), for example `["geo"]`. Other calls are refused (`403 plugin_call_not_declared`). Names only, not its own name. The definition's `calls` wins when both are set and they differ (warning).
+- **`calls`**: the plugins whose routes this plugin calls with [`ctx.plugins.call`](plugin-api/context.md#ctxpluginscall), for example `["seo"]`. Other calls are refused (`403 plugin_call_not_declared`). Names only, not its own name. The definition's `calls` wins when both are set and they differ (warning).
 - **`options`**: the options schema (Separe fields, as in the definition). The definition wins when both are set and they differ (warning).
 - **`settings`**: the plugin's settings screens ([Plugin API: settings screens](plugin-api/options-and-hooks.md#settings-screens)).
 
@@ -158,7 +158,7 @@ Network keys (optional):
 - **`network.outbound`**: whether the plugin calls other servers.
 - **`network.hosts`**: hosts `ctx.fetch` may call: `api.example.com`, `*.example.com` (any subdomain), or `*` (any public host, with a warning).
 - **`network.optionHosts`**: option names whose URL value adds its host (an admin-set base URL). Each must be an option in `options`.
-- **`network.siteHosts`**: `true` lets `ctx.fetch` also call the hosts of the project's own site URLs (Settings › Websites), and only those of the project it runs in. It is for checks of the project's website, such as the GEO plugin's llms.txt site check.
+- **`network.siteHosts`**: `true` lets `ctx.fetch` also call the hosts of the project's own site URLs (Settings › Websites), and only those of the project it runs in. It is for checks of the project's website, such as the llms.txt site check of the SEO plugin.
 - **`network.note`**: free text for the admin.
 - **`network.purposes`**: see [Listing fields](#listing-fields).
 
@@ -400,7 +400,7 @@ In code, `pluginEnabled(app, name, { organizationId, projectId })` (`src/plugins
 
 The plugins in the repository's `plugins/` folder carry complete manifests and serve as examples. Each has its own version (`manifest.json`) and `CHANGELOG.md`, released with Separe ([Version and changelog](#version-and-changelog)).
 
-- **Built in**: `seo`, `geo` and `og` (Share images, off in every project until turned on) ([Plugins](../extending/plugins.md#built-in-plugins)).
+- **Built in**: `seo` and `menus` (off in every project until turned on) ([Plugins](../extending/plugins.md#built-in-plugins)).
 - **Optional**: [installed in Server admin › Modules & plugins](../extending/plugins.md#install-a-bundled-plugin-from-server-admin) or listed in the server config.
 
 The optional ones:

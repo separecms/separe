@@ -291,16 +291,14 @@ Sitemap: https://www.example.com/sitemap.xml
 
 Both routes are public for public datasets, like the core route resolver. They send `Cache-Control: public` to anonymous callers.
 
-### With the GEO plugin
+### AI crawlers
 
-Rules for AI crawlers (GPTBot, ClaudeBot, OAI-SearchBot, …) belong to GEO (`GET /plugins/geo/:pid/robots`). Do not repeat them in `robots.rules`.
+Rules for AI crawlers (GPTBot, ClaudeBot, OAI-SearchBot, …) come from the policy of [AI visibility](../geo.md#ai-crawlers-and-robotstxt). Do not repeat them in `robots.rules`.
 
-When GEO is on in the project, SEO's robots routes include them:
-
-- First SEO's `*` group and sitemap lines, then GEO's AI crawler groups. A group for the same user agents is kept once.
-- SEO reads them on the server with [`ctx.plugins.call`](../../reference/plugin-api/context.md#ctxpluginscall). Its manifest declares `"calls": ["geo"]`.
-- So `seo.robots()`, the SEO page and any client of the route get one robots.txt.
-- A change to GEO's policy changes the route's ETag.
+- Both routes write one robots.txt: first the `*` group and the sitemap lines, then the AI crawler groups while AI visibility is on. A group for the same user agents is kept once.
+- `?only=ai` returns the AI crawler groups alone, for a website that writes the rest itself.
+- With Search off, the routes return the AI crawler groups.
+- A change to the policy changes the route's ETag.
 - A site that blocks every crawler (`blockAll`) gets no AI groups.
 
 ## Google News sitemap

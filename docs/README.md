@@ -135,8 +135,8 @@ The same pages are in three more places:
 | [SEO: sitemaps and robots.txt](guides/seo/sitemaps.md) | The sitemap, robots.txt and the Google News sitemap. |
 | [SEO: settings, agents and HTTP routes](guides/seo/settings-and-agents.md) | The plugin's settings, MCP tools and HTTP routes. |
 | [Menus](guides/menus.md) | The built-in Menus plugin: menu documents with nested items, locations per site, the tree editor, deleted and unpublished pages, the website helper, MCP tools. |
-| [Share images](guides/share-images.md) | The built-in Share images plugin: which types get cards, generated og:image cards from templates in code and the Studio, previews, caching, MCP tools. |
-| [AI visibility (GEO)](guides/geo.md) | The built-in GEO plugin: the site's `llms.txt` and Markdown pages, AI crawler rules, citation-readiness checks. |
+| [Share images](guides/share-images.md) | Share images, a part of the SEO plugin: which types get cards, generated og:image cards from templates in code and the Studio, previews, caching, MCP tools. |
+| [AI visibility (GEO)](guides/geo.md) | AI visibility, a part of the SEO plugin: the site's `llms.txt` and Markdown pages, AI crawler rules, citation-readiness checks. |
 | [SEO insights](guides/seo-insights.md) | The SEO insights plugin: Google Search Console data per page and site, opportunities, internal link suggestions. |
 
 ## AI agents
@@ -337,7 +337,7 @@ The same pages are in three more places:
 |---|---|
 | [GROQ-lite](reference/groq-lite.md) | Grammar, operators, functions, perspectives, cache tags, differences from GROQ. |
 | [Menus](reference/menus.md) | The `menu` and `menuItem` types, settings, which menu a location shows, resolved items, routes, MCP tools, the Next.js helper and errors of the Menus plugin. |
-| [Share images](reference/share-images.md) | `options.og`, `defineOgTemplate` and the bindings, theme tokens, settings, routes, MCP tools and errors of the Share images plugin. |
+| [Share images](reference/share-images.md) | `options.og`, `defineOgTemplate` and the bindings, theme tokens, settings, routes, MCP tools and errors of Share images. |
 | [Schema](reference/schema.md) | Every type and field key. |
 | [Schema: types](reference/schema/types.md) | Every key of a type. |
 | [Schema: fields](reference/schema/fields.md) | Every key of a field. |

@@ -141,7 +141,7 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
   Core tools in it: `update_settings`.
 - **`instance`**: `get_instance_status`, `get_plugin`, `get_server_backups`, `list_ai_models`, `list_plugin_catalog`, `preview_server_backup_retention`, `run_server_backup`, `verify_server_backup`.
 - **`organizations`**: `create_organization`, `create_project`, `get_organization`, `list_organizations`.
-- **A plugin's name** (`seo`, `geo`, `og`, `seo-insights`, `ai-assets`, …): that plugin's tools ([Plugin tools](mcp-tools/plugins.md)).
+- **A plugin's name** (`seo`, `menus`, `seo-insights`, `ai-assets`, …): that plugin's tools ([Plugin tools](mcp-tools/plugins.md)).
 
 The tool pages ([Pages](#pages)) describe each tool, grouped by area and [policy group](mcp-tools/policies.md#agent-policies).
 
@@ -236,7 +236,7 @@ Page sizes, as default and maximum:
 | `list_tasks`, `list_members`, `get_page_tree` (the first level) | 100 | 500 |
 | `list_tokens` | 500 | 500 |
 
-The analytics lists are `query_analytics`, `list_analytics_queries`, `list_analytics_requests` and `list_analytics_alerts`. The paged plugin tools (`seo_audit`, `geo_audit`, `seo_insights_site`, …) return 20 rows, at most 100.
+The analytics lists are `query_analytics`, `list_analytics_queries`, `list_analytics_requests` and `list_analytics_alerts`. The paged plugin tools (`seo_audit`, `seo_ai_audit`, `seo_insights_site`, …) return 20 rows, at most 100.
 
 These tools take no `limit`, `offset` or `cursor`.
 

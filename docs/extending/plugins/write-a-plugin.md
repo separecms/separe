@@ -672,14 +672,14 @@ Files a plugin keeps outside the library (signed contracts, exported reports) sh
 
 ## Calling another plugin
 
-A plugin can use another plugin's routes on the server, so their answers fit together without the website fetching both. The SEO plugin does this for robots.txt and JSON-LD. With GEO on, SEO's robots routes include GEO's AI crawler rules, and its page metadata includes GEO's Article and FAQ markup.
+A plugin can use another plugin's routes on the server. For example, a newsletter plugin takes a page's title, description and share image from the SEO plugin.
 
-1. Declare what the plugin calls: `calls: ['geo']` in the definition, or `"calls": ["geo"]` in the manifest. Admins see it in Settings › Modules & plugins. A call to anything else is refused (`403 plugin_call_not_declared`).
+1. Declare what the plugin calls: `calls: ['seo']` in the definition, or `"calls": ["seo"]` in the manifest. Admins see it in Settings › Modules & plugins. A call to anything else is refused (`403 plugin_call_not_declared`).
 2. Check that the other plugin is on, then call its route as the caller:
 
    ```js
-   if (ctx.plugins.enabled('geo')) {
-     const { data } = await ctx.plugins.call('geo', 'GET', `/${ctx.project.id}/robots`, { query: { site } })
+   if (ctx.plugins.enabled('seo')) {
+     const { data } = await ctx.plugins.call('seo', 'GET', `/${ctx.project.id}/meta`, { query: { id } })
    }
    ```
 

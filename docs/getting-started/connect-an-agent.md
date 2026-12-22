@@ -260,7 +260,7 @@ Server skills:
 - **`separe-admin`**: projects, datasets, members, roles and profiles, organizations, tokens (instance tokens too), agent policies, webhooks, CORS, modules and plugins with their settings, email, the firewall, live schema and forms for projects without a repository, snapshots and server backups, the activity log and logging limits, health, the site address and updates, with dry runs.
 - **`separe-automations`**: automations from a sentence. Format, validation, dry runs, runs and failures. Automations are a module that is off by default.
 
-Plugins add their own server skills, served the same way where the plugin is on. The built-in SEO and GEO plugins ship `seo` and `geo`.
+Plugins add their own server skills, served the same way where the plugin is on. The built-in SEO plugin ships `seo`.
 
 Links inside server skills point to the server's public documentation pages (`<server>/llms/<path>`), which any agent can open. Client skills link to the same pages of their version on GitHub. Keep site-specific procedures as your own skills next to the installed ones.
 

@@ -104,7 +104,7 @@ The open tab is part of the address (`?tab=site-health`), so a link opens it. A 
 
 A template is a whole dashboard built for one purpose. Separe works out what the project is for from what it has:
 
-- **Website**: websites, public types with a slug, the SEO plugins, feeds or analytics, webhooks.
+- **Website**: websites, public types with a slug, the SEO plugin, feeds or analytics, webhooks.
 - **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views, page or database templates.
 - **Leads**: forms.
 
@@ -331,7 +331,7 @@ The plugins' widgets follow:
 
 - **SEO score** (the SEO plugin): the average score, how many pages are good, need work or are poor, the common issues and the weakest pages.
 - **Search insights** (the SEO insights plugin): clicks and impressions from Google Search Console, the top queries and pages with opportunities.
-- **AI visibility** (the AI visibility plugin): AI crawler visits and how citation-ready the pages are.
+- **AI visibility** (the SEO plugin): AI crawler visits and how citation-ready the pages are.
 
 More widgets for the templates, which a project admin can also place:
 

@@ -249,7 +249,7 @@ defineField({ name: 'byline', type: 'byline', to: [{ type: 'author' }], validati
 - Agents write `["mira-novak", "lena-brandt"]` (two authors) or `[{ "person": "sam-okafor", "role": "photos" }]`.
 - In the type builder, pick **Byline: several people with roles** from the palette.
 
-Who wrote a document is read one way everywhere: the type's byline, else its `author` reference. SEO and GEO structured data, feeds, author pages and the Studio's lists all follow it. When a type has several candidates, name the one with `options.byline: 'credits'`.
+Who wrote a document is read one way everywhere: the type's byline, else its `author` reference. Structured data, feeds, author pages and the Studio's lists all follow it. When a type has several candidates, name the one with `options.byline: 'credits'`.
 
 To see or pick that field in the Studio:
 

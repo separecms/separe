@@ -380,7 +380,7 @@ Publish the plugin with an `exports` map, so websites import only the browser-sa
 
 The server loads `.` and the website loads `./next`. Never import the server part (`index.js`) in a website: it reads files and belongs to the server.
 
-<a id="license"></a>**License.** A website imports the website module, so give it a license a website can use. The example is MIT ([LICENSING.md](../../LICENSING.md#license-map)). First-party plugins in `plugins/` are AGPL. Their website helpers (`plugins/seo/next.js`, `plugins/geo/next.js`) are the MIT exceptions, marked `SPDX-License-Identifier: MIT` and shipped in the `separe` package. A third-party plugin chooses its own license under the [plugin exception](../../LICENSING.md#plugin-exception). Make its website module permissive, as the example does.
+<a id="license"></a>**License.** A website imports the website module, so give it a license a website can use. The example is MIT ([LICENSING.md](../../LICENSING.md#license-map)). First-party plugins in `plugins/` are AGPL. Their website helpers (such as `plugins/seo/next.js`) are the MIT exceptions, marked `SPDX-License-Identifier: MIT` and shipped in the `separe` package. A third-party plugin chooses its own license under the [plugin exception](../../LICENSING.md#plugin-exception). Make its website module permissive, as the example does.
 
 ## 6. Let agents use them
 

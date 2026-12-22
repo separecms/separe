@@ -76,7 +76,7 @@ Codes from Google Search Console, Bing Webmaster Tools, Yandex, Pinterest and Fa
 Options are set at three levels:
 
 - **Server default**: the plugin's entry in `separe.config.*`, for every project.
-- **Project**: **Settings › Modules & plugins › SEO › Configure** (Content types, Analysis, Sitemap and robots.txt, Structured data, Site verification), or the API.
+- **Project**: **Settings › Modules & plugins › SEO › Configure** (Content types, Analysis, Sitemap and robots.txt, Structured data, Site verification, and the pages of the parts that are on), or the API.
 - **Site**: the `sites` option, in projects with [sites](../multisite.md).
 
 Project values win over the server default. A site's non-empty values win for that site. `sitemap`, `robots`, `news` and `verification` take per-site values ([per-site options](../../reference/plugin-api/options-and-hooks.md#per-site-options)), and the server checks the site ids.
@@ -148,6 +148,8 @@ The `X-MCP-Toolsets: core,seo` header works too. A client that calls tools by na
 Writes go through the core tools, so permissions, validation and history apply. The procedure for agents (audit, apply the suggestions, re-check) is the plugin's skill `seo` (`GET /v1/skills/seo`, MCP resource `separe://skill/seo`).
 
 ### The tools
+
+The tools of the other parts are in the same toolset: [AI visibility](../geo.md#the-tools) and [Share images](../../reference/share-images.md#mcp-tools).
 
 - **`seo_audit`**:
   - With `id`: one document (its draft). Score, checks with `fix` and `path`, and `suggestions`: `set` operations that fill empty SEO fields, joined in `apply.set` for `edit_document`. In field-level types they write the `locale` you pass (`seo.metaTitle.de`).
@@ -221,10 +223,12 @@ Public routes serve published content of public datasets without a token:
 
 - **`GET /meta`**: the resolved metadata of a page. Query: `?id=` or `?path=`, plus `&lang=&site=&url=&perspective=&explain=1`.
 - **`GET /site`**: what a root layout needs: site name, title template, defaults, verification, WebSite and Organization. Query: `?site=&lang=`.
-- **`GET /robots`**: robots rules (JSON). Query: `?site=&host=`.
-- **`GET /robots.txt`**: robots.txt. Query: `?site=&host=`.
+- **`GET /robots`**: robots rules (JSON). Query: `?site=&host=&only=ai`.
+- **`GET /robots.txt`**: robots.txt. Query: `?site=&host=&only=ai`.
 - **`GET /news-sitemap.xml`**: the [Google News sitemap](sitemaps.md#google-news-sitemap). Query: `?site=&lang=`.
 - **`GET /news-sitemap`**: the same as JSON: `types`, `publicationName`, `window`, `limit`, `total` and `urls`.
+
+The routes of the other parts: [AI visibility](../geo.md#http-routes) and [Share images](../../reference/share-images.md#http-routes).
 
 Routes that need `content:read`:
 
@@ -240,7 +244,7 @@ Options are written through the core settings pages: `PUT /v1/projects/:pid/plug
 
 Errors:
 
-- `404 plugin_disabled`: the plugin is off in this project.
+- `404 plugin_disabled`: the plugin, or the part the route belongs to, is off in this project.
 - `404 not_found`: no page at the path, or no such document.
 - `404 seo_unknown_site`: the hint lists the site ids.
 - `400 bad_request`: `/analyze` or `/context` without `?id=`.

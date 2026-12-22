@@ -116,9 +116,8 @@ Each entry point is one `import` path from `package.json` `exports`. The [SDK re
 | `separe/next/live` | Next.js: `defineLive` (`separeFetch`, `SepareLive`) |
 | `separe/next/revalidate` | Next.js: `createRevalidateHandler` |
 | `separe/next/visual-editing` | Next.js: `<VisualEditing />` |
-| `separe/next/geo` | Next.js: the GEO plugin's `llms.txt` and Markdown routes |
 | `separe/next/menus` | Next.js: the Menus plugin's menu of a location, with resolved URLs |
-| `separe/next/seo` | Next.js: the SEO plugin's metadata (`siteMetadata`, `metadata`), JSON-LD, robots and sitemap |
+| `separe/next/seo` | Next.js: the SEO plugin's metadata (`siteMetadata`, `metadata`), JSON-LD, robots, sitemap, `llms.txt` and Markdown routes |
 | `separe/firewall` | The firewall engine and AI bot catalogue, for edge and static sites |
 | `separe/retry` | `withRetries`: the wrapper the client uses to send a failed read again, for your own fetches to the CMS |
 | `separe/ai-bots` | The AI bot catalogue on its own: AI crawlers and assistants with their category and robots tokens |
@@ -142,8 +141,8 @@ The server commands (`init`, `serve` and operations) come with `@separecms/serve
 
 First-party plugins live in `plugins/` of the main repository. They use only the public plugin API and ship with every Separe version ([Plugins](../extending/plugins.md#built-in-plugins)). They are under the AGPL like the server; your own plugins can have any license ([License](license.md#can-i-write-a-closed-source-plugin)).
 
-- **`seo`** ([SEO](../guides/seo.md)) and **`geo`** ([AI visibility (GEO)](../guides/geo.md)) are built in. They load without a config entry and are on by default. You can turn them off per project or per instance.
-- **`og`** ([Share images](../guides/share-images.md)) is built in too, but off in every project until a project admin turns it on.
+- **`seo`** ([SEO](../guides/seo.md)) is built in and on by default, with the parts Search, [AI visibility](../guides/geo.md) and [Share images](../guides/share-images.md) (off until a project admin turns it on). It loads without a config entry.
+- **`menus`** ([Menus](../guides/menus.md)) is built in too, but off in every project until a project admin turns it on.
 - **`ai-assets`** ([AI Assets](../extending/ai-assets.md)) and **`seo-insights`** ([SEO insights](../guides/seo-insights.md)) are optional. They are bundled in `plugins/` but not loaded until installed. To turn one on:
   1. **Install** it in Server admin › Modules & plugins (no restart), or add it to `plugins: [...]` in `separe.config.*`.
   2. Turn it on per project.
@@ -160,7 +159,7 @@ Third-party plugins are npm packages with the `separe-plugin` keyword ([Publishi
 | **MCP server** | Core tools, toolsets, `call_api`, resources, agent instructions |
 | **Server skills** | `separe-content-ops`, `separe-admin`, `separe-i18n`, `separe-media`, `separe-automations` |
 | **Client skills** | `separe-best-practices`, `separe-content-modeling`, `separe-migration` |
-| **Plugin skills** | `seo`, `geo`, `og`, `seo-insights`, `ai-assets` |
+| **Plugin skills** | `seo`, `menus`, `seo-insights`, `ai-assets` |
 | **`/llms.txt`** | An index of every docs page and skill |
 | **Documentation** | Every page of `docs/` |
 

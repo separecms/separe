@@ -201,8 +201,8 @@ A form inside the page keeps a readable width of its own (`max-w-2xl` on the for
 A tool can be a tab of another plugin's tool instead of a sidebar entry. Name that tool in `parent`, as `"<plugin>/<tool>"`:
 
 ```js
-// plugins/geo/studio/index.js
-tools: [{ name: 'geo', title: 'AI visibility', icon: 'Sparkles', section: 'insights', parent: 'seo/seo', component: GeoTool }]
+// plugins/seo-insights/studio/index.js
+tools: [{ name: 'search-insights', title: 'Search insights', icon: 'TrendingUp', section: 'insights', parent: 'seo/seo', component: InsightsTool }]
 ```
 
 - The parent's page gets a tab bar under the heading of the open tool's `PageHeader`: the parent first, then its children. A tool without a `PageHeader` has the bar at the top. The parent's own tab reads its `tabTitle` (default: its `title`). The bar has no page title of its own, so each tool's own heading should name its tab.
