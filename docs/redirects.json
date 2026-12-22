@@ -1,4 +1,8 @@
 {
+  "guides/custom-feeds.md": "guides/feeds.md",
+  "self-hosting/modules.md#comments-comments": "self-hosting/modules.md#workspace-workspace-on-by-default",
+  "self-hosting/modules.md#discussions-discussions": "self-hosting/modules.md#workspace-workspace-on-by-default",
+  "self-hosting/modules.md#notes-notes": "self-hosting/modules.md#workspace-workspace-on-by-default",
   "self-hosting/automations.md": "guides/automations.md",
   "self-hosting/ai.md": "guides/ai.md",
   "self-hosting/analytics.md#filters": "reference/http-api/activity-and-analytics.md#filters",

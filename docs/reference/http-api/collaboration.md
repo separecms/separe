@@ -19,7 +19,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 
 Private comment threads on documents of every type except forms, unless the type has `options.comments: false`. Comments carry formatting, attachments and reactions. Guide: [Comments](../../guides/comments.md).
 
-- The routes belong to the `comments` module: while it is off they answer `404 module_disabled`.
+- The routes belong to `workspace.comments`, a part of the [workspace module](../../self-hosting/modules.md#workspace-workspace-on-by-default): while it is off they answer `404 module_disabled`.
 - A person's notifications are the [Inbox](#inbox)'s Updates, which are core. While the module is off they hold [page mentions](#mentions) and no comment notices.
 - Comments are never part of the content: GROQ, history, webhooks and the public delivery API never see them. An export holds them only on request (`comments=1`, [Dataset export](../../self-hosting/backups-and-migration.md#export-with-comments)).
 
@@ -225,7 +225,7 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/comments/production" \
 
 ## Discussions
 
-Project discussions: a forum for the project's team ([Discussions](../../guides/discussions.md)). Posts carry formatting, mentions, attachments and reactions, like comments. The routes belong to the `discussions` module: while it is off they answer `404 module_disabled`. Discussions are never part of the content: GROQ, history, exports, webhooks and the public delivery API never see them.
+Project discussions: a forum for the project's team ([Discussions](../../guides/discussions.md)). Posts carry formatting, mentions, attachments and reactions, like comments. The routes belong to `workspace.discussions`, a part of the [workspace module](../../self-hosting/modules.md#workspace-workspace-on-by-default): while it is off they answer `404 module_disabled`. Discussions are never part of the content: GROQ, history, exports, webhooks and the public delivery API never see them.
 
 Who may call them:
 
@@ -367,7 +367,7 @@ Discussion notifications are in the person's [Inbox](#inbox) (`GET /v1/projects/
 
 ## Notes
 
-Project notes and notebooks ([Notes](../../guides/notes.md)). The routes belong to the `notes` module: while it is off they answer `404 module_disabled`. Notes are documents of the built-in private types `separe.note` and `separe.notebook`; the document routes refuse to write them (`403 notes_api_only`) and GROQ never returns them.
+Project notes and notebooks ([Notes](../../guides/notes.md)). The routes belong to `workspace.notes`, a part of the [workspace module](../../self-hosting/modules.md#workspace-workspace-on-by-default): while it is off they answer `404 module_disabled`. Notes are documents of the built-in private types `separe.note` and `separe.notebook`; the document routes refuse to write them (`403 notes_api_only`) and GROQ never returns them.
 
 Who may call them:
 
@@ -406,7 +406,7 @@ Subscribers, reminders and notices:
 - `DELETE /p/:projectId/v1/notes/:dataset/:id/reminders/:reminderId` → `{ note }`.
 - `POST /p/:projectId/v1/notes/:dataset/:id/read` → `{ read }`: marks your notices about the note read (opening a note in the Studio does it). No `dryRun`.
 
-The notices of notes join a person's [Inbox](#inbox) Updates (kind `notes.updated`) with `notification.reason: "note"` and `note: { kind: updated | comment | reminder, excerpt, author, count?, at? }`. A note's discussion is the [comment routes](#comments) with the note's id as `documentId`: they answer while the notes module is on, with or without the comments module.
+The notices of notes join a person's [Inbox](#inbox) Updates (kind `notes.updated`) with `notification.reason: "note"` and `note: { kind: updated | comment | reminder, excerpt, author, count?, at? }`. A note's discussion is the [comment routes](#comments) with the note's id as `documentId`: they answer while notes are on, with or without Comments.
 
 ## Mentions
 
@@ -440,7 +440,7 @@ Response:
 - **`type`**: for a document that is not saved yet. Without it, an unknown id answers `404 not_found`.
 - **`q`**: only people whose name (or, for a Studio session, email) has every word.
 - **Denied:** anonymous `401`; without `content:write` in the dataset, or without write access to the type, `403 forbidden` (a viewer or a website's read token cannot list who works on a project); a document the caller may not read `404 not_found`.
-- Not part of the comments module: both routes answer while it is off. Page mention notifications (the Inbox and the email kind `content.mention`) go out whether or not the module is on; only mentions inside comments need it.
+- Not part of Comments: both routes answer while comments are off. Page mention notifications (the Inbox and the email kind `content.mention`) go out in either case; only mentions inside comments need comments on.
 
 **`…/mentions/:dataset/names`** names people by the profile rules ([People in answers](../../guides/notion-style-pages/database-views.md#people-in-answers)):
 

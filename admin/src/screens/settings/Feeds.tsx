@@ -1,4 +1,5 @@
-// 0.99 (TES-557): Settings › Feeds (the feeds module). RSS, Atom and JSON Feed of the website: which types have a feed
+// TES-557, TES-891: Settings › Feeds (the feeds module), everything a project publishes as a feed, in three tabs: Website
+// feeds, Custom feeds (CustomFeeds.tsx) and Delivery. RSS, Atom and JSON Feed of the website: which types have a feed
 // (opt-in; the schema's options.feed: false and private types show their switch disabled with the reason), each
 // feed's items, full text and title, the site-wide feed, term and author feeds, the formats, where the website serves
 // them, per-site overrides, the WebSub hub and every feed's URL. Server: GET/PATCH /v1/projects/:pid/feeds
@@ -51,13 +52,19 @@ interface FeedsView {
 const feedsKey = (pid: string) => ['feeds', pid] as const
 const SOURCE: Record<TypeState['source'], string> = { default: '', schema: 'On in the schema', settings: '', site: 'Per site' }
 
-export function FeedsSettings() {
+const PAGE_TEXT = {
+  website: 'RSS, Atom and JSON feeds of the website\'s content, for feed readers, aggregators and newsletters. A type has a feed only when you switch it on.',
+  custom: 'One type as XML, JSON or CSV with the elements or columns you name.',
+  delivery: 'Where the website\'s feeds and the custom feeds are served, for each site, and the hub that hears about new items.',
+}
+
+export function FeedsSettings({ page }: { page: keyof typeof PAGE_TEXT }) {
   const p = useProject()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: feedsKey(p.pid), queryFn: () => p.papi.get<FeedsView>('/feeds') })
   const [busy, setBusy] = useState<string | null>(null)
   const admin = p.can('admin') && !p.project.archivedAt
-  const header = <SettingsHeader title="Feeds" description="RSS, Atom and JSON feeds of the website's content, for feed readers, aggregators and newsletters. A type has a feed only when you switch it on." />
+  const header = <SettingsHeader title="Feeds" description={PAGE_TEXT[page]} />
   if (q.error) return <div className="space-y-6">{header}<ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
   const v = q.data
   if (!v) return <div className="space-y-6">{header}<div className="space-y-3" aria-busy="true" aria-label="Loading feed settings"><Skeleton className="h-56" /><Skeleton className="h-40" /><Skeleton className="h-32" /></div></div>
@@ -77,24 +84,28 @@ export function FeedsSettings() {
     <div className="space-y-6" data-testid="feeds-settings">
       {header}
       <ReadOnlyNotice />
-      <SectionCard id="feed-types" title="Feeds per type" description="Each switched-on type has its own feed under its archive path (for example /blog/feed.xml), and its items are in the site-wide feed." bodyClassName="p-0 sm:p-0">
-        {v.types.length === 0 ? <div className="p-4"><EmptyState icon={Rss} title="No document types yet">Add a document type with a permalink, then switch its feed on here.</EmptyState></div> : (
-          <ul className="divide-y" data-testid="feed-types">
-            {v.types.map((t) => <TypeRow key={t.type} t={t} max={v.limits.max} disabled={disabled} busy={busy === `type:${t.type}`} save={save} />)}
-          </ul>
-        )}
-      </SectionCard>
-      <SiteFeedCard v={v} disabled={disabled} busy={busy} save={save} />
-      <ServedCard v={v} disabled={disabled} save={save} />
-      <HubCard v={v} disabled={disabled} busy={busy === 'hub'} save={save} />
-      <SectionCard id="feed-urls" title="Feed URLs" description="Where readers find each feed. Term and author feeds live under their pages (for example /topics/design/feed.xml).">
-        {!anyOn ? <EmptyState size="compact" icon={Rss} title="No feeds yet">Switch a type on above to get its feed and the site-wide feed.</EmptyState> : (
-          <div className="space-y-6" data-testid="feed-urls">
-            {v.sites.map((s) => <SiteUrls key={s.site || '-'} s={s} multi={v.sites.length > 1} />)}
-          </div>
-        )}
-      </SectionCard>
-      <CustomFeeds />
+      {page === 'custom' && <CustomFeeds />}
+      {page === 'delivery' && <>
+        <ServedCard v={v} disabled={disabled} save={save} />
+        <HubCard v={v} disabled={disabled} busy={busy === 'hub'} save={save} />
+      </>}
+      {page === 'website' && <>
+        <SectionCard id="feed-types" title="Feeds per type" description="Each switched-on type has its own feed under its archive path (for example /blog/feed.xml), and its items are in the site-wide feed." bodyClassName="p-0 sm:p-0">
+          {v.types.length === 0 ? <div className="p-4"><EmptyState icon={Rss} title="No document types yet">Add a document type with a permalink, then switch its feed on here.</EmptyState></div> : (
+            <ul className="divide-y" data-testid="feed-types">
+              {v.types.map((t) => <TypeRow key={t.type} t={t} max={v.limits.max} disabled={disabled} busy={busy === `type:${t.type}`} save={save} />)}
+            </ul>
+          )}
+        </SectionCard>
+        <SiteFeedCard v={v} disabled={disabled} busy={busy} save={save} />
+        <SectionCard id="feed-urls" title="Feed URLs" description="Where readers find each feed. Term and author feeds live under their pages (for example /topics/design/feed.xml).">
+          {!anyOn ? <EmptyState size="compact" icon={Rss} title="No feeds yet">Switch a type on above to get its feed and the site-wide feed.</EmptyState> : (
+            <div className="space-y-6" data-testid="feed-urls">
+              {v.sites.map((s) => <SiteUrls key={s.site || '-'} s={s} multi={v.sites.length > 1} />)}
+            </div>
+          )}
+        </SectionCard>
+      </>}
     </div>
   )
 }
@@ -305,7 +316,7 @@ function SiteFeedDialog({ site, own, types, disabled, onClose, onSave }: {
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Feeds of {site.name}</DialogTitle>
-            <DialogDescription>Empty fields and types set to "As above" follow the settings on this page.</DialogDescription>
+            <DialogDescription>Empty fields and types set to "As above" follow the project's settings.</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-title`}>Title</Label>

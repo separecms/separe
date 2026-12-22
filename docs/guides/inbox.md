@@ -29,7 +29,7 @@ Your Inbox in a project holds what needs you, what happened that concerns you, t
 
 - the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
 - agents' calls that act on an organization or the server you administer ([Outside projects](#outside-projects));
-- the comment threads that wait for your answer (with the comments module on);
+- the comment threads that wait for your answer (with comments on);
 - direct asks until you open them: review requests, agents' questions, and mentions of you in a page or a discussion.
 
 A task that an approval rule keeps for other people is not listed. Neither is a task you already approved that waits for another approver. A mention in a comment is listed once, as its thread that waits for your answer.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: operations
@@ -87,7 +87,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   ```
 
   `source` is `default` or `instance`, and `stored` is the map the server saved. See [Modules](../../self-hosting/modules.md). MCP: `get_instance_status { part: "modules" }`.
-- **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms` and `discussions` on, the others off.
+- **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms`, `workspace` and `workspace.discussions` on, the others off.
   - `400 bad_request` for unknown names or a value other than `true`, `false` or `null`. Nothing is changed.
   - `400 not_a_module` for `calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` and `knowledge`: `details.names`, and a `hint` to where each is set ([Not modules](../../self-hosting/modules.md#not-modules)). Nothing is changed.
   - On the host: `separe-server instance on|off` ([CLI](../cli/server.md#instance)). MCP: `update_settings { scope: "instance", section: "modules" }`, which waits for a person's approval.

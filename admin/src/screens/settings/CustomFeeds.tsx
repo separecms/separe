@@ -1,5 +1,5 @@
-// 0.100 (TES-656): Settings › Feeds › Custom feeds. One document type exported as XML, JSON or CSV with the elements or
-// columns the project names, each mapped to a field path (docs/guides/custom-feeds.md). Feeds of the schema
+// TES-656: Settings › Feeds › Custom feeds (a tab). One document type exported as XML, JSON or CSV with the elements or
+// columns the project names, each mapped to a field path (docs/guides/feeds.md#custom-feeds). Feeds of the schema
 // (options.customFeeds) show their fields read-only ("set in code"); their title, items, formats and switch can change
 // here. Feeds of the settings are created, edited and deleted here, with a live preview of the first items (the feeds
 // route's dry run). Server: GET/PATCH /v1/projects/:pid/feeds (`custom`, `sites[].custom`, the view's `customFeeds`);

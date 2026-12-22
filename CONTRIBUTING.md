@@ -560,7 +560,7 @@ The stamp, with any missing files it runs first, is one transaction. Numbers con
 
 Every new large optional area is built as a **core module** from the start:
 
-- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, comments, discussions, notes, feeds, notifications. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
+- **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, the workspace (comments, discussions, notes), feeds, notifications. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
 - **What does not:** core content work (releases, scheduling, webhooks, activity, tasks, MCP), features a project opts into in its schema (Notion-style types, page trees, taxonomies) and plugins, which already have their own switch.
 - **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project.
 - **While off:** no Studio screens, navigation or settings, no MCP tools, routes answer `404 module_disabled` with a hint, and no background jobs run.
@@ -595,6 +595,14 @@ export const example = defineModule({
 - **`middleware`, `stop` and `openedBy`** are for the rare cases (`src/modules/define.ts`).
 - **The order of the list** is the order of the hooks and routes. The core's hooks run before the modules' hooks.
 
+### A module with parts
+
+When a module holds areas that people switch one by one, each area is a part: a name with a dot in `MODULES` (`workspace.notes`) with `partOf` in `MODULE_INFO`.
+
+- A part has a switch at the three levels, stored in the same maps. It is on only while its module is on.
+- Its definition goes in the `parts` of its module's `defineModule` (`src/modules/workspace.ts`). Routes, tools and jobs name the part, not the module.
+- The Studio lists it under its module. The modules index and `Module:` tags name the module only.
+
 ### Merging modules
 
 When several modules become one, their stored switches merge in a migration, and nothing that was off starts:
@@ -609,7 +617,8 @@ When several modules become one, their stored switches merge in a migration, and
 
   `--on <a>,<b>` names the parts that were on by default, `--default-on` says that the merged module is. The SQL rewrites the switches and fills the table `switch_merge` (`level`, `id`, `part`, `was_on`, `held`).
 - **The migration** turns the held rows into pauses with a reason the Studio shows, only where there is something to hold, and ends with `DROP TABLE switch_merge`. `113_one_notifications_module.sql` is the example.
-- **The tests:** `test/switch-merge.test.ts` compares the rule and the SQL over every combination (add your merge to its list), and an upgrade test like `test/notifications-upgrade.test.ts` checks what sends and what does not. Run both on Postgres too.
+- **Parts that keep a switch.** When the merged module has a switch for each part, add `--keep` (and `keepSwitches: true` in `MERGED_MODULES`). Each stored switch is renamed to `<module>.<part>` as it is, so nothing is held and there is no `switch_merge` table. The module itself is off only where a level had turned off every part. `120_one_workspace_module.sql` is the example.
+- **The tests:** `test/switch-merge.test.ts` compares the rule and the SQL over every combination (add your merge to its list), and an upgrade test checks what runs and what does not (`test/notifications-upgrade.test.ts`, `test/workspace-module.test.ts`). Run both on Postgres too.
 - **The old names** leave `MODULES`. In `src/modules.ts`, add each to `NOT_MODULES` (a switch write then says where the setting is) and the merge to `MERGED_MODULES` (a settings file or snapshot from before is read by the same rule).
 
 The core registers no module by name. Removing a module is removing its entry, and `test/module-definitions.test.ts` checks that for each one.

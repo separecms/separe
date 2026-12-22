@@ -18,7 +18,7 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 
 - Setting up a new project or site, or retiring one (archive).
 - Changing project settings: name, default dataset, caching, modules, websites and draft preview, Structure, instructions for AI and agents.
-- Moderating project discussions (the discussions part of the workspace module): pin, lock, categories, other people's posts.
+- Moderating project discussions (`workspace.discussions`): pin, lock, categories, other people's posts.
 - People, roles, organization members, project transfers and sign-in methods (Studio only: you read and explain); member profiles (module `profiles`).
 - Tokens (Studio only: you advise the shape); agent policies and approvals; connecting another agent.
 - Webhooks, CORS origins, datasets, chat notifications and apps.

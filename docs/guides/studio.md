@@ -165,12 +165,12 @@ The tools, by section (the sections of **More**):
   - **Calendar**: for everyone with `content:read`. What is scheduled, planned and published, by day ([Publishing calendar](calendar.md)).
   - **Presentation**: shown when the project or a site has a draft preview URL ([Visual editing](visual-editing.md#the-presentation-tool)).
   - **Translations**: shown when the project has more than one language ([Translations](#translations)).
-  - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while their modules are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
+  - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while those are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
 - **Work**:
   - **Inbox**: always shown. What needs you, your updates, your work in flight and **All tasks** ([Inbox](inbox.md)). It has no number: the bell carries the count.
   - **Submissions**: shown when the schema has a [form](forms/submissions.md#submissions) type you may read. It shows the number of unread submissions.
-  - **Notes**: when the [notes module](../self-hosting/modules.md#notes-notes) is on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
-  - **Discussions**: when the [discussions module](../self-hosting/modules.md#discussions-discussions) is on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
+  - **Notes**: when [notes](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
+  - **Discussions**: when [discussions](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
   - [Automations](#automations): when the automations module is on, with `automations:read`.
 - **Insights**:
   - **Analytics**: when the analytics module is on, with `analytics:read`. It has four tabs: **Overview**, **Requests** (the log, grouped by endpoint, source, caller or another dimension, or live), **Queries** and **Usage**. Alert rules are in its **Settings** ([Analytics](../self-hosting/analytics.md#the-studio)).

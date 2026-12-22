@@ -130,10 +130,11 @@ function CatalogTabView({ tab, spec, params }: { tab: CatalogTab; spec: CatalogT
   const q = words(params.q)
   const matches = (r: CatalogRow) => !q.length || q.every((w) => [r.title, r.name, r.summary ?? '', catTitle(catOf(r)), r.keywords ?? ''].join(' ').toLowerCase().includes(w))
   const hasStatus = (r: CatalogRow, s: RowStatus) => r.status === s || !!r.parts?.some((x) => x.status === s)
-  // A module is listed when it or one of its parts matches; then only the parts that match are listed under it.
+  // A module is listed when it or one of its parts matches; then the parts that match are listed under it, or all of them when only the module does.
   const shown = (rows ?? []).flatMap((r) => {
     if (category !== 'all' && catOf(r) !== category) return []
-    const parts = r.parts?.filter((x) => (matches(r) || matches(x)) && (status === 'all' || x.status === status))
+    const named = r.parts?.filter(matches) ?? []
+    const parts = r.parts && (named.length ? named : matches(r) ? r.parts : []).filter((x) => status === 'all' || x.status === status)
     return parts?.length || (matches(r) && (status === 'all' || r.status === status)) ? [parts ? { ...r, parts } : r] : []
   })
   const statusCount = (s: RowStatus) => (rows ?? []).filter((r) => hasStatus(r, s)).length

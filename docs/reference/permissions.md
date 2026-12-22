@@ -767,7 +767,7 @@ What each operation needs:
 - **Delete a note:** its author, or `admin` for a shared note.
 - **Delete a notebook:** `admin`, or who created it.
 - **Subscribe and unsubscribe yourself:** a person who reads the note. Adding or removing other subscribers needs edit access.
-- **Its discussion:** the comment routes and tools, with the read rule of the note, with or without the comments module.
+- **Its discussion:** the comment routes and tools, with the read rule of the note, with or without Comments.
 
 ### Email and dictionary
 

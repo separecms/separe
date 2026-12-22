@@ -1,4 +1,4 @@
-// 0.100 (TES-656): the field paths of custom feeds (docs/guides/custom-feeds.md#field-paths). Pure, types and lib/json
+// 0.100 (TES-656): the field paths of custom feeds (docs/guides/feeds.md#field-paths). Pure, types and lib/json
 // only: the schema's meta-validation (src/schema/meta.ts) loads it.
 //
 //   title                a field (a localized field gives the feed's language)

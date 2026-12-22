@@ -35,9 +35,9 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `list_profiles` | `q?`, `public?`, `page?`, `pageSize?`, `sort?`, `order?` | Profiles module: `{ profiles, definition }`. |
 | `get_profile` | `user?`, `content?`, `dataset?`, `type?` | Profiles module: `{ profile, edit?, definition, content? }`. |
 | `list_calendar` | see [Publishing calendar](collaboration.md#publishing-calendar) | What is scheduled, planned and published in a range. |
-| `list_comments` | see [Comments](collaboration.md#comments) | Comments module: comment threads as you may read them. |
-| `list_discussions` | see [Discussions](collaboration.md#discussions) | Discussions module: the project's discussions, pinned first. |
-| `get_discussion` | `id`, `people?`, `history?` | Discussions module: one discussion with its numbered posts. |
+| `list_comments` | see [Comments](collaboration.md#comments) | Comments: comment threads as you may read them. |
+| `list_discussions` | see [Discussions](collaboration.md#discussions) | Discussions: the project's discussions, pinned first. |
+| `get_discussion` | `id`, `people?`, `history?` | Discussions: one discussion with its numbered posts. |
 | `list_mentionable_people` | `documentId`, `type?`, `q?`, `page?`, `pageSize?`, `dataset?` | The people you may [mention](#mentions-of-people) in a document. Needs `content:write`. |
 | `list_templates` | `type?`, `dataset?` | The [templates](#templates) of a type. Needs `content:write`. |
 | `list_views` | `kind?`, `type?`, `dataset?` | Saved views of a type, your saved filters, or your pins. |
@@ -217,14 +217,14 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
 | `create_template` | `content:write` on the type | Save a copy of a page as a [template](#templates). |
 | `delete_view` (confirm) | as `upsert_view`; a personal view, a filter or a pin: its owner | Delete a saved view. Default views cannot be deleted. |
 | `update_profile` | the person, or `admin` for a member | Profiles module: change a profile. |
-| `add_comment` | comment access | Comments module: a thread or a reply ([Comments](collaboration.md#comments)). |
-| `edit_comment` | the author | Comments module: change your own comment. |
-| `react_to_comment` | a person with comment access | Comments module: add or remove your emoji reaction. |
-| `resolve_comment` | comment access | Comments module: resolve a thread, or reopen it with `resolved: false`. |
-| `delete_comment` | the author or `admin` | Comments module: move a comment to the Trash (restorable). |
-| `start_discussion` | `discussions:write` | Discussions module: a title and a first post ([Discussions](collaboration.md#discussions)). |
-| `reply_to_discussion` | `discussions:write` | Discussions module: a reply. |
-| `update_discussion` | the author or `admin` | Discussions module: change a discussion or one post. Group `admin.discussions` with `pinned`, `locked` or `trash`. |
+| `add_comment` | comment access | Comments: a thread or a reply ([Comments](collaboration.md#comments)). |
+| `edit_comment` | the author | Comments: change your own comment. |
+| `react_to_comment` | a person with comment access | Comments: add or remove your emoji reaction. |
+| `resolve_comment` | comment access | Comments: resolve a thread, or reopen it with `resolved: false`. |
+| `delete_comment` | the author or `admin` | Comments: move a comment to the Trash (restorable). |
+| `start_discussion` | `discussions:write` | Discussions: a title and a first post ([Discussions](collaboration.md#discussions)). |
+| `reply_to_discussion` | `discussions:write` | Discussions: a reply. |
+| `update_discussion` | the author or `admin` | Discussions: change a discussion or one post. Group `admin.discussions` with `pinned`, `locked` or `trash`. |
 | `reschedule_calendar_entry` | the write behind the entry | Move a schedule, a release or a planned draft ([Publishing calendar](collaboration.md#publishing-calendar)). |
 | `upsert_documents` | `content:write` (on the type) | Create or update up to 1,000 documents matched by a unique field, from JSON documents or CSV text. |
 | `run_bulk_action` | the action's | One action on up to 500 documents with a per-document dry run. |
@@ -361,7 +361,7 @@ Rich text that takes people (`get_schema` shows `[mentions → people]`; Notion-
 - **`list_mentionable_people`** `{ documentId, type?, q?, page?, pageSize?, dataset? }` (group `content.read`; read-only, idempotent): `{ people: [{ id, name, avatar? }], page, pageSize, total, pages }` (`pageSize` default 100, max 500), the project members and organization administrators who may read that document. `type` checks a document that is not saved yet. `q` keeps people whose name has every word. Needs `content:write` and write access to the type: a read-only token gets `403 forbidden`.
 - **Write** a mention with `create_document`, `edit_document` or `upsert_documents`. Saving it notifies the person once (their Inbox and email), never yourself. A person who cannot read the document is kept in the text with a warning (`mention_no_access`, `user_missing`) and not notified.
 - **Read** them with `get_document { format: "text" }`: `@[Name](user:<id>)` with the name as you may see it (`Member` for a project token). Its `people` labels every person.
-- **Notifications** of the person you act for (sent whether or not the comments module is on): `list_inbox` lists them (kind `content.mention`, in Needs you until read and in Updates) with `notification.reason: "text_mention"`, `comment: null` and `mention: { field, block, excerpt, author }`; `update_inbox { ids, read: true }` reads them ([Inbox](collaboration.md#inbox)). The email kind is `content.mention` (`call_api` on `PATCH /v1/auth/notifications`).
+- **Notifications** of the person you act for (sent whether or not comments are on): `list_inbox` lists them (kind `content.mention`, in Needs you until read and in Updates) with `notification.reason: "text_mention"`, `comment: null` and `mention: { field, block, excerpt, author }`; `update_inbox { ids, read: true }` reads them ([Inbox](collaboration.md#inbox)). The email kind is `content.mention` (`call_api` on `PATCH /v1/auth/notifications`).
 
 The translation workflow writes are in this group too: `start_translation_job`, `get_translation_work`, `submit_translations` and `review_translation` ([Translation workflow](collaboration.md#translation-workflow)).
 

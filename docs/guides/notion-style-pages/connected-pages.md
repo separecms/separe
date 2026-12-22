@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Notion-style pages: links, mentions, rollups and synced blocks
@@ -268,7 +268,7 @@ More: [Frontend integration](../frontend-integration.md#mentions-and-links-to-do
 
 ## Mentions of people
 
-> **Page mentions always notify.** Mentions of people in the text of a page are a core feature: the person is notified in the Inbox and by email whether or not the [`comments` module](../../self-hosting/modules.md#comments-comments) is on. Only mentions **inside comments** need that module ([Comments](../comments.md#mention-someone)). While it is off, the Inbox lists page mentions only.
+> **Page mentions always notify.** Mentions of people in the text of a page are a core feature: the person is notified in the Inbox and by email whether or not the [comments](../../self-hosting/modules.md#workspace-workspace-on-by-default) are on. Only mentions **inside comments** need them on ([Comments](../comments.md#mention-someone)). While it is off, the Inbox lists page mentions only.
 
 Type `@` in a page and pick a person. The mention shows as a chip with their name, and they get a notification once: in the Studio's Inbox, where it waits in **Needs you** until they open it, and by email if they want it.
 

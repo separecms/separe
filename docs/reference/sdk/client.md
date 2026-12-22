@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # SDK: client
@@ -362,7 +362,7 @@ The [Feeds](../../guides/feeds.md) module's routes (public for public datasets; 
 
 - **`client.feeds.fetch(options)`**: one feed as the server sends it, `{ status, body, contentType, etag, lastModified }`. Pass `path` (the website path, `/blog/feed.xml`; the format comes from the extension), or `format` (`rss`, `atom`, `json`) with `type`, `term` or `author` and `lang`. `ifNoneMatch` and `ifModifiedSince` may answer `status: 304`.
 - **`client.feeds.get(options)`**: the body only.
-- **`client.feeds.fetch({ custom, format })`**: a [custom feed](../../guides/custom-feeds.md) by name, in `format` `xml`, `json` (the default) or `csv`, with `site` and `lang`. A website path (`path: '/feeds/products.csv'`) works too.
+- **`client.feeds.fetch({ custom, format })`**: a [custom feed](../../guides/feeds.md#custom-feeds) by name, in `format` `xml`, `json` (the default) or `csv`, with `site` and `lang`. A website path (`path: '/feeds/products.csv'`) works too.
 - **`client.feeds.custom(name, options?)`**: a custom feed's items as JSON, the array of objects its fields describe.
 - `client.feeds.list()` also returns `custom`: the site's custom feeds with their URLs per format (not with `path`).
 

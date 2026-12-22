@@ -7,7 +7,7 @@
 //     description, limit, formats. Any other name is a feed of the settings: `type` and `fields` are required.
 //     Per site: `settings.feeds.sites[].custom: { "<name>": { enabled?, title?, description?, limit? } }`.
 // `options.feed: false` locks every feed of the type, the custom ones too; private types never have one.
-// Docs: docs/guides/custom-feeds.md.
+// Docs: docs/guides/feeds.md#custom-feeds.
 import type { TypeDef } from '../schema/types.ts'
 import type { MetaIssue } from '../schema/fields/index.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -54,7 +54,7 @@ const CSV_KEYS = ['delimiter', 'listSeparator', 'bom']
 const EXAMPLE = '{ "products": { "type": "product", "formats": ["xml", "csv"], "xml": { "root": "products", "item": "product" }, "fields": [{ "name": "id", "path": "_id" }, { "name": "title", "path": "title" }, { "name": "price", "path": "price.amount" }, { "name": "link", "path": "_url" }] } }'
 
 export const invalidCustom = (field: string, message: string, hint?: string) => new SepareError(400, 'invalid_feed_settings', message, {
-  details: { field }, hint: hint ?? `custom: ${EXAMPLE} (docs/guides/custom-feeds.md)`,
+  details: { field }, hint: hint ?? `custom: ${EXAMPLE} (docs/guides/feeds.md#custom-feeds)`,
 })
 
 // ------------------------------------------------------------------------------------------------ shape
@@ -287,7 +287,7 @@ export function checkCustomFeedsSchema(raw: TypeDef[], expanded: TypeDef[]): Met
     const p = `types[${i}].options.customFeeds`
     if (t.type !== 'document') return out.push({ path: p, message: 'options.customFeeds applies to document types only' })
     if (t.visibility === 'private' && t.perDocumentVisibility !== true) return out.push({ path: p, message: `${t.name} is a private type: its documents are never public, so it cannot have a custom feed. Remove options.customFeeds or make the type public` })
-    if (!Array.isArray(o) || o.length > 20) return out.push({ path: p, message: `customFeeds must be a list of at most 20 feeds: [{ name, fields: [{ name, path }], formats?, title?, limit?, xml?, csv? }] (docs/guides/custom-feeds.md)` })
+    if (!Array.isArray(o) || o.length > 20) return out.push({ path: p, message: `customFeeds must be a list of at most 20 feeds: [{ name, fields: [{ name, path }], formats?, title?, limit?, xml?, csv? }] (docs/guides/feeds.md#custom-feeds)` })
     const root = typeOf(t.name) ?? t
     o.forEach((d, j) => {
       const at = `${p}[${j}]`
@@ -420,7 +420,7 @@ export function checkCustomFeedChanges(next: { custom?: Record<string, CustomFee
     if (!e.fields?.length) throw invalidCustom(`${at}.fields`, `The custom feed "${name}" needs fields: [{ name, path }]`, `Paths of ${e.type}: ${pathSuggestions(t!, typeOf, 30).map((x) => x.path).join(', ')}`)
     if (e.enabled !== false) refuse(t!, name, `${at}.enabled`)
     const issue = definitionIssues(resolveDefinition(e), t!, typeOf, at)[0]
-    if (issue) throw invalidCustom(issue.field, issue.message, /\.path$/.test(issue.field) ? `Paths of ${e.type}: ${pathSuggestions(t!, typeOf, 40).map((x) => x.path).join(', ')} (docs/guides/custom-feeds.md#field-paths)` : 'docs/guides/custom-feeds.md')
+    if (issue) throw invalidCustom(issue.field, issue.message, /\.path$/.test(issue.field) ? `Paths of ${e.type}: ${pathSuggestions(t!, typeOf, 40).map((x) => x.path).join(', ')} (docs/guides/feeds.md#field-paths)` : 'docs/guides/feeds.md#custom-feeds')
   }
   for (const [i, s] of (asked.sites ?? []).entries()) {
     for (const name of Object.keys(s.custom ?? {})) {

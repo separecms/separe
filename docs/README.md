@@ -62,6 +62,7 @@ The same pages are in three more places:
 | [Page builder](guides/page-builder.md) | Arrays of section objects with previews and presets; rendering them. |
 | [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
 | [User profiles and author pages](guides/profiles.md) | A profile per person with an audience per field, custom profile fields, public profiles and author archives. |
+| [Workspace](guides/workspace.md) | The module with comments, discussions and notes: its three switches, what they share and who sees what. |
 | [Comments](guides/comments.md) | Private comment threads on a document, a field or a block: replies, `@mentions`, reactions, the side panel, Waiting for me, notifications, MCP tools. An optional module, turned on per type. |
 | [Inbox](guides/inbox.md) | Needs you, Updates, My work and All tasks in one place, opened from the bell: the one count, snooze, done, review requests, followed views, email per kind, approval rules (two approvers for publishing) and reminders. |
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
@@ -86,8 +87,7 @@ The same pages are in three more places:
 | [Forms: Submissions](guides/forms/submissions.md) | The Submissions queue, notifications by email and webhooks, retention and GDPR. |
 | [Localization](guides/localization.md) | Languages and fallbacks, field-level and document-level translation, the translation workflow. |
 | [URLs and routing](guides/urls-and-routing.md) | Language prefixes, translated slugs, document URLs, redirects, hreflang. |
-| [Feeds](guides/feeds.md) | RSS, Atom and JSON Feed of the website: per site, type, term and author, the full text, serving them on the website, autodiscovery and WebSub. An optional module. |
-| [Custom feeds](guides/custom-feeds.md) | One type exported as XML, JSON or CSV with the elements or columns you name, mapped to field paths: partner feeds, data exports, catalogues and spreadsheets. |
+| [Feeds](guides/feeds.md) | RSS, Atom and JSON Feed of the website, custom feeds of a type as XML, JSON or CSV, serving both on the website, autodiscovery and WebSub. An optional module. |
 | [Multisite](guides/multisite.md) | Several websites from one project: site-scoped types and per-site singletons. |
 | [TypeScript types](guides/typescript.md) | `separe typegen` for the schema, and typed queries with `defineQuery()`. |
 | [The command line](guides/cli.md) | The two CLIs (`separe` for websites, `separe-server` for servers) and when to use which, login and targets, the everyday commands for website developers, operators and agents, with screenshots. |

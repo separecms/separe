@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # Next.js
@@ -533,7 +533,7 @@ The [example](../../../examples/next-site/app/sitemap.ts) does this for both dem
 
 ## Feeds
 
-RSS, Atom and JSON feeds from the [Feeds](../feeds.md) module, on the website's own URLs (`/feed.xml`, `/blog/feed.atom`, `/topics/design/feed.json`, …), and the [custom feeds](../custom-feeds.md) (`/feeds/products.csv`). One route handler serves them all.
+RSS, Atom and JSON feeds from the [Feeds](../feeds.md) module, on the website's own URLs (`/feed.xml`, `/blog/feed.atom`, `/topics/design/feed.json`, …), and the [custom feeds](../feeds.md#custom-feeds) (`/feeds/products.csv`). One route handler serves them all.
 
 1. Rewrite every feed path to one route handler:
 

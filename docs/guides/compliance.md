@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Compliance
@@ -75,7 +75,7 @@ Details: [Retention and GDPR](forms/submissions.md#retention-and-gdpr).
 One list in **Settings › Data retention** shows everything the project deletes by age, with its period:
 
 - the activity log, the analytics request log, the email log, the AI log and conversations;
-- revision history, the Trash, trashed comments and trashed discussions (while the Discussions module is on);
+- revision history, the Trash, trashed comments and trashed discussions (while discussions are on);
 - webhook deliveries, automation runs and form submissions.
 
 Agents and scripts read and change the periods over HTTP ([Data retention](../reference/http-api/documents.md#data-retention)):

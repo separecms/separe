@@ -37,6 +37,7 @@ test('Settings › Feeds › Custom feeds: the schema\'s feed set in code, a new
       await page.getByTestId('settings-section-picker').click()
       await page.getByRole('option', { name: 'Feeds' }).click()
     } else await page.getByTestId('settings-nav-feeds').click()
+    await page.getByTestId('settings-tab-custom').click()
     const section = page.locator('#feed-custom')
     await expect(section.getByRole('heading', { name: 'Custom feeds' })).toBeVisible()
     await noOverflow(page)

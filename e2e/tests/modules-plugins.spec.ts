@@ -14,30 +14,33 @@ async function noHorizontalScroll(page: Page) {
 const rowOf = (page: Page, list: string, kind: 'module' | 'plugin', name: string) => page.getByTestId(list).locator(`[data-${kind}="${name}"]`)
 
 test('Server admin: tabs in the URL, search, status and category filters, the empty state, details and the AI confirmation', async ({ page, api }) => {
-  const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; title: string; enabled: boolean; category: string; offSummary: string }[]; categories: { id: string; title: string }[] }
-  const listed = view.modules
+  const view = await (await api.get('/v1/instance/modules')).json() as { modules: { name: string; title: string; enabled: boolean; category: string; offSummary: string; partOf?: string }[]; categories: { id: string; title: string }[] }
+  const listed = view.modules // the parts of Workspace have a row each, under its row
+  const modules = listed.filter((m) => !m.partOf)
   await page.goto('/admin/instance/modules')
   await expect(page.getByRole('heading', { name: 'Modules & plugins', level: 1 })).toBeVisible()
   await expect(page.getByTestId('tab-modules')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('tab-modules')).toContainText(String(listed.length))
+  await expect(page.getByTestId('tab-modules')).toContainText(String(modules.length))
   const list = page.getByTestId('modules-list')
   await expect(list.locator('[data-module]')).toHaveCount(listed.length)
-  // Thirteen modules (TES-889: digests and chat are parts of notifications); what used to be a module is not listed.
-  expect(listed.length).toBe(13)
-  for (const gone of ['magic_link', 'reach_probe', 'calendar', 'type_locks', 'preview_links', 'client_details', 'knowledge', 'digests', 'chat']) await expect(list.locator(`[data-module="${gone}"]`)).toHaveCount(0)
+  // Eleven modules and the three parts of Workspace (TES-891); what used to be a module is not listed.
+  expect([modules.length, listed.length]).toEqual([11, 14])
+  const parts = list.locator('[data-module="workspace"]').getByTestId('row-parts')
+  for (const part of ['workspace.comments', 'workspace.discussions', 'workspace.notes']) await expect(parts.locator(`[data-module="${part}"]`)).toBeVisible()
+  for (const gone of ['magic_link', 'reach_probe', 'calendar', 'type_locks', 'preview_links', 'client_details', 'knowledge', 'digests', 'chat', 'comments', 'discussions', 'notes']) await expect(list.locator(`[data-module="${gone}"]`)).toHaveCount(0)
   await expect(page.getByTestId('modules-elsewhere')).toHaveCount(0)
   // Groups by category, with a count.
   for (const c of view.categories.filter((x) => listed.some((m) => m.category === x.id))) {
-    await expect(list.locator(`[data-category="${c.id}"] h2`)).toContainText(`${c.title}${listed.filter((m) => m.category === c.id).length}`)
+    await expect(list.locator(`[data-category="${c.id}"] h2`)).toContainText(`${c.title}${modules.filter((m) => m.category === c.id).length}`)
   }
   await noHorizontalScroll(page)
 
-  // Search by name and by category.
+  // Search by name and by category; a part is listed under its module.
   const search = page.getByRole('textbox', { name: 'Search modules' })
   await search.fill('comment')
   await expect(page).toHaveURL(/[?&]q=comment/)
-  await expect(list.locator('[data-module]')).toHaveCount(1)
-  await expect(list.locator('[data-module="comments"]')).toBeVisible()
+  await expect(list.locator('[data-module]')).toHaveCount(2)
+  await expect(parts.locator('[data-module="workspace.comments"]')).toBeVisible()
   await page.getByTestId('catalog-clear').click()
   await expect(list.locator('[data-module]')).toHaveCount(listed.length)
   // The category filter.
@@ -120,8 +123,8 @@ test('a project: turning a module and a plugin off asks first; Cancel keeps them
   try {
     test.skip(!(await moduleOn('workspace.comments')), 'comments is off on this server')
     await page.goto(`/admin/p/${pid}/production/settings/plugins`)
-    const row = rowOf(page, 'project-modules-list', 'module', 'comments')
-    const sw = row.getByRole('switch', { name: 'Comments module for this project' })
+    const row = rowOf(page, 'project-modules-list', 'module', 'workspace.comments')
+    const sw = row.getByRole('switch', { name: 'Comments for this project' })
     await expect(sw).toBeChecked()
     await sw.click()
     const dialog = page.getByRole('alertdialog')
@@ -140,6 +143,21 @@ test('a project: turning a module and a plugin off asks first; Cancel keeps them
     await expect(dialog).toHaveCount(0)
     await expect.poll(() => moduleOn('workspace.comments')).toBe(true)
     await noHorizontalScroll(page)
+
+    // Workspace off: its parts go with it (the confirmation names them), their switches wait, and the same ones come back.
+    const workspace = page.getByTestId('project-modules-list').getByRole('switch', { name: 'Workspace module for this project' })
+    await page.getByTestId('catalog-status').getByRole('radio', { name: /^All/ }).click()
+    await workspace.click()
+    await expect(dialog.getByTestId('turn-off-dependants')).toContainText('Comments')
+    await dialog.getByRole('button', { name: 'Turn off' }).click()
+    await expect(workspace).not.toBeChecked()
+    await expect(sw).toBeDisabled()
+    await expect(row.getByTestId('row-off-with')).toContainText('Off with Workspace')
+    await expect.poll(() => moduleOn('workspace.comments')).toBe(false)
+    await workspace.click()
+    await expect(sw).toBeChecked()
+    await expect(sw).toBeEnabled()
+    await expect.poll(() => moduleOn('workspace.comments')).toBe(true)
 
     // Plugins: the same confirmation.
     await page.getByTestId('tab-plugins').click()
@@ -176,17 +194,17 @@ test('an organization: the same layout; turning a module off for it asks first',
     const list = page.getByTestId('org-modules')
     await expect(list.locator('[data-module]')).toHaveCount(view.modules.length)
     await expect(page.getByTestId('tab-plugins')).toBeVisible()
-    const sw = list.locator('[data-module="notes"]').getByRole('switch')
+    const sw = list.locator('[data-module="workspace.notes"]').getByRole('switch')
     await sw.click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText(/Turn off Notes for Modules org /)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(sw).toBeChecked()
-    expect((await stored()).notes).toBeUndefined()
+    expect((await stored())['workspace.notes']).toBeUndefined()
     await sw.click()
     await dialog.getByRole('button', { name: 'Turn off' }).click()
     await expect(sw).not.toBeChecked()
-    await expect.poll(async () => (await stored()).notes).toBe(false)
+    await expect.poll(async () => (await stored())['workspace.notes']).toBe(false)
     await noHorizontalScroll(page)
   } finally {
     await api.delete(`/v1/organizations/${oid}`)

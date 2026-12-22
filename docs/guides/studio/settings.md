@@ -117,7 +117,7 @@ The sections:
     - OpenFreeMap is the default and needs no key.
     - You can pick another OpenFreeMap style, or a custom MapLibre style URL with an API key (MapTiler, Stadia).
     - You can add an extra attribution line. A live preview shows the result.
-- **Feeds**: with the feeds module. The RSS, Atom and JSON feeds of the website ([Feeds](../feeds.md), [Custom feeds](../custom-feeds.md)).
+- **Feeds**: with the feeds module. In tabs: Website feeds (RSS, Atom and JSON), Custom feeds (XML, JSON and CSV) and Delivery ([Feeds](../feeds.md)).
 - **AI**: whether the project has AI, who may use it, its models, budget, knowledge sources, instructions, agents and AI activity. It has four tabs: **Settings**, **Instructions**, **Agents** and **Activity** ([Server AI › Settings › AI in a project](../ai/projects.md#settings--ai-in-a-project)).
 - **Members**: up to six tabs.
   - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # Benchmarks
@@ -579,7 +579,7 @@ A search reads the text of every post (there is no full-text index for discussio
 
 ## Custom feeds
 
-The scenario `feed.custom` asks for a [custom feed](../guides/custom-feeds.md) of every post: 9 fields with a reference, a list of references, a list, the image and the excerpt, in XML, JSON and CSV in turn. Measured on an Apple M4 Pro (12 cores), with other work on the machine, at 10,000 documents (5,500 posts in the feed), SQLite.
+The scenario `feed.custom` asks for a [custom feed](../guides/feeds.md#custom-feeds) of every post: 9 fields with a reference, a list of references, a list, the image and the excerpt, in XML, JSON and CSV in turn. Measured on an Apple M4 Pro (12 cores), with other work on the machine, at 10,000 documents (5,500 posts in the feed), SQLite.
 
 ```bash
 npm run bench -- --sizes 10000 --only feed.

@@ -60,7 +60,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 | `src/mcp/` | MCP server, tool registry (`registry.ts`), tools in `tools/*.ts` |
 | `src/store/sqlite/`, `src/store/postgres/` | The stores (SQLite dialect), the Postgres adapter, and the schema: `migrations/000_baseline.sql` and the append-only `NNN_<topic>.sql` per engine; the runner is `src/store/migrations.ts` |
 | `src/config.ts` | The one table of environment variables (`ENV`) and the typed reads (`env.*`) |
-| `src/modules.ts`, `src/modules/` | The optional modules: names, texts and switches; one definition each (routes, tools, hooks, jobs) in the list of `src/modules/index.ts` ([CONTRIBUTING § Declaring a module](CONTRIBUTING.md#declaring-a-module)) |
+| `src/modules.ts`, `src/modules/` | The optional modules: names, texts and switches; one definition each (routes, tools, hooks, jobs; `workspace` has parts with a switch each) in the list of `src/modules/index.ts` ([CONTRIBUTING § Declaring a module](CONTRIBUTING.md#declaring-a-module)) |
 | `src/lib/switches.ts` | The on/off switch of modules and plugins: one resolver, one stored shape (`{ name: boolean }`) at the instance, organization and project |
 | `admin/` | Studio: Vite + React 19 + Tailwind v4 + shadcn/ui |
 | `sdk/` | `separe` client, Next.js helpers, schema helpers (zero dependencies); `sdk/cli/` is the client CLI `separe` (TypeScript, MIT, no imports from `src/`) |

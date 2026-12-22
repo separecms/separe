@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Dashboards
@@ -337,7 +337,7 @@ More widgets for the templates, which a project admin can also place:
 
 - **Content at a glance**: a tile per document type (up to 6): documents, published, drafts and how many were created in the period, with the change and a curve.
 - **Coming up**: scheduled publishes, releases and planned dates of the next 7 days.
-- **Comments for you** (the comments module): your unread mentions and replies.
+- **Comments for you** (comments on): your unread mentions and replies.
 - **Website**: the websites, the last publish and, for project admins, the last deploy hook delivery.
 - **AI agents** (the agents module): the background runs of the period (done, failed, waiting for you), the last three and, for project admins, the AI spend against the budget.
 

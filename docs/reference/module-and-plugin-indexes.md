@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Module and plugin indexes
@@ -69,7 +69,7 @@ Links inside Markdown text are relative to the repository root, as in `CHANGELOG
 
 **`categories`**: the groups of the Modules list, in the order the Studio shows them.
 
-Each entry of **`modules`** (15 modules; [Not modules](../self-hosting/modules.md#not-modules) lists the areas that are core or set on their own page):
+Each entry of **`modules`** (11 modules; [Not modules](../self-hosting/modules.md#not-modules) lists the areas that are core or set on their own page):
 
 - **`name`**: the module's switch name, as in `PATCH /v1/instance/modules`.
 - **`title`**, **`summary`**, **`description`**: the name, one line for lists, and the full text.
@@ -79,6 +79,7 @@ Each entry of **`modules`** (15 modules; [Not modules](../self-hosting/modules.m
 - **`defaultOn`**: on until an admin turns it off.
 - **`instanceOnly`**, **`manage`**: kept in format 1 for readers of earlier files. Every module has all three levels and its switch on the Modules list, so they are always `false` and `null`.
 - **`docs`**: its guide. `page` is the docs path, `path` the file in the repository, `url` the page on separe.dev.
+- **`parts`**: only for a module with parts (`workspace`): each part's `name`, `title`, `summary`, `description`, `whenOff`, `offSummary`, `defaultOn` and `docs`. A part has no entry and no changelog of its own.
 - **`changelog`**: the module's entries, newest first ([Module changelogs](#module-changelogs)).
 
 The fields come from `MODULE_INFO` in `src/modules.ts`, the same text as Server admin › Modules & plugins.
@@ -134,7 +135,7 @@ A module ships with the server and has no version of its own. Its changelog is t
 A changelog fragment in `changes/` names its modules on a line of its own, before or after the `Summary:` block:
 
 ```markdown
-Module: notes
+Module: workspace
 
 Summary:
 - Added: **Note reminders.** A note reminds its followers on a date.

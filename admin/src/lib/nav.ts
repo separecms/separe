@@ -21,8 +21,9 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
       pages: [{ id: 'languages', label: 'Languages & URLs', use: 'schema:write' }, { id: 'redirects', label: 'Redirects', use: 'content:publish' }] },
     { id: 'structure', label: 'Structure', icon: PanelsTopLeft, group: 'Project', use: 'schema:write', hint: 'The navigation editors see in Content' },
     { id: 'media', label: 'Media', icon: Image, group: 'Content and AI', use: 'admin', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
-    // 0.99 (TES-557): RSS, Atom and JSON feeds of the website (the feeds module).
-    { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds: which types have one, full text, term and author feeds, WebSub and the feed URLs' },
+    // TES-891: everything the feeds module publishes, in one place: the website's feeds, the custom ones and how both are delivered.
+    { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds of the website, custom XML, JSON and CSV feeds, where they are served and WebSub',
+      pages: [{ id: 'website', label: 'Website feeds' }, { id: 'custom', label: 'Custom feeds' }, { id: 'delivery', label: 'Delivery' }] },
     // 0.37 (TES-374): AI governance of the project. Instructions opens the effective prompt (project admins); Agents has
     // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
     // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or

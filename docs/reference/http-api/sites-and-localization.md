@@ -106,7 +106,7 @@ The resolver API is public for published routes of public datasets (cached and E
 
 ## Feeds
 
-RSS 2.0, Atom 1.0 and JSON Feed 1.1 of a site, per language: the site-wide feed, a feed per type, per taxonomy term and per author. Custom feeds: one type as XML, JSON or CSV. The `feeds` module; while it is off, these routes answer `404 module_disabled`. Guides: [Feeds](../../guides/feeds.md), [Custom feeds](../../guides/custom-feeds.md).
+RSS 2.0, Atom 1.0 and JSON Feed 1.1 of a site, per language: the site-wide feed, a feed per type, per taxonomy term and per author. Custom feeds: one type as XML, JSON or CSV. The `feeds` module; while it is off, these routes answer `404 module_disabled`. Guides: [Feeds](../../guides/feeds.md), [Custom feeds](../../guides/feeds.md#custom-feeds).
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
@@ -183,7 +183,7 @@ RSS 2.0, Atom 1.0 and JSON Feed 1.1 of a site, per language: the site-wide feed,
   - No such feed (the type, terms, authors or the format is off): `404 feed_not_found` with what is on in the hint.
 - **GET `/p/:projectId/v1/feeds/:dataset/feed`**: `?path=` (required): the feed's website path, such as `/blog/feed.xml`, `/de/feed.json` or `/topics/design/feed.atom`; the format comes from the extension. `host=` picks a language on its own domain. One rewrite on the website covers every feed ([Serve the feeds on your website](../../guides/feeds.md#serve-the-feeds-on-your-website)).
 - **GET `/p/:projectId/v1/feeds/:dataset/at/*`**: the same, with the website path after `/at` (`…/at/blog/feed.xml`), for rewrites that cannot put a path into a query string. The query keeps `site`, `host` and `origin`; any other parameter (the `?lang=` of strategy `query`) belongs to the website path.
-- **GET `/p/:projectId/v1/feeds/:dataset/custom/:file`**: a [custom feed](../../guides/custom-feeds.md): `:file` is `<name>.xml`, `<name>.json` or `<name>.csv`; `?site=&lang=` (else the first site and its default language).
+- **GET `/p/:projectId/v1/feeds/:dataset/custom/:file`**: a [custom feed](../../guides/feeds.md#custom-feeds): `:file` is `<name>.xml`, `<name>.json` or `<name>.csv`; `?site=&lang=` (else the first site and its default language).
   - The `Content-Type` is `application/xml`, `application/json` or `text/csv` (with `charset=utf-8`); CSV adds `Content-Disposition: inline; filename="<name>.csv"`.
   - Caching as for the feeds above: `ETag`, `Last-Modified`, `304`, `Cache-Tag` with the type's tag; `Link` names the self URL and the WebSub hub.
   - The website path works through `…/feed?path=/feeds/<name>.csv` and `…/at/feeds/<name>.csv` too.

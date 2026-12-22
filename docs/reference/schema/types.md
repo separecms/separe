@@ -157,7 +157,7 @@ Keys of object types:
   - `POST /schedules/:dataset` and the MCP `schedule_document` tool answer `422 scheduling_disabled`.
   - Releases are not affected.
 - **`comments`** (boolean, default `true`): `false` turns off the private [comment threads](../../guides/comments.md) of the type's documents. In the Studio: **Schema** › the type › **Settings › Comments**.
-  - It needs the `comments` module ([Optional modules](../../self-hosting/modules.md)). While the module is off, the option stays and nothing shows.
+  - It needs `workspace.comments` ([Optional modules](../../self-hosting/modules.md)). While the module is off, the option stays and nothing shows.
   - With `false`, the comment routes and tools answer `422 comments_not_enabled`. Turning comments off later keeps the comments; they show again when they are on.
   - Form types never have comments (submissions have internal notes in Submissions), and `true` on one is refused.
   - Comments are stored outside the content. They never reach GROQ, history, exports or websites, so typegen adds nothing for them.
@@ -184,9 +184,9 @@ Keys of object types:
     "fields": [] }
   ```
 
-- **`customFeeds`** (a list, at most 20): the type's [custom feeds](../../guides/custom-feeds.md), XML, JSON or CSV with the elements or columns you name.
+- **`customFeeds`** (a list, at most 20): the type's [custom feeds](../../guides/feeds.md#custom-feeds), XML, JSON or CSV with the elements or columns you name.
   - Each is `{ name, fields: [{ name, path | value, html? }], formats?, title?, description?, limit?, xml?, csv?, enabled? }`. `name` is the file name (`/feeds/<name>.csv`), unique in the project.
-  - `path` is a [field path](../../guides/custom-feeds.md#field-paths) of the type: `title`, `price.amount`, `gallery[]`, `author->name`, `_url`.
+  - `path` is a [field path](../../guides/feeds.md#field-paths) of the type: `title`, `price.amount`, `gallery[]`, `author->name`, `_url`.
   - On by default. **Settings › Feeds** may change `enabled`, `title`, `description`, `limit` and `formats`; the fields, `xml` and `csv` are the schema's alone.
   - `options.feed: false` locks them off too. Private types cannot have one.
 
