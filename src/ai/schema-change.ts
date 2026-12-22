@@ -411,7 +411,9 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
   const ctxNext = contextOf(next), ctxOwn = contextOf(own)
   const revertedBy = new Map(reverted.map((t) => [String(t.name), t]))
   const cardTypes: SchemaCardType[] = touched.map((name) => {
-    const cards = changes.filter((c) => typeOfPath(c.path) === name).map((c): SchemaCardChange => {
+    // An editor with a layout finds a place for a new field by itself: that is no change of the editor anybody asked for.
+    const placed = (c: SchemaChange) => c.kind === 'editor_changed' && stableStringify(ownBy.get(name)?.editor ?? null) === stableStringify(nextBy.get(name)?.editor ?? null)
+    const cards = changes.filter((c) => typeOfPath(c.path) === name && !placed(c)).map((c): SchemaCardChange => {
       const field = c.path.includes('.')
       const was = field ? fieldAt(own, c.path) : undefined, now = field ? fieldAt(reverted, c.path) : undefined
       // The label names the field; the title shows in the summaries only when it changes.

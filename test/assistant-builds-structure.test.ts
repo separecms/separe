@@ -336,6 +336,17 @@ test('Do it: deleting, removing, converting, renaming, stricter rules, clearing 
 })
 
 const askFirst = (list: string[]) => app.admin.db.prepare("UPDATE ai_agents SET require_approval = ? WHERE project_id = ? AND slug = 'assistant'").run(JSON.stringify(list), pid)
+test('Do it: a new field of a type with an article layout is made at once: the layout that places it is no change of its own', async () => {
+  await reset()
+  const essay = { name: 'essay', type: 'document', title: 'Essays', editor: { mode: 'article', title: 'title', body: 'text', panels: [{ name: 'more', title: 'More', fields: ['note'] }] },
+    fields: [{ name: 'title', type: 'string' }, { name: 'text', type: 'array', of: [{ type: 'block' }] }, { name: 'note', type: 'string' }] }
+  assert.equal((await call('PUT', `/v1/projects/${pid}/schema`, { body: { types: [...SCHEMA.types, essay], force: true } })).status, 200)
+  const t = await turn(admin, [change([{ op: 'add_field', type: 'essay', field: field('Minutes', 'minutes', 'number') }])], { mode: 'do' })
+  assert.equal(t.proposals[0].status, 'applied', JSON.stringify(t.proposals[0].asks))
+  assert.deepEqual(t.proposals[0].schema.types[0].changes.map((c: any) => c.kind), ['field_added'])
+  assert.deepEqual(typeOf('essay').editor, essay.editor)
+})
+
 test('Do it raises no permission and never passes an approval rule or the ask-first list', async () => {
   await reset()
   const add = () => change([{ op: 'add_field', type: 'post', field: field('Extra', 'extra') }])

@@ -4,13 +4,17 @@
 //   live schema, may not     read-only: why, and who can apply it; Send for approval (TES-456 review; TES-879: it waits in the Inbox's All tasks); Dismiss
 // The impact (counts, sample ids, what would fail) shows only to people who could apply the change (impactHidden).
 //   schema managed in code   the updated defineType per type and the deploy command, each with Copy; Dismiss
-// Nothing changes before Apply; the server checks the permissions and the schema again (409 when it changed since).
+// TES-945: the card starts with the change in plain sentences (made by the server: types, fields, terms, what happens to
+// stored content); every single change is one click below. An applied change says what it made and can be undone.
+// Nothing changes before Apply (or, in a conversation that says Do it, before the server found the change safe); the server checks the permissions and the schema again (409 when it changed since).
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { AlertTriangle, ArrowRight, Check, Code2, Loader2, Lock, Send, Shapes, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Check, ChevronRight, Code2, Loader2, Lock, Send, Shapes, Undo2, X } from 'lucide-react'
 import type { Proposal, SchemaCard, SchemaCardChange, SchemaCardType } from '@/lib/assistant'
 import { confirmDialog } from '@/components/app/confirm'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CodeBlock } from '@/components/app/common'
 import { ActionError } from '@/components/app/StateScreen'
 import { cn } from '@/lib/utils'
@@ -22,9 +26,15 @@ const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Appl
 const statusText = (p: Proposal) => (p.status === 'discarded' && p.sentToTasks ? 'Sent for approval' : STATUS[p.status])
 
 /** The diff and the impact of a schema proposal (also used by Tasks › AI proposals). */
-export function SchemaChangeBody({ card }: { card: SchemaCard }) {
+export function SchemaChangeBody({ card, settled = false }: { card: SchemaCard; /** Decided: the single changes start closed. */ settled?: boolean }) {
+  const words = card.words ?? []
+  const count = card.types.reduce((n, t) => n + t.changes.length + t.renames.length, 0)
+  // A short change shows at once; a long one, or one that only makes new types, is said by the sentences.
+  const [open, setOpen] = useState(!words.length || card.owner === 'code' || (!settled && count <= 8 && card.types.some((t) => !t.created)))
+  const types = card.types.map((t) => <TypeGroup key={t.name} type={t} owner={card.owner} />)
   return (
     <div className="space-y-3">
+      {words.length > 0 && <ul className="space-y-1 text-sm" data-testid="schema-proposal-words">{words.map((w) => <li key={w} className="[overflow-wrap:anywhere]">{w}</li>)}</ul>}
       <ImpactBadges card={card} />
       {card.impactHidden && <p className="text-xs text-muted-foreground" data-testid="schema-proposal-impact-hidden">How many documents this changes is shown to people who can apply it.</p>}
       {card.problems.length > 0 && (
@@ -33,7 +43,14 @@ export function SchemaChangeBody({ card }: { card: SchemaCard }) {
           <p className="mt-1 text-muted-foreground">Ask the assistant for a corrected change.</p>
         </ActionError>
       )}
-      {card.types.map((t) => <TypeGroup key={t.name} type={t} owner={card.owner} />)}
+      {!words.length ? types : (
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <CollapsibleTrigger className="flex items-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" data-testid="schema-proposal-details">
+            <ChevronRight className={cn('size-3.5 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />{open ? 'Hide' : 'Show'} every change
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-2 space-y-3">{types}</CollapsibleContent>
+        </Collapsible>
+      )}
       {card.alsoAffects.length > 0 && (
         <p className="text-xs text-muted-foreground">
           Also affects {card.alsoAffects.map((a) => `${a.title} (${plural(a.documents, 'document')}${a.wouldFail ? `, ${a.wouldFail} would not validate` : ''})`).join(', ')}: they use a changed group of fields.
@@ -68,7 +85,7 @@ function TypeGroup({ type: t, owner }: { type: SchemaCardType; owner: SchemaCard
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b bg-muted/40 px-2.5 py-1.5">
         <span className="truncate text-sm font-medium">{t.title}</span>
         <code className="truncate font-mono text-[11px] text-muted-foreground">{t.name}</code>
-        {t.created && <Badge variant="secondary" className="ml-auto shrink-0">New type</Badge>}
+        {t.created && <Badge variant="secondary" className="ml-auto shrink-0">{t.taxonomy ? 'New taxonomy' : 'New type'}</Badge>}
       </div>
       <ul className="divide-y">
         {t.renames.map((r) => (
@@ -85,6 +102,13 @@ function TypeGroup({ type: t, owner }: { type: SchemaCardType; owner: SchemaCard
         ))}
         {t.changes.map((c) => <ChangeRow key={`${c.kind}:${c.path}`} change={c} />)}
       </ul>
+      {t.terms && (
+        <div className="border-t px-2.5 py-2 text-xs" data-testid="schema-proposal-terms">
+          <p className="mb-1 text-muted-foreground">First terms</p>
+          <ul>{t.terms.sample.map((x, i) => <li key={i} className="break-words" style={{ paddingLeft: `${x.depth * 0.875}rem` }}>{x.title}</li>)}</ul>
+          {t.terms.count > t.terms.sample.length && <p className="text-muted-foreground">and {t.terms.count - t.terms.sample.length} more</p>}
+        </div>
+      )}
       {(t.impact || t.removedWithData.length > 0) && (
         <div className="space-y-1 border-t px-2.5 py-2 text-xs text-muted-foreground">
           {t.impact && <p>{plural(t.impact.documents, 'document')} of this type{t.impact.wouldFail ? `, ${t.impact.wouldFail} would no longer validate` : ''}{t.impact.sample.length ? `: ${t.impact.sample.join(', ')}${t.impact.wouldFail > t.impact.sample.length ? ', …' : ''}` : ''}</p>}
@@ -116,9 +140,9 @@ function ChangeRow({ change: c }: { change: SchemaCardChange }) {
   )
 }
 
-export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply, onDiscard, onRequest }: {
-  proposal: Proposal & { schema: SchemaCard }; href: string; tasksHref: string; busy: 'apply' | 'discard' | 'request' | null
-  onApply: (o: { force: boolean }) => void; onDiscard: () => void; onRequest: () => void
+export function SchemaProposalCard({ proposal: p, name, href, termsHref, tasksHref, busy, onApply, onDiscard, onRequest, onUndo }: {
+  proposal: Proposal & { schema: SchemaCard }; /** The assistant's name (Do it: who applied it). */ name: string; href: string; termsHref: (taxonomy: string) => string; tasksHref: string; busy: 'apply' | 'discard' | 'request' | 'undo' | null
+  onApply: (o: { force: boolean }) => void; onDiscard: () => void; onRequest: () => void; onUndo: () => void
 }) {
   const card = p.schema
   const code = card.owner === 'code'
@@ -132,7 +156,7 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
     onApply({ force: card.forceRequired })
   }
   return (
-    <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Schema change: ${p.title}`} data-testid="assistant-schema-proposal" data-status={p.status} data-owner={card.owner}>
+    <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Schema change: ${p.title}`} data-testid="assistant-schema-proposal" data-status={p.undone ? 'undone' : p.status} data-auto={p.auto} data-owner={card.owner}>
       <header className="mb-2 flex min-w-0 items-start gap-2">
         <Shapes className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -143,7 +167,8 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
           {p.summary && <p className="mt-0.5 text-xs text-muted-foreground">{p.summary}</p>}
         </div>
       </header>
-      <SchemaChangeBody card={card} />
+      <SchemaChangeBody card={card} settled={!pending} />
+      {pending && !code && p.asks && card.apply.can && card.problems.length === 0 && <p className="mt-3 text-xs text-muted-foreground" data-testid="proposal-asks" data-reason={p.asks.reason}>{p.asks.text}</p>}
       {pending && code && (
         <div className="mt-3 space-y-2" data-testid="schema-proposal-deploy">
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Code2 className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span>This project's schema lives in code. Replace the type in <code className="font-mono">separe.config.ts</code> with the code above, then deploy it:</span></p>
@@ -172,12 +197,36 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
           )}
         </div>
       ) : (
-        <p className={cn('mt-2 flex items-center gap-1.5 text-xs', p.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')} role="status">
-          {p.status === 'applied' ? <Check className="size-3.5" /> : p.sentToTasks ? <Send className="size-3.5" /> : <X className="size-3.5" />}{statusText(p)}
-          {p.status === 'applied' && <Link to={href} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-open">Open in the type builder</Link>}
-          {p.sentToTasks && <Link to={tasksHref} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-task">Open All tasks</Link>}
-        </p>
+        <>
+          <p className={cn('mt-2 flex items-center gap-1.5 text-xs', p.status === 'applied' && !p.undone ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')} role="status">
+            {p.undone ? <Undo2 className="size-3.5" /> : p.status === 'applied' ? <Check className="size-3.5" /> : p.sentToTasks ? <Send className="size-3.5" /> : <X className="size-3.5" />}
+            {p.undone ? 'Undone: the types are as they were before' : p.auto ? `${name} applied it to the schema` : statusText(p)}
+            {p.sentToTasks && <Link to={tasksHref} className="ml-auto underline-offset-2 hover:underline" data-testid="schema-proposal-task">Open All tasks</Link>}
+          </p>
+          {p.status === 'applied' && !p.undone && <Outcome proposal={p} termsHref={termsHref} />}
+          {p.status === 'applied' && !p.undone && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              <Button asChild size="sm" variant="ghost"><Link to={href} data-testid="schema-proposal-open">Open in the type builder</Link></Button>
+              {p.outcome && card.apply.can && <Button size="sm" variant="outline" onClick={onUndo} disabled={!!busy} data-testid="proposal-undo">{busy === 'undo' ? <Loader2 className="animate-spin" /> : <Undo2 />}Undo</Button>}
+            </div>
+          )}
+        </>
       )}
     </section>
+  )
+}
+
+/** TES-945: the first terms an applied change wrote: how many, where they are, and what went wrong. */
+function Outcome({ proposal: p, termsHref }: { proposal: Proposal; termsHref: (taxonomy: string) => string }) {
+  if (!p.outcome?.terms.length) return null
+  return (
+    <ul className="mt-1 space-y-1 text-xs text-muted-foreground" data-testid="schema-proposal-outcome">
+      {p.outcome.terms.map((t) => (
+        <li key={t.taxonomy}>
+          {t.written > 0 && <><Link to={termsHref(t.taxonomy)} className="text-foreground underline-offset-2 hover:underline">{plural(t.written, 'term')} in {t.title}</Link>{t.published ? '' : ': drafts until someone publishes them'}</>}
+          {t.error && <span className="flex items-start gap-1.5 text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />The terms of {t.title} were not all written: {t.error.message}</span>}
+        </li>
+      ))}
+    </ul>
   )
 }
