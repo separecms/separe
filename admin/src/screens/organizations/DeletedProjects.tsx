@@ -4,12 +4,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2, RotateCcw, Trash2 } from 'lucide-react'
+import { FolderPlus, Loader2, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { deletedProjectsApi, deletedProjectsKey, useAllDeletedProjects, useDeletedProjects, type DeletedProject, type TrashSettings } from '@/lib/deleted-projects'
 import { adminOrgHref, orgHomePath, orgSettingsPath, useOrganizations, useSingleOrganization } from '@/lib/organizations'
 import { useAuth } from '@/lib/auth'
-import { formatBytes, plural } from '@/lib/format'
+import { andList, formatBytes, plural } from '@/lib/format'
+import { useSourceProjects, type SourceProject } from '@/lib/project-snapshots'
 import { fullDate, shortDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { confirmDialog } from '@/components/app/confirm'
@@ -19,6 +20,7 @@ import { PageHeader, SectionCard } from '@/components/app/layout'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { snapshotsText, TypedDeleteDialog, useRestoreProject } from '@/components/projects/DeleteProject'
+import { NewProjectFromSnapshotDialog, type NewProjectSource } from '@/components/projects/NewProjectFromSnapshot'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -92,7 +94,35 @@ export function OrgDeletedProjects() {
     <>
       <SettingsHeader title="Deleted projects" description={days === undefined ? 'Projects you can still restore.' : `${daysText(days)}${days ? ', exactly as it was. Then it is deleted for good.' : '.'}`} />
       <DeletedProjectsTable q={q} projects={q.data?.projects} canAct={canManage} empty="A project you delete waits here, ready to restore." />
+      {canManage && <GoneProjects oid={oid} />}
     </>
+  )
+}
+
+/** The projects deleted for good whose snapshots are still stored: a new project can be made from one. Nothing while there are none. */
+function GoneProjects({ oid }: { oid: string }) {
+  const q = useSourceProjects(oid, true)
+  const [from, setFrom] = useState<NewProjectSource | null>(null)
+  const gone = q.data?.projects.filter((p) => p.state === 'gone') ?? []
+  if (q.error) return <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
+  if (!gone.length) return null
+  const columns: Column<SourceProject>[] = [
+    { id: 'project', header: 'Project', primary: true, className: 'pl-4 sm:pl-5', headerClassName: 'pl-4 sm:pl-5', cell: (p) => (
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2 font-medium [overflow-wrap:anywhere]">{p.name}{p.unknownOwner && <Badge variant="outline" title="Nothing on this server says which organization it belonged to. Only instance admins see it.">Unknown organization</Badge>}</div>
+        <div className="font-mono text-xs text-muted-foreground">{p.id}</div>
+      </div>) },
+    { id: 'deleted', header: 'Deleted', showFrom: 'sm', className: 'text-sm', cell: (p) => (p.deletedAt ? <TimeAgo date={p.deletedAt} /> : <span className="text-muted-foreground">Unknown</span>) },
+    { id: 'snapshots', header: 'Snapshots', cell: (p) => (
+      <div className="text-sm"><span className="tabular-nums">{p.places.reduce((n, x) => n + x.snapshots, 0)}</span><div className="text-xs text-muted-foreground">{andList(p.places.map((x) => x.name))}</div></div>) },
+    { id: 'actions', header: <span className="sr-only">Actions</span>, align: 'right', className: 'pr-4 sm:pr-5', headerClassName: 'pr-4 sm:pr-5', cell: (p) => (
+      <Button size="sm" variant="outline" onClick={() => setFrom({ project: { id: p.id, name: p.name } })} aria-label={`New project from a snapshot of ${p.name}`} data-testid="gone-project-new"><FolderPlus />New project…</Button>) },
+  ]
+  return (
+    <SectionCard title="Deleted for good, with snapshots" description="These projects are gone. Their snapshots are still stored, and you can make a new project from one." bodyClassName="p-0 sm:p-0">
+      <DataTable label="Projects deleted for good" testId="gone-projects" flush columns={columns} rows={gone} rowKey={(p) => p.id} maxHeight={null} hidePager rowProps={(p) => ({ 'data-testid': `gone-project-${p.id}` })} />
+      <NewProjectFromSnapshotDialog oid={oid} from={from} onOpenChange={() => setFrom(null)} />
+    </SectionCard>
   )
 }
 
@@ -104,6 +134,7 @@ export function InstanceDeletedProjectsPanel() {
     <>
       <PageHeader title="Deleted projects" description="The deleted projects of this server. Their websites and APIs are off; an administrator of the organization, or you, can restore them exactly as they were." />
       <DeletedProjectsTable q={q} projects={q.data?.projects} canAct organizations={!single.single} empty="A deleted project waits here, ready to restore." />
+      {single.single && single.org && <GoneProjects oid={single.org.id} />}
       {q.data && <TrashDays settings={q.data.settings} />}
     </>
   )

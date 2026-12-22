@@ -6,7 +6,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, CircleCheck, CirclePause, CircleSlash, Clock, ExternalLink, FolderKanban, Loader2, Play, Plus, X } from 'lucide-react'
+import { CircleAlert, CircleCheck, CirclePause, CircleSlash, Clock, ExternalLink, FolderKanban, FolderPlus, Loader2, Play, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { cronWords } from '@/lib/cron'
@@ -28,6 +28,7 @@ import { Notice } from '@/components/app/Notice'
 import { PageTabs } from '@/components/app/PageTabs'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { NewProjectFromSnapshotDialog, type NewProjectSource } from '@/components/projects/NewProjectFromSnapshot'
 import { SecretKeyMissing, TargetCards, TargetDialog, type TargetsApi } from '@/components/dataops/BackupTargets'
 import { CronField, RetentionFields, retentionForm, retentionOf, retentionText, type RetentionForm } from '@/components/dataops/ScheduleFields'
 import { BackupsHistory, Stat } from '@/screens/backups/BackupsHub'
@@ -38,14 +39,17 @@ const TABS = [{ id: 'projects', label: 'Projects' }, { id: 'policy', label: 'Pol
 type TabId = typeof TABS[number]['id']
 
 export function OrgBackups() {
-  const { oid, org, sub, settingsPath } = useOrg()
+  const { oid, org, sub, settingsPath, canManage } = useOrg()
   const navigate = useNavigate()
   const tab: TabId = TABS.some((t) => t.id === sub) ? (sub as TabId) : 'projects'
   const q = useQuery({ queryKey: orgBackupKeys.all(oid), queryFn: orgBackupsApi(oid).get, refetchInterval: 60_000 })
+  const [making, setMaking] = useState<NewProjectSource | null>(null)
   const go = (t: TabId) => navigate(settingsPath('backups', t === 'projects' ? undefined : t))
   return (
     <>
-      <SettingsHeader plain title="Backups" description={<>One policy backs up every project of {org.name}, a new one from its first day. While it is on, projects cannot change or pause their backups; their administrators still back up now and restore.</>} />
+      <SettingsHeader plain title="Backups" description={<>One policy backs up every project of {org.name}, a new one from its first day. While it is on, projects cannot change or pause their backups; their administrators still back up now and restore.</>}
+        actions={canManage && <Button variant="outline" size="sm" onClick={() => setMaking({})} data-testid="org-backups-new-project"><FolderPlus />New project from a snapshot…</Button>} />
+      {canManage && <NewProjectFromSnapshotDialog oid={oid} from={making} onOpenChange={() => setMaking(null)} />}
       <PageTabs label="Backup pages" testIdPrefix="org-backups-tab-" tabs={[...TABS]} value={tab} onChange={go} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data ? <div className="space-y-4" aria-busy="true" aria-label="Loading the backups"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-64 rounded-xl" /></div>

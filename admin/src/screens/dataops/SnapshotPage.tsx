@@ -6,7 +6,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, Copy, Download, FileDiff, FileWarning, History, Info, Lock, MoreHorizontal, RotateCcw, SearchX, Trash2 } from 'lucide-react'
+import { Archive, Copy, Download, FileDiff, FileWarning, FolderPlus, History, Info, Lock, MoreHorizontal, RotateCcw, SearchX, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { dkeys, type SnapshotDetail } from '@/lib/dataops'
@@ -87,6 +87,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {actions.canMakeProject(ref) && <DropdownMenuItem onSelect={() => actions.makeProject(ref)} data-testid="snapshot-new-project"><FolderPlus />New project from it…</DropdownMenuItem>}
               <DropdownMenuItem asChild><a href={actions.downloadUrl(ref)} download><Download />Download .tar.gz</a></DropdownMenuItem>
               {others.length > 0 && <DropdownMenuItem onSelect={() => actions.copy(ref)}><Copy />Copy to another target…</DropdownMenuItem>}
               {actions.canRemove(ref) && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => actions.remove(ref)}><Trash2 />Delete…</DropdownMenuItem></>}
