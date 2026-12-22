@@ -1,6 +1,6 @@
-// TES-817: Start from a template. A wide dialog with a grid of cards, one per starting dashboard, each built for this
+// TES-817: Start from a template: the Studio's template gallery (components/app/TemplateGallery.tsx) with a card per starting dashboard, each built for this
 // dashboard by the server (GET /v1/dashboards/<scope>/<id>/templates): its title, one line, a Suggested badge on the one
-// of the project's purpose, a miniature of its sections and tiles (no data loaded; capped, with Show all sections) and
+// of the project's use case, a miniature of its sections and tiles (no data loaded; capped, with Show all sections) and
 // what it would leave out. Replace and Add below run the dry run first and show the changes ("adds 6 widgets, removes
 // 3"); the admin confirms, then it is applied. A dashboard managed in code offers Copy as code instead (defineDashboard
 // for separe.config.ts). TES-817 (K3): the organization's saved templates follow (Saved; its administrators delete
@@ -14,14 +14,10 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { dashboardApi, dashboardKey, targetKey, type DashboardTarget, type DashboardTemplate, type TemplateApplied } from '@/lib/dashboards'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { confirmDialog } from '@/components/app/confirm'
-import { ErrorState } from '@/components/app/common'
+import { TemplateFact, TemplateGallery, type TemplateCard } from '@/components/app/TemplateGallery'
 import { copy } from '@/components/app/StateScreen'
 
-const PURPOSE: Record<string, string> = { website: 'a website', workspace: 'a workspace', leads: 'forms and leads', general: 'nothing in particular yet' }
 /** Tile widths of the miniature (Tailwind needs the class names written out). */
 const SPAN: Record<number, string> = { 3: 'col-span-3', 4: 'col-span-4', 5: 'col-span-5', 6: 'col-span-6', 7: 'col-span-7', 8: 'col-span-8', 9: 'col-span-9', 10: 'col-span-10', 11: 'col-span-11', 12: 'col-span-12' }
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -39,7 +35,7 @@ export function changeSummary(r: Pick<TemplateApplied, 'changes'>): string {
   return text[0].toUpperCase() + text.slice(1)
 }
 
-export function TemplateGallery({ target, open, onOpenChange, dirty, onApplied, tab }: {
+export function DashboardTemplates({ target, open, onOpenChange, dirty, onApplied, tab }: {
   target: DashboardTarget
   open: boolean; onOpenChange: (open: boolean) => void
   /** TES-817 (K2): the tab of a dashboard with several that the template goes to (its title in the confirmation). */
@@ -96,94 +92,58 @@ export function TemplateGallery({ target, open, onOpenChange, dirty, onApplied, 
     setBusy(`${t.id}:code`)
     try { await copy(await dashboardApi.templateCode(target.id, t.id, target.dataset), 'Copied. Add it to separe.config.ts as dashboard and run separe schema deploy') } catch (e) { toastError(e) } finally { setBusy(null) }
   }
-  const ordered = q.data ? [...q.data.templates].sort((a, b) => Number(b.recommended) - Number(a.recommended) || Number(!!a.saved) - Number(!!b.saved)) : []
+  const ordered = q.data ? [...q.data.templates].sort((a, b) => Number(b.recommended) - Number(a.recommended) || Number(!!a.saved) - Number(!!b.saved)) : undefined
 
-  return (
-    <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl" data-testid="dashboard-templates">
-          <DialogHeader>
-            <DialogTitle>Start from a template</DialogTitle>
-            <DialogDescription>
-              {!q.data ? 'Starting dashboards, each built for this dashboard.'
-                : org ? 'The built-in organization dashboard and the ones the organization saved, each built for what you may see.'
-                : <>This project looks like {PURPOSE[q.data.purposes.primary]}{q.data.purposes.purposes.length ? <> ({q.data.purposes.purposes[0].signals.join(', ')})</> : null}. Each template is built from its types, views and modules.</>}
-              {code && ' The dashboard is managed in code: copy a template as code for separe.config.ts.'}
-            </DialogDescription>
-          </DialogHeader>
-          {q.error ? <ErrorState error={q.error} onRetry={() => { void q.refetch() }} />
-            : !q.data ? <div className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label="Loading the templates">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-64 rounded-xl" />)}</div>
-            : (
-              <ul className="grid gap-4 md:grid-cols-2" aria-label="Templates">
-                {ordered.map((t) => (
-                  <li key={t.id} className="min-w-0">
-                    <TemplateCard t={t} titleOf={titleOf} code={code} busy={busy} includes={(t.includes ?? []).map((id) => q.data!.templates.find((x) => x.id === id)?.title ?? id)}
-                      onReplace={() => void apply(t, 'replace')} onAppend={() => void apply(t, 'append')} onCode={() => void copyCode(t)}
-                      onDelete={q.data!.saveable && t.saved ? () => void remove(t) : undefined} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          {q.data?.saveable && !q.data.templates.some((t) => t.saved) && (
-            <p className="text-xs text-muted-foreground" data-testid="dashboard-templates-save-hint">
-              To offer a dashboard of your own here, arrange it and choose More › Save as template in the editor. The organization keeps up to {q.data.limit} templates.
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
-  )
-}
-
-function TemplateCard({ t, titleOf, code, busy, includes, onReplace, onAppend, onCode, onDelete }: {
-  t: DashboardTemplate; titleOf: (id: string) => string; code: boolean; busy: string | null; includes: string[]
-  onReplace: () => void; onAppend: () => void; onCode: () => void
-  /** A saved template the person may delete. */
-  onDelete?: () => void
-}) {
-  const heading = `template-${t.id}-title`
-  return (
-    <section aria-labelledby={heading} className={cn('flex h-full flex-col gap-3 rounded-xl border bg-card p-4', t.recommended && 'border-primary/50')} data-testid={`dashboard-template-${t.id}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id={heading} className="text-sm font-semibold">{t.title}</h3>
-        {t.recommended && <Badge data-testid="dashboard-template-suggested">Suggested</Badge>}
-        {t.saved && <Badge variant="outline" data-testid="dashboard-template-saved">Saved</Badge>}
-        {includes.length > 0 && <span className="text-xs text-muted-foreground">with {new Intl.ListFormat('en', { type: 'conjunction' }).format(includes)}</span>}
-      </div>
-      {t.description && <p className="text-sm text-muted-foreground">{t.description}</p>}
-      <Miniature t={t} titleOf={titleOf} />
-      {t.skipped.length > 0 && (
-        <p className="text-xs text-muted-foreground" data-testid="dashboard-template-skipped">
-          Leaves out {t.skipped.map((s, i) => <span key={`${s.widget}-${i}`}>{i ? '; ' : ''}<span className="font-medium text-foreground/80">{s.title}</span> ({s.reason})</span>)}.
-        </p>
-      )}
-      <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+  const uses = q.data?.useCases
+  const card = (t: DashboardTemplate): TemplateCard => {
+    const includes = (t.includes ?? []).map((id) => q.data!.templates.find((x) => x.id === id)?.title ?? id)
+    const spin = (what: string) => busy === `${t.id}:${what}`
+    return {
+      id: t.id, title: t.title, description: t.description, suggested: t.recommended, testId: `dashboard-template-${t.id}`,
+      preview: <Miniature t={t} titleOf={titleOf} />,
+      facts: t.saved || includes.length || t.skipped.length ? <>
+        {t.saved && <TemplateFact data-testid="dashboard-template-saved">Saved</TemplateFact>}
+        {includes.length > 0 && <span>With {new Intl.ListFormat('en', { type: 'conjunction' }).format(includes)}</span>}
+        {t.skipped.length > 0 && (
+          <p data-testid="dashboard-template-skipped">
+            Leaves out {t.skipped.map((s, i) => <span key={`${s.widget}-${i}`}>{i ? '; ' : ''}<span className="font-medium text-foreground/80">{s.title}</span> ({s.reason})</span>)}.
+          </p>
+        )}
+      </> : undefined,
+      actions: <>
         {code ? (
-          <Button size="sm" variant="outline" onClick={onCode} disabled={!!busy || !t.applicable} data-testid="dashboard-template-code">
-            {busy === `${t.id}:code` ? <Loader2 className="animate-spin" /> : <Code2 />}Copy as code
-          </Button>
+          <Button size="sm" variant="outline" onClick={() => void copyCode(t)} disabled={!!busy || !t.applicable} data-testid="dashboard-template-code">{spin('code') ? <Loader2 className="animate-spin" /> : <Code2 />}Copy as code</Button>
         ) : <>
-          <Button size="sm" variant={t.recommended ? 'default' : 'outline'} onClick={onReplace} disabled={!!busy || !t.applicable} data-testid="dashboard-template-replace">
-            {busy === `${t.id}:replace` ? <Loader2 className="animate-spin" /> : <Replace />}Replace
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onAppend} disabled={!!busy || !t.applicable} data-testid="dashboard-template-append">
-            {busy === `${t.id}:append` ? <Loader2 className="animate-spin" /> : <Plus />}Add below
-          </Button>
+          <Button size="sm" variant={t.recommended ? 'default' : 'outline'} onClick={() => void apply(t, 'replace')} disabled={!!busy || !t.applicable} data-testid="dashboard-template-replace">{spin('replace') ? <Loader2 className="animate-spin" /> : <Replace />}Replace</Button>
+          <Button size="sm" variant="ghost" onClick={() => void apply(t, 'append')} disabled={!!busy || !t.applicable} data-testid="dashboard-template-append">{spin('append') ? <Loader2 className="animate-spin" /> : <Plus />}Add below</Button>
         </>}
         {!t.applicable && <span className="text-xs text-muted-foreground">It places nothing here.</span>}
-        {onDelete && (
-          <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground hover:text-destructive" onClick={onDelete} disabled={!!busy} aria-label={`Delete the template ${t.title}`} data-testid="dashboard-template-delete">
-            <Trash2 />
-          </Button>
+        {q.data!.saveable && t.saved && (
+          <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground hover:text-destructive" onClick={() => void remove(t)} disabled={!!busy} aria-label={`Delete the template ${t.title}`} data-testid="dashboard-template-delete"><Trash2 /></Button>
         )}
-      </div>
-    </section>
+      </>,
+    }
+  }
+
+  return (
+    <TemplateGallery open={open} onOpenChange={onOpenChange} testId="dashboard-templates" title="Start from a template" query={q} columns={2} groups={ordered && [{ cards: ordered.map(card) }]}
+      description={<>
+        {!uses ? 'Starting dashboards, each built for this dashboard.'
+          : org ? 'The built-in organization dashboard and the ones the organization saved, each built for what you may see.'
+          : <>This project looks like {uses.looksLike}{uses.matches.length ? <> ({uses.matches[0].signals.join(', ')})</> : null}. Each template is built from its types, views and modules.</>}
+        {code && ' The dashboard is managed in code: copy a template as code for separe.config.ts.'}
+      </>}
+      footer={q.data?.saveable && !q.data.templates.some((t) => t.saved) && (
+        <p className="text-xs text-muted-foreground" data-testid="dashboard-templates-save-hint">
+          To offer a dashboard of your own here, arrange it and choose More › Save as template in the editor. The organization keeps up to {q.data.limit} templates.
+        </p>
+      )} />
   )
 }
 
 /**
  * The template's sections and tiles at their widths, without data: what the dashboard would look like. Capped at about
- * 220 px with a fade, so the cards can be compared and their actions stay in view; Show all sections opens it.
+ * 180 px with a fade, so the cards can be compared and their actions stay in view; Show all sections opens it.
  */
 function Miniature({ t, titleOf }: { t: DashboardTemplate; titleOf: (id: string) => string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -203,7 +163,7 @@ function Miniature({ t, titleOf }: { t: DashboardTemplate; titleOf: (id: string)
   return (
     <div className="space-y-1">
       <div className="relative">
-        <div ref={ref} id={id} className={cn('space-y-2 overflow-hidden rounded-lg bg-muted/40 p-3', !all && 'max-h-[220px]')} aria-label={`Preview of ${t.title}: ${t.widgets} widgets`} role="img" data-testid="dashboard-template-preview">
+        <div ref={ref} id={id} className={cn('space-y-2 overflow-hidden rounded-lg bg-muted/40 p-3', !all && 'max-h-[180px]')} aria-label={`Preview of ${t.title}: ${t.widgets} widgets`} role="img" data-testid="dashboard-template-preview">
           {t.definition.sections.map((s) => (
             <div key={s.key} className="space-y-1">
               {s.title && <p className="text-[11px] font-medium text-muted-foreground">{s.title}</p>}

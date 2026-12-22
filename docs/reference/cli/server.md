@@ -54,7 +54,7 @@ npx separe agents          # connect your coding agents: the MCP server and the 
 The starter schema (`--template`) goes into `separe.config.ts` in the server directory (`--dir`). When the nearest `package.json` is not `"type": "module"` (`npm init -y` writes `"commonjs"`), it goes into `separe.config.mts`, which Node loads as an ES module in any package.
 
 - **`clean`** (default): `siteSettings`, a singleton with `siteName` and `seo`.
-- **`blog`**: `siteSettings`, `post`, `page`, `author` and `category`.
+- **`blog`**: `siteSettings`, `post`, `page`, `author` and `category`. The project starts with the [Website dashboard](../../guides/dashboards.md#start-from-a-template).
 
 With an admin and `--project`, init deploys it to the new project (schema owner `code`, with its Structure) and writes the project id and the server URL into the file. The next change deploys from that directory:
 

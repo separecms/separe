@@ -40,7 +40,7 @@ First check `dashboard.owner` in `get_dashboard`. While it is `code`, the site's
 
 Start from a template when the user wants a dashboard "for" something (a website, a workspace, leads) or asks for a better one:
 
-1. `list_dashboard_templates`: the project's `purposes` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
+1. `list_dashboard_templates`: the project's `useCases` (computed from its facts, never stored) and each template built for it, with `recommended`, its sections and what it `skipped` and why. Tell the user which one is suggested and what it leaves out.
 2. `apply_dashboard_template { template, mode: "replace" | "append", tab?, dryRun: true }` (`tab`: the tab it changes on a dashboard with tabs, the first by default; a new key adds a tab): show the user the `changes` ("adds 6 widgets, removes 3"), then run it without `dryRun` once they agree. `append` adds the template's sections below, without widgets already placed.
 3. On a dashboard managed in code it answers `409 dashboard_managed_in_code`: `call_api GET /v1/dashboards/project/<id>/templates/<template>/code` returns the template as `defineDashboard` code for the repository.
 

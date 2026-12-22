@@ -102,18 +102,18 @@ The open tab is part of the address (`?tab=site-health`), so a link opens it. A 
 
 ## Start from a template
 
-A template is a whole dashboard built for one purpose. Separe works out what the project is for from what it has:
+A template is a whole dashboard built for one use case. Separe works out what the project is for from what it has:
 
 - **Website**: websites, public types with a slug, the SEO plugin, feeds or analytics, webhooks.
 - **Workspace**: pages, a private dataset, notes, the calendar, board or timeline views, page or database templates.
 - **Leads**: forms.
 
-A purpose applies from two signals. Nothing is stored: the purposes follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
+A use case applies from two signals. Nothing is stored: the use cases follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
 
 To use a template:
 
 1. Choose **Edit dashboard**, then **Start from a template**. On an empty dashboard the button is there too.
-2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's purpose. The sections of its other purposes are stacked below it.
+2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's use case. The sections of its other use cases are stacked below it.
 3. Choose **Replace** to make the template the dashboard, or **Add below** to add its sections under the current ones. Add below skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
 4. The confirmation says what changes, such as "Adds 6 widgets, removes 3". Confirm, and everyone in the project sees the new dashboard.
 
@@ -399,7 +399,7 @@ A widget of the instance dashboard:
 }
 ```
 
-`get_dashboard` describes each widget, so an agent can pick the one that answers a question. `get_project_context` names the project's `purposes`. Quick links has no data of its own: `get_widget_data` returns the links.
+`get_dashboard` describes each widget, so an agent can pick the one that answers a question. `get_project_context` names the project's `useCases`. Quick links has no data of its own: `get_widget_data` returns the links.
 
 `call_api GET /v1/dashboards/project/<id>/definition/code` (needs `schema:write`) returns the project dashboard as a `separe.dashboard.ts` module: what a developer agent adds to the site's repository to [define it in code](#define-the-dashboard-in-code).
 

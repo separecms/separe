@@ -54,7 +54,7 @@ test('Server admin › Modules & plugins: cards open a details page with the REA
   const dev = details.getByTestId('plugin-developers')
   await dev.click()
   await expect(details.getByText('GET /plugins/seo/:pid/meta')).toBeVisible() // routes under "For developers"
-  await expect(details.locator('#plugin-network')).toContainText('Makes no calls to other servers')
+  await expect(details.locator('#plugin-network')).toContainText('fonts.googleapis.com')
   // 2026-11-17: the settings have their own screens; the page lists the project pages (none is server-wide).
   await expect(details.getByTestId('plugin-settings-card')).toContainText('Analysis')
   await expect(details.getByTestId('plugin-settings-card')).toContainText('None: every option is set in each project')

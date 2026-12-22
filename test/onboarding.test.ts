@@ -19,6 +19,9 @@ import { undeliveredText } from '../src/email/status.ts'
 import { configFromJson, validateConfig, parseS3Url, initCli } from '../src/cli/init.ts'
 import { dockerCompose, systemdUnit, caddyfile, nginxConf, deployFiles } from '../src/setup/deploy-files.ts'
 import { structureService } from '../src/structure/service.ts'
+import { builtinEntries } from '../src/plugins/builtin.ts'
+import { projectUseCases } from '../src/use-cases.ts'
+import { TEMPLATE_INFO } from '../src/setup/templates.ts'
 import { serverBackups } from '../src/backups/service.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -267,6 +270,9 @@ describe('separe init', { concurrency: 4 }, () => {
     const pid = r.json.project.id
     const post = app.schemas.get(pid).def.types.find((t) => t.name === 'post')!
     assert.ok(post.fields!.some((f) => f.name === 'seo' && f.type === 'seo'))
+    // TES-892: the starter's use case is the one the new project has, so its dashboard starts from that template.
+    await app.plugins.register(builtinEntries(new Set()))
+    assert.equal(projectUseCases(app, app.admin.project(pid)!).primary, TEMPLATE_INFO.blog.useCase)
     const st = structureService(app).state(pid)
     assert.equal(st.source, 'custom')
     assert.deepEqual(st.structure.items.slice(0, 3).map((i: any) => i.kind), ['document', 'divider', 'type'])

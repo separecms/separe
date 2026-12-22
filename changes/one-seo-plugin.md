@@ -2,6 +2,7 @@
 
 Summary:
 - Breaking: **One SEO plugin.** AI visibility and Share images are parts of the SEO plugin, each with its own switch. Settings, switches and published addresses move with the upgrade; code that imports `separe/next/geo` changes.
+- Changed: **One template gallery.** Page templates, dashboards, agents and automations start from the same gallery in the Studio.
 - Added: **Parts of a plugin.** A plugin can split what it adds into parts with a switch each, at the server, the organization and the project.
 
 ### Upgrade notes
@@ -49,6 +50,8 @@ og_install_font          →  seo_card_font
 - The header `x-separe-og` is `x-separe-card`.
 - The other routes of `/plugins/geo/` and `/plugins/og/` moved under `/plugins/seo/`: the page audit is `ai/audit`, and the previews, templates and fonts of the cards are under `cards/`.
 
+**Use cases.** `get_project_context`, `list_dashboard_templates` and `GET /v1/dashboards/…/templates` name what a project is for as `useCases` (`{ primary, looksLike, matches }`) instead of `purposes`. A dashboard template has `useCase` instead of the list `purposes`.
+
 **A checkout of the repository** installs the card renderer with `npm --prefix plugins/seo install`.
 
 ### Added
@@ -56,6 +59,8 @@ og_install_font          →  seo_card_font
 - **Part switches in the Studio**: under the plugin's row in **Modules & plugins** at every level, and on the plugin's page.
 
 ### Changed
+- **One template gallery** in the Studio for pages and databases, dashboards, agents and automations, the organization's own templates included: cards, a search from ten templates, and a page per template with its settings or preview.
+- **One list of use cases** (website, workspace, forms and leads, general) for the starter schemas of `separe-server init` and the starting dashboards. A project made with the `blog` starter starts with the Website dashboard.
 - **One robots.txt.** `GET /plugins/seo/:pid/robots` writes the rules of Search and of the AI crawlers. `?only=ai` returns the AI crawler groups alone.
 - **One Next.js helper.** `separe/next/seo` has the metadata, robots, sitemap, `llms.txt` and Markdown page handlers.
 - **`get_plugin` is shorter**: without `detail` it lists the option names, not their whole definitions.

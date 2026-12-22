@@ -1205,8 +1205,8 @@ test('TES-725: the project dashboard is arranged: Overview (Today, Blog) and Sit
   const [postStats, authorStats] = stats.data.types
   assert.ok(postStats.series.filter((n) => n > 0).length >= 4, `posts over the period: ${postStats.series}`)
   assert.ok(authorStats.created < authorStats.total && authorStats.change! > 0, 'some authors are older than the period: a change against it')
-  // TES-817: the demo project's purpose is a website (sites, public posts with a slug, the SEO plugins, webhooks).
-  assert.equal(svc.templates(place).purposes.primary, 'website')
+  // TES-817: the demo project's use case is a website (sites, public posts with a slug, the SEO plugins, webhooks).
+  assert.equal(svc.templates(place).useCases.primary, 'website')
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))
   // An editor (Mira) sees the Overview tab only (Today and Blog), and none of the technical widgets.
