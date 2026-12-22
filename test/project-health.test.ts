@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { projectHealth, ESSENTIAL_SETUP } from '../src/setup/onboarding.ts'
 import { taskRowsOf } from '../src/agent/task-rows.ts'
-import type { Task } from '../src/agent/tasks.ts'
+import type { Task } from '../src/agent/task-types.ts'
 
 const h = await securityHarness()
 after(() => h.cleanup())

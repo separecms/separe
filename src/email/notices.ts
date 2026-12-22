@@ -38,7 +38,7 @@ import { optOut } from './unsubscribe.ts'
 import { holdForDigest, runDigests, type DigestItem } from '../digest/personal.ts'
 import { nextDigestTime } from '../digest/schedule.ts'
 import type { ApprovalRequest } from '../agent/credentials.ts'
-import { callDeciders } from '../agent/tasks.ts' // TES-719
+import { callDeciders } from '../agent/tool-call-tasks.ts' // TES-719
 import { organizationBackups } from '../backups/organization.ts' // TES-925
 import { taskAddress, tasksView } from '../inbox/paths.ts' // TES-879
 

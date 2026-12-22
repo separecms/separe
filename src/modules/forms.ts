@@ -3,5 +3,5 @@ import { defineModule } from './define.ts'
 
 export const forms = defineModule({
   name: 'forms',
-  widgets: FORM_WIDGETS,
+  adds: () => ({ widgets: FORM_WIDGETS }),
 })

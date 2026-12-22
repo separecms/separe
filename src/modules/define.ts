@@ -1,6 +1,6 @@
 // TES-894: an optional module as one declaration: what it adds to the server. The composition root loops over the list
-// in ./index.ts and names no module; the core's lists (dashboard widgets, the dataset page, …) name none either.
-// Removing a module is removing its entry there.
+// in ./index.ts and names no module; the core's lists (dashboard widgets, task kinds, the dataset page, …) name none
+// either. Removing a module is removing its entry there.
 //
 // The name, the texts and the default of a module are in src/modules.ts (MODULE_INFO): a table without imports, which
 // scripts, the CLI and the type ModuleName read without loading the server.
@@ -8,14 +8,23 @@ import type { App } from '../server/context.ts'
 import type { ModuleName } from '../modules.ts'
 import type { DashboardWidgetDef } from '../dashboards/types.ts'
 import type { DatasetField } from '../content/dataset-fields.ts'
+import type { TaskSource } from '../agent/task-types.ts'
+
+/** What a module adds to the core's registries. Each registry asks the module's switch itself when it is read. */
+export interface ModuleContributions {
+  /** Its dashboard widgets (src/dashboards/registry.ts); each one's `visible` asks for the module. */
+  widgets?: readonly DashboardWidgetDef[]
+  /** What it adds to a dataset's page (src/content/dataset-fields.ts). */
+  datasetFields?: readonly DatasetField[]
+  /** Its kinds of tasks in the Inbox (src/agent/task-types.ts); `list` is empty while the module is off. */
+  tasks?: readonly TaskSource[]
+}
 
 export interface ModuleDefinition {
   name: ModuleName
-  /** Its dashboard widgets (src/dashboards/registry.ts); each one's `visible` asks for the module. */
-  widgets?: readonly DashboardWidgetDef[]
-  /** What it adds to a dataset's page (src/content/dataset-detail.ts). */
-  datasetFields?: readonly DatasetField[]
-  /** When an App is made, on or off: listeners, hooks, contributions to the core's registries. Nothing is looked up yet. */
+  /** Read when an App is made, never while the files load: the features import each other. */
+  adds?(): ModuleContributions
+  /** When an App is made, on or off: listeners and hooks. Nothing is looked up yet. */
   install?(app: App): void
 }
 
