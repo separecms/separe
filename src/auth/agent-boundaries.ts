@@ -359,16 +359,17 @@ const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
     clientDetails: (a) => clientDetailsBoundary(a.value),
     sites: AGENT, i18n: AGENT, redirects: AGENT, history: AGENT, retention: AGENT, map: AGENT, dashboard: AGENT, translation: AGENT, analytics: AGENT, activity: AGENT,
     backups: AGENT, feeds: AGENT,
+    notificationPauses: AGENT, // TES-893: a pause an upgrade left is refused by its route (partPauseBoundary); call_api holds it for a person
   },
   organization: {
     brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
     approvals: studio('approval-rules'), modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
-    activity: AGENT, dashboard: AGENT,
+    activity: AGENT, dashboard: AGENT, notificationPauses: AGENT,
   },
   instance: {
     ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'),
     twoFactor: studio('sign-in'), approvals: studio('approval-rules'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
-    clientDetails: (a) => clientDetailsBoundary(a.value), logging: AGENT, backups: AGENT, geocode: AGENT, searchEngines: AGENT,
+    clientDetails: (a) => clientDetailsBoundary(a.value), logging: AGENT, backups: AGENT, geocode: AGENT, searchEngines: AGENT, notificationPauses: AGENT,
   },
 }
 /** TES-894: a section without a tier stops the server from starting (createHttpApp, src/server/http.ts). */

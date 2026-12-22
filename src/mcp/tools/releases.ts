@@ -62,14 +62,14 @@ registerToolProvider((tc): Tool[] => {
       'Review and edit the text, then store it with run_document_actions: sanity.action.release.edit { releaseId, patch: { set: { metadata: { summary: { text, draftedAt, model, unreadable } } } } } (content:write; an active or scheduled release). get_release shows the stored summary.',
       { id: str('Release id') }, ['id'],
       (a, ctx) => draftReleaseSummary(tc.app, ctx, a.id),
-      { module: 'ai', annotations: { title: 'Draft a release summary', ...ANN.read, idempotentHint: false, openWorldHint: true } }),
+      { covers: ['POST /p/:pid/:ver/releases/:dataset/:id/summary/draft'], module: 'ai', annotations: { title: 'Draft a release summary', ...ANN.read, idempotentHint: false, openWorldHint: true } }),
     t('schedule_document', 'Schedule publish/unpublish', 'content.publish', 'content:publish', 'write',
       'Publish (the draft as it is at that time) or unpublish one document at a given time, without a release. Use it for a future published date (options.dates.published): set the date on the draft, then schedule the publish at that time. ' +
       'Types with options.schedule false refuse it (422 scheduling_disabled); get_schema shows "no scheduling". A publish before the draft\'s embargo (options.embargo) is refused (409 embargoed, details.until): schedule it at or after that time. ' +
       'Optional correction { kind, text } (types with a corrections log): a note for readers, added to the draft now and dated the scheduled time; a refused schedule adds none.',
       { documentId: str('Document id'), action: str('publish (default) or unpublish', { enum: ['publish', 'unpublish'] }), at: at('When'), timezone: tz,
         correction: { type: 'object', description: 'Optional note for readers', properties: { kind: str('Kind of change', { enum: [...CORRECTION_KINDS] }), text: str('What changed', { maxLength: CORRECTION_TEXT_MAX }) }, required: ['kind', 'text'], additionalProperties: false } }, ['documentId', 'at'],
-      (a, ctx) => svc.scheduleDocument(ctx, a)),
+      (a, ctx) => svc.scheduleDocument(ctx, a), { covers: ['POST /p/:pid/:ver/schedules/:dataset'] }),
     t('list_schedules', 'List document schedules', 'content.read', 'content:read', 'read',
       'Single-document schedules (scheduled, done, failed, cancelled), optionally for one document.',
       { documentId: str('Only this document'), state: strs('Only these states', { enum: ['scheduled', 'done', 'failed', 'cancelled'] }) }, [],
@@ -77,6 +77,6 @@ registerToolProvider((tc): Tool[] => {
     t('cancel_schedule', 'Cancel document schedule', 'content.publish', 'content:publish', 'update',
       'Cancel a pending (or failed) single-document schedule.',
       { id: str('Schedule id (sch_…)') }, ['id'],
-      (a, ctx) => svc.cancelSchedule(ctx, a.id)),
+      (a, ctx) => svc.cancelSchedule(ctx, a.id), { covers: ['DELETE /p/:pid/:ver/schedules/:dataset/:id'] }),
   ]
 })

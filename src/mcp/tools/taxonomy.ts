@@ -50,6 +50,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
     },
     {
       name: 'upsert_terms', toolset: 'pages', group: 'content.write', perm: 'content:write', title: 'Create or update terms', policyFor: publishes,
+      covers: ['POST /p/:pid/:ver/taxonomies/:dataset/:type/import', 'POST /p/:pid/:ver/taxonomies/:dataset/:type/move'],
       annotations: { title: 'Create or update terms', ...ANN.destructive /* TES-217: may publish */ },
       description: 'Create or update many terms at once, matched by code, then slug (then id). Each term: { code?, slug?, title (string or {"<locale>": text}), ' +
         'parent? (code, slug or id of the parent: in this batch or existing), description?, order?, ...extra fields }. Parents may appear in the same batch. ' +
@@ -59,6 +60,7 @@ registerToolProvider(({ app, project, access }): Tool[] => {
     },
     {
       name: 'merge_terms', toolset: 'pages', group: 'content.publish', perm: 'content:publish', title: 'Merge two terms',
+      covers: ['POST /p/:pid/:ver/taxonomies/:dataset/:type/merge'],
       annotations: { title: 'Merge two terms', ...ANN.destructiveWrite },
       description: 'Merge one term into another in a single atomic transaction: every reference (published and drafts, any document type, child terms) moves to the target; ' +
         'duplicates collapse. mode "delete" (default) removes the source; "redirect" keeps it as an alias (mergedInto) so its old slug/code still resolves. Use dryRun to see the impact.',

@@ -23,6 +23,8 @@ Every upload becomes an asset document (`separe.imageAsset` or `separe.fileAsset
 5. **Document changes stay drafts**; publishing follows the server skill `separe-content-ops`.
 6. **When unsure, read the docs** with `search_docs` and `read_docs`; on `forbidden`, call `whoami` and say which permission is missing (uploads need `assets:write`).
 
+Actions without a tool (warming sizes, optimizing, rewriting URLs): ready `call_api` requests are in the server skill `separe-admin`, reference `api-recipes-content`.
+
 ## Upload and use an image
 
 1. Only upload files the user gave you or pointed you to. Never invent or guess image URLs.

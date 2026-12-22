@@ -135,5 +135,5 @@ A server, organization or project can require two-factor authentication of every
 
 1. `call_api` `GET …/members` shows their role; compare it with what the action needs ([What each operation needs](../../../docs/reference/permissions.md#what-each-operation-needs)).
 2. A custom role may limit datasets or types; `GET …/roles` shows it.
-3. An archived project (`project_archived`) or a suspended organization (`organization_suspended`) blocks every write, whatever the role.
+3. An archived project (`project_archived`) or a suspended organization (`organization_suspended`) blocks every write, whatever the role, except taking access away.
 4. Propose the smallest change (a role, a dataset, a type); a person makes it in the Studio (`details.url`).

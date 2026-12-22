@@ -27,6 +27,7 @@ const MCP_BASE64_CHARS = 28 * 1048576 // ≈ 20 MB of bytes
 registerToolProvider(({ app, project, access }): Tool[] => [
   {
     name: 'create_snapshot', toolset: 'admin', group: 'ops.backups', title: 'Create snapshot', perm: 'admin',
+    covers: ['POST /v1/projects/:pid/snapshots'],
     annotations: { title: 'Create snapshot', ...ANN.write },
     description: 'Create a point-in-time snapshot (backup) of the project or some datasets: every document incl. drafts, schema, settings, asset files and the documents\' comments. Use before risky bulk edits; a person restores it in the Studio (Settings › Data › Backups; restoring is Studio only).',
     inputSchema: obj({ label: { type: 'string', description: 'Short note, e.g. "before bulk retagging"' }, datasets: { type: 'array', items: { type: 'string' }, description: 'Default: all datasets' }, target: { type: 'string', description: 'Backup target name or id (default "local", the server disk; under an organization\'s backup policy its first target, and only its targets work)' } }),
@@ -176,6 +177,7 @@ registerToolProvider(({ app, project, access }): Tool[] => [
   },
   {
     name: 'export_dataset', toolset: 'data', title: 'Export dataset', perm: 'content:read', group: 'content.read',
+    covers: ['POST /v1/projects/:pid/export'],
     annotations: { title: 'Export dataset', ...ANN.read },
     description: 'Export a dataset, or a selection of it, as the one Separe archive (.tar.gz: NDJSON, the media files, the schema). '
       + 'Select documents with ids (document ids and/or asset ids), a GROQ-lite query (every _id in its result; it runs as you) and types; '

@@ -108,7 +108,7 @@ export function ProjectLayout() {
     const forms = new Set(readsSubmissions ? [] : schema.types.filter((t) => t.type === 'document' && t.visibility === 'private' && t.perDocumentVisibility !== true && !!t.form).map((t) => t.name))
     return {
       pid, ds: dsParam, papi, project: info.project, role: info.role, perms, can: (p) => perms.has(p) || perms.has('admin'),
-      organization: orgRef, suspended, brand: info.brand,
+      organization: orgRef, suspended, canTakeAway: (p) => info.permissions.includes(p) || info.permissions.includes('admin'), brand: info.brand,
       datasets, dataset: datasets.find((d) => d.name === dsParam), schema, storedSchema: schemaQ.data.schema, schemaOwner: schemaQ.data.owner ?? s.schemaOwner ?? 'code', schemaVersion: schemaQ.data.version, translateModes: schemaQ.data.translateModes ?? {},
       schemaNotices: { structureProblems: schemaQ.data.structureProblems ?? [] },
       locales: s.i18n.languages.map((l) => ({ id: l.id, title: l.title })), defaultLocale: s.i18n.defaultLanguage,

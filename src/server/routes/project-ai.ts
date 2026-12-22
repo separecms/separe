@@ -30,7 +30,7 @@ import { describeProjectModels, detectProjectVision, instanceConnections, instan
 import { organizationConnection, projectConnection } from '../../ai/connection.ts' // TES-864
 import { aiStatus, isInstanceAdmin, projectAiSettings } from '../../ai/access.ts'
 import { applyAiPatch, validateProjectModels, type ProjectAiSettings } from '../../ai/settings.ts'
-import { budgetState, budgetStates } from '../../ai/budget.ts'
+import { budgetState, budgetStates, overOrganizationBudget } from '../../ai/budget.ts'
 import { AI_CALL_DIMS, AI_CALL_GRAMMAR, AI_CALL_SORTS, AI_FACET_DIMS, aiCallFacets, aiUsage, getAiCall, getAiCallBody, listAiCalls, withoutCause, type AiCallFilter, type AiCallSort, type AiFacetDim } from '../../ai/log.ts'
 import { parseCompare, parseFilters } from '../../lib/filters.ts'
 import { parseRange } from '../../analytics/filters.ts'
@@ -179,6 +179,8 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     const models = 'models' in body ? validateProjectModels(app, body.models, current.models) : current.models
     c.header('Cache-Control', 'private, no-store')
     const conn = projectConnection(app, a.projectId, current)
+    const spent = 'models' in body ? null : overOrganizationBudget(app, conn.organizationId)
+    if (spent) throw spent
     if (!('models' in body) && conn.organizationId) return c.json({ ...(await testCurrentLlm(app, conn.organizationId)), source: 'organization' }) // TES-864
     return c.json({ ...(await testProjectModels(app, models)), source: models ? 'project' : 'instance' })
   })

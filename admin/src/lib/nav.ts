@@ -34,7 +34,7 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
       // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
       pages: [{ id: 'members', label: 'Members', items: true }, { id: 'invitations', label: 'Invitations', perm: 'admin' }, { id: 'roles', label: 'Roles' }, { id: 'two-factor', label: 'Two-factor', perm: 'admin' }, { id: 'approvals', label: 'Approvals' }, { id: 'profiles', label: 'Profiles', module: 'profiles', items: true }] }, // TES-825: Invitations is a tab of its own, not a tab inside Members. TES-881: Two-factor next to Roles, as in Organization settings
     // TES-561: preview links: every link of the project, and for admins who can share and the expiry settings.
-    { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'People and access', perm: 'preview:share', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
+    { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'People and access', use: 'preview:share', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
       pages: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },
     // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
     { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',

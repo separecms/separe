@@ -215,10 +215,10 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
   const roleLabel = m.roleName ?? roleTitle(m.role)
   const fullEdit = self ? { to: '/account/profile', label: 'Full profile' }
     : canAccount && me?.user.isInstanceAdmin ? { to: `/instance/users/${encodeURIComponent(m.id)}?tab=profile`, label: 'Full profile' } : null
-  const menu = isAdmin && !self
+  const menu = p.canTakeAway('admin') && !self
   const mayChangeRole = canChangeRole(p, me, m)
   const [roleOpen, setRoleOpen] = useState(false)
-  const canSeeAs = !me?.seeAs && m.status === 'active' && !(m.role === 'owner' && !m.roleId && p.role !== 'owner')
+  const canSeeAs = isAdmin && !me?.seeAs && m.status === 'active' && !(m.role === 'owner' && !m.roleId && p.role !== 'owner')
   const err = (k: string) => issues.get(k)?.map((i, n) => <p key={n} role="alert" className="text-xs text-destructive">{i.message}{i.hint ? `. ${i.hint}` : ''}</p>)
 
   return (

@@ -176,6 +176,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     },
     {
       name: 'upsert_type', toolset: 'schema', perm: 'schema:write', group: 'schema', annotations: { title: 'Create or update types', ...ANN.destructive },
+      covers: ['PATCH /v1/projects/:pid/schema', 'PUT /v1/projects/:pid/schema/types/:name'],
       description: 'Create or replace content types on a live-edited schema: one in definition, or several in types, checked together (references among them resolve in any order) and saved all or none; other types are kept. ' +
         'Schema managed in code (get_schema shows the owner): 409 schema_managed_in_code (change separe.config.ts, `separe schema deploy`); a dryRun still previews. Returns the changes and their impact on documents. ' +
         'Breaking changes save with a warning; force: true only when existing documents would fail (forceRequired). Use dryRun: true first.',
@@ -192,6 +193,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     },
     {
       name: 'delete_type', toolset: 'schema', perm: 'schema:write', group: 'schema', annotations: { title: 'Delete a type', ...ANN.destructive }, confirm: true, description: 'Remove a content type (live-edited schemas only; 409 schema_managed_in_code otherwise). Documents of that type are kept but become invalid; needs force only when documents of the type exist (forceRequired in the dry run). Run with dryRun: true first, then confirm: true.',
+      covers: ['DELETE /v1/projects/:pid/schema/types/:name'],
       inputSchema: obj({ name: { type: 'string' }, force: { type: 'boolean' }, dryRun: dry }, ['name']),
       run: (a) => app.schemas.deleteType(project.id, a.name, { author: access.author, dryRun: a.dryRun, force: a.force }),
     },
@@ -218,6 +220,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     },
     {
       name: 'get_document', toolset: 'content', group: 'content.read', annotations: { title: 'Get document', ...ANN.read },
+      covers: ['POST /p/:pid/:ver/data/doc/:dataset'],
       description: 'One document: { id, status (draft|published|changed), document, validation, referencedBy, presence }. version: current (default: the draft, else the published), draft, published or both ({ published, draft }). ' +
         'hashes: true adds fieldHashes (for ifMatch). format: "text": the page as text (fields by label, rich text as Markdown, breadcrumb, children, backlinks, studioUrl; maxChars).',
       inputSchema: obj({ id: { type: 'string' }, version: { type: 'string', enum: ['current', 'draft', 'published', 'both'] }, hashes: { type: 'boolean', description: 'Add fieldHashes (for ifMatch)' },
@@ -237,6 +240,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     },
     {
       name: 'create_document', toolset: 'content', perm: 'content:write', group: 'content.write', annotations: { title: 'Create draft', ...ANN.write },
+      covers: ['POST /v1/projects/:pid/datasets/:dataset/templates/:id/use'],
       description: `Create a DRAFT document, blank or from a template (list_templates; parent: its page). attributes follow the type's fields (get_schema { type, format: "full" }); Portable Text takes Markdown (@[Title](doc:<id>) mentions, [text](doc:<id>) links); references take a plain id; slugs come from their source field. Strict by default: invalid input is refused with paths; a missing reference is a warning on a draft and an error at publish.`,
       inputSchema: obj({ type: typeProp, id: { type: 'string' }, attributes: { type: 'object', description: 'Field values; [sites] types also take "_sites" (default: all sites), [doc-i18n] types "_lang" (default locale if left out).' },
         site: { type: 'string', description: 'Per-site singletons: the site id (id becomes "<type>--<site>")' },
@@ -272,6 +276,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
     },
     {
       name: 'mutate', toolset: 'content', perm: 'content:write', group: 'content.write', annotations: { title: 'Run mutations', ...ANN.destructiveWrite },
+      covers: ['POST /p/:pid/:ver/data/mutate/:dataset'],
       // Writes to published documents and deletes are publishing for the agent policy ("ask before publishing").
       policyFor: (a) => ({ group: changesPublished({ mutations: a.mutations }) ? 'content.publish' : 'content.write', readOnly: false }),
       description: 'Low-level Sanity mutations in one all-or-nothing transaction: [{create|createOrReplace|createIfNotExists: doc}, {patch: {id|query, set, unset, ...}}, {delete: {id|query}}]. For imports (transactionId as an idempotency key, keepCreatedAt) and patches by query; ' +

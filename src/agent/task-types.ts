@@ -57,6 +57,11 @@ export const DECISION_WORDS = 'decision must be "approve", "reject", "publish" (
 export interface TaskDecisionInput { decision: TaskDecision; comment?: string; input?: unknown
   /** TES-931: the draft revision the caller looked at (details.rev of a draft review); a draft changed since is not decided. */
   rev?: string
+  /**
+   * TES-935: a person signed in to the Studio read the whole change at `rev` (one draft review; approve or publish): the
+   * agent's text counts as the members' own from then on (src/ai/content-reviews.ts).
+   */
+  reviewed?: boolean
   /** TES-771: an AI proposal's fields to apply (default all). */
   fields?: unknown
   /** TES-771: edited values: an AI proposal's fields by path, a proposed instruction's title, body, … */
