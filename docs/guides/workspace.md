@@ -64,7 +64,7 @@ Nothing in Workspace is content of the website. It is never in GROQ, the public 
 
 ## Agents
 
-The tools of discussions and notes are in the toolset `collaboration`, and the tools of comments in the core set:
+The tools of all three parts are in the toolset `collaboration`, which is not in the core set:
 
 ```text
 https://cms.example.com/mcp?toolsets=core,collaboration

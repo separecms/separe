@@ -13,7 +13,7 @@ These 11 areas are modules (this is the one list; other references link here). `
 - `forms`: the public form intake, Submissions, form settings, notifications, the form tools and form triggers. Form types and their submissions stay (readable in Content); the website's forms get `404 module_disabled`.
 - `automations`, `firewall`, `translation` (jobs, review, glossary), `analytics`, `profiles` (user profiles, custom profile fields, public profiles and author archives), `notifications` (rules, channels, digests and the chat app, which also needs `ai`), `feeds` (RSS, Atom and JSON Feed of the website, and custom XML, JSON and CSV feeds; its settings are below).
 - `workspace` (what the team writes for itself), with three parts that each have a switch of their own at every level. A part is on only while its switch and `workspace` are on; `workspace: false` turns all three off and keeps their switches. No part needs another:
-  - `workspace.comments` (off by default): private comment threads on documents, mentions, notifications;
+  - `workspace.comments` (off by default): private comment threads on documents, mentions, notifications; the toolset `collaboration`;
   - `workspace.discussions` (on by default): a forum per project: categories, pin, lock, the answer, follow, notifications and emails; the toolset `collaboration`;
   - `workspace.notes` (off by default): notebooks, personal or shared notes, subscribers, reminders, a discussion under each note; the toolset `collaboration`.
 - Not modules (core, or set on their own page; a module switch that names one answers `400 not_a_module` with a `hint` to where it is set, and changes nothing):
