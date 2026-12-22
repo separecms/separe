@@ -12,7 +12,7 @@ export function ClipTip({ content, side = 'bottom', children }: { content: React
   return (
     <Tooltip open={open} onOpenChange={(o) => setOpen(o && !!ref.current && cut(ref.current))}>
       <TooltipTrigger asChild ref={ref as never}>{children}</TooltipTrigger>
-      <TooltipContent side={side} align="start" className="max-w-sm [overflow-wrap:anywhere]">{content}</TooltipContent>
+      <TooltipContent side={side} align="start" className="max-w-2xs [overflow-wrap:anywhere]">{content}</TooltipContent>
     </Tooltip>
   )
 }

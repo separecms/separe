@@ -167,6 +167,7 @@ function Row({ r, entry, said, created, selected, tabbable, currentRev, who, onS
     </button>
   )
   return (
-    <ClipTip side="right" content={<span className="block space-y-0.5"><span className="block font-medium">{w.name}</span><span className="block">{fullDate(r.createdAt)}</span>{said && <span className="block">{said}</span>}</span>}>{button}</ClipTip>
+    // On the left: the revision and its controls on the right stay free.
+    <ClipTip side="left" content={<span className="block space-y-0.5"><span className="block font-medium">{w.name}</span><span className="block">{fullDate(r.createdAt)}</span>{said && <span className="block">{said}</span>}</span>}>{button}</ClipTip>
   )
 }

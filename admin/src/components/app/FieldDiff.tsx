@@ -197,7 +197,7 @@ function PartDiff({ before, after, refs, field, schema, sides = PROPOSAL, bare }
     if (!a) {
       return (
         <div className={cn(size, !bare && 'max-h-40 overflow-y-auto rounded-md border border-dashed p-2')} data-testid="field-diff" data-kind="cleared">
-          {b && <del className="block rounded-sm bg-destructive/10 text-destructive decoration-destructive/40 whitespace-pre-wrap [overflow-wrap:anywhere]"><span className="sr-only">Removed: </span>{b}</del>}
+          {b && <div><span className="sr-only">Removed: </span><WordDiff words={[{ op: '-', text: b }]} className={size} /></div>}
           <span className="text-muted-foreground italic">Cleared</span>
         </div>
       )
