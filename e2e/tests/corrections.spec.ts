@@ -99,7 +99,7 @@ test('TES-688 Schedule… with an optional note: folded by default, added to the
   const title = page.getByRole('textbox', { name: 'Title', exact: true })
   await title.fill(`${await title.inputValue()}, updated`)
   await saved(page)
-  await page.getByTestId('editor-footer').getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await page.getByTestId('schedule-item').click()
   const dialog = page.getByRole('dialog', { name: 'Schedule this document' })
   await dialog.getByLabel('Time zone').click()

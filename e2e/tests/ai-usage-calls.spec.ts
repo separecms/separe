@@ -109,20 +109,10 @@ test('AI › Calls: Slow and sorting by cost reach the route, chips, Clear all',
   await expect.poll(() => asked.at(-1)?.get('latency')).toBeNull()
 })
 
-test('the former AI › Activity addresses redirect to Usage or Calls, at both levels', async ({ page }) => {
-  await page.goto('/admin/instance/ai/activity?days=7')
-  await expect(page).toHaveURL(/\/admin\/instance\/ai\/usage\?range=7d$/)
-  await expect(page.getByTestId('ai-usage')).toBeVisible()
-  await page.goto('/admin/instance/ai/activity?show=conversations')
-  await expect(page).toHaveURL(/\/admin\/instance\/ai\/calls\?show=conversations$/)
-  await page.goto('/admin/instance/ai/activity/aic_no_such_call?show=calls')
-  await expect(page).toHaveURL(/\/admin\/instance\/ai\/calls\/aic_no_such_call\?show=calls$/)
+test('AI › Calls: a call that does not exist says so; the runs have their own period', async ({ page }) => {
+  await page.goto('/admin/instance/ai/calls/aic_no_such_call?show=calls')
   await expect(page.getByTestId('ai-call-page')).toHaveAttribute('data-state', 'not-found')
-  await page.goto(studio('/settings/ai/activity'))
-  await expect(page).toHaveURL(new RegExp(`/p/${PID}/production/settings/ai/usage$`))
-  await expect(page.getByTestId('ai-usage')).toBeVisible()
-  await page.goto(studio('/settings/ai/activity?show=runs'))
-  await expect(page).toHaveURL(new RegExp(`/p/${PID}/production/settings/ai/calls\\?show=runs$`))
+  await page.goto(studio('/settings/ai/calls?show=runs'))
   await expect(page.getByTestId('ai-calls')).toHaveAttribute('data-show', 'runs')
   // TES-798: the runs list has the period (Any time by default); a preset goes to the URL and to the route as from (ISO).
   await expect(page.getByTestId('period-picker')).toContainText('Any time')

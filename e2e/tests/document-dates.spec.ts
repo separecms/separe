@@ -87,7 +87,7 @@ test('Minor change keeps the updated date; a normal publish moves it', async ({ 
   await title.fill(`${await title.inputValue()} (typo)`)
   await expect(page.getByTestId('save-indicator')).toHaveText(/Saved/, { timeout: 15_000 })
   const footer = page.getByTestId('editor-footer')
-  await footer.getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await page.getByTestId('minor-change').click()
   await expect(page.getByTestId('minor-change')).toHaveAttribute('data-state', 'checked')
   await page.keyboard.press('Escape')
@@ -110,7 +110,7 @@ test('Minor change keeps the updated date; a normal publish moves it', async ({ 
 test('a type with options.schedule false offers no Schedule', async ({ page, api }) => {
   const author = await createDoc(api, 'author', { name: uid('No schedule ') })
   await openDoc(page, 'author', author)
-  await page.getByTestId('editor-footer').getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await expect(page.getByRole('menuitem', { name: 'Unpublish' })).toBeVisible()
   await expect(page.getByTestId('schedule-item')).toHaveCount(0)
   await expect(page.getByTestId('minor-change')).toHaveCount(0) // no updated date on authors
@@ -119,7 +119,7 @@ test('a type with options.schedule false offers no Schedule', async ({ page, api
   // A type with scheduling has it.
   const id = await createDoc(api, 'post', post(uid('Has schedule ')))
   await openDoc(page, 'post', id)
-  await page.getByTestId('editor-footer').getByTestId('publish-menu').click()
+  await page.getByTestId('editor-panels-menu').click()
   await expect(page.getByTestId('schedule-item')).toBeVisible()
   await page.keyboard.press('Escape')
 })
@@ -189,7 +189,7 @@ test('the editor footer stays on one row in the default desk layout', async ({ p
     await page.setViewportSize({ width, height: 900 })
     await expect(footer.getByTestId('publish-button')).toBeVisible()
     await expect.poll(async () => Math.abs((await mid('publish-button')) - (await mid('save-indicator'))), { message: `Publish on the first row at ${width} px` }).toBeLessThanOrEqual(4)
-    for (const t of ['publish-date', 'publish-menu']) expect(Math.abs((await mid(t)) - (await mid('save-indicator'))), `${t} at ${width} px`).toBeLessThanOrEqual(4)
+    expect(Math.abs((await mid('publish-date')) - (await mid('save-indicator'))), `publish-date at ${width} px`).toBeLessThanOrEqual(4)
   }
   await expect(footer.getByRole('button', { name: 'Preview' })).toBeVisible()
 })

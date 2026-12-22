@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Studio: the editor
@@ -228,18 +228,18 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
   - It shows only when the project has the assistant on and your role may use AI.
 - **Header menus**: on a desktop the header keeps one line, with two menus ([Document panels](lists-and-views.md#document-panels)).
   - The ✨ **AI assist** menu holds the document's AI actions and its [saved AI actions](../ai-instructions.md#saved-ai-actions). Under **AI panels** it holds the AI panels that plugins add (**AI readiness**).
-  - The **Document panels** menu (**⋯**) holds the other panels, the plugin panels such as **SEO insights** among them. A panel can show its own count there, a quiet number like **Validation**'s ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
+  - The document menu (**⋯**) holds the other panels, the plugin panels such as **SEO insights** among them. A panel can show its own count there, a quiet number like **Validation**'s ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
   - A check marks the open panel. Choosing it again closes it.
   - In a narrow desk column, the sites and language controls show only their icons. Their tooltips name the value.
 - **Plugin badges and views**: plugins can show a badge after the title and add tabs next to the form. See [Media library and document points](../../reference/plugin-api/studio.md#media-library-and-document-points).
   - For example, the SEO plugin adds an **SEO analysis** tab with its checks and previews at full width, and shows its score in that tab (**SEO analysis** `72`).
   - A view replaces the form while it is open. The **Editor** tab, or a field group tab, brings the form back.
-- **Inspect**: the **Document panels** menu has **Inspect** for every document, with two views. **JSON** shows the document as the API returns it ([Inspect](#inspect)). **How to get** shows how a website or an agent reads it ([How to get this content](#how-to-get-this-content)). The tab strip holds field groups and plugin views only.
+- **Inspect**: the document menu has **Inspect** for every document, with two views. **JSON** shows the document as the API returns it ([Inspect](#inspect)). **How to get** shows how a website or an agent reads it ([How to get this content](#how-to-get-this-content)). The tab strip holds field groups and plugin views only.
 - **Dates and times**: they show in your browser's locale and time zone. Next to a date-time field, the zone's short name (for example *CET*) has a tooltip with your time zone and the stored UTC time.
 
 ### Inspect
 
-**Inspect** shows the document exactly as the API returns it. Open it from the header's **Document panels** menu, or press `⌘⌥I` (`Ctrl+Alt+I`), like Sanity's Inspect. **Close**, any tab of the editor, or the shortcut again brings the form back. The bar at the top switches between **JSON** and **How to get**.
+**Inspect** shows the document exactly as the API returns it. Open it from the header's document menu, or press `⌘⌥I` (`Ctrl+Alt+I`), like Sanity's Inspect. **Close**, any tab of the editor, or the shortcut again brings the form back. The bar at the top switches between **JSON** and **How to get**.
 
 1. Pick the version: **Draft**, **Published**, or **Release: <name>** for each release that holds the document. It starts with the version the form shows.
 2. Read it as a **Tree** (foldable, highlighted) or as **Raw** text.
@@ -385,14 +385,14 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 
 - A **past** date back-dates the post. Publish publishes now, with that date.
 - A **future** date turns the button into **Schedule**. It creates a schedule that publishes the draft at that time. A chip in the footer shows the schedule and cancels it. The button then reads **Scheduled** and is disabled. Pick another time and it reads **Reschedule**, which replaces the pending schedule.
-- For a type with an updated date (`options.dates.updated`), the menu next to Publish has **Minor change (keep the updated date)**. The next publish leaves "Updated on" as it is, and the button shows *minor*.
+- For a type with an updated date (`options.dates.updated`), the document menu (**⋯** in the header) has **Minor change (keep the updated date)**. The next publish leaves "Updated on" as it is, and the button shows *minor*.
 
 **When Publish is disabled.**
 
-- When there is nothing to publish, both halves of the button turn to an outline. **Publish** is disabled, and the menu next to it stays available.
+- When there is nothing to publish, **Publish** is disabled and turns to an outline.
 - While the document has validation errors, Publish is disabled. The tooltip says why. While an edit is saving and being validated, the button keeps its last state, so it does not flicker as you type.
 
-**Validation.** The validation button in the header (it shows while there are issues; the **Document panels** menu always has **Validation**) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. An empty required field reads "Byline is required", with the field's title. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
+**Validation.** The validation button in the header (it shows while there are issues; the document menu always has **Validation**) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. An empty required field reads "Byline is required", with the field's title. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
 
 **Required fields.** A red **\*** marks a field that blocks publishing while it is empty. The type's published date field has none: the first publish fills it. Neither does a field inside an object that is not there yet, such as the alt text of an image you have not chosen.
 
@@ -402,11 +402,11 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 
 **A new document starts in its title.** After **New** (in a list, ⌘K or from a template), the cursor is in the field the type takes its titles from, wherever it sits in the form, so you can start typing at once.
 
-The **⋯** menu next to Publish (**More document actions**) holds the **Publishing** actions: Unpublish, Schedule… (Reschedule… while a schedule is pending), Discard changes and, for a type with an updated date, Minor change.
+The other publishing actions, such as Unpublish, Schedule… and Discard changes, are in the document menu, the **⋯** button in the header ([The document menu](lists-and-views.md#document-panels)).
 
-The header's **Document panels** menu holds the rest, after the panels ([Document panels](lists-and-views.md#document-panels)):
+The header's document menu holds the rest, after the panels ([Document panels](lists-and-views.md#document-panels)):
 
-- **Document**: **Pin to the sidebar** ([Pins](../studio.md#pins)), Duplicate, Save as template…, Share…, Export…, and the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar** ([Pins](../studio.md#pins)), Duplicate, Save as template…, Export…, and the type's automations and plugin actions.
 - The document's visibility, then **Delete** last, on its own.
 
 What each one does:
@@ -442,7 +442,7 @@ When the preview does not load, the frame shows the website's own answer, such a
 
 ## History
 
-**History** in the header's **Document panels** menu opens a full-width view of the editor. The desk folds its lists to strips while it is open. It lists the revisions of the draft and published versions. Each shows the author, the time and the kind: edit, publish, unpublish, restore or cleanup (a [data clean-up](../data-integrity.md)). Agent writes are labelled.
+**History** in the header's document menu opens a full-width view of the editor. The desk folds its lists to strips while it is open. It lists the revisions of the draft and published versions. Each shows the author, the time and the kind: edit, publish, unpublish, restore or cleanup (a [data clean-up](../data-integrity.md)). Agent writes are labelled.
 
 A publish is one entry: the draft it replaces is part of it, so the timeline does not list it on its own.
 

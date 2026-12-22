@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # HTTP API: sites, URLs and localization
@@ -217,7 +217,7 @@ Bulk translation jobs, the review queue and the glossary. Dataset-bound routes t
 | GET | `/v1/projects/:projectId/translation/work` | `content:read` + `content:write` | Agent provider: items waiting for a translation with their segments, glossary and instructions. `?job=`, `?limit=` (default 5, max 50). |
 | POST | `/v1/projects/:projectId/translation/jobs/:id/submit` | `content:write` | `{ documentId, locale, translations: { "<segment id>": "text" }, dryRun? }`. `422 translation_incomplete`, `409 item_not_waiting`. |
 | GET | `/v1/projects/:projectId/translation/review` | `content:read` | Items waiting for a decision, with glossary issues. `?job=`. |
-| POST | `/v1/projects/:projectId/translation/review` | `content:publish` to accept, `content:write` to reject | `{ decision: "accept" \| "reject", items: [{ jobId, documentId?, locale? }], dryRun? }`. Accept publishes; reject discards new translations and restores localized values. Per-item `results` with `outcome` and `error`. |
+| POST | `/v1/projects/:projectId/translation/review` | `content:write`; `content:publish` to publish, and for tokens to accept | `{ decision: "accept" \| "publish" \| "reject", items: [{ jobId, documentId?, locale? }], dryRun? }`. Accept keeps the drafts; publish makes the whole drafts live, also of a named item accepted before; reject discards new translations and restores localized values. Per-item `results` with `outcome` and `error`. |
 | GET | `/v1/projects/:projectId/translation/glossary` | `content:read` | Glossary entries. `?source=`. |
 | POST | `/v1/projects/:projectId/translation/glossary` | `content:write` | Add an entry → `201 { entry }`. |
 | PUT | `/v1/projects/:projectId/translation/glossary/:id` | `content:write` | Change an entry → `{ entry }`. |

@@ -1,11 +1,10 @@
 // TES-472: what a project screen shows when the person's role may not open it and they reach it by its URL (a link, a
-// bookmark, a typed address). The sidebar and ⌘K hide these screens (lib/nav.ts navAllowed); without this guard the
+// bookmark, a typed address; components/app/ToolScreen.tsx). The sidebar and ⌘K hide these screens; without this state the
 // page rendered for them anyway, with actions they cannot use (Schema's "Add document type" for a contributor) or an
 // empty state that blamed the project (Submissions for a translator: "no forms yet").
 import { Link } from 'react-router'
 import { Lock } from 'lucide-react'
 import { useOptionalProject } from '@/lib/project'
-import { PROJECT_NAV, navAllowed } from '@/lib/nav'
 import { Button } from '@/components/ui/button'
 import { ScreenTitle } from './common'
 import { StatePanel } from './StateScreen'
@@ -24,17 +23,4 @@ export function RoleOff({ title, perm, note, children }: { title: string; perm?:
         </span>} />
     </div></div>
   )
-}
-
-/**
- * A project route of a sidebar tool: the page when the role may open it, the "your role cannot open" state otherwise.
- * Every route of a PROJECT_NAV tool has one (TES-870), also a tool every member may open today, so a permission added
- * to the tool later guards its route too.
- */
-export function RequireTool({ id, note, children }: { id: string; note?: React.ReactNode; children: React.ReactNode }) {
-  const p = useOptionalProject()
-  const tool = PROJECT_NAV.find((t) => t.id === id)
-  // Modules are RequireModule's part (the "is off" state); this guard checks the permission only.
-  if (!p || !tool || navAllowed(p, { perm: tool.perm })) return <>{children}</>
-  return <RoleOff title={tool.label} perm={tool.perm} note={note} />
 }

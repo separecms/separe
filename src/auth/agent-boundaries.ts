@@ -63,7 +63,7 @@ const AREAS = {
   updates: { label: 'Updating the server', instance: 'updates' },
   firewall: { label: 'Firewall', project: 'settings/firewall', instance: 'firewall', reads: false },
   'security-traffic': { label: 'Security traffic and blocking', instance: 'traffic', reads: false },
-  'sign-ins': { label: 'Sign-ins and sessions', instance: 'sign-ins', account: 'sessions', reads: false },
+  'sign-ins': { label: 'Sign-ins and sessions', instance: 'traffic/sign-ins', account: 'sessions', reads: false },
   'ai-preferences': { label: 'Other people\'s AI preferences', instance: 'users', reads: false },
   'see-as': { label: 'See as another user', instance: 'users' },
   // Approval tier

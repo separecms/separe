@@ -73,7 +73,7 @@ test('automations: build an approval flow, run it on a document, decide it from 
   // Run it on the document: the run waits for the approval.
   await page.goto(studio(`/content/author/${doc}`))
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  await page.getByRole('button', { name: 'Document panels and actions' }).click()
+  await page.getByRole('button', { name: 'Document actions and panels' }).click()
   await page.locator(`[role="menuitem"][data-automation="${id}"]`).click()
   const dialog = page.getByTestId('run-automation-dialog')
   await dialog.getByTestId('start-run').click()

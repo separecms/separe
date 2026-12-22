@@ -383,6 +383,16 @@ test('a reusable field group is built once and offered as a kind of field', asyn
     await again.getByRole('button', { name: 'Save schema' }).click()
     await expect(again).toBeHidden()
     expect((await typeOf(api, pid, 'person')).fields.at(-1)).toEqual({ name: 'postalAddress', title: 'Postal address', type: 'postalAddress' })
+    // TES-866: SEO comes on its own tab; the plugin's inner types are not offered.
+    await builder(page).getByRole('button', { name: 'Add field', exact: true }).click()
+    for (const inner of ['seoJsonLd', 'seoSiteType', 'seoSitePage', 'seoSite']) await expect(palette.locator(`button[data-kind="group:${inner}"]`)).toHaveCount(0)
+    await palette.locator('button[data-kind="group:seo"]').click()
+    const seo = await save(page)
+    await seo.getByRole('button', { name: 'Save schema' }).click()
+    await expect(seo).toBeHidden()
+    const person = await typeOf(api, pid, 'person')
+    expect(person.groups).toEqual([{ name: 'content', title: 'Content' }, { name: 'seo', title: 'SEO' }])
+    expect(person.fields.at(-1)).toEqual({ name: 'seo', title: 'SEO', type: 'seo', group: 'seo' })
   } finally { await drop(api, pid) }
 })
 

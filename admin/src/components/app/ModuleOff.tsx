@@ -30,10 +30,3 @@ export function ModuleOff({ module, className }: { module: ModuleName; className
       </span>} />
   )
 }
-
-/** A project route of an optional module: the page while the module is on, the "is off" state otherwise. */
-export function RequireModule({ module, children }: { module: ModuleName; children: React.ReactNode }) {
-  const p = useOptionalProject()
-  if (!p || p.moduleOn(module)) return <>{children}</>
-  return <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl px-4 py-12"><ModuleOff module={module} /></div></div>
-}

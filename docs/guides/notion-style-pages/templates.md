@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # Notion-style pages: templates
@@ -43,7 +43,7 @@ The keyboard: the arrow is a menu button. `Enter` or `↓` opens it, `↑` `↓`
 ### Save a page as a template
 
 1. Open the page.
-2. Open the document menu (the **⋯** button next to **Publish**) and choose **Save as template…**.
+2. Open the document menu (the **⋯** button in the header) and choose **Save as template…**.
 3. Give it a name and, if you like, a one-sentence description for the New menu.
 4. In a page tree, leave **Include child pages** on to copy every page below it.
 5. Choose **Save template**.

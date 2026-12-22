@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # MCP: content tools
@@ -400,7 +400,7 @@ The translation workflow writes are in this group too: `start_translation_job`, 
   - `correction` `{ kind, text }` (optional, with `publish`): a note for readers on a type with a corrections log. It goes to the draft now, dated `at`, and the result carries it. A refused schedule adds no note ([Corrections and updates](../../guides/drafts-and-publishing.md#a-note-with-a-schedule-or-a-bulk-publish)).
 - **`cancel_schedule`** `{ id, dataset? }`.
 
-`review_translation` with `decision: "accept"` counts in this group too ([Translation workflow](collaboration.md#translation-workflow)).
+`review_translation` with `decision: "publish"` counts in this group too ([Translation workflow](collaboration.md#translation-workflow)).
 
 ## Preview links
 

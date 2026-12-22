@@ -1,17 +1,20 @@
-// TES-779, TES-822: the sidebar's role defaults, the Studio paths of pins and the settings search (admin/src/lib/nav-rules.ts).
+// TES-779, TES-822: the sidebar's role defaults (admin/src/lib/tools.ts), the Studio paths of pins and the settings search (admin/src/lib/nav-rules.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pinPath, pinTarget, pinnedTool, roleDefaults, searchSettings } from '../admin/src/lib/nav-rules.ts'
+import { pinPath, pinTarget, pinnedTool, searchSettings } from '../admin/src/lib/nav-rules.ts'
+import { studioModule } from './studio-modules.ts'
 
-const role = (perms: string[], admin = false) => ({ admin, can: (x: string) => admin || perms.includes(x) })
+const { sidebarTools } = await studioModule('lib/tools')
+
+const role = (perms: string[], admin = false) => ({ perms: new Set(admin ? ['admin'] : perms), can: (x: string) => admin || perms.includes(x) })
 
 test('role defaults: editor, developer and admin, fixed by permissions', () => {
-  assert.deepEqual(roleDefaults(role(['content:read', 'content:write'])), ['content', 'media', 'inbox'], 'editor')
-  assert.deepEqual(roleDefaults(role(['content:read'])), ['content', 'media', 'inbox'], 'viewer and contributor')
-  assert.deepEqual(roleDefaults(role(['content:read', 'content:write', 'schema:write'])), ['content', 'media', 'inbox', 'schema', 'query'], 'developer')
-  assert.deepEqual(roleDefaults(role([], true)), ['content', 'media', 'releases', 'inbox', 'activity'], 'admin')
+  assert.deepEqual(sidebarTools(role(['content:read', 'content:write'])), ['content', 'media', 'inbox'], 'editor')
+  assert.deepEqual(sidebarTools(role(['content:read'])), ['content', 'media', 'inbox'], 'viewer and contributor')
+  assert.deepEqual(sidebarTools(role(['content:read', 'content:write', 'schema:write'])), ['content', 'media', 'inbox', 'schema', 'query'], 'developer')
+  assert.deepEqual(sidebarTools(role([], true)), ['content', 'media', 'releases', 'inbox', 'activity'], 'admin')
   // Activity is no default without admin, even with activity:read; it stays in More.
-  assert.ok(!roleDefaults(role(['content:read', 'activity:read'])).includes('activity'))
+  assert.ok(!sidebarTools(role(['content:read', 'activity:read'])).includes('activity'))
 })
 
 test('pin targets: the keys the server takes and where they open', () => {
@@ -32,8 +35,8 @@ test('pin targets: the keys the server takes and where they open', () => {
 test('settings search: sections by label, hint and id; tabs by their label', () => {
   const sections = [
     { id: 'general', label: 'General', hint: 'Name, project ID, default dataset, archive and delete' },
-    { id: 'api', label: 'API', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks', tabs: [{ id: 'tokens', label: 'Tokens' }, { id: 'webhooks', label: 'Webhooks' }] },
-    { id: 'languages', label: 'Languages & URLs', hint: 'Languages, fallbacks, URL structure and redirects', tabs: [{ id: 'languages', label: 'Languages & URLs' }, { id: 'redirects', label: 'Redirects' }] },
+    { id: 'api', label: 'API', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks', pages: [{ id: 'tokens', label: 'Tokens' }, { id: 'webhooks', label: 'Webhooks' }] },
+    { id: 'languages', label: 'Languages & URLs', hint: 'Languages, fallbacks, URL structure and redirects', pages: [{ id: 'languages', label: 'Languages & URLs' }, { id: 'redirects', label: 'Redirects' }] },
   ]
   const ids = (q: string) => searchSettings(sections, q).map((h) => (h.tab ? `${h.id}/${h.tab.id}` : h.id))
   assert.deepEqual(ids(''), [])

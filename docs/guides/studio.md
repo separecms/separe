@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Studio
@@ -207,7 +207,7 @@ What you can pin, and where:
 - **A tool**: the pin button in **More**.
 - **A Structure place** (a folder or a list of Content): **Pin to the sidebar** in the item's ⋯ menu (on hover), or **Pin this place** in the command palette while it is open.
 - **A view of a type**: **Pin this view** in the view's ⋯ menu or the command palette.
-- **A document**: **Pin to the sidebar** in the editor's **Document panels** menu (**⋯** in the header) or the command palette.
+- **A document**: **Pin to the sidebar** in the editor's document menu (**⋯** in the header) or the command palette.
 
 The same entries say **Unpin** when the target is pinned. A pinned row has its own ⋯ menu: **Move up**, **Move down** and **Unpin**. A pin whose target is gone (deleted, or no longer open to you) leaves the sidebar and is listed in **More** under **Unavailable pins**, with **Remove**.
 
@@ -677,7 +677,7 @@ References to a taxonomy use a searchable tree picker.
 - **Status** (`translations/status`): for types with document-level translations, a matrix of source documents × languages. Each cell is *up to date*, *outdated* (the source changed after the translation) or *missing*. Links open or create each translation. See [Localization](localization.md#translation-status).
 - **Jobs** (`translations/jobs`): bulk translation jobs. **Translate** starts one. See [Localization](localization.md#jobs).
   - A job opens on a page of its own, `translations/jobs/<id>`: its progress, languages and provider, and every document with its status, segments, memory hits and glossary issues.
-  - **Accept** and **Reject** decide a translation in review right there, like the **Review** tab. **Cancel job**, **Resume** and **Review all** are in the header.
+  - **Accept**, **Publish…** and **Reject** decide a translation in review right there, like the **Review** tab. Accept keeps it as a draft; an accepted draft can be published here later. **Cancel job**, **Resume** and **Review all** are in the header.
 - **Review** (`translations/review`): translations waiting for a person. The tab shows how many wait.
 - **Glossary** (`translations/glossary`): terms every translation keeps the same, or never translates.
 - **Dictionary** (`translations/dictionary`): the website's UI strings per language. Click a key to open its page and edit its text in every language. See [Localization](localization.md#ui-dictionary).

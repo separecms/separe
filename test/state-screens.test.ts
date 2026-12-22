@@ -226,6 +226,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/structure/Inspector.tsx': [1, 'the inline count of a structure item'],
   'screens/structure/StructureSettings.tsx': [1, 'structure problems found in the JSON (validation)'],
   'screens/taxonomy/ImportDialog.tsx': [2, 'the rows of an import that do not fit (validation)'],
+  'screens/translation/PublishTranslationsDialog.tsx': [1, 'the translations that cannot be published yet (validation)'],
 }
 
 test('failed actions use the one ActionError, not hand-made red boxes', () => {

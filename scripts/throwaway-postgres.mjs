@@ -2,8 +2,11 @@
 // A throwaway Postgres in Docker for tests: started on a free loopback port with a random password, removed afterwards.
 // Used by `npm run test:pg` (scripts/run-tests.mjs) and `scripts/gates.sh --postgres`.
 //
-//   node scripts/throwaway-postgres.mjs start      # prints "<container name> <postgres url>" when it accepts connections
+//   node scripts/throwaway-postgres.mjs start <label> <pid>   # prints "<container name> <postgres url>" when it accepts connections
 //   node scripts/throwaway-postgres.mjs stop <container name>
+//
+// <pid> is the process that uses the database (a shell passes $$): the container's name carries it, and a container whose
+// process is gone is removed by the next start (sweepStale). `start` itself exits at once, so its own pid says nothing.
 //
 // The server trades durability for speed (fsync off): never keep data in it. SEPARE_TEST_PG_IMAGE picks another image
 // (default postgres:17), for example postgres:14 to check the oldest supported version; SEPARE_TEST_PG_INITDB_ARGS
@@ -15,13 +18,13 @@ const IMAGE = process.env.SEPARE_TEST_PG_IMAGE || 'postgres:17'
 
 const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts })
 
-/** Start the container and wait until the database answers. Returns { name, url }. Throws with a hint when Docker is missing. */
-export function startPostgres({ label = 'test' } = {}) {
+/** Start the container for the process `owner` and wait until the database answers. Returns { name, url }. Throws with a hint when Docker is missing. */
+export function startPostgres({ label = 'test', owner = process.pid } = {}) {
   if (docker(['version', '--format', '{{.Server.Version}}']).status !== 0) {
     throw new Error('Docker is not running. Start Docker, or point SEPARE_TEST_PG_URL at a scratch Postgres database (docs/self-hosting/storage.md#testing)')
   }
   sweepStale()
-  const name = `separe-${label}-pg-${process.pid}-${randomBytes(3).toString('hex')}`
+  const name = `separe-${label}-pg-${owner}-${randomBytes(3).toString('hex')}`
   const password = randomBytes(12).toString('hex')
   const run = docker(['run', '-d', '--rm', '--name', name, '--label', LABEL, '-e', 'POSTGRES_USER=separe', '-e', `POSTGRES_PASSWORD=${password}`, '-e', 'POSTGRES_DB=separe',
     // The collation the storage guide recommends (byte order, as on SQLite; docs/self-hosting/storage.md#collation).
@@ -74,10 +77,10 @@ export function stopPostgres(name) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [cmd, arg] = process.argv.slice(2)
+  const [cmd, arg, pid] = process.argv.slice(2)
   try {
-    if (cmd === 'start') { const { name, url } = startPostgres({ label: arg || 'test' }); console.log(`${name} ${url}`) }
+    if (cmd === 'start' && arg && Number(pid) > 0) { const { name, url } = startPostgres({ label: arg, owner: Number(pid) }); console.log(`${name} ${url}`) }
     else if (cmd === 'stop' && arg) stopPostgres(arg)
-    else { console.error('Usage: node scripts/throwaway-postgres.mjs start [label] | stop <container name>'); process.exit(2) }
+    else { console.error('Usage: node scripts/throwaway-postgres.mjs start <label> <pid of the process that uses it> | stop <container name>'); process.exit(2) }
   } catch (e) { console.error(`throwaway-postgres: ${e.message}`); process.exit(1) }
 }

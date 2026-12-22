@@ -65,7 +65,7 @@ function ActivityView({ tab: tabParam, description, headerless, tabless }: { tab
 }
 
 // ------------------------------------------------------------------------------------------------ project
-/** Developer tools › Activity (/p/<pid>/<ds>/activity/<tab>). Needs activity:read (admins have it): the route's RequireTool says so (TES-870). */
+/** Developer tools › Activity (/p/<pid>/<ds>/activity/<tab>). Needs activity:read (admins have it): the route's ToolScreen says so (TES-870). */
 export function ProjectActivityPage() {
   const p = useProject()
   const { tab } = useParams()

@@ -6,17 +6,16 @@ import { Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { modKey } from '@/components/app/common'
 import { searchSettings, type SettingsHit } from '@/lib/nav-rules' // TES-779
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
-import { aiActivityRedirect } from '@/lib/detail-pages'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
 import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SETTINGS_GROUPS, SETTINGS_SECTIONS, visibleSettings, type SettingsSection } from '@/lib/nav'
+import { SETTINGS, visibleSettings } from '@/lib/nav'
+import { grouped, resolve, type NavNode } from '@/lib/nav-tree'
 import { ModuleOff } from '@/components/app/ModuleOff'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
-import type { ProjectCtxValue } from '@/lib/project'
 import type { ModuleName } from '@/lib/types'
 import { PageTabsSlot, pageColumn } from '@/components/app/layout'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -63,7 +62,8 @@ const ProjectPluginSettings = named(() => import('@/screens/plugins/ProjectPlugi
 
 const loading = <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-48" /><Skeleton className="h-64" /></div>
 
-// Labels, icons, groups, tabs and visibility live in lib/nav.ts (shared with the ⌘K palette); this maps them to screens.
+// Labels, icons, groups, pages and who has them live in lib/nav.ts; this maps them to screens (test/studio-navigation.test.ts
+// fails on a page without one).
 const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElement> = {
   general: () => <GeneralSettings />,
   websites: () => <WebsitesSettings />,
@@ -104,14 +104,9 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   firewall: () => <FirewallSettings />,
 }
 
-/** Tabs whose third segment is an item page; the detail pages among them hide the tab strip. */
-const ITEM_TABS = new Set(['data/datasets', 'data/backups', 'ai/instructions', 'ai/calls', 'ai/agents', 'members/members', 'members/profiles'])
-const DETAIL_TABS = new Set(['data/datasets', 'data/backups', 'ai/instructions', 'ai/calls', 'ai/agents', 'members/members', 'members/profiles'])
-
 export function SettingsPage() {
   const p = useProject()
   const { section, sub, item } = useParams()
-  const { search } = useLocation()
   const navigate = useNavigate()
   // The settings of the plugins that are on in this project (settings/plugin-settings/<plugin>), opened with Configure
   // in Modules & plugins. TES-517 (A3): they have no entries in this navigation; Modules & plugins is the current section.
@@ -123,47 +118,38 @@ export function SettingsPage() {
   const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null)
   const [tabsTop, setTabsTop] = useState<HTMLElement | null>(null)
   const pluginPage = section === 'plugin-settings'
-  const current = pluginPage ? undefined : sections.find((t) => t.id === section)
-  const currentId = pluginPage ? 'plugins' : current?.id
+  // Not a section of its own: Modules & plugins without a plugin's name.
+  if (pluginPage && !sub) return <Navigate to={p.to('settings', 'plugins')} replace />
+  const at = pluginPage ? null : resolve(SETTINGS, [section, sub, item].filter((x) => x !== undefined), p)
   // A section or tab of an optional module opened by its URL while the module is off: say so instead of redirecting.
-  const offModule = moduleOffAt(p, section, sub)
-  if (offModule) return <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl px-4 py-12"><ModuleOff module={offModule} /></div></div>
-  // TES-809: a section that does not exist says so in the settings layout; one this person may not open goes to General.
-  const unknown = !!section && !pluginPage && !SETTINGS_SECTIONS.some((t) => t.id === section)
+  if (at?.kind === 'off') return <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl px-4 py-12"><ModuleOff module={at.module as ModuleName} /></div></div>
   // TES-825: a section this person has no use for is not in their list; its address opens their first section.
-  if (!current && !(pluginPage && sub) && !unknown) return <Navigate to={p.to('settings', pluginPage && sections.some((t) => t.id === 'plugins') ? 'plugins' : sections[0]?.id ?? 'members')} replace />
-  // The former Settings › AI › Activity: its report is Usage, its lists and their pages are Calls (lib/detail-pages).
-  // Without the Usage tab (no analytics:read) the report's address opens Calls.
-  if (current?.id === 'ai' && sub === 'activity') {
-    const to = aiActivityRedirect(p.to('settings', 'ai'), item ?? '', search)
-    return <Navigate to={current.tabs?.some((t) => t.id === 'usage') ? to : to.replace('/ai/usage', '/ai/calls')} replace />
-  }
-  const tab = current?.tabs?.find((t) => t.id === sub) ?? current?.tabs?.[0]
-  if (current?.tabs && sub && tab?.id !== sub) return <Navigate to={p.to('settings', current.id)} replace />
+  if (at?.kind === 'to') return <Navigate to={p.to('settings', ...at.to)} replace />
+  const current = at?.kind === 'page' ? at.node : undefined
+  const tab = at?.kind === 'page' ? at.page : undefined
+  const currentId = pluginPage ? 'plugins' : current?.id
   // TES-779, TES-822: the sections grouped by task, with a search over sections, their hints and tabs.
-  const groups = SETTINGS_GROUPS.map((g) => ({ label: g as string, items: sections.filter((t) => t.group === g) })).filter((g) => g.items.length)
+  const groups = grouped(SETTINGS, sections)
   const navClass = (on: boolean) => cn('inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
     on ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
-  const link = (t: SettingsSection) => (
+  const link = (t: NavNode<any>) => (
     <Link key={t.id} to={p.to('settings', t.id)} aria-current={t.id === currentId ? (pluginPage ? 'true' : 'page') : undefined} title={t.hint} className={navClass(t.id === currentId)} data-testid={`settings-nav-${t.id}`}>
       <t.icon className="size-4" />{t.label}
     </Link>
   )
   // Item pages: a dataset (settings/data/datasets/<name>), an email, an AI call or a conversation (2026-11-16, detail
-  // pages that replaced sheets: they hide the tab strip and link back to their list). Elsewhere an extra segment goes to the tab.
-  const tabKey = current ? `${current.id}/${tab?.id ?? ''}` : ''
-  if (current && item && !ITEM_TABS.has(tabKey)) return <Navigate to={p.to('settings', current.id, sub)} replace />
-  const detail = !!item && DETAIL_TABS.has(tabKey)
+  // pages that replaced sheets: they hide the tab strip and link back to their list).
+  const detail = !!item && !!tab?.items
   // settings/plugin-settings/<plugin>[/<page>]: one plugin's settings in this project.
-  const screen = unknown ? <SectionNotFound back={{ to: p.to('settings'), label: 'Go to Settings' }} />
+  const screen = at?.kind === 'unknown' ? <SectionNotFound back={{ to: p.to('settings'), label: 'Go to Settings' }} />
     : !current ? <ProjectPluginSettings key={sub} name={sub!} page={item} list={pluginList} />
     : SCREENS[tab ? `${current.id}/${tab.id}` : current.id](sub, item)
   const pickerValue = currentId ?? ''
-  const tabs = current?.tabs && current.tabs.length > 1 && !detail ? (
+  const tabs = current?.pages && current.pages.length > 1 && !detail ? (
     <div className="-mx-4 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" data-testid="settings-tabs">
-      <Tabs value={tab!.id} onValueChange={(v) => navigate(p.to('settings', current.id, v === current.tabs![0].id ? undefined : v))}>
+      <Tabs value={tab!.id} onValueChange={(v) => navigate(p.to('settings', current.id, v === current.pages![0].id ? undefined : v))}>
         <TabsList aria-label={`${current.label} pages`}>
-          {current.tabs.map((t) => <TabsTrigger key={t.id} value={t.id} data-testid={`settings-tab-${t.id}`}>{t.label}</TabsTrigger>)}
+          {current.pages.map((t) => <TabsTrigger key={t.id} value={t.id} data-testid={`settings-tab-${t.id}`}>{t.label}</TabsTrigger>)}
         </TabsList>
       </Tabs>
     </div>
@@ -212,11 +198,11 @@ export function SettingsPage() {
  * TES-779: find a settings page by its words: the sections' labels and hints and their tabs ("webhooks"
  * finds API › Webhooks). The matches replace the groups while there is a query; Enter opens the first, Escape clears.
  */
-function SettingsSearch({ sections, query, setQuery, navClass }: { sections: SettingsSection[]; query: string; setQuery: (q: string) => void; navClass: (on: boolean) => string }) {
+function SettingsSearch({ sections, query, setQuery, navClass }: { sections: NavNode<any>[]; query: string; setQuery: (q: string) => void; navClass: (on: boolean) => string }) {
   const p = useProject()
   const navigate = useNavigate()
   const hits = searchSettings(sections, query)
-  const to = (h: SettingsHit) => p.to('settings', h.id, h.tab && h.tab.id !== sections.find((s) => s.id === h.id)?.tabs?.[0]?.id ? h.tab.id : undefined)
+  const to = (h: SettingsHit) => p.to('settings', h.id, h.tab && h.tab.id !== sections.find((s) => s.id === h.id)?.pages?.[0]?.id ? h.tab.id : undefined)
   return (
     <div className="mb-3 flex flex-col gap-0.5" role="search">
       <SearchField type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" inputClassName="h-8 text-sm" data-testid="settings-search"
@@ -237,12 +223,4 @@ function SettingsSearch({ sections, query, setQuery, navClass }: { sections: Set
         : <p className="px-3 py-2 text-sm text-muted-foreground">No setting matches “{query.trim()}”. Try {modKey}K for content and tools.</p>)}
     </div>
   )
-}
-
-/** The module that hides settings/<section>/<sub>, when it is off (a section's or a tab's own module). */
-function moduleOffAt(p: ProjectCtxValue, section?: string, sub?: string): ModuleName | null {
-  const sec = SETTINGS_SECTIONS.find((s) => s.id === section)
-  if (sec?.module && !p.moduleOn(sec.module)) return sec.module
-  const tab = sec?.tabs?.find((t) => t.id === sub)
-  return tab?.module && !p.moduleOn(tab.module) ? tab.module : null
 }

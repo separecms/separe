@@ -12,7 +12,6 @@
 //    budget, and cost and prompt cache per agent (components/ai/AiUsage), with the server's Server admin › AI › Usage.
 //  - Calls: one list of calls, conversations or runs (?show=calls|conversations|runs; components/ai/AiCalls). Each has its
 //    detail page, settings/ai/calls/<id> (aic_, conv_ or run_; components/ai/AiCallPage, AiConversationPage, agents/RunPage).
-//    The former settings/ai/activity[/<id>] redirects (SettingsPage).
 // API: GET/PATCH /v1/projects/:pid/ai, …/ai/test, …/ai/usage, …/ai/calls[/facets|/:id], …/ai/runs[/:id]; A1: /p/:pid/v1/ai/assistant/prompt and conversations.
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'

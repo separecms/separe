@@ -138,16 +138,22 @@ export function TableView(props: TableProps) {
     const k = `${r._id}:${c.id}`; return k in local ? local[k] : r.values[c.id] ?? r.values[Object.keys(r.values).find((x) => x.toLowerCase() === c.id.toLowerCase()) ?? c.id]
   }
 
-  const [active, setActive] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
+  // The cell Tab returns to. TES-937: kept by document, so it follows its row when a change by someone else moves the rows.
+  const [at, setAt] = useState<{ id: string | null; r: number; c: number }>({ id: null, r: 0, c: 0 })
+  const setActive = (a: { r: number; c: number }) => setAt({ id: rows[a.r]?._id ?? null, ...a })
+  const active = useMemo(() => {
+    const i = at.id === null ? -1 : rows.findIndex((r) => r._id === at.id)
+    return { r: i >= 0 ? i : Math.max(0, Math.min(rows.length - 1, at.r)), c: Math.min(columns.length, at.c) }
+  }, [at, rows, columns.length])
   const [editing, setEditing] = useState<string | null>(null)
   const tableRef = useRef<HTMLTableElement>(null)
   const focusCell = (r: number, c: number) => {
     const rr = Math.max(0, Math.min(rows.length - 1, r)), cc = Math.max(0, Math.min(columns.length, c))
     setActive({ r: rr, c: cc })
-    const at = () => tableRef.current?.querySelector<HTMLElement>(`[data-cell="${rr}:${cc}"]`)
-    const el = at()
+    const cell = () => tableRef.current?.querySelector<HTMLElement>(`[data-cell="${rr}:${cc}"]`)
+    const el = cell()
     if (el) el.focus()
-    else requestAnimationFrame(() => at()?.focus())
+    else requestAnimationFrame(() => cell()?.focus())
   }
   const editable = (c: ViewField) => canEdit && c.editable
   const startEdit = (r: ViewRow, c: ViewField) => { if (editable(c) && !isToggle(c)) setEditing(`${r._id}:${c.id}`) }

@@ -20,6 +20,7 @@ const shareAlt = { name: 'alt', type: 'string', localized: true, title: 'Alt tex
 export const seoType = {
   name: 'seo',
   type: 'object',
+  palette: { description: 'Meta title and description, sharing and indexing, on their own SEO tab', keywords: 'search google meta description title keyphrase social share sitemap noindex', tab: 'SEO' },
   title: 'SEO',
   description: 'Search and social metadata. Empty fields fall back to the document (title, excerpt, main image) and the site defaults in the site settings; the placeholders show what the page gets. The texts are per language; the indexing and sitemap settings are shared.',
   fieldsets: [
@@ -84,6 +85,7 @@ const seoProductVariant = {
 export const seoJsonLdType = {
   name: 'seoJsonLd',
   type: 'object',
+  palette: false,
   title: 'Structured data',
   preview: { select: { title: 'preset', subtitle: 'name' } },
   fields: [
@@ -142,6 +144,7 @@ export const seoJsonLdType = {
 export const seoSiteTypeType = {
   name: 'seoSiteType',
   type: 'object',
+  palette: false,
   title: 'Content type defaults',
   preview: { select: { title: 'type', subtitle: 'titleTemplate' } },
   fields: [
@@ -164,6 +167,7 @@ export const seoSiteTypeType = {
 export const seoSitePageType = {
   name: 'seoSitePage',
   type: 'object',
+  palette: false,
   title: 'App route',
   preview: { select: { title: 'route', subtitle: 'title' } },
   fields: [
@@ -183,6 +187,7 @@ export const seoSitePageType = {
 export const seoSiteType = {
   name: 'seoSite',
   type: 'object',
+  palette: { description: 'The website\'s title template, share image and organization, for the site settings', keywords: 'search google site settings defaults brand', tab: 'SEO', singleton: true },
   title: 'SEO site defaults',
   description: 'Defaults for every page of the site: brand, title template, homepage description, share image. A page\'s own SEO fields win; the homepage title is the front page\'s meta title, else the site name and tagline.',
   fieldsets: [

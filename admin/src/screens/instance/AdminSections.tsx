@@ -1,7 +1,7 @@
 // TES-825: Server admin pages made of former pages. Site address holds Search engines (TES-765) and Address search
 // (TES-655); Sign-in methods holds Sessions (TES-429). Each part keeps its own form, Save and agent path (get_settings /
 // update_settings, scope instance, sections searchEngines, geocode and sessions); its heading is an <h2> under the
-// page's <h1>. The old addresses redirect here with #<part> (nav.ts ADMIN_MOVED), and the ⌘K palette finds each part.
+// page's <h1>. Each part has its anchor (#<part>), and the ⌘K palette finds it.
 import { useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { HeadingLevel } from '@/components/app/layout'

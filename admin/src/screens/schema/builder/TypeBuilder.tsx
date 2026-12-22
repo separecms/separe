@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Code2, DatabaseZap, Eye, GitMerge, ListTree, Loader2, Lock, Redo2, RotateCcw, Save, Settings2, Sparkles, Undo2, Unlock, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  acceptProposed, addField, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
+  acceptProposed, addField, addOnTab, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
   historyUndo, markSaved, mergeTypes, moveFieldTo, newField, openDraft, openDraftOver, paletteFor, proposedCount, removeField, removeSection, renamePath, replaceField, stableStringify, toTypeDef, uniqueName, updateField,
   updateSection, updateType, movedGroups, primaryTab, type Draft, type History, type Json, type PaletteItem,
 } from '@separecms/type-editor'
@@ -103,7 +103,7 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
   const isForm = draft.def.form != null && typeof draft.def.form === 'object'
   // TES-687: a form's fields are named as its palette names them (a reference is a "Linked document").
   const ctx = useMemo(() => ({ ...contextOf(p.schema.types as unknown as Json[], draft.def.name), form: isForm }), [p.schema, draft.def.name, isForm])
-  const items = useMemo(() => paletteFor(ctx, { form: isForm }), [ctx, isForm])
+  const items = useMemo(() => paletteFor(ctx, { form: isForm, singleton: !!draft.def.singleton }), [ctx, isForm, draft.def.singleton])
   // The server's field type registry: titles and the options form of every field type, plugin types included.
   const registry = useQuery({ queryKey: ['field-types'], staleTime: 300_000, retry: false, queryFn: () => api<{ fieldTypes: FieldTypeInfo[] }>('/v1/field-types') })
   const fieldTypes = useMemo(() => new Map((registry.data?.fieldTypes ?? []).map((t) => [t.name, t])), [registry.data])
@@ -213,7 +213,8 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
     if (!list) return
     const f = newField(item, list, ctx)
     const group = palette?.owner == null ? palette?.place?.group : undefined
-    apply(addField(draft, palette?.owner ?? null, group ? { ...f, group } : f))
+    // TES-866: a kind with a tab of its own (SEO) goes there, unless a tab's own Add field was used.
+    apply(item.tab && palette?.owner == null && !group ? addOnTab(draft, f, item.tab) : addField(draft, palette?.owner ?? null, group ? { ...f, group } : f))
     setSelected(f._k)
     if (wide) setPanel(true)
   }

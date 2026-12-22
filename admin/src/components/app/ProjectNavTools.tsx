@@ -1,5 +1,5 @@
 // TES-779, TES-822: the tools of the project sidebar, in every look. Dashboard, the tools of the person's role
-// (lib/nav-rules.ts roleDefaults), their pins (up to 7: documents, views, Structure places, tools), then More: every
+// (lib/tools.ts sidebarTools), their pins (up to 7: documents, views, Structure places, tools), then More: every
 // other tool, searchable, grouped by section, each with a pin button; Settings stays at the bottom (ProjectLayout).
 // Nothing is removed: every tool is in More and in ⌘K.
 // TES-880: a tool opened from More shows as a temporary row above More while it is open (highlighted, with a pin button
@@ -9,7 +9,8 @@ import { Link, useLocation } from 'react-router'
 import { ArrowDown, ArrowUp, FileText, Folder, MoreHorizontal, Pin as PinIcon, PinOff, Table2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { NAV_SECTIONS, type NavSectionId } from '@/lib/nav-sections'
-import { PIN_LIMIT, pinPath, pinTarget, pinnedTool, roleDefaults, type Pin } from '@/lib/nav-rules'
+import { PIN_LIMIT, pinPath, pinTarget, pinnedTool, type Pin } from '@/lib/nav-rules'
+import { sidebarTools } from '@/lib/tools'
 import { pinOf, usePinActions, usePins } from '@/lib/pins'
 import { matchScore } from '@/lib/palette'
 import { Button } from '@/components/ui/button'
@@ -22,8 +23,11 @@ import { SearchField } from '@/components/app/SearchField'
 
 /** A sidebar entry as ProjectLayout builds it: a built-in tool (with its section) or a plugin's tool. */
 export interface NavToolEntry {
-  key: string; href: string; label: string; icon: ComponentType<{ className?: string }>; active: boolean; badge: number
-  section?: unknown
+  /** `id`: the tool's id, a pin's target ("media", "seo/seo"). */
+  key: string; id: string; href: string; label: string; icon: ComponentType<{ className?: string }>; active: boolean; badge: number
+  /** The word after the count ("16 new", "4 unread"). */
+  badgeWord?: string
+  section?: NavSectionId
   /** A count a person does not act on (every tool but the Inbox): a quiet number in the Calm style, a pill in Classic (CSS, data-quiet-count). */
   quiet?: boolean
   /** Words the More search also matches (the tool's hint). */
@@ -31,9 +35,6 @@ export interface NavToolEntry {
 }
 
 const KIND_ICON = { doc: FileText, view: Table2, place: Folder } as const
-const sectionOf = (e: NavToolEntry): NavSectionId => (NAV_SECTIONS.some((s) => s.id === e.section) ? (e.section as NavSectionId) : 'developer')
-/** The words after a count in More ("16 new", "4 unread"). */
-const COUNT_WORD: Record<string, string> = { submissions: 'new', discussions: 'unread', tasks: 'waiting' }
 
 export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNavigate }: {
   collapsed: boolean
@@ -49,22 +50,22 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
   const pinsQ = usePins(p.pid, true)
   const pins = pinsQ.data ?? []
   const actions = usePinActions(p)
-  const keep = roleDefaults({ admin: p.perms.has('admin'), can: p.can })
-  const byKey = new Map(tools.map((t) => [t.key, t]))
-  const kept = keep.map((k) => byKey.get(k)).filter((x): x is NavToolEntry => !!x).map((t) => ({ ...t, quiet: t.key !== 'inbox' }))
-  const hidden = tools.filter((t) => !keep.includes(t.key))
+  const keep = sidebarTools(p)
+  const byId = new Map(tools.map((t) => [t.id, t]))
+  const kept = keep.map((k) => byId.get(k)).filter((x): x is NavToolEntry => !!x).map((t) => ({ ...t, quiet: t.key !== 'inbox' }))
+  const hidden = tools.filter((t) => !keep.includes(t.id))
 
   // A pin opens where its target lives; a tool pin is the tool's entry (unavailable when the tool is not open to you).
   const base = `/p/${p.pid}/${p.ds}`
   const pinned = pins.map((x) => {
     const tool = pinnedTool(x.target)
-    const entry = tool ? byKey.get(tool) ?? byKey.get(p.to('plugins', ...tool.split('/'))) : undefined
+    const entry = tool ? byId.get(tool) : undefined
     const path = pinPath(x.target)
     const href = entry?.href ?? (path ? `${base}/${path.segs.map(encodeURIComponent).join('/')}${path.search}` : '')
     const available = x.available && !!href && (!tool || !!entry)
     const icon = entry?.icon ?? (x.kind === 'tool' ? PinIcon : KIND_ICON[x.kind])
     const active = !!href && !entry && (loc.pathname + loc.search === href || (x.kind !== 'view' && loc.pathname.startsWith(href.split('?')[0] + '/')))
-    return { pin: x, available, entry: { key: `pin:${x.id}`, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, quiet: entry?.key !== 'inbox' } as NavToolEntry }
+    return { pin: x, available, entry: { key: `pin:${x.id}`, id: x.target, href, label: entry && !x.label.includes('/') ? x.label === tool ? entry.label : x.label : x.label, icon, active: entry ? entry.active : active, badge: entry?.badge ?? 0, badgeWord: entry?.badgeWord, quiet: entry?.key !== 'inbox' } as NavToolEntry }
   })
   const shownPins = pinned.filter((x) => x.available)
   // TES-880: the open tool when the sidebar has no row for it (it is in More and not pinned).
@@ -88,23 +89,17 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
           <div data-testid="nav-open-tool" data-temporary="" className={collapsed ? undefined : 'mb-0.5'}>
             {list([renderItem({ ...open, quiet: open.key !== 'inbox' }, collapsed ? undefined : (
               <Button variant="ghost" size="icon-xs" aria-label={`Pin ${open.label} to the sidebar`} title={pins.length >= PIN_LIMIT ? `${PIN_LIMIT} pins at most: unpin one first` : 'Pin to the sidebar'}
-                disabled={pins.length >= PIN_LIMIT} data-testid="nav-open-tool-pin" onClick={() => actions.pin.mutate({ target: pinTarget.tool(toolId(open, p.to)), label: open.label })}
+                disabled={pins.length >= PIN_LIMIT} data-testid="nav-open-tool-pin" onClick={() => actions.pin.mutate({ target: pinTarget.tool(open.id), label: open.label })}
                 className="absolute top-1/2 right-1 size-6 -translate-y-1/2 text-accent-foreground/70 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100"><PinIcon className="size-3.5" /></Button>
             ))], 'Open from More')}
           </div>
         )}
         <MoreTools collapsed={collapsed} tools={hidden} current={!open} pins={pins} unavailable={pinned.filter((x) => !x.available).map((x) => x.pin)} onNavigate={onNavigate}
-          onPin={(t) => actions.pin.mutate({ target: pinTarget.tool(toolId(t, p.to)), label: t.label })}
-          onUnpin={(x) => actions.unpin.mutate({ id: x.id, label: x.label })} pinTargetOf={(t) => pinTarget.tool(toolId(t, p.to))} />
+          onPin={(t) => actions.pin.mutate({ target: pinTarget.tool(t.id), label: t.label })}
+          onUnpin={(x) => actions.unpin.mutate({ id: x.id, label: x.label })} pinTargetOf={(t) => pinTarget.tool(t.id)} />
       </div>
     </div>
   )
-}
-
-/** A tool's id for a pin: a built-in tool's key, or "<plugin>/<tool>" from a plugin tool's path. */
-function toolId(t: NavToolEntry, to: (...segs: string[]) => string) {
-  const plugins = to('plugins') + '/'
-  return t.href.startsWith(plugins) ? t.href.slice(plugins.length).split('/').map(decodeURIComponent).join('/') : t.key
 }
 
 /** The ⋯ of a pinned row: move it up or down, or unpin it (shown on hover and focus). */
@@ -142,7 +137,7 @@ function MoreTools({ collapsed, tools, current = true, pins, unavailable, onPin,
   const listRef = useRef<HTMLDivElement>(null)
   const full = pins.length >= PIN_LIMIT
   const shown = useMemo(() => (q.trim() ? tools.filter((t) => matchScore(q.trim(), t.label, t.hint ?? '') > 0) : tools), [tools, q])
-  const groups = NAV_SECTIONS.map((s) => ({ s, items: shown.filter((t) => sectionOf(t) === s.id) })).filter((g) => g.items.length)
+  const groups = NAV_SECTIONS.map((s) => ({ s, items: shown.filter((t) => t.section === s.id) })).filter((g) => g.items.length)
   const active = current && tools.some((t) => t.active)
   // Arrow keys move between the rows' links; from the search field, Down enters the list.
   const onKeys = (e: KeyboardEvent) => {
@@ -183,7 +178,7 @@ function MoreTools({ collapsed, tools, current = true, pins, unavailable, onPin,
                         className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                         <Icon className="size-4 shrink-0 text-muted-foreground" />
                         <span className="truncate">{t.label}</span>
-                        {t.badge > 0 && <span className="text-xs text-muted-foreground tabular-nums">{t.badge > 99 ? '99+' : t.badge} {COUNT_WORD[t.key] ?? ''}</span>}
+                        {t.badge > 0 && <span className="text-xs text-muted-foreground tabular-nums">{t.badge > 99 ? '99+' : t.badge} {t.badgeWord}</span>}
                       </Link>
                       <Button variant="ghost" size="icon-xs" className={cn('mr-1 size-7 text-muted-foreground', !pin && 'opacity-60 group-hover/row:opacity-100 focus-visible:opacity-100')}
                         aria-pressed={!!pin} aria-label={pin ? `Unpin ${t.label}` : `Pin ${t.label} to the sidebar`} title={!pin && full ? `${PIN_LIMIT} pins at most: unpin one first` : pin ? 'Unpin' : 'Pin to the sidebar'}

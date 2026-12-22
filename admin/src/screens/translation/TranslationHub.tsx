@@ -18,7 +18,7 @@ export type WorkflowTab = 'jobs' | 'review' | 'glossary'
 
 const HEADER: Record<WorkflowTab, { title: string; description: string }> = {
   jobs: { title: 'Translation jobs', description: 'Translate many documents at once with the server\'s AI or an agent. Every result waits for review before it goes live.' },
-  review: { title: 'Review', description: 'Translated documents waiting for a person: accept them into the target language, or reject them.' },
+  review: { title: 'Review', description: 'Translated documents waiting for a person. Accept keeps them as drafts, Publish makes them live, Reject undoes them.' },
   glossary: { title: 'Glossary', description: 'Terms that every translation keeps the same, or never translates.' },
 }
 

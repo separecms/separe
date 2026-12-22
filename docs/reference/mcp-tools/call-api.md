@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # MCP: call_api and describe_api
@@ -201,7 +201,7 @@ The agent policy judges each call by the policy group of its route. So a `requir
 | `/trash` | `content.read` (GET), `content.publish` |
 | `/items/import` | `content.write`, or `content.publish` with `as=published` |
 | the project itself, `/sites`, `/i18n`, `/redirect-settings`, `/routes/rebuild`, `/translation/settings`, `/onboarding`, `/archive` | `content.read` (GET), `settings` |
-| `/translation` | `content.read` (GET), `content.write`; `content.publish` for `POST /translation/review` with `decision: "accept"` |
+| `/translation` | `content.read` (GET), `content.write`; `content.publish` for `POST /translation/review` with `decision: "publish"` |
 | anything else | `content.read` (GET), `settings` |
 
 - `/data/mutate`, `/data/actions` and the `mutate` and `run_document_actions` tools count as `content.publish` when the call changes what is published:

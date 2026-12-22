@@ -227,7 +227,7 @@ test('AI job: document-level translations as drafts, glossary in the prompt, rev
   assert.equal((await h.call('POST', `${T}/jobs`, { body: { type: 'post', targetLocales: ['sk'] } })).json.error.code, 'nothing_to_translate')
 })
 
-test('field-level job: only missing localized values, copy fields skipped; accept publishes, reject reverts', async () => {
+test('field-level job: only missing localized values, copy fields skipped; accept keeps the draft, publish is its own decision, reject reverts', async () => {
   const job = await h.call('POST', `${T}/jobs`, { body: { type: 'page', targetLocales: ['sk', 'de'], provider: 'llm' } })
   assert.equal(job.status, 201, job.text)
   await svc.idle()
@@ -253,7 +253,23 @@ test('field-level job: only missing localized values, copy fields skipped; accep
   assert.equal(dry.json.results[0].outcome, 'would_accept')
   const acc = await h.call('POST', `${T}/review`, { body: { decision: 'accept', items: [{ jobId: job.json.id }] } })
   assert.equal(acc.json.summary.ok, 1, acc.text)
+  assert.equal(acc.json.results[0].outcome, 'accepted')
+  // TES-936: accepting publishes nothing; the job is done and its item says that the draft is still there.
+  assert.equal(doc('home').intro.de, undefined)
+  assert.equal(doc('drafts.home').intro.de, '[de] Welcome to Separe.')
+  const after = (await h.call('GET', `${T}/jobs/${job.json.id}`)).json
+  assert.equal(after.status, 'done')
+  assert.equal(after.items.find((i: any) => i.targetLocale === 'de').draft, true)
+  // Publishing an accepted translation: named, with content:publish; the whole job only means what waits for review.
+  const ref = { jobId: job.json.id, documentId: 'home', locale: 'de' }
+  assert.equal((await h.call('POST', `${T}/review`, { token: writer, body: { decision: 'publish', items: [ref] } })).status, 403)
+  assert.equal((await h.call('POST', `${T}/review`, { body: { decision: 'publish', items: [{ jobId: job.json.id }] } })).json.results.length, 0)
+  assert.equal((await h.call('POST', `${T}/review`, { body: { decision: 'publish', items: [ref], dryRun: true } })).json.results[0].outcome, 'would_publish')
+  assert.equal(doc('home').intro.de, undefined)
+  const pub = await h.call('POST', `${T}/review`, { body: { decision: 'publish', items: [ref] } })
+  assert.equal(pub.json.results[0].outcome, 'published', pub.text)
   assert.equal(doc('home').intro.de, '[de] Welcome to Separe.')
+  assert.equal((await h.call('POST', `${T}/review`, { body: { decision: 'publish', items: [ref] } })).json.results[0].error.code, 'item_not_in_review')
   assert.equal((await h.call('GET', `${T}/jobs/${job.json.id}`)).json.status, 'done')
 })
 
@@ -288,11 +304,33 @@ test('agent provider: the job waits for an MCP agent; pending work, submit, revi
   const q = await mcp(agent, 'list_translation_reviews', {})
   assert.ok(q.json.items.some((i: any) => i.targetId === 'hello2--de'))
   assert.match((await mcp(agent, 'list_tasks', { kind: ['draft_review'] })).text, /hello2--de/)
-  // The agent cannot publish; rejecting needs a dry run or plain call.
+  // The agent can neither accept its own work nor publish it; rejecting needs a dry run or plain call.
+  assert.equal((await mcp(agent, 'review_translation', { decision: 'publish', items: [{ jobId: item.jobId }] })).error, true)
   assert.equal((await mcp(agent, 'review_translation', { decision: 'accept', items: [{ jobId: item.jobId }] })).error, true)
   const rej = await mcp(agent, 'review_translation', { decision: 'reject', items: [{ jobId: item.jobId }] })
   assert.equal(rej.json.results[0].outcome, 'rejected', rej.text)
   assert.equal(doc('drafts.hello2--de'), null)
+})
+
+test('TES-936: a person who may not publish accepts; two languages in one draft are decided apart and published together', async () => {
+  const role = await h.call('POST', `/v1/projects/${pid}/roles`, { body: { name: 'writer-only', title: 'Writer', permissions: ['content:read', 'content:write'] } })
+  assert.ok(role.status < 300, role.text)
+  const { cookie: session, csrf } = await h.member('editor-tr@example.com', 'writer-only')
+  const start = await h.call('POST', `${T}/jobs`, { body: { ids: ['home'], targetLocales: ['sk', 'de'], provider: 'llm', scope: 'all' } })
+  assert.equal(start.status, 201, start.text)
+  await svc.idle()
+  const open = () => app.store.load(app.dataset(app.project(pid), 'production')).has('drafts.home')
+  assert.ok(open())
+  const waits = async () => (await h.call('GET', `/v1/projects/${pid}/tasks?kind=draft_review`)).text.includes('review:production:home')
+  assert.ok(await waits())
+  const one = await h.call('POST', `${T}/review`, { cookie: session, csrf, body: { decision: 'accept', items: [{ jobId: start.json.id, documentId: 'home', locale: 'sk' }] } })
+  assert.equal(one.json?.results?.[0]?.outcome, 'accepted', one.text)
+  assert.ok(await waits(), 'German still waits in the same draft')
+  assert.equal((await h.call('POST', `${T}/review`, { cookie: session, csrf, body: { decision: 'publish', items: [{ jobId: start.json.id }] } })).status, 403)
+  const all = await h.call('POST', `${T}/review`, { body: { decision: 'publish', items: ['sk', 'de'].map((locale) => ({ jobId: start.json.id, documentId: 'home', locale })) } })
+  assert.deepEqual(all.json.results.map((r: any) => r.outcome), ['published', 'published'], all.text)
+  assert.ok(!open())
+  assert.ok(!(await waits()))
 })
 
 test('cancel stops a waiting job; resume requeues it', async () => {
