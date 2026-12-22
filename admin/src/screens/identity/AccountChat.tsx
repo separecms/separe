@@ -72,6 +72,7 @@ function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
               <code className="rounded-md border bg-background px-3 py-1.5 font-mono text-base tracking-wider" data-testid="chat-code-message">{code.code.message}</code>
               <CopyButton text={code.code.message} label="Copy" />
             </div>
+            {code.app && code.app.platform !== 'google_chat' && <p className="text-sm text-muted-foreground" data-testid="chat-code-trust">Whoever holds this app's credentials can act as you in {code.app.project.name}, approvals included. Link it only if you trust its admins.</p>}
           </div>
         )}
         {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-16 rounded-lg" aria-busy="true" aria-label="Loading your chat accounts" /> : links.length === 0 ? (

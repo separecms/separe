@@ -111,6 +111,16 @@ How far a link reaches:
 - **Google Chat**: one link holds for every Google Chat connection of the server.
 - **Slack and Microsoft Teams**: a link holds for one connection. Link again for the app of another project. This way the admin of one project's app cannot speak for you in another project.
 
+**Within that one project, you trust whoever holds the app's credentials.** They can send events in the name of the people linked to that connection: ask the assistant with their access, and decide what waits for them, approvals included.
+
+- In Slack, that is anyone who knows the app's signing secret.
+- In Teams, that is anyone who controls the bot. Microsoft's token proves which bot a message is for, not what the message says.
+
+So:
+
+- Give these credentials to trusted admins only. Replace them when one of those people leaves.
+- Tell people who approve important changes about this before they link an account.
+
 A chat account is linked to one person. Linking it again with another person's code moves it.
 
 ## Ask the assistant
@@ -187,6 +197,7 @@ Turn on **Answer in shared spaces** in the connection to let it answer there:
 
 - **Signed requests**: Separe checks that a request comes from the chat service for this app before it reads the message; anything else answers `401 chat_signature_invalid`. Google and Microsoft send a signed token; Separe checks its signature, audience and expiry. Slack signs the message itself, with a time that may be at most five minutes old.
 - **One workspace**: a Slack connection answers one workspace, a Teams connection one tenant. Others get `403 chat_workspace_refused`.
+- **The app's credentials**: in Slack and Teams, whoever holds them can act as the people linked to that connection ([How far a link reaches](#link-your-chat-account)).
 - **No names**: a person is linked only by a code they send from their own chat account.
 - **Your access**: the assistant and the buttons act as the linked person. A person who loses access to the project gets nothing more.
 - **Stored data**:

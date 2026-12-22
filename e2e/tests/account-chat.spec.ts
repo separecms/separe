@@ -59,6 +59,7 @@ test('chat accounts: with several chat apps, a code is made for the one that is 
     await section.getByTestId('chat-link-code').click()
     expect((await asked).postDataJSON()).toEqual({ connectionId: ids[1] })
     await expect(section.getByTestId('chat-code')).toContainText(names[1])
+    await expect(section.getByTestId('chat-code-trust')).toContainText('can act as you in')
     await expect(section.getByTestId('chat-code-message')).toHaveText(/^link [A-Z0-9]{8}$/)
   } finally {
     for (const id of ids) await api.delete(`${C}/${id}`)

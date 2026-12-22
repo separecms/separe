@@ -128,10 +128,12 @@ test('Slack: a 429 is waited out, so an answer is not lost', async () => {
   const before = said.length
   await env.deliver(sign(message('hello')), c.id)
   assert.equal(said.length, before + 1)
-  // The workspace of a new token is asked again.
+  // The workspace of a new token is asked again: the same one keeps the linked accounts, another one unlinks them.
+  await env.deliver(sign(message(`link ${await env.code(c.id)}`, { sender: 'mover' })), c.id)
+  assert.equal((await h.call('PATCH', `${C}/${c.id}`, { body: { botToken: TOKEN } })).json.unlinked, 0)
   team = 'T0MOVED'
   const moved = await h.call('PATCH', `${C}/${c.id}`, { body: { botToken: TOKEN } })
-  assert.equal(moved.json.connection.teamId, 'T0MOVED')
+  assert.deepEqual([moved.json.connection.teamId, moved.json.unlinked], ['T0MOVED', 1])
   team = TEAM
 })
 

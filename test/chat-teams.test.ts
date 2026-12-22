@@ -148,6 +148,8 @@ test('Teams: a click is answered with the changed card, a refusal with a message
   const yes = await send(stand.click(card, 'Cancel', late))
   assert.deepEqual([yes.json.statusCode, yes.json.type, yes.json.value.type], [200, 'application/vnd.microsoft.card.adaptive', 'AdaptiveCard'])
   assert.match(JSON.stringify(yes.json.value), /Cancelled/)
+  // Another tenant is another set of people.
+  assert.equal((await h.call('PATCH', `${C}/${conn.id}`, { body: { tenantId: stand.foreignWorkspace } })).json.unlinked, 1)
 })
 
 test('Teams: the bot\'s token goes to Microsoft\'s hosts only; texts and cards cannot ping or load anything', async () => {
