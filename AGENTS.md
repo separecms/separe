@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans) working on this repository. Read 
 
 ## What this is
 
-Separe is an **agentic-first** headless CMS for websites of every kind, from a blog to a multi-brand company or an agency's client sites: Sanity-style content model, runtime JSON schemas, GROQ-lite, a React Studio, an MCP server and Next.js helpers. One Node process, SQLite or Postgres.
+Separe is an **agentic-first** content platform and headless CMS for what a team publishes (websites and apps, from a blog to a multi-brand company or an agency's client sites) and what it keeps inside (a handbook, a wiki, internal documentation): Sanity-style content model, runtime JSON schemas, GROQ-lite, a React Studio, an MCP server and Next.js helpers. One Node process, SQLite or Postgres.
 
 **Agentic-first is the product rule and the process rule.**
 
