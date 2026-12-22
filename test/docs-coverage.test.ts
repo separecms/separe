@@ -79,12 +79,11 @@ test('mcpToolsIn finds tool objects and factory calls, not other names', () => {
   assert.deepEqual([...mcpToolsIn(src)].sort(), ['get_document', 'list_releases', 'prune_revisions'])
 })
 
-test('routesIn resolves mounts, template constants, on([...]) and path loops', () => {
+test('routesIn resolves scopes, template constants, on([...]) and path loops', () => {
   const src = `
     const P = '/v1/projects/:pid'
-    const r = new Hono()
+    const r = http.scope({ base: '/p/:pid/:ver' })
     r.get('/releases/:dataset', h)
-    http.route('/p/:pid/:ver', r)
     http.post(\`\${P}/snapshots\`, h)
     http.on(['GET', 'HEAD'], \`\${P}/backup/store/*\`, h)
     for (const path of ['/oauth/register', '/oauth/token']) http.post(path, h)

@@ -53,13 +53,14 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 
 | Path | What |
 |---|---|
-| `src/server/routes/<area>.ts` | HTTP routes, one register function per area |
+| `src/server/routes/<area>.ts` | HTTP routes, one register function per area; each route declares its facts (module, dry run, …) where it is registered |
 | `src/content/service.ts` | The write pipeline (normalize → validate → integrity → history → webhooks). All writes go through it |
 | `src/schema/` | Schema types, meta-validation, value validation, diff, typegen, page builder |
 | `src/query/` | GROQ-lite lexer, Pratt parser, evaluator |
 | `src/mcp/` | MCP server, tool registry (`registry.ts`), tools in `tools/*.ts` |
 | `src/store/sqlite/`, `src/store/postgres/` | The stores (SQLite dialect), the Postgres adapter, and the schema: `migrations/000_baseline.sql` and the append-only `NNN_<topic>.sql` per engine; the runner is `src/store/migrations.ts` |
 | `src/config.ts` | The one table of environment variables (`ENV`) and the typed reads (`env.*`) |
+| `src/modules.ts`, `src/modules/` | The optional modules: names, texts and switches; one definition each (routes, tools, hooks, jobs) in the list of `src/modules/index.ts` ([CONTRIBUTING § Declaring a module](CONTRIBUTING.md#declaring-a-module)) |
 | `src/lib/switches.ts` | The on/off switch of modules and plugins: one resolver, one stored shape (`{ name: boolean }`) at the instance, organization and project |
 | `admin/` | Studio: Vite + React 19 + Tailwind v4 + shadcn/ui |
 | `sdk/` | `separe` client, Next.js helpers, schema helpers (zero dependencies); `sdk/cli/` is the client CLI `separe` (TypeScript, MIT, no imports from `src/`) |
@@ -86,7 +87,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 8. **Never commit** `data/`, `data.bak*/`, `.env*`, tokens or real customer data. Demo secrets live only in the seed.
 9. **UI quality bar:** Studio work uses shadcn/ui components, is built for desktop (1280 px; phones are a later phase: no phone-specific layouts and no phone specs for now), works in light and dark, has empty, loading and error states, and is keyboard accessible.
 
-10. **New optional areas are core modules.** A large area many instances do not need, or one with its own costs or risks (personal data, public endpoints, external services, AI spend), ships as a module in `src/modules.ts` with the three-level switch, hidden screens/tools/routes while off, and tests ([CONTRIBUTING § Optional modules](CONTRIBUTING.md#optional-modules)). Core content work, schema opt-ins and plugins are not modules.
+10. **New optional areas are core modules.** A large area many instances do not need, or one with its own costs or risks (personal data, public endpoints, external services, AI spend), ships as a module (its name and texts in `src/modules.ts`, what it adds in `src/modules/<name>.ts`) with the three-level switch, hidden screens/tools/routes while off, and tests ([CONTRIBUTING § Optional modules](CONTRIBUTING.md#optional-modules)). Core content work, schema opt-ins and plugins are not modules.
 11. **Licenses:** the server, the Studio and first-party plugins are `AGPL-3.0-only`, the client side is MIT ([LICENSING.md](LICENSING.md)). The copyright holder is Jan Horecny. Nothing in `src/` is MIT: the engine (GROQ, schema validation, typegen) ships only in `@separecms/server`, and the client CLI in `sdk/cli/` reaches it through `sdk/cli/local-backend.ts` or over HTTP, never by an import. Never add `SPDX-License-Identifier: MIT` to a file in `src/` or `plugins/` (it publishes server code under the MIT License; report the failing check to a maintainer instead), never copy AGPL code into an MIT part, and never copy third-party code without a compatible license ([CONTRIBUTING § Licenses in the repository](CONTRIBUTING.md#licenses-in-the-repository)).
 12. **Environment variables live in one table.** Read them with `env.*` from `src/config.ts` (`ENV`: name, type, default, description); `process.env` appears nowhere else in `src/` (`test/config.test.ts`). A new variable needs a reason: the environment is for what the server needs before its database is readable (ports, paths, the database, secrets, process limits, facts of the host). A setting with a home in the Studio is stored with `app.admin.settings` or in organization or project settings and has no variable; a tunable nobody sets is a constant.
 

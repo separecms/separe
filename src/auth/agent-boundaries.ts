@@ -334,24 +334,29 @@ export function routeBoundary(app: App | undefined, method: string, path: string
 // ---------------------------------------------------------------- tools
 type ToolRule = Boundary | ((args: Obj, app?: App) => Boundary)
 
-/** update_settings: the tier per scope and section (the values that decide are the same as their routes'). */
+/** update_settings: the tier per scope and section, every section listed (the values that decide are the same as their routes'). */
 const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
   project: {
     project: (a) => projectBoundary(a.value), brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: (a) => projectAiBoundary(a.value),
     'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'), approvals: studio('approval-rules'), embeds: studio('social-embeds'),
     cors: approval('integrations'), modules: approval('modules'), plugins: approval('modules'), previewLinks: (a) => previewSharingBoundary(a.value),
     clientDetails: (a) => clientDetailsBoundary(a.value),
+    sites: AGENT, i18n: AGENT, redirects: AGENT, history: AGENT, retention: AGENT, map: AGENT, dashboard: AGENT, translation: AGENT, analytics: AGENT, activity: AGENT,
+    backups: AGENT, feeds: AGENT,
   },
   organization: {
-    brand: studio('brand'), email: (a) => emailBoundary(a.value), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
+    brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'),
     modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
+    activity: AGENT, dashboard: AGENT,
   },
   instance: {
     ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'),
     twoFactor: studio('sign-in'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
-    clientDetails: (a) => clientDetailsBoundary(a.value),
+    clientDetails: (a) => clientDetailsBoundary(a.value), logging: AGENT, backups: AGENT, geocode: AGENT, searchEngines: AGENT,
   },
 }
+/** TES-894: a section without a tier stops the server from starting (createHttpApp, src/server/http.ts). */
+export const hasSettingsTier = (scope: string, section: string): boolean => !!SETTINGS_SECTIONS[scope]?.[section]
 function settingsBoundary(a: Obj): Boundary {
   const scope = a.scope === 'instance' || a.scope === 'organization' ? a.scope : 'project'
   const r = SETTINGS_SECTIONS[scope][String(a.section ?? '')]

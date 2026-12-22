@@ -1,7 +1,7 @@
 // Taxonomy API (WS-H): term tree with usage counts, merge, move/reorder, CSV/JSON import and export.
 // Terms are ordinary documents, so plain query/mutate/actions work on them too; these routes add the
 // operations that span many documents.
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, unauthorized, forbidden } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
@@ -10,7 +10,7 @@ import { type Env, type Http, type Helpers, queryInt } from './shared.ts'
 
 export function registerTaxonomy(http: Http, app: App, h: Helpers) {
   const { body, bool } = h
-  const t = new Hono<Env>()
+  const t = http.scope({ base: '/p/:pid/:ver' })
   const svc = taxonomyService(app)
 
   const { pctx } = h
@@ -74,7 +74,7 @@ export function registerTaxonomy(http: Http, app: App, h: Helpers) {
     const r = svc.export(ctx, c.req.param('type'), { format, perspective })
     return c.body(r.body, 200, { 'content-type': r.contentType, 'content-disposition': `attachment; filename="${r.filename}"`, 'cache-control': 'private, no-store' })
   })
-  t.post('/taxonomies/:dataset/:type/import', async (c) => {
+  t.post('/taxonomies/:dataset/:type/import', { dryRun: true }, async (c) => {
     const ctx = writer(c)
     // Body: { csv | rows, dryRun?, publish?, skipErrors? } as JSON, or raw text/csv with options in the query string.
     const rawCsv = (c.req.header('content-type') ?? '').startsWith('text/csv')
@@ -85,18 +85,17 @@ export function registerTaxonomy(http: Http, app: App, h: Helpers) {
       dryRun: !!b.dryRun || bool(q.dryRun), publish: b.publish ?? (q.publish !== undefined ? bool(q.publish) : undefined), skipErrors: !!b.skipErrors || bool(q.skipErrors),
     }))
   })
-  t.post('/taxonomies/:dataset/:type/merge', async (c) => {
+  t.post('/taxonomies/:dataset/:type/merge', { dryRun: true }, async (c) => {
     const ctx = writer(c)
     const b = await body(c)
     svc.taxonomy(ctx, c.req.param('type'))
     return c.json(svc.merge(ctx, { source: b.source, target: b.target, mode: b.mode, dryRun: !!b.dryRun || bool(c.req.query('dryRun')) }))
   })
-  t.post('/taxonomies/:dataset/:type/move', async (c) => {
+  t.post('/taxonomies/:dataset/:type/move', { dryRun: true }, async (c) => {
     const ctx = writer(c)
     const b = await body(c)
     svc.taxonomy(ctx, c.req.param('type'))
     return c.json(svc.move(ctx, { id: b.id, parent: b.parent, index: b.index, before: b.before, after: b.after, dryRun: !!b.dryRun }))
   })
 
-  http.route('/p/:pid/:ver', t)
 }

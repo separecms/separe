@@ -219,6 +219,21 @@ test('an organization\'s provider address must be public, unless the server allo
   await refused(call('PATCH', O, { ...boss, body: { ...setting('m'), providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: 'http://169.254.169.254/v1' }] } }), 422, 'invalid_llm_settings')
 })
 
+test('a suspended organization refuses its administrators\' writes; they still read, and the instance admin still changes', async () => {
+  await ok(call('PATCH', `/v1/organizations/${ORG}`, { body: { suspended: true } }))
+  try {
+    hits.length = 0
+    await refused(call('PATCH', O, { ...boss, body: setting('m') }), 423, 'organization_suspended')
+    await refused(call('PATCH', O, { ...boss, body: { ...setting('m'), dryRun: true } }), 423, 'organization_suspended')
+    await refused(call('DELETE', O, boss), 423, 'organization_suspended')
+    await refused(call('POST', `${O}/test`, { ...boss, body: {} }), 423, 'organization_suspended')
+    await refused(call('POST', `${O}/models`, { ...boss, body: { provider: 'main' } }), 423, 'organization_suspended')
+    assert.deepEqual(hits, [])
+    await ok(call('GET', O, boss))
+    await ok(call('PATCH', O, { body: { ...setting('m'), dryRun: true } }))
+  } finally { await ok(call('PATCH', `/v1/organizations/${ORG}`, { body: { suspended: false } })) }
+})
+
 test('a suspended organization\'s key is not used, and the server does not pay in its place', async () => {
   const held = aiProvider(app, access(), 'action')
   await ok(call('PATCH', `/v1/organizations/${ORG}`, { body: { suspended: true } }))

@@ -52,6 +52,8 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
   interface Caller { actor: Access | Principal; principal: Principal; admin: boolean; access?: Access; userId?: string; scope?: InstructionScope }
   interface Level {
     prefix: string
+    /** A person's own preferences: served while the ai module is off. */
+    core?: boolean
     caller: (c: Context<Env>, op: Op) => Caller
     list: (c: Context<Env>, w: Caller) => unknown
     /** The scope of a new instruction (the body may name a project's dataset or agent level). */
@@ -68,16 +70,18 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
   }
   const level = (L: Level) => {
     const P = L.prefix
+    const r = L.core ? http.scope({ module: 'core' }) : http
+    const facts = { dryRun: !L.core } // only its writer changes a person's preferences: no dry run for agents
     const ed = (w: Caller): Editor => editor(w.actor, w.principal)
-    http.get(P, (c) => { const w = L.caller(c, 'read'); nocache(c); return c.json(L.list(c, w)) })
-    http.post(P, async (c) => {
+    r.get(P, (c) => { const w = L.caller(c, 'read'); nocache(c); return c.json(L.list(c, w)) })
+    r.post(P, facts, async (c) => {
       const w = L.caller(c, 'write')
       const { dry, rest } = dryOf(c, await body(c))
       const r = saveInstruction(app, ed(w), L.createScope(w, rest), rest, null, { dryRun: dry })
       return c.json(L.after ? L.after(r, rest) : r, dry ? 200 : 201)
     })
-    if (L.one) http.get(`${P}/:id`, (c) => { const w = L.caller(c, 'read'); nocache(c); return c.json({ instruction: L.one!(w, L.row(w, c.req.param('id')!).i) }) })
-    http.put(`${P}/:id`, async (c) => {
+    if (L.one) r.get(`${P}/:id`, (c) => { const w = L.caller(c, 'read'); nocache(c); return c.json({ instruction: L.one!(w, L.row(w, c.req.param('id')!).i) }) })
+    r.put(`${P}/:id`, facts, async (c) => {
       const w = L.caller(c, 'write')
       const { i, scope } = L.row(w, c.req.param('id')!)
       L.beforeUpdate?.(i)
@@ -85,14 +89,14 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
       const r = saveInstruction(app, ed(w), scope, rest, i.id, { dryRun: dry })
       return c.json(L.after ? L.after(r, rest) : r)
     })
-    http.delete(`${P}/:id`, (c) => {
+    r.delete(`${P}/:id`, facts, (c) => {
       const w = L.caller(c, 'delete')
       const { i, scope } = L.row(w, c.req.param('id')!)
       return c.json(deleteInstruction(app, ed(w), scope, i.id, { dryRun: c.req.query('dryRun') === 'true' }))
     })
     if (L.versions) {
-      http.get(`${P}/:id/versions`, (c) => { const w = L.caller(c, 'versions'); const { i, scope } = L.row(w, c.req.param('id')!); nocache(c); return c.json(versionsOf(app, scope, i.id)) })
-      http.post(`${P}/:id/restore`, async (c) => {
+      r.get(`${P}/:id/versions`, (c) => { const w = L.caller(c, 'versions'); const { i, scope } = L.row(w, c.req.param('id')!); nocache(c); return c.json(versionsOf(app, scope, i.id)) })
+      r.post(`${P}/:id/restore`, facts, async (c) => {
         const w = L.caller(c, 'versions')
         const { i, scope } = L.row(w, c.req.param('id')!)
         const { dry, rest } = dryOf(c, await body(c))
@@ -100,13 +104,13 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
       })
     }
     if (L.proposals) {
-      http.post(`${P}/:id/accept`, async (c) => {
+      r.post(`${P}/:id/accept`, facts, async (c) => {
         const w = L.caller(c, 'accept')
         const { i, scope } = L.row(w, c.req.param('id')!)
         const { dry, rest } = dryOf(c, await body(c))
         return c.json(acceptProposal(app, ed(w), scope, i.id, rest, { dryRun: dry }))
       })
-      http.post(`${P}/:id/reject`, async (c) => {
+      r.post(`${P}/:id/reject`, async (c) => {
         const w = L.caller(c, 'reject')
         const { i, scope } = L.row(w, c.req.param('id')!)
         return c.json(rejectProposal(app, ed(w), scope, i.id, (await body(c)).reason))
@@ -200,7 +204,7 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
     return { actor: p, principal: p, admin: false, userId: p.user.id }
   }
   level({
-    prefix: U, proposals: true,
+    prefix: U, core: true, proposals: true,
     caller: me,
     list: (_c, w) => ({ ...listPreferences(app, w.userId!), limits: { perPerson: MAX_PER_USER, body: MAX_USER_BODY, alwaysChars: MAX_USER_CHARS, proposalDays: PROPOSAL_DAYS } }),
     createScope: (w) => ({ level: 'user', userId: w.userId! }),

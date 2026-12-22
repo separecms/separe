@@ -2,7 +2,7 @@
 // them). Decisions happen in direct messages only: an item that waits for a person (a Needs you task), a call the
 // assistant holds for the person's click, a change it proposes. A card is edited to its outcome once decided, and its
 // buttons go.
-import type { Task } from '../agent/tasks.ts'
+import type { Task } from '../agent/task-types.ts'
 import type { HeldCall, ProposalView } from '../ai/assistant/store.ts'
 import type { CallPreview } from '../agent/call-preview.ts'
 import { readable } from '../agent/call-words.ts'

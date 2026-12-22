@@ -808,7 +808,7 @@
    "label": "AI",
    "icon": "Sparkles",
    "group": "Resources",
-   "hint": "Instructions, personas and agents of the organization's projects: their voice, binding policy and the agents' kill switch"
+   "hint": "Instructions, personas, agents and AI connections of the organization's projects: their voice, binding policy, the agents' kill switch, providers and keys"
   }
  ],
  "organizationInServerAdmin": {

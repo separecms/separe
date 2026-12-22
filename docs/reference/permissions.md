@@ -511,7 +511,7 @@ Organizations are private from each other: developers and members see only the p
 A suspended organization's projects are read-only for everyone, the superadmin included.
 
 - Writes answer `423 organization_suspended`. Reads and delivery keep working.
-- Changes to the organization itself (members, settings, new projects, transfers) answer `423` too, except for the superadmin.
+- Every change to the organization itself (members, tokens, settings, notification channels, digests, approvals, new projects, transfers) answers `423` too, except for the superadmin.
 
 ## Anonymous access
 

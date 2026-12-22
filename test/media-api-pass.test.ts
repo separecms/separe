@@ -9,7 +9,6 @@ import { securityHarness } from './security-helpers.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 import type { Ctx } from '../src/content/service.ts'
 import { routeTable } from '../src/mcp/dispatch.ts'
-import { MEDIA_DRY_RUN_ROUTES } from '../src/media/dry-run-routes.ts'
 
 const h = await securityHarness()
 const { app, call, pid } = h
@@ -135,11 +134,10 @@ test('get_project_context lists every tool once; a named toolset is not called a
 
 test('DEAD-2: the media routes with a dry run are declared; call_api dry-runs the bulk update', async () => {
   const table = routeTable(app)
-  const key = (r: { method: string; path: string }) => `${r.method} ${r.path}`
-  for (const k of MEDIA_DRY_RUN_ROUTES) assert.ok(table.some((r) => key(r) === k && r.dryRun), `${k} is a route and marked`)
-  // Every media, file and embed write route whose own handler reads dryRun is declared too (the list is complete).
+  // Every media, file and embed write route whose own handler reads dryRun declares it.
   const media = /\/assets\/|\/files\/|file-moves|\/media\/|embed|geocode/
-  for (const r of table) if (r.method !== 'GET' && media.test(r.path) && String(r.handler).includes('dryRun')) assert.ok(MEDIA_DRY_RUN_ROUTES.has(key(r)), `${key(r)} takes dryRun: declare it`)
+  for (const r of table) if (r.method !== 'GET' && media.test(r.path) && String(r.handler).includes('dryRun')) assert.ok(r.dryRun, `${r.method} ${r.path} takes dryRun: declare it`)
+  for (const p of ['/p/:pid/:ver/assets/:dataset/bulk', '/v1/projects/:pid/media/rewrite-urls', '/v1/instance/file-moves/retry']) assert.ok(table.some((r) => r.method === 'POST' && r.path === p && r.dryRun), `${p} hands its body to a service and declares its dry run`)
   const id = ok(await call('POST', `${P}/assets/images/production?filename=d.png`, { token: writer, raw: await png('#0a0b0c') as BodyInit, headers: { 'content-type': 'image/png' } }), 201).document._id
   const r = await tool(writer, 'call_api', { method: 'POST', path: `${P}/assets/production/bulk`, body: { action: 'update', ids: [id], addTags: ['dry'] }, dryRun: true })
   assert.equal(r.isError, false, JSON.stringify(r.data))

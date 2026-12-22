@@ -30,7 +30,7 @@ export function registerProjectSnapshots(http: Http, app: App, h: Helpers) {
     return c.json({ project, ...await sourceSnapshots(app, by, project) })
   })
 
-  http.post(`${S}/:source/:id/new-project`, async (c) => {
+  http.post(`${S}/:source/:id/new-project`, { dryRun: true }, async (c) => {
     asker(c) // who may ask, before anything of the request is read
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
     const { principal, caller, by } = asker(c, !dry)

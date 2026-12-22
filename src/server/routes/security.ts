@@ -11,7 +11,7 @@
 //   GET   /v1/instance/security/clients/:ip              one client: network, host name, place, counts, bans
 //   GET   /v1/instance/security/clients/:ip/rdap         who holds the network (an outbound RDAP query, cached a day)
 //
-// With the firewall module on (src/modules.ts ROUTE_RULES gates /v1/instance/firewall/*):
+// With the firewall module on (the scope `fw` gates /v1/instance/firewall/*):
 //   GET   /v1/instance/firewall/traffic                  security traffic (all=true: every request, from analytics)
 //   GET   /v1/instance/firewall/traffic/summary
 //   GET   /v1/instance/firewall/traffic/facets?dim=
@@ -45,12 +45,13 @@ const keyOf = (p: Principal): string => (p.kind === 'user' ? `user:${p.user.id}`
 
 export function registerSecurity(http: Http, app: App, h: Helpers) {
   const { instanceAdmin, body } = h
+  const fw = http.scope({ module: 'firewall' }) // the traffic; Sign-ins are core
   const S = '/v1/instance/security'
   const F = '/v1/instance/firewall'
 
   // ---------------------------------------------------------------- settings
   http.get(`${S}/settings`, (c) => { instanceAdmin(c); return c.json({ settings: securitySettings(app) }) })
-  http.patch(`${S}/settings`, async (c) => {
+  http.patch(`${S}/settings`, { dryRun: true }, async (c) => {
     instanceAdmin(c)
     const b = await body<Record<string, unknown>>(c)
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))
@@ -62,16 +63,16 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- lists, summaries, exports
-  const lists = (screen: Screen, base: string) => {
-    http.get(base, async (c) => {
+  const lists = (r: Http, screen: Screen, base: string) => {
+    r.get(base, async (c) => {
       instanceAdmin(c)
       const q = c.req.query()
       if (screen === 'traffic' && h.bool(q.all)) return c.json(await listAllTraffic(app, q))
       return c.json(await listEvents(app, q, screen))
     })
-    http.get(`${base}/summary`, (c) => { instanceAdmin(c); return c.json(summarize(app, c.req.query(), screen)) })
-    http.get(`${base}/facets`, (c) => { instanceAdmin(c); const q = c.req.query(); return c.json(facets(app, q, screen, q.dim ?? '', Number(q.limit) || 50)) })
-    http.get(`${base}/export`, (c) => {
+    r.get(`${base}/summary`, (c) => { instanceAdmin(c); return c.json(summarize(app, c.req.query(), screen)) })
+    r.get(`${base}/facets`, (c) => { instanceAdmin(c); const q = c.req.query(); return c.json(facets(app, q, screen, q.dim ?? '', Number(q.limit) || 50)) })
+    r.get(`${base}/export`, (c) => {
       instanceAdmin(c)
       const q = c.req.query()
       const format = exportFormat(q.format)
@@ -81,10 +82,10 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
       return exportResponse({ format, items: exportEvents(app, q, screen), filename: `separe-security-${screen.replace('_', '-')}-${stamp(range.from)}_${stamp(range.to)}.${format}`,
         meta: { view: screen, filters: securityFiltersOut(dims), range: rangeOut(range), generatedAt: new Date().toISOString() } })
     })
-    http.get(`${base}/live`, (c) => live(c, screen))
+    r.get(`${base}/live`, (c) => live(c, screen))
   }
-  lists('sign_ins', `${S}/sign-ins`)
-  lists('traffic', `${F}/traffic`)
+  lists(http, 'sign_ins', `${S}/sign-ins`)
+  lists(fw, 'traffic', `${F}/traffic`)
 
   http.get(`${S}/events/:id`, (c) => {
     instanceAdmin(c)
@@ -109,13 +110,13 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------- blocking (firewall module)
-  http.post(`${F}/block`, async (c) => {
+  fw.post(`${F}/block`, { dryRun: true }, async (c) => {
     instanceAdmin(c)
     const r = block(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: true }), c.get('principal'))
     return c.json(r, r.dryRun ? 200 : 201)
   })
-  http.post(`${F}/unblock`, async (c) => { instanceAdmin(c); return c.json(unblock(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: false }), c.get('principal'))) })
-  http.post(`${F}/allow`, async (c) => { instanceAdmin(c); return c.json(allow(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: false }), c.get('principal'))) })
+  fw.post(`${F}/unblock`, { dryRun: true }, async (c) => { instanceAdmin(c); return c.json(unblock(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: false }), c.get('principal'))) })
+  fw.post(`${F}/allow`, { dryRun: true }, async (c) => { instanceAdmin(c); return c.json(allow(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: false }), c.get('principal'))) })
 
   // ---------------------------------------------------------------- live
   function live(c: Context<Env>, screen: Screen) {
@@ -158,5 +159,5 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
     })
   }
 
-  http.get(`${F}/bans/all`, (c) => { instanceAdmin(c); return c.json({ bans: allBans(app) }) })
+  fw.get(`${F}/bans/all`, (c) => { instanceAdmin(c); return c.json({ bans: allBans(app) }) })
 }

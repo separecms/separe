@@ -29,7 +29,7 @@ import { agents } from './index.ts'
 import type { Proposal } from './store.ts'
 import { changedFields, stateOf, undoChange, valueAt } from './draft-change.ts'
 import { diffRefs } from './review.ts'
-import type { Task, TaskDecisionInput, TaskFilter } from './tasks.ts'
+import { taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource } from './task-types.ts'
 
 /** What Reject does with this draft. `none`: nothing can be undone (`reason`). */
 export interface RejectPlan { does: 'undo' | 'discard' | 'trash' | 'delete' | 'none'; text: string; reason?: 'edited' | 'not_recorded'; kept?: string[] }
@@ -120,7 +120,7 @@ function reviewTask(app: App, access: Access, dataset: string, it: ReviewItem): 
 }
 
 /** The open draft reviews of the project (a decided one leaves the queue; its activity event says what happened). */
-export function reviewTasks(app: App, access: Access, filter: TaskFilter): Task[] {
+function reviewTasks(app: App, access: Access, filter: TaskFilter): Task[] {
   if (filter.status === 'closed') return []
   const project = app.project(access.projectId)
   const out: Task[] = []
@@ -143,7 +143,7 @@ function openReview(app: App, access: Access, dataset: string, id: string) {
   return item ? { ctx, item, task: reviewTask(app, access, dataset, item) } : null
 }
 /** One draft review, or null when there is none the caller may see. */
-export const getReview = (app: App, access: Access, dataset: string, id: string): Task | null => openReview(app, access, dataset, id)?.task ?? null
+const getReview = (app: App, access: Access, dataset: string, id: string): Task | null => openReview(app, access, dataset, id)?.task ?? null
 
 const APPROVED = 'The agent\'s change stays in the draft. Nothing is published.'
 const publishText = (it: ReviewItem, done: boolean) => `${docName(it.title, it.id)} ${done ? 'was' : 'is'} published${it.publishes.length ? `: ${it.publishes.length} field${it.publishes.length === 1 ? '' : 's'} ${done ? 'went' : 'go'} live (${list(it.publishes)})` : ''}`
@@ -152,7 +152,7 @@ const publishText = (it: ReviewItem, done: boolean) => `${docName(it.title, it.i
  * What a decision on a draft review would do, or the error it would answer. `rev`: the revision the caller looked at; a
  * draft that changed since is not decided unseen (409 revision_mismatch).
  */
-export function checkReview(app: App, access: Access, dataset: string, id: string, d: TaskDecisionInput, taskNotFound: () => SepareError): { task: Task; outcome: string } {
+function checkReview(app: App, access: Access, dataset: string, id: string, d: TaskDecisionInput, taskNotFound: () => SepareError): { task: Task; outcome: string } {
   const open = openReview(app, access, dataset, id)
   if (!open) throw taskNotFound()
   const { ctx, item, task } = open
@@ -179,7 +179,7 @@ export function checkReview(app: App, access: Access, dataset: string, id: strin
 }
 
 /** Decide a draft review (see the file header); the returned task says in `outcome` what happened. */
-export function decideReview(app: App, access: Access, dataset: string, id: string, d: TaskDecisionInput, taskNotFound: () => SepareError): Task {
+function decideReview(app: App, access: Access, dataset: string, id: string, d: TaskDecisionInput, taskNotFound: () => SepareError): Task {
   const { task, outcome } = checkReview(app, access, dataset, id, d, taskNotFound)
   const { ctx, item } = openReview(app, access, dataset, id)!
   const store = agents(app).store
@@ -207,4 +207,25 @@ export function decideReview(app: App, access: Access, dataset: string, id: stri
     record('undo', `Undid the change of ${by} to ${docName(item.title, id)}`, { fields: undone, ...(kept.length ? { kept } : {}) })
   }
   return done('rejected', outcome)
+}
+
+const reviewGone = (id: string) => new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'The draft was decided, published or discarded, the agent\'s change was undone, or it is outside your access' })
+/** review:<dataset>:<documentId> */
+function refOf(id: string, ref: string): [dataset: string, documentId: string] {
+  const i = ref.indexOf(':')
+  if (i < 1) throw taskNotFound(id)
+  return [ref.slice(0, i), ref.slice(i + 1)]
+}
+
+export const DRAFT_REVIEW_TASKS: TaskSource = {
+  kind: 'draft_review', prefix: 'review', refShape: '<dataset>:<documentId>', need: 'Agent draft to approve',
+  outcome: { approve: '', reject: '', cancel: '' }, // publishing.check says it: it depends on the draft
+  list: reviewTasks,
+  get(app, access, id, ref) {
+    const t = getReview(app, access, ...refOf(id, ref))
+    if (!t) throw reviewGone(id)
+    return t
+  },
+  publishing: { check: (app, access, id, ref, d) => checkReview(app, access, ...refOf(id, ref), d, () => reviewGone(id)).outcome },
+  decide: (app, access, id, ref, d) => decideReview(app, access, ...refOf(id, ref), d, () => reviewGone(id)),
 }

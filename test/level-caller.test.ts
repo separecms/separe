@@ -1,5 +1,5 @@
 // TES-878: h.levelCaller, the one check of routes served at the instance, an organization and a project. The helper's
-// options (the module at the caller's level, limited callers, the two ways an organization write is refused), and the
+// options (the module at the caller's level, limited callers, how an organization write is refused), and the
 // denials of every route family that uses it, at each level.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -82,23 +82,20 @@ test('levelCaller: the module is checked at the caller\'s level, the organizatio
   }
 })
 
-test('levelCaller: an organization write is refused by orgCaller (read-only 403, suspended 423) or, with refuse, by manage only', async () => {
+test('levelCaller: an organization write is refused by orgCaller (read-only 403, suspended 423)', async () => {
   app.admin.createUser({ email: 'org-admin@levels.test', name: 'Org admin', status: 'active' })
   const add = await call('POST', `/v1/organizations/${oid}/members`, { body: { currentPassword: 'owner-password-1', email: 'org-admin@levels.test', role: 'administrator' } })
   assert.ok(add.status < 300, add.text)
   const orgAdmin = asUser('org-admin@levels.test')
   assert.ok(caller(ctx(orgAdmin), 'organization', { write: true }).manage)
-  // A read-only agent credential reads and does not manage; a write is refused by orgCaller, or with the route's own error.
+  // A read-only agent credential reads and does not manage; a write is refused.
   const readOnly = { ...orgAdmin, organizationReadOnly: true } as Principal
   assert.equal(caller(ctx(readOnly), 'organization').manage, false)
   assert.equal(refusal('organization', readOnly, { write: true }).message, 'This agent credential cannot change organizations (its permissions do not include admin)')
-  const own = new SepareError(403, 'forbidden', 'Changing this needs an administrator of the organization')
-  assert.equal(refusal('organization', readOnly, { write: true, refuse: () => own }), own)
-  // A suspended organization: orgCaller's write check refuses its administrators (not the superadmin); `refuse` does not.
+  // A suspended organization: orgCaller's write check refuses its administrators (not the superadmin).
   app.identity.orgs.update(oid, { suspended: { at: new Date().toISOString(), by: ownerUser.id } })
   try {
     assert.deepEqual([refusal('organization', orgAdmin, { write: true }).status, refusal('organization', orgAdmin, { write: true }).code], [423, 'organization_suspended'])
-    assert.ok(caller(ctx(orgAdmin), 'organization', { write: true, refuse: () => own }).manage)
     assert.ok(caller(ctx({ kind: 'user', user: ownerUser }), 'organization', { write: true }))
   } finally {
     app.identity.orgs.update(oid, { suspended: { at: null, by: null } })

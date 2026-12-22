@@ -3,6 +3,7 @@ import type { App } from '../server/context.ts'
 import { installNotesAccess } from './access.ts'
 import { installNotesNotify } from './notify.ts'
 import { eraseAccountNotes } from './erase.ts'
+import { installNotesLifecycle } from './lifecycle.ts'
 
 export { startNotesJobs } from './notify.ts'
 
@@ -10,6 +11,7 @@ export { startNotesJobs } from './notify.ts'
 export function installNotes(app: App) {
   installNotesAccess(app)
   installNotesNotify(app)
+  installNotesLifecycle(app)
   // GDPR: a deleted account takes its personal notes (src/notes/erase.ts) before the account row goes.
   app.admin.deletion.user.add('notes', (id) => { try { eraseAccountNotes(app, id) } catch (e) { console.error('[separe] erasing personal notes failed:', (e as Error).message) } })
 }

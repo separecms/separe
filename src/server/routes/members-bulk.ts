@@ -143,7 +143,7 @@ export function registerMembersBulk(http: Http, app: App, h: Helpers) {
   const planOut = (plan: ProjectPlan) => ({ project: plan.project, ok: plan.ok, role: plan.role, changes: plan.changes, problems: plan.problems,
     counts: Object.fromEntries((['change', 'add', 'remove', 'unchanged', 'skip'] as const).map((k) => [k, plan.changes.filter((x) => x.action === k).length])) })
 
-  http.patch('/v1/projects/:pid/members', async (c) => {
+  http.patch('/v1/projects/:pid/members', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     const userIds = readUserIds(b.userIds)
@@ -158,7 +158,7 @@ export function registerMembersBulk(http: Http, app: App, h: Helpers) {
     return c.json({ dryRun: false, changed: plan.changes.some((x) => x.action !== 'unchanged' && x.action !== 'skip'), ...planOut(plan), members: store.members(a.projectId) })
   })
 
-  http.patch('/v1/organizations/:oid/members', async (c) => {
+  http.patch('/v1/organizations/:oid/members', { dryRun: true }, async (c) => {
     const p = P(c)
     // TES-714: a credential limited to some projects changes roles in those projects only (readProjectIds).
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true, limited: true })

@@ -102,7 +102,7 @@ export function registerInbox(http: Http, app: App, h: Helpers) {
     const s = approvalSettings(app, a.projectId)
     return c.json({ approvals: { ...s, remindAfterHours: s.remindAfterHours ?? DEFAULT_REMIND_AFTER_HOURS }, ...about })
   })
-  http.put('/v1/projects/:pid/approval-rules', async (c) => {
+  http.put('/v1/projects/:pid/approval-rules', { dryRun: true }, async (c) => {
     const a = acc(c)
     h.need(a, 'admin')
     const b = await h.body(c)

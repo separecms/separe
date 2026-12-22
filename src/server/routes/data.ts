@@ -1,11 +1,10 @@
 // Project API (/p/:pid/v<version>): query, documents, mutations, actions, validation, history, assets, self-description.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
 import { freezeBy, withHeldFreeze } from '../../content/freeze.ts' // TES-531
 import { localeList } from '../../content/i18n.ts'
 import { uploadLimit } from '../../media/settings.ts' // QQ
 import { noteTypes } from '../../analytics/collector.ts' // TES-361
 import { runActions } from '../../releases/actions.ts'
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, unauthorized, forbidden, notFound, badRequest } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
@@ -88,7 +87,7 @@ function queryMeter(budget: CostBucket, key: string) {
 export function registerData(http: Http, app: App, h: Helpers) {
   const { access, need, body, bool } = h
   // ---------------------------------------------------------------- project data API
-  const p = new Hono<Env>()
+  const p = http.scope({ base: '/p/:pid/:ver' })
   const { pctx } = h
 
   const runQuery = async (c: Context<Env>, input: { query?: string; params?: Record<string, unknown>; perspective?: unknown; resultSourceMap?: boolean; visibility?: unknown }) => {
@@ -160,8 +159,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     }
     return runQuery(c, { query: url.searchParams.get('query') ?? undefined, params, perspective: url.searchParams.get('perspective') ?? undefined, resultSourceMap: bool(url.searchParams.get('resultSourceMap') ?? undefined), visibility: url.searchParams.get('visibility') ?? undefined })
   })
-  p.post('/data/query/:dataset', async (c) => runQuery(c, await body(c)))
-  allowWhilePaused(p, 'POST', '/data/query/:dataset') // TES-460: answers while saving is paused
+  p.post('/data/query/:dataset', { whilePaused: true, whileReadOnly: true }, async (c) => runQuery(c, await body(c)))
 
   /** The documents of `ids` the caller may read (GET and POST /data/doc). */
   const readDocs = (c: Context<Env>, ids: string[]) => {
@@ -175,7 +173,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     return { ctx, anonymous, docs }
   }
   // TES-473: the same read for a list too long for a URL (the SDK's getDocuments falls back to it). Never cached.
-  p.post('/data/doc/:dataset', async (c) => {
+  p.post('/data/doc/:dataset', { whilePaused: true }, async (c) => {
     const b = await body(c)
     const ids = (b as { ids?: unknown }).ids
     if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string' && x)) throw badRequest('ids must be an array of document ids', { example: { ids: ['post-1', 'drafts.post-2'] } })
@@ -184,7 +182,6 @@ export function registerData(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json({ documents: docs })
   })
-  allowWhilePaused(p, 'POST', '/data/doc/:dataset') // TES-460: answers while saving is paused
   p.get('/data/doc/:dataset/:ids', (c) => {
     const ids = c.req.param('ids').split(',').filter(Boolean).slice(0, 100)
     const { ctx, anonymous, docs } = readDocs(c, ids)
@@ -222,7 +219,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     if (!ctx.access.perms.size) throw forbidden('content:write')
     return ctx
   }
-  p.post('/data/mutate/:dataset', async (c) => {
+  p.post('/data/mutate/:dataset', { dryRun: true }, async (c) => {
     const ctx = writerCtx(c)
     const b = await body(c)
     const q = c.req.query()
@@ -232,7 +229,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const held = c.req.header('x-separe-freeze')
     return c.json(held ? withHeldFreeze(app.admin, ctx.project.id, ctx.ds.name, held, freezeBy(ctx.access), run) : run())
   })
-  p.post('/data/actions/:dataset', async (c) => {
+  p.post('/data/actions/:dataset', { dryRun: true }, async (c) => {
     const ctx = writerCtx(c)
     const b = await body(c)
     // 0.17: Sanity's action names and shapes, plus release and version actions (src/releases/actions.ts).
@@ -241,7 +238,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
   })
   // TES-533: one action on many documents (src/content/bulk.ts): publish, unpublish, trash, addToRelease, setField,
   // runAction; per-document outcomes, each document through the write pipeline on its own. dryRun first.
-  p.post('/data/bulk/:dataset', async (c) => {
+  p.post('/data/bulk/:dataset', { dryRun: true }, async (c) => {
     const ctx = writerCtx(c)
     const b = await body(c)
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw badRequest('Body: { "ids": [...], "action": "publish" | "unpublish" | "trash" | "addToRelease" | "setField" | "runAction", "params"?, "dryRun"? }')
@@ -249,7 +246,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
   })
   // TES-488: create or update documents matched by a unique field (src/content/upsert.ts), from JSON documents or, TES-489,
   // CSV text (column mapping, references by a unique field; src/dataops/csv.ts). 0.121 (HTTP-11): one route for both.
-  p.post('/data/upsert/:dataset', async (c) => {
+  p.post('/data/upsert/:dataset', { dryRun: true }, async (c) => {
     const ctx = writerCtx(c)
     const b = await body(c)
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw badRequest('Body: { "type", "documents": [...] | "csv": "<CSV text>", "matchBy"?, "publish"?, "dryRun"?, "skipErrors"? } (csv also "mapping"?, "references"?, "lang"?)')
@@ -260,7 +257,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     }
     return c.json(upsertDocuments(app, ctx, { type: b.type, matchBy: b.matchBy, documents: b.documents, publish: b.publish === true, dryRun, skipErrors: b.skipErrors === true }))
   })
-  p.post('/data/validate/:dataset', async (c) => {
+  p.post('/data/validate/:dataset', { whilePaused: true, whileReadOnly: true }, async (c) => {
     const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
     const b = await body(c)
     let docs: Record<string, unknown>[] = b.documents ?? []
@@ -271,7 +268,6 @@ export function registerData(http: Http, app: App, h: Helpers) {
     if (b.query) { const r = app.content.query(ctx, b.query, b.params ?? {}, 'raw').result; docs = docs.concat(Array.isArray(r) ? r : r ? [r] : []) }
     return c.json({ results: app.content.validateDocs(ctx, docs, { forPublish: b.forPublish !== false }) })
   })
-  allowWhilePaused(p, 'POST', '/data/validate/:dataset') // TES-460: answers while saving is paused
   // TES-514: data integrity (src/content/integrity.ts). What stored documents hold that the schema does not describe:
   // the report of a dataset or a type (paged), one document, documents as given (the Studio editor), and the clean-up.
   // Reads need content:read and answer through the caller's own view; the clean-up needs content:write (published
@@ -292,14 +288,13 @@ export function registerData(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(r)
   })
-  p.post('/data/integrity/:dataset/check', async (c) => {
+  p.post('/data/integrity/:dataset/check', { whilePaused: true }, async (c) => {
     const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
     const b = await body(c)
     c.header('Cache-Control', 'private, no-store')
     return c.json(checkBodies(app.content, ctx, b.documents, { moveTargets: b.moveTargets, values: b.values }))
   })
-  allowWhilePaused(p, 'POST', '/data/integrity/:dataset/check') // TES-460: answers while saving is paused
-  p.post('/data/integrity/:dataset/clean', async (c) => {
+  p.post('/data/integrity/:dataset/clean', { dryRun: true }, async (c) => {
     const ctx = writerCtx(c)
     need(ctx.access, 'content:write', ctx.ds.name)
     const b = await body(c)
@@ -385,7 +380,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const folder = assetFolders(app).uploadTarget(ctx, b.folder) // TES-546
     return c.json(assetFolders(app).place(ctx, await app.importAsset(ctx, b.url, { ...b, folder }), folder), 201)
   })
-  p.delete('/assets/:dataset/:assetId', async (c) => {
+  p.delete('/assets/:dataset/:assetId', { dryRun: true }, async (c) => {
     // TES-545: a library file goes with its earlier versions; a private file (a form upload) on its own. dryRun for both.
     const r = await mediaLibrary(app).delete(pctx(c), c.req.param('assetId'), { force: bool(c.req.query('force')), dryRun: bool(c.req.query('dryRun')) })
     return c.json({ ok: true, deleted: r.deleted, versions: r.versions, dryRun: r.dryRun })
@@ -417,6 +412,5 @@ export function registerData(http: Http, app: App, h: Helpers) {
     return c.json({ version: s.version, locales: localeList(project.settings), defaultLocale: project.settings.i18n.defaultLanguage, types: s.def.types, ...(forms.length ? { forms } : {}) })
   })
 
-  http.route('/p/:pid/:ver', p)
 
 }

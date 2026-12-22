@@ -1,5 +1,5 @@
 // HTTP API (internal/ARCHITECTURE.md §8). Instance API under /v1, project API under /p/:projectId/v<version>.
-import { blockedWhileArchived, projectArchived } from '../content/archive.ts' // WS-G (TES-209)
+import { projectArchived } from '../content/archive.ts' // WS-G (TES-209)
 import { bodyLimit } from './body-limit.ts' // WS-Y
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -8,7 +8,8 @@ import { SepareError, badRequest, unauthorized, forbidden, isSqliteBusy, databas
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { holdsNul } from '../lib/names.ts' // TES-509
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
-import { allowedWhilePaused } from './read-only.ts' // TES-460
+import { installModuleMiddleware, registerModuleRoutes } from '../modules/index.ts' // TES-894
+import { Routes, assertRouteFacts, routeOf } from './route-facts.ts' // TES-894
 import { cookieMaxAge, sessionEndedError } from '../auth/sessions.ts' // TES-429
 import type { SessionRow } from '../store/sqlite/admin-store.ts'
 import { assertCan, instancePermissions, type Access, type Principal } from '../auth/permissions.ts'
@@ -24,9 +25,6 @@ import { registerSearchEngines } from './routes/search-engines.ts' // TES-765
 import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
-import { registerNotificationChannels } from './routes/notification-channels.ts' // the notifications module
-import { registerDigests } from './routes/digests.ts' // TES-819: the digests module
-import { registerChat } from './routes/chat.ts' // TES-833: the chat module
 import { safeEqual } from '../auth/crypto.ts'
 
 
@@ -40,7 +38,7 @@ import { registerData } from './routes/data.ts'
 import { registerLive } from './routes/live.ts' // TES-008
 import { fileFollow } from '../media/follow.ts' // TES-477
 import { registerDelivery } from './routes/delivery.ts'
-import { registerForms, FORM_INTAKE_PATH } from './routes/forms.ts'
+import { FORM_INTAKE_PATH } from './routes/forms.ts'
 import { registerStructure } from './routes/structure.ts'
 import { registerIdentity } from './routes/identity.ts'
 import { requestHost, hostOfRequest, PLATFORM_CLIENT_HEADERS } from '../identity/request.ts' // TES-464: trusted proxies
@@ -52,11 +50,10 @@ import { registerTemplates } from './routes/templates.ts' // TES-482 (N1): page 
 import { registerI18n } from './routes/i18n.ts'
 import { registerAgents } from './routes/agents.ts'
 import { registerRoutes } from './routes/routes.ts' // WS-K
-import { registerFeeds } from './routes/feeds.ts' // 0.99 (TES-557): the feeds module
 import { registerRedirects } from './routes/redirects.ts' // WS-K 0.5 (TES-248)
 import { registerDictionary } from './routes/dictionary.ts' // WS-K 0.5 (TES-247)
 import { agents } from '../agent/index.ts'
-import { nearRoutes, routeKeyOf, type RouteInfo } from '../mcp/api.ts' // TES-747: the near-miss routes of a 404
+import { nearRoutes, type RouteInfo } from '../mcp/api.ts' // TES-747: the near-miss routes of a 404
 import { declaresVersion, refusalCode, MCP_UNAUTHORIZED_HINT } from '../mcp/protocol.ts' // TES-747
 import { registerDataops } from './routes/dataops.ts' // WS-E
 import { registerDocs } from './routes/docs.ts'
@@ -64,20 +61,16 @@ import { registerFields } from './routes/fields.ts' // WS-L
 import { registerAgentAccess } from './routes/agent-access.ts' // WS-O
 import { registerInternalHttp, internalPrincipal } from '../mcp/dispatch.ts' // WS-O
 import { registerCache, isMetricsToken } from './routes/cache.ts' // WS-M
-import { registerAutomationSecrets } from './routes/automation-secrets.ts' // TES-281 (WS-E)
-import { registerAutomationAlerts } from './routes/automation-alerts.ts' // TES-281 (0.10, WS-K)
 import { registerMedia } from './routes/media.ts' // WS-P
 import { registerSkills } from './routes/skills.ts' // TES-270
-import { installAnalytics } from '../analytics/index.ts' // WS-N
 import { securityLog } from '../security/log.ts' // TES-767
 import { registerSecurity } from './routes/security.ts' // TES-767
 import { noteError, phase } from '../analytics/collector.ts' // TES-357
 import { requestIdMiddleware } from './request-id.ts' // TES-357
-import { registerAnalytics } from './routes/analytics.ts' // WS-N
 import { registerActivity } from './routes/activity.ts' // 0.34 (TES-365)
 import { registerSavedViews } from './routes/saved-views.ts' // TES-517 (B8): one route set for saved views
 import { registerDashboards } from './routes/dashboards.ts' // TES-518: dashboards, layouts per person, widget data
-import { moduleForPath, moduleEnabled, moduleOff } from '../modules.ts' // 0.17 (WS-C)
+import { moduleEnabled, moduleOff } from '../modules.ts' // 0.17 (WS-C)
 import { registerModules } from './routes/modules.ts' // 0.17 (WS-C)
 import { registerTypeLocks } from './routes/type-locks.ts' // TES-684
 import { registerSignIn } from './routes/sign-in.ts' // TES-537
@@ -86,8 +79,6 @@ import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
 import { registerInbox } from './routes/inbox.ts' // TES-771: the one Inbox, review requests, view subscriptions, approval rules
 import { registerApprovals } from './routes/approvals.ts' // TES-694
-import { registerFirewall } from './routes/firewall.ts' // WS-W
-import { registerTranslation } from './routes/translation.ts' // WS-T
 import { registerReleases } from './routes/releases.ts' // TES-010
 import { registerHistory } from './routes/history.ts' // WS-R (TES-014)
 import { registerRetention } from './routes/retention.ts' // TES-517 (B14)
@@ -98,17 +89,7 @@ import { registerBackups } from './routes/backups.ts' // TES-430
 import { registerOrganizationBackups } from './routes/organization-backups.ts' // TES-925
 import { firewall } from '../firewall/index.ts' // WS-W
 import { registerPreview } from './routes/preview.ts' // TES-009
-import { registerAutomations } from './routes/automations.ts' // TES-281 (WS-M)
 import { registerEmail } from './routes/email.ts' // WS-N
-import { registerInstanceAi } from './routes/ai.ts' // 0.21 (WS-W): Server admin › AI
-import { registerAssistant } from './routes/assistant.ts' // 0.37 (A1, TES-373): the AI assistant
-import { registerProjectAi } from './routes/project-ai.ts' // 0.37 (TES-372)
-import { registerAiInstructions } from './routes/ai-instructions.ts' // TES-551: instructions, preview
-import { registerAiMemory } from './routes/ai-memory.ts' // TES-551 (M4): preferences, proposals
-import { registerAiEvals } from './routes/ai-evals.ts' // TES-551 (M5): feedback, evals, usage per agent, trace export
-import { registerAiAgents } from './routes/ai-agents.ts' // TES-551: agents, runs, approvals, revert, kill switches
-import { registerAiGoals } from './routes/ai-goals.ts' // TES-773: standing goals of agents (dry run: reports, fixes as proposals)
-import { registerAiPersonas } from './routes/ai-personas.ts' // TES-777: the assistant's personas at the three levels
 import { registerOnboarding } from './routes/onboarding.ts' // WS-O: instance doctor, getting started checklist
 import { registerFileMoves } from './routes/file-moves.ts' // TES-509: file moves that wait (files follow their documents)
 import { registerUpdates } from './routes/updates.ts' // TES-355: the update check
@@ -119,14 +100,10 @@ import { registerMembersBulk } from './routes/members-bulk.ts' // feat/org-roles
 import { registerMemberDetail } from './routes/members-detail.ts' // 2026-12-04: one member, the member export
 import { registerInstanceTokens } from './routes/instance-tokens.ts' // TES-475
 import { registerSeeAs } from './routes/see-as.ts' // TES-493
-import { registerProfiles } from './routes/profiles.ts' // TES-483
 import { registerBrand } from './routes/brand.ts' // TES-830
 import { registerCalendar } from './routes/calendar.ts' // TES-501
 import { registerPreviewLinks } from './routes/preview-links.ts' // TES-561
-import { registerComments } from './routes/comments.ts' // TES-521
 import { registerSharing } from './routes/sharing.ts' // TES-556
-import { registerNotes } from './routes/notes.ts' // TES-586
-import { registerDiscussions } from './routes/discussions.ts' // TES-585
 import { registerFiles } from './routes/files.ts' // TES-587: Other files
 import { registerMentions } from './routes/mentions.ts' // TES-482 (N3)
 import { registerSearch } from './routes/search.ts' // TES-432
@@ -139,8 +116,8 @@ import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials
 import { personalTokenFor } from '../mcp/credential.ts' // TES-344
 import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
 import { isEmptyPolicy } from '../mcp/policy.ts' // TES-344
-import { isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
-import { DRY_RUN_ROUTES } from '../mcp/dry-runs.ts' // TES-856: a declared dry run needs no approval
+import { settingsSections } from '../mcp/tools/settings.ts' // TES-894
+import { hasSettingsTier, isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
 import { holdApiCall } from '../mcp/server.ts' // TES-856: an agent's HTTP call of an approval-tier route is held as call_api
 import { INSTANCE_TOKEN_PREFIX, instanceTokenStatus, instanceTokenView, ipAllowed, ipNotAllowed, recordInstanceTokenDenial } from '../identity/instance-tokens.ts' // TES-475
 import { clientIp, geoCountry } from '../identity/request.ts'
@@ -149,16 +126,6 @@ import { cookieName } from '../auth/cookie-name.ts' // TES-746: the port in the 
 import { boundaryAnswer, isPublicProject, projectNotFound, reachesProject } from '../auth/project-boundary.ts' // TES-743
 /** 0.18 (WS-O1): the project id of a project route (/v1/projects/:pid/… or /p/:pid/…). */
 const PROJECT_PATH = /^\/(?:v1\/projects|p)\/([^/]+)/
-/**
- * TES-833: routes whose Authorization header carries another service's own token, verified by the route itself (a chat
- * platform signs its events with a JWT). The one place such routes are listed: every other bearer is a Separe credential.
- */
-const SELF_AUTHENTICATING: [string, RegExp][] = [
-  ['POST', /^\/p\/[^/]+\/[^/]+\/chat\/[^/]+\/events$/],
-]
-const selfAuthenticating = (method: string, path: string) => SELF_AUTHENTICATING.some(([m, re]) => m === method && re.test(path))
-/** TES-434: presence routes (not counted toward apiRequestsPerMonth). */
-const PRESENCE_PATH = /^\/p\/[^/]+\/[^/]+\/data\/presence\//
 
 /**
  * TES-875: 401 token_requires_mcp: a valid personal agent token (tsu_…) or an OAuth token issued for the MCP server,
@@ -230,14 +197,13 @@ export function policyWriteGuard(p: Principal, method: string, path: string): vo
  * runs only inside a call a person approved, and an agent's HTTP call of one is held for a person as call_api (202 with
  * the approval), as the same call over MCP is. People signed in to the Studio are never stopped here.
  */
-/** TES-856: a dry run of a route that declares one (src/mcp/dry-runs.ts): in the query and an object body, or (in-process) in either. */
-function declaredDryRun(app: App, method: string, path: string, query: string | undefined, body: unknown, either = false): boolean {
+/** TES-856: a dry run of a route that declares one (`dryRun` in its facts): in the query and an object body, or (in-process) in either. */
+function declaredDryRun(c: Context<Env>, query: string | undefined, body: unknown, either = false): boolean {
   const inQuery = query === 'true' || query === '1'
   const inBody = typeof body === 'object' && body !== null && !Array.isArray(body) && (body as { dryRun?: unknown }).dryRun === true
   // Over the network both (a route reads one of them); in-process, a tool's dispatch puts it where its route reads it.
   if (either ? !inQuery && !inBody : !inQuery || (body !== undefined && !inBody)) return false
-  const key = routeKeyOf(app, method, path)
-  return !!key && DRY_RUN_ROUTES.has(key)
+  return !!routeOf(c)?.facts.dryRun
 }
 
 /** TES-856: the permission a refused hold names: the admin of the level the route acts at. */
@@ -261,7 +227,8 @@ async function boundaryGuard(app: App, c: Context<Env>, p: Principal, internal: 
   if (!isAgentCaller(p)) return null
   const method = c.req.method, path = c.req.path
   const rule = routeRule(method, path)
-  if (!rule) return null
+  // assertRouteFacts refuses to start with a write route no rule names; a request of one is refused here all the same.
+  if (!rule) { if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && routeOf(c)) throw forbidden(holdPermission(path)); return null }
   const ct = c.req.header('content-type') ?? ''
   let parsed = false, body: unknown
   const readBody = async () => {
@@ -279,9 +246,9 @@ async function boundaryGuard(app: App, c: Context<Env>, p: Principal, internal: 
   if (!reachesTarget(app, p, path, rule.params)) return null
   if (b.tier === 'studio') throw studioOnly(app, b.area!, routeIds(path, rule.params), { read: method === 'GET' || method === 'HEAD' })
   if (personApproved()) return null
-  // A declared dry run (DRY_RUN_ROUTES: the route reads it) changes nothing and needs no approval. It carries dryRun in
+  // A declared dry run (`dryRun` in the route's facts: it reads it) changes nothing and needs no approval. It carries dryRun in
   // the query and, with a JSON object body, in the body too (as call_api sends it), so a route that reads either one checks.
-  if (declaredDryRun(app, method, path, c.req.query('dryRun'), ct ? await readBody() : undefined)) return null
+  if (declaredDryRun(c, c.req.query('dryRun'), ct ? await readBody() : undefined)) return null
   const where = studioUrl(app, b.area!, routeIds(path, rule.params))
   const refuse = (why: string) => new SepareError(403, 'approval_required', `${areaOf(b.area!).label}: an agent's change waits for a person's approval, ${why}`, {
     details: { area: b.area, url: where },
@@ -289,7 +256,7 @@ async function boundaryGuard(app: App, c: Context<Env>, p: Principal, internal: 
   })
   // In-process: a tool's dry run reaches a route that declares one (promote_dataset, import_project_settings, …);
   // any other call that reached the route without being held is refused (its tool decides the tier first).
-  if (internal && declaredDryRun(app, method, path, c.req.query('dryRun'), ct ? await readBody() : undefined, true)) return null
+  if (internal && declaredDryRun(c, c.req.query('dryRun'), ct ? await readBody() : undefined, true)) return null
   if (internal) throw refuse('and this call was not held for one')
   if (ct && !ct.includes('json') && !ct.startsWith('text/')) throw refuse('and only a JSON request can be held')
   const out = await holdApiCall(app, p, { method, path, query: c.req.query(), body: await readBody() })
@@ -498,7 +465,7 @@ export function createHttpApp(app: App) {
   // TES-460: keep the server's busy_timeout in step with a write pause before anything (the session touch) writes.
   http.use('*', (c, next) => { writePause(app); return next() })
   // WS-N: analytics is the outermost middleware (N/W contract): it times every request, including rejected ones.
-  installAnalytics(app, http)
+  installModuleMiddleware(app, http)
   // TES-767: security-related traffic (firewall decisions, probes of secret paths, refused anonymous requests) into the
   // security log, with the firewall module on. It reads the answer, so it sits outside the firewall and the routes.
   http.use('*', async (c, next) => {
@@ -573,7 +540,7 @@ export function createHttpApp(app: App) {
     }
     if (authz?.startsWith('Bearer ') && c.req.path === '/v1/instance/metrics' && isMetricsToken(authz)) {
       // WS-M: the metrics scrape token is not an API token; the route checks it again.
-    } else if (authz?.startsWith('Bearer ') && selfAuthenticating(c.req.method, c.req.path)) {
+    } else if (authz?.startsWith('Bearer ') && routeOf(c)?.facts.ownCredential) {
       // TES-833: the bearer is another service's own token (a chat platform's signed event): the route verifies it, and
       // the request stays anonymous here.
     } else if (authz?.startsWith('Bearer ')) {
@@ -724,10 +691,14 @@ export function createHttpApp(app: App) {
     c.res = new Response(signed.text, { status, headers })
   })
 
-  // 0.17 (WS-C): routes of optional modules that are off answer 404 module_disabled (src/modules.ts).
+  // 0.17 (WS-C): routes of optional modules that are off answer 404 module_disabled (the route's facts: src/server/route-facts.ts).
   http.use('*', async (c, next) => {
-    const m = moduleForPath(c.req.path)
-    if (m && !moduleEnabled(app, m.module, m.projectId) && !m.also?.some((x) => moduleEnabled(app, x, m.projectId))) throw moduleOff(app, m.module, m.projectId)
+    const facts = routeOf(c)?.facts
+    if (facts && facts.module !== 'core' && facts.moduleCheck !== 'route') {
+      const pid = PROJECT_PATH.exec(c.req.path)?.[1]
+      const projectId = pid === undefined ? undefined : safeDecode(pid)
+      if (!moduleEnabled(app, facts.module, projectId) && !facts.openedBy?.some((x) => moduleEnabled(app, x, projectId))) throw moduleOff(app, facts.module, projectId)
+    }
     await next()
   })
 
@@ -752,14 +723,15 @@ export function createHttpApp(app: App) {
     // its website out with 429s by sending requests that are turned away.
     // TES-434: presence (heartbeats, carets, the lists' re-reads) is the Studio's housekeeping, not API usage: a person
     // typing must not use up the quota the website's delivery API lives on.
-    if (oid && ![401, 403, 404, 429].includes(c.res.status) && !PRESENCE_PATH.test(c.req.path)) countApiRequest(app, oid)
+    if (oid && ![401, 403, 404, 429].includes(c.res.status) && !routeOf(c)?.facts.uncounted) countApiRequest(app, oid)
   })
 
   // WS-G (TES-209): archived projects are read-only. Reads and delivery keep working; writes get 409 project_archived.
   // 0.18 (WS-O1): the projects of a suspended organization are read-only too (423 organization_suspended).
   const archiveGuard = async (c: Context<Env>, next: () => Promise<void>) => {
     const pid = c.req.param('pid')
-    if (pid && blockedWhileArchived(c.req.method, c.req.path)) {
+    const route = pid && !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) ? routeOf(c) : null
+    if (pid && route && !route.facts.whileReadOnly) {
       if (app.admin.isArchived(pid)) throw projectArchived(pid)
       const suspended = app.admin.suspendedOrganization(pid)
       // WS-O3 (O3-16): anonymous callers (form posts, hooks) learn that the project is read-only, not the organization's name or id.
@@ -855,12 +827,12 @@ export function createHttpApp(app: App) {
   // TES-460: heavy maintenance of the main SQLite file (full vacuum, rebuild indexes) holds its write lock: changes are
   // refused at once with 503 maintenance_in_progress, reads go on (src/store/maintenance/pause.ts). Here, after CORS,
   // analytics and authentication, so a refused cross-origin request is readable and logged. Routes declared with
-  // allowWhilePaused (src/server/read-only.ts: reads that take a body, MCP, the maintenance route, Stay signed in) pass.
+  // `whilePaused` (src/server/route-facts.ts: reads that take a body, MCP, the maintenance route, Stay signed in) pass.
   http.use('*', async (c, next) => {
     const m = c.req.method
     if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next()
     const p = writePause(app)
-    if (p?.database !== 'main' || allowedWhilePaused(http, m, c.req.path)) return next()
+    if (p?.database !== 'main' || routeOf(c)?.facts.whilePaused) return next()
     const anonymous = (c.get('principal')?.kind ?? 'anonymous') === 'anonymous'
     const e = maintenanceInProgress(p, { anonymous })
     if (c.req.path === '/oauth/token') { // RFC 6749 § 5.2 error shape
@@ -905,99 +877,81 @@ export function createHttpApp(app: App) {
     return u
   }
   const h: Helpers = { userOf, access, accessInside, need, pctx, body, bool, instanceAdmin, instanceOps, setSessionCookie, isSelfOrigin, levelCaller: levelCaller(app, { access, need, instanceAdmin }) }
-  registerIdentity(http, app, h) // WS-B: first, so its request context + audit middleware wrap the other routes
-  registerAgents(http, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
-  registerAuth(http, app, h)
-  registerSignIn(http, app, h) // TES-537: sign-in methods and the magic link
-  registerTwoFactor(http, app, h) // TES-835: required two-factor authentication
-  registerDocs(http, app, h) // built-in documentation for the Studio's Help page
-  registerSkills(http, app, h) // TES-270: agent skills (public)
-  registerProjects(http, app, h)
-  registerData(http, app, h)
-  registerLive(http, app, h) // TES-008: live content (SSE)
-  registerMedia(http, app, h) // WS-P: media library (after data: uploads and DELETE stay there)
-  registerForms(http, app, h) // WS-I (before delivery: /files/private/* must win over /files/:pid/:dataset/:file)
-  registerStructure(http, app, h)
-  registerPlugins(http, app, h) // WS-A: before delivery (its /admin/* SPA fallback would shadow /admin/plugins/*)
-  registerDataops(http, app, h) // WS-E: export/import, snapshots, backups, deploy
-  registerDelivery(http, app, h)
-  registerTaxonomy(http, app, h)
-  registerTree(http, app, h) // 0.37 (K1)
-  registerViews(http, app, h) // 0.54 (TES-448)
-  registerTemplates(http, app, h) // TES-482 (N1)
-  registerI18n(http, app, h)
-  registerRoutes(http, app, h) // WS-K
-  registerFeeds(http, app, h) // 0.99 (TES-557)
-  registerRedirects(http, app, h) // WS-K 0.5: redirect manager
-  registerDictionary(http, app, h) // WS-K 0.5: UI dictionary
-  registerFields(http, app, h) // WS-L
-  registerAgentAccess(http, app, h) // WS-O: personal agent tokens, agent policies, approval requests
+  // TES-894: each area registers in the scope of its module; what a route file does not say about a route comes from here.
+  const core = new Routes(http).scope({ module: 'core' })
+  registerIdentity(core, app, h) // WS-B: first, so its request context + audit middleware wrap the other routes
+  registerAgents(core, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
+  registerAuth(core, app, h)
+  registerSignIn(core, app, h) // TES-537: sign-in methods and the magic link
+  registerTwoFactor(core, app, h) // TES-835: required two-factor authentication
+  registerDocs(core, app, h) // built-in documentation for the Studio's Help page
+  registerSkills(core, app, h) // TES-270: agent skills (public)
+  registerProjects(core, app, h)
+  registerData(core, app, h)
+  registerLive(core, app, h) // TES-008: live content (SSE)
+  registerMedia(core, app, h) // WS-P: media library (after data: uploads and DELETE stay there)
+  registerModuleRoutes(core, app, h) // TES-894: the optional modules (src/modules/index.ts). Before delivery: /files/private/* (forms) must win over /files/:pid/:dataset/:file
+  registerStructure(core, app, h)
+  registerPlugins(core, app, h) // WS-A: before delivery (its /admin/* SPA fallback would shadow /admin/plugins/*)
+  registerDataops(core, app, h) // WS-E: export/import, snapshots, backups, deploy
+  registerDelivery(core, app, h)
+  registerTaxonomy(core, app, h)
+  registerTree(core, app, h) // 0.37 (K1)
+  registerViews(core, app, h) // 0.54 (TES-448)
+  registerTemplates(core, app, h) // TES-482 (N1)
+  registerI18n(core, app, h)
+  registerRoutes(core, app, h) // WS-K
+  registerRedirects(core, app, h) // WS-K 0.5: redirect manager
+  registerDictionary(core, app, h) // WS-K 0.5: UI dictionary
+  registerFields(core, app, h) // WS-L
+  registerAgentAccess(core, app, h) // WS-O: personal agent tokens, agent policies, approval requests
   registerInternalHttp(app, http) // WS-O: MCP management tools dispatch to these routes in-process
-  registerCache(http, app, h) // WS-M: metrics, cache status and invalidation
-  registerAnalytics(http, app, h) // WS-N: analytics API (project and instance)
-  registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
-  registerClientDetails(http, app, h) // TES-700: the client details settings (instance, organization, project)
-  registerNotificationChannels(http, app, h) // the notifications module: channels, rules and deliveries (instance, organization, project)
-  registerDigests(http, app, h) // TES-819: the digests module: digests of a project or organization, and a person's subscriptions
-  registerChat(http, app, h) // TES-833: chat channels: connections, the platform's events, a person's chat accounts
-  registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
-  registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards
-  registerFirewall(http, app, h) // WS-W: firewall settings, test console, events, bans, website snapshot
-  registerSecurity(http, app, h) // TES-767: Security › Sign-ins (core) and Live traffic (firewall module)
-  registerTranslation(http, app, h) // WS-T: glossary, providers, bulk jobs, review
-  registerReleases(http, app, h) // TES-010: releases, release versions, scheduled publishing
-  registerHistory(http, app, h) // WS-R (TES-014): revision retention
-  registerRetention(http, app, h) // TES-517 (B14): every log's retention in one list
-  registerTrash(http, app, h) // 0.40 (TES-387): the Trash (deleted documents and media)
-  registerStorage(http, app, h) // P (TES-013): database and media backends (instance admins)
-  registerDatabase(http, app, h) // Server admin › Database & storage: read-only statistics (sizes by area and table) and maintenance (instance admins)
-  registerBackups(http, app, h) // TES-430: server backups (instance admins)
-  registerOrganizationBackups(http, app, h) // TES-925: the organization's backup policy
-  registerPreview(http, app, h) // TES-009: preview origins, document preview targets, draft-mode tokens
-  registerAutomations(http, app, h) // TES-281 (WS-M): automations API and incoming hooks
-  registerAutomationSecrets(http, app, h) // TES-281: automation secrets (write-only values)
-  registerAutomationAlerts(http, app, h) // TES-281 (0.10, WS-K): automation failure alerts
-  registerEmail(http, app, h) // WS-N: email settings, log, test, suppressions, delivery events
-  registerInstanceAi(http, app, h) // 0.21 (WS-W): the server's LLM
-  registerAssistant(http, app, h) // 0.37 (A1, TES-373): the AI assistant and its conversations
-  registerProjectAi(http, app, h) // 0.37 (TES-372): AI governance per project and the AI log
-  registerAiInstructions(http, app, h) // TES-551: instructions at every level, the prompt preview
-  registerAiAgents(http, app, h) // TES-551: agents (custom agents with the agents module), runs, approvals, revert, kill switches
-  registerAiGoals(http, app, h) // TES-773: standing goals
-  registerAiPersonas(http, app, h) // TES-777
-  registerAiMemory(http, app, h) // TES-551 (M4): your AI preferences, proposed instructions and their review
-  registerAiEvals(http, app, h) // TES-551 (M5): feedback on answers, eval cases and runs, usage per agent, the OTLP trace export
-  registerModules(http, app, h) // 0.17 (WS-C): optional modules (instance switch)
-  registerTypeLocks(http, app, h) // TES-684: type locks
-  registerTasks(http, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
-  registerInbox(http, app, h) // TES-771: the one Inbox
-  registerApprovals(http, app, h) // TES-694: agent calls held outside projects (the instance's and each organization's approvals)
-  registerOnboarding(http, app, h) // WS-O: GET /v1/instance/doctor, project onboarding checklist
-  registerFileMoves(http, app, h) // TES-509: GET /v1/instance/file-moves, POST /v1/instance/file-moves/retry
-  registerUpdates(http, app, h) // TES-355: GET /v1/instance/updates
-  registerSiteAddress(http, app, h) // TES-396: the site address and the first-run wizard's progress
-  registerSearchEngines(http, app, h) // TES-765: GET/PATCH /v1/instance/search-engines
-  registerReachProbe(http, app) // TES-399: the reachability probe for other servers (Server admin › Site address, off by default)
-  registerDeletedProjects(http, app, h) // TES-925
-  registerProjectSnapshots(http, app, h) // TES-925
-  registerOrganizations(http, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
-  registerMembersBulk(http, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)
-  registerMemberDetail(http, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
-  registerInstanceTokens(http, app, h) // TES-475: instance tokens (Server admin › Security › API)
-  registerSeeAs(http, app, h) // TES-493: See as another user
-  registerProfiles(http, app, h) // TES-483: user profiles (the profiles module)
-  registerBrand(http, app, h) // TES-830: brand images of organizations and projects
-  registerCalendar(http, app, h) // TES-501: the publishing calendar
-  registerPreviewLinks(http, app, h) // TES-561: preview links hosted by this server and their public page /preview/<token>
-  registerComments(http, app, h) // TES-521: comments (the comments module)
-  registerSharing(http, app, h) // TES-556: restricted documents, who has access to a document
-  registerNotes(http, app, h) // TES-586: project notes (the notes module)
-  registerDiscussions(http, app, h) // TES-585: project discussions (the discussions module)
-  registerFiles(http, app, h) // TES-587: Other files (files:manage), the orphans report, storage by source
-  registerMentions(http, app, h) // TES-482 (N3): who may be mentioned in page text
-  registerSearch(http, app, h) // TES-432: full-text search and the search index
-  registerPassages(http, app, h) // TES-763: passages of documents and the text of files
-  registerTranscripts(http, app, h) // TES-457: transcribe audio and video, transcripts as WebVTT
+  registerCache(core, app, h) // WS-M: metrics, cache status and invalidation
+  registerActivity(core, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
+  registerClientDetails(core, app, h) // TES-700: the client details settings (instance, organization, project)
+  registerSavedViews(core, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
+  registerDashboards(core, app, h) // TES-518: the instance, organization and project dashboards
+  registerSecurity(core, app, h) // TES-767: Security › Sign-ins (core) and Live traffic (firewall module)
+  registerReleases(core, app, h) // TES-010: releases, release versions, scheduled publishing
+  registerHistory(core, app, h) // WS-R (TES-014): revision retention
+  registerRetention(core, app, h) // TES-517 (B14): every log's retention in one list
+  registerTrash(core, app, h) // 0.40 (TES-387): the Trash (deleted documents and media)
+  registerStorage(core, app, h) // P (TES-013): database and media backends (instance admins)
+  registerDatabase(core, app, h) // Server admin › Database & storage: read-only statistics (sizes by area and table) and maintenance (instance admins)
+  registerBackups(core, app, h) // TES-430: server backups (instance admins)
+  registerOrganizationBackups(core, app, h) // TES-925: the organization's backup policy
+  registerPreview(core, app, h) // TES-009: preview origins, document preview targets, draft-mode tokens
+  registerEmail(core, app, h) // WS-N: email settings, log, test, suppressions, delivery events
+  registerModules(core, app, h) // 0.17 (WS-C): optional modules (instance switch)
+  registerTypeLocks(core, app, h) // TES-684: type locks
+  registerTasks(core, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
+  registerInbox(core, app, h) // TES-771: the one Inbox
+  registerApprovals(core, app, h) // TES-694: agent calls held outside projects (the instance's and each organization's approvals)
+  registerOnboarding(core, app, h) // WS-O: GET /v1/instance/doctor, project onboarding checklist
+  registerFileMoves(core, app, h) // TES-509: GET /v1/instance/file-moves, POST /v1/instance/file-moves/retry
+  registerUpdates(core, app, h) // TES-355: GET /v1/instance/updates
+  registerSiteAddress(core, app, h) // TES-396: the site address and the first-run wizard's progress
+  registerSearchEngines(core, app, h) // TES-765: GET/PATCH /v1/instance/search-engines
+  registerReachProbe(core, app) // TES-399: the reachability probe for other servers (Server admin › Site address, off by default)
+  registerDeletedProjects(core, app, h) // TES-925
+  registerProjectSnapshots(core, app, h) // TES-925
+  registerOrganizations(core, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
+  registerMembersBulk(core, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)
+  registerMemberDetail(core, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
+  registerInstanceTokens(core, app, h) // TES-475: instance tokens (Server admin › Security › API)
+  registerSeeAs(core, app, h) // TES-493: See as another user
+  registerBrand(core, app, h) // TES-830: brand images of organizations and projects
+  registerCalendar(core, app, h) // TES-501: the publishing calendar
+  registerPreviewLinks(core, app, h) // TES-561: preview links hosted by this server and their public page /preview/<token>
+  registerSharing(core, app, h) // TES-556: restricted documents, who has access to a document
+  registerFiles(core, app, h) // TES-587: Other files (files:manage), the orphans report, storage by source
+  registerMentions(core, app, h) // TES-482 (N3): who may be mentioned in page text
+  registerSearch(core, app, h) // TES-432: full-text search and the search index
+  registerPassages(core, app, h) // TES-763: passages of documents and the text of files
+  registerTranscripts(core, app, h) // TES-457: transcribe audio and video, transcripts as WebVTT
 
+  assertRouteFacts(http, (method, path) => routeRule(method, path) !== null) // TES-894: a route without facts, or a write route without an agent tier, does not start the server
+  const untiered = settingsSections().filter((x) => !hasSettingsTier(x.scope, x.section)) // TES-894: the same for the sections of update_settings
+  if (untiered.length) throw new Error(`Settings sections without an agent tier (SETTINGS_SECTIONS, src/auth/agent-boundaries.ts): ${untiered.map((x) => `${x.scope}/${x.section}`).join(', ')}`)
   return http
 }

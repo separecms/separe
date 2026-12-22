@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { MemoryTransport } from '../src/email/mailer.ts'
 import { agents } from '../src/agent/index.ts'
-import { callDeciders } from '../src/agent/tasks.ts'
+import { callDeciders } from '../src/agent/tool-call-tasks.ts'
 
 const h = await securityHarness()
 after(() => h.cleanup())

@@ -1,7 +1,6 @@
 // Meta, first-run setup, login (with TOTP second step), logout, current user, invitation acceptance.
 // Account management, users admin, roles, invitations and audit live in ./identity.ts.
 import { nameUpdate } from '../../identity/names.ts'
-import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Context } from 'hono'
 import { skillsLlms } from '../../skills/index.ts' // TES-270
 import { instanceLlmsTxt, instanceLlmsFull, agentQuickstart } from './docs.ts'
@@ -288,7 +287,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json({ session: sessionOf(app, currentSession(c)) })
   })
-  http.post('/v1/auth/session', (c) => {
+  http.post('/v1/auth/session', { whilePaused: true }, (c) => {
     c.header('Cache-Control', 'private, no-store')
     currentSession(c)
     const cookie = getCookie(c, cookieName(c, 'separe_session'))!
@@ -297,7 +296,6 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     if (s.session.remember) h.setSessionCookie(c, cookie, s.session)
     return c.json({ session: sessionOf(app, s.session, Date.parse(s.session.lastSeenAt)) }) // the time of this touch
   })
-  allowWhilePaused(http, 'POST', '/v1/auth/session') // TES-460: answers while saving is paused
   http.get('/v1/auth/me', (c) => {
     const p = c.get('principal')
     if (p.kind === 'token') {

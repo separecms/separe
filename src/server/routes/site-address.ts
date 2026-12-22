@@ -68,7 +68,7 @@ export function registerSiteAddress(http: Http, app: App, h: Helpers) {
     return c.json({ ...r, siteAddress: siteAddressView(app) })
   })
 
-  http.put('/v1/instance/site-address', async (c) => {
+  http.put('/v1/instance/site-address', { dryRun: true }, async (c) => {
     const me = h.instanceAdmin(c)
     const b = await h.body<Record<string, unknown>>(c)
     if (b.graceDays !== undefined && typeof b.graceDays !== 'number') throw new SepareError(422, 'invalid_site_address', 'graceDays must be a number of days', { hint: 'For example { "graceDays": 30 }' })
@@ -97,7 +97,7 @@ export function registerSiteAddress(http: Http, app: App, h: Helpers) {
 
   // TES-417 (0.44): the base domain of project hosts (<projectId>.<base>/v1/…). null turns them off. The wildcard DNS
   // lookup is reported (check, warnings) but does not block: the record may come later.
-  http.put('/v1/instance/site-address/base-domain', async (c) => {
+  http.put('/v1/instance/site-address/base-domain', { dryRun: true }, async (c) => {
     const me = h.instanceAdmin(c)
     const b = await h.body<Record<string, unknown>>(c)
     if (!('baseDomain' in b)) throw new SepareError(422, 'invalid_base_domain', 'baseDomain is required: a domain such as api.example.com, or null to turn project hosts off', { hint: 'For example { "baseDomain": "api.example.com", "dryRun": true }' })

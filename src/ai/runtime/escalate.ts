@@ -53,7 +53,7 @@ export function recordEscalation(app: App, run: Run, agent: AgentProfile, a: Esc
 /** How many questions a run asked so far. */
 export const escalationsOf = (app: App, run: Run) => runApprovals(app.admin.db).list(run.projectId, { runId: run.id }).filter((x) => x.reason === 'escalation').length
 
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerEscalateTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   const p = tc.access.principal
   const selfId = p.kind === 'token' ? p.token.agentId ?? null : null
   if (!selfId || !moduleEnabled(tc.app, 'agents', tc.project.id) || !agentOfProject(tc.app, tc.project.id, selfId)) return []

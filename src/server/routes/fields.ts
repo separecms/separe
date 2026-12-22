@@ -1,6 +1,5 @@
 // WS-L field types: the registry (GET /v1/field-types), oEmbed resolution for embed fields, address search for
 // geopoint fields. (0.17: the ACF converter is CLI only: `separe migration import-acf`.) Every route authenticates; outbound fetches are rate limited and SSRF-guarded.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
@@ -44,7 +43,7 @@ export function registerFields(http: Http, app: App, h: Helpers) {
     return c.json({ categories: FIELD_CATEGORIES, fieldTypes: types })
   })
 
-  http.post('/v1/projects/:pid/embed/resolve', async (c) => {
+  http.post('/v1/projects/:pid/embed/resolve', { whilePaused: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:write')
     limit(`embed:${a.projectId}`, EMBED_PER_MINUTE, 'embed')
     const b = await body<{ url?: unknown; providers?: unknown; fresh?: unknown }>(c)
@@ -54,7 +53,6 @@ export function registerFields(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(r)
   })
-  allowWhilePaused(http, 'POST', '/v1/projects/:pid/embed/resolve') // TES-460: answers while saving is paused
 
   // TES-388: the Meta app token for Instagram and Facebook embeds (write-only; src/media/embed-settings.ts).
   http.get('/v1/projects/:pid/embed/settings', (c) => {
@@ -62,7 +60,7 @@ export function registerFields(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(describeEmbedSettings(app, a.projectId))
   })
-  http.patch('/v1/projects/:pid/embed/settings', async (c) => {
+  http.patch('/v1/projects/:pid/embed/settings', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body<{ metaToken?: unknown; dryRun?: unknown }>(c)
     const r = setProjectEmbedSettings(app, a.projectId, b, dry(c, b))
@@ -74,7 +72,7 @@ export function registerFields(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(describeInstanceEmbedSettings(app))
   })
-  http.patch('/v1/instance/embed/settings', async (c) => {
+  http.patch('/v1/instance/embed/settings', { dryRun: true }, async (c) => {
     h.instanceAdmin(c)
     const b = await body<{ metaToken?: unknown; dryRun?: unknown }>(c)
     const r = setInstanceEmbedSettings(app, b, dry(c, b))
@@ -87,7 +85,7 @@ export function registerFields(http: Http, app: App, h: Helpers) {
     h.instanceAdmin(c)
     return c.json(describeGeocodeSettings(app))
   })
-  http.patch('/v1/instance/geocode', async (c) => {
+  http.patch('/v1/instance/geocode', { dryRun: true }, async (c) => {
     h.instanceAdmin(c)
     const b = await body<Record<string, unknown>>(c)
     const r = updateGeocodeSettings(app, b, dry(c, b))
@@ -96,7 +94,7 @@ export function registerFields(http: Http, app: App, h: Helpers) {
   })
 
   // WS-G (TES-179): re-resolve embed previews older than olderThanDays (default 30) or never resolved; dryRun reports.
-  http.post('/v1/projects/:pid/embeds/refresh', async (c) => {
+  http.post('/v1/projects/:pid/embeds/refresh', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:write')
     const b = await body<{ dataset?: unknown; ids?: unknown; olderThanDays?: unknown; limit?: unknown; dryRun?: unknown }>(c)
     const project = app.project(a.projectId)

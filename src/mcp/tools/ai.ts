@@ -39,14 +39,14 @@ const MODEL_ENTRY = { type: 'object', additionalProperties: false, required: ['p
 const query = (a: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== '').map((k) => [k, String(a[k])]))
 
 // TES-517: one test tool with scope (was test_project_ai for the project and test_ai for the server).
-registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
+export const registerAiKeyTools = () => registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
   name: 'test_ai', toolset: 'ai', title: 'Test the AI models', group: 'ai', perm: 'admin', module: 'ai', annotations: { title: 'Test the AI models', ...ANN.read, openWorldHint: true },
   policyFor: (a) => (a.scope === 'instance' ? { group: 'instance', readOnly: true } : a.scope === 'organization' ? { group: 'organizations', readOnly: true } : undefined),
   description: 'Make one tiny call to each model; results[] has the time and short answer of each. Nothing is saved. Instance admins only (403 otherwise). ' +
     'scope "project" (default): this project\'s set, or a draft passed as models (validated like the "ai" settings section; null = the server\'s chain). ' +
-    'scope "instance": the server\'s LLM in effect: the main model and every fallback of Server admin › AI, and each purpose chain under purposes. ' +
+    'scope "instance": the server\'s models (Server admin › AI), and each purpose chain under purposes. ' +
     'scope "organization": its AI connection (its administrators too). ' +
-    '409 llm_not_configured when no model has a connection; 422 llm_test_failed with a hint when the main model (of the default chain or of a purpose chain) fails; a failing fallback shows ok: false in its result.',
+    '409 llm_not_configured when no model has a connection; 422 llm_test_failed when a chain\'s main model fails; a failing fallback shows ok: false.',
   inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose models'), organizationId: organizationIdProp, models: { type: ['array', 'null'], maxItems: 10, description: 'scope project: a draft set to test instead of the saved one', items: MODEL_ENTRY } }),
   run: (a) => {
     const scope = scopeOf(env, a, ['project', 'organization', 'instance'])
@@ -56,7 +56,7 @@ registerScopedTools((env) => (moduleEnabled(env.app, 'ai', env.project?.id) ? [{
   },
 }] : []))
 
-registerToolProvider((tc: ToolContext) => {
+export const registerAiSettingsTools = () => registerToolProvider((tc: ToolContext) => {
   const pid = tc.project.id
   const base = `/v1/projects/${pid}/ai`
   const tools: Tool[] = [

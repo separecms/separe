@@ -5,21 +5,27 @@
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
-import { DRY_RUN_ROUTES } from './dry-runs.ts'
+import type { Hono } from 'hono'
+import { factsOf, routeAt } from '../server/route-facts.ts' // TES-894
 
 const INTERNAL = Symbol('separe.internalPrincipal')
 /** TES-517 (B14): set only by PATCH …/retention, the one route that changes a project's log retention. */
 const RETENTION = Symbol('separe.retentionWrite')
-interface Requester { request(input: string, init?: RequestInit, env?: unknown): Response | Promise<Response>; routes?: { method: string; path: string; handler: unknown }[] }
-const apps = new WeakMap<App, Requester>()
+const apps = new WeakMap<App, Hono<any>>()
 
 /** Called once by createHttpApp(). */
-export function registerInternalHttp(app: App, http: Requester) { apps.set(app, http) }
+export function registerInternalHttp(app: App, http: Hono<any>) { apps.set(app, http) }
 
-/** 0.17: the HTTP route table (call_api, describe_api); `dryRun` is declared in ./dry-runs.ts (DEAD-2), never guessed. */
+/** 0.17: the HTTP route table (call_api, describe_api); `dryRun` is declared with the route (src/server/route-facts.ts). */
 export function routeTable(app: App): { method: string; path: string; handler: unknown; dryRun: boolean }[] {
+  return (apps.get(app)?.routes ?? []).map((r) => ({ method: r.method, path: r.path, handler: r.handler, dryRun: !!factsOf(r)?.dryRun }))
+}
+
+/** TES-712: the registered route (`METHOD pattern`) that answers a concrete path and whether it takes a dry run; null for none (plugin routes). */
+export function routeFor(app: App, method: string, path: string): { key: string; dryRun: boolean } | null {
   const http = apps.get(app)
-  return (http?.routes ?? []).map((r) => ({ ...r, dryRun: DRY_RUN_ROUTES.has(`${r.method} ${r.path.replace(/\/$/, '')}`) }))
+  const m = http && routeAt(http, method, path)
+  return m && m.route.method === method ? { key: `${method} ${m.route.path.replace(/\/$/, '')}`, dryRun: !!m.facts.dryRun } : null
 }
 
 /** True on the retention route's own writes through an area's settings route (never from the network or a tool). */

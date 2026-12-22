@@ -21,7 +21,7 @@ export function registerFileMoves(http: Http, app: App, h: Helpers) {
     return c.json({ status: check.status, message: check.message, ...(check.hint ? { hint: check.hint } : {}), maxAttempts: MAX_ATTEMPTS, ...report })
   })
 
-  http.post(`${F}/retry`, async (c) => {
+  http.post(`${F}/retry`, { dryRun: true }, async (c) => {
     h.instanceAdmin(c)
     c.header('Cache-Control', 'no-store')
     const b = await h.body<{ ids?: unknown; dryRun?: unknown }>(c)

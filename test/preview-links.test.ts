@@ -3,6 +3,7 @@
 // type, more than its creator); expiry, revoking, a deleted target, a creator who lost access; the public page, its
 // headers, the wrong-link limit; the settings; activity; the MCP tools.
 import { test, after } from 'node:test'
+import { moduleAt } from './route-module.ts'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 
@@ -12,7 +13,6 @@ process.env.SEPARE_TRUSTED_PROXIES = 'loopback' // in-process requests are loopb
 delete process.env.SEPARE_SECRET_KEY // the first half runs on a server without a key: a link is shown once
 const { securityHarness } = await import('./security-helpers.ts')
 const { activityEvents } = await import('./activity-helpers.ts')
-const { moduleForPath } = await import('../src/modules.ts')
 const { previewLinks, PREVIEW_LINK_LIMITS } = await import('../src/preview-links/service.ts')
 const { sha256 } = await import('../src/lib/ids.ts')
 
@@ -97,8 +97,8 @@ test('setup: content, files and members', async () => {
 
 // ------------------------------------------------------------------------------------------------ who can share
 test('core: no module gates the routes, the tools are listed, editors share by default', async () => {
-  assert.equal(moduleForPath(`${L}/plk_x`), null, 'no module gate')
-  assert.equal(moduleForPath('/preview/abc'), null)
+  assert.equal(moduleAt(h.http, `${L}/plk_x`), 'core', 'no module gate')
+  assert.equal(moduleAt(h.http, '/preview/abc'), 'core')
   const names = (await rpc(await h.token(['admin']), 'tools/list')).tools.map((t: any) => t.name)
   for (const n of ['create_preview_link', 'list_preview_links', 'update_preview_link', 'revoke_preview_links']) assert.ok(names.includes(n), n)
   const s = await call('GET', `${L}/settings`)

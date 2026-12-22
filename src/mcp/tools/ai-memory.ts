@@ -17,7 +17,7 @@ import { moduleEnabled } from '../../modules.ts'
 
 const { obj, dryRun } = toolHelpers
 
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerAiMemoryTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   const P = `/v1/projects/${tc.project.id}/ai`
   // 0.121: the eval tools (agents module) need the AI module too: while AI is off, none of these is offered.
   if (!moduleEnabled(tc.app, 'ai', tc.project.id)) return []
@@ -113,7 +113,7 @@ function personOf(app: App, cred: McpCredential) {
   return user
 }
 
-registerGlobalToolProvider(({ app, credential: cred }): GlobalTool[] => [
+export const registerAiPreferenceTools = () => registerGlobalToolProvider(({ app, credential: cred }): GlobalTool[] => [
   {
     name: 'list_my_ai_preferences', toolset: 'ai', title: 'My AI preferences', group: 'ai', annotations: { title: 'My AI preferences', ...ANN.read },
     description: 'The AI preferences of the person this connection acts for (Account › AI in the Studio): instructions every AI they use follows ("Answer in Slovak"), and the proposals waiting for them. They are part of the instructions you get for this person. ' +

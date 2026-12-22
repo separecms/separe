@@ -40,28 +40,29 @@ export function registerInstanceAi(http: Http, app: App, h: Helpers) {
 
   for (const level of ['instance', 'organization'] as const) {
     const base = level === 'instance' ? '/v1/instance/ai' : '/v1/organizations/:oid/ai'
-    http.get(base, (c) => c.json(view(owner(c, level, false).org)))
-    http.patch(base, async (c) => { // TES-517: PATCH merges (the lists it sends replace)
+    const r = http.scope({ moduleCheck: level === 'organization' ? 'route' : 'gate' }) // an organization's is checked by `owner`, after who asks
+    r.get(base, (c) => c.json(view(owner(c, level, false).org)))
+    r.patch(base, { dryRun: true }, async (c) => { // TES-517: PATCH merges (the lists it sends replace)
       const { org, by } = owner(c, level, true)
       const { dryRun, verify, ...patch } = await json(c)
       const dry = flag(dryRun, 'dryRun') || c.req.query('dryRun') === 'true'
-      const r = await putInstanceLlm(app, patch, { dryRun: dry, verify: flag(verify, 'verify'), by }, org)
-      if (r.saved) {
-        const main = r.settings.models[0]
-        record(c, org, 'updated', { provider: main ? r.settings.providers.find((p) => p.id === main.provider)?.kind ?? null : 'none', model: main?.model ?? null, fields: r.fields, apiKey: r.key, secrets: r.secretsChanged, verified: !!r.verify,
-          fallbacks: r.settings.models.slice(1).map((m) => `${m.provider}:${m.model ?? 'default'}`),
-          purposes: Object.fromEntries(Object.entries(r.settings.purposes).map(([p, list]) => [p, list.map((m) => `${m.provider}:${m.model ?? 'default'}`)])) })
+      const saved = await putInstanceLlm(app, patch, { dryRun: dry, verify: flag(verify, 'verify'), by }, org)
+      if (saved.saved) {
+        const main = saved.settings.models[0]
+        record(c, org, 'updated', { provider: main ? saved.settings.providers.find((p) => p.id === main.provider)?.kind ?? null : 'none', model: main?.model ?? null, fields: saved.fields, apiKey: saved.key, secrets: saved.secretsChanged, verified: !!saved.verify,
+          fallbacks: saved.settings.models.slice(1).map((m) => `${m.provider}:${m.model ?? 'default'}`),
+          purposes: Object.fromEntries(Object.entries(saved.settings.purposes).map(([p, list]) => [p, list.map((m) => `${m.provider}:${m.model ?? 'default'}`)])) })
       }
-      return c.json({ ...view(org), ...(dry ? { dryRun: true, preview: { settings: r.settings } } : {}), verify: r.verify })
+      return c.json({ ...view(org), ...(dry ? { dryRun: true, preview: { settings: saved.settings } } : {}), verify: saved.verify })
     })
-    http.delete(base, (c) => {
+    r.delete(base, (c) => {
       const { org } = owner(c, level, true)
       resetInstanceLlm(app, org)
       record(c, org, 'reset')
       return c.json(view(org))
     })
-    http.post(`${base}/test`, async (c) => c.json(await testCurrentLlm(app, owner(c, level, true).org)))
-    http.post(`${base}/models`, async (c) => {
+    r.post(`${base}/test`, async (c) => c.json(await testCurrentLlm(app, owner(c, level, true).org)))
+    r.post(`${base}/models`, async (c) => {
       const { org } = owner(c, level, true)
       return c.json(await listInstanceModels(app, await json(c), org))
     })

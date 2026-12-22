@@ -550,13 +550,44 @@ The stamp, with any missing files it runs first, is one transaction. Numbers con
 
 ## Optional modules
 
-Every new large optional area is built as a **core module** from the start, through `src/modules.ts`:
+Every new large optional area is built as a **core module** from the start:
 
 - **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, comments, discussions, notes, feeds, knowledge bases, chat channels. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
 - **What does not:** core content work (releases, scheduling, webhooks, activity, tasks, MCP), features a project opts into in its schema (Notion-style types, page trees, taxonomies) and plugins, which already have their own switch.
 - **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project.
 - **While off:** no Studio screens, navigation or settings, no MCP tools, routes answer `404 module_disabled` with a hint, and no background jobs run.
 - **Done means:** tests for each level and the gated routes and tools, an e2e that turns it off and on, a section in `docs/self-hosting/modules.md` saying what it adds and what stays when it is off, and an upgrade rule for instances that already store a module list.
+
+### Declaring a module
+
+A module is declared in two places:
+
+- **`MODULES` and `MODULE_INFO` in `src/modules.ts`:** the name, the texts and what it requires. This table imports nothing, so scripts and the CLI read it without loading the server.
+- **`src/modules/<name>.ts`:** everything it adds to the server, as one `defineModule` entry in the list of `src/modules/index.ts`.
+
+```ts
+// src/modules/example.ts
+import { installExample, startExampleJobs } from '../example/service.ts'
+import { registerExample } from '../server/routes/example.ts'
+import { registerExampleTools } from '../mcp/tools/example.ts'
+import { EXAMPLE_WIDGETS } from '../dashboards/widgets/example.ts'
+import { defineModule } from './define.ts'
+
+export const example = defineModule({
+  name: 'example',
+  adds: () => ({ tools: [registerExampleTools], widgets: EXAMPLE_WIDGETS }),
+  install: installExample,      // listeners and hooks, when an App is made
+  routes: [registerExample],    // registered with the module as their fact
+  jobs: startExampleJobs,       // timers and workers, when the server starts
+})
+```
+
+- **`adds`** fills the core's registries: `tools`, `widgets`, `tasks` (kinds in the Inbox), `datasetFields`, `settings` (keys of `project.settings`), `fileSections` (sections of the settings file) and `doctorChecks`. It is a function, because the features import each other while the files load.
+- **`install`, `routes` and `jobs`** run whether the module is on or off. The switch is asked when a request, a tool call or a job runs. Name the module in a periodic job: `app.jobs.every(name, { module, … })`.
+- **`middleware`, `stop` and `openedBy`** are for the rare cases (`src/modules/define.ts`).
+- **The order of the list** is the order of the hooks and routes. The core's hooks run before the modules' hooks.
+
+The core registers no module by name. Removing a module is removing its entry, and `test/module-definitions.test.ts` checks that for each one.
 
 ## HTTP routes
 
@@ -576,7 +607,33 @@ export function registerExample(http: Http, app: App, h: Helpers) {
 }
 ```
 
-Add one `registerExample(http, app, h)` line to `src/server/http.ts`. Use `h.access` and `h.need` for permission checks, and `h.body(c)` to parse JSON bodies. A route served at each level (the same path under `/v1/instance`, `/v1/organizations/:oid` and `/v1/projects/:pid`) asks `h.levelCaller(c, level, { write, module })` instead: the level's check, the module switch at that level (organization paths are not in the module table), and whether the caller may change what the level stores (`src/server/routes/levels.ts`). Project API routes live under `/p/:pid/:ver/...`. Where a route lives: content under `/p/:pid/:ver/…`, a project's management under `/v1/projects/:pid/…`, an organization's under `/v1/organizations/:oid/…`, and everything that reads or changes the whole instance (it needs an instance admin or an instance token) under `/v1/instance/…`. The signed-in account is `/v1/auth/…`; catalogs any member reads (`/v1/docs`, `/v1/skills`, `/v1/plugins/catalog`, `/v1/field-types`) and a person's own things (`/v1/views`, `/v1/profiles`, `/v1/calendar/feeds`) stay at `/v1/`.
+For a core area, add one `registerExample(core, app, h)` line to `src/server/http.ts`. For an optional module, put it in the `routes` of its definition ([Declaring a module](#declaring-a-module)). Use `h.access` and `h.need` for permission checks, and `h.body(c)` to parse JSON bodies. A route served at each level (the same path under `/v1/instance`, `/v1/organizations/:oid` and `/v1/projects/:pid`) asks `h.levelCaller(c, level, { write, module })` instead: the level's check, the module switch at that level (the HTTP layer checks the module of the project or the instance only), and whether the caller may change what the level stores (`src/server/routes/levels.ts`). Project API routes live under `/p/:pid/:ver/...`. Where a route lives: content under `/p/:pid/:ver/…`, a project's management under `/v1/projects/:pid/…`, an organization's under `/v1/organizations/:oid/…`, and everything that reads or changes the whole instance (it needs an instance admin or an instance token) under `/v1/instance/…`. The signed-in account is `/v1/auth/…`; catalogs any member reads (`/v1/docs`, `/v1/skills`, `/v1/plugins/catalog`, `/v1/field-types`) and a person's own things (`/v1/views`, `/v1/profiles`, `/v1/calendar/feeds`) stay at `/v1/`.
+
+### Route facts
+
+`http` is a `Routes` (`src/server/route-facts.ts`). A route declares its facts where it is registered, as an optional argument before the handler; nothing else lists routes by path:
+
+```ts
+const r = http.scope({ base: '/p/:pid/:ver', module: 'notes' })   // facts and a path prefix for a group of routes
+r.get('/notes/:dataset', (c) => …)
+r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => …)       // the route's own facts win
+```
+
+- **`module`:** the optional module the route belongs to, or `'core'`. It comes from the scope the area is registered in. While the module is off the route answers `404 module_disabled`.
+- **`moduleCheck: 'route'`:** the route asks for the module itself, after its permission check (`h.levelCaller` at an organization's level).
+- **`dryRun`:** the route takes `dryRun: true`. `call_api` and `describe_api` offer it, and it needs no approval.
+- **`whilePaused`:** a write method that still answers while saving is paused for database maintenance: a read that takes a body.
+- **`whileReadOnly`:** a write method that is served for an archived project: a read that takes a body, or a request that takes access or work away.
+
+The server does not start with a route that has no module, a route registered past `Routes`, or a write route without an agent tier. The tiers stay in one table, `ROUTE_RULES` in `src/auth/agent-boundaries.ts`, so that a reviewer reads all boundaries in one place.
+
+`test/route-facts.test.ts` compares the facts of every route and MCP tool with `test/fixtures/route-facts.txt` and `tool-facts.txt`. After a new route or a deliberate change, update them and review the difference:
+
+```bash
+UPDATE_FACTS=1 npm test -- test/route-facts.test.ts
+```
+
+### Methods
 
 Methods follow one rule (TES-715):
 
@@ -637,7 +694,7 @@ Every tool declares its metadata in its own definition. Nothing is derived from 
 
 The types require `group` and `annotations`, and `test/mcp-tool-metadata.test.ts` checks every tool.
 
-Add one `import './example.ts'` line to `src/mcp/tools/index.ts`. Providers run per request, so descriptions can include live project state (`digest` is the schema digest). Tools with `perm` are hidden from tokens that lack it. Throw `SepareError` for domain errors: they become `isError: true` results with the error envelope. Document the tool in [docs/reference/mcp-tools.md](docs/reference/mcp-tools.md).
+Add one `import './example.ts'` line to `src/mcp/tools/index.ts`. The tools of an optional module are registered by its definition instead: export a function that calls `registerToolProvider` and list it in `adds.tools` ([Declaring a module](#declaring-a-module)). Providers run per request, so descriptions can include live project state (`digest` is the schema digest). Tools with `perm` are hidden from tokens that lack it. Throw `SepareError` for domain errors: they become `isError: true` results with the error envelope. Document the tool in [docs/reference/mcp-tools.md](docs/reference/mcp-tools.md).
 
 Since 0.3 (WS-O):
 

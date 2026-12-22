@@ -162,7 +162,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return c.json(fieldsFromHtml(b.html))
   })
 
-  http.post('/v1/projects/:pid/forms', async (c) => {
+  http.post('/v1/projects/:pid/forms', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const dataset = c.req.query('dataset') ?? b.dataset
@@ -206,7 +206,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
       endpoint: { type: t.name, dataset: ds.name, url, snippets: formSnippets({ endpoint: url, type: t }) } })
   })
 
-  http.patch('/v1/projects/:pid/forms/:type', async (c) => {
+  http.patch('/v1/projects/:pid/forms/:type', { dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const { dryRun: d, force: f, dataset, ...update } = b ?? {}
@@ -258,7 +258,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return c.body(submissionsCsv(t, submissions), 200, { 'content-type': 'text/csv; charset=utf-8' })
   })
 
-  http.patch('/p/:pid/:ver/forms/:dataset/:type/submissions', async (c) => {
+  http.patch('/p/:pid/:ver/forms/:dataset/:type/submissions', { dryRun: true }, async (c) => {
     const ctx = ctxOf(c); need(ctx.access, 'content:publish', ctx.ds.name)
     const t = submissionType(app, ctx, c.req.param('type'))
     const b = await body(c)
@@ -288,7 +288,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
   })
 
   // ------------------------------------------------------------------ private assets
-  http.get('/p/:pid/:ver/assets/private-url/:dataset/:assetId', (c) => {
+  http.get('/p/:pid/:ver/assets/private-url/:dataset/:assetId', { module: 'core' }, (c) => {
     const ctx = ctxOf(c); need(ctx.access, 'content:read', ctx.ds.name)
     c.header('Cache-Control', 'private, no-store')
     // Through the principal's view: a private asset is only signable when its documents are readable (WS-B scopes).
@@ -296,7 +296,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return c.json(signedAssetUrl(app, ctx, c.req.param('assetId'), ttl !== undefined ? Number(ttl) : undefined))
   })
 
-  http.get('/files/private/:pid/:file', async (c) => {
+  http.get('/files/private/:pid/:file', { module: 'core' }, async (c) => {
     const pid = c.req.param('pid'), file = c.req.param('file')
     // Same answer for "no such file" and "bad signature": a probe learns nothing about which files exist.
     if (!PRIVATE_FILE_RE.test(file) || !/^[a-z0-9]{1,64}$/.test(pid)) throw fileNotFound(pid)

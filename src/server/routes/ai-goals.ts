@@ -28,19 +28,19 @@ export function registerAiGoals(http: Http, app: App, h: Helpers) {
   const B = '/v1/projects/:pid/ai/agents/:id/goals'
 
   http.get(B, (c) => { const a = access(c); noStore(c); return c.json(listGoals(app, a, agent(c, a))) })
-  http.post(B, async (c) => {
+  http.post(B, { dryRun: true }, async (c) => {
     const a = access(c)
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
     const r = createGoal(app, a, agent(c, a), rest, { dryRun: dry })
     return c.json(r, dry ? 200 : 201)
   })
   http.get(`${B}/:goal`, (c) => { const a = access(c); noStore(c); return c.json(getGoal(app, a, agent(c, a), c.req.param('goal')!)) })
-  http.put(`${B}/:goal`, async (c) => {
+  http.put(`${B}/:goal`, { dryRun: true }, async (c) => {
     const a = access(c)
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
     return c.json(updateGoal(app, a, agent(c, a), c.req.param('goal')!, rest, { dryRun: dry }))
   })
-  http.delete(`${B}/:goal`, (c) => {
+  http.delete(`${B}/:goal`, { dryRun: true }, (c) => {
     const a = access(c)
     return c.json(deleteGoal(app, a, agent(c, a), c.req.param('goal')!, { dryRun: c.req.query('dryRun') === 'true' }))
   })

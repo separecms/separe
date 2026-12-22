@@ -98,7 +98,7 @@ export function registerFirewall(http: Http, app: App, h: Helpers) {
     const s = fw().projectSettings(a.projectId)
     return c.json({ firewall: s, status: status(s, a.projectId), catalog: catalog(app, 'project'), canWrite: can(a, 'firewall:write') })
   })
-  http.patch(P, async (c) => {
+  http.patch(P, { dryRun: true }, async (c) => {
     const a = writer(c)
     const b = await body<Record<string, unknown>>(c)
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))
@@ -171,7 +171,7 @@ export function registerFirewall(http: Http, app: App, h: Helpers) {
     const s = fw().instanceSettings()
     return c.json({ firewall: s, status: status(s, '*'), catalog: catalog(app, 'instance'), canWrite: true })
   })
-  http.patch(I, async (c) => {
+  http.patch(I, { dryRun: true }, async (c) => {
     const u = instanceAdmin(c)
     const b = await body<Record<string, unknown>>(c)
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))
@@ -218,7 +218,7 @@ export function registerFirewall(http: Http, app: App, h: Helpers) {
    * lists), or `{}` (download SEPARE_FIREWALL_LISTS_URL). `dryRun` shows the change, `force` allows a version that is
    * not newer than the active one.
    */
-  http.post(`${I}/lists`, async (c) => {
+  http.post(`${I}/lists`, { dryRun: true }, async (c) => {
     const u = instanceAdmin(c)
     const b = await body<Record<string, unknown>>(c)
     for (const k of Object.keys(b)) if (!['document', 'reset', 'dryRun', 'force'].includes(k)) throw new SepareError(400, 'invalid_firewall_lists', `Unknown field ${k}`, { hint: 'Fields: document (a lists document), reset, dryRun, force. Without document and reset, the server downloads SEPARE_FIREWALL_LISTS_URL' })

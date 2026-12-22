@@ -10,7 +10,7 @@ import { submissionsWithClient } from '../../client-details/record.ts' // TES-70
 
 const { obj, dataset } = toolHelpers
 
-registerToolProvider(({ app, project, access }): Tool[] => {
+export const registerFormTools = () => registerToolProvider(({ app, project, access }): Tool[] => {
   const schema = app.schemas.get(project.id)
   // TES-531: only the form types this caller may read (in any dataset) are named in the enum and the status help.
   const privacy = privacyOf(schema)
@@ -112,7 +112,7 @@ const FORM_SETTINGS = {
   retentionDays: { type: ['integer', 'null'], description: 'Erase submissions after this many days (1-3650); null keeps them. Default 365 for a new form' },
 }
 
-registerToolProvider((tc): Tool[] => {
+export const registerFormAdminTools = () => registerToolProvider((tc): Tool[] => {
   const { project } = tc
   const pid = project.id
   const dsOf = (a: { dataset?: string }) => a.dataset || project.settings.defaultDataset

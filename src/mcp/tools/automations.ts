@@ -75,7 +75,7 @@ function explainSave(tc: ToolContext, a: { definition?: unknown }): ToolExplain 
   return { headline: `Save the automation ${name} as a draft`, consequence: 'Nothing starts: an enabled version keeps running as it is until someone turns this one on.', points: [`When: ${d.trigger}.`, ...d.steps], covers: ['definition'], cut: true }
 }
 
-registerToolProvider((tc: ToolContext): Tool[] => {
+export const registerAutomationTools = () => registerToolProvider((tc: ToolContext): Tool[] => {
   // Every tool names its module: while automations are off, projectTools leaves them out and a call answers
   // 404 module_disabled with how to turn the module on (src/mcp/server.ts).
   const t = (d: Parameters<typeof apiTool>[1]) => apiTool(tc, d)

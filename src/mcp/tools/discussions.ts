@@ -11,7 +11,7 @@ import { apiTool, bool, enc, str, pagingProps, pagingQuery } from './_api.ts'
 // Pinning, locking and trashing are moderation, as for call_api (a post DELETE counts as admin.discussions).
 const MODERATION = (a: Record<string, unknown> | undefined) => !!a && (a.pinned !== undefined || a.locked !== undefined || a.trash === true)
 
-registerToolProvider((tc): Tool[] => {
+export const registerDiscussionTools = () => registerToolProvider((tc): Tool[] => {
   const base = `/v1/projects/${tc.project.id}/discussions`
   const id = str('Discussion id (dsc_…)')
   const BODY = 'The text (up to 10000 characters; Markdown: **bold**, *italic*, `code`, code blocks, [links](https://…), lists, > quotes, [Title](doc:<type>/<id>)). Mention a person with @[Name](user:<id>) or <@user id> (stored and shown as <@user id>): only people who may read discussions (get_discussion with people: true lists them); anyone else is refused (422 mention_not_allowed).'

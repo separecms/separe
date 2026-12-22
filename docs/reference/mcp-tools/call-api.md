@@ -218,7 +218,7 @@ The agent policy judges each call by the policy group of its route. So a `requir
 - `filter`: the routes whose path or group contains it, `{ routes: [{ method, path, group, readOnly, dryRun, query?, stream?, callable? }], hint }`. Live streams have `stream: true` and `callable: false`.
 - `route: "<METHOD> <path>"` (a concrete path or the pattern with `:params`): one route with `group`, `readOnly`, `dryRun` (the route takes `dryRun: true`), `confirm` (`call_api` needs `confirm: true`), `about` (what it does), the request `body`, `query` and an `example` where they are known, `requiredQuery` (a saved view's scope), and `docs` (the section of the HTTP API reference that documents it, for `read_docs`). A plugin route's `docs` names the plugin (`list_plugin_catalog { name }`). A live stream comes back with `callable: false` and what to read instead. An unknown route answers `404 not_found` with similar routes.
 
-The routes that take a dry run are declared in the code (`src/mcp/dry-runs.ts`), not guessed. The project's agent guide (`llms.txt`: content model, GROQ-lite cheat sheet and write rules) is `call_api GET /p/<project>/v1/llms.txt` or the resource `separe://<project>/llms.txt`.
+A route that takes a dry run says so where it is registered (`dryRun`, `src/server/route-facts.ts`); it is not guessed. The project's agent guide (`llms.txt`: content model, GROQ-lite cheat sheet and write rules) is `call_api GET /p/<project>/v1/llms.txt` or the resource `separe://<project>/llms.txt`.
 
 Find routes by a word:
 

@@ -5,7 +5,6 @@
 //   GET  /p/:pid/v1/transcripts/:dataset/:documentId.vtt?field=<path>[&perspective=drafts]
 //        the transcript of an audio or video field as WebVTT, for <track src>. Reads like GET /data/doc: anonymous
 //        callers get published documents of public datasets (public types only); drafts need content:read.
-import { Hono } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
@@ -16,13 +15,13 @@ import { applyCacheHeaders, surrogateKeys } from '../../cache/http.ts'
 import { typeTag, docTag } from '../../cache/tags.ts'
 import { etagOf } from '../../cache/query-cache.ts'
 import { transcribeAsset, transcriptVtt } from '../../media/transcribe.ts'
-import { type Env, type Http, type Helpers } from './shared.ts'
+import { type Http, type Helpers } from './shared.ts'
 
 export function registerTranscripts(http: Http, app: App, h: Helpers) {
   const { pctx, body, bool } = h
-  const t = new Hono<Env>()
+  const t = http.scope({ base: '/p/:pid/:ver' })
 
-  t.post('/assets/:dataset/:assetId/transcribe', async (c) => {
+  t.post('/assets/:dataset/:assetId/transcribe', { dryRun: true }, async (c) => {
     const ctx = pctx(c)
     const b = await body<{ lang?: string; prompt?: string; dryRun?: boolean }>(c)
     c.header('Cache-Control', 'private, no-store')
@@ -58,5 +57,4 @@ export function registerTranscripts(http: Http, app: App, h: Helpers) {
     return c.body(vtt, 200, { 'content-type': 'text/vtt; charset=utf-8' })
   })
 
-  http.route('/p/:pid/:ver', t)
 }

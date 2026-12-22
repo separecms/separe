@@ -825,5 +825,7 @@ export function installSharing(app: App): SharingService {
   const svc = new SharingService(app)
   app.content.sharing = svc.rule()
   app.schemas.hooks.guards.add('sharing', (projectId, next) => svc.guardSchema(projectId, next))
+  // TES-556, TES-894: a document gone for good takes who had access to it.
+  app.content.lifecycle.purge.add('sharing', (ds, rows) => () => svc.purge(ds, rows.filter((r) => !ASSET_TYPES.has(r.type)).map((r) => r.id)))
   return svc
 }

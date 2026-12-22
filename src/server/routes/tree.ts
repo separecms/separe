@@ -4,7 +4,7 @@
 // TES-411: large trees load one level at a time (parent, offset), search on the server (q, ids) and switch with fullUpTo.
 // TES-410: filter + $params mark the pages a reference field may point at. TES-412: lang picks the tree of one language
 // of a translatable tree type; sync-structure copies parents and order from one language onto the translations.
-import { Hono, type Context } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -12,7 +12,7 @@ import { treeService } from '../../tree/service.ts'
 import { type Env, type Http, type Helpers, checkApiVersion, queryInt } from './shared.ts'
 
 export function registerTree(http: Http, app: App, h: Helpers) {
-  const t = new Hono<Env>()
+  const t = http.scope({ base: '/p/:pid/:ver' })
   const svc = treeService(app)
 
   const ctxFor = (c: Context<Env>, perm: 'content:read' | 'content:write'): Ctx => {
@@ -57,14 +57,14 @@ export function registerTree(http: Http, app: App, h: Helpers) {
       templates: c.req.query('templates') === 'true', // TES-482 (N1): the templates' own tree (content:write)
     }))
   })
-  t.post('/tree/:dataset/:type/move', async (c) => {
+  t.post('/tree/:dataset/:type/move', { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'content:write')
     const b = await h.body(c)
     svc.treeType(ctx, c.req.param('type'))
     if (typeof b.id !== 'string' || !b.id) throw new SepareError(400, 'bad_request', 'id is required', { hint: 'Body: {"id", "parent": "<page id>" | null, "before" | "after" | "index", "dryRun"?}' })
     return c.json(svc.move(ctx, { id: b.id, parent: b.parent, index: b.index, before: b.before, after: b.after, dryRun: !!b.dryRun, type: c.req.param('type') }))
   })
-  t.post('/tree/:dataset/:type/delete', async (c) => {
+  t.post('/tree/:dataset/:type/delete', { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'content:write')
     const b = await h.body(c)
     svc.treeType(ctx, c.req.param('type'))
@@ -72,7 +72,7 @@ export function registerTree(http: Http, app: App, h: Helpers) {
     return c.json(svc.remove(ctx, { id: b.id, children: b.children, dryRun: !!b.dryRun }))
   })
 
-  t.post('/tree/:dataset/:type/sync-structure', async (c) => {
+  t.post('/tree/:dataset/:type/sync-structure', { dryRun: true }, async (c) => {
     const ctx = ctxFor(c, 'content:write')
     const b = await h.body(c)
     const list = (v: unknown, name: string) => {
@@ -84,5 +84,4 @@ export function registerTree(http: Http, app: App, h: Helpers) {
     return c.json(svc.syncStructure(ctx, c.req.param('type'), { from: b.from, to: list(b.to, 'to'), ids: list(b.ids, 'ids'), dryRun: !!b.dryRun }))
   })
 
-  http.route('/p/:pid/:ver', t)
 }

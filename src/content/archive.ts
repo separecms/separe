@@ -27,35 +27,3 @@ export function assertWritable(admin: ArchiveLookup, projectId: string): void {
   const suspended = admin.suspendedOrganization?.(projectId)
   if (suspended) throw organizationSuspended(suspended) // 0.18 (WS-O1): 423 organization_suspended
 }
-
-/**
- * HTTP requests that may change an archived project anyway: lifecycle (archive, unarchive, delete), taking access away
- * (revoking tokens, removing members, revoking invitations, disconnecting apps, rejecting approval requests), and
- * POSTs that only read (queries, validation, structure resolution, cache purge).
- */
-const ALLOWED: [method: string, path: RegExp][] = [
-  ['POST', /^\/v1\/projects\/[^/]+\/(archive|unarchive|transfer)$/], // 0.18: transfer checks suspension itself
-  ['DELETE', /^\/v1\/projects\/[^/]+$/],
-  ['DELETE', /^\/v1\/projects\/[^/]+\/(tokens|members|invitations|oauth\/grants)\/[^/]+$/],
-  // Rejecting or cancelling an agent's tool call takes work away; decideTask refuses every other decision itself.
-  ['POST', /^\/v1\/projects\/[^/]+\/tasks\/(?:[^/]+\/)?decide$/],
-  ['POST', /^\/v1\/projects\/[^/]+\/cache\/invalidate$/],
-  ['POST', /^\/p\/[^/]+\/[^/]+\/data\/(query|validate)\//],
-  ['POST', /^\/p\/[^/]+\/[^/]+\/structure\/[^/]+\/resolve$/],
-  // TES-281: automations: validating reads; disabling and cancelling take work away; incoming hooks answer with the
-  // generic 404 themselves (a 409 would tell a caller without the key that the project exists). The switch (PATCH) passes:
-  // enabling refuses an archived project in the service (assertWritable), disabling is allowed.
-  ['POST', /^\/v1\/projects\/[^/]+\/automations\/validate$/],
-  ['PATCH', /^\/v1\/projects\/[^/]+\/automations\/[^/]+$/],
-  ['POST', /^\/v1\/projects\/[^/]+\/automation-runs\/[^/]+\/cancel$/],
-  ['POST', /^\/p\/[^/]+\/[^/]+\/automations\/[^/]+\/hooks\/[^/]+$/],
-  // WS-O3: bounces and complaints from the email provider keep being recorded, so nobody is mailed again at a dead
-  // or complaining address once the project is writable again (the route checks the provider's signature).
-  ['POST', /^\/p\/[^/]+\/[^/]+\/email\/events\/[^/]+$/],
-]
-
-/** True when an HTTP request would change project state and is not one of the exceptions above. */
-export function blockedWhileArchived(method: string, path: string): boolean {
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false
-  return !ALLOWED.some(([m, re]) => m === method && re.test(path))
-}

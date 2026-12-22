@@ -4,7 +4,6 @@
 // MCP: get_instance_status { part: "database" } (src/mcp/tools/instance-status.ts). Logic: src/store/inspect/. Guide: docs/self-hosting/database.md.
 // TES-460 (0.79): maintenance actions (GET/POST /v1/instance/database/maintenance, src/store/maintenance/). Instance
 // admins only; heavy actions need the step-up confirmation (people only); agents run the light ones with confirm: true.
-import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Http, Helpers } from './shared.ts'
 import type { App } from '../context.ts'
 import { databaseOverview } from '../../store/inspect/index.ts'
@@ -34,7 +33,7 @@ export function registerDatabase(http: Http, app: App, h: Helpers) {
     return c.json(maintenanceView(app, { full: admin(c) }))
   })
 
-  http.post(`${D}/maintenance`, async (c) => {
+  http.post(`${D}/maintenance`, { dryRun: true, whilePaused: true }, async (c) => {
     const me = h.instanceAdmin(c) // a person who is an instance admin, or their agent; never an instance token
     c.header('Cache-Control', 'no-store')
     const p = c.get('principal')
@@ -53,5 +52,4 @@ export function registerDatabase(http: Http, app: App, h: Helpers) {
     const out = (wait ? await waitForRun(app, run.id, wait * 1000) : null) ?? run
     return c.json({ run: out }, out.status === 'running' ? 202 : 200)
   })
-  allowWhilePaused(http, 'POST', '/v1/instance/database/maintenance') // TES-460: answers while saving is paused
 }

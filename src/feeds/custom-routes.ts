@@ -3,9 +3,9 @@
 //   GET /p/:pid/:ver/feeds/:dataset/custom/<name>.<xml|json|csv>   ?site=&lang=
 //   GET /p/:pid/:ver/feeds/:dataset/at/feeds/<name>.<ext>          the website path (served by the feeds route's at/*)
 // Public for public datasets like every feed: ETag, Last-Modified, 304, Cache-Tag; a private dataset needs content:read.
-import type { Context, Hono } from 'hono'
+import type { Context } from 'hono'
 import type { App } from '../server/context.ts'
-import type { Env } from '../server/routes/shared.ts'
+import type { Env, Http } from '../server/routes/shared.ts'
 import type { FeedRequest } from './service.ts'
 import { SepareError } from '../lib/errors.ts'
 import { CUSTOM_FORMATS, CUSTOM_MIME, type CustomFormat } from './custom-config.ts'
@@ -42,7 +42,7 @@ async function serve(c: Context<Env>, app: App, kit: FeedRouteKit, r: Reader, ca
   return c.body(out.body as Uint8Array<ArrayBuffer>, 200, { 'content-type': `${CUSTOM_MIME[format]}; charset=utf-8` })
 }
 
-export function registerCustomFeedRoutes(p: Hono<Env>, app: App, kit: FeedRouteKit) {
+export function registerCustomFeedRoutes(p: Http, app: App, kit: FeedRouteKit) {
   p.get('/feeds/:dataset/custom/:file', async (c) => {
     const r = kit.reader(c)
     const m = /^([a-z0-9-]+)\.([a-z]+)$/.exec(c.req.param('file'))

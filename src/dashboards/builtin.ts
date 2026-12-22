@@ -15,7 +15,7 @@
 //                 submissions, API traffic, activity, for project admins the project's health and backups (TES-661),
 //                 and webhook deliveries (only with webhooks). Quick links, View, Query and Text are in the catalogue
 //                 only (the edit mode adds them).
-// Plugin widgets of the scope follow the built-in ones.
+// The optional modules add their widgets (./registry.ts); plugin widgets of the scope follow.
 import type { DashboardScope, DashboardWidgetDef } from './types.ts'
 import { INSTANCE_WIDGETS } from './widgets/instance.ts'
 import { ORGANIZATION_WIDGETS } from './widgets/organization.ts'
