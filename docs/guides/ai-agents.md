@@ -411,6 +411,8 @@ Each card in **All tasks › Agent drafts** shows the document, the agent, and w
 
 **Approve** keeps the change in the draft and closes the task. Nothing is published. On a type that needs [human review](ai-disclosure.md#require-a-persons-review), it also marks the draft reviewed.
 
+On a private type, **Approve** and **Publish…** on the card also tell your other agents that a person read this text: it counts as your members' own from then on ([A review makes it your members' text](custom-agents.md#a-review-makes-it-your-members-text)). Approving several drafts at once does not.
+
 **Reject** undoes only the agent's change. The dialog says what will happen:
 
 - The fields the agent changed go back to what they were. Everything people wrote, before or after, stays.

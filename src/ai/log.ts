@@ -52,6 +52,8 @@ export interface AiCallRecord {
   connectionId?: string | null
   /** TES-864: "organization" when the organization's connection answered (its money); left out or null: the server's. */
   paidBy?: AiPayer
+  /** TES-864: the organization whose connection answered; else the project's (a call can end after its project moved away). */
+  payerId?: string | null
   modelRequested?: string | null
   modelAnswered?: string | null
   /** True when a fallback answered (default: the answering model differs from the requested one). */
@@ -170,7 +172,7 @@ export function recordAiUsage(app: App, e: AiCallRecord): string {
     const cost = e.status === 'ok' || e.status === 'error' ? costOfUsage(u) : null
     const fallback = e.fallback ?? (!!e.modelAnswered && !!e.modelRequested && e.modelAnswered !== e.modelRequested && !e.modelAnswered.startsWith(e.modelRequested))
     const requestId = e.requestId === undefined ? currentRequest().meta?.().requestId ?? null : e.requestId
-    const organizationId = e.projectId ? app.admin.project(e.projectId)?.organizationId ?? null : e.organizationId ?? null
+    const organizationId = e.paidBy && e.payerId ? e.payerId : e.projectId ? app.admin.project(e.projectId)?.organizationId ?? null : e.organizationId ?? null
     stmt(db(app), `INSERT INTO ai_calls (id, ts, project_id, organization_id, dataset, principal_kind, principal_id, principal_label, user_id, feature, plugin,
       conversation_id, message_id, automation_run_id, provider, connection_id, model_requested, model_answered, fallback, tokens_in, tokens_out, tokens_cached,
       cost_usd, latency_ms, status, error_code, error_message, request_id, details, agent_id, run_id, step_seq, paid_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -386,6 +388,12 @@ const paidBySql = (payer: AiPayer) => (payer === 'organization' ? "paid_by = 'or
 /** What a project spent since `since` (ISO) of one payer's money: the sum of cost_usd, and the number of calls (refused ones excluded). */
 export function spendSince(app: App, projectId: string, since: string, payer: AiPayer): { usd: number; calls: number } {
   const r = stmt(db(app), `SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE project_id = ? AND ts >= ? AND status <> 'refused' AND status <> 'budget' AND ${paidBySql(payer)}`).get(projectId, since) as Row | undefined
+  return { usd: Math.round(num(r?.usd) * 1e6) / 1e6, calls: num(r?.n) }
+}
+
+/** TES-864: what an organization's own connection spent since `since`: every call it paid for, whichever project (also one in the trash or moved away) or digest made it. */
+export function organizationSpendSince(app: App, organizationId: string, since: string): { usd: number; calls: number } {
+  const r = stmt(db(app), `SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE organization_id = ? AND ${paidBySql('organization')} AND ts >= ? AND status <> 'refused' AND status <> 'budget'`).get(organizationId, since) as Row | undefined
   return { usd: Math.round(num(r?.usd) * 1e6) / 1e6, calls: num(r?.n) }
 }
 

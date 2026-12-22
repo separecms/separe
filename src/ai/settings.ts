@@ -119,7 +119,7 @@ function storedModel(v: unknown): ProjectAiModel | null {
 }
 
 /** A stored budget as { limitUsd, period }; null for none. */
-function storedBudget(raw: Record<string, unknown>): AiBudget | null {
+export function storedBudget(raw: Record<string, unknown>): AiBudget | null {
   const b = raw.budget
   if (isObj(b) && numOrNull(b.limitUsd) !== null && (BUDGET_PERIODS as readonly string[]).includes(b.period as string)) return { limitUsd: b.limitUsd as number, period: b.period as BudgetPeriod }
   return null
@@ -152,8 +152,9 @@ export function readProjectAiSettings(app: App, projectId: string): ProjectAiSet
   return normalizeAiSettings(app.admin.project(projectId)?.settings.ai)
 }
 
-const invalid = (field: string, message: string, hint?: string) =>
+const invalidSetting = (field: string, message: string, hint?: string) =>
   new SepareError(400, 'invalid_ai_settings', `${field}: ${message}`, { details: { field }, hint: hint ?? 'GET /v1/projects/<project>/ai shows the current settings; docs/guides/ai/projects.md#projects explains each field' })
+const invalid = invalidSetting
 
 /** Who is changing the settings. */
 export interface AiEditor { instanceAdmin: boolean; projectAdmin: boolean }
@@ -251,7 +252,8 @@ function validateModels(app: App, v: unknown, current: ProjectAiModel[] | null):
 /** Exported for the test route (a draft model set). */
 export const validateProjectModels = (app: App, v: unknown, current: ProjectAiModel[] | null) => validateModels(app, v, current)
 
-function validateBudget(v: unknown): AiBudget | null {
+/** Also the spending cap of an organization's connection (src/ai/instance.ts passes its own error). */
+export function validateBudget(v: unknown, invalid: (field: string, message: string, hint?: string) => SepareError = invalidSetting): AiBudget | null {
   if (v === null) return null
   const hint = 'For example { "limitUsd": 25, "period": "month" }: 25 USD per calendar month (UTC). Periods: day (resets at 00:00 UTC), week (Monday 00:00 UTC), month (the 1st, 00:00 UTC). A limit of 0, or null, is unlimited'
   if (!isObj(v)) throw invalid('budget', 'must be null (unlimited) or { limitUsd, period }', hint)

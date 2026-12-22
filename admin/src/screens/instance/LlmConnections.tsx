@@ -18,6 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { Section } from '@/screens/identity/Shell'
+import { BudgetBar, BudgetFields, budgetDraftOf, parseBudget, type BudgetDraft } from '@/components/ai/parts'
+import { resetAtText, untilText } from '@/lib/ai-governance'
 import { TestResult } from '@/components/ai/TestResult'
 import { toastError } from '@/lib/toast'
 import { KINDS, ModelRow, ProviderCard, providerName, type GivenSecrets, type ListState } from './InstanceAiEditors'
@@ -35,7 +37,7 @@ export function LlmConnections({ org, canWrite = true, footer }: { org?: LlmOrg;
   return (
     <div className="space-y-6">
       <StatusCard view={v} org={org} canWrite={canWrite} />
-      {canWrite && <SettingsForm view={v} org={org} key={`${v.updatedAt ?? 'default'}-${v.source}`} />}
+      {canWrite ? <SettingsForm view={v} org={org} key={`${v.updatedAt ?? 'default'}-${v.source}`} /> : org && v.source === 'stored' && <SpendingCap view={v} />}
       {typeof footer === 'function' ? footer(v) : footer}
     </div>
   )
@@ -101,7 +103,8 @@ function StatusCard({ view: v, org, canWrite }: { view: InstanceAiView; org?: Ll
 }
 
 // ------------------------------------------------------------------------------------------------ the form
-type Draft = { providers: LlmConnection[]; models: LlmModelEntry[]; purposes: Record<string, LlmModelEntry[]> }
+/** `budget`: the spending cap, on an organization's connection only. */
+type Draft = { providers: LlmConnection[]; models: LlmModelEntry[]; purposes: Record<string, LlmModelEntry[]>; budget: BudgetDraft }
 type Outcome = { type: 'verify' | 'saved'; result: LlmTestResult | null } | { type: 'error'; error: unknown }
 
 const newId = (kind: LlmKind, taken: string[]) => {
@@ -116,7 +119,7 @@ const baseOf = (c: LlmConnection, v: InstanceAiView) => (c.baseUrl ?? v.provider
 const plainModel = ({ provider, model, vision, priceInput, priceOutput }: LlmModelEntry) => ({ provider, model, vision, priceInput, priceOutput })
 /** The purposes with every list changed by `fn`; a purpose left without models goes back to the default chain. */
 const mapPurposes = (p: Draft['purposes'], fn: (list: LlmModelEntry[]) => LlmModelEntry[]): Draft['purposes'] => Object.fromEntries(Object.entries(p).map(([k, l]) => [k, fn(l)] as const).filter(([, l]) => l.length))
-const comparable = (d: Draft) => JSON.stringify({ providers: d.providers, models: d.models.map(plainModel),
+const comparable = (d: Omit<Draft, 'budget'>) => JSON.stringify({ providers: d.providers, models: d.models.map(plainModel),
   purposes: Object.entries(d.purposes ?? {}).filter(([, l]) => l.length).sort(([a], [b]) => a.localeCompare(b)).map(([k, l]) => [k, l.map(plainModel)]) })
 
 /** One model chain as rows (the main model, then the fallbacks): the default chain and each purpose's chain use it. */
@@ -142,18 +145,49 @@ function ModelChain({ models, onChange, label, providers, view, lists, onLoadLis
   )
 }
 
+/**
+ * TES-864: the spending cap of an organization's connection and what the connection spent in its period: the same budget
+ * as a project's. Saved with the form; without `onChange` it is only shown.
+ */
+function SpendingCap({ view, draft, onChange }: { view: InstanceAiView; draft?: BudgetDraft; onChange?: (b: BudgetDraft) => void }) {
+  const u = view.usage
+  if (!u) return null
+  const unpriced = [...new Set([...view.effective.chain, ...Object.values(view.effective.purposes).flatMap((p) => p.chain)].filter((m) => !m.cost).map((m) => m.model ?? m.providerId))]
+  return (
+    <Section title="Spending cap" description="A limit per day, week or month (UTC) on what this connection spends, in every project and in the organization’s digests. At the cap, AI calls on it stop until the period resets; the server’s connection does not take over.">
+      <div className="grid gap-4" data-testid="org-ai-cap">
+        {u.over && (
+          <Alert data-testid="org-ai-cap-reached"><TriangleAlert /><AlertTitle>AI calls on this connection are stopped</AlertTitle>
+            <AlertDescription><p>They resume {untilText(u.resetsAt)} ({resetAtText(u.resetsAt)}), or when the cap is raised.</p></AlertDescription></Alert>
+        )}
+        <div className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-start">
+          {draft && onChange && <BudgetFields value={draft} onChange={onChange} idPrefix="org-ai-cap" />}
+          <div className="min-w-0 rounded-lg border bg-muted/20 p-3" data-testid="org-ai-cap-usage">
+            <BudgetBar spent={u.spentUsd} limit={u.limitUsd} period={u.period} resetsAt={u.resetsAt} />
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">{u.calls.toLocaleString('en')} {u.calls === 1 ? 'call' : 'calls'} {u.period === 'day' ? 'today' : `this ${u.period}`}</p>
+          </div>
+        </div>
+        {unpriced.length > 0 && <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="org-ai-cap-unpriced"><TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" />No price is known for {unpriced.join(', ')}: its calls count as $0. Enter the prices of the model above so the cap can hold them.</p>}
+      </div>
+    </Section>
+  )
+}
+
 function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
   const llm = llmApi(org?.oid)
   const key = llmKey(org?.oid)
   const qc = useQueryClient()
   const [draft, setDraft] = useState<Draft>(() => ({ providers: view.settings.providers.map((c) => ({ ...c, headers: [...c.headers] })), models: view.settings.models.map((m) => ({ ...m })),
-    purposes: mapPurposes(view.settings.purposes ?? {}, (l) => l.map((m) => ({ ...m }))) }))
+    purposes: mapPurposes(view.settings.purposes ?? {}, (l) => l.map((m) => ({ ...m }))), budget: budgetDraftOf(view.settings.budget ?? null) }))
   const [secrets, setSecrets] = useState<GivenSecrets>({})
   const [lists, setLists] = useState<Record<string, ListState>>({})
   const [busy, setBusy] = useState<null | 'verify' | 'save' | 'reset'>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const typedSecrets = Object.values(secrets).some((g) => g.apiKey !== undefined || Object.keys(g.headers ?? {}).length > 0)
-  const dirty = comparable(draft) !== comparable(view.settings) || typedSecrets
+  const connectionsDirty = comparable(draft) !== comparable(view.settings) || typedSecrets
+  const budget = parseBudget(draft.budget)
+  const budgetDirty = !!org && JSON.stringify(budget) !== JSON.stringify(view.settings.budget ?? null)
+  const dirty = connectionsDirty || budgetDirty
   const update = (fn: (d: Draft) => Draft) => { setDraft(fn); setOutcome(null) }
   const savedFor = (c: LlmConnection) => {
     const before = view.settings.providers.find((x) => x.id === c.id)
@@ -176,13 +210,13 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
       setSecrets((s) => { const n = { ...s }; delete n[before.id]; return n })
     }
     const rehome = (list: LlmModelEntry[]) => before.kind !== c.kind ? list.map((m) => m.provider === before.id ? { ...emptyModel(c.id) } : m) : list
-    update((d) => ({ providers: d.providers.map((x, j) => j === i ? c : x), models: rehome(d.models), purposes: mapPurposes(d.purposes, rehome) }))
+    update((d) => ({ ...d, providers: d.providers.map((x, j) => j === i ? c : x), models: rehome(d.models), purposes: mapPurposes(d.purposes, rehome) }))
   }
   const removeProvider = async (i: number) => {
     const c = draft.providers[i]
     const usedBy = [...draft.models, ...Object.values(draft.purposes).flat()].filter((m) => m.provider === c.id).length
     if (usedBy && !(await confirmDialog({ title: `Remove ${providerName(c)}?`, description: `Its ${usedBy === 1 ? 'model is' : `${usedBy} models are`} removed from the list too. Nothing changes until you save.`, confirmLabel: 'Remove', destructive: true }))) return
-    update((d) => ({ providers: d.providers.filter((_, j) => j !== i), models: d.models.filter((m) => m.provider !== c.id), purposes: mapPurposes(d.purposes, (l) => l.filter((m) => m.provider !== c.id)) }))
+    update((d) => ({ ...d, providers: d.providers.filter((_, j) => j !== i), models: d.models.filter((m) => m.provider !== c.id), purposes: mapPurposes(d.purposes, (l) => l.filter((m) => m.provider !== c.id)) }))
     setSecrets((s) => { const n = { ...s }; delete n[c.id]; return n })
   }
   const loadList = async (c: LlmConnection) => {
@@ -210,12 +244,12 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
       ...(g.headers ? { headers: Object.fromEntries(Object.entries(g.headers).filter(([name]) => draft.providers.find((c) => c.id === id)?.headers.includes(name))) } : {}),
     }]))
     const purposes = Object.fromEntries(view.purposes.map((p) => [p.id, draft.purposes[p.id]?.length ? draft.purposes[p.id].map(plainModel) : null]))
-    return { providers: draft.providers, models: draft.models.map(plainModel), purposes, ...(Object.keys(s).length ? { secrets: s } : {}), ...extra }
+    return { providers: draft.providers, models: draft.models.map(plainModel), purposes, ...(Object.keys(s).length ? { secrets: s } : {}), ...(budgetDirty && budget !== 'invalid' ? { budget } : {}), ...extra }
   }
   const run = async (what: 'verify' | 'save') => {
     setBusy(what); setOutcome(null)
     try {
-      const r = await llm.put(body(what === 'verify' ? { dryRun: true, verify: true } : { verify: draft.models.length > 0 }))
+      const r = await llm.put(body(what === 'verify' ? { dryRun: true, verify: true } : { verify: connectionsDirty && draft.models.length > 0 })) // a changed cap alone is saved without calling the models
       if (what === 'verify') { setOutcome({ type: 'verify', result: r.verify ?? null }); return }
       const { dryRun: _d, verify: _v, ...rest } = r
       qc.setQueryData(key, rest)
@@ -226,7 +260,7 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
   }
   const reset = async () => {
     if (!(await confirmDialog(org
-      ? { title: `Remove the connections of ${org.name}?`, description: 'The saved providers, models and keys are removed. Its projects use the server’s connection from their next call, where an instance admin allows it; elsewhere AI stops.', confirmLabel: 'Remove', destructive: true }
+      ? { title: `Remove the connections of ${org.name}?`, description: 'The saved providers, models and keys are removed, and the spending cap with them. Its projects use the server’s connection from their next call, where an instance admin allows it; elsewhere AI stops.', confirmLabel: 'Remove', destructive: true }
       : { title: 'Turn the server\'s AI off?', description: 'The saved providers, models and keys are removed. AI actions, AI steps and AI plugins stop working until you set one up again.', confirmLabel: 'Turn off', destructive: true }))) return
     setBusy('reset')
     try { qc.setQueryData(key, await llm.reset()); if (org) void qc.invalidateQueries({ queryKey: ['ai-gov'] }); toast.success(org ? 'Connections removed' : 'AI turned off') } catch (e) { toastError(e) } finally { setBusy(null) }
@@ -327,11 +361,13 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
         </Section>
       )}
 
+      {org && !empty && <SpendingCap view={view} draft={draft.budget} onChange={(b) => update((d) => ({ ...d, budget: b }))} />}
+
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-end gap-2">
           {!empty && <span className="mr-auto text-xs text-muted-foreground">Test connection makes one tiny call per model (a few tokens each) without saving.</span>}
           {!empty && <Button type="button" variant="outline" onClick={() => run('verify')} disabled={!!busy || !draft.models.length} data-testid="instance-ai-verify">{busy === 'verify' ? <Loader2 className="animate-spin" /> : <PlugZap />}Test connection</Button>}
-          <Button type="submit" disabled={!!busy || !dirty} data-testid="instance-ai-save">{busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save</Button>
+          <Button type="submit" disabled={!!busy || !dirty || budget === 'invalid'} data-testid="instance-ai-save">{busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save</Button>
         </div>
         {outcome && (outcome.type === 'error' ? <TestResult r={{ error: outcome.error }} /> : outcome.result ? <TestResult r={outcome.result} /> : null)}
       </div>

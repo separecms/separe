@@ -30,7 +30,7 @@ export function PublishDraftDialog({ item, onClose }: { item: ReviewItem; onClos
   const publish = async () => {
     setBusy(true)
     try {
-      const t = await tasksApi(p.pid).decide(id, 'publish', { rev: item.rev })
+      const t = await tasksApi(p.pid).decide(id, 'publish', { rev: item.rev, reviewed: true })
       toast.success(t.status === 'open' ? 'Your approval is recorded' : `Published “${title}”`, { description: t.status === 'open' ? t.outcome : undefined })
       onClose()
     } catch (e) { toastError(e) } finally {

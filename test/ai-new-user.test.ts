@@ -88,6 +88,10 @@ test('the words of a pause: what happened, until when, who can change it, a link
   assert.match(mine.text, /budget of this project for this month is spent\. An administrator of this server can raise it/)
   assert.equal(mine.link, undefined)
   assert.equal(pauseWords({ reason: 'budget', until: null, period: 'day', canChange: true }, o).link?.to, '/instance/ai/projects/p1')
+  // TES-864: the cap of the organization's connection is its administrators' to raise.
+  const cap = pauseWords({ reason: 'budget', until: null, period: 'month', canChange: false, organizationId: 'org_1' }, o)
+  assert.match(cap.text, /spending cap for this month\. An administrator of the organization can raise it/)
+  assert.equal(pauseWords({ reason: 'budget', until: null, period: 'month', canChange: true, organizationId: 'org_1' }, o).link?.to, '/organizations/org_1/settings/ai/connections')
   assert.equal(pauseWords({ reason: 'model', until: null, period: null, canChange: false }, o).link, undefined)
   assert.equal(pauseWords({ reason: 'model', until: null, period: null, canChange: true }, o).link?.to, '/instance/ai/providers')
 })

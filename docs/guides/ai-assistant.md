@@ -732,7 +732,7 @@ The assistant talks to people: in the Studio, or through a person's own connecti
 | The project may not use the server's models | `403 ai_disabled` |
 | Your role may not use AI | `403 ai_forbidden` |
 | The assistant is off | `403 ai_assistant_disabled` |
-| The project's AI budget for the day, week or month is spent | `402 ai_budget_exceeded` |
+| The project's AI budget, or the spending cap of its organization's connection, is reached for the day, week or month | `402 ai_budget_exceeded` |
 | The models cannot chat | `422 llm_chat_unavailable` |
 
 The budget is checked before every model call of a turn.

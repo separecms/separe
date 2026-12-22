@@ -25,11 +25,12 @@ Each project has its own AI settings on top of the server's models. AI is **off*
 
 ## AI connections of an organization
 
-An organization can have its own providers, keys and models. Its projects use them before the server's, the organization pays, and the project's `enabled` and `budget` do not apply then.
+An organization can have its own providers, keys and models. Its projects use them before the server's, the organization pays, and the project's `enabled` does not apply then. The project's `budget` still holds, next to the organization's spending cap: the stricter one stops the call.
 
 1. **See whose connection answers**: `get_settings` with `section: "ai"`: `effective.source` is `project` (its own models), `organization` or `instance`.
-2. **Read the organization's**: `get_settings { scope: "organization", section: "ai" }` (its administrators): which keys are set, the models, `problem`, and `projects` with the source of each. Test it with `test_ai { scope: "organization" }`.
-3. **Change it in the Studio**: an administrator opens Organization settings › AI › Connections; a project admin chooses the connection in the project's Settings › AI. Both answer agents `403 studio_only`. More: [Connections of an organization](../../../docs/guides/ai/projects.md#connections-of-an-organization).
+2. **Read the organization's**: `get_settings { scope: "organization", section: "ai" }` (its administrators): which keys are set, the models, `problem`, `projects` with the source of each, and the spending cap (`settings.budget`) with the spend in `usage`. Test it with `test_ai { scope: "organization" }`.
+3. **At the cap** calls answer `402 ai_budget_exceeded` with `details.scope: "organization"`; the server's connection does not take over. Report when it resets (`details.resetsAt`) and that an administrator of the organization can raise it.
+4. **Change it in the Studio**: an administrator opens Organization settings › AI › Connections; a project admin chooses the connection in the project's Settings › AI. Both answer agents `403 studio_only`. More: [Connections of an organization](../../../docs/guides/ai/projects.md#connections-of-an-organization).
 
 ## Costs and privacy
 

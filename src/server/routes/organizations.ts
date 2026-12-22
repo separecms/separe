@@ -391,12 +391,12 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     return c.json({ member: { userId: m.userId, email: m.email, name: m.name, role: m.role } })
   })
 
-  http.delete('/v1/organizations/:oid/members/:userId', (c) => {
+  http.delete('/v1/organizations/:oid/members/:userId', { whileReadOnly: true }, (c) => {
     const p = P(c)
     const uid = c.req.param('userId')
     // Members may leave on their own; removing someone else needs an administrator.
     const self = p.kind === 'user' && !p.agent && p.user.id === uid
-    const caller = orgCaller(app, p, c.req.param('oid'), self ? 'read' : 'administrator', { write: true })
+    const caller = orgCaller(app, p, c.req.param('oid'), self ? 'read' : 'administrator', { write: 'removes' })
     const oid = caller.organization.id
     const cur = orgs.role(oid, uid)
     if (!cur) throw notFound('Member', 'GET /v1/organizations/<id>/members lists the members with their user ids')
@@ -434,9 +434,9 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     const url = linkFor(caller, r)
     return c.json({ invitation: inviteOut(r.invitation), ...(url ? { inviteUrl: url } : {}), emailSent: r.emailSent, emailError: r.emailError })
   })
-  http.delete('/v1/organizations/:oid/invitations/:id', (c) => {
+  http.delete('/v1/organizations/:oid/invitations/:id', { whileReadOnly: true }, (c) => {
     const p = P(c)
-    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
+    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: 'removes' })
     const inv = id.store.invitation(c.req.param('id'))
     if (!inv || inv.organizationId !== caller.organization.id || inv.projectId) throw notFound('Invitation', 'GET /v1/organizations/<id>/members lists members and pending invitations with their ids')
     if (inv.status !== 'pending') throw new SepareError(409, 'invitation_closed', `Invitation is ${inv.status}`)
@@ -615,9 +615,9 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'organization.token.updated', organizationId: caller.organization.id, actor: p, target: { type: 'organization_token', id: t.id }, details: { label: t.label, prefix: t.prefix, policy: saved.agentPolicy, rateLimit: saved.rateLimit } })
     return c.json({ token: tokenOut(saved) })
   })
-  http.delete('/v1/organizations/:oid/tokens/:id', (c) => {
+  http.delete('/v1/organizations/:oid/tokens/:id', { whileReadOnly: true }, (c) => {
     const p = P(c)
-    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
+    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: 'removes' })
     human(caller, 'Revoking an organization token')
     const t = orgs.token(caller.organization.id, c.req.param('id'))
     if (!t || !orgs.deleteToken(caller.organization.id, t.id)) throw notFound('Organization token', 'GET /v1/organizations/<id>/tokens lists them')
@@ -635,9 +635,9 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     const list = organizationConnections(app, caller.organization.id, svc.credentials, svc.oauth)
     return c.json({ connections: list, personalAgentAccess: caller.organization.settings.personalAgentAccess !== false })
   })
-  http.delete('/v1/organizations/:oid/agent-connections/:id', (c) => {
+  http.delete('/v1/organizations/:oid/agent-connections/:id', { whileReadOnly: true }, (c) => {
     const p = P(c)
-    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: true })
+    const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: 'removes' })
     const svc = agents(app)
     const cid = c.req.param('id')
     const conn = organizationConnections(app, caller.organization.id, svc.credentials, svc.oauth).find((x) => x.id === cid)

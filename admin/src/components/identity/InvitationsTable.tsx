@@ -16,14 +16,15 @@ import { InvitationStatusBadge } from './badges'
 
 export function InvitationsTable({ query: q, resend, revoke, onChanged, empty }: {
   query: { data?: Invitation[]; isLoading: boolean; error: unknown; refetch: () => unknown }
-  /** Send it again; undefined: the person cancelled the confirmation. */
-  resend: (i: Invitation) => Promise<InviteResult | undefined>
+  /** Send it again; undefined: the person cancelled the confirmation. Left out: nothing may be sent (a suspended organization). */
+  resend?: (i: Invitation) => Promise<InviteResult | undefined>
   revoke: (i: Invitation) => Promise<unknown>
   onChanged: () => void
   empty: { title: string; text: ReactNode }
 }) {
   const [link, setLink] = useState<InviteLink | null>(null)
   const sendAgain = async (i: Invitation) => {
+    if (!resend) return
     try {
       const r = await resend(i)
       if (!r) return
@@ -47,11 +48,11 @@ export function InvitationsTable({ query: q, resend, revoke, onChanged, empty }:
           { id: 'status', header: 'Status', cell: (i) => <InvitationStatusBadge status={i.status} /> },
           { id: 'sent', header: 'Sent', showFrom: '2xl', className: 'text-muted-foreground', cell: (i) => <span title={fullDate(i.lastSentAt ?? i.createdAt)}>{ago(i.lastSentAt ?? i.createdAt)}{i.sendCount > 1 && <span className="text-xs"> · {i.sendCount}×</span>}</span> },
           { id: 'expires', header: 'Expires', showFrom: '3xl', className: 'text-muted-foreground', cell: (i) => <span title={fullDate(i.expiresAt)}>{i.status === 'pending' ? ago(i.expiresAt) : '—'}</span> },
-          { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (i) => (i.status === 'pending' || i.status === 'expired') && (
+          { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (i) => (i.status === 'pending' || (i.status === 'expired' && resend)) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${i.email}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => sendAgain(i)}><RotateCw />Resend</DropdownMenuItem>
+                {resend && <DropdownMenuItem onSelect={() => sendAgain(i)}><RotateCw />Resend</DropdownMenuItem>}
                 {i.status === 'pending' && <DropdownMenuItem variant="destructive" onSelect={() => askRevoke(i)}><XCircle />Revoke</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>

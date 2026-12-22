@@ -657,7 +657,7 @@ r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => …)       // the route
 - **`moduleCheck: 'route'`:** the route asks for the module itself, after its permission check (`h.levelCaller` at an organization's level).
 - **`dryRun`:** the route takes `dryRun: true`. `call_api` and `describe_api` offer it, and it needs no approval.
 - **`whilePaused`:** a write method that still answers while saving is paused for database maintenance: a read that takes a body.
-- **`whileReadOnly`:** a write method that is served for an archived project: a read that takes a body, or a request that takes access or work away.
+- **`whileReadOnly`:** a write method that is served for an archived project or in a suspended organization: a read that takes a body, or a request that only takes access or work away. It never creates, switches on, extends, widens or moves anything. An organization route also passes `write: 'removes'` to `orgCaller`.
 
 The server does not start with a route that has no module, a route registered past `Routes`, or a write route without an agent tier. The tiers stay in one table, `ROUTE_RULES` in `src/auth/agent-boundaries.ts`, so that a reviewer reads all boundaries in one place.
 

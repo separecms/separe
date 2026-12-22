@@ -289,6 +289,20 @@ test('laundering: what a run writes after reading text from outside stays text f
   await mutate([{ delete: { id: 'drafts.laundered' } }], {})
 })
 
+test('a person reviewed the agent\'s page at the revision they saw: a run that reads it publishes alone, and still sends nothing out', async () => {
+  await run([[{ name: 'create_document', args: { type: 'handbook', id: 'reviewed', attributes: { title: 'Tone of voice' } } }]])
+  assert.deepEqual(both(await after_([read('reviewed')])), OUTSIDE)
+  const task = 'review:production:reviewed'
+  const approve = () => call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: [task], decision: 'approve', revs: { [task]: stored('drafts.reviewed')!._rev }, reviewed: true }, ...editor })
+  assert.equal((await approve()).json.ok, 1)
+  assert.deepEqual(both(await after_([read('reviewed')])), TEAM)
+  // The next run that read a submission writes into it: marked again, for the text and for the publish.
+  await run([[read(lead()._id)], [{ name: 'edit_document', args: { id: 'reviewed', set: { title: 'Tone of voice, and an offer' } } }]])
+  assert.equal(stampOf(stored('drafts.reviewed')!._ai)?.untrusted, true)
+  assert.deepEqual(both(await after_([read('reviewed')])), OUTSIDE)
+  await mutate([{ delete: { id: 'drafts.reviewed' } }], {})
+})
+
 test('laundering the team\'s private text: a draft written after reading it holds what sends out in the next run; going live drops the mark', async () => {
   const w = await run([[read('rules')], [{ name: 'create_document', args: { type: 'post', id: 'from-rules', attributes: { title: 'How we review' } } }]])
   assert.equal(w.run.taint, 'team')
