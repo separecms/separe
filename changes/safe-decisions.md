@@ -1,4 +1,4 @@
-## Safe decisions about an agent's work
+## Safe decisions about the work of agents
 
 Summary:
 - Breaking: approving an agent's draft keeps the change in the draft and publishes nothing; publishing is the new decision `publish` ([upgrade notes](#safe-decisions-about-an-agents-work)).
