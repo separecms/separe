@@ -255,7 +255,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         const tool = byName.get(tc.name)
         const fail = (code: string, message: string, summary: string) => ({ content: wrapData(`tool:${tc.name}`, JSON.stringify({ error: code, message })), summary, isError: true, chars: 0 })
         if (tc.cut) out = cutCall(tc.name, i.limits.maxOutputTokens)
-        else if (++toolCalls > i.limits.maxToolCalls) { hit ??= { limit: 'tool_calls', max: i.limits.maxToolCalls }; out = { content: '{"error":"tool_limit","message":"Too many tool calls in this turn; answer with what you have"}', summary: 'Skipped: tool call limit', isError: true, chars: 0 } }
+        else if (++toolCalls > i.limits.maxToolCalls) { hit ??= { limit: 'tool_calls', max: i.limits.maxToolCalls }; out = { content: '{"error":"ai_run_limit","message":"Too many tool calls in this turn; answer with what you have"}', summary: 'Skipped: tool call limit', isError: true, chars: 0 } }
         else if (tc.invalidArguments !== undefined) out = { content: '{"error":"invalid_arguments","message":"The arguments were not valid JSON"}', summary: 'Invalid arguments', isError: true, chars: 0 }
         else if (!tool) out = fail('unknown_tool', `Unknown tool ${tc.name}`, `unknown_tool: Unknown tool ${tc.name}`)
         else if ((refused = callRefusal(tool, tc.arguments, i.app, i.ctx?.project.id))) out = refusedOut(tc.name, refused) // TES-711: before any hold
