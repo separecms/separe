@@ -18,7 +18,7 @@ import { ErrorState } from '@/components/app/common'
 
 /** A task to decide: its id (review:<dataset>:<id>, call:<id>, …), its title and, for a draft, the revision that was shown. */
 export type DecideTarget = Pick<Task, 'id' | 'title'> & { rev?: string }
-const revOf = (t: Task) => (t.kind === 'draft_review' && typeof t.details.rev === 'string' ? t.details.rev : undefined)
+const revOf = (t: Task) => ((t.kind === 'draft_review' || t.kind === 'publish_review') && typeof t.details.rev === 'string' ? t.details.rev : undefined)
 /** The targets of tasks: a draft that changed since it was shown is not decided unseen. */
 export const targetsOf = (tasks: Task[]): DecideTarget[] => tasks.map((t) => ({ id: t.id, title: t.title, rev: revOf(t) }))
 

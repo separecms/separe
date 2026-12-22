@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Eye, CloudOff, LayoutTemplate, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
+import { AlertCircle, Eye, CloudOff, LayoutTemplate, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, UserCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
@@ -100,6 +100,8 @@ import { useAuth } from '@/lib/auth'
 import type { UnsavedEdits } from '@/lib/unsaved' // TES-429
 import { openItemsExport } from '@/components/items/store' // TT
 import { WritingMode } from '@/fields/pt/WritingMode' // 0.28 W1
+import { needsReview } from '@/lib/reviews' // TES-584
+import { PublishWithoutReviewDialog, RequestReviewDialog, ReviewNotice, reviewersInWords } from '@/components/reviews/DocumentReview'
 import { DocumentInfoButton, PublishDateControl, canSchedule, publishDatesOf, publishedInstant } from './PublishDates' // 0.29
 import { WRITE_PARAM, WritingModeCtx, ptFieldAt, setAtPath, type WritingModeApi } from '@/fields/pt/WritingModeContext'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -367,7 +369,15 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // at another date, the button reschedules it.
   const scheduleChip = (docRelQ.data?.schedules ?? []).find((s) => s.action === 'publish' && s.state === 'scheduled') ?? null
   const scheduledSame = !!scheduleChip && !!scheduleAt && Date.parse(scheduleChip.runAt) === Date.parse(scheduleAt)
-  const publishBlock = versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'You need the content:publish permission to publish.')
+  // TES-584: an approval rule covers the document: what the draft holds is published after a review of exactly it.
+  const review = !versionMode && info?.review ? info.review : null
+  const reviewNeeded = needsReview(info, settling) && !!review && !(info?.status === 'published' && !settling)
+  const reviewWaits = reviewNeeded && !settling && review!.state === 'open'
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [exceptionOpen, setExceptionOpen] = useState(false)
+  const reviewBlock = !reviewNeeded ? null : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canWrite ? 'You need permission to edit this document to request its review.'
+    : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before requesting the review.` : reviewWaits ? `Waits for ${reviewersInWords(review!)}.` : ''
+  const publishBlock = reviewBlock !== null ? reviewBlock : versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'You need the content:publish permission to publish.')
     : embargoBlock ? embargoBlock
     : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before ${formDoc ? 'applying the changes' : 'publishing'}.`
     : scheduledSame ? `Scheduled: it publishes ${formatInZone(scheduleAt!)}. Change the published date to reschedule it; cancel it on the chip.`
@@ -383,7 +393,15 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // TES-567: a type with a corrections log asks "What changed?" when a published document is published again.
   const logField = correctionsFieldOf(typeDef)
   const whatChanged = useWhatChanged()
-  const publish = () => run('publish', async () => {
+  // TES-584: the note for readers is part of what is reviewed, so it is asked for before the review, not when publishing.
+  const noteBeforeReview = async (r: DocInfo): Promise<boolean> => {
+    if (!logField || !r.published || !r.draft || minorChange || correctionsOf(r.draft[logField]).length > correctionsOf(r.published[logField]).length) return true
+    const choice = await whatChanged.ask()
+    if (choice === null) return false
+    if (choice !== 'minor') { await p.papi.actions(p.ds, [{ actionType: 'separe.action.document.correction', publishedId: id, kind: choice.kind, text: choice.text }]); await reload() }
+    return true
+  }
+  const publish = async (exception?: { reason: string }) => { let done = false; await run('publish', async () => {
     if (!(await autosave.flush())) return
     const r = await p.papi.info(p.ds, id)
     qc.setQueryData(qk.info(p.pid, p.ds, id), r)
@@ -397,22 +415,25 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       return
     }
     if (!r.draft) { toast('Nothing to publish'); return }
+    if (!exception && needsReview(r)) { if (r.review!.state === 'open') toast('The review was requested already'); else if (await noteBeforeReview(r)) setReviewOpen(true); return } // TES-584
     if (scheduleAt) {
       // The schedule publishes the draft as it is then; an earlier pending publish of this document is replaced.
       const rapi = releasesApi(p.pid, p.ds)
       const pending = (docRelQ.data?.schedules ?? []).filter((s) => s.action === 'publish' && s.state === 'scheduled')
       if (pending.some((s) => Date.parse(s.runAt) === Date.parse(scheduleAt))) { toast('Already scheduled', { description: formatInZone(scheduleAt) }); return }
       for (const s of pending) await rapi.cancelSchedule(s.id)
-      await rapi.scheduleDocument(id, 'publish', scheduleAt, browserZone())
+      await rapi.scheduleDocument(id, 'publish', scheduleAt, browserZone(), null, exception)
       toast.success(pending.length ? 'Publish rescheduled' : 'Publish scheduled', { description: formatInZone(scheduleAt) })
       invalidateReleases(qc, p.pid, p.ds)
+      done = true
       return
     }
     // TES-567: not asked for the first publish, a minor change, or a draft that already adds a note by hand. "Minor
     // change, no note" publishes as a minor change; a note is added and published in the same transaction.
     let minor = !!dates.updated && minorChange
     let note: { kind: string; text: string } | null = null
-    if (logField && r.published && !minorChange && correctionsOf(r.draft[logField]).length <= correctionsOf(r.published[logField]).length) {
+    if (logField && r.published && !minorChange && !(r.review && !exception) && // TES-584: an approved draft goes out as it is
+      correctionsOf(r.draft[logField]).length <= correctionsOf(r.published[logField]).length) {
       const choice = await whatChanged.ask()
       if (choice === null) return
       if (choice === 'minor') minor = !!dates.updated
@@ -421,12 +442,14 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const w = await p.papi.actions(p.ds, [
       ...(note ? [{ actionType: 'separe.action.document.correction', publishedId: id, kind: note.kind, text: note.text }] : []),
       { actionType: 'sanity.action.document.publish', publishedId: id, ifDraftRevisionId: r.draft._rev, ...(minor ? { minorChange: true } : {}) },
-    ])
+    ], exception ? { reviewException: exception } : {})
+    done = true
     toast.success(formDoc ? (r.published ? 'Changes applied' : 'Submission added') : note ? 'Published with a note for readers' : minor ? 'Published as a minor change' : 'Published', { description: docTitle(typeDef, doc, effLocale) || undefined })
     for (const x of w.warnings ?? []) toast.warning(x.message, { description: x.hint })
     setMinorChange(false)
     invalidateLists(); await reload()
   })
+  return done }
   const unpublish = () => run('unpublish', async () => {
     if (!(await confirmDialog({ title: 'Unpublish this document?', description: 'It disappears from the website and the public API. The content stays here as a draft.', confirmLabel: 'Unpublish' }))) return
     await autosave.flush()
@@ -711,7 +734,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   })
   const publishLabel = formDoc ? (info?.published ? 'Apply changes' : 'Add submission') : undefined
   const publishingActions: ScreenAction[] = versionMode ? [] : [
-    { id: 'document.publish', label: scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel, icon: scheduleAt ? CalendarClock : formDoc ? Check : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: publish },
+    { id: 'document.publish', label: reviewNeeded ? 'Request review' : scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel, icon: scheduleAt ? CalendarClock : formDoc ? Check : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: () => publish() },
+    ...(reviewNeeded && review!.exception ? [{ id: 'document.publishException', disabled: !!errorCount || typeLocked || !!busy, testId: 'publish-exception', run: () => setExceptionOpen(true) } satisfies ScreenAction] : []), // TES-584
     ...(formDoc ? [] : [{ id: 'document.unpublish', disabled: !info?.published || !canPublish || !!busy, run: unpublish } satisfies ScreenAction]),
     ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish || !!busy, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
     { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite || !!busy, run: discard },
@@ -958,6 +982,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           <EmbargoNotice until={embargoAt} field={embargoField.title ?? embargoField.name} scheduledAt={pendingPublish}
             onSchedule={scheduling && canPublish && !typeLocked ? () => openSchedule(embargoAt) : undefined} />
         )}
+        {/* TES-584: who the review waits for, who approved it, what was said */}
+        {review && <ReviewNotice review={review} editing={settling} canPublish={canPublish} onChanged={() => void reload()} />}
         {/* footer */}
         <footer data-testid="editor-footer" className="@container/editor-footer flex shrink-0 flex-wrap items-center gap-3 border-t bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
           {/* TES-825: in a release the header's picker and the banner say so; the footer adds no third mark. */}
@@ -974,13 +1000,13 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             <Tooltip>
               <TooltipTrigger asChild>
                 <span tabIndex={publishBlock ? 0 : -1} onClick={() => { if (publishBlock && errorCount) revealErrors() }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && publishBlock && errorCount) { e.preventDefault(); revealErrors() } }} className="rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-                  <Button size="sm" variant={publishIdle ? 'outline' : 'default'} onClick={publish} disabled={!!publishBlock || !!busy} data-testid="publish-button" data-mode={scheduleAt ? 'schedule' : 'publish'}>
-                    {busy === 'publish' ? <Loader2 className="animate-spin" /> : errors.length ? <CircleAlert /> : scheduleAt ? <CalendarClock /> : formDoc ? <Check /> : <Upload />}{scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel ?? 'Publish'}
-                    {!scheduleAt && dates.updated && minorChange && <span className="rounded bg-primary-foreground/20 px-1 text-[10px] leading-4 font-normal" data-testid="minor-badge">minor</span>}
+                  <Button size="sm" variant={publishIdle ? 'outline' : 'default'} onClick={() => publish()} disabled={!!publishBlock || !!busy} data-testid="publish-button" data-mode={reviewNeeded ? 'review' : scheduleAt ? 'schedule' : 'publish'}>
+                    {busy === 'publish' ? <Loader2 className="animate-spin" /> : errors.length ? <CircleAlert /> : reviewNeeded ? <UserCheck /> : scheduleAt ? <CalendarClock /> : formDoc ? <Check /> : <Upload />}{reviewNeeded ? (reviewWaits ? 'Waiting for review' : 'Request review') : scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel ?? 'Publish'}
+                    {!scheduleAt && !reviewNeeded && dates.updated && minorChange && <span className="rounded bg-primary-foreground/20 px-1 text-[10px] leading-4 font-normal" data-testid="minor-badge">minor</span>}
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : formDoc ? (info.published ? 'Make your edits the submission' : 'Add it to Submissions') : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
+              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{reviewNeeded ? `Published after ${reviewersInWords(review!)}` : scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : formDoc ? (info.published ? 'Make your edits the submission' : 'Add it to Submissions') : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
             </Tooltip>
             )}
           </div>
@@ -992,6 +1018,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       {templatesFor(p, typeDef) && <SaveAsTemplateDialog typeDef={typeDef} id={baseId(id)} title={title} open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen} hrefFor={(tid) => nav.docHref(tid, typeDef.name)} flush={autosave.flush} />}
       <DocumentScheduleDialog id={id} open={scheduleOpen} onOpenChange={setScheduleOpen} hasDraft={!!infoQ.data?.draft} published={!!infoQ.data?.published} flush={autosave.flush} initial={scheduleInitial}
         correctionsLog={!!logField} onScheduled={() => void reload()} />
+      {review && <RequestReviewDialog ids={[id]} review={review} open={reviewOpen} onOpenChange={setReviewOpen} onDone={() => void reload()} />}
+      {review && <PublishWithoutReviewDialog open={exceptionOpen} onOpenChange={setExceptionOpen} onPublish={(reason) => publish({ reason })} />}
       <DocumentAutomationDialog automation={runAuto.picked} documentId={id} documentTitle={title} onClose={runAuto.close} flush={autosave.flush} />{/* TES-281 */}
       {logField && whatChanged.dialog}{/* TES-567: "What changed?" */}
       {writing && writePath && (

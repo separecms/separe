@@ -174,16 +174,16 @@ test('Inbox: the bell opens it; Needs you holds the asks; Updates, snooze and wa
   await noHorizontalScroll(page)
   await page.screenshot({ path: test.info().outputPath('inbox-mine.png'), fullPage: true }) // for the visual pass
 
-  // Settings › Members › Approvals: the seeded rule; add one, check it (dry run), reset.
+  // Settings › Members › Approvals: the two seeded rules; add one, check it (dry run), reset.
   await page.goto(studio('/settings/members/approvals'))
   const rules = page.getByTestId('approval-rules')
   await expect(rules.locator('[data-testid="approval-rule"][data-id="two-for-policies"]')).toBeVisible()
   await page.getByTestId('approval-rules-add').click()
-  await expect(rules.getByTestId('approval-rule')).toHaveCount(2)
+  await expect(rules.getByTestId('approval-rule')).toHaveCount(3)
   await page.getByTestId('approval-rules-check').click()
   await expect(rules.getByTestId('approval-rule-affected').first()).toBeVisible()
   await page.getByRole('button', { name: 'Reset' }).click()
-  await expect(rules.getByTestId('approval-rule')).toHaveCount(1)
+  await expect(rules.getByTestId('approval-rule')).toHaveCount(2)
   await page.screenshot({ path: test.info().outputPath('approval-rules.png'), fullPage: true })
 })
 

@@ -222,6 +222,8 @@ export interface DocInfo {
   visibilitySource?: 'explicit' | 'inherited' | 'type'
   /** With `inherited`: the parent page whose visibility applies (null: not readable, or a move waiting to be published). */
   inheritedFrom?: string | null
+  /** TES-584: only where an approval rule asks for a review before publishing. */
+  review?: import('./reviews').DocReview
 }
 export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null }
 /** WS-R (TES-014): consecutive edits by one author within the project's window (GET …/history?group=1). Newest first. */

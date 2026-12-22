@@ -2,19 +2,35 @@
 // test/demo-showcase.test.ts). demo@example.com opens Inbox with updates of every kind: a review request from the editor
 // and an agent's question (TES-879: both direct asks, so they wait in Needs you too until opened), a standing goal's
 // report, a failed automation run and a saved view's new match; one of them is read, one is snoozed until tomorrow. They follow the saved view "Reading list". An approval rule asks two
-// people to approve publishing policies, and one of the organization (TES-890) makes agents wait before they publish one. No email goes out from the seed (email: false).
+// people to approve publishing policies, and one of the organization (TES-890) makes agents wait before they publish one. Client projects are reviewed before they are published (TES-584), and one
+// request of the editor waits. No email goes out from the seed (email: false).
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import { notify, type InboxNotice } from '../../inbox/notify.ts'
 import { subscribeView } from '../../inbox/jobs.ts'
 import { stmt } from '../../store/sqlite/db.ts'
+import { DEMO_PROJECTS } from './projects.ts'
 import { nowIso } from '../../lib/ids.ts'
+
+/** TES-584: the editor changed a published case study and asks for its review: it waits in the owner's Needs you. */
+function seedReview(app: App, { projectId, dataset, editor }: { projectId: string; dataset: string; editor?: User }) {
+  const access = editor && app.identity.userAccess(projectId, editor), ds = app.admin.dataset(projectId, dataset)
+  if (!access || !ds) return
+  const ctx = { project: app.project(projectId), ds, access }
+  const id = DEMO_PROJECTS[1]
+  app.content.actions(ctx, [{ actionType: 'edit', id, patch: { set: {
+    title: 'Track gauges for a regional railway, in the field', year: 2025,
+    summary: 'Calibration of 140 track gauges in the field, with a mobile lab that visits nine depots twice a year.' } } }])
+  app.reviews.request(ctx, { id, note: 'The client confirmed the numbers. Please check the summary before it goes live.' })
+}
 
 type Person = 'editor' | 'contributor' | 'developer'
 
-export function seedInbox(app: App, { projectId, dataset, owner, people, policyType }: { projectId: string; dataset: string; owner: User; people: Record<string, User>; policyType: string }) {
+export function seedInbox(app: App, { projectId, dataset, owner, people, policyType, reviewType }: { projectId: string; dataset: string; owner: User; people: Record<string, User>; policyType: string; reviewType: string }) {
   const by = (k: Person) => { const u = people[k] ?? owner; return { kind: 'user', id: u.id, label: u.name || u.email } }
-  app.admin.updateProject(projectId, { settings: { approvals: { rules: [{ id: 'two-for-policies', title: 'Two people approve publishing policies', actions: ['publish'], types: [policyType], count: 2 }], remindAfterHours: 24 } } })
+  app.admin.updateProject(projectId, { settings: { approvals: { rules: [{ id: 'two-for-policies', title: 'Two people approve publishing policies', actions: ['publish'], types: [policyType], count: 2 },
+    { id: 'review-client-projects', title: 'Client projects are reviewed before they are published', review: true, types: [reviewType], count: 1 }], remindAfterHours: 24 } } })
+  seedReview(app, { projectId, dataset, editor: people.editor })
   const org = app.identity.orgs.get(app.project(projectId).organizationId)
   if (org && !org.settings.approvals) app.identity.orgs.update(org.id, { settings: { ...org.settings, approvals: { rules: [{ id: 'agents-ask-for-policies', title: 'Agents ask before they publish a policy', kinds: ['tool_call', 'ai_call'], actions: ['publish'], types: [policyType], hold: true }] } } })
   const hours = (h: number) => new Date(Date.now() - h * 3600e3).toISOString()

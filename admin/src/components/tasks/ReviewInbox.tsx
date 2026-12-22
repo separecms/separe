@@ -244,7 +244,7 @@ const DONE: Record<Task['kind'], { approve: string; reject: string }> = {
   ai_call: { approve: 'Approved: the run goes on', reject: 'Rejected: the run goes on without it' },
   tool_call: { approve: 'Approved: the call ran', reject: 'Request rejected' },
   ai_instruction: { approve: 'Instruction accepted', reject: 'Proposed instruction rejected' },
-  draft_review: { approve: 'Kept in the draft', reject: 'The change was undone' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' },
+  draft_review: { approve: 'Kept in the draft', reject: 'The change was undone' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' }, publish_review: { approve: 'Approved', reject: 'Not approved' },
 }
 
 /**

@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronsDownUp, ChevronsUpDown, Code2, CornerDownRight, Download, FileUp, GitMerge, IndentDecrease, IndentIncrease, Layers, Loader2, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { storage } from '@/lib/hooks'
 import { slugify } from '@/lib/slug'
@@ -116,7 +117,12 @@ export function TaxonomyManager({ typeDef, selected, title, backHref }: { typeDe
     const attributes: Record<string, unknown> = { title: titleLocalized ? { [locale]: t } : t, ...(parent ? { parent } : {}) }
     setBusy('__add__')
     try {
-      await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: tax, ...attributes } }, ...(canPublish ? [{ actionType: 'sanity.action.document.publish', publishedId: id }] : [])])
+      const add = { actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: tax, ...attributes } }
+      await p.papi.actions(p.ds, [add, ...(canPublish ? [{ actionType: 'sanity.action.document.publish', publishedId: id }] : [])]).catch(async (e) => {
+        if (!(e instanceof ApiError) || e.code !== 'review_required') throw e
+        await p.papi.actions(p.ds, [add]) // TES-584: a rule wants a review before it is published
+        toast.success('Created as a draft', { description: 'It is published after a review: open the term and request it.' })
+      })
       if (parent && collapsed.has(parent)) { const n = new Set(collapsed); n.delete(parent); setCollapsed(n) }
       if (parent) openLevel(parent)
       await refresh()

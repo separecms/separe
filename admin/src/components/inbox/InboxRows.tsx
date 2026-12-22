@@ -7,7 +7,7 @@
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, MessageSquareReply, RotateCcw, TriangleAlert, Undo2, Workflow } from 'lucide-react'
+import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, MessageSquareReply, RotateCcw, TriangleAlert, Undo2, UserCheck, Workflow } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
 import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
@@ -23,7 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 
 const ICON: Record<string, typeof Bell> = {
-  task: ListChecks, thread: MessageSquareReply, 'review.requested': Eye,
+  task: ListChecks, thread: MessageSquareReply, 'review.requested': Eye, 'review.decided': UserCheck,
   'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'automations.message': Workflow, 'views.matched': Eye,
 }
 export const itemKindLabel = (it: InboxItem): string =>
@@ -65,7 +65,7 @@ function InboxRow({ it, view }: { it: InboxItem; view: InboxView }) {
           {it.snoozedUntil && <span className="inline-flex items-center gap-1"><AlarmClock className="size-3" aria-hidden />until {fullDate(it.snoozedUntil)}</span>}
         </span>
       </Link>
-      {approval && <ToneBadge tone="info" className="mt-0.5 shrink-0 font-normal tabular-nums" data-testid="inbox-approvals" title={approval.approvers ? `Approvers: ${approval.approvers}` : undefined}>{approval.by.length} of {approval.need} approvals{approvals?.publish ? ' to publish' : ''}</ToneBadge>}
+      {approval && (it.kind !== 'publish_review' || approval.need > 1) && <ToneBadge tone="info" className="mt-0.5 shrink-0 font-normal tabular-nums" data-testid="inbox-approvals" title={approval.approvers ? `Approvers: ${approval.approvers}` : undefined}>{approval.by.length} of {approval.need} approvals{approvals?.publish ? ' to publish' : ''}</ToneBadge>}
       {/* Opening an update marks it read ("Mark all read" is in the header); a row keeps Snooze, Read or Unread and Done, shown on hover and focus. */}
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
         {view === 'snoozed'

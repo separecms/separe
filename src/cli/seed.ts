@@ -1317,7 +1317,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
   if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
-  if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name })
+  if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name, reviewType: PROJECT_TYPE.name })
   // TES-779: tools of More pinned to the owner's sidebar (Presentation, Translations, Submissions); each use case pins others (src/cli/seed/pins.ts).
   seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).

@@ -125,13 +125,14 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
       const r = await f.papi.actions(f.ds, [{ actionType: 'sanity.action.document.create', attributes: { _type: taxonomy, ...attributes } }])
       const newId = (r.results.find((x) => x.operation === 'create')?.id ?? '').replace(/^drafts\./, '')
       // Terms are tiny and shared: publish right away when allowed, so this document can be published.
-      if (canPublish && newId) await f.papi.actions(f.ds, [{ actionType: 'sanity.action.document.publish', publishedId: newId }]).catch(() => undefined)
+      let live = false // TES-584: a rule may want a review first
+      if (canPublish && newId) await f.papi.actions(f.ds, [{ actionType: 'sanity.action.document.publish', publishedId: newId }]).then(() => { live = true }, () => undefined)
       invalidateTerms(qc, f.pid, f.ds, taxonomy)
       await treeQ.refetch()
       if (multiple) emit([...refs, { _type: 'reference', _ref: newId, _key: newKey() }])
       else { emit([{ _type: 'reference', _ref: newId }]); setOpen(false) }
       setSearch('')
-      toast.success(`Added “${createPlan.title}” to ${taxType?.title ?? taxonomy}`, { description: canPublish ? undefined : 'Created as a draft: publish it before publishing this document.' })
+      toast.success(`Added “${createPlan.title}” to ${taxType?.title ?? taxonomy}`, { description: live ? undefined : 'Created as a draft: publish it before publishing this document.' })
     } catch (e) { toastError(e) } finally { setCreating(false) }
   }
 

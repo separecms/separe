@@ -2,7 +2,7 @@
 // No imports, so the unit tests load it (test/inbox-paths.test.ts); the server builds the same paths (src/inbox/paths.ts).
 
 /** TES-879: the views of All tasks (the Inbox's tasks tab), one per kind of task besides All. */
-export type TasksView = 'all' | 'review' | 'drafts' | 'requests' | 'automations' | 'schedules'
+export type TasksView = 'all' | 'review' | 'drafts' | 'requests' | 'automations' | 'schedules' | 'publishing'
 /** The Studio address of All tasks (a view of it); `to` is the project's p.to. As the server's src/inbox/paths.ts. */
 export const tasksTo = (to: (...segs: string[]) => string, view: TasksView = 'all') => `${to('inbox')}?tab=tasks${view === 'all' ? '' : `&view=${view}`}`
 /**

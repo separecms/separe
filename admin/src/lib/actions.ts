@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, LockKeyhole, LockKeyholeOpen, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, LockKeyhole, LockKeyholeOpen, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, ShieldAlert, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -30,6 +30,7 @@ export const ACTIONS = defs({
   // ---------------------------------------------------------------- one document (the editor, a peek)
   'document.open': { label: 'Open', icon: ArrowUpRight, keywords: 'edit editor go', mcp: 'get_document' },
   'document.publish': { label: 'Publish', icon: Upload, shortcut: 'editor.publish', keywords: 'live release go', mcp: 'publish' },
+  'document.publishException': { label: 'Publish without a review…', icon: ShieldAlert, keywords: 'exception approval rule' },
   'document.schedule': { label: 'Schedule…', icon: CalendarClock, keywords: 'publish later date time', mcp: 'schedule_document' },
   'document.addToRelease': { label: 'Add to release…', icon: Layers2, keywords: 'release version bundle', mcp: 'add_to_release' },
   'document.copyLink': { label: 'Copy link', icon: Link2, keywords: 'url address share studio' },

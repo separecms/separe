@@ -57,7 +57,7 @@ function reviewTask(app: App, access: Access, r: DocumentReview): Task | null {
     canDecide: r.state === 'open' && mayPublish && !r.authors.includes(access.author),
     ...(r.state === 'open' && !r.releaseId ? { publish: { canDecide: mayPublish && !r.authors.includes(access.author) && !v?.errors.length } } : {}),
     details: {
-      state: r.state, dataset: ctx.ds.name, typeTitle: type?.title ?? r.type, created: !published, note: r.note, rev: r.rev, releaseId: r.releaseId, ...(release ? { releaseTitle: release.title } : {}),
+      state: r.state, mine: r.requestedBy.id === access.author, author: r.authors.includes(access.author), dataset: ctx.ds.name, typeTitle: type?.title ?? r.type, created: !published, note: r.note, rev: r.rev, releaseId: r.releaseId, ...(release ? { releaseTitle: release.title } : {}),
       changes, changedFields: changes.map((c) => c.path), changedFieldTitles: labels, hiddenFields: all.length - changes.length, refs: diffRefs(app, access, ctx.ds.name, changes.flatMap((c) => [c.before, c.after])),
       errors: v?.errors.length ?? 0, problems: (v?.errors ?? []).slice(0, 10).map((e) => ({ path: e.path, label: pathTitle(schema, type?.fields, e.path), message: e.message })),
       authors: r.authors.flatMap((id) => { const u = app.admin.userById(id); return u ? [{ id, name: u.name || 'A member' }] : [] }),
