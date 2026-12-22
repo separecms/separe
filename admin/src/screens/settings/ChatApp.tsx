@@ -134,7 +134,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
     e?.preventDefault()
     // The accounts were linked through the former app: the server unlinks them.
     const relink = platform.relinkOn.some((f) => f in patch) && conn.missing.length === 0
-    if (relink && conn.people > 0 && !(await confirmDialog({ title: 'Unlink everyone?', description: `These credentials may belong to another ${platform.title} app. People who linked their account through this connection have to link it again.`, confirmLabel: 'Save and unlink', destructive: true }))) return
+    if (relink && conn.people > 0 && !(await confirmDialog({ title: 'Unlink everyone?', description: `This may be another ${platform.title} app now. People who linked their account through this connection have to link it again.`, confirmLabel: 'Save and unlink', destructive: true }))) return
     setBusy(true)
     try {
       await capi.update(conn.id, patch)
@@ -154,7 +154,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
   }
   const remove = async () => {
     if (conn.channels.length) { setInUse(conn.channels); return }
-    if (!(await confirmDialog({ title: `Remove “${conn.name}”?`, description: 'The app stops answering in this project. ' + (conn.platform === 'google_chat' ? 'People keep their linked chat accounts. ' : 'The accounts linked through it are unlinked. ') + `${platform.title} keeps the app until you remove it there.`, confirmLabel: 'Remove connection', destructive: true }))) return
+    if (!(await confirmDialog({ title: `Remove “${conn.name}”?`, description: `The app stops answering in this project. The accounts linked through it are unlinked. ${platform.title} keeps the app until you remove it there.`, confirmLabel: 'Remove connection', destructive: true }))) return
     try { await capi.remove(conn.id); toast.success('Connection removed'); onChanged() } catch (err) {
       // A channel made meanwhile (another tab, an agent): the server names it.
       if (err instanceof ApiError && err.code === 'chat_connection_in_use' && Array.isArray(err.details?.channels)) { setInUse(err.details.channels); onChanged() } else toastError(err)
@@ -229,7 +229,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ChatConnection; onChanged: 
             : <ActionError error={result.error ?? 'The test failed'} title="The test failed" framed={false} data-testid="chat-test-error" />)}
         </div>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-          <Fact label="People who wrote to it">{conn.people}</Fact>
+          <Fact label="Linked people">{conn.people}</Fact>
           <Fact label="Last message from the chat">{conn.lastEventAt ? <TimeAgo date={conn.lastEventAt} /> : 'Never'}</Fact>
           <Fact label="Last sent">{conn.lastSentAt ? <TimeAgo date={conn.lastSentAt} /> : 'Never'}</Fact>
         </dl>

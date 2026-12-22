@@ -44,6 +44,8 @@ const REWRITES: Record<string, string[]> = {
   '102_knowledge_build_removed.sql': ['knowledge_builds', 'knowledge_issues', 'schema_versions', 'projects', 'organizations', 'meta', 'restricted_documents', 'inbox_state', 'task_approvals'],
   // TES-889: the switches of notifications, digests and chat become one switch
   '113_one_notifications_module.sql': ['meta', 'projects', 'organizations'],
+  // TES-955: a Google Chat link names the connection it holds for; one without a connection goes, with its threads
+  '133_google_chat_links.sql': ['chat_links', 'chat_threads'],
 }
 
 const ROOT = join(import.meta.dirname, '..')

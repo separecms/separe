@@ -55,7 +55,12 @@ export interface ChatLink {
   id: string
   userId: string
   platform: ChatPlatform
-  /** Where the account counts: '' for Google Chat (every connection), "<Slack team or Teams tenant>/<connection id>" where a link holds for one connection (ChatAdapter.linksPerConnection). */
+  /**
+   * Where the account counts: "<workspace>/<connection id>", so only for the connection it was linked through (the
+   * workspace is a Slack team or a Teams tenant, '' in Google Chat). Whoever controls an app can send events in another
+   * person's name: a Slack signing secret signs any body, and Google's and the Bot Framework's tokens do not cover the
+   * body. A project's admin must not become somebody else in another project through an app of their own.
+   */
   workspace: string
   /** The platform's stable user id (Google Chat users/…), never a name or an email. */
   platformUserId: string
@@ -152,12 +157,6 @@ export interface ChatAdapter {
   hints: { signature: string; setup: string }
   /** The least time between two edits of a streamed answer. */
   editIntervalMs: number
-  /**
-   * A linked account holds for the connection it was linked through only. True where the app's owner could send events in
-   * another person's name: whoever knows a Slack signing secret can sign any body, and a Bot Framework token does not
-   * cover the body. A project's admin must not become somebody else through an app of their own.
-   */
-  linksPerConnection: boolean
   /** Fields whose change unlinks the accounts of a connection (the app may belong to somebody else now). */
   relinkOn: readonly string[]
   /** Read this platform's fields of a write; throws 422 invalid_chat_connection. */

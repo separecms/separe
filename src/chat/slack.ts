@@ -163,7 +163,6 @@ export const slack: ChatAdapter = {
     setup: 'Add the app\'s signing secret and its bot token',
   },
   editIntervalMs: 1500, // chat.update: 50 a minute
-  linksPerConnection: true,
   relinkOn: ['signingSecret', 'teamId'],
   queued: true,
   settings(cur, b) {

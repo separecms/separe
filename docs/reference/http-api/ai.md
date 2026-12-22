@@ -1445,10 +1445,10 @@ While either module is off, the connection routes, the events route and `POST /v
 | GET | `/v1/projects/:projectId/chat-connections` | `admin` | `{ connections }`. |
 | POST | `/v1/projects/:projectId/chat-connections` | `admin` | Create a connection. `201 { connection }`. `?dryRun=true` (or `dryRun: true`) checks only. |
 | PATCH | `/v1/projects/:projectId/chat-connections/:id` | `admin` | Change it; absent fields keep their value. `?dryRun=true` answers `{ dryRun, valid, connection, changed, unlinks }`; the change itself `{ connection, unlinked }`. |
-| DELETE | `/v1/projects/:projectId/chat-connections/:id` | `admin` | `{ ok, deleted }`. Its threads and waiting events go, with the accounts linked for it alone (Slack, Teams). Refused with `409 chat_connection_in_use` while notification channels send through it. |
+| DELETE | `/v1/projects/:projectId/chat-connections/:id` | `admin` | `{ ok, deleted }`. Its threads and waiting events go, with the accounts linked through it. Refused with `409 chat_connection_in_use` while notification channels send through it. |
 | POST | `/v1/projects/:projectId/chat-connections/:id/test` | `admin` | Check the credentials now; `{ space }` also posts a test message there. |
 | POST | `/p/:projectId/v1/chat/:id/events` | the platform's signature | The chat app's events (the connection's **Events URL**). |
-| POST | `/v1/auth/chat-link-codes` | signed in | A one-time code for your chat account, shown once; `{ connectionId }` names the app. |
+| POST | `/v1/auth/chat-link-codes` | signed in | A one-time code for your chat account, shown once; `{ connectionId }` (required) names the app. |
 | GET | `/v1/auth/chat-links` | signed in | `{ links, apps }`: your linked chat accounts, and the apps you can link one to. |
 | DELETE | `/v1/auth/chat-links/:id` | signed in | Unlink one: `{ ok, unlinked }`. |
 
@@ -1473,7 +1473,7 @@ The credentials, by platform. Secrets are stored encrypted (they need `SEPARE_SE
   - `tenantId`: the Entra tenant (a GUID).
   - `clientSecret` (secret): the value of a client secret.
 
-In Slack and Teams, an account is linked for one connection. A new `signingSecret`, a bot token of another workspace, or another `appId` or `tenantId` unlinks them all. A dry run answers how many in `unlinks`.
+An account is linked for one connection. Another `projectNumber`, a new `signingSecret`, a bot token of another workspace, or another `appId` or `tenantId` unlinks them all. A dry run answers how many in `unlinks`.
 
 Each connection in the answers lists `channels`: the Google Chat channels that send through it (`{ id, name }`). Deleting a connection with channels is `409 chat_connection_in_use`, and `details.channels` lists them; delete them or point them at another connection first.
 
@@ -1496,7 +1496,7 @@ A connection:
 
 - `manifest`: the app manifest to paste at Slack or into a Teams app package; `null` for Google Chat, and for Teams until `appId` is set.
 - `state`: `off` when turned off, `setup` while something is `missing`, `failing` after three failed sends in a row, else `active`.
-- `people`: how many linked people wrote to it.
+- `people`: how many people have an account linked through it.
 
 The test:
 
@@ -1523,12 +1523,12 @@ The events route:
 The link code:
 
 ```text
-POST /v1/auth/chat-link-codes { connectionId?: "chc_…" }
+POST /v1/auth/chat-link-codes { connectionId: "chc_…" }
 → 201 { code, expiresAt, connectionId, message: "link <code>", hint }
 ```
 
 - The code works once, for 10 minutes, sent in a direct message to the app. Sent in a shared space, it is spent.
-- `connectionId`: the code works in that app only; `404 not_found` when it is not in `apps`. Slack and Teams need it. Without it, the code works in any Google Chat connection.
+- `connectionId`: the code works in that app only. Without it: `400 bad_request`. An app that is not in `apps`: `404 not_found`.
 - Not while you see the Studio as someone else (`403 forbidden`).
 
 A linked account:
@@ -1537,7 +1537,7 @@ A linked account:
 { id: "chl_…", platform, platformTitle, displayName, app: { connectionId, name, project } | null, linkedAt, lastUsedAt }
 ```
 
-`app` is the one connection the link holds for (Slack, Teams).
+`app` is the one connection the link holds for. It is `null` once that connection is gone; such a link works nowhere.
 
 An app of `apps` is set up, on and in a project you may read:
 

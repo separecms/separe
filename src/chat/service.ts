@@ -67,7 +67,7 @@ const TOO_FAST = 'You are sending messages faster than I can answer. Wait a minu
 const HELP = /^\/?(help|\?)$/i
 
 /** How a code is stored: with the connection it is for, so it works nowhere else. */
-const codeHash = (code: string, connectionId: string | null) => sha256(connectionId ? `${code}:${connectionId}` : code)
+const codeHash = (code: string, connectionId: string) => sha256(`${code}:${connectionId}`)
 const notFound = (id: string) => new SepareError(404, 'not_found', `Chat connection ${id} not found`, { hint: 'GET /v1/projects/<pid>/chat-connections (call_api over MCP) lists the project\'s connections' })
 
 export type ConnectionState = 'setup' | 'active' | 'failing' | 'off'
@@ -229,12 +229,11 @@ export class ChatService {
   // ------------------------------------------------------------------------------------------------ a person's chat accounts
 
   /**
-   * A one-time code the person sends to the app in a direct message ("link <code>"); shown once, valid ten minutes.
-   * With `connectionId` it works in that app only, so another project's app that gets to see it cannot use it; Slack and
-   * Teams accept no other code (a link there holds for one connection).
+   * A one-time code the person sends to one chat app in a direct message ("link <code>"); shown once, valid ten minutes.
+   * It works in that app only, so another project's app that gets to see it cannot use it.
    */
-  linkCode(user: User, connectionId: string | null = null) {
-    if (connectionId !== null && !this.appsOf(user).some((a) => a.connectionId === connectionId)) throw new SepareError(404, 'not_found', `Chat app ${connectionId} not found`, { hint: 'GET /v1/auth/chat-links lists the chat apps of your projects (apps)' })
+  linkCode(user: User, connectionId: string) {
+    if (!this.appsOf(user).some((a) => a.connectionId === connectionId)) throw new SepareError(404, 'not_found', `Chat app ${connectionId} not found`, { hint: 'GET /v1/auth/chat-links lists the chat apps of your projects (apps)' })
     let code = ''
     const bytes = new Uint8Array(8)
     crypto.getRandomValues(bytes)
@@ -251,8 +250,8 @@ export class ChatService {
   }
   links(user: User) {
     return this.store.linksOf(user.id).map((l) => {
-      // Where a link holds for one app, its name tells two of them apart.
-      const conn = this.adapter(l.platform).linksPerConnection && l.connectionId ? this.store.connection(l.connectionId) : null
+      // A link holds for one app: its name tells two of them apart.
+      const conn = l.connectionId ? this.store.connection(l.connectionId) : null
       const project = conn ? this.app.admin.project(conn.projectId!) : null
       return { id: l.id, platform: l.platform, platformTitle: PLATFORM_TITLES[l.platform], displayName: l.displayName, app: conn && project ? { connectionId: conn.id, name: conn.name, project: project.name } : null, linkedAt: l.linkedAt, lastUsedAt: l.lastUsedAt }
     })
@@ -344,6 +343,7 @@ export class ChatService {
   /** Answer the queued events that are due (the job; also what a stopped process left). */
   async processDue(limit = 10) {
     for (const row of this.store.due(Date.now(), limit)) await this.#track(this.#process(row.id))
+    this.store.dropOrphanLinks()
     this.store.prune(new Date(Date.now() - EVENT_RETENTION_DAYS * 86_400_000).toISOString())
   }
 
@@ -380,8 +380,8 @@ export class ChatService {
     return this.adapter(conn.platform).post(conn, threadId, m, { allowPrivate: this.#private() }).then((id) => { this.store.sent(conn.id); return id })
   }
 
-  /** Where a link of this connection counts (ChatAdapter.linksPerConnection). */
-  #scope(conn: ChatConnection, workspace: string) { return this.adapter(conn.platform).linksPerConnection ? `${workspace}/${conn.id}` : workspace }
+  /** Where a link of this connection counts: here only (ChatLink.workspace). */
+  #scope(conn: ChatConnection, workspace: string) { return `${workspace}/${conn.id}` }
   /** The person behind a chat account: a verified link to an active person, or null. */
   #personOf(conn: ChatConnection, e: { workspace: string; senderId: string }): { user: User; linkId: string } | null {
     const link = this.store.linkOf(conn.platform, this.#scope(conn, e.workspace), e.senderId)
@@ -404,7 +404,7 @@ export class ChatService {
     const linkCmd = LINK.exec(m.text)
     if (linkCmd) {
       const code = linkCmd[1].toUpperCase()
-      const userId = this.store.takeCode(codeHash(code, conn.id)) ?? (this.adapter(conn.platform).linksPerConnection ? null : this.store.takeCode(codeHash(code, null)))
+      const userId = this.store.takeCode(codeHash(code, conn.id))
       // Everyone in the space can read it: the code is spent, so nobody else links with it.
       if (!direct) { await this.#post(conn, m.threadId, { text: 'Never send a code in a shared space: this one no longer works. Get a new one in Separe and send it to me in a direct message.' }); return }
       const user = userId ? this.app.admin.userById(userId) : null
@@ -550,7 +550,7 @@ export class ChatService {
     const links = this.store.linksOf(userId)
     if (!links.length) return null
     for (const conn of this.store.connections(projectId)) {
-      if (!conn.enabled || this.adapter(conn.platform).required(conn).length || !links.some((l) => l.platform === conn.platform && (!this.adapter(conn.platform).linksPerConnection || l.connectionId === conn.id))) continue
+      if (!conn.enabled || this.adapter(conn.platform).required(conn).length || !links.some((l) => l.connectionId === conn.id)) continue
       const threadId = this.store.directThread(conn.id, userId)
       if (threadId) return { conn, threadId: this.adapter(conn.platform).noticeThread?.(threadId) ?? threadId }
     }

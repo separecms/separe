@@ -108,11 +108,14 @@ To unlink, select **Unlink** in **Account › Chat accounts**, or send `unlink` 
 
 How far a link reaches:
 
-- **Google Chat**: one link holds for every Google Chat connection of the server.
-- **Slack and Microsoft Teams**: a link holds for one connection. Link again for the app of another project. This way the admin of one project's app cannot speak for you in another project.
+- A link holds for one connection: the app of one project. **Account › Chat accounts** shows the app and the project next to each account.
+- Link again for the app of another project. This way the admin of one project's app cannot speak for you in another project.
+- Connecting another app unlinks everyone who linked through the connection: another Cloud project number in Google Chat, another signing secret or workspace in Slack, another app ID or tenant in Teams. The Studio asks first.
+- Removing the connection unlinks its people too.
 
 **Within that one project, you trust whoever holds the app's credentials.** They can send events in the name of the people linked to that connection: ask the assistant with their access, and decide what waits for them, approvals included.
 
+- In Google Chat, that is anyone who controls the app's Google Cloud project. Google's token proves which project a request is for, not what the message says.
 - In Slack, that is anyone who knows the app's signing secret.
 - In Teams, that is anyone who controls the bot. Microsoft's token proves which bot a message is for, not what the message says.
 
@@ -197,7 +200,7 @@ Turn on **Answer in shared spaces** in the connection to let it answer there:
 
 - **Signed requests**: Separe checks that a request comes from the chat service for this app before it reads the message; anything else answers `401 chat_signature_invalid`. Google and Microsoft send a signed token; Separe checks its signature, audience and expiry. Slack signs the message itself, with a time that may be at most five minutes old.
 - **One workspace**: a Slack connection answers one workspace, a Teams connection one tenant. Others get `403 chat_workspace_refused`.
-- **The app's credentials**: in Slack and Teams, whoever holds them can act as the people linked to that connection ([How far a link reaches](#link-your-chat-account)).
+- **The app's credentials**: whoever holds them, or controls the app at the chat service, can act as the people linked to that connection ([How far a link reaches](#link-your-chat-account)).
 - **No names**: a person is linked only by a code they send from their own chat account.
 - **Your access**: the assistant and the buttons act as the linked person. A person who loses access to the project gets nothing more.
 - **Stored data**:
@@ -233,7 +236,7 @@ GET    /v1/projects/<pid>/chat-connections
 - **The app does not answer at all**: check that the connection is **Active**, and that the app at the service has the connection's Events URL. The activity log shows nothing while the service cannot reach the server: the server's address must be public (HTTPS).
 - **Slack and Teams**: see the troubleshooting of [Slack](chat-channels/slack.md#troubleshooting) and [Teams](chat-channels/teams.md#troubleshooting).
 - **`401 chat_signature_invalid` in the server log (Google Chat)**: the project number is wrong, or the app's **Authentication audience** is not **Project number**.
-- **"I don't know you yet"**: link your account (above). In Slack and Teams, link it for this app. A code from another server, a code made for another app and an expired code are refused.
+- **"I don't know you yet"**: link your account for this app (above). A link for another project's app does not count here. A code from another server, a code made for another app and an expired code are refused.
 - **Test fails with `chat_platform_error` (Google Chat)**: the key is wrong or the Chat API is off in the key's Cloud project. A test message also needs the app in the space.
 - **The state is Failing**: the last error is on the connection's card. Fix it and select **Test**; a good send resets the state.
 - **Remove says the connection is still in use**: notification channels send through it. Open each from the list, delete it or pick another connection, then remove the connection again.

@@ -1,7 +1,7 @@
 // TES-833: Account › Chat accounts. A person links their chat account with a one-time code they send to
 // the project's chat app in a direct message (never matched by name or email); the app then answers them with their own
 // access. Below the accounts: which notifications also come as a direct message (GET/PATCH /v1/auth/notifications, `chat`).
-// Agents: call_api POST /v1/auth/chat-link-codes { connectionId? }, GET /v1/auth/chat-links, DELETE /v1/auth/chat-links/<id>.
+// Agents: call_api POST /v1/auth/chat-link-codes { connectionId }, GET /v1/auth/chat-links, DELETE /v1/auth/chat-links/<id>.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Loader2, MessagesSquare, Unlink } from 'lucide-react'
@@ -37,14 +37,15 @@ const appLabel = (a: ChatLinkApp) => `${a.name}${a.name === a.platformTitle ? ''
 function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list })
-  const [code, setCode] = useState<{ code: ChatLinkCode; app: ChatLinkApp | null } | null>(null)
+  const [code, setCode] = useState<{ code: ChatLinkCode; app: ChatLinkApp } | null>(null)
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
   const links = q.data?.links ?? [], apps = q.data?.apps ?? []
   const app = apps.find((a) => a.connectionId === picked) ?? apps[0] ?? null
   const getCode = async () => {
+    if (!app) return
     setBusy(true)
-    try { setCode({ code: await chatLinksApi.code(app?.connectionId), app }) } catch (e) { toastError(e) } finally { setBusy(false) }
+    try { setCode({ code: await chatLinksApi.code(app.connectionId), app }) } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   const unlink = async (id: string, label: string) => {
     if (!(await confirmDialog({ title: `Unlink ${label}?`, description: 'The chat app stops answering this account and sends it nothing more. You can link it again with a new code.', confirmLabel: 'Unlink', destructive: true }))) return
@@ -53,7 +54,7 @@ function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
   return (
     <Section title="Linked accounts" description={moduleOn ? 'Link your team chat account to ask the AI assistant and decide what waits for you from a direct message with the project\'s chat app. It acts with your own access. Ask a project admin which chat app the project uses.'
       : 'Chat apps are turned off on this server: no chat app answers you or sends you anything. You can still unlink your accounts.'}
-      actions={moduleOn && <Button size="sm" variant={links.length ? 'outline' : 'default'} onClick={getCode} disabled={busy || q.isLoading} data-testid="chat-link-code">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Get a link code</Button>}>
+      actions={moduleOn && <Button size="sm" variant={links.length ? 'outline' : 'default'} onClick={getCode} disabled={busy || !app} data-testid="chat-link-code">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Get a link code</Button>}>
       <div className="space-y-4">
         {moduleOn && apps.length > 1 && (
           <div className="space-y-1.5">
@@ -62,21 +63,22 @@ function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
               <SelectTrigger id="chat-link-app" className="w-full max-w-md" data-testid="chat-link-app"><SelectValue /></SelectTrigger>
               <SelectContent>{apps.map((a) => <SelectItem key={a.connectionId} value={a.connectionId}>{appLabel(a)}</SelectItem>)}</SelectContent>
             </Select>
-            <p className="text-sm text-muted-foreground">A code works in the app you pick only. Slack and Microsoft Teams accounts are linked to each app on their own.</p>
+            <p className="text-sm text-muted-foreground">A code works in the app you pick only. Link your account to each project's app on its own.</p>
           </div>
         )}
+        {moduleOn && q.data && !app && <p className="text-sm text-muted-foreground" data-testid="chat-no-app">No chat app is ready to link to. Once an admin of one of your projects has set one up, you can get a code for it here.</p>}
         {code && (
           <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-4" role="status" data-testid="chat-code">
-            <p className="text-sm">Send this message to {code.app ? <span className="font-medium">{appLabel(code.app)}</span> : 'the app'} in a <span className="font-medium">direct message</span> in your chat, never in a channel. The code works once and ends <TimeAgo date={code.code.expiresAt} />.</p>
+            <p className="text-sm">Send this message to <span className="font-medium">{appLabel(code.app)}</span> in a <span className="font-medium">direct message</span> in your chat, never in a channel. The code works once and ends <TimeAgo date={code.code.expiresAt} />.</p>
             <div className="flex flex-wrap items-center gap-2">
               <code className="rounded-md border bg-background px-3 py-1.5 font-mono text-base tracking-wider" data-testid="chat-code-message">{code.code.message}</code>
               <CopyButton text={code.code.message} label="Copy" />
             </div>
-            {code.app && code.app.platform !== 'google_chat' && <p className="text-sm text-muted-foreground" data-testid="chat-code-trust">Whoever holds this app's credentials can act as you in {code.app.project.name}, approvals included. Link it only if you trust its admins.</p>}
+            <p className="text-sm text-muted-foreground" data-testid="chat-code-trust">The link holds for this app only. Whoever controls the app can act as you in {code.app.project.name}, approvals included. Link it only if you trust its admins.</p>
           </div>
         )}
         {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-16 rounded-lg" aria-busy="true" aria-label="Loading your chat accounts" /> : links.length === 0 ? (
-          <EmptyState icon={MessagesSquare} title="No chat account linked" size="compact">Get a link code, then send it to the chat app in a direct message.</EmptyState>
+          <EmptyState icon={MessagesSquare} title="No chat account linked" size="compact">{app ? 'Get a link code, then send it to the chat app in a direct message.' : 'Your linked accounts are listed here, each with its app and project.'}</EmptyState>
         ) : (
           <ul className="divide-y rounded-lg border" data-testid="chat-links">
             {links.map((l) => (

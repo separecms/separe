@@ -52,6 +52,6 @@ export const chatConnectionsApi = (pid: string) => {
 export const CHAT_LINKS_KEY = ['account', 'chat-links']
 export const chatLinksApi = {
   list: () => api<{ links: ChatLink[]; apps: ChatLinkApp[] }>('/v1/auth/chat-links'),
-  code: (connectionId?: string) => api<ChatLinkCode>('/v1/auth/chat-link-codes', { method: 'POST', body: connectionId ? { connectionId } : {} }),
+  code: (connectionId: string) => api<ChatLinkCode>('/v1/auth/chat-link-codes', { method: 'POST', body: { connectionId } }),
   unlink: (id: string) => api(`/v1/auth/chat-links/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

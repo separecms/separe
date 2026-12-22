@@ -442,7 +442,7 @@ test('TES-833: chat channels: a connection per platform in its setup state, and 
   assert.deepEqual(conn.missing.sort(), ['projectNumber', 'serviceAccountKey'], 'no credentials: nothing reaches Google')
   assert.equal(conn.eventsUrl, `http://localhost:4400/p/${pid}/v1/chat/${conn.id}/events`)
   const links = svc.links(owner)
-  assert.deepEqual(links.map((l) => [l.platform, l.displayName]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName]])
+  assert.deepEqual(links.map((l) => [l.platform, l.displayName, l.app?.connectionId]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName, conn.id]])
   assert.ok(!/^users\/\d+$/.test(DEMO_CHAT_ACCOUNT.platformUserId), 'a sample id no real Google Chat user has')
 })
 

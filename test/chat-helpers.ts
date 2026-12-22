@@ -58,7 +58,7 @@ export interface Stand {
 }
 
 type Harness = Awaited<ReturnType<typeof securityHarness>>
-export interface Env { h: Harness; fake: FakeChat; editor: Awaited<ReturnType<Harness['member']>>; C: string; conn: any; send: (body: unknown) => Promise<Res>; deliver: (r: Req, id?: string) => Promise<Res>; last: () => Said; code: (connectionId?: string | null, who?: { cookie: string; csrf: string }) => Promise<string> }
+export interface Env { h: Harness; fake: FakeChat; editor: Awaited<ReturnType<Harness['member']>>; C: string; conn: any; send: (body: unknown) => Promise<Res>; deliver: (r: Req, id?: string) => Promise<Res>; last: () => Said; code: (connectionId?: string, who?: { cookie: string; csrf: string }) => Promise<string> }
 
 /** An instance with AI on, an editor and a connection of the platform. */
 export async function chatEnv(s: Stand): Promise<Env> {
@@ -84,7 +84,7 @@ export async function chatEnv(s: Stand): Promise<Env> {
     send: (body) => env.deliver(s.sign(body)),
     last: () => s.said.at(-1)!,
     async code(connectionId = env.conn.id, who = editor) {
-      const r = await h.call('POST', '/v1/auth/chat-link-codes', { cookie: who.cookie, csrf: who.csrf, body: connectionId ? { connectionId } : {} })
+      const r = await h.call('POST', '/v1/auth/chat-link-codes', { cookie: who.cookie, csrf: who.csrf, body: { connectionId } })
       assert.equal(r.status, 201, r.text)
       return r.json.code
     },
@@ -158,9 +158,9 @@ export function commonSuite(s: Stand, env: () => Env) {
     const stranger = await h.member(`stranger@${s.platform}.test`, 'viewer', (await h.call('POST', '/v1/projects', { body: { name: 'Elsewhere' } })).json.project?.id)
     const none = await h.call('POST', '/v1/auth/chat-link-codes', { cookie: stranger.cookie, csrf: stranger.csrf, body: { connectionId: env().conn.id } })
     assert.equal(none.status, 404, 'an app of a project the person cannot read')
-    // A code for no app, or for another one, does not link here: another project's app cannot use a code it got to see.
-    await send(s.message(`link ${await code(null)}`))
-    assert.match(last().text, /not valid or has expired/)
+    const forNone = await h.call('POST', '/v1/auth/chat-link-codes', { cookie: editor.cookie, csrf: editor.csrf, body: {} })
+    assert.deepEqual([forNone.status, forNone.json.error.details.field], [400, 'connectionId'], 'a code is always for one app')
+    // A code for another app does not link here: another project's app cannot use a code it got to see.
     const second = (await h.call('POST', C, { body: { platform: s.platform, name: 'Second', ...s.credentials } })).json.connection
     await send(s.message(`link ${await code(second.id)}`))
     assert.match(last().text, /not valid or has expired/)

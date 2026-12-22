@@ -7,7 +7,7 @@
 //   POST   /v1/projects/:pid/chat-connections/:id/test     check the credentials; { space } also posts a test message there
 //   POST   /p/:pid/:ver/chat/:id/events                    the platform's events: no Separe credential, the platform's
 //                                                          signature (verified by the connection's adapter)
-//   POST   /v1/auth/chat-link-codes                        a one-time code for the person's chat account (shown once); { connectionId }: for that app
+//   POST   /v1/auth/chat-link-codes                        a one-time code for the person's chat account in one chat app, { connectionId } (shown once)
 //   GET    /v1/auth/chat-links                             the person's linked chat accounts, and the apps they can link to (core: always reachable)
 //   DELETE /v1/auth/chat-links/:id                         unlink one (core)
 //
@@ -69,8 +69,8 @@ export function registerChat(http: Http, app: App, h: Helpers) {
   }
   http.post('/v1/auth/chat-link-codes', async (c) => { const user = person(c); requireChat(app, null)
     const b = await objectBody(h, c)
-    if (b.connectionId !== undefined && b.connectionId !== null && typeof b.connectionId !== 'string') throw new SepareError(400, 'bad_request', 'connectionId is the id of a chat app', { details: { field: 'connectionId' }, hint: 'GET /v1/auth/chat-links lists the chat apps of your projects (apps)' })
-    return c.json(svc().linkCode(user, (b.connectionId as string | null | undefined) || null), 201)
+    if (typeof b.connectionId !== 'string' || !b.connectionId) throw new SepareError(400, 'bad_request', 'connectionId is needed: the chat app the code is for', { details: { field: 'connectionId' }, hint: 'GET /v1/auth/chat-links lists the chat apps of your projects (apps)' })
+    return c.json(svc().linkCode(user, b.connectionId), 201)
   })
   http.get('/v1/auth/chat-links', { module: 'core' }, (c) => { const user = person(c); return c.json({ links: svc().links(user), apps: svc().appsOf(user) }) })
   http.delete('/v1/auth/chat-links/:id', { module: 'core' }, (c) => c.json(svc().unlink(person(c), c.req.param('id')!)))

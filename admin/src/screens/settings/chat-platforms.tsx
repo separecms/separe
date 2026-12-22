@@ -39,7 +39,7 @@ export const PLATFORMS: Record<ChatPlatform, PlatformInfo> = {
       { name: 'projectNumber', label: 'Cloud project number', noun: 'Cloud project number', placeholder: '123456789012', help: 'On the dashboard of the Google Cloud project.' },
       { name: 'serviceAccountKey', label: 'Service account key', noun: 'service account key', secret: true, long: true, placeholder: 'Paste the JSON key file: { "type": "service_account", "client_email": …, "private_key": … }', help: 'The JSON key file of the app\'s service account.', storedFor: (c) => c.clientEmail },
     ],
-    relinkOn: [],
+    relinkOn: ['projectNumber'],
     steps: [
       <>In the Google Cloud console, pick or create a project and enable the <B>Google Chat API</B>.</>,
       <>Under <B>IAM › Service accounts</B>, create a service account, then <B>Keys › Add key › JSON</B>. Paste the file below.</>,

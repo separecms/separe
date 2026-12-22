@@ -198,7 +198,6 @@ export const teams: ChatAdapter = {
     setup: 'Add the bot\'s app ID, its tenant ID and a client secret',
   },
   editIntervalMs: 1500,
-  linksPerConnection: true,
   relinkOn: ['appId', 'tenantId'],
   queued: true,
   settings(cur, b) {

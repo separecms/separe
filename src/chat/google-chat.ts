@@ -231,8 +231,7 @@ export const googleChat: ChatAdapter = {
     setup: 'Add the Cloud project number and the service account key',
   },
   editIntervalMs: 1000, // about one write a second per space
-  linksPerConnection: false,
-  relinkOn: [],
+  relinkOn: ['projectNumber'],
   settings(cur, b) {
     const config = { ...cur }
     const changed: string[] = []

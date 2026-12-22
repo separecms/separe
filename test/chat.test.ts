@@ -181,7 +181,7 @@ test('an unknown sender gets instructions only, and a display name never links',
 
 test('linking: a code from Account › Chat accounts, sent in a direct message; once; a replay is answered once', async () => {
   assert.equal((await call('POST', '/v1/auth/chat-link-codes', { token: await h.token(['content:read']) })).status, 401, 'a project token is not a person')
-  const newCode = async () => (await call('POST', '/v1/auth/chat-link-codes', { cookie: editor.cookie, csrf: editor.csrf })).json.code as string
+  const newCode = async () => (await call('POST', '/v1/auth/chat-link-codes', { cookie: editor.cookie, csrf: editor.csrf, body: { connectionId: conn.id } })).json.code as string
   const shown = await newCode()
   assert.match(shown, /^[A-Z0-9]{8}$/)
   await send(event(`link ${shown}`, { shared: true }))
@@ -300,6 +300,52 @@ test('a notification channel of kind google_chat with a connection posts as the 
   assert.match(p.url, /^\/v1\/spaces\/AAQATeam\/messages/)
   assert.equal(p.auth, 'Bearer ya29.local')
   assert.ok(JSON.parse(p.body).cardsV2, 'the Google Chat card of the message')
+})
+
+test('a link holds for its connection: another project\'s app cannot speak for the person', async () => {
+  // Project B with an app of its own (its own Cloud project number). The person works there too, and linked through A only.
+  const b = (await call('POST', '/v1/projects', { body: { name: 'Other project' } })).json.project.id as string
+  app.admin.updateProject(b, { settings: { ai: { enabled: true, roles: ['owner', 'admin', 'developer', 'editor', 'viewer'] } } } as never)
+  setBuiltin(app, b, 'assistant', { enabled: true, name: 'Ada' })
+  assert.equal((await call('POST', `/v1/projects/${b}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } } })).status, 200)
+  assert.ok((await call('POST', `/v1/projects/${b}/members`, { body: { email: editor.user.email, role: 'editor' } })).status < 300)
+  const made = await call('POST', `/v1/projects/${b}/chat-connections`, { body: { name: 'App of B', projectNumber: '999999999999', serviceAccountKey: key() } })
+  assert.equal(made.status, 201, made.text)
+  // Google's token names B's Cloud project and says nothing about the event: this one names the person.
+  const forged = (body: unknown) => call('POST', `/p/${b}/v1/chat/${made.json.connection.id}/events`, { anonymous: true, raw: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: bearer({ aud: '999999999999' }) } })
+    .then(async (r) => { await chat(app).settle(); return r })
+  const asked = fake.requests.length
+  assert.equal((await forged(event('What is in the drafts?'))).status, 200)
+  assert.equal(fake.requests.length, asked, 'the assistant does not answer as the person')
+  assert.match(lastText(), /don't know you yet/)
+  const draft = await call('POST', `/p/${b}/v1/data/mutate/production`, { token: await h.token(['content:read', 'content:write'], {}, b), body: { mutations: [{ create: { _id: 'drafts.forged', _type: 'post', title: 'Agent draft' } }] } })
+  assert.ok(draft.status < 300, draft.text)
+  const base = event('x')
+  const r = await forged({ type: 'CARD_CLICKED', space: base.space, user: base.user, message: base.message, action: { actionMethodName: 'separe.task', parameters: [{ key: 'task', value: 'review:production:forged' }, { key: 'decision', value: 'approve' }] }, common: { invokedFunction: 'separe.task' } })
+  const approved = app.activity.store.page({ projectId: b }, parseActivityDims({ action: 'agent.review_approved' }, { level: 'project' }), { from: null, to: null }, { offset: 0, pageSize: 50, sort: 'time', order: 'desc' }).events
+  assert.deepEqual(approved.map((x) => x.target?.id), [], 'nothing is approved in the person\'s name')
+  assert.match(r.json.text, /don't know you yet/)
+  // Linked there too, each app has its own link and its own direct message.
+  const s = chat(app).store
+  const code = chat(app).linkCode(app.admin.userById(editor.user.id)!, made.json.connection.id).code
+  await send(event(`link ${code}`))
+  assert.match(lastText(), /not valid or has expired/, 'a code for B is refused by A')
+  await forged(event(`link ${code}`))
+  assert.match(lastText(), /^Linked\./)
+  assert.deepEqual(s.linksOf(editor.user.id).map((l) => l.connectionId).sort(), [conn.id, made.json.connection.id].sort())
+  assert.equal(chat(app).directTo(b, editor.user.id)?.conn.id, made.json.connection.id)
+  const view = (await call('GET', `/v1/projects/${b}/chat-connections`)).json.connections[0]
+  assert.equal(view.people, 1, 'the person linked through it, counted once')
+  // Another Cloud project is another app: its people link again, and the first link stays.
+  const patched = await call('PATCH', `/v1/projects/${b}/chat-connections/${made.json.connection.id}`, { body: { projectNumber: '888888888888' } })
+  assert.equal(patched.json.unlinked, 1, patched.text)
+  // A direct message goes through the connection the person linked, never the other one.
+  assert.equal(chat(app).directTo(b, editor.user.id), null)
+  assert.equal(chat(app).directTo(pid, editor.user.id)?.conn.id, conn.id)
+  // A deleted connection takes its links with it; one that went with its project is swept by the queue's job.
+  s.setLink({ userId: editor.user.id, platform: 'google_chat', workspace: '/chc_gone', platformUserId: EDITOR_CHAT, displayName: null, connectionId: 'chc_gone' })
+  await chat(app).processDue()
+  assert.deepEqual(s.linksOf(editor.user.id).map((l) => l.connectionId), [conn.id])
 })
 
 test('deleting a connection that notification channels use is refused, with the channels; an agent never deletes one', async () => {
