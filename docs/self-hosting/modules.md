@@ -117,7 +117,7 @@ What leaves Separe for a team, and the chat app that answers it. Off by default.
 - **Rules**: which activity goes to which channel as it happens. See [Notifications to channels](../guides/notification-channels.md).
 - **Channels**: Slack, Microsoft Teams, Google Chat, Discord, a signed webhook to any URL, email addresses, and SMS through Twilio, Vonage or an HTTP gateway.
 - **Digests**: one email on a schedule with what happened, for the people and roles an administrator chooses or for members who subscribe, and for channels. Each recipient's copy is rendered with their own access. See [Digests](../guides/digests.md).
-- **Chat app** (projects, needs the [AI module](#ai-ai-on-by-default)): people ask the AI assistant and decide what waits for them from Google Chat, after they linked their account in **Account › Chat accounts**. See [Chat app](../guides/chat-channels.md).
+- **Chat app** (projects, needs the [AI module](#ai-ai-on-by-default)): people ask the AI assistant and decide what waits for them from Google Chat, Slack or Microsoft Teams, after they linked their account in **Account › Chat accounts**. See [Chat app](../guides/chat-channels.md).
 - **Delivery log**: every message to a channel.
 
 Rules, digests and the chat app can each be paused for a whole project, organization or server without turning the module off ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)).

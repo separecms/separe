@@ -1,8 +1,8 @@
 // TES-833: Settings › Notifications › Chat app. The seeded connection waits in its setup
 // state with the events URL and the steps; a connection added in the Studio does the same. Removing a connection that a
 // notification channel still sends through is refused: the dialog lists the channel, its link opens it in
-// Channels, and once the channel is gone the connection is removed. Nothing reaches Google: no connection here
-// has credentials. Desktop width.
+// Channels, and once the channel is gone the connection is removed. Slack and Teams show their own fields, steps and app
+// manifest. Nothing reaches a chat service: no connection here has all its credentials. Desktop width.
 import { test, expect, uid, PID, studio } from '../support/fixtures.ts'
 
 test('chat app: the setup state, and removing a connection that a channel uses', async ({ page, api }) => {
@@ -73,5 +73,50 @@ test('chat app: the setup state, and removing a connection that a channel uses',
   } finally {
     if (channelId) await api.delete(`/v1/projects/${PID}/notification-channels/${channelId}`)
     if (connId) await api.delete(`${C}/${connId}`)
+  }
+})
+
+test('chat app: Slack and Microsoft Teams have their own fields, steps and app manifest', async ({ page, api }) => {
+  const C = `/v1/projects/${PID}/chat-connections`
+  const slack = uid('Slack '), teams = uid('Teams ')
+  const card = (name: string) => page.locator('section[id^="chat-chc_"]').filter({ has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) })
+  const add = async (service: string, name: string) => {
+    await page.getByTestId('chat-add').click()
+    await page.getByTestId('chat-new-platform').click()
+    await page.getByRole('option', { name: service }).click()
+    await expect(page.getByTestId('chat-new-name')).toHaveValue(service)
+    await page.getByTestId('chat-new-name').fill(name)
+    await page.getByTestId('chat-new-save').click()
+    await expect(card(name).getByTestId('chat-state')).toHaveText('Setup')
+  }
+  try {
+    await page.goto(studio('/settings/notifications/chat'))
+    await add('Slack', slack)
+    const s = card(slack)
+    await expect(s.getByTestId('chat-manifest').locator('pre')).toContainText(await s.getByTestId('chat-events-url').inputValue())
+    await expect(s.getByTestId('chat-setup-steps')).toContainText('From a manifest')
+    await expect(s.getByTestId('chat-projectNumber')).toHaveCount(0)
+    // A secret is saved, never shown again; the bot token is still needed.
+    await s.getByTestId('chat-signingSecret').fill('0123456789abcdef0123456789abcdef')
+    await s.getByTestId('chat-save').click()
+    await expect(s.getByTestId('chat-signingSecret-set')).toContainText('Stored encrypted')
+    await expect(s.getByTestId('chat-signingSecret')).toHaveValue('')
+    await expect(s.getByTestId('chat-setup-steps')).toContainText('Still needed: the bot token.')
+    await expect(s.getByTestId('chat-test-button')).toBeDisabled()
+
+    await add('Microsoft Teams', teams)
+    const t = card(teams)
+    await expect(t.getByTestId('chat-manifest')).toHaveCount(0)
+    await t.getByTestId('chat-appId').fill('not-an-id')
+    await t.getByTestId('chat-save').click()
+    await expect(page.getByText(/appId is the Microsoft App ID/)).toBeVisible()
+    await t.getByTestId('chat-appId').fill('00000000-0000-4000-8000-0000000000aa')
+    await t.getByTestId('chat-tenantId').fill('00000000-0000-4000-8000-0000000000bb')
+    await t.getByTestId('chat-save').click()
+    await expect(t.getByTestId('chat-manifest').locator('pre')).toContainText('00000000-0000-4000-8000-0000000000aa')
+    await expect(t.getByTestId('chat-setup-steps')).toContainText('Still needed: the client secret.')
+  } finally {
+    const { connections } = await (await api.get(C)).json()
+    for (const c of connections.filter((x: { name: string }) => x.name === slack || x.name === teams)) await api.delete(`${C}/${c.id}`)
   }
 })

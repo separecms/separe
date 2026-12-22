@@ -1,16 +1,17 @@
 // TES-833: Account › Chat accounts. A person links their chat account with a one-time code they send to
 // the project's chat app in a direct message (never matched by name or email); the app then answers them with their own
 // access. Below the accounts: which notifications also come as a direct message (GET/PATCH /v1/auth/notifications, `chat`).
-// Agents: call_api POST /v1/auth/chat-link-codes, GET /v1/auth/chat-links, DELETE /v1/auth/chat-links/<id>.
+// Agents: call_api POST /v1/auth/chat-link-codes { connectionId? }, GET /v1/auth/chat-links, DELETE /v1/auth/chat-links/<id>.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Loader2, MessagesSquare, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { CHAT_LINKS_KEY, chatLinksApi, type ChatLinkCode } from '@/lib/chat'
+import { CHAT_LINKS_KEY, chatLinksApi, type ChatLinkApp, type ChatLinkCode } from '@/lib/chat'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CopyButton, EmptyState, ErrorState } from '@/components/app/common'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -31,31 +32,45 @@ export function ChatAccountsSection({ moduleOn = true }: { moduleOn?: boolean })
   )
 }
 
+const appLabel = (a: ChatLinkApp) => `${a.name}${a.name === a.platformTitle ? '' : ` (${a.platformTitle})`} in ${a.project.name}`
+
 function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list })
-  const [code, setCode] = useState<ChatLinkCode | null>(null)
+  const [code, setCode] = useState<{ code: ChatLinkCode; app: ChatLinkApp | null } | null>(null)
+  const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
+  const links = q.data?.links ?? [], apps = q.data?.apps ?? []
+  const app = apps.find((a) => a.connectionId === picked) ?? apps[0] ?? null
   const getCode = async () => {
     setBusy(true)
-    try { setCode(await chatLinksApi.code()) } catch (e) { toastError(e) } finally { setBusy(false) }
+    try { setCode({ code: await chatLinksApi.code(app?.connectionId), app }) } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   const unlink = async (id: string, label: string) => {
     if (!(await confirmDialog({ title: `Unlink ${label}?`, description: 'The chat app stops answering this account and sends it nothing more. You can link it again with a new code.', confirmLabel: 'Unlink', destructive: true }))) return
     try { await chatLinksApi.unlink(id); toast.success('Chat account unlinked'); void qc.invalidateQueries({ queryKey: CHAT_LINKS_KEY }) } catch (e) { toastError(e) }
   }
-  const links = q.data ?? []
   return (
     <Section title="Linked accounts" description={moduleOn ? 'Link your team chat account to ask the AI assistant and decide what waits for you from a direct message with the project\'s chat app. It acts with your own access. Ask a project admin which chat app the project uses.'
       : 'Chat apps are turned off on this server: no chat app answers you or sends you anything. You can still unlink your accounts.'}
-      actions={moduleOn && <Button size="sm" variant={links.length ? 'outline' : 'default'} onClick={getCode} disabled={busy} data-testid="chat-link-code">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Get a link code</Button>}>
+      actions={moduleOn && <Button size="sm" variant={links.length ? 'outline' : 'default'} onClick={getCode} disabled={busy || q.isLoading} data-testid="chat-link-code">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Get a link code</Button>}>
       <div className="space-y-4">
+        {moduleOn && apps.length > 1 && (
+          <div className="space-y-1.5">
+            <Label htmlFor="chat-link-app">Chat app</Label>
+            <Select value={app!.connectionId} onValueChange={(v) => { setPicked(v); setCode(null) }}>
+              <SelectTrigger id="chat-link-app" className="w-full max-w-md" data-testid="chat-link-app"><SelectValue /></SelectTrigger>
+              <SelectContent>{apps.map((a) => <SelectItem key={a.connectionId} value={a.connectionId}>{appLabel(a)}</SelectItem>)}</SelectContent>
+            </Select>
+            <p className="text-sm text-muted-foreground">A code works in the app you pick only. Slack and Microsoft Teams accounts are linked to each app on their own.</p>
+          </div>
+        )}
         {code && (
           <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-4" role="status" data-testid="chat-code">
-            <p className="text-sm">Send this message to the app in a <span className="font-medium">direct message</span> in your chat. The code works once and ends <TimeAgo date={code.expiresAt} />.</p>
+            <p className="text-sm">Send this message to {code.app ? <span className="font-medium">{appLabel(code.app)}</span> : 'the app'} in a <span className="font-medium">direct message</span> in your chat, never in a channel. The code works once and ends <TimeAgo date={code.code.expiresAt} />.</p>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="rounded-md border bg-background px-3 py-1.5 font-mono text-base tracking-wider" data-testid="chat-code-message">{code.message}</code>
-              <CopyButton text={code.message} label="Copy" />
+              <code className="rounded-md border bg-background px-3 py-1.5 font-mono text-base tracking-wider" data-testid="chat-code-message">{code.code.message}</code>
+              <CopyButton text={code.code.message} label="Copy" />
             </div>
           </div>
         )}
@@ -66,7 +81,7 @@ function LinkedAccounts({ moduleOn }: { moduleOn: boolean }) {
             {links.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-4 px-4 py-3" data-link={l.id}>
                 <div className="min-w-0 space-y-0.5">
-                  <div className="text-sm font-medium">{l.displayName || 'Chat account'} <span className="font-normal text-muted-foreground">{l.platformTitle}</span></div>
+                  <div className="text-sm font-medium">{l.displayName || 'Chat account'} <span className="font-normal text-muted-foreground">{l.platformTitle}{l.app && <> · {l.app.name} in {l.app.project}</>}</span></div>
                   <div className="text-sm text-muted-foreground">Linked <TimeAgo date={l.linkedAt} />{l.lastUsedAt && <> · last used <TimeAgo date={l.lastUsedAt} /></>}</div>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => unlink(l.id, l.displayName || l.platformTitle)} aria-label={`Unlink ${l.displayName || l.platformTitle}`}><Unlink />Unlink</Button>

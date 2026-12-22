@@ -1,7 +1,7 @@
 // TES-833: Account › Chat accounts (the notifications and ai modules are on in the demo). The demo admin's sample linked account is
 // listed; Get a link code shows the one-time message to send to the app; the direct message switches save; Unlink asks
 // first (cancelled here: the demo's linked account stays for the other specs). No chat platform is called. Desktop width.
-import { test, expect } from '../support/fixtures.ts'
+import { test, expect, uid, PID } from '../support/fixtures.ts'
 
 test('chat accounts: the linked account, a link code and the direct message switches', async ({ page, api }) => {
   await page.goto('/admin/account/chat')
@@ -38,4 +38,29 @@ test('chat accounts: the linked account, a link code and the direct message swit
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirm).toBeHidden()
   await expect(links).toContainText('Demo admin (sample)')
+})
+
+test('chat accounts: with several chat apps, a code is made for the one that is picked', async ({ page, api }) => {
+  // Two apps with credentials of nobody: they can be linked to, and nothing is ever sent.
+  const C = `/v1/projects/${PID}/chat-connections`
+  const names = [uid('App A '), uid('App B ')]
+  const ids: string[] = []
+  try {
+    for (const name of names) {
+      const r = await api.post(C, { data: { platform: 'teams', name, appId: '00000000-0000-4000-8000-0000000000aa', tenantId: '00000000-0000-4000-8000-0000000000bb', clientSecret: 'sample-secret-of-nobody' } })
+      expect(r.status(), await r.text()).toBe(201)
+      ids.push((await r.json()).connection.id)
+    }
+    await page.goto('/admin/account/chat')
+    const section = page.getByTestId('account-chat')
+    await section.getByTestId('chat-link-app').click()
+    await page.getByRole('option', { name: new RegExp(names[1]) }).click()
+    const asked = page.waitForRequest((r) => r.url().endsWith('/v1/auth/chat-link-codes'))
+    await section.getByTestId('chat-link-code').click()
+    expect((await asked).postDataJSON()).toEqual({ connectionId: ids[1] })
+    await expect(section.getByTestId('chat-code')).toContainText(names[1])
+    await expect(section.getByTestId('chat-code-message')).toHaveText(/^link [A-Z0-9]{8}$/)
+  } finally {
+    for (const id of ids) await api.delete(`${C}/${id}`)
+  }
 })

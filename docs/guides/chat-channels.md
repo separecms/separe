@@ -6,7 +6,7 @@ updated: 2026-12-22
 
 Talk to your project from the team chat. People ask the AI assistant in a direct message with the project's chat app, and they decide what waits for them there: an approval, a held agent call or a proposed change, with buttons. The app can also post chosen activity to a space.
 
-Google Chat is the platform this server connects to.
+It works in Google Chat, [Slack](chat-channels/slack.md) and [Microsoft Teams](chat-channels/teams.md).
 
 The chat app is part of the optional [Notifications module](../self-hosting/modules.md#notifications-notifications). It also needs the [AI module](../self-hosting/modules.md#ai-ai-on-by-default) and a model in Server admin › AI.
 
@@ -14,6 +14,7 @@ The chat app is part of the optional [Notifications module](../self-hosting/modu
 
 - [How it works](#how-it-works)
 - [Turn it on](#turn-it-on)
+- [Connect a chat service](#connect-a-chat-service)
 - [Connect Google Chat](#connect-google-chat)
 - [Link your chat account](#link-your-chat-account)
 - [Ask the assistant](#ask-the-assistant)
@@ -31,7 +32,7 @@ The chat app is part of the optional [Notifications module](../self-hosting/modu
 - **A connection** is one chat app of a project. A project admin adds it in **Settings › Notifications › Chat app**.
 - **A linked account** ties one person to their chat account. The person proves it with a one-time code; Separe never matches people by name or email.
 - **The app answers linked people only**, with their own access. Someone who has not linked gets instructions and nothing else.
-- **Every answer is an assistant turn.** It is logged in the AI log like the Studio's assistant, with the trigger **Team chat**, and its changes carry `chat:google_chat` as their origin.
+- **Every answer is an assistant turn.** It is logged in the AI log like the Studio's assistant, with the trigger **Team chat**, and its changes carry `chat:google_chat`, `chat:slack` or `chat:teams` as their origin.
 
 ## Turn it on
 
@@ -48,11 +49,40 @@ Without a connection there is no chat app: turning the module on answers nobody.
 
 **Pause** on the page stops the project's app for a while: it answers nobody and posts nothing ([Pausing](notification-channels.md#pause-rules-digests-or-the-chat-app)).
 
+## Connect a chat service
+
+A project can have several connections, also to different services. Each service has its own setup:
+
+- **Google Chat**: [below](#connect-google-chat).
+- **Slack**: [Connect Slack](chat-channels/slack.md).
+- **Microsoft Teams**: [Connect Microsoft Teams](chat-channels/teams.md).
+
+The order is the same everywhere:
+
+1. Add the connection. It starts in the **Setup** state with its **Events URL**.
+2. Create the app at the service, with the events URL.
+3. Paste the app's credentials into the connection, **Save** and **Test**.
+
+Credentials are stored encrypted (it needs `SEPARE_SECRET_KEY`, see [Configuration](../reference/configuration.md)) and are never shown again. Paste a new one to replace it.
+
+Each connection has these settings:
+
+- **Dataset**: where the assistant reads and proposes changes. Empty: the project's default dataset.
+- **Answer in shared spaces** (**Answer in channels** in Slack and Teams): off by default. See [Shared spaces](#shared-spaces).
+- **On**: off stops the app without removing the connection.
+
+A connection's state:
+
+- **Setup**: a credential is missing. The app does not answer yet.
+- **Active**: the app answers linked people.
+- **Failing**: three sends in a row failed. The card shows the last error. Check the credentials and test again.
+- **Off**: turned off by an admin.
+
 ## Connect Google Chat
 
 You need a Google Workspace account that may create Chat apps, and a Google Cloud project.
 
-1. In **Settings › Notifications › Chat app**, select **Connect Google Chat**. The connection is created in the **Setup** state with its **Events URL**.
+1. In **Settings › Notifications › Chat app**, select **Add a connection** and pick **Google Chat**. The connection is created in the **Setup** state with its **Events URL**.
 2. In the Google Cloud console, pick or create a project and enable the **Google Chat API**.
 3. Under **IAM › Service accounts**, create a service account. Open it, then **Keys › Add key › Create new key › JSON**. A key file downloads.
 4. In the Chat API's **Configuration**:
@@ -64,34 +94,24 @@ You need a Google Workspace account that may create Chat apps, and a Google Clou
 6. Back in Separe, paste the project number and the whole key file, then **Save**. The state changes to **Active**.
 7. Select **Test**. It checks the key with Google. Add a space (`spaces/…`, with the app added to it) to also post a test message there.
 
-The key is stored encrypted (it needs `SEPARE_SECRET_KEY`, see [Configuration](../reference/configuration.md)) and is never shown again. Paste a new key to replace it.
-
-Each connection has these settings:
-
-- **Dataset**: where the assistant reads and proposes changes. Empty: the project's default dataset.
-- **Answer in shared spaces**: off by default. See [Shared spaces](#shared-spaces).
-- **On**: off stops the app without removing the connection.
-
-A connection's state:
-
-- **Setup**: the project number or the key is missing. The app does not answer yet.
-- **Active**: the app answers linked people.
-- **Failing**: three sends in a row failed. The card shows the last error. Check the key and test again.
-- **Off**: turned off by an admin.
-
 ## Link your chat account
 
-Each person links their own account once.
+Each person links their own account.
 
-1. Open **Account › Chat accounts** and select **Get a link code**.
-2. In Google Chat, open a **direct message** with the app.
+1. Open **Account › Chat accounts**. With more than one chat app, pick the one you write to. Select **Get a link code**.
+2. In your chat, open a **direct message** with the app.
 3. Send the message shown, for example `link ABCD2345`.
 
-The app answers with your name, and your account appears in the list. A code works once and for 10 minutes. It is accepted in a direct message only.
+The app answers with your name, and your account appears in the list. A code works once and for 10 minutes. It is accepted in a direct message only, and only by the app you picked. A code sent in a channel stops working: others could have read it.
 
 To unlink, select **Unlink** in **Account › Chat accounts**, or send `unlink` to the app. `help` lists the commands.
 
-A chat account is linked to one person on the server. Linking it again with another person's code moves it.
+How far a link reaches:
+
+- **Google Chat**: one link holds for every Google Chat connection of the server.
+- **Slack and Microsoft Teams**: a link holds for one connection. Link again for the app of another project. This way the admin of one project's app cannot speak for you in another project.
+
+A chat account is linked to one person. Linking it again with another person's code moves it.
 
 ## Ask the assistant
 
@@ -101,10 +121,10 @@ Write to the app in a direct message as you would in the Studio's assistant pane
 Which blog posts are still drafts? Summarize the newest one.
 ```
 
-- The answer appears at once and grows as the model writes (the message is edited about once a second).
+- The answer appears at once and grows as the model writes (the message is edited every second or two).
 - The assistant has your access in the project: what you may read, it may read; what you may not, it cannot.
 - Its sources are listed under the answer, with links to the Studio.
-- Each thread is one conversation. A new thread starts a new one. Conversations are listed in **Settings › AI › Calls** like the Studio's.
+- Each thread is one conversation. A new thread starts a new one. A direct message in Slack or Teams is one conversation, until you answer in a thread. Conversations are listed in **Settings › AI › Calls** like the Studio's.
 - Changes are never written directly: the assistant proposes them (see the next section).
 
 The assistant, its persona and its instructions are the project's ([AI assistant](ai-assistant.md), [Instructions](ai-instructions.md)).
@@ -132,7 +152,7 @@ Once you linked an account, the app also sends some of your notifications as dir
 
 Your Inbox and your emails are not affected. A direct message is best effort:
 
-- It is sent once, with no retry. If the chat is unreachable or Google refuses it, the message is lost; the Inbox still has the item.
+- It is sent once, with no retry. If the chat is unreachable or the service refuses it, the message is lost; the Inbox still has the item.
 - A failed send shows on the connection's card as its last error and counts toward the **Failing** state.
 
 ## Post activity to a space
@@ -146,6 +166,8 @@ A Google Chat [channel](notification-channels.md#channels) of the project can po
 
 The message is the same card as a Google Chat webhook's, posted by the app. Messages about the same document, rule or run go to one thread (turn off **Reply in threads** to post each on its own).
 
+For Slack and Teams, add a **Slack** or **Microsoft Teams** channel with the incoming webhook URL instead: their chat apps do not post activity.
+
 Such a channel belongs to a project, and it sends while the AI module is on and the chat app is not paused.
 
 A connection that channels still send through cannot be removed. **Remove** lists those channels, each a link to it in **Settings › Notifications › Channels**. Delete them, or pick another connection in them, then remove the connection. Over the API the delete answers `409 chat_connection_in_use`.
@@ -158,11 +180,13 @@ Turn on **Answer in shared spaces** in the connection to let it answer there:
 
 - It answers linked people only, with each person's own access.
 - **Everyone in the space sees the answer**, including people who may not open that content in Separe. Turn it on only for spaces whose members may all read the project.
+- Channels that other organizations are in (Slack Connect, shared channels in Teams) never get content.
 - Decisions stay in direct messages; proposals and held calls are mentioned, not shown.
 
 ## Security and privacy
 
-- **Signed requests**: every request from Google carries a token signed by Google for the connection's project number. Separe checks the signature, the audience and the expiry before it reads the message; anything else answers `401 chat_signature_invalid`.
+- **Signed requests**: Separe checks that a request comes from the chat service for this app before it reads the message; anything else answers `401 chat_signature_invalid`. Google and Microsoft send a signed token; Separe checks its signature, audience and expiry. Slack signs the message itself, with a time that may be at most five minutes old.
+- **One workspace**: a Slack connection answers one workspace, a Teams connection one tenant. Others get `403 chat_workspace_refused`.
 - **No names**: a person is linked only by a code they send from their own chat account.
 - **Your access**: the assistant and the buttons act as the linked person. A person who loses access to the project gets nothing more.
 - **Stored data**:
@@ -170,14 +194,14 @@ Turn on **Answer in shared spaces** in the connection to let it answer there:
   - a thread keeps the id of its conversation;
   - a message waits in a queue until it is answered, then its text is removed from the queue (kept 7 days without the text, for duplicates).
   - The conversation itself is kept like the Studio assistant's, under the project's [AI log retention](ai/projects.md#the-ai-log).
-- **What Google receives**: the answers, the cards and the notifications you chose, through the Google Chat API.
+- **What the chat service receives**: the answers, the cards and the notifications you chose, through its API. It keeps them under its own rules.
 
 ## Limits
 
 - **Per connection**: 60 messages a minute and 600 an hour. Messages over it are not answered.
-- **Per person**: 20 messages a minute. Messages over it get a short note and are not answered.
+- **Per person**: 20 messages a minute. Clicks count too. Messages over it get a short note and are not answered.
 - **Retries**: a message that fails is tried again after 5 seconds, 30 seconds and 2 minutes.
-- **Duplicates**: a message Google sends twice is answered once.
+- **Duplicates**: a message or a click the service sends twice is answered once.
 - **Size**: an event is at most 256 KB.
 
 ## Agents and the API
@@ -195,10 +219,11 @@ GET    /v1/projects/<pid>/chat-connections
 
 ## Troubleshooting
 
-- **The app does not answer at all**: check that the connection is **Active**, and that the Chat API's endpoint URL is the Events URL. The activity log shows nothing while Google cannot reach the server: the server's address must be public (HTTPS).
-- **`401 chat_signature_invalid` in the server log**: the project number is wrong, or the app's **Authentication audience** is not **Project number**.
-- **"I don't know you yet"**: link your account (above). A code from another server or an expired code is refused.
-- **Test fails with `chat_platform_error`**: the key is wrong or the Chat API is off in the key's Cloud project. A test message also needs the app in the space.
+- **The app does not answer at all**: check that the connection is **Active**, and that the app at the service has the connection's Events URL. The activity log shows nothing while the service cannot reach the server: the server's address must be public (HTTPS).
+- **Slack and Teams**: see the troubleshooting of [Slack](chat-channels/slack.md#troubleshooting) and [Teams](chat-channels/teams.md#troubleshooting).
+- **`401 chat_signature_invalid` in the server log (Google Chat)**: the project number is wrong, or the app's **Authentication audience** is not **Project number**.
+- **"I don't know you yet"**: link your account (above). In Slack and Teams, link it for this app. A code from another server, a code made for another app and an expired code are refused.
+- **Test fails with `chat_platform_error` (Google Chat)**: the key is wrong or the Chat API is off in the key's Cloud project. A test message also needs the app in the space.
 - **The state is Failing**: the last error is on the connection's card. Fix it and select **Test**; a good send resets the state.
 - **Remove says the connection is still in use**: notification channels send through it. Open each from the list, delete it or pick another connection, then remove the connection again.
 

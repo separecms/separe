@@ -193,7 +193,7 @@ The tools of [proposed instructions](../../guides/ai-instructions.md#proposed-in
 The [chat app](../../guides/chat-channels.md)'s connections are Studio only: a person creates, tests and deletes them in Settings › Notifications › Chat app, and their routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 - **With `call_api`**: `GET /v1/projects/<pid>/chat-connections[/<id>]` reads them.
-- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-app)).
+- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_workspace_refused`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-app)).
 
 ## The assistant's tools
 
