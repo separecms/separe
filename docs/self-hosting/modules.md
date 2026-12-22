@@ -272,7 +272,8 @@ These areas look optional but are core. They have no module switch; where they h
 - **Magic link.** A sign-in method, switched in **Server admin › Sign-in methods**. See [Sign-in methods](../guides/sign-in-methods.md).
 - **Answering other servers' reachability checks.** **Be a probe for other servers** in **Server admin › Site address › Check from outside**, off by default. See [Site address: be a probe for other servers](site-address.md#be-a-probe-for-other-servers).
 - **Client details.** Two areas (forms, security), each off until an instance admin turns it on in **Server admin › Client details**; an organization or a project can turn one off for itself. See [Client details](../guides/client-details.md).
-- **Passages and file text.** The text of documents and uploaded files in passages that agents cite (`get_passages`, `search_documents { passages: true }`). There are no knowledge bases to turn on: `knowledge` is not a module name. See [Passages and file text](../guides/passages.md).
+- **Passages and file text.** The text of documents and uploaded files in passages that agents cite (`get_passages`, `search_documents { passages: true }`). See [Passages and file text](../guides/passages.md).
+- **Knowledge base.** Ordinary content: a document type with the `tree` option, public or private. `knowledge` is not a module name. See [Knowledge base](../guides/knowledge-base.md).
 
 A switch write that names one of them (`calendar`, `type_locks`, `preview_links`, `magic_link`, `reach_probe`, `client_details` or `knowledge`) answers `400 not_a_module`. Its `hint` says where the setting is, and nothing is changed.
 

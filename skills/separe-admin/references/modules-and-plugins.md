@@ -19,7 +19,7 @@ These 16 areas are modules (this is the one list; other references link here). `
   - the magic link: a sign-in method, Server admin › Sign-in methods, Studio only for agents ([people-and-roles](people-and-roles.md#sign-in-methods-instance-admins));
   - answering other servers' Check from outside: `call_api` `PUT /v1/instance/site-address/serve-probe` `{ enabled }`, always waits for approval ([site-address-and-setup](site-address-and-setup.md#check-from-outside)); turn it on only when the user wants this server to be someone's probe;
   - client details: the areas `forms` and `security` of section `clientDetails` (below), off until the server turns one on.
-  - `knowledge`: there are no knowledge bases; cite passages with `get_passages` and `search_documents { passages: true }` (core).
+  - `knowledge`: a knowledge base is ordinary content (a document type with the `tree` option); cite its passages with `get_passages` and `search_documents { passages: true }` (core).
 
 While a module is off its tools are not offered, its routes answer `404 module_disabled` (`details.module` names it) and its background work stops. Turning it off keeps its data. `get_instance_status { part: "modules" }` says for each module what stops (`offSummary`, one or two sentences) and what keeps working while it is off (`whenOff`): tell the person `offSummary` before you turn one off, especially `forms` (the website stops accepting submissions) and `ai` (AI agents and plugins that need a language model stop with it; `requires` names the modules that need another). The Studio asks the same before every switch goes off; the tools do not, so you are the confirmation.
 
