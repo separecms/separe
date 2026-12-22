@@ -33,6 +33,7 @@ import { moduleEnabled } from '../modules.ts'
 import { assertNotAiDestroy, aiCall } from '../ai/runtime/scope.ts'
 import { comments, commentBody, commentAuthorOf, assertCommentRate, mentionsOf, trashExpiry, COMMENT_LIMITS, FORMER_ID,
   type CommentAuthor, type CommentRow, type CommentView, type WaitingView } from '../comments/service.ts'
+import { installDiscussionLifecycle } from './lifecycle.ts'
 import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
 import { commentAttachments, discussionScope, CommentAttachments, type SnapshotAttachment } from '../comments/attachments.ts'
 import { claimCommentEmail } from '../comments/email-limits.ts'
@@ -1376,6 +1377,7 @@ export function discussions(app: App): DiscussionService {
 const DISCUSSION_SOURCE: InboxSource = { id: 'discussions', list: (app, access, project, userId, o) => discussions(app).notices(access, project, userId, o) }
 
 /** App start: the Inbox's Updates list discussion posts. */
-export function installDiscussions(_app: App) {
+export function installDiscussions(app: App) {
   registerInboxSource(DISCUSSION_SOURCE)
+  installDiscussionLifecycle(app)
 }

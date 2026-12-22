@@ -15,9 +15,6 @@ import { isObj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
 import { RetentionRunStore, type RetentionRun } from '../store/sqlite/retention-store.ts'
 import { expireTrash } from './trash.ts' // 0.40 (TES-387)
-import { dropUnusedPrivateFiles, notesHistoryFiles } from '../notes/files.ts' // TES-586 (security review)
-import { comments } from '../comments/service.ts' // TES-521: trashed comments follow the Trash
-import { discussions } from '../discussions/service.ts' // TES-585: trashed discussions follow it too
 import { baseOf } from '../lib/names.ts'
 
 // ------------------------------------------------------------------------------------------------ settings
@@ -100,6 +97,7 @@ interface RetentionDatasetReport {
   trashExpired: number
   /** TES-521: trashed comments deleted for good (they follow the Trash). */
   commentsExpired?: number
+  discussionsExpired?: number
 }
 export interface RetentionReport {
   projectId: string
@@ -159,23 +157,21 @@ export async function runRevisionRetention(app: App, projectId: string, opts: Re
     if (unknown.length) throw new SepareError(404, 'not_found', `Unknown dataset(s): ${unknown.join(', ')}`, { hint: `Datasets: ${all.map((d) => d.name).join(', ')}` })
     for (const n of opts.datasets) assertContentWritable(app.admin, projectId, n, { datasetOnly: true }) // TES-536: a frozen dataset named is refused (history retention runs in read-only projects)
   }
+  const steps = app.content.lifecycle.retention // TES-894: comments, notes, discussions, also while their module is off
   // TES-536: a run over every dataset skips the frozen ones (the next run prunes them).
   for (const ds of all.filter((d) => (!opts.datasets?.length || opts.datasets.includes(d.name)) && !activeFreeze(app.admin.dataset(projectId, d.name)))) {
-    // TES-586 (security review of notes as pages): the private files the notes' earlier versions use, before old
-    // versions go. One that only those versions held is deleted after the run (never a file nothing uses).
-    const noteFiles = opts.dryRun ? null : notesHistoryFiles(app, ds)
+    const after = opts.dryRun ? [] : steps.map((s) => s.before?.(project, ds))
     const r = await retainDataset(app, ds, { before: report.cutoff, keepLast, dryRun: !!opts.dryRun })
     r.trashExpired = expireTrash(app, projectId, ds, report.cutoff, !!opts.dryRun) // 0.40 (TES-387): kept as long as revisions
-    if (noteFiles?.size) { app.content.forgetNoteFiles(ds); dropUnusedPrivateFiles(app, project, ds, noteFiles) }
-    r.commentsExpired = comments(app).expireTrashed(ds, report.cutoff, !!opts.dryRun) // TES-521: also while the module is off
-    if (!opts.dryRun) comments(app).forgetMissing(ds) // TES-521: comments of documents gone for good
+    for (const done of after) done?.()
+    for (const s of steps) if (s.counts && s.dataset) r[s.counts] = s.dataset(ds, report.cutoff, !!opts.dryRun)
     report.datasets.push(r)
   }
   report.deleted = report.datasets.reduce((n, d) => n + d.deleted, 0)
   report.trashExpired = report.datasets.reduce((n, d) => n + d.trashExpired, 0)
   report.commentsExpired = report.datasets.reduce((n, d) => n + (d.commentsExpired ?? 0), 0)
-  // TES-585: discussions are project-wide: their Trash empties with a run over the whole project.
-  if (!opts.datasets?.length) report.discussionsExpired = discussions(app).retain(projectId, report.cutoff, !!opts.dryRun)
+  // TES-585: things of the project (discussions) empty their Trash with a run over the whole project.
+  if (!opts.datasets?.length) for (const s of steps) if (s.counts && s.project) report[s.counts] = s.project(projectId, report.cutoff, !!opts.dryRun)
   if (!opts.dryRun) {
     retentionRuns(app).save(projectId, { ranAt: report.ranAt, trigger: report.trigger, deleted: report.deleted, report })
     if (report.deleted || report.trashExpired || report.commentsExpired || report.discussionsExpired) {
@@ -228,12 +224,14 @@ async function retainDataset(app: App, ds: Dataset, o: { before: string; keepLas
 export async function runScheduledRetention(app: App, now = Date.now()): Promise<{ projectId: string; deleted: number; error?: string }[]> {
   const out: { projectId: string; deleted: number; error?: string }[] = []
   for (const p of app.admin.listProjects()) {
-    // TES-521: comments in every project: the comment Trash past the history days, and comments of
-    // documents gone for good, also where retention keeps everything.
+    // TES-521, TES-894: the features' own Trash (comments, discussions) in every project, also where retention keeps
+    // every revision and in archived projects.
     const hs = historySettings(p.settings)
     if (!hs.retention || p.archivedAt) {
-      try { comments(app).retain(p.id, hs.retention ? new Date(now - hs.days * 864e5).toISOString() : null, false) } catch (e) { console.error('[separe] comment retention failed', e) }
-      try { discussions(app).retain(p.id, hs.retention ? new Date(now - hs.days * 864e5).toISOString() : null, false) } catch (e) { console.error('[separe] discussion retention failed', e) } // TES-585
+      const before = hs.retention ? new Date(now - hs.days * 864e5).toISOString() : null
+      for (const s of app.content.lifecycle.retention) {
+        try { s.sweep?.(p.id, before) } catch (e) { console.error(`[separe] ${s.id} retention failed`, e) }
+      }
     }
     if (!hs.retention) continue
     if (p.archivedAt) continue // WS-Y (Y-12): archived projects are read-only, their history included

@@ -12,7 +12,7 @@ registerToolProvider((tc): Tool[] => {
   /** One id or a list. */
   const target = (a: { id?: string; ids?: string[] }) => (a.ids?.length ? { ids: a.ids } : { id: a.id })
   const KIND = 'kind: documents (default: documents and media), comments, notes (yours; a project admin also the shared ones) or discussions (discussions and their replies; the project\'s, in every dataset)'
-  const kind = str(KIND, { enum: ['documents', 'comments', 'notes', 'discussions'] })
+  const kind = str(KIND, { enum: ['documents', ...tc.app.content.lifecycle.trashKinds.map((k) => k.kind)] })
   const team = (a: { kind?: string }) => (a.kind && a.kind !== 'documents' ? a.kind : undefined)
   return [
     apiTool(tc, {

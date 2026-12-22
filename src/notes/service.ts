@@ -42,7 +42,7 @@ import { zonedToUtc } from '../lib/time-zone.ts'
 import { isTimeZone } from '../setup/project.ts'
 import type { Project } from '../store/types.ts'
 import { assertDatasetWritable } from '../content/freeze.ts'
-import { removeNoteForGood } from '../content/trash.ts' // TES-660
+import { removeOwnForGood } from '../content/trash.ts' // TES-660
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts'
 import { historySettings } from '../content/retention.ts'
 import { people, type People } from '../content/people.ts'
@@ -692,7 +692,7 @@ export class NotesService {
     const note = { ...doc, _id: id } as NoteDoc
     if (!this.#canDelete(ctx, note)) throw new SepareError(403, 'note_not_yours', 'Only the author or a project admin deletes this note for good', { hint: 'Ask the author; a project admin deletes shared notes only' })
     if (o.dryRun) return { purged: id, dryRun: true }
-    removeNoteForGood(this.app, ctx, id)
+    removeOwnForGood(this.app, ctx, NOTE_TYPE, id)
     this.#record(ctx, 'note.purged', note, `Deleted the note${note.title ? ` “${note.title}”` : ''} for good`)
     return { purged: id }
   }

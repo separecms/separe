@@ -19,7 +19,7 @@ import { SepareError, badRequest, forbidden } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
 import { parsePaging, pageOut } from '../../analytics/filters.ts'
 import { listTrash, trashItem, trashAssetPreview, restoreFromTrash, restoreOne, purgeFromTrash, TRASH_BATCH } from '../../content/trash.ts'
-import { TEAM_KINDS, eachTeamItem, isTeamKind, listTeamTrash, purgeTeamItem, restoreTeamItem, type TeamKind } from '../../content/team-trash.ts'
+import { eachTeamItem, listTeamTrash, purgeTeamItem, restoreTeamItem } from '../../content/team-trash.ts'
 import { MIME_BY_EXT, assetSecurityHeaders, parseTransform, transformImage, isTransformBusy } from '../../media/media.ts'
 import { isAnimated } from '../../media/optimize.ts'
 
@@ -47,13 +47,14 @@ export function registerTrash(http: Http, app: App, h: Helpers) {
   }
 
   /** `kind` of a list, a restore or a purge: documents (the default: documents and media) or a team kind. */
-  const kindOf = (v: unknown): TeamKind | null => {
+  const kindOf = (v: unknown): string | null => {
     if (v === undefined || v === null || v === '' || v === 'documents') return null
-    if (isTeamKind(v)) return v
-    throw badRequest(`kind must be documents, ${TEAM_KINDS.join(', ')}`, { kind: v }, 'documents (the default) lists deleted documents and media; comments, notes and discussions the team\'s deleted things')
+    const kinds = app.content.lifecycle.trashKinds.map((k) => k.kind)
+    if (typeof v === 'string' && kinds.includes(v)) return v
+    throw badRequest(`kind must be documents, ${kinds.join(', ')}`, { kind: v }, 'documents (the default) lists deleted documents and media; comments, notes and discussions the team\'s deleted things')
   }
   /** A team kind checks its own access in its service; documents need content:read here. */
-  const needFor = (ctx: Ctx, kind: TeamKind | null) => { if (!kind) need(ctx.access, 'content:read', ctx.ds.name) }
+  const needFor = (ctx: Ctx, kind: string | null) => { if (!kind) need(ctx.access, 'content:read', ctx.ds.name) }
 
   t.get('/trash/:dataset', (c) => {
     const q = c.req.query()

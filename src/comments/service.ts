@@ -44,6 +44,7 @@ import { deriveKey } from '../lib/secrets.ts' // TES-538: snapshot comment files
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { FORMER_MEMBER } from '../content/people.ts' // TES-476
 import { notifyTextMentions, forgetTextMentions, personMayRead, TEXT_MENTION_SOURCE } from './mentions.ts' // TES-482 (N3)
+import { installCommentLifecycle } from './lifecycle.ts'
 import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts' // TES-879
 import { claimCommentEmail } from './email-limits.ts' // TES-482 (N3): the limits, shared with page mention emails
 import { attachmentBlobKey, commentAttachments, CommentAttachments, type AttachmentRow, type AttachmentView, type SnapshotAttachment } from './attachments.ts' // feat/comment-attachments
@@ -1524,6 +1525,7 @@ const COMMENT_SOURCE: InboxSource = {
 export function installComments(app: App) {
   registerInboxSource(COMMENT_SOURCE) // TES-879: the Inbox's Updates list comment notices and page mentions
   registerInboxSource(TEXT_MENTION_SOURCE)
+  installCommentLifecycle(app) // TES-894: the Trash and the retention job
   // feat/comment-attachments (GDPR): a deleted account's unsent uploads go with it; its reactions go by the foreign key.
   app.admin.deletion.user.add('comments', (id) => { void commentAttachments(app).forgetUploader(id).catch(() => {}) })
   // Security review: a deleted dataset or project takes its comment files with it (the rows go by the foreign key).
