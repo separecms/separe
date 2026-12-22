@@ -131,14 +131,18 @@ export interface PaletteItem {
   make: (ctx: BuilderContext) => Json
   /** Offered only for website forms (a phone number). */
   formOnly?: boolean
+  /** TES-866: the tab the field goes to when it is added to a type itself (made when the type has none of that title). */
+  tab?: string
 }
 
 export interface NamedType { name: string; title: string }
+/** A reusable group, with what its `palette` says about offering it (TES-866). */
+export type GroupType = NamedType & { palette?: false | { description?: string; keywords?: string; tab?: string; singleton?: boolean } }
 /** What the builder knows about the rest of the schema. */
 export interface BuilderContext {
   documentTypes: NamedType[]
   taxonomies: (NamedType & { hierarchical?: boolean })[]
-  objectTypes: NamedType[]
+  objectTypes: GroupType[]
   /** Private document types (a public type's reference to one is made weak). */
   privateTypes?: string[]
   /** The fields of each reusable group (for `include`: what a group brings into a type). */
@@ -245,7 +249,7 @@ export function contextOf(types: readonly Json[], self?: string): BuilderContext
   return {
     documentTypes: own.filter((t) => t.type === 'document' && !t.taxonomy && !t.form).map(named),
     taxonomies: own.filter((t) => t.type === 'document' && t.taxonomy).map((t) => ({ ...named(t), hierarchical: !!(t.taxonomy as Json)?.hierarchical })),
-    objectTypes: own.filter((t) => t.type === 'object' && t.name !== self).map(named),
+    objectTypes: own.filter((t) => t.type === 'object' && t.name !== self).map((t) => ({ ...named(t), ...(t.palette === false || isObj(t.palette) ? { palette: t.palette as GroupType['palette'] } : {}) })),
     privateTypes: own.filter((t) => t.visibility === 'private').map((t) => String(t.name)),
     groupFields: Object.fromEntries(own.filter((t) => t.type === 'object' && t.name !== self).map((t) => [String(t.name),
       (Array.isArray(t.fields) ? t.fields.filter(isObj) : []).map((f) => ({ name: String(f.name), title: typeof f.title === 'string' && f.title ? f.title : titleFromName(String(f.name)), type: String(f.type) }))])),
@@ -257,15 +261,25 @@ export function contextOf(types: readonly Json[], self?: string): BuilderContext
   }
 }
 
-/** The palette for a schema: the built-in kinds, one per taxonomy and one per reusable group (object type). `form`: only what a website form takes. */
-export function paletteFor(ctx: BuilderContext, opts: { form?: boolean } = {}): PaletteItem[] {
+/** TES-866: the reusable groups to offer on a type: not the parts of other types, and the ones for singletons only there. */
+export const offeredGroups = (ctx: BuilderContext, singleton: boolean): GroupType[] =>
+  ctx.objectTypes.filter((t) => t.palette !== false && (!t.palette?.singleton || singleton))
+
+/**
+ * The palette for a schema: the built-in kinds, one per taxonomy and one per reusable group (object type). `form`: only
+ * what a website form takes. `singleton`: the type being edited is one (groups made for site settings are offered too).
+ */
+export function paletteFor(ctx: BuilderContext, opts: { form?: boolean; singleton?: boolean } = {}): PaletteItem[] {
   if (opts.form) return FORM_KINDS.map((id) => (id === 'reference' ? FORM_REFERENCE : PALETTE.find((i) => i.id === id)!))
   return [
     ...PALETTE.filter((i) => !i.formOnly),
     ...ctx.taxonomies.map((t) => item(`taxonomy:${t.name}`, t.title, `Terms of the ${t.title} taxonomy${t.hierarchical ? ' (a hierarchy)' : ''}`, 'taxonomy', 'tags', 'chips', `taxonomy category term ${t.name}`,
       () => ({ type: 'array', of: [{ type: 'reference', to: [{ type: t.name }] }] }))),
-    ...ctx.objectTypes.map((t) => item(`group:${t.name}`, t.title, 'Its fields, shared by every type that uses it', 'group', 'component', 'group', `reusable shared object ${t.name}`,
-      () => ({ type: t.name }))),
+    ...offeredGroups(ctx, opts.singleton === true).map((t): PaletteItem => {
+      const p = t.palette || {}
+      return { ...item(`group:${t.name}`, t.title, p.description ?? 'Its fields, shared by every type that uses it', 'group', 'component', 'group', `reusable shared object ${t.name} ${p.keywords ?? ''}`.trim(),
+        () => ({ type: t.name })), ...(p.tab ? { tab: p.tab } : {}) }
+    }),
   ]
 }
 
@@ -410,6 +424,21 @@ export function addField(d: Draft, owner: string | null, field: DraftField, inde
     if (!list) return
     list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, clone(field))
   })
+}
+
+/**
+ * TES-866: add a field of a palette kind to the type itself, on the kind's own tab. The tab is found by its title or
+ * made; a type without tabs first gets a Content tab with its fields, so the editor still opens on them.
+ */
+export function addOnTab(d: Draft, field: DraftField, title: string): Draft {
+  const has = () => (d.def.groups ?? []).find((g) => g.name === camelName(title) || g.title === title)?.name
+  if (!d.def.groups?.length) {
+    d = addSection(d, 'groups', 'Content')
+    const content = d.def.groups![0].name
+    d = change(d, (next) => { for (const f of next.def.fields) if (!fieldGroups(f).length) f.group = content })
+  }
+  if (!has()) d = addSection(d, 'groups', title)
+  return addField(d, null, { ...field, group: has() } as DraftField)
 }
 
 /** Change a field (a patch; a key set to undefined is removed). */

@@ -100,6 +100,8 @@ export interface TypeDef {
   validation?: Rule[]
   /** TES-483: the object type that holds the project's custom profile fields (the profiles module). */
   profile?: boolean
+  /** TES-866: how the type builder offers the object type under Add a field (false: not at all). */
+  palette?: false | { description?: string; keywords?: string; tab?: string; singleton?: boolean }
   /** WS-I: private documents never reach anonymous readers. TES-455: with perDocumentVisibility, the default of its documents */
   visibility?: 'public' | 'private'
   /** TES-455: each document is public or private on its own (`_visibility`) */

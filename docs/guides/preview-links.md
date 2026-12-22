@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Preview links
@@ -55,7 +55,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/preview-links/settings" \
 ## Share a document
 
 1. Open the document.
-2. Press **Share** in the header, or choose **Share…** in the **⋯** menu at the bottom right. The Share dialog opens.
+2. Press **Share** in the header. The Share dialog opens.
 3. Open its **Preview link** tab. It opens there when the document is open to the whole project; the **People** tab is for [sharing a document with chosen people](access-control/document-sharing.md).
 4. Fill in **For whom** (optional). Only your team sees it, in the lists of links.
 5. Choose **Valid for**: one of the presets, or a date of your own within the project's maximum.

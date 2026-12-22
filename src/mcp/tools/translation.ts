@@ -1,10 +1,10 @@
 // WS-T (TES-246) MCP tools: the translation workflow (bulk jobs, the agent provider, review). 0.121: the glossary and
 // cancelling a job only forwarded to one route each: call_api reaches them.
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
-import { SepareError, forbidden } from '../../lib/errors.ts'
-import { can, assertCan } from '../../auth/permissions.ts'
+import { SepareError } from '../../lib/errors.ts'
+import { assertCan } from '../../auth/permissions.ts'
 import { translation } from '../../i18n/translation/index.ts'
-import { SCOPES } from '../../i18n/translation/service.ts'
+import { REVIEW_DECISIONS, SCOPES } from '../../i18n/translation/service.ts'
 
 const { obj, dataset, dryRun } = toolHelpers
 
@@ -58,20 +58,19 @@ registerToolProvider(({ app, project }): Tool[] => {
     },
     {
       name: 'list_translation_reviews', toolset: 'i18n', title: 'Translations to review', group: 'reviews', annotations: ANN.read,
-      description: 'Translated drafts that wait for an editor (from translation jobs), with glossary issues. Decide them with review_translation: accept publishes the draft; reject reverts the localized values or discards the new translation.',
+      description: 'Translated drafts that wait for an editor (from translation jobs), with glossary issues. Decide them with review_translation: accept keeps the draft, publish makes it live, reject reverts the localized values or discards the new translation.',
       inputSchema: obj({ jobId: { type: 'string' }, dataset }),
       run: (a, ctx) => ({ items: svc.review(ctx, { jobId: a.jobId }) }),
     },
     {
       // TES-517: one tool with a decision (was accept_translation and reject_translation).
-      name: 'review_translation', toolset: 'i18n', perm: 'content:write', title: 'Accept or reject translations', group: 'content.write', annotations: { ...ANN.destructive, idempotentHint: false },
-      policyFor: (a) => ({ group: a.decision === 'accept' ? 'content.publish' : 'content.write', readOnly: a.dryRun === true }),
-      description: 'Decide translated drafts that wait for review. decision "accept" publishes them (content:publish; only when the user asked for it; dryRun: true checks that they would publish). ' +
-        'decision "reject": a new translation document is discarded, localized values written by the job are reverted (dryRun: true first).',
-      inputSchema: obj({ items: refs, decision: { type: 'string', enum: ['accept', 'reject'] }, dryRun, dataset }, ['items', 'decision']),
+      name: 'review_translation', toolset: 'i18n', perm: 'content:write', title: 'Accept, publish or reject translations', group: 'content.write', annotations: { ...ANN.destructive, idempotentHint: false },
+      policyFor: (a) => ({ group: a.decision === 'publish' ? 'content.publish' : 'content.write', readOnly: a.dryRun === true }),
+      description: 'Decide translated drafts that wait for review. decision "accept" keeps them as drafts and closes the review (tokens need content:publish). "publish" makes the whole drafts live, also of items accepted before (content:publish; only when the user asked; dryRun: true first). ' +
+        '"reject": a new translation document is discarded, localized values written by the job are reverted (dryRun: true first).',
+      inputSchema: obj({ items: refs, decision: { type: 'string', enum: REVIEW_DECISIONS }, dryRun, dataset }, ['items', 'decision']),
       run: (a, ctx) => {
-        if (a.decision !== 'accept' && a.decision !== 'reject') throw new SepareError(400, 'bad_request', 'decision must be "accept" or "reject"')
-        if (a.decision === 'accept' && !can(ctx.access, 'content:publish', ctx.ds.name)) throw forbidden('content:publish')
+        if (!REVIEW_DECISIONS.includes(a.decision)) throw new SepareError(400, 'bad_request', 'decision must be "accept", "publish" or "reject"')
         return svc.decide(ctx, a.decision, a.items, { dryRun: a.dryRun })
       },
     },

@@ -1162,7 +1162,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       social: [{ _type: 'socialLink', network: 'github', url: 'https://github.com' }],
       ...(withSeo ? { seo: {
         alternateName: { en: 'Separe' }, separator: '·', kind: 'organization', xHandle: '@separecms', sameAs: ['https://github.com/separecms'],
-        description: { en: 'Separe is an agent-first headless CMS for websites of every kind. This demo shows pages, a blog, forms, media and the SEO site defaults in action.' },
+        description: { en: 'Separe is an open-source content platform and headless CMS for teams and AI agents. This demo shows pages, a blog, forms, media and the SEO site defaults in action.' },
         image: img(hero, 'The Separe demo'), logo: img(logo),
         types: [{ _key: 'post', _type: 'seoSiteType', type: 'post', archiveTitle: { en: 'Blog' }, archiveDescription: { en: 'Posts about content, agents and building websites.' } }],
         // TES-359: an app route of the Next.js example (app/[site]/[lang]/contact) with its own search title and description.

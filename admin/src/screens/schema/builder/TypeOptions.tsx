@@ -10,7 +10,7 @@
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
-  bylineOf, bylinePatch, commentsOf, commentsPatch, correctionsLogOf, correctionsLogPatch, mentionsOf, mentionsPatch, syncedBlocksOf, syncedBlocksPatch, linkedViewsOf, linkedViewsPatch, datesOf, datesPatch, embargoOf, embargoPatch, featuredOf, featuredPatch, fieldChoices, fieldGroups, groupValue, includePatch, includesOf, orderingPatch, orderingsOf, pagesPatch, previewOf, previewPatch, schedulePatch, studioCreateOf, studioCreatePatch, treePatch, typeTraits,
+  bylineOf, bylinePatch, commentsOf, commentsPatch, correctionsLogOf, correctionsLogPatch, mentionsOf, mentionsPatch, offeredGroups, syncedBlocksOf, syncedBlocksPatch, linkedViewsOf, linkedViewsPatch, datesOf, datesPatch, embargoOf, embargoPatch, featuredOf, featuredPatch, fieldChoices, fieldGroups, groupValue, includePatch, includesOf, orderingPatch, orderingsOf, pagesPatch, previewOf, previewPatch, schedulePatch, studioCreateOf, studioCreatePatch, treePatch, typeTraits,
   type BuilderContext, type Draft, type Json,
 } from '@separecms/type-editor'
 import { TabPicker } from './TabPicker' // TES-859
@@ -278,7 +278,7 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
   const dateFields = own.filter((f) => (f.type === 'date' || f.type === 'datetime') && !f.localized)
   const stampFields = own.filter((f) => f.type === 'datetime' && !f.localized)
   const images = own.filter((f) => f.type === 'image' && !f.localized)
-  const groups = ctx.objectTypes.filter((g) => !included.some((e) => e.type === g.name))
+  const groups = offeredGroups(ctx, !!t.singleton).filter((g) => !included.some((e) => e.type === g.name))
   const tabs = (draft.def.groups ?? []) as { name: string; title: string; visibility?: 'public' | 'private' }[]
   const privateType = t.visibility === 'private'
   const perDocument = t.perDocumentVisibility === true

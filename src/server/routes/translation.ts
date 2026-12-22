@@ -9,7 +9,7 @@
 //   GET    /translation/work                    agent provider: segments waiting for a translation                     content:write
 //   POST   /translation/jobs/:id/submit         { documentId, locale, translations, dryRun? }                          content:write
 //   GET    /translation/review                  translated drafts waiting for a decision                               content:read
-//   POST   /translation/review                  { decision: accept | reject, items: [{ jobId, documentId?, locale? }], dryRun? }  content:publish | content:write
+//   POST   /translation/review                  { decision: accept | publish | reject, items: [{ jobId, documentId?, locale? }], dryRun? }  content:write (publish: content:publish)
 //   GET    /translation/glossary                                                                                         content:read
 //   POST   /translation/glossary · PUT|DELETE /translation/glossary/:id                                                 content:write
 import type { Context } from 'hono'
@@ -20,7 +20,7 @@ import { SepareError, badRequest, notFound } from '../../lib/errors.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { isObj } from '../../lib/json.ts'
 import { translation } from '../../i18n/translation/index.ts'
-import { SCOPES, type Scope } from '../../i18n/translation/service.ts'
+import { REVIEW_DECISIONS, SCOPES, type ReviewDecision, type Scope } from '../../i18n/translation/service.ts'
 import { queryInt, type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerTranslation(http: Http, app: App, h: Helpers) {
@@ -93,10 +93,10 @@ export function registerTranslation(http: Http, app: App, h: Helpers) {
   http.post(`${base}/review`, async (c) => {
     const b = await json(c)
     const example = '{ "decision": "accept", "items": [{ "jobId": "tj_…" }], "dryRun": true } (documentId and locale narrow an item to one translation)'
-    if (b.decision !== 'accept' && b.decision !== 'reject') throw new SepareError(400, 'bad_request', 'decision must be "accept" or "reject"', { hint: example })
+    if (!REVIEW_DECISIONS.includes(b.decision as ReviewDecision)) throw new SepareError(400, 'bad_request', 'decision must be "accept", "publish" or "reject"', { hint: example })
     if (!Array.isArray(b.items) || !b.items.length) throw new SepareError(400, 'bad_request', 'items must list the jobs (or job items) to decide', { hint: `${example}; GET …/translation/review lists what waits` })
-    const ctx = ctxOf(c, b.decision === 'accept' ? 'content:publish' : 'content:write', b.dataset)
-    return c.json(svc().decide(ctx, b.decision, b.items as { jobId: string; documentId?: string; locale?: string }[], { dryRun: !!b.dryRun }))
+    const ctx = ctxOf(c, b.decision === 'publish' ? 'content:publish' : 'content:write', b.dataset)
+    return c.json(svc().decide(ctx, b.decision as ReviewDecision, b.items as { jobId: string; documentId?: string; locale?: string }[], { dryRun: !!b.dryRun }))
   })
 
   // ------------------------------------------------------------------------------------------------ glossary

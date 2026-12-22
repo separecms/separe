@@ -1,9 +1,10 @@
-// WS-T (TES-246): the translation review queue. Accept publishes the draft; reject reverts the localized values the job
-// wrote, or discards a new translation document.
+// WS-T (TES-246): the translation review queue. Accept keeps the translation in the draft and publishes nothing; Publish is
+// its own confirmed step (TES-936, as for agents' drafts); reject reverts the localized values the job wrote, or discards
+// a new translation document.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, BookOpenCheck, Check, ExternalLink, Loader2, X } from 'lucide-react'
+import { AlertTriangle, BookOpenCheck, Check, ExternalLink, Loader2, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { trKeys, translationApi, type ReviewItem } from '@/lib/translation'
@@ -15,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
+import { PublishTranslationsDialog } from './PublishTranslationsDialog'
 
 const keyOf = (i: ReviewItem) => `${i.jobId}:${i.documentId}:${i.targetLocale}`
 
@@ -26,10 +28,16 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
   const items = q.data ?? []
-  const canAccept = p.can('content:publish')
-  const canReject = p.can('content:write')
+  const canDecide = p.can('content:write')
+  const canPublish = p.can('content:publish')
+  const [publishing, setPublishing] = useState<ReviewItem[] | null>(null)
   const selected = items.filter((i) => sel.has(keyOf(i)))
 
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: trKeys.all(p.pid) })
+    qc.invalidateQueries({ queryKey: ['translations', p.pid, p.ds] })
+    onChange()
+  }
   const decide = async (decision: 'accept' | 'reject', list: ReviewItem[]) => {
     if (!list.length) return
     if (decision === 'reject' && !(await confirmDialog({
@@ -40,18 +48,16 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
     try {
       const r = await tr.decide(decision, list.map((i) => ({ jobId: i.jobId, documentId: i.documentId, locale: i.targetLocale })))
       const failed = r.results.filter((x) => x.error)
-      if (failed.length) toast.error(`${failed.length} could not be ${decision === 'accept' ? 'published' : 'rejected'}`, { description: failed[0].error?.message })
-      if (r.summary.ok) toast.success(decision === 'accept' ? `Published ${r.summary.ok} translation(s)` : `Rejected ${r.summary.ok} translation(s)`)
+      if (failed.length) toast.error(`${failed.length} could not be ${decision === 'accept' ? 'accepted' : 'rejected'}`, { description: failed[0].error?.message })
+      if (r.summary.ok) toast.success(`${decision === 'accept' ? 'Accepted' : 'Rejected'} ${r.summary.ok} translation${r.summary.ok === 1 ? '' : 's'}`, decision === 'accept' ? { description: 'Kept as drafts. Nothing is published.' } : undefined)
       setSel(new Set())
-      qc.invalidateQueries({ queryKey: trKeys.all(p.pid) })
-      qc.invalidateQueries({ queryKey: ['translations', p.pid, p.ds] })
-      onChange()
+      refresh()
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
 
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (q.isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div>
-  if (!items.length) return <EmptyState icon={BookOpenCheck} title="Nothing to review">Translations from jobs appear here as drafts until you accept or reject them.</EmptyState>
+  if (!items.length) return <EmptyState icon={BookOpenCheck} title="Nothing to review">Translations from jobs appear here until you accept, publish or reject them.</EmptyState>
   const all = sel.size === items.length
   return (
     <div className="space-y-3" data-testid="review-queue">
@@ -61,8 +67,9 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
           {sel.size ? `${sel.size} selected` : `${items.length} waiting`}
         </label>
         <div className="ml-auto flex gap-2">
-          {canReject && <Button size="sm" variant="outline" disabled={!selected.length || !!busy} onClick={() => decide('reject', selected)}>{busy === 'reject' ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>}
-          {canAccept && <Button size="sm" disabled={!selected.length || !!busy} onClick={() => decide('accept', selected)}>{busy === 'accept' ? <Loader2 className="animate-spin" /> : <Check />}Accept and publish</Button>}
+          {canDecide && <Button size="sm" variant="outline" disabled={!selected.length || !!busy} onClick={() => decide('reject', selected)}>{busy === 'reject' ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>}
+          {canPublish && <Button size="sm" variant="outline" disabled={!selected.length || !!busy} onClick={() => setPublishing(selected)}><Send />Publish…</Button>}
+          {canDecide && <Button size="sm" disabled={!selected.length || !!busy} onClick={() => decide('accept', selected)}>{busy === 'accept' ? <Loader2 className="animate-spin" /> : <Check />}Accept</Button>}
         </div>
       </div>
       <ul className="divide-y rounded-lg border">
@@ -81,13 +88,15 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
               </span>
               <span className="ml-auto flex shrink-0 items-center gap-1">
                 <Button variant="ghost" size="icon-sm" asChild aria-label={`Open ${i.title || i.documentId}`}><Link to={p.to('content', i.type, i.targetId ?? i.documentId)}><ExternalLink /></Link></Button>
-                {canReject && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => decide('reject', [i])} aria-label={`Reject ${i.title || i.documentId} (${i.targetLocale})`}>{busy === k + 'reject' ? <Loader2 className="animate-spin" /> : <X />}<span className="hidden sm:inline">Reject</span></Button>}
-                {canAccept && <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => decide('accept', [i])} aria-label={`Accept ${i.title || i.documentId} (${i.targetLocale})`}>{busy === k + 'accept' ? <Loader2 className="animate-spin" /> : <Check />}<span className="hidden sm:inline">Accept</span></Button>}
+                {canPublish && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => setPublishing([i])} aria-label={`Publish ${i.title || i.documentId} (${i.targetLocale})…`}><Send /><span className="hidden sm:inline">Publish…</span></Button>}
+                {canDecide && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => decide('reject', [i])} aria-label={`Reject ${i.title || i.documentId} (${i.targetLocale})`}>{busy === k + 'reject' ? <Loader2 className="animate-spin" /> : <X />}<span className="hidden sm:inline">Reject</span></Button>}
+                {canDecide && <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => decide('accept', [i])} aria-label={`Accept ${i.title || i.documentId} (${i.targetLocale})`}>{busy === k + 'accept' ? <Loader2 className="animate-spin" /> : <Check />}<span className="hidden sm:inline">Accept</span></Button>}
               </span>
             </li>
           )
         })}
       </ul>
+      {publishing && <PublishTranslationsDialog items={publishing} onClose={() => setPublishing(null)} onDone={() => { setSel(new Set()); refresh() }} />}
     </div>
   )
 }

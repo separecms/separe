@@ -169,6 +169,9 @@ test('brand: the terminal logo is the generated mark, at most six lines', () => 
   assert.equal(plain.split('\n').length, 6)
   assert.match(plain, /███ {6}███ {3}Separe 1\.2\.3/)
   assert.match(plain, /███ ▄██▄ ███ {3}Subtitle/)
+  // The claim never stands alone: the category line is under it, or replaces it on one line.
+  assert.match(banner('1.2.3', undefined, { isTTY: true, color: true })!.replace(/\x1b\[[0-9;]*m/g, ''), /For what you publish\. And what you don't\.\n.* {3}Open-source content platform and headless CMS\n/)
+  assert.equal(banner('1.2.3', undefined, { isTTY: true, color: false }), '  Separe 1.2.3 · Open-source content platform and headless CMS')
   const compact = banner('1.2.3', 'doctor', { isTTY: true, compact: true, color: true })!.replace(/\x1b\[[0-9;]*m/g, '')
   assert.deepEqual(compact.split('\n'), [`  ${LOGO_COMPACT[0]}  Separe 1.2.3`, `  ${LOGO_COMPACT[1]}  doctor`])
   // TES-811: without colour (NO_COLOR, --no-color) the solid blocks give way to the one-line title.
