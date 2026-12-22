@@ -183,6 +183,19 @@ test('hold: one decision on drafts of two datasets does not pass a rule for one 
   await clear()
 })
 
+test('hold: a schema change is covered by a rule for its type or for any dataset', async () => {
+  const covers = (rule: object, name: string, args: object) => set('project', [{ id: 'schema', actions: ['schema'], hold: true, ...rule }]).then(() =>
+    holdingRules(app, projectPlace(pid), 'agent', { name, group: 'schema', readOnly: false, args: args as Record<string, unknown> }, { boundary: false }).length === 1)
+  const post = { types: ['post'] }
+  assert.equal(await covers(post, 'upsert_type', { definition: { name: 'post', type: 'document', fields: [] } }), true)
+  assert.equal(await covers(post, 'upsert_type', { types: [{ name: 'page' }, { name: 'post' }] }), true)
+  assert.equal(await covers(post, 'upsert_type', { definition: { name: 'page' } }), false)
+  assert.equal(await covers(post, 'delete_type', { name: 'post' }), true)
+  assert.equal(await covers(post, 'call_api', { method: 'PATCH', path: `/v1/projects/${pid}/schema` }), true, 'a call that names no type')
+  assert.equal(await covers({ datasets: ['staging'] }, 'delete_type', { name: 'post' }), true, 'every dataset shares the schema')
+  await clear()
+})
+
 test('outside projects: a rule of the server asks for two people; too few of them refuse the call', async () => {
   const ownerId = app.admin.userByEmail('owner@sec.test')!.id
   const { secret } = agents(app).credentials.createPersonal({ userId: ownerId, label: 'Server agent', scope: 'instance' })

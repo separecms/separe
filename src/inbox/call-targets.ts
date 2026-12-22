@@ -5,9 +5,15 @@
 import type { App } from '../server/context.ts'
 import { isObj } from '../lib/json.ts'
 
-export interface CallTargets { types: string[]; /** Not every type is known: a rule for any type covers the call. */ anyType: boolean; dataset: string | null }
+export interface CallTargets { types: string[]; /** Not every type is known: a rule for any type covers the call. */ anyType: boolean; dataset: string | null; /** The schema: it holds in every dataset, so a rule for any dataset covers the call. */ anyDataset?: boolean }
 
 const WRITES_CONTENT = /^(content\.(write|publish)|media)(\.|$)/
+/** The types a schema call changes, from its arguments; null when it does not name every one (a schema through call_api, a whole deploy). */
+function schemaTypesOf(tool: string, a: Record<string, unknown>): string[] | null {
+  const names = tool === 'upsert_type' ? [...list(a.types), ...list(a.definition)].map((d) => (isObj(d) ? d.name : null)) : tool === 'delete_type' ? [a.name]
+    : tool === 'rename_field' || tool === 'add_field_member' ? [a.type] : []
+  return names.length && names.every((n): n is string => typeof n === 'string' && !!n) ? names : null
+}
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v])
 const base = (id: unknown) => (typeof id === 'string' && id ? id.replace(/^(drafts|versions\.[^.]+)\./, '') : null)
 
@@ -28,6 +34,10 @@ function idsOf(tool: string, a: Record<string, unknown>): { id: string | null; d
 export function callTargets(app: App, projectId: string | null, tool: string, groups: readonly string[], args: Record<string, unknown> | null): CallTargets {
   const a = args ?? {}
   const project = projectId ? app.admin.project(projectId) : undefined
+  if (groups.some((g) => /^schema(\.|$)/.test(g))) {
+    const types = schemaTypesOf(tool, a)
+    return { types: types ?? [], anyType: !types, dataset: null, anyDataset: true }
+  }
   const named = typeof a.type === 'string' && a.type ? [a.type] : []
   const ids = args && project ? idsOf(tool, a) : null
   // Drafts of several datasets in one decision: no single dataset to judge by, so a rule for any of them covers it.

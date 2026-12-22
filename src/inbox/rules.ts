@@ -73,7 +73,7 @@ export const MAX_RULES = 50
  * What a rule looks at in a task or a call. A call has every action it counts as (run_document_actions that publishes is
  * a call and publishing). `anyType`: a call that changes content of a type nobody can tell from it: a rule for any type covers it (and, when it does not say its dataset either, one for any dataset).
  */
-export interface TaskFacts { kind: string; actions: RuleAction[]; risks: Risk[]; types: string[]; dataset: string | null; anyType?: boolean }
+export interface TaskFacts { kind: string; actions: RuleAction[]; risks: Risk[]; types: string[]; dataset: string | null; anyType?: boolean; /** The schema, which every dataset shares. */ anyDataset?: boolean }
 /** The rule state of an open task for one viewer. */
 export interface TaskApproval {
   /** Approvals needed in all. */
@@ -251,7 +251,7 @@ export function matches(r: ApprovalRule, f: TaskFacts): boolean {
   if (r.kinds?.length && !r.kinds.includes(f.kind)) return false
   if (r.actions?.length && !f.actions.some((a) => r.actions!.includes(a))) return false
   if (r.types?.length && !f.anyType && !f.types.some((x) => r.types!.includes(x))) return false
-  if (r.datasets?.length && !(f.dataset ? r.datasets.includes(f.dataset) : f.anyType)) return false
+  if (r.datasets?.length && !f.anyDataset && !(f.dataset ? r.datasets.includes(f.dataset) : f.anyType)) return false
   if (r.risk?.length && !f.risks.some((x) => r.risk!.includes(x))) return false
   return true
 }

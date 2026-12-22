@@ -204,7 +204,7 @@ function RuleCard({ rule, idPrefix: id, source, ro, problem, onChange, onRemove,
           <p className="text-xs text-muted-foreground">None ticked: any risk.</p>
         </fieldset>
         <div className="flex items-start justify-between gap-4 rounded-md border p-3">
-          <Label htmlFor={`${id}-hold`} className="flex-col items-start gap-0.5"><span>Agents' calls wait</span><span className="leading-normal font-normal text-muted-foreground">A call of an agent that the rule covers waits for a person, whatever its connection or its autonomy says. Off: the rule only says who approves what waits anyway.</span></Label>
+          <Label htmlFor={`${id}-hold`} className="flex-col items-start gap-0.5"><span>Agents' calls wait</span><span className="leading-normal font-normal text-muted-foreground">A call that an agent makes over MCP or in a run waits for a person when the rule covers it. Programs that write over the HTTP API are not held. Off: the rule only says who approves what waits anyway.</span></Label>
           <Switch id={`${id}-hold`} disabled={ro} checked={!!rule.hold} onCheckedChange={(v) => onChange({ ...rule, hold: v || undefined })} data-testid="approval-rule-hold" />
         </div>
         <fieldset className="space-y-2">

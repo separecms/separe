@@ -61,7 +61,7 @@ A rule covers a task when every part it sets matches:
 
 An agent's draft has two decisions: **Content changes** covers **Approve** (the change stays in the draft), **Publishing** covers **Publish**. Each counts its own approvals.
 
-When a call names documents, the rule looks at their types. When the types cannot be told from the call, a rule for any type covers it.
+When a call names documents, the rule looks at their types. When the types cannot be told from the call, a rule for any type covers it. Every dataset shares the schema, so a rule for any dataset covers a schema change.
 
 What it asks for:
 
@@ -70,6 +70,8 @@ What it asks for:
   - In a project: its roles (built-in, its own and its organization's) and its members.
   - At the organization and the server: the built-in roles, **Organization administrator**, **Instance admin**, and people. An organization can also name its own roles. A role that only a project defines never counts for a rule from above.
 - **Agents' calls wait**: a call of an agent that the rule covers waits for a person, whatever its connection or autonomy says. Off, the rule only says who approves what waits anyway.
+  - It holds calls over MCP and the runs of AI agents. Programs that write over the HTTP API with a token are not held: give them a token without the permission to publish or to change the schema.
+  - What the Studio's assistant wants to do is decided by the person in the chat.
 
 When several rules cover a task, it needs the highest count, from people every naming rule allows.
 
