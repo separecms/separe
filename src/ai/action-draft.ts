@@ -77,7 +77,7 @@ export async function draftAction(app: App, ctx: Ctx, body: { conversationId?: u
   assertAgentEnabled(app, ctx.project.id, 'actions')
   const transcript = source.text.length > MAX_TRANSCRIPT_CHARS ? `…${source.text.slice(-MAX_TRANSCRIPT_CHARS)}` : source.text
   const typeList = types.slice(0, 60).map((t) => `- ${t.name} (${t.title}): ${t.fields.slice(0, 30).map((f) => `${f.name} [${f.type}]`).join(', ')}`).join('\n')
-  const { system, logDetails } = singleShot(compile({ app, project: ctx.project, surface: 'action', dataset: ctx.ds.name, agent: builtinAgent(app, ctx.project.id, 'actions'),
+  const { system, logDetails } = singleShot(compile({ app, project: ctx.project, surface: 'action', dataset: ctx.ds.name, agent: builtinAgent(app, ctx.project.id, 'actions'), writes: false, // it writes a prompt
     platform: { text: actionDraftPlatform({ projectName: ctx.project.name }) }, task: { type: preferred ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, user: promptUser(ctx.access) }))
   const r = await provider.complete({
     system, logDetails, maxTokens: 1500,

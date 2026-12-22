@@ -345,6 +345,8 @@ GET /v1/instance/ai/instructions/:id  module=ai tier=open anonymous=401:unauthor
 PUT /v1/instance/ai/instructions/:id  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 POST /v1/instance/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 GET /v1/instance/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized
+PATCH /v1/instance/ai/instructions/built-in  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
+GET /v1/instance/ai/instructions/templates  module=ai tier=open anonymous=401:unauthorized
 POST /v1/instance/ai/models  module=ai tier=agent anonymous=401:unauthorized
 GET /v1/instance/ai/personas  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/instance/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized
@@ -572,6 +574,8 @@ GET /v1/organizations/:oid/ai/instructions/:id  module=ai tier=open anonymous=40
 PUT /v1/organizations/:oid/ai/instructions/:id  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized
+PATCH /v1/organizations/:oid/ai/instructions/built-in  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized
+GET /v1/organizations/:oid/ai/instructions/templates  module=ai tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/ai/models  module=ai tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai/personas  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized
@@ -730,7 +734,9 @@ POST /v1/projects/:pid/ai/instructions/:id/accept  module=ai tier=studio:ai-inst
 POST /v1/projects/:pid/ai/instructions/:id/reject  module=ai tier=studio:ai-instructions anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/instructions/:id/restore  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/ai/instructions/:id/versions  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
+PATCH /v1/projects/:pid/ai/instructions/built-in  module=ai tier=studio:ai-instructions dry anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/instructions/propose  module=ai tier=agent dry anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/ai/instructions/templates  module=ai tier=open anonymous=401:unauthorized reader=ok
 GET /v1/projects/:pid/ai/personas  module=ai tier=open anonymous=401:unauthorized reader=ok
 PATCH /v1/projects/:pid/ai/personas  module=ai tier=studio:ai-personas anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/prompt/preview  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden

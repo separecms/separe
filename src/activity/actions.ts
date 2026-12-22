@@ -167,6 +167,7 @@ const SUMMARIES = {
   'ai.agents_paused': (_d, l) => `Paused ${l ? `the ${l}` : 'the AI agents'}`,
   'ai.agents_resumed': (_d, l) => `Resumed ${l ? `the ${l}` : 'the AI agents'}`,
   'ai.personas_updated': (_d, l) => `Changed ${l ? `the ${l}` : "the AI assistant's personas"}`,
+  'ai.built_in_instructions_updated': (d, l) => `Switched “Write like a person” ${d.enabled === false ? 'off' : d.enabled === true ? 'on' : 'back to the inherited setting'}${l ? ` for ${l}` : ''}`,
   'ai.assistant_message': () => 'Asked the AI assistant',
   'ai.call_approved': (d) => `Approved an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,
   'ai.call_rejected': (d) => `Rejected an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,

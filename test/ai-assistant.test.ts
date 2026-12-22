@@ -426,7 +426,7 @@ test('prompt: platform rules, persona, house rules, schema in that order; the op
   const p: string = r.json.system
   const at = (s: string) => { const i = p.indexOf(s); assert.ok(i >= 0, `missing ${s}`); return i }
   assert.ok(at('Rules (set by Separe') < at('PERSONA: You are Ada') && at('PERSONA') < at('HOUSE: Use British English') && at('HOUSE') < at('Content model (compact)'))
-  assert.deepEqual(r.json.segments.map((x: any) => x.id), ['platform', 'agent', 'inherited', 'model'])
+  assert.deepEqual(r.json.segments.map((x: any) => x.id), ['platform', 'style', 'agent', 'inherited', 'model'])
   assert.ok(!p.includes('has this document open'), 'the open document is not part of the system prompt (TES-551)')
   const doc = r.json.context.find((x: any) => x.id === 'document')
   assert.ok(doc.text.includes('<separe_data source="document:p2">'))

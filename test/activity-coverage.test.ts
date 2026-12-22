@@ -102,6 +102,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/auth\/2fa\/enable$/, "'auth.2fa.enabled'"], [/^POST \/v1\/auth\/2fa\/disable$/, "'auth.2fa.disabled'"], [/^POST \/v1\/auth\/2fa\/recovery-codes$/, "'auth.2fa.recovery_regenerated'"],
   [/^DELETE \/v1\/instance\/users\/:id\/2fa$/, "'auth.2fa.reset'"],
   // TES-835: the two-factor policies of the three levels and their reminders.
+  [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/instructions\/built-in$/, "'ai.built_in_instructions_updated'"], // TES-944
   [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/two-factor$/, "'auth.2fa.policy_updated'"], [/^POST \/v1\/(instance|organizations\/:oid|projects\/:pid)\/two-factor\/reminders$/, "'auth.2fa.reminders_sent'"],
   [/^(POST \/v1\/instance\/users|POST \/v1\/auth\/setup)$/, "'user.created'"], [/^(PATCH \/v1\/instance\/users\/:id|PATCH \/v1\/auth\/me)$/, "'user.updated'"], [/^DELETE \/v1\/instance\/users\/:id$/, "'user.deleted'"],
   [/^PATCH \/v1\/instance\/users$/, "'user.disabled'"], // TES-715: the bulk change records user.disabled, user.enabled, user.promoted or user.demoted per account
