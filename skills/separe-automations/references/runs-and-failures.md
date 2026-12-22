@@ -41,3 +41,12 @@ A step outside the automation's run-as permissions fails at run time; `needs` fr
 ## Approval tasks
 
 Approvals are for people. `list_tasks` with `kind: ["automation_step"]` lists them. `decide_task` works only when the approval step sets `allowAgents: true` (otherwise `approval_needs_person`); even then decide only when the user explicitly asks you to, and pass their reason as `comment`. Guide: [Who decides](../../../docs/guides/approvals.md#who-decides).
+
+## HTTP recipes
+
+Actions without a tool of their own, as the arguments of `call_api`. `"confirm": true` belongs in the call once the user agreed.
+
+- Delete an automation (its runs stay in the history): `{ "method": "DELETE", "path": "/v1/projects/<project>/automations/<id>", "confirm": true }`
+- Store a secret the user gave you for the steps that name it (they can also set it under Automations › Secrets): `{ "method": "PUT", "path": "/v1/projects/<project>/automation-secrets/<name>", "body": { "value": "<secret>", "hosts": ["api.example.com"] } }`
+- Remove it: `{ "method": "DELETE", "path": "/v1/projects/<project>/automation-secrets/<name>", "confirm": true }`
+- Acknowledge a failure alert: `{ "method": "POST", "path": "/v1/projects/<project>/automation-alerts/<automation id>/acknowledge" }`

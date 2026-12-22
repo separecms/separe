@@ -54,6 +54,7 @@ registerScopedTools((env): ScopedTool[] => {
     },
     {
       name: 'decide_task', toolset: 'collaboration', title: 'Decide or cancel a task', group: 'reviews', perm: 'content:read', annotations: { title: 'Decide or cancel a task', ...ANN.destructiveWrite },
+      covers: ['POST /v1/projects/:pid/tasks/decide'],
       // 0.121: withdrawing one's own held call changes nothing but the request, so a policy never holds it (else every
       // cancel would queue one more call for a person). decideTask refuses other credentials' calls.
       // The same holds for every decision on a call outside projects: an agent only withdraws its own there.

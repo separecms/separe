@@ -117,6 +117,36 @@ test('what an upgrade paused: an agent\'s change waits for a person\'s approval,
   assert.deepEqual([r.status, r.json.changed, r.json.own], [200, true, null])
 })
 
+test('TES-893: update_settings pauses and resumes at every scope; an editor may not, and an upgrade\'s pause is not lifted here', async () => {
+  const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'pauses' } })).json.secret as string
+  const mcp = async (token: string, name: string, args: object) => {
+    const r = (await call('POST', '/mcp', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json
+    return { ok: !r.error && !r.result.isError, text: r.error ? JSON.stringify(r.error) : r.result.content[0].text as string }
+  }
+  const section = 'notificationPauses'
+  for (const [scope, at] of [['project', P], ['organization', O], ['instance', '/v1/instance']]) {
+    const where = { scope, section, ...(scope === 'organization' ? { organizationId: oid } : {}) }
+    const set = await mcp(pat, 'update_settings', { ...where, value: { part: 'digests', paused: true } })
+    assert.ok(set.ok, `${scope}: ${set.text}`)
+    assert.equal((await states(at)).digests.own?.level, scope)
+    const read = await mcp(pat, 'get_settings', where)
+    assert.equal(JSON.parse(read.text).digests.own?.level, scope, read.text)
+    assert.ok((await mcp(pat, 'update_settings', { ...where, value: { part: 'digests', paused: false } })).ok)
+    assert.equal((await states(at)).digests.own, null)
+  }
+  const value = { part: 'digests', paused: true }
+  assert.equal((await mcp(await h.token(['content:read', 'content:write']), 'update_settings', { section, value })).ok, false)
+  assert.equal((await mcp(await h.token(['admin']), 'update_settings', { scope: 'instance', section, value })).ok, false)
+  assert.equal((await states()).digests.effective, null, 'nothing was paused')
+  const key = `notifications:paused:digests:project:${pid}`
+  app.admin.settings.set(key, { until: null, by: null, at: new Date().toISOString(), reason: 'upgrade' })
+  const held = await mcp(pat, 'update_settings', { section, value: { part: 'digests', paused: false } })
+  assert.equal(held.ok, false)
+  assert.match(held.text, /approval_required/)
+  assert.equal((await states()).digests.own.reason, 'upgrade')
+  await pause(P, { part: 'digests', paused: false })
+})
+
 test('the chat app works with its module, the AI module and no pause; the reason it does not is in the error', async () => {
   const code = () => { try { requireChat(app, pid); return null } catch (e) { return `${(e as { code: string }).code} ${JSON.stringify((e as { details?: object }).details)}` } }
   setInstanceModules(app, { ai: true })

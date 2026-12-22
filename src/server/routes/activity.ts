@@ -649,7 +649,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
     http.get(`${base}/export`, (c) => exportResponse(c, reader(c, level)))
     http.get(`${base}/archives`, (c) => archives(c, reader(c, level), baseOf(c)))
     http.get(`${base}/archives/:month`, (c) => download(c, reader(c, level)))
-    http.post(`${base}/archive/run`, (c) => runArchive(c, reader(c, level)))
+    http.post(`${base}/archive/run`, { dryRun: true }, (c) => runArchive(c, reader(c, level)))
     http.get(`${base}/settings`, (c) => getSettings(c, reader(c, level)))
     http.patch(`${base}/settings`, (c) => patchSettings(c, reader(c, level)))
     http.get(`${base}/:id`, (c) => detail(c, reader(c, level)))

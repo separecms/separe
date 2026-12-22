@@ -77,6 +77,7 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'search_documents', toolset: 'content', title: 'Search documents', group: 'content.read', annotations: { title: 'Search documents', ...ANN.read },
+      covers: ['POST /p/:pid/:ver/search/:dataset'],
       description: 'Full-text search over the dataset\'s documents you may read, ranked by relevance (titles weigh most; options.search sets field weights). ' +
         'The last word matches as a prefix, the others as whole words, without accents, with English stems; when nothing matches, typos are corrected ' +
         '(matched: "typos"), then words inside words ("substring"). Returns hits { id, type, lang, title, score, highlights: [{ path, snippet with <mark> }] }, paging and, on request, facets; ' +

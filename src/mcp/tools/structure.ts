@@ -30,6 +30,7 @@ registerToolProvider(({ app, project }): Tool[] => {
     },
     {
       name: 'update_structure', toolset: 'schema', group: 'structure', title: 'Update Structure', perm: 'admin', annotations: ANN.destructive,
+      covers: ['PUT /v1/projects/:pid/structure', 'DELETE /v1/projects/:pid/structure'],
       description: 'Replace the Structure on a project whose schema is edited live (get_schema shows the owner). While the schema is managed in code this answers 409 schema_managed_in_code: ' +
         'write defineStructure(...) as `structure` in separe.config.ts and run `separe schema deploy`. Items: { kind: "group", id, title, icon?, children[] } · { kind: "type", type, filter?, params?, ordering?, initialValues? } · ' +
         '{ kind: "list", id, title, types?, filter, params? } · { kind: "document", type, documentId? } · ' +
