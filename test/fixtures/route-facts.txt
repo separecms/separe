@@ -455,6 +455,9 @@ DELETE /v1/instance/invitations/:id  tier=studio:members anonymous=401:unauthori
 POST /v1/instance/invitations/:id/resend  tier=studio:members anonymous=401:unauthorized
 GET /v1/instance/logging  tier=open anonymous=401:unauthorized
 PUT /v1/instance/logging  tier=agent anonymous=401:unauthorized
+GET /v1/instance/messages  tier=open anonymous=401:unauthorized
+GET /v1/instance/messages/:id  tier=open anonymous=401:unauthorized
+GET /v1/instance/messages/stats  tier=open anonymous=401:unauthorized
 GET /v1/instance/metrics  tier=open anonymous=401:unauthorized
 GET /v1/instance/modules  tier=open anonymous=401:unauthorized
 PATCH /v1/instance/modules  tier=approval:modules anonymous=401:unauthorized

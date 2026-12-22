@@ -64,7 +64,7 @@ export const registerNotificationTools = () => registerScopedTools((env): Scoped
   },
   {
     name: 'list_notification_deliveries', toolset: 'automations', module: 'notifications', untrustedOutput: true, title: 'Notification delivery log', group: GROUP, perm: 'admin', annotations: ann('Notification delivery log', ANN.read), policyFor: policy(true),
-    description: 'Delivery log, newest first: status (pending | sent | failed | skipped), message, eventCount, attempts, lastStatus, lastError. Retry: call_api POST …/notification-deliveries/<id>/retry.',
+    description: 'Delivery log, newest first: status (pending | sent | failed | skipped), message, eventCount, attempts, lastStatus, lastError. Retry: call_api POST …/notification-deliveries/<id>/retry. Every level at once, with the emails: list_email_messages with scope "instance" and everywhere: true.',
     inputSchema: toolHelpers.obj({ scope: scopeArg, organizationId: organizationIdProp, channel: str('Channel id'), rule: str('Rule id'), status: strs('Statuses', { enum: [...DELIVERY_STATUSES] }), page: int('Page, from 1', { minimum: 1 }), pageSize: int('Rows per page (default 20, max 200)', { minimum: 1, maximum: 200 }) }),
     run: (a: any) => run(env, a, (base) => ({ method: 'GET', path: `${base}/notification-deliveries`, query: { channel: a.channel, rule: a.rule, status: a.status?.join(','), page: a.page, pageSize: a.pageSize ?? 20 } })),
   },
