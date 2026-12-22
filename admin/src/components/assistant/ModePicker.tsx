@@ -1,7 +1,7 @@
 // TES-945: "Changes: Ask" or "Changes: Do it" next to the chat input: whether the assistant waits for a click before each
 // change of this conversation, or makes safe ones itself. A new conversation starts with Ask. The server decides which
 // changes are safe (src/ai/assistant/mode.ts) and keeps the choice on the conversation; nobody gets more access by it.
-import { Check, ChevronDown, Zap } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import type { AssistantMode } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -18,8 +18,7 @@ export function ModePicker({ value, onChange, disabled }: { value: AssistantMode
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" disabled={disabled}
           aria-label={`Changes: ${current.name}. Choose whether the assistant asks before it changes something`} data-testid="assistant-mode-picker" data-mode={current.id}>
-          {current.id === 'do' && <Zap className="size-3 shrink-0 text-brand" aria-hidden />}
-          <span>Changes: <span className="font-medium text-foreground">{current.name}</span></span>
+          <span>Changes: <span className={current.id === 'do' ? 'font-medium text-brand' : 'font-medium text-foreground'}>{current.name}</span></span>
           <ChevronDown className="size-3 shrink-0" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
