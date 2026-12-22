@@ -163,20 +163,21 @@ function lockup(id, inks) {
 }
 
 // ------------------------------------------------------------------ og / social image (1200 × 630)
-// The cobalt field deepening to deep cobalt (as the website's flow band), the white lockup and the tagline in haze.
+// The cobalt field deepening to deep cobalt (as the website's flow band), the white lockup, the claim in white and the category line in haze.
 function ogImage() {
   const W = 1200, H = 630, I = INKS.icon
   const L = lockupParts('wordmark')
   const [vx, vy, vw, vh] = L.viewBox.split(' ').map(Number)
   const s = 180 / vh, lw = vw * s
-  const tag = WORD.tagline, ts = 0.34, tw = tag.advance * ts
-  const lx = (W - lw) / 2 - vx * s, ly = 190 - vy * s
+  const ts = 0.52, cs = 0.27, tw = WORD.tagline.advance * ts, cw = WORD.category.advance * cs
+  const lx = (W - lw) / 2 - vx * s, ly = 130 - vy * s
   return svg(
     `<defs><linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${I.bg}"/><stop offset="1" stop-color="${P['cobalt-900']}"/></linearGradient>` +
     `<radialGradient id="glow" cx="0.5" cy="0.42" r="0.55"><stop offset="0" stop-color="${P['sky-300']}" stop-opacity="0.18"/><stop offset="1" stop-color="${P['sky-300']}" stop-opacity="0"/></radialGradient></defs>` +
     `<rect width="${W}" height="${H}" fill="url(#bg)"/><rect width="${W}" height="${H}" fill="url(#glow)"/>` +
     `<g transform="translate(${n(lx)} ${n(ly)}) scale(${n(s)})">${drawMark({ fg: I.fg, accent: I.accent })}<g transform="translate(${L.tx} ${L.base}) scale(${L.k})">${wordBody('wordmark', { fg: I.fg, accent: I.accent })}</g></g>` +
-    `<g transform="translate(${n((W - tw) / 2)} 470) scale(${ts})">${wordBody('tagline', { fg: P['cobalt-100'], accent: P['cobalt-100'] })}</g>` +
+    `<g transform="translate(${n((W - tw) / 2)} 425) scale(${ts})">${wordBody('tagline', { fg: P.white, accent: P.white })}</g>` +
+    `<g transform="translate(${n((W - cw) / 2)} 484) scale(${cs})">${wordBody('category', { fg: P['cobalt-100'], accent: P['cobalt-100'] })}</g>` +
     `<rect x="${(W - 64) / 2}" y="${H - 64}" width="64" height="3" rx="1.5" fill="${P['sky-300']}" opacity="0.8"/>`,
     `0 0 ${W} ${H}`, ` width="${W}" height="${H}"`)
 }

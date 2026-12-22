@@ -90,7 +90,7 @@ Focus in the Studio: a focused control's border turns `--ring` at full strength 
 
 **Why the Studio keeps Inter.** Funnel Sans was compared with Inter at Studio densities (13 px tables, 14 px forms): it reads well, but its x-height is 0.50 em against Inter's 0.55, so the same size reads about 8 % smaller in dense tables, and it covers Latin only, while Studio content is often Cyrillic, Greek or Vietnamese. Inter stays the interface face; Funnel Display carries the brand in the wordmark and the page titles, and DM Mono in code. Funnel Display and DM Mono are self-hosted in the Studio build (`admin/src/fonts/`, Latin and Latin Extended subsets as WOFF2, with their OFL texts); other scripts fall back to Inter and the platform's monospace. No font is loaded from a CDN.
 
-The wordmark and the og-image tagline are outlined into [`wordmarks.json`](wordmarks.json) by [`tools/outline.py`](tools/outline.py) (fontTools and HarfBuzz's `hb-shape` for the font's kerning; run only when the text changes: `python3 brand/tools/outline.py <fonts-dir> [spec]`, with `funnel-display.ttf` and `funnel-sans.ttf` from the Google Fonts repository), so no font file ships with the logo; the OFL allows outlining a font into a logo.
+The wordmark and the og-image's claim and category line are outlined into [`wordmarks.json`](wordmarks.json) by [`tools/outline.py`](tools/outline.py) (fontTools and HarfBuzz's `hb-shape` for the font's kerning; run only when the text changes: `python3 brand/tools/outline.py <fonts-dir> [spec]`, with `funnel-display.ttf` and `funnel-sans.ttf` from the Google Fonts repository), so no font file ships with the logo; the OFL allows outlining a font into a logo.
 
 ## Icons
 
@@ -115,8 +115,8 @@ On a terminal (never in piped output, with `TERM=dumb` or with `--json`), `separ
     ▄▄████▄▄
    ███▀▀▀▀███
   ███      ███   Separe 0.38.0
-  ███ ▄██▄ ███   The headless CMS for every editor, AI agent and developer.
-  ███ ▀██▀ ███
+  ███ ▄██▄ ███   For what you publish. And what you don't.
+  ███ ▀██▀ ███   Open-source content platform and headless CMS
   ███      ███
 
   ▄▀▀▀▄  Separe 0.38.0
@@ -137,8 +137,8 @@ The CLI screenshots in the docs (`docs/images/cli-*.webp`) are made by `node scr
 | [`avatar.svg`](avatar.svg), `avatar-512.png`, `avatar-1024.png` | Full-bleed square avatar for the GitHub organization and other social profiles that round and frame the picture themselves |
 | [`wordmark.svg`](wordmark.svg), [`wordmark-on-dark.svg`](wordmark-on-dark.svg) | separe alone |
 | [`lockup.svg`](lockup.svg), [`lockup-on-dark.svg`](lockup-on-dark.svg) | Mark and wordmark together |
-| [`og-image.png`](og-image.png) (and `.svg`) | 1200 × 630 social card: the white lockup and the tagline on the cobalt field. Use it as the repository's social preview |
-| [`x-banner.png`](x-banner.png) | 3000 × 1000 header for X (twice the 1500 × 500 it asks for): the lockup, the tagline and a Studio screenshot on the cobalt field, the bottom left left empty for the profile picture. Source [`tools/x-banner.html`](tools/x-banner.html), rendered by `node brand/tools/x-banner.mjs` |
+| [`og-image.png`](og-image.png) (and `.svg`) | 1200 × 630 social card: the white lockup, the claim and the category line on the cobalt field. Use it as the repository's social preview |
+| [`x-banner.png`](x-banner.png) | 3000 × 1000 header for X (twice the 1500 × 500 it asks for): the lockup, the claim, the category line and a Studio screenshot on the cobalt field, the bottom left left empty for the profile picture. Source [`tools/x-banner.html`](tools/x-banner.html), rendered by `node brand/tools/x-banner.mjs` |
 | [`tokens.json`](tokens.json) | Palette, Studio tokens for both themes, mark inks, CLI roles, the terminal mark and the contrast audit |
 | `admin/public/brand/` | The Studio's favicon, mark SVGs, `apple-touch-icon.png`, `icon-192.png` and `icon-512.png` |
 | `admin/src/components/app/brand-geometry.ts` | The mark and wordmark geometry the Studio draws inline (`Brand.tsx`), so the logo follows the theme |

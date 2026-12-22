@@ -206,6 +206,10 @@ export const LOGO_COMPACT = ['▄▀▀▀▄', '█ ● █'] as const
 /** Whether a decorative banner may print: stdout is a terminal that is not TERM=dumb. Never in piped output. */
 export const bannerAllowed = (isTTY = stdout.isTTY, env: NodeJS.ProcessEnv = process.env) => !!isTTY && env.TERM !== 'dumb'
 
+/** What Separe is, under the claim: the claim never stands alone (brand/README.md). */
+const CLAIM = "For what you publish. And what you don't."
+const CATEGORY = 'Open-source content platform and headless CMS'
+
 /**
  * The banner: the mark beside the name, version and a subtitle, only on a terminal (never in piped output; callers
  * skip it with --json). Returns null when it may not print. `compact` is two lines for command headers; the full logo
@@ -214,17 +218,17 @@ export const bannerAllowed = (isTTY = stdout.isTTY, env: NodeJS.ProcessEnv = pro
  *     ▄▄████▄▄
  *    ███▀▀▀▀███
  *   ███      ███   Separe 0.38.0
- *   ███ ▄██▄ ███   The headless CMS for every editor, AI agent and developer.
- *   ███ ▀██▀ ███
+ *   ███ ▄██▄ ███   For what you publish. And what you don't.
+ *   ███ ▀██▀ ███   Open-source content platform and headless CMS
  *   ███      ███
  */
-export function banner(version: string, subtitle = 'The headless CMS for every editor, AI agent and developer.', opts: { compact?: boolean; isTTY?: boolean; color?: boolean } = {}): string | null {
+export function banner(version: string, subtitle = CLAIM, opts: { compact?: boolean; isTTY?: boolean; color?: boolean } = {}): string | null {
   if (!bannerAllowed(opts.isTTY ?? stdout.isTTY)) return null
   // TES-811: without colour (NO_COLOR, --no-color) the mark would be solid blocks: the one-line title instead.
-  if (!(opts.color ?? colorOn)) return `  Separe ${version} · ${subtitle}`
+  if (!(opts.color ?? colorOn)) return `  Separe ${version} · ${subtitle === CLAIM ? CATEGORY : subtitle}`
   const title = `${c.bold('Separe')} ${c.muted(version)}`
   if (opts.compact) return [`  ${c.brand(LOGO_COMPACT[0])}  ${title}`, `  ${c.brand(LOGO_COMPACT[1])}  ${c.muted(subtitle)}`].join('\n')
-  const text: Record<number, string> = { 2: title, 3: c.muted(subtitle) }
+  const text: Record<number, string> = { 2: title, 3: c.muted(subtitle), 4: subtitle === CLAIM ? c.muted(CATEGORY) : '' }
   return LOGO.map((l, i) => `  ${c.brand(l)}${text[i] ? `${' '.repeat(12 - l.length)}   ${text[i]}` : ''}`).join('\n')
 }
 

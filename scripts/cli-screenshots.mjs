@@ -46,8 +46,8 @@ writeFileSync(join(SITE, 'separe.config.ts'), `import { defineConfig } from 'sep
 const made = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'src/cli.ts'), 'tokens', 'create', '--project', info.projectId, '--label', 'my-site deploy', '--permissions', 'schema:write,content:read'], {
   cwd: ROOT, encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: DATA, SEPARE_ENV_FILE: 'none', NO_COLOR: '1' },
 })
-const deployToken = /Token \(shown once\): (\S+)/.exec(made.stdout)?.[1]
-if (!deployToken) throw new Error(`cli-screenshots: separe-server tokens create failed: ${made.stdout}${made.stderr}`)
+const deployToken = /^\s*(tsk_\S+)\s*$/m.exec(made.stdout)?.[1]
+if (!deployToken) throw new Error(`cli-screenshots: separe-server tokens create printed no token (exit ${made.status}): ${made.stderr}`)
 writeFileSync(join(SITE, '.env.local'), `SEPARE_URL=${info.url}\nSEPARE_PROJECT_ID=${info.projectId}\nSEPARE_TOKEN=${deployToken}\n`)
 // The server folder resolves separe too, so init writes the starter schema.
 mkdirSync(join(TMP, 'my-cms', 'node_modules'), { recursive: true })
