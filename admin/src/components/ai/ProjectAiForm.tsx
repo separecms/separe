@@ -5,11 +5,12 @@
 //   Connection          TES-864: the organization's connection, or the server's (project admins), and which one answers now
 //   Models              instance default or the project's own set, with Test models (instance admins; read-only else)
 //   Budget & usage      limit per day, week or month, 0 = unlimited (instance admins); the period's spend, a small chart
-//   Agents and instructions  TES-551 (W-G2): the built-in agents' state and the instructions, with links to their
+//   Agents and instructions  (Server admin only) the built-in agents' state and the instructions, with links to their
 //                       tabs (Settings › AI › Instructions, Agents, Prompt preview), where they are edited
 //   Knowledge sources   datasets and types the assistant reads (project admins)
-//   Agent suggestions   TES-773: per document type and field, show, hide or apply an agent's suggested edit (project admins)
-//   AI log              retention (instance admins); the latest calls; links to the log and the conversations
+//   Advanced            TES-946: agent suggestions (TES-773), files of private datasets, the log's retention, and the
+//                       connection while the organization has none
+//   AI log              (Server admin only) retention; the latest calls; links to the log and the conversations
 //
 // Each card says who sets it. Instance admins edit everything; project admins see the instance cards read-only. One save
 // bar sends what changed (PATCH /v1/projects/:pid/ai).
@@ -42,6 +43,7 @@ import { CONNECTION_SOURCE_LABEL, type ConnectionChoice } from '@/lib/ai' // TES
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { useProjectRoles } from '@/lib/queries'
+import { Advanced } from '@/components/app/Advanced' // TES-946
 import { SaveBar } from '@/components/app/SaveBar'
 import { ToneBadge } from '@/components/app/ToneBadge'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
@@ -112,6 +114,8 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
   }
   const undo = () => setDraft(saved)
   const scope: AiScope = { kind: 'project', pid: ctx.pid, dataset: ctx.dataset }
+  // TES-946: the choice of a connection matters once the organization has one; until then it is under Advanced.
+  const connectionIsRare = !v.effective.organization?.available && v.settings.connection !== 'organization' && v.effective.source !== 'organization'
   const projectLink = (...segs: string[]) => `/p/${ctx.pid}/${ctx.dataset}/${segs.join('/')}`
 
   return (
@@ -122,22 +126,15 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
           <label className="flex items-start justify-between gap-4" htmlFor="ai-enabled">
             <span className="space-y-0.5">
               <span className="flex flex-wrap items-center gap-2 text-sm font-medium">Allowed to use the server's models<Owner who="instance" /></span>
-              <span className="block text-sm text-muted-foreground">Set by an instance admin. When on, the roles below may use AI actions, the assistant, AI translation and AI plugins with the server's models.</span>
+              <span className="block text-sm text-muted-foreground">When on, the roles below may use AI here.</span>
             </span>
             <Switch id="ai-enabled" checked={draft.enabled} onCheckedChange={(x) => set('enabled', x)} disabled={!inst} data-testid="ai-enabled-switch" aria-label="Allowed to use the server's models" />
           </label>
           <RolesField pid={ctx.pid} roles={draft.roles} onChange={(r) => set('roles', r)} disabled={!proj} />
-          <label className="flex items-start justify-between gap-4 border-t pt-4" htmlFor="ai-private-media">
-            <span className="space-y-0.5">
-              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">AI may send files of private datasets<Owner who="project" /></span>
-              <span className="block text-sm text-muted-foreground">When on, alt text, AI focal points, image edits, AI tags and transcripts may send the images, audio and video of this project's private datasets to the AI provider. While it is off, they are not offered there. Private files (form uploads) are never sent.</span>
-            </span>
-            <Switch id="ai-private-media" checked={draft.privateMedia} onCheckedChange={(x) => set('privateMedia', x)} disabled={!proj} data-testid="ai-private-media-switch" aria-label="AI may send files of private datasets" />
-          </label>
         </div>
       </SectionCard>
 
-      {v.effective.organization && <ConnectionCard view={v} value={draft.connection} onChange={(c) => set('connection', c)} disabled={!proj} />}
+      {v.effective.organization && !connectionIsRare && <ConnectionCard view={v} value={draft.connection} onChange={(c) => set('connection', c)} disabled={!proj} />}
 
       <SectionCard id="ai-models" title={<CardTitle icon={Cpu} owner="instance">Models</CardTitle>}
         description="Which models answer for this project. The keys stay with the connections of Server admin › AI.">
@@ -162,33 +159,48 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">{v.usage.calls.toLocaleString('en')} calls {v.usage.period === 'day' ? 'today' : `this ${v.usage.period}`}</p>
             </div>
           </div>
-          {ctx.canUsage && <Suspense fallback={<Skeleton className="h-40 rounded-lg" />}><AiUsageMini scope={scope} /></Suspense>}
-          {ctx.canUsage && <div><Button asChild size="sm" variant="outline"><Link to={projectLink('settings', 'ai', 'usage')} data-testid="ai-open-usage">Open the usage</Link></Button></div>}
+          {audience === 'instance' && ctx.canUsage && <Suspense fallback={<Skeleton className="h-40 rounded-lg" />}><AiUsageMini scope={scope} /></Suspense>}
+          {audience === 'instance' && ctx.canUsage && <div><Button asChild size="sm" variant="outline"><Link to={projectLink('settings', 'ai', 'usage')} data-testid="ai-open-usage">Open the usage</Link></Button></div>}
         </div>
       </SectionCard>
 
-      <AgentsCard ctx={ctx} admin={proj} link={projectLink} />
+      {/* TES-946: in the project, Instructions, Agents, Usage and Calls are the tabs next door; only Server admin shows their summaries. */}
+      {audience === 'instance' && <AgentsCard ctx={ctx} admin={proj} link={projectLink} />}
       <KnowledgeCard ctx={ctx} sources={draft.knowledge.sources} onChange={(sources) => set('knowledge', { sources })} disabled={!proj} />
-      <SuggestionsCard ctx={ctx} rules={draft.suggestions} onChange={(r) => set('suggestions', r)} disabled={!proj} />
 
-      <SectionCard id="ai-log" title={<CardTitle icon={ScrollText} owner="instance">AI log</CardTitle>}
-        description="Every call this project makes to a model: who, which feature and model, tokens, cost, the prompt and the response.">
-        <div className="grid gap-4" data-testid="ai-log-card">
-          <KeptFor label="The log and the assistant's conversations are kept for" kept={`${v.settings.logRetentionDays} days`} to={inst || proj ? projectLink('settings', 'retention') : null} />
-          {ctx.canLog && <LatestCalls scope={scope} />}
-          {/* TES-825: in the project the Calls tab is next door; from Server admin these open the project's lists. */}
-          {audience === 'instance' && (ctx.canLog || proj) && (
-            <div className="flex flex-wrap gap-2">
-              {ctx.canLog && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=calls`} data-testid="ai-open-log"><ScrollText />Open the calls</Link></Button>}
-              {proj && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=conversations`} data-testid="ai-open-conversations"><MessagesSquare />Conversations</Link></Button>}
-            </div>
-          )}
-        </div>
-      </SectionCard>
+      <Advanced testId="ai-advanced" className="bg-card" hint={`${connectionIsRare && v.effective.organization ? 'Connection, a' : 'A'}gent suggestions, files of private datasets${audience === 'project' ? ', how long the log is kept' : ''}`}
+        inUse={v.settings.privateMedia === true || (v.settings.suggestions?.length ?? 0) > 0 || (connectionIsRare && (v.settings.connection ?? 'auto') !== 'auto')}>
+        {v.effective.organization && connectionIsRare && <ConnectionCard plain view={v} value={draft.connection} onChange={(c) => set('connection', c)} disabled={!proj} />}
+        <SuggestionsCard ctx={ctx} rules={draft.suggestions} onChange={(r) => set('suggestions', r)} disabled={!proj} />
+        <label className="flex items-start justify-between gap-4" htmlFor="ai-private-media">
+          <span className="space-y-0.5">
+            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">AI may send files of private datasets<Owner who="project" /></span>
+            <span className="block text-sm text-muted-foreground">When on, alt text, AI focal points, image edits, AI tags and transcripts may send the images, audio and video of this project's private datasets to the AI provider. While it is off, they are not offered there. Private files (form uploads) are never sent.</span>
+          </span>
+          <Switch id="ai-private-media" checked={draft.privateMedia} onCheckedChange={(x) => set('privateMedia', x)} disabled={!proj} data-testid="ai-private-media-switch" aria-label="AI may send files of private datasets" />
+        </label>
+        {audience === 'project' && <KeptFor label="The AI log and the assistant's conversations are kept for" kept={`${v.settings.logRetentionDays} days`} to={inst || proj ? projectLink('settings', 'retention') : null} />}
+      </Advanced>
+
+      {audience === 'instance' && (
+        <SectionCard id="ai-log" title={<CardTitle icon={ScrollText} owner="instance">AI log</CardTitle>}
+          description="Every call this project makes to a model: who, which feature and model, tokens, cost, the prompt and the response.">
+          <div className="grid gap-4" data-testid="ai-log-card">
+            <KeptFor label="The log and the assistant's conversations are kept for" kept={`${v.settings.logRetentionDays} days`} to={inst || proj ? projectLink('settings', 'retention') : null} />
+            {ctx.canLog && <LatestCalls scope={scope} />}
+            {(ctx.canLog || proj) && (
+              <div className="flex flex-wrap gap-2">
+                {ctx.canLog && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=calls`} data-testid="ai-open-log"><ScrollText />Open the calls</Link></Button>}
+                {proj && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=conversations`} data-testid="ai-open-conversations"><MessagesSquare />Conversations</Link></Button>}
+              </div>
+            )}
+          </div>
+        </SectionCard>
+      )}
 
       {(inst || proj) && (
         <SaveBar dirty={dirty} saving={busy} disabled={invalid} onSave={save} onReset={undo} resetLabel="Undo" testId="ai-save-bar" saveTestId="ai-save"
-          status={emptySet ? <span className="text-destructive">Add a model, or choose Instance default.</span> : `Unsaved changes to ${Object.keys(patch).map((k) => FIELD_LABEL[k] ?? k).join(', ')}`}
+          status={emptySet ? <span className="text-destructive">Add a model, or choose the server’s models.</span> : `Unsaved changes to ${Object.keys(patch).map((k) => FIELD_LABEL[k] ?? k).join(', ')}`}
           className={cn('-mx-4 px-4 sm:mx-0 sm:rounded-xl sm:border', !dirty && 'static border-transparent bg-transparent backdrop-blur-none')} />
       )}
     </div>
@@ -236,6 +248,10 @@ function AgentsCard({ ctx, admin, link }: { ctx: AiProjectCtx; admin: boolean; l
     </SectionCard>
   )
 }
+/** A setting under Advanced: the same words as a card, without a frame of its own. */
+function Part({ title, description, children }: { title: ReactNode; description: ReactNode; children: ReactNode }) {
+  return <section className="grid gap-3"><div className="space-y-1"><h3 className="text-sm font-medium">{title}</h3><p className="text-sm text-muted-foreground">{description}</p></div>{children}</section>
+}
 function CardTitle({ icon: Icon, owner, children }: { icon: typeof Bot; owner: 'instance' | 'project' | 'mixed'; children: ReactNode }) {
   return <span className="flex flex-wrap items-center gap-2"><Icon className="size-4 text-muted-foreground" />{children}{owner !== 'mixed' && <Owner who={owner} />}</span>
 }
@@ -244,16 +260,17 @@ function CardTitle({ icon: Icon, owner, children }: { icon: typeof Bot; owner: '
  * TES-864: whose AI connection the project uses: the choice (project admins) and the one that answers now. The key and
  * its settings stay with the organization's administrators; nothing here shows them.
  */
-function ConnectionCard({ view: v, value, onChange, disabled }: { view: ProjectAiView; value: ConnectionChoice; onChange: (c: ConnectionChoice) => void; disabled: boolean }) {
+function ConnectionCard({ view: v, value, onChange, disabled, plain }: { plain?: boolean; view: ProjectAiView; value: ConnectionChoice; onChange: (c: ConnectionChoice) => void; disabled: boolean }) {
   const org = v.effective.organization!
   const main = v.effective.models[0]
+  const Frame = plain ? Part : SectionCard
   const options: { id: ConnectionChoice; label: string; desc: string }[] = [
     { id: 'auto', label: 'Automatic', desc: 'The project’s own models when an instance admin set some, else the organization’s connection, else the server’s.' },
     { id: 'organization', label: `The connection of ${org.name}`, desc: org.available ? `${org.model ?? 'Its models'} answers and the organization pays.${org.working ? '' : ' It does not work now: an administrator of the organization has to check it.'}` : 'The organization has none yet. Until it adds one, the project works as with Automatic.' },
     { id: 'instance', label: 'The server’s connection', desc: 'Never the organization’s. Needs the permission to use the server’s models.' },
   ]
   return (
-    <SectionCard id="ai-connection" title={<CardTitle icon={PlugZap} owner="project">Connection</CardTitle>}
+    <Frame {...(plain ? {} : { id: 'ai-connection' })} title={<CardTitle icon={PlugZap} owner="project">Connection</CardTitle>}
       description="Whose AI provider and key answer for this project. Administrators of the organization manage its connection in Organization settings › AI.">
       <div className="grid gap-4" data-testid="ai-connection">
         <p className="text-sm" data-testid="ai-connection-now" data-source={v.effective.source}>
@@ -268,7 +285,7 @@ function ConnectionCard({ view: v, value, onChange, disabled }: { view: ProjectA
           ))}
         </RadioGroup>
       </div>
-    </SectionCard>
+    </Frame>
   )
 }
 
@@ -287,7 +304,7 @@ function EffectiveModels({ view: v }: { view: ProjectAiView }) {
   const models = v.effective.models
   return (
     <div className="space-y-2" data-testid="ai-models-readonly">
-      <p className="text-sm">{v.effective.source === 'project' ? 'A custom set for this project:' : v.effective.source === 'organization' ? 'The organization’s models:' : 'The instance default:'}</p>
+      <p className="text-sm">{v.effective.source === 'project' ? 'This project’s own models:' : v.effective.source === 'organization' ? 'The organization’s models:' : 'The server’s models:'}</p>
       {models.length ? (
         <ol className="space-y-1.5">
           {models.map((m, i) => (
@@ -384,8 +401,8 @@ function SuggestionsCard({ ctx, rules, onChange, disabled }: { ctx: AiProjectCtx
   const agents = useAgents(ctx.pid)
   const custom = (agents.data ?? []).filter((a) => a.kind === 'custom')
   return (
-    <SectionCard id="ai-suggestions-card" title={<CardTitle icon={ListChecks} owner="project">Agent suggestions</CardTitle>}
-      description="What happens when a custom agent suggests an edit in a run. Show leaves it as a proposal in All tasks, Hide drops it, Apply writes it into the draft at once; the run can revert it. The most specific rule wins. New documents and schema changes are always shown, and the Studio assistant's proposals always wait for the person who asked.">
+    <Part title={<CardTitle icon={ListChecks} owner="project">Agent suggestions</CardTitle>}
+      description="What happens when a custom agent suggests an edit: Show leaves a proposal in All tasks, Hide drops it, Apply writes it into the draft at once. The most specific rule wins. New documents, schema changes and the assistant's proposals always wait for a person.">
       <div className="space-y-3" data-testid="ai-suggestions">
         {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="ai-suggestions-empty">No rules: every suggestion of a custom agent is shown as a proposal.</p> : (
           <ul className="divide-y rounded-lg border">
@@ -419,7 +436,7 @@ function SuggestionsCard({ ctx, rules, onChange, disabled }: { ctx: AiProjectCtx
         {!disabled && <Button type="button" size="sm" variant="outline" onClick={() => onChange([...rules, { type: '*', field: '*', mode: 'show', agent: '*' }])} disabled={rules.length >= 50} data-testid="ai-suggestion-add"><Plus />Add a rule</Button>}
         <p className="text-xs text-muted-foreground">Apply needs an agent that may write the type, and never applies a change that waits for a person (its “Ask a person first” list) or a run that read untrusted content.</p>
       </div>
-    </SectionCard>
+    </Part>
   )
 }
 

@@ -1,4 +1,4 @@
-// The AI connections of the server (Server admin › AI › Providers) and of an organization (TES-864: Organization settings ›
+// The AI connections of the server (Server admin › AI › Connections) and of an organization (TES-864: Organization settings ›
 // AI › Connections, `org`): the same settings on two levels, so one screen for both.
 //  - the status of the models in use, with Test;
 //  - Providers, Models (the main one, then fallbacks) and Use for (a chain per purpose), saved together. Keys are write-only.
@@ -20,6 +20,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { Section } from '@/screens/identity/Shell'
 import { BudgetBar, BudgetFields, budgetDraftOf, parseBudget, type BudgetDraft } from '@/components/ai/parts'
 import { resetAtText, untilText } from '@/lib/ai-governance'
+import { Advanced } from '@/components/app/Advanced' // TES-946
 import { TestResult } from '@/components/ai/TestResult'
 import { toastError } from '@/lib/toast'
 import { KINDS, ModelRow, ProviderCard, providerName, type GivenSecrets, type ListState } from './InstanceAiEditors'
@@ -279,7 +280,7 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
   )
   return (
     <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void run('save') }} data-testid="instance-ai-form">
-      <Section title="Providers" description="Keys and header values are encrypted and never shown again. Check key lists the models for free."
+      <Section title="Connections" description="Keys and header values are encrypted and never shown again. Check key lists the models for free."
         actions={<>{view.source === 'stored' && <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={!!busy} data-testid="instance-ai-reset">{busy === 'reset' ? <Loader2 className="animate-spin" /> : <RotateCcw />}{org ? 'Remove all' : 'Turn off'}</Button>}{!empty && addMenu}</>}>
         {empty ? (
           <div className="space-y-3 py-2 text-center" data-testid="instance-ai-empty">
@@ -318,13 +319,14 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
             </div>
           )}
           {!draft.models.some((m) => m.vision === true || draft.providers.find((c) => c.id === m.provider)?.kind === 'anthropic' || (draft.providers.find((c) => c.id === m.provider)?.kind === 'openrouter' && m.vision !== false) || (m.vision === null && (m.visionDetected || listedVision(m)))) && draft.models.length > 0 && (
-            <p className="mt-3 flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="instance-ai-no-vision"><TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" />No model is known to accept images: alt text and image descriptions need one. Set "Accepts images" on a model that can see them, or add one as a fallback.</p>
+            <p className="mt-3 flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="instance-ai-no-vision"><TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" />No model is known to accept images: alt text and image descriptions need one. Set "Accepts images" (Images and prices) on a model that can see them, or add one as a fallback.</p>
           )}
         </Section>
       )}
 
       {!empty && (
-        <Section title="Use for" description="A purpose can have models of its own. Everything else (AI actions, AI steps in automations, plugins) and every purpose on Default model uses the models above. A project with its own models uses those for everything.">
+        <Advanced className="bg-card" testId="instance-ai-use-for" title="Use for" hint="Other models for the assistant, translation or transcription" inUse={Object.keys(view.settings.purposes ?? {}).length > 0}>
+          <p className="text-sm text-muted-foreground">Everything uses the models above. Here one purpose can have models of its own. A project with its own models uses those for everything.</p>
           {!draft.models.length ? (
             <p className="py-2 text-center text-sm text-muted-foreground" data-testid="instance-ai-purposes-empty">Add the main model first. Then you can choose other models for single purposes.</p>
           ) : (
@@ -360,7 +362,7 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
               })}
             </div>
           )}
-        </Section>
+        </Advanced>
       )}
 
       {org && !empty && <SpendingCap view={view} draft={draft.budget} onChange={(b) => update((d) => ({ ...d, budget: b }))} />}

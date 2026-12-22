@@ -87,7 +87,7 @@ export const SERVER_ADMIN: NavTree<ServerEnv, ServerNode> = {
     ] },
     { id: 'email', label: 'Email', icon: Mail, group: 'services', hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },
     { id: 'ai', label: 'AI', icon: Bot, group: 'services', hint: 'The language models this server uses and who may use them', keywords: 'llm model provider assistant', module: 'ai', menu: true, pages: [ // 0.21 (WS-W); 0.37 (TES-374): sub-pages
-      { id: 'providers', label: 'Providers', hint: 'Connections, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },
+      { id: 'providers', label: 'Connections', hint: 'Providers, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },
       { id: 'projects', label: 'Projects', hint: 'Which projects may use the server\'s models, its own models, budget per day, week or month, and log retention', keywords: 'budget enable models governance' },
       { id: 'instructions', label: 'Instructions', hint: 'Instructions every project on this server follows: tone, legal lines, binding policy', keywords: 'instructions policy lock rules prompt house rules guidance' }, // TES-551 (W-G2)
       { id: 'personas', label: 'Personas', hint: 'How the assistant answers: Separe, Short, Detailed, Technical and your own', keywords: 'persona voice style tone short detailed technical answer as' }, // TES-777

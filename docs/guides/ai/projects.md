@@ -103,9 +103,9 @@ The demo project (`npm run demo`) may use the server's models, for owners, admin
 
 ### Project models
 
-A project uses the server's chain (**Instance default**, `models: null`), or its own set.
+A project uses the server's chain (**The server’s models**, `models: null`), or its own set.
 
-With **Instance default**, the assistant and translation use the chain of their [purpose](models.md#a-model-per-purpose), when Server admin › AI sets one. A project's own set is used for everything in that project.
+With **The server’s models**, the assistant and translation use the chain of their [purpose](models.md#a-model-per-purpose), when Server admin › AI sets one. A project's own set is used for everything in that project.
 
 - Its own set is an ordered list of up to 10 models. The first answers, and the rest are fallbacks tried in order when a provider fails.
 - Each model names a **connection** of Server admin › AI, and **any model that connection serves**, not only the models of the server's chain.
@@ -368,10 +368,10 @@ The Studio has a screen for each part of AI governance. The assistant itself, th
 
 Instance admins work in **Server admin › AI**. It has seven pages in the Server admin sidebar. On phones, they are a row of links under the title. Each page is also in ⌘K as *Server admin › AI › …*.
 
-- **Providers** (`/admin/instance/ai`): the connections, keys, main model and fallbacks of the [set-up steps](../ai.md#set-it-up-in-the-studio), and **Use for**: the models of each [purpose](models.md#a-model-per-purpose).
+- **Connections** (`/admin/instance/ai`): the providers, keys, main model and fallbacks of the [set-up steps](../ai.md#set-it-up-in-the-studio), and **Use for**: the models of each [purpose](models.md#a-model-per-purpose).
 - **Projects** (`/admin/instance/ai/projects`): every project, with:
   - **Allowed to use the server's models**, a switch that saves at once;
-  - its models: *Instance default*, or its own set;
+  - its models: *The server’s models*, or its own set;
   - its budget, with the current period's spend as a bar. The bar is amber from 80 %, and red when spent. *Unlimited* shows the spend alone;
   - how many days its AI log is kept.
 
@@ -412,7 +412,7 @@ The header has the project's name, id and organization, and its state: *Allowed*
 Each card says who sets it: *Set by instance admins* or *Set by project admins*. Instance admins change everything.
 
 - **Access:** **Allowed to use the server's models**, and **Who may use AI**, with a checkbox per built-in role and per custom role. Instance admins always may. API tokens need `ai:use`: in **Settings › API › Tokens**, tick it under *Advanced › Custom permissions*, or give the token a role listed here.
-- **Models:** **Instance default** lists the server's chain, read-only. **Custom set** is the project's own ordered list.
+- **Models:** **The server’s models** lists the server's chain, read-only. **Its own models** is the project's own ordered list.
   - **Add the main model** (then **Add fallback**) opens the connection's catalog. Search by id or name. It shows each model's name, context length, image input and prices where the provider publishes them (OpenRouter). Or type a model id that is not listed (*Use …*).
   - Reorder by dragging the handle, by keyboard on the handle (Space, the arrow keys, Space), or with the up and down buttons. Remove a model with the bin.
   - The sliders button sets **Accepts images** (as the provider says, yes or no), and a price per million input and output tokens.
@@ -424,6 +424,10 @@ Each card says who sets it: *Set by instance admins* or *Set by project admins*.
   - a link to the project's Usage.
 - **Agents and instructions:** whether the built-in `assistant` and `actions` agents are on, how many instructions the project has and inherits, and links to **Settings › AI › Instructions**, **Agents** and **Instructions › Prompt preview**, where they are changed ([The assistant agent](../ai-assistant.md#the-assistant-agent)).
 - **Knowledge sources:** the datasets (private ones are marked) and, per dataset, the document types the assistant may read besides the open dataset.
+- **Advanced:** settings few projects need. It is open when one of them is in use.
+  - **Agent suggestions**: what happens when a custom agent suggests an edit ([Agent suggestions](../custom-agents.md#agent-suggestions)).
+  - **AI may send files of private datasets** ([Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai)).
+  - **Connection**, while the organization has no connection of its own. Once it has one, **Connection** is a card of its own above **Models**.
 - **AI log:** how many days the log is kept, the five latest calls (who, feature, model, cost, when, status), and links to the project's calls and its assistant conversations in **Settings › AI › Calls**.
 
 One save bar at the bottom names the unsaved changes, and saves them together. **Undo** goes back to the saved settings.
@@ -440,7 +444,7 @@ In a project, **Settings › AI** (`/admin/p/<project>/<dataset>/settings/ai`) h
 
 The Settings tab first shows **the state**: whether the project may use the server's models, the models and budget, and whether *you* may use AI here. If not, it says why, and for an exhausted budget, when it resumes.
 
-Below it is the same form as [the project's AI page](#a-projects-ai-page).
+Below it is the same form as [the project's AI page](#a-projects-ai-page), without the summaries that have a tab of their own here: agents and instructions, the usage chart and the latest calls. **Advanced** says how long the log is kept.
 
 - Project admins change the roles and the knowledge sources. Instructions, the agents, the usage and the calls have their own tabs.
 - The cards set by instance admins (allowed to use the server's models, models, budget, log retention) are read-only for project admins. Members are told to ask an instance admin.

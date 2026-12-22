@@ -78,7 +78,7 @@ export function InstanceAiProjects() {
 
 const modelsText = (p: InstanceAiProject) => {
   if (p.source === 'organization') return 'Organization’s connection' // TES-864
-  if (!p.models) return 'Instance default'
+  if (!p.models) return 'The server’s models'
   const names = p.models.map((m) => m.model)
   return names.length > 2 ? `${names[0]} + ${names.length - 1} fallbacks` : names.join(' → ')
 }

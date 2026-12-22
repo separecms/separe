@@ -163,7 +163,7 @@ Each level has its own screen:
 
 The project's list is grouped: **From the server**, **From the organization**, **This project**, **Dataset**, and one group per agent. While some instructions are proposed or unused, **All**, **Proposed** and **Unused** filter it. **Seen from** picks the dataset the list and the budget look from.
 
-Each row shows the title, the first sentence of the text and where it applies: **Always**, *Blog post, in Slovak*, or **When AI needs it**. When something is special, the row says so: **Locked**, **Replaced**, **Switched off**, **Off**, **Expired** or **Over budget**, with the reason.
+Each row shows the title, the first sentence of the text and where it applies: **Always**, *Only for Blog post, in Slovak*, or **When AI needs it**. When something is special, the row says so: **Locked**, **Replaced**, **Switched off**, **Off**, **Expired** or **Over budget**, with the reason.
 
 The always-on budget shows when a prompt of the project uses more than 70% of it ([Budget and limits](#budget-and-limits)).
 

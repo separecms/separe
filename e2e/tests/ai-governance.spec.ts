@@ -93,10 +93,10 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
   await expect(page).toHaveURL(/\/instance\/ai\/calls\?show=calls$/)
   await expect(row).toHaveCount(1)
 
-  // Project Settings › AI: state, roles, the agents and instructions summary and knowledge, no horizontal scroll.
+  // Project Settings › AI: state, roles and knowledge (TES-946: the agents, the usage and the calls are the tabs next door), no horizontal scroll.
   await page.goto(studio('/settings/ai'))
   await expect(page.getByTestId('ai-roles').getByTestId('ai-role')).not.toHaveCount(0)
-  await expect(page.getByTestId('ai-agents-summary').getByTestId('ai-agent-summary')).toHaveCount(8) // the assistant, AI actions, digest summaries (the notifications module is on) and the demo's custom agents (SEO reviewer and the multi-agent ones)
+  await expect(page.getByTestId('ai-agents-summary')).toHaveCount(0)
   await expect(page.getByTestId('ai-knowledge-dataset').first()).toBeVisible()
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
 })
@@ -242,7 +242,7 @@ test('round trip: Server admin › AI › Projects, Settings › AI, an editor w
     const row = page.locator(`[data-testid="ai-project-row"][data-id="${PID}"]`)
     await row.getByTestId('ai-project-enabled').click()
     await expect(page.getByText(/may use the server's models/)).toBeVisible() // TES-823
-    await expect(row.getByTestId('ai-project-models')).toHaveText('Instance default')
+    await expect(row.getByTestId('ai-project-models')).toHaveText('The server’s models')
     await row.getByTestId('ai-project-open').click()
     await expect(page).toHaveURL(new RegExp(`/admin/instance/ai/projects/${PID}$`))
     const detail = page.getByTestId('ai-project-detail')
@@ -288,7 +288,7 @@ test('round trip: Server admin › AI › Projects, Settings › AI, an editor w
     await expect(page.getByText('AI settings saved')).toBeVisible()
     const s2 = (await (await api.get(`/v1/projects/${PID}/ai`)).json()).settings
     expect(s2.roles).toEqual(['owner', 'admin', 'contributor'])
-    await page.getByTestId('ai-open-agents').click()
+    await page.getByRole('tab', { name: 'Agents' }).click()
     const helper = page.locator('[data-testid="agent-card"][data-agent="assistant"]')
     if ((await helper.getAttribute('data-enabled')) !== 'true') await helper.getByTestId('agent-enabled').click()
     await expect(helper).toHaveAttribute('data-enabled', 'true')

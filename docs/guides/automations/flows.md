@@ -197,7 +197,7 @@ An asset, with `assetId`, for example on every upload:
 - **Language.** `locale` picks the language (default: the project's default). Other languages go into the asset's `altTextI18n`.
 - **Existing alt text is kept.** An image with alt text in that language is skipped without a model call (`skipped: "has_alt_text"`). `overwrite: true` replaces it.
 - **Permissions.** Alt text on an asset is media metadata, live at once. The run-as credential needs `assets:write`. Validation adds it to what an `altText` step needs, so the credential made on enable has it. A credential without it fails before the model is called.
-- **Private files.** Form uploads and other private files are never sent to a model (`ai_private_media`). Files of a private dataset go only when the project allows it (Settings › AI › Access).
+- **Private files.** Form uploads and other private files are never sent to a model (`ai_private_media`). Files of a private dataset go only when the project allows it (Settings › AI › Advanced).
 - **Output.** `asset: { id, altText, locale, written }` for the asset, or `changes` for the draft.
 
 ### Translations and the glossary

@@ -9,7 +9,7 @@
 // only the draft, through ContentService.
 //
 // Privacy: private files (form uploads) are never sent; files of a private dataset only when the project's AI settings
-// allow it (settings.ai.privateMedia, Settings › AI › Access).
+// allow it (settings.ai.privateMedia, Settings › AI › Advanced).
 //
 // Size: a provider takes at most 25 MB per request (OpenAI). Longer MP3 and WAV files are split without decoding (MP3 at
 // frame boundaries, WAV at sample boundaries) into parts under that limit, transcribed one after the other and joined

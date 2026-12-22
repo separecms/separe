@@ -203,9 +203,10 @@ export function versionText(v: Pick<InstructionVersion, 'title' | 'description' 
 
 /** TES-944: the first sentence of an instruction's text, without its Markdown marks (the lists). */
 export function firstSentence(body: string): string {
-  const line = body.split('\n').map((l) => l.trim()).find((l) => l && !/^#{1,6}\s/.test(l)) ?? body.trim()
-  const text = line.replace(/^(?:[>*+-]|\d+[.)])\s+/, '').replace(/[*_`]{1,3}([^*_`]+)[*_`]{1,3}/g, '$1')
-  return /^.{12,}?[.!?](?=\s)/.exec(text)?.[0] ?? text.replace(/:$/, '')
+  const lines = body.split('\n').map((l) => l.trim()).filter((l) => l && !/^#{1,6}\s/.test(l)).map((l) => l.replace(/^(?:[>*+-]|\d+[.)])\s+/, '').replace(/(\*{1,3}|`+)([^*`]+)\1/g, '$2'))
+  // "When you write about a product:" says little without the rule after it.
+  const text = lines[0]?.endsWith(':') && lines[1] ? `${lines[0]} ${lines[1]}` : lines[0] ?? body.trim()
+  return /^.{12,}?[.!?](?=\s)/.exec(text)?.[0] ?? text
 }
 /** TES-944: does the draft use an option that the editor keeps under Advanced? */
 export const usesAdvanced = (d: InstructionDraft) =>

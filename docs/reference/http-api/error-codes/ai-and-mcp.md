@@ -170,7 +170,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in All tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.
 - **`invalid_arguments`**: `details` is `{ tool, unknown, known }`; the hint lists the tool's arguments. Nothing runs.
 - **`dry_run_unsupported`**: Nothing runs. `describe_api { filter }` marks the routes that support it.
-- **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Access). `422`: a private file (form upload), which is never sent.
+- **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Advanced). `422`: a private file (form upload), which is never sent.
 - **`invalid_ai_instruction`**: Also an entry of `ai.instructions` in settings as code.
 - **`schema_change_invalid`**: `details: { change, op }` names the operation; the hint lists what exists. The model gets it as the tool's result.
 

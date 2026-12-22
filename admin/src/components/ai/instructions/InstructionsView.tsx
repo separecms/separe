@@ -245,12 +245,12 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
   )
 }
 
-/** TES-944: where an instruction applies, in words: "Always", "Blog post, in Slovak", "When AI needs it", and any limit to AI features or personas. */
+/** TES-944: where an instruction applies, in words: "Always", "Only for Blog post, in Slovak", "When AI needs it", and any limit to AI features or personas. */
 function whereItApplies(i: Instruction, names: { types?: { value: string; label: string }[]; locales?: { value: string; label: string }[]; personas?: { id: string; name: string }[] }): string {
   const a = i.appliesTo
   const label = (list: { value: string; label: string }[] | undefined, v: string) => list?.find((x) => x.value === v)?.label ?? v
   const what = i.activation === 'on_request' ? 'When AI needs it' : i.activation === 'always' ? 'Always'
-    : [a.types?.map((t) => label(names.types, t)).join(', '), a.fields?.length ? `${a.fields.length === 1 ? 'field' : 'fields'} ${a.fields.join(', ')}` : '', a.locales?.length ? `in ${a.locales.map((l) => label(names.locales, l)).join(', ')}` : ''].filter(Boolean).join(', ')
+    : 'Only ' + [a.types?.length ? `for ${a.types.map((t) => label(names.types, t)).join(', ')}` : '', a.fields?.length ? `${a.fields.length === 1 ? 'in the field' : 'in the fields'} ${a.fields.join(', ')}` : '', a.locales?.length ? `in ${a.locales.map((l) => label(names.locales, l)).join(', ')}` : ''].filter(Boolean).join(', ')
   const limits = [a.surfaces?.length ? `only ${a.surfaces.map((x) => SURFACE_LABEL[x] ?? x).join(', ')}` : '', a.personas?.length ? `only as ${a.personas.map((x) => names.personas?.find((p) => p.id === x)?.name ?? x).join(', ')}` : '',
     i.expiresAt && !i.expired && i.status !== 'pending' ? `until ${dateOnly(i.expiresAt)}` : ''].filter(Boolean)
   return [what, ...limits].join('; ')

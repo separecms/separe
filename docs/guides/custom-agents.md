@@ -361,7 +361,7 @@ When an agent cannot decide safely, it asks a person with its tool **`escalate_t
 
 ### Agent suggestions
 
-A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Agent suggestions**:
+A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Advanced › Agent suggestions**:
 
 - **Show as a proposal** (`show`, the default): it waits in **All tasks**.
 - **Hide** (`hide`): it is dropped. The run's timeline keeps it.

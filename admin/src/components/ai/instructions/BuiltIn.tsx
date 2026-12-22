@@ -41,7 +41,7 @@ export function BuiltInCard({ scope, i, canWrite }: { scope: InstructionScope; i
               <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">Built in</Badge>
               {!i.enabled && <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal" data-testid="built-in-off">{OFF_BY[i.switchSource]}</Badge>}
             </div>
-            <p className="max-w-2xl text-xs text-muted-foreground">Everything AI writes for a site is plain and factual, in any language. Your own instructions and personas come before it. About {i.tokensEst.toLocaleString('en')} tokens with every call.</p>
+            <p className="max-w-2xl text-xs text-muted-foreground">Everything AI writes for a site is plain and factual, in any language. Your own instructions and personas win over it. About {i.tokensEst.toLocaleString('en')} tokens with every call.</p>
             <CollapsibleTrigger className="flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="built-in-read">
               <ChevronRight className={cn('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />{open ? 'Hide the text' : 'Read the text'}
             </CollapsibleTrigger>

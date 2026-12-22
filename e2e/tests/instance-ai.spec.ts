@@ -57,6 +57,8 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await page.getByTestId('instance-ai-start-anthropic').click()
   const card = page.getByTestId('instance-ai-provider-card').first()
   await expect(card).toHaveAttribute('data-kind', 'anthropic')
+  await expect(card.getByTestId('instance-ai-effort')).toBeHidden() // TES-946: rare fields are under Advanced
+  await card.getByTestId('instance-ai-connection-advanced-toggle').click()
   await expect(card.getByTestId('instance-ai-effort')).toBeVisible()
   await card.getByTestId('instance-ai-provider-kind').click()
   await page.getByRole('option', { name: 'OpenRouter' }).click()
@@ -84,6 +86,7 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await expect(custom).toHaveAttribute('data-kind', 'openai-compatible')
   await custom.getByRole('button', { name: 'LM Studio' }).click()
   await expect(custom.getByTestId('instance-ai-base-url')).toHaveValue('http://localhost:1234/v1')
+  await custom.getByTestId('instance-ai-connection-advanced-toggle').click()
   await custom.getByTestId('instance-ai-add-header').click()
   await custom.getByTestId('instance-ai-header-name').fill('X-Gateway-Key')
   await custom.locator('input[data-secret="custom.header.X-Gateway-Key"]').fill('gw-e2e-secret')
@@ -95,6 +98,7 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await fb.getByTestId('instance-ai-model-provider').click()
   await page.getByRole('option', { name: /^Custom/ }).click()
   await fb.getByTestId('instance-ai-model').fill('llama3.3:70b')
+  await fb.getByTestId('instance-ai-model-advanced-toggle').click()
   await fb.getByTestId('instance-ai-model-vision').click()
   await page.getByRole('option', { name: 'No, text only' }).click()
   await fb.getByTestId('instance-ai-model-up').click()
@@ -104,6 +108,8 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
 
   // TES-520, Use for: the assistant gets a model of its own (the same rows as above); translation stays on the default.
   const assistant = page.getByTestId('instance-ai-purpose-assistant')
+  await expect(assistant).toBeHidden()
+  await page.getByTestId('instance-ai-use-for-toggle').click()
   await expect(assistant).toHaveAttribute('data-source', 'default')
   await expect(assistant).toContainText('Uses the main model')
   await assistant.getByTestId('instance-ai-purpose-select-assistant').click()
@@ -152,6 +158,7 @@ test('Server admin › AI: test against a mock, save, in effect at once, turn of
   expect((await (await api.get('/v1/instance/ai')).json()).source, 'a test saves nothing').toBe('default')
   // TES-520: translation gets its own model; it is saved, shown and tested with the default chain.
   const translation = page.getByTestId('instance-ai-purpose-translation')
+  await page.getByTestId('instance-ai-use-for-toggle').click()
   await translation.getByTestId('instance-ai-purpose-select-translation').click()
   await page.getByRole('option', { name: 'Its own models' }).click()
   await translation.getByTestId('instance-ai-model').fill('e2e-translate-1')

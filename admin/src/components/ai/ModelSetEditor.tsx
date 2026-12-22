@@ -1,4 +1,4 @@
-// 0.38 (TES-383): a project's model set. "Instance default" follows the chain of Server admin › AI (shown read-only), or a
+// 0.38 (TES-383): a project's model set. "The server’s models" follows the chain of Server admin › AI (shown read-only), or a
 // custom set: an ordered list of models, each a connection of Server admin › AI and ANY model it serves, picked from the
 // connection's catalog (search; name, context, image input and prices where the provider publishes them) or typed by hand.
 // The first model answers, the rest are fallbacks: reorder by dragging the handle, by keyboard on the handle (space, then
@@ -48,13 +48,13 @@ export function ModelSetEditor({ pid, value, onChange, connections, instanceMode
     <div className="space-y-4" data-testid="ai-models-editor" data-mode={custom ? 'custom' : 'default'}>
       {!readOnly && (
         <RadioGroup value={custom ? 'custom' : 'default'} onValueChange={(v) => set(v === 'default' ? null : value ?? [])} className="grid gap-2 sm:grid-cols-2" aria-label="Which models">
-          <ModeOption value="default" title="Instance default" testId="ai-models-default">The chain of Server admin › AI › Providers, as it changes.</ModeOption>
-          <ModeOption value="custom" title="Custom set" testId="ai-models-custom" disabled={!connections.length}>{connections.length ? 'This project\'s own models, from any connection\'s catalog.' : 'Add a provider in Server admin › AI first.'}</ModeOption>
+          <ModeOption value="default" title="The server’s models" testId="ai-models-default">The models of Server admin › AI, as they change.</ModeOption>
+          <ModeOption value="custom" title="Its own models" testId="ai-models-custom" disabled={!connections.length}>{connections.length ? 'This project\'s own models, from any connection\'s catalog.' : 'Add a provider in Server admin › AI first.'}</ModeOption>
         </RadioGroup>
       )}
       {!custom ? (
         instanceModels.length ? (
-          <ol className="space-y-1.5" aria-label="Instance default models" data-testid="ai-models-instance">
+          <ol className="space-y-1.5" aria-label="The server’s models" data-testid="ai-models-instance">
             {instanceModels.map((m, i) => (
               <li key={m.key} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
                 <span className="w-16 shrink-0 text-xs text-muted-foreground">{i === 0 ? 'Main' : `Fallback ${i}`}</span>

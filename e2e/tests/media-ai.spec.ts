@@ -162,8 +162,9 @@ test('transcripts: a private dataset does not send its media until Settings › 
     await panel.scrollIntoViewIfNeeded()
     await expect(panel.getByTestId('transcribe-unavailable')).toContainText('Not sent from a private dataset')
     await expect(panel.getByTestId('transcribe')).toBeDisabled()
-    // The project admin allows it in Settings › AI › Access.
+    // The project admin allows it in Settings › AI › Advanced.
     await page.goto(`/admin/p/${PID}/vault/settings/ai`)
+    // Under Advanced, which is open: the demo has a rule for agent suggestions.
     const sw = page.getByTestId('ai-private-media-switch')
     await sw.scrollIntoViewIfNeeded()
     await expect(sw).toHaveAttribute('aria-checked', 'false')
