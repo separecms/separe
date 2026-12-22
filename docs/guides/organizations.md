@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Organizations
@@ -407,10 +407,11 @@ The sections:
   - **Waiting** and **All** tabs. Each card says what the call would do, which agent asked and when it expires; **Approve** runs it with the agent's access, **Reject** drops it.
   - Administrators get an email for each new call. Calls in a project wait in that project's **All tasks**.
   - Who: administrators and instance admins.
-- **AI**: three tabs, as in Server admin › AI.
+- **AI**: four tabs, as in Server admin › AI.
   - **Instructions**: the [instructions](ai-instructions.md#the-instructions-screens) every AI in the organization's projects follows, after the server's and before each project's own. A locked one is binding policy no project can replace.
   - **Personas**: how the assistant answers in the organization's projects ([Personas](ai-assistant.md#personas)).
   - **Agents**: **Pause all agents**, the organization's [kill switch](custom-agents.md#kill-switches), and the [agent templates](custom-agents.md) its projects copy.
+  - **Connections** (administrators only): the organization's own AI providers, keys and models, which its projects use before the server's ([Connections of an organization](ai/projects.md#connections-of-an-organization)).
   - Who: everyone who sees the organization reads them; administrators change them.
 - **Modules & plugins**: the optional modules, and the plugins of the [plugin catalog](../extending/plugins.md) that the server runs, on or off for this organization's projects. The same tabs, filters and groups as Server admin; turning something off asks first.
   - An organization only turns things off. Items the server keeps off are greyed and stay off.
@@ -846,6 +847,7 @@ Organization events are recorded with the organization, in the [activity log](ac
 - **Tokens**: `organization.token.created`, `organization.token.updated`, `organization.token.deleted`.
 - **Roles**: `organization.role.created`, `organization.role.updated`, `organization.role.deleted`.
 - **Modules, plugins and email**: `organization.modules`, `organization.plugins`, `organization.email_updated`, `organization.email_reset`.
+- **AI connections**: `organization.ai_updated`, `organization.ai_reset`. Never a key's value.
 - **Backups**: `organization.backup.policy`, `organization.backup.failed`, `organization.backup.target.created`, `organization.backup.target.updated`, `organization.backup.target.deleted` ([Organization backups](organization-backups.md)).
 - **Brand**: `organization.brand_updated` ([Branding](branding.md)).
 - **Projects**: `project.transferred`, `project.trashed`, `project.restored`, `project.deleted` ([Deleted projects](projects.md#deleted-projects)).

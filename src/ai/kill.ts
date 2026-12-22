@@ -15,6 +15,7 @@ import type { ActivityInput } from '../activity/log.ts'
 import { SepareError } from '../lib/errors.ts'
 import { moduleDisabled, moduleEnabled } from '../modules.ts'
 import { projectAiSettings } from './access.ts'
+import { mayUseConnection, projectConnection } from './connection.ts' // TES-864
 
 export const PAUSE_LEVELS = ['instance', 'organization', 'project'] as const
 export type PauseLevel = (typeof PAUSE_LEVELS)[number]
@@ -64,7 +65,8 @@ export function agentsStopped(app: App, projectId: string): SepareError | null {
         : p.level === 'organization' ? `An organization administrator resumes them: PUT /v1/organizations/${p.id}/ai/agents/pause { "paused": false }`
           : `A project admin resumes them: PUT /v1/projects/${projectId}/ai/agents/pause { "paused": false } (MCP set_ai_agents_paused)` })
   }
-  if (!projectAiSettings(app, projectId).enabled) {
+  const settings = projectAiSettings(app, projectId)
+  if (!mayUseConnection(settings, projectConnection(app, projectId, settings))) {
     return new SepareError(403, 'ai_disabled', 'This project is not allowed to use the server\'s models', { details: { projectId },
       hint: `An instance admin allows the project to use the server's models in Server admin › AI › Projects (PATCH /v1/projects/${projectId}/ai { "enabled": true })` })
   }

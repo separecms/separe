@@ -13,7 +13,8 @@ import { stmt } from '../store/sqlite/db.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
 import { NONE, filtersSql, invalidFilterValue, numRange, rangeHint, rangeSql, type FilterGrammar, type Filters, type SqlDim, type SqlTerm } from '../lib/filters.ts'
 import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
-import { SETUP_CAUSES, SETUP_ERROR } from './provider-errors.ts'
+import { ORGANIZATION_SETUP_ERROR, SETUP_CAUSES, SETUP_ERROR } from './provider-errors.ts'
+import type { AiPayer } from './connection.ts'
 import { isObj, parseJsonColumn } from '../lib/json.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
@@ -49,6 +50,8 @@ export interface AiCallRecord {
   provider?: string | null
   /** The Server admin › AI connection id that answered. */
   connectionId?: string | null
+  /** TES-864: "organization" when the organization's connection answered (its money); left out or null: the server's. */
+  paidBy?: AiPayer
   modelRequested?: string | null
   modelAnswered?: string | null
   /** True when a fallback answered (default: the answering model differs from the requested one). */
@@ -74,7 +77,7 @@ export interface AiCall {
   feature: string; plugin: string | null; conversationId: string | null; messageId: string | null; automationRunId: string | null
   /** TES-551 */
   agentId: string | null; runId: string | null; stepSeq: number | null
-  provider: string | null; connectionId: string | null; modelRequested: string | null; modelAnswered: string | null; fallback: boolean
+  provider: string | null; connectionId: string | null; /** TES-864 */ paidBy: 'organization' | 'instance'; modelRequested: string | null; modelAnswered: string | null; fallback: boolean
   tokens: { input: number; output: number; cached: number }; costUsd: number | null; latencyMs: number | null
   status: AiCallStatus; errorCode: string | null; errorMessage: string | null; requestId: string | null
   details: Record<string, unknown> | null; hasBody: boolean
@@ -170,12 +173,12 @@ export function recordAiUsage(app: App, e: AiCallRecord): string {
     const organizationId = e.projectId ? app.admin.project(e.projectId)?.organizationId ?? null : e.organizationId ?? null
     stmt(db(app), `INSERT INTO ai_calls (id, ts, project_id, organization_id, dataset, principal_kind, principal_id, principal_label, user_id, feature, plugin,
       conversation_id, message_id, automation_run_id, provider, connection_id, model_requested, model_answered, fallback, tokens_in, tokens_out, tokens_cached,
-      cost_usd, latency_ms, status, error_code, error_message, request_id, details, agent_id, run_id, step_seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      cost_usd, latency_ms, status, error_code, error_message, request_id, details, agent_id, run_id, step_seq, paid_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       id, ts, e.projectId, organizationId, e.dataset ?? null, who.kind, who.id, who.label, who.userId, feature, plugin,
       e.conversationId ?? null, e.messageId ?? null, e.automationRunId ?? null, e.provider ?? null, e.connectionId ?? null, e.modelRequested ?? null, e.modelAnswered ?? null,
       fallback ? 1 : 0, Math.max(0, Math.round(u?.inputTokens ?? 0)), Math.max(0, Math.round(u?.outputTokens ?? 0)), Math.max(0, Math.round(u?.cachedTokens ?? 0)),
       cost, e.latencyMs === undefined || e.latencyMs === null ? null : Math.round(e.latencyMs), e.status, e.errorCode ?? null, e.errorMessage ? e.errorMessage.slice(0, 1000) : null,
-      requestId, e.details && Object.keys(e.details).length ? JSON.stringify(scrub(e.details)) : null, e.agentId ?? null, e.runId ?? null, e.stepSeq ?? null)
+      requestId, e.details && Object.keys(e.details).length ? JSON.stringify(scrub(e.details)) : null, e.agentId ?? null, e.runId ?? null, e.stepSeq ?? null, e.paidBy ?? null)
     if (e.bodies) {
       const { text, truncated } = capBody(scrub(e.bodies))
       stmt(db(app), 'INSERT INTO ai_call_bodies (call_id, project_id, ts, body, bytes, truncated) VALUES (?,?,?,?,?,?)').run(id, e.projectId, ts, text, Buffer.byteLength(text), truncated ? 1 : 0)
@@ -192,7 +195,7 @@ const toCall = (r: Row): AiCall => ({
   principal: { kind: r.principal_kind, id: r.principal_id ?? null, label: r.principal_label ?? null, userId: r.user_id ?? null },
   feature: r.feature, plugin: r.plugin ?? null, conversationId: r.conversation_id ?? null, messageId: r.message_id ?? null, automationRunId: r.automation_run_id ?? null,
   agentId: r.agent_id ?? null, runId: r.run_id ?? null, stepSeq: r.step_seq === null || r.step_seq === undefined ? null : Number(r.step_seq),
-  provider: r.provider ?? null, connectionId: r.connection_id ?? null, modelRequested: r.model_requested ?? null, modelAnswered: r.model_answered ?? null, fallback: !!num(r.fallback),
+  provider: r.provider ?? null, connectionId: r.connection_id ?? null, paidBy: r.paid_by === 'organization' ? 'organization' : 'instance', modelRequested: r.model_requested ?? null, modelAnswered: r.model_answered ?? null, fallback: !!num(r.fallback),
   tokens: { input: num(r.tokens_in), output: num(r.tokens_out), cached: num(r.tokens_cached) }, costUsd: r.cost_usd === null || r.cost_usd === undefined ? null : Number(r.cost_usd),
   latencyMs: r.latency_ms === null || r.latency_ms === undefined ? null : Number(r.latency_ms), status: r.status, errorCode: r.error_code ?? null, errorMessage: r.error_message ?? null,
   requestId: r.request_id ?? null, details: parseJsonColumn<Record<string, unknown> | null>(r.details, null), hasBody: !!num(r.has_body),
@@ -262,7 +265,7 @@ function textDim(code: string, message: string): SqlDim {
 const isCause = `c.error_code IN (${SETUP_CAUSES.map((x) => `'${x}'`).join(', ')})`
 const Q_WITHOUT_CAUSES = textDim(`CASE WHEN ${isCause} THEN '${SETUP_ERROR.code}' ELSE c.error_code END`, `CASE WHEN ${isCause} THEN '${SETUP_ERROR.message}' ELSE c.error_message END`)
 /** A call as somebody who may not change the AI settings reads it. */
-export const withoutCause = (c: AiCall): AiCall => (SETUP_CAUSES.includes(c.errorCode ?? '') ? { ...c, errorCode: SETUP_ERROR.code, errorMessage: SETUP_ERROR.message } : c)
+export const withoutCause = (c: AiCall): AiCall => (SETUP_CAUSES.includes(c.errorCode ?? '') ? { ...c, errorCode: SETUP_ERROR.code, errorMessage: (c.paidBy === 'organization' ? ORGANIZATION_SETUP_ERROR : SETUP_ERROR).message } : c)
 
 /** A number range on a nullable column: a call without the value (an unknown cost) is outside every range. */
 const rangeOf = (col: string, v: string): SqlTerm => {
@@ -377,15 +380,18 @@ export function callsOfRun(app: App, runId: string): Map<number, { costUsd: numb
   return out
 }
 
-/** What a project spent since `since` (ISO): the sum of cost_usd, and the number of calls (refused ones excluded). */
-export function spendSince(app: App, projectId: string, since: string): { usd: number; calls: number } {
-  const r = stmt(db(app), "SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE project_id = ? AND ts >= ? AND status <> 'refused' AND status <> 'budget'").get(projectId, since) as Row | undefined
+/** TES-864: the calls one payer paid for: the organization, or (null) the server. */
+const paidBySql = (payer: AiPayer) => (payer === 'organization' ? "paid_by = 'organization'" : 'paid_by IS NULL')
+
+/** What a project spent since `since` (ISO) of one payer's money: the sum of cost_usd, and the number of calls (refused ones excluded). */
+export function spendSince(app: App, projectId: string, since: string, payer: AiPayer): { usd: number; calls: number } {
+  const r = stmt(db(app), `SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE project_id = ? AND ts >= ? AND status <> 'refused' AND status <> 'budget' AND ${paidBySql(payer)}`).get(projectId, since) as Row | undefined
   return { usd: Math.round(num(r?.usd) * 1e6) / 1e6, calls: num(r?.n) }
 }
 
-/** Every project's spend since `since` (the instance views). */
-export function spendByProjectSince(app: App, since: string): Map<string, { usd: number; calls: number }> {
-  const rows = stmt(db(app), `SELECT project_id, COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE ts >= ? AND status <> 'refused' AND status <> 'budget' AND ${notInTrash()} GROUP BY project_id`).all(since) as Row[]
+/** Every project's spend since `since` (the instance views); with `payer`, of that payer's money only. */
+export function spendByProjectSince(app: App, since: string, payer?: AiPayer): Map<string, { usd: number; calls: number }> {
+  const rows = stmt(db(app), `SELECT project_id, COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE ts >= ? AND status <> 'refused' AND status <> 'budget'${payer === undefined ? '' : ` AND ${paidBySql(payer)}`} AND ${notInTrash()} GROUP BY project_id`).all(since) as Row[]
   return new Map(rows.map((r) => [r.project_id as string, { usd: Math.round(num(r.usd) * 1e6) / 1e6, calls: num(r.n) }]))
 }
 

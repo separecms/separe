@@ -206,19 +206,21 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   const p = useProject()
   const e = v.effective
   const s = v.settings
+  const byOrganization = e.source === 'organization' // TES-864: its administrators fix it, and the server's permission is not asked
   const instanceLink = e.isInstanceAdmin && <Button asChild size="sm" variant="outline" className="mt-3 no-underline!"><Link to={`/instance/ai/projects/${encodeURIComponent(p.pid)}`} data-testid="ai-open-instance-detail">Server admin › AI › Projects › {p.project.name}</Link></Button>
   if (!e.available) {
     return (
-      <Alert data-testid="ai-state" data-state="unavailable"><ServerCog /><AlertTitle>No language model on this server</AlertTitle>
+      <Alert data-testid="ai-state" data-state="unavailable"><ServerCog /><AlertTitle>{byOrganization ? 'The organization’s AI connection does not work' : 'No language model on this server'}</AlertTitle>
         <AlertDescription><p>{e.reason === 'llm_not_configured' && e.message ? e.message : 'AI features are unavailable until an instance admin sets up a provider in Server admin › AI.'}</p>
-          {e.isInstanceAdmin ? <Button asChild size="sm" variant="outline" className="no-underline!"><Link to="/instance/ai">Set up providers</Link></Button> : <p className="text-muted-foreground">Ask an instance admin (the people who run this Separe server).</p>}</AlertDescription></Alert>
+          {byOrganization ? <p className="text-muted-foreground">An administrator of the organization checks it in Organization settings › AI › Connections.</p>
+            : e.isInstanceAdmin ? <Button asChild size="sm" variant="outline" className="no-underline!"><Link to="/instance/ai">Set up providers</Link></Button> : <p className="text-muted-foreground">Ask an instance admin (the people who run this Separe server).</p>}</AlertDescription></Alert>
     )
   }
-  if (!s.enabled) {
+  if (!s.enabled && !byOrganization) {
     return (
       <Alert data-testid="ai-state" data-state="off"><CircleAlert /><AlertTitle>This project may not use the server's models yet</AlertTitle>
         <AlertDescription>
-          <p>An instance admin decides whether a project may use the server's models, which ones and within which budget. {e.isInstanceAdmin ? 'You are one: allow it below.' : 'Ask an instance admin (the people who run this Separe server) to allow it in Server admin › AI › Projects.'}</p>
+          <p>An instance admin decides whether a project may use the server's models, which ones and within which budget. {e.isInstanceAdmin ? 'You are one: allow it below.' : 'Ask an instance admin (the people who run this Separe server) to allow it in Server admin › AI › Projects, or an administrator of the organization to add an AI connection.'}</p>
           {e.isInstanceAdmin && <p className="text-muted-foreground">Until then only instance admins use AI here.</p>}
         </AlertDescription></Alert>
     )
@@ -230,7 +232,7 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   const models = e.models.map((m) => m.model ?? m.key).filter(Boolean) as string[]
   return (
     <Notice tone={over ? 'warn' : 'ok'} title={over ? `AI is on, but the budget for ${PERIOD_NOUN[u.period]} is spent` : 'AI is on for this project'} data-testid="ai-state" data-state={over ? 'budget' : 'on'}>
-        <p>Models: {e.source === 'project' ? 'a custom set, ' : 'the instance default, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
+        <p>Models: {e.source === 'project' ? 'a custom set, ' : byOrganization ? 'the organization’s connection, ' : 'the instance default, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
         <p data-testid="ai-state-you">{e.canUse ? 'You can use AI here.' : `You cannot use AI here: ${e.reason ? REASON_LABEL[e.reason]?.toLowerCase() ?? e.message : e.message}.`}{over && ` AI resumes ${untilText(u.resetsAt)} (${resetAtText(u.resetsAt)}), or when an instance admin raises the limit.`}</p>
         {instanceLink}
     </Notice>

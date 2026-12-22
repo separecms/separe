@@ -51,7 +51,7 @@ function Loaded({ pid, view: v, info, schema }: { pid: string; view: ProjectAiVi
   const ctx: AiProjectCtx = useMemo(() => ({
     pid, name: p.name, dataset: ds, datasets: info.datasets, types: documentTypes(schema), canLog: true, canUsage: true,
   }), [pid, p, ds, info.datasets, schema])
-  const state = !v.effective.available ? { label: 'No model', cls: '' } : !v.settings.enabled ? { label: 'Not allowed', cls: '' }
+  const state = !v.effective.available ? { label: 'No model', cls: '' } : v.effective.source === 'organization' ? { label: 'Organization’s connection', cls: '' } : !v.settings.enabled ? { label: 'Not allowed', cls: '' }
     : v.usage.over ? { label: 'Over budget', cls: 'border-amber-500/40 text-amber-700 dark:text-amber-400' } : { label: 'Allowed', cls: 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400' }
   return (
     <div className="space-y-6" data-testid="ai-project-detail" data-id={pid}>

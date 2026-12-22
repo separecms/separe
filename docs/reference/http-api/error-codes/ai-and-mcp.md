@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Error codes: agents, AI and MCP
@@ -20,12 +20,12 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 403 | `ai_private_media` | An AI feature that sends a file (alt text, AI focal points, image edits, AI tags, transcripts). |
 | 400 | `invalid_ai_settings` | `PATCH /v1/projects/:pid/ai`: an unknown field or an invalid value (`details.field`). |
 | 502 | `agent_provider_auth` | Instance admins only: the AI provider rejected the API key. Check or replace the key in Server admin › AI. |
-| 502 | `agent_provider_setup` | The AI service of the server needs an administrator (the key, the credit or the model). Trying again does not help. Instance admins get the cause instead: `agent_provider_auth`, `agent_provider_no_credit` or `agent_provider_model_unknown`. |
+| 502 | `agent_provider_setup` | The AI service of the server (or of the organization, when its connection answers) needs an administrator (the key, the credit or the model). Trying again does not help. Instance admins get the cause instead: `agent_provider_auth`, `agent_provider_no_credit` or `agent_provider_model_unknown`. |
 | 502 | `agent_provider_no_credit` | Instance admins only: the account at the AI provider has no credit left. Add credit or raise the limit at the provider, or choose another provider. |
 | 502 | `agent_provider_model_unknown` | Instance admins only: the AI provider does not know the chosen model. Choose another model in Server admin › AI; for an OpenAI-compatible endpoint also check the base URL. |
 | 503 | `agent_provider_rate_limited` | The AI provider is busy (`429`, or it answers that it is overloaded). Wait for `Retry-After`, or add a fallback model in [Server admin › AI](../../../guides/ai/models.md#models-and-fallbacks) so another model answers meanwhile. |
 | 504 | `agent_provider_timeout` | The AI provider did not answer in time. Try again, or ask for less at once. |
-| 422 | `invalid_llm_settings` | `PATCH /v1/instance/ai`: a field is invalid or missing (`details.field`; an incomplete setting also lists `details.missing`), or the stored key cannot be decrypted. |
+| 422 | `invalid_llm_settings` | `PATCH /v1/instance/ai` or `/v1/organizations/:oid/ai`: a field is invalid or missing (`details.field`; an incomplete setting also lists `details.missing`), or the stored key cannot be decrypted. |
 | 422 | `llm_test_failed` | `PATCH /v1/instance/ai` with `verify: true` (a model failed; nothing was saved) or `POST /v1/instance/ai/test` (the main model failed). |
 | 422 | `llm_models_unavailable` | `POST /v1/instance/ai/models` (MCP `list_ai_models`). |
 | 422 | `llm_vision_unavailable` | A request with images (alt text, `ctx.llm.vision`, the `altText` action, an image attached in the assistant) while no model in Server admin › AI accepts images. |
@@ -175,7 +175,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 
 - **`path_not_allowed`**: `call_api` with a path outside the project's routes (`/v1/projects/<project>/…`, `/p/<project>/<version>/…`, its saved views, dashboards and plugin routes) and its organization's routes (`/v1/organizations/<organization>/…`). Other projects and other organizations are not reachable, and project tokens cannot reach organization routes. The instance routes (`/v1/instance/…`) are reachable only for an instance admin's personal agent token or connection with `admin` and no limit to some projects or an organization; anyone else gets this code, before any approval.
 - **`stream_not_supported`**: `call_api` returns one response, so it refuses the live streams at once. `describe_api` marks them `stream: true, callable: false`. Read the same data with the tool or route the hint names (`wait_for_changes`, `list_activity`, `get_analytics_overview`, `list_ai_runs`).
-- **`ai_disabled`**: An instance admin allows the project to use the server's models (**Allowed to use the server's models** in Server admin › AI › Projects): `PATCH /v1/projects/:pid/ai { "enabled": true }` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../../../guides/ai/projects.md#projects).
+- **`ai_disabled`**: The project may not use the server's models, and its organization has no [connection of its own](../../../guides/ai/projects.md#connections-of-an-organization). An instance admin allows the project to use the server's models (**Allowed to use the server's models** in Server admin › AI › Projects): `PATCH /v1/projects/:pid/ai { "enabled": true }` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../../../guides/ai/projects.md#projects).
 - **`ai_forbidden`**: `details.roles` lists the allowed roles. A project admin adds the role, or gives the token `ai:use`.
 - **`ai_budget_exceeded`**: `details` has `period` (`day`, `week` or `month`), `spentUsd`, `limitUsd`, `periodStart` and `resetsAt` (UTC). Logged with status `budget`.
   - The hint says when AI resumes, and how an instance admin raises the limit. `0` is unlimited:
@@ -191,7 +191,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`llm_test_failed`**: `details.code` is the first failure's provider error, and `details.response` its answer. `details.results` holds every model's result. The `hint` names the fix: key, base URL, model id or JSON schema support.
 - **`llm_models_unavailable`**: The provider refused the key, could not be reached or has no model list (`details.status`, e.g. `404` for many gateways: type the model id instead).
 - **`llm_vision_unavailable`**: Set **Accepts images** on a model that can see them, or add one as a fallback.
-- **`llm_not_configured`**: Or none of the models the project picked is in Server admin › AI any more. Choose a provider in [Server admin › AI](../../../guides/ai.md), or set the project's `models` again.
+- **`llm_not_configured`**: Or the organization's connection cannot be used (`details.organizationId`): an administrator enters its key again in Organization settings › AI. Or none of the models the project picked is in Server admin › AI any more. Choose a provider in [Server admin › AI](../../../guides/ai.md), or set the project's `models` again.
 - **`unsupported_field`**: Use text-like fields, numbers, booleans, dates, slugs, Portable Text, string arrays and objects of those.
 - **`ai_excluded`**: Remove the option, or pick another field.
 - **`ai_agents_paused`**: Whoever paused it resumes it: `PUT /v1/projects/<project>/ai/agents/pause { "paused": false }` (or the organization's or the instance's route; MCP `set_ai_agents_paused`).

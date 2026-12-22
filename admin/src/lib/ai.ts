@@ -1,5 +1,4 @@
 // 0.21 (WS-W) / 0.22 (TES-336): Server admin › AI, the server's LLM (server: src/ai/instance.ts, routes: src/server/routes/ai.ts).
-import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 
 export type LlmKind = 'anthropic' | 'openai' | 'openrouter' | 'openai-compatible'
@@ -34,20 +33,33 @@ export interface InstanceAiView {
   limits: { providers: number; models: number; headers: number }
   updatedAt: string | null
   updatedBy: string | null
+  /** TES-864: an organization's view: its projects and whose connection each uses now. */
+  /** TES-864: an organization's view: whether its base URLs may be private addresses (the server's always may). */
+  privateAddresses?: boolean
+  projects?: { id: string; name: string; connection: ConnectionChoice; source: ConnectionSource }[]
   dryRun?: boolean
   verify?: LlmTestResult | null
 }
 export interface ListedModel { id: string; name: string | null; vision: boolean | null; priceInput: number | null; priceOutput: number | null; contextLength: number | null; structuredOutputs: boolean | null }
 export interface ModelListResult { provider: LlmKind; providerId: string; baseUrl: string; keyChecked: boolean; ms: number; count: number; models: ListedModel[] }
 
-export const instanceAiKey = ['instance-ai'] as const
-export const instanceAiApi = {
-  get: () => api<InstanceAiView>('/v1/instance/ai'),
-  put: (body: Record<string, unknown>) => api<InstanceAiView>('/v1/instance/ai', { method: 'PATCH', body }),
-  reset: () => api<InstanceAiView>('/v1/instance/ai', { method: 'DELETE' }),
-  test: () => api<LlmTestResult>('/v1/instance/ai/test', { method: 'POST' }),
-  models: (body: Record<string, unknown>) => api<ModelListResult>('/v1/instance/ai/models', { method: 'POST', body }),
+/** The connections of the server, or (TES-864) of an organization: the same routes on two levels. */
+export const llmKey = (oid?: string) => (oid ? ['organization-ai', oid] as const : ['instance-ai'] as const)
+export const llmApi = (oid?: string) => {
+  const base = oid ? `/v1/organizations/${encodeURIComponent(oid)}/ai` : '/v1/instance/ai'
+  return {
+    get: () => api<InstanceAiView>(base),
+    put: (body: Record<string, unknown>) => api<InstanceAiView>(base, { method: 'PATCH', body }),
+    reset: () => api<InstanceAiView>(base, { method: 'DELETE' }),
+    test: () => api<LlmTestResult>(`${base}/test`, { method: 'POST' }),
+    models: (body: Record<string, unknown>) => api<ModelListResult>(`${base}/models`, { method: 'POST', body }),
+  }
 }
-export const useInstanceAi = () => useQuery({ queryKey: instanceAiKey, queryFn: instanceAiApi.get, staleTime: 10_000 })
+export const instanceAiApi = llmApi()
+
+/** TES-864: a project's choice of connection, and whose connection answers now (src/ai/connection.ts). */
+export type ConnectionChoice = 'auto' | 'organization' | 'instance'
+export type ConnectionSource = 'project' | 'organization' | 'instance'
+export const CONNECTION_SOURCE_LABEL: Record<ConnectionSource, string> = { project: 'Its own models', organization: 'The organization’s connection', instance: 'The server’s connection' }
 
 export const KIND_LABEL: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', 'openai-compatible': 'Custom (OpenAI-compatible)', none: 'None' }

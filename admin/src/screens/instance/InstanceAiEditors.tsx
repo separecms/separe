@@ -26,7 +26,7 @@ const KIND_HINT: Record<LlmKind, string> = {
   anthropic: 'An API key from console.anthropic.com. A base URL only for a gateway in front of the Claude API.',
   openai: 'An API key from platform.openai.com.',
   openrouter: 'One key from openrouter.ai/keys for hundreds of models. Every answer reports its cost.',
-  'openai-compatible': 'Any endpoint with /chat/completions and JSON schema output: Ollama, LM Studio, vLLM or a gateway. Local addresses are allowed.',
+  'openai-compatible': 'Any endpoint with /chat/completions and JSON schema output: Ollama, LM Studio, vLLM or a gateway.',
 }
 const CUSTOM_PRESETS = [
   { label: 'Ollama', url: 'http://localhost:11434/v1' },
@@ -53,6 +53,7 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
   onCheck: () => void
   onRemove: () => void
 }) {
+  const localOk = view.privateAddresses !== false // TES-864: an organization's address must be public on most servers
   const info = view.providers.find((p) => p.id === conn.kind)!
   const set = <K extends keyof LlmConnection>(k: K, v: LlmConnection[K]) => onChange({ ...conn, [k]: v })
   const headerValue = (name: string) => given?.headers?.[name]
@@ -88,15 +89,15 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
         </div>
       </div>
       <div className="space-y-3 px-3 py-3 sm:px-4">
-        <p className="text-xs text-muted-foreground">{KIND_HINT[conn.kind]}</p>
-        {conn.kind === 'openai-compatible' && (
+        <p className="text-xs text-muted-foreground">{KIND_HINT[conn.kind]}{conn.kind === 'openai-compatible' && (localOk ? ' Local addresses are allowed.' : ' Its address must be public.')}</p>
+        {conn.kind === 'openai-compatible' && localOk && (
           <div className="flex flex-wrap gap-1.5" aria-label="Presets">
             {CUSTOM_PRESETS.map((p) => <Button key={p.url} type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => set('baseUrl', p.url)}>{p.label}</Button>)}
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={info.needsBaseUrl ? 'Base URL' : 'Base URL (optional)'} className="sm:col-span-2">
-            <Input value={conn.baseUrl ?? ''} onChange={(e) => set('baseUrl', e.target.value.trim() || null)} placeholder={info.defaultBaseUrl ?? 'http://localhost:11434/v1'} autoComplete="off" inputMode="url" data-testid="instance-ai-base-url" />
+            <Input value={conn.baseUrl ?? ''} onChange={(e) => set('baseUrl', e.target.value.trim() || null)} placeholder={info.defaultBaseUrl ?? (localOk ? 'http://localhost:11434/v1' : 'https://llm.example.com/v1')} autoComplete="off" inputMode="url" data-testid="instance-ai-base-url" />
           </Field>
           <div className="sm:col-span-2">
             <SecretInput name={`${conn.id}.apiKey`} label={info.needsKey ? 'API key' : 'API key (optional)'} state={saved?.apiKey ?? unset} value={given?.apiKey} onChange={(v) => onSecrets({ ...given, apiKey: v })}

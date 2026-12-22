@@ -18,6 +18,7 @@ import { organizationConnections } from '../../agent/reach.ts' // TES-446
 import { tx } from '../../store/sqlite/db.ts'
 import { checkModuleChanges, moduleStates, setOrganizationModules } from '../../modules.ts'
 import { mustSignIn } from '../../identity/service.ts' // TES-537
+import { transferAiEffects } from '../../ai/connection.ts' // TES-864
 import { PLUGIN_NAME, checkSwitchChanges } from '../../lib/switches.ts'
 import { createNewProject, normalizeNewProject, NEXT_STEPS } from '../../setup/project.ts'
 import { ORGANIZATION_ROLES, ORGANIZATION_TOKEN_ROLES, SLUG_RE, isOrganizationRole, slugify, joinOrganizationOfProject,
@@ -531,6 +532,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
         `Organization tokens of "${src.organization.name}"${scoped ? ` and ${n(scoped, 'agent credential')} scoped to it` : ''} no longer reach the project.`,
         ...(orgRoleMembers.length ? [`${n(orgRoleMembers.length, 'member')} with a role of "${src.organization.name}" ${orgRoleMembers.length === 1 ? 'becomes' : 'become'} viewer: organization roles stay in their organization. Give them a role in "${dst.organization.name}" afterwards.`] : []),
         ...organizationBackups(app).transferEffects(project.id, dst.organization.id), // TES-925
+        ...transferAiEffects(app, project.id, dst.organization.id), // TES-864
         ...(joining.length ? [defaultRole === 'none' ? `${n(joining.length, 'project member')} ${joining.length === 1 ? 'stays' : 'stay'} outside "${dst.organization.name}" (its default role is none).` : `${n(joining.length, 'project member')} ${joining.length === 1 ? 'joins' : 'join'} "${dst.organization.name}" as ${defaultRole}.`] : []),
       ],
     }

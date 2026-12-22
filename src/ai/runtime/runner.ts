@@ -46,6 +46,7 @@ import { blockingProposals, publishTargets } from '../publish-order.ts' // TES-9
 import { toolBoundary } from '../../auth/agent-boundaries.ts' // TES-856
 import { aiProvider, projectAiSettings, recordAiUsage } from '../access.ts'
 import { providerForProjectModels } from '../instance.ts'
+import { payerOf, projectConnection } from '../connection.ts' // TES-864
 import { budgetLimit, overBudget, periodBounds, periodLabel, type AiBudget } from '../budget.ts'
 import { agentOfProject, getAgent, type AgentProfile } from '../agents.ts'
 import { tasksView } from '../../inbox/paths.ts' // TES-879: a held call waits in the Inbox's All tasks
@@ -595,18 +596,22 @@ export class AgentRunner {
     return saved && r === 'continue' ? 'continue' : 'stop'
   }
 
-  /** The model to call: the agent's own models (instance admins set them), else the project's, under the project's governance. */
+  /**
+   * The model to call: the agent's own models (instance admins set them, on the server's connections), else the project's,
+   * under the project's governance. TES-864: on the organization's connection everything goes there, an agent's own models too.
+   */
   #provider(agent: AgentProfile, access: Access, run?: Run): LlmProvider {
+    const org = projectConnection(this.app, access.projectId).organizationId
     const governed = aiProvider(this.app, access, 'agent', { details: { agent: agent.slug } })
     // TES-772: a replay with another model (one the project may use, checked when it started).
     const from = startOrigin(run?.origin ?? null)
     const m = from?.kind === 'replay' ? from.model : null
     if (m && !agentServices(this.app).hasOverride) {
-      const p = providerForProjectModels(this.app, [{ provider: m.provider, model: m.model }] as never)
-      if (!p) throw new SepareError(409, 'ai_model_unavailable', `The model ${m.provider}/${m.model} is no longer configured`, { hint: 'Replay the run again with another model (Server admin › AI lists the connections)' })
+      const p = providerForProjectModels(this.app, [{ provider: m.provider, model: m.model }] as never, org)
+      if (!p) throw new SepareError(409, 'ai_model_unavailable', `The model ${m.provider}/${m.model} is no longer configured`, { hint: `Replay the run again with another model (${org ? 'Organization settings' : 'Server admin'} › AI lists the connections)` })
       return p
     }
-    if (agent.models && !agentServices(this.app).hasOverride) return providerForProjectModels(this.app, agent.models as never) ?? governed
+    if (agent.models && !org && !agentServices(this.app).hasOverride) return providerForProjectModels(this.app, agent.models as never) ?? governed
     return governed
   }
 
@@ -666,7 +671,7 @@ export class AgentRunner {
     const record = (o: { result?: ChatResult; error?: SepareError }) => recordAiUsage(app, {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
       automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null,
-      provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
+      provider: o.result?.provider ?? provider.name, paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null, fallback: !!o.result?.fallbackFrom?.length,
       usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? (o.error.code === 'ai_budget_exceeded' ? 'budget' : 'error') : o.result?.stopReason === 'refusal' ? 'refused' : 'ok',
       ...(o.error ? callErrorLog(o.error) : {}),
@@ -737,7 +742,7 @@ export class AgentRunner {
     const system = [{ id: 'summary', text: RUN_SUMMARY_SYSTEM, cache: 'none' as const }]
     const log = (o: { result?: ChatResult; error?: SepareError }) => recordAiUsage(this.app, {
       projectId: run.projectId, access: ctx.access, principalLabel: agent.name, feature: 'agent', dataset: ctx.ds.name, agentId: agent.id, runId: run.id, stepSeq: step.seq,
-      automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
+      automationRunId: run.automationRunId ? run.automationRunId.split('#')[0] : null, provider: o.result?.provider ?? provider.name, paidBy: payerOf(provider), modelRequested: provider.model, modelAnswered: o.result?.model ?? null,
       fallback: !!o.result?.fallbackFrom?.length, usage: o.result ? { ...o.result.usage, cachedTokens: o.result.usage.cachedInputTokens ?? 0 } : null, latencyMs: Date.now() - started,
       status: o.error ? 'error' : 'ok', ...(o.error ? callErrorLog(o.error) : {}), details: { agent: agent.slug, purpose: 'summary', rounds: rounds.length - KEEP_TOOL_RESULTS },
       bodies: logBodies(RUN_SUMMARY_SYSTEM, messages, [], SUMMARY_OUTPUT_TOKENS, o.result ? { stopReason: o.result.stopReason, text: o.result.message.content, model: o.result.model } : { error: callErrorBody(o.error) }),

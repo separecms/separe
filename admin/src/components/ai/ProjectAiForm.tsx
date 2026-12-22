@@ -2,6 +2,7 @@
 // (audience "instance") and the project's Settings › AI (audience "project"), so the two screens stay in sync. Cards:
 //
 //   Access              AI on/off (instance admins); who may use AI: built-in and custom roles (project admins)
+//   Connection          TES-864: the organization's connection, or the server's (project admins), and which one answers now
 //   Models              instance default or the project's own set, with Test models (instance admins; read-only else)
 //   Budget & usage      limit per day, week or month, 0 = unlimited (instance admins); the period's spend, a small chart
 //   Agents and instructions  TES-551 (W-G2): the built-in agents' state and the instructions, with links to their
@@ -15,7 +16,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookText, Bot, Cpu, Eye, Info, Library, ListChecks, Lock, MessagesSquare, Plus, ScrollText, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react'
+import { BookText, Bot, Cpu, Eye, Info, Library, ListChecks, Lock, MessagesSquare, PlugZap, Plus, ScrollText, ShieldCheck, Sparkles, Trash2, Users, Wallet } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
@@ -36,6 +37,8 @@ import { Switch } from '@/components/ui/switch'
 import { SectionCard, EmptyState } from '@/components/app/common'
 import { AiStatusBadge, BudgetBar, BudgetFields, budgetDraftOf, changedFields, parseBudget, type BudgetDraft } from './parts'
 import { ModelSetEditor } from './ModelSetEditor'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { CONNECTION_SOURCE_LABEL, type ConnectionChoice } from '@/lib/ai' // TES-864
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { useProjectRoles } from '@/lib/queries'
@@ -60,13 +63,13 @@ export interface AiProjectCtx {
 export type AiAudience = 'instance' | 'project'
 
 type Draft = {
-  enabled: boolean; models: ProjectAiSettings['models']; budget: BudgetDraft
+  enabled: boolean; models: ProjectAiSettings['models']; connection: ConnectionChoice; budget: BudgetDraft
   roles: string[]; knowledge: ProjectAiSettings['knowledge']
   privateMedia: boolean
   suggestions: SuggestionRule[]
 }
 const draftOf = (s: ProjectAiSettings): Draft => ({
-  enabled: s.enabled, models: s.models, budget: budgetDraftOf(s.budget),
+  enabled: s.enabled, models: s.models, connection: s.connection ?? 'auto', budget: budgetDraftOf(s.budget),
   roles: s.roles, knowledge: s.knowledge, privateMedia: s.privateMedia === true, suggestions: s.suggestions ?? [],
 })
 /** The comparable settings of a draft (an invalid budget keeps the saved value; the save is disabled anyway). The log retention is edited only in Settings › Data retention (TES-517). */
@@ -74,13 +77,14 @@ const settingsOf = (d: Draft, saved: ProjectAiSettings) => {
   const b = parseBudget(d.budget)
   return {
     enabled: d.enabled, models: d.models?.map(({ provider, model, vision, priceInput, priceOutput }) => ({ provider, model, vision, priceInput, priceOutput })) ?? null,
+    connection: d.connection,
     budget: b === 'invalid' ? saved.budget : b, logRetentionDays: saved.logRetentionDays,
     roles: d.roles, knowledge: d.knowledge,
     privateMedia: d.privateMedia,
     suggestions: d.suggestions.map((r) => ({ ...r, field: r.field.trim() || '*' })),
   }
 }
-const FIELD_LABEL: Record<string, string> = { enabled: 'AI on/off', models: 'models', budget: 'budget', logRetentionDays: 'log retention', roles: 'who may use AI', knowledge: 'knowledge sources', privateMedia: 'media of private datasets', suggestions: 'agent suggestions' }
+const FIELD_LABEL: Record<string, string> = { enabled: 'AI on/off', models: 'models', connection: 'AI connection', budget: 'budget', logRetentionDays: 'log retention', roles: 'who may use AI', knowledge: 'knowledge sources', privateMedia: 'media of private datasets', suggestions: 'agent suggestions' }
 
 export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView; ctx: AiProjectCtx; audience: AiAudience }) {
   const qc = useQueryClient()
@@ -133,8 +137,13 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
         </div>
       </SectionCard>
 
+      {v.effective.organization && <ConnectionCard view={v} value={draft.connection} onChange={(c) => set('connection', c)} disabled={!proj} />}
+
       <SectionCard id="ai-models" title={<CardTitle icon={Cpu} owner="instance">Models</CardTitle>}
         description="Which models answer for this project. The keys stay with the connections of Server admin › AI.">
+        {inst && v.effective.source === 'organization' && (
+          <p className="mb-4 text-sm text-muted-foreground" data-testid="ai-models-unused">The project uses the organization’s connection now, so the server’s models below do not answer.{v.settings.connection === 'organization' ? '' : ' A custom set takes the organization’s place.'}</p>
+        )}
         {inst ? (
           <ModelSetEditor pid={ctx.pid} value={draft.models} onChange={(m) => set('models', m)} connections={v.effective.connections ?? []}
             instanceModels={v.effective.instanceModels ?? []} readOnly={false} />
@@ -143,6 +152,7 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
 
       <SectionCard id="ai-budget" title={<CardTitle icon={Wallet} owner="instance">Budget and usage</CardTitle>}
         description="A spend limit per day, week or month (UTC). At the limit, AI calls stop until the period resets.">
+        {v.usage.paidBy === 'organization' && <p className="mb-4 text-sm text-muted-foreground" data-testid="ai-budget-organization">The organization pays for this project’s calls, so the limit does not apply: it caps the server’s money. The spend below is what went through the organization’s connection.</p>}
         <div className="grid gap-5" data-testid="ai-budget">
           <div className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-start">
             {inst ? <BudgetFields value={draft.budget} onChange={(b) => set('budget', b)} idPrefix="ai-budget" />
@@ -230,6 +240,38 @@ function CardTitle({ icon: Icon, owner, children }: { icon: typeof Bot; owner: '
   return <span className="flex flex-wrap items-center gap-2"><Icon className="size-4 text-muted-foreground" />{children}{owner !== 'mixed' && <Owner who={owner} />}</span>
 }
 
+/**
+ * TES-864: whose AI connection the project uses: the choice (project admins) and the one that answers now. The key and
+ * its settings stay with the organization's administrators; nothing here shows them.
+ */
+function ConnectionCard({ view: v, value, onChange, disabled }: { view: ProjectAiView; value: ConnectionChoice; onChange: (c: ConnectionChoice) => void; disabled: boolean }) {
+  const org = v.effective.organization!
+  const main = v.effective.models[0]
+  const options: { id: ConnectionChoice; label: string; desc: string }[] = [
+    { id: 'auto', label: 'Automatic', desc: 'The project’s own models when an instance admin set some, else the organization’s connection, else the server’s.' },
+    { id: 'organization', label: `The connection of ${org.name}`, desc: org.available ? `${org.model ?? 'Its models'} answers and the organization pays.${org.working ? '' : ' It does not work now: an administrator of the organization has to check it.'}` : 'The organization has none yet. Until it adds one, the project works as with Automatic.' },
+    { id: 'instance', label: 'The server’s connection', desc: 'Never the organization’s. Needs the permission to use the server’s models.' },
+  ]
+  return (
+    <SectionCard id="ai-connection" title={<CardTitle icon={PlugZap} owner="project">Connection</CardTitle>}
+      description="Whose AI provider and key answer for this project. Administrators of the organization manage its connection in Organization settings › AI.">
+      <div className="grid gap-4" data-testid="ai-connection">
+        <p className="text-sm" data-testid="ai-connection-now" data-source={v.effective.source}>
+          <span className="text-muted-foreground">In use now: </span>{CONNECTION_SOURCE_LABEL[v.effective.source]}{main?.model && <> (<span className="font-mono text-xs break-all">{main.model}</span>)</>}
+        </p>
+        <RadioGroup value={value} onValueChange={(x) => onChange(x as ConnectionChoice)} disabled={disabled} aria-label="AI connection" className="gap-2">
+          {options.map((o) => (
+            <label key={o.id} htmlFor={`ai-connection-${o.id}`} className={cn('flex items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/25 has-[[data-state=checked]]:bg-muted/40', !disabled && 'cursor-pointer')}>
+              <RadioGroupItem id={`ai-connection-${o.id}`} value={o.id} className="mt-0.5" data-testid={`ai-connection-${o.id}`} />
+              <span className="min-w-0 space-y-0.5"><span className="block text-sm font-medium [overflow-wrap:anywhere]">{o.label}</span><span className="block text-xs text-muted-foreground">{o.desc}</span></span>
+            </label>
+          ))}
+        </RadioGroup>
+      </div>
+    </SectionCard>
+  )
+}
+
 /** Who sets a card or a field. */
 function Owner({ who }: { who: 'instance' | 'project' }) {
   return (
@@ -245,7 +287,7 @@ function EffectiveModels({ view: v }: { view: ProjectAiView }) {
   const models = v.effective.models
   return (
     <div className="space-y-2" data-testid="ai-models-readonly">
-      <p className="text-sm">{v.effective.source === 'project' ? 'A custom set for this project:' : 'The instance default:'}</p>
+      <p className="text-sm">{v.effective.source === 'project' ? 'A custom set for this project:' : v.effective.source === 'organization' ? 'The organization’s models:' : 'The instance default:'}</p>
       {models.length ? (
         <ol className="space-y-1.5">
           {models.map((m, i) => (
@@ -257,7 +299,7 @@ function EffectiveModels({ view: v }: { view: ProjectAiView }) {
           ))}
         </ol>
       ) : <p className="text-sm text-muted-foreground">No model is set up.</p>}
-      <p className="text-xs text-muted-foreground">Ask an instance admin to change the models (Server admin › AI › Projects).</p>
+      <p className="text-xs text-muted-foreground">{v.effective.source === 'organization' ? 'An administrator of the organization changes them in Organization settings › AI › Connections.' : 'Ask an instance admin to change the models (Server admin › AI › Projects).'}</p>
     </div>
   )
 }

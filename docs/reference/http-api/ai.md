@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # HTTP API: agents and AI actions
@@ -169,7 +169,16 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 | DELETE | `/v1/instance/ai` | S | instance admin | Remove the saved setting and its keys: no LLM. → the `GET` view. Audited as `instance.ai_reset`. |
 | POST | `/v1/instance/ai/test` | S | instance admin | One tiny call per model in effect. |
 | POST | `/v1/instance/ai/models` | S | instance admin | A provider's model list, free, which also checks the key. |
+| GET, PATCH, DELETE | `/v1/organizations/:oid/ai` | S | administrator | An organization's own connections. |
+| POST | `/v1/organizations/:oid/ai/test` | S | administrator | Test them. |
+| POST | `/v1/organizations/:oid/ai/models` | S | administrator | A provider's model list. |
 
+- **`/v1/organizations/:oid/ai…`**: the same bodies and answers as the instance routes, for the [connections of an organization](../../guides/ai/projects.md#connections-of-an-organization).
+  - `GET` adds `projects: [{ id, name, connection, source }]`: whose connection each project uses (`project`, `organization` or `instance`), and `privateAddresses`: whether a base URL may be a private address.
+  - `DELETE` removes the connections and their keys. The projects use the server's connection again.
+  - Organization administrators and instance admins; organization tokens read and test with that role. Members get `403`, people outside `404`.
+  - A private base URL answers `422 invalid_llm_settings` unless the server allows private networks.
+  - Audited as `organization.ai_updated` and `organization.ai_reset`. MCP: `get_settings { scope: "organization", section: "ai" }`, `test_ai { scope: "organization" }`.
 - **GET `/v1/instance/ai`**: the setting and what is in effect. MCP: `get_settings { scope: "instance", section: "ai" }`.
 
   ```text
@@ -295,7 +304,7 @@ Output:
 
 AI governance per project (`settings.ai`) and the log of every LLM call. Guide: [Server AI: Projects](../../guides/ai/projects.md#projects), [The AI log](../../guides/ai/projects.md#the-ai-log). Responses are `Cache-Control: private, no-store`.
 
-`PATCH /v1/projects/:pid/ai` with `enabled`, `models`, `budget` or `roles` is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Its other fields stay open to them.
+`PATCH /v1/projects/:pid/ai` with `enabled`, `models`, `connection`, `budget` or `roles` is Studio only for agents and tokens (`403 studio_only`, [Agent boundaries](../permissions.md#agent-boundaries)). Its other fields stay open to them.
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
@@ -344,11 +353,13 @@ Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `
   - `settings`: `enabled`, `models`, `budget`, `roles`, `knowledge` (`sources`), `logRetentionDays` and `privateMedia`. The assistant's name and switch are its [agent](#instructions-agents-and-runs), and the persona and AI context are [instructions](../../guides/ai-instructions.md).
     - `models` is `null` (the instance chain), or model entries `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`.
     - `budget` is `{ limitUsd, period }` or `null`.
-  - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`instance` or `project`) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
+  - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`project`, `organization` or `instance`: [whose connection answers](../../guides/ai/projects.md#which-connection-answers)) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
+  - `usage.paidBy` is `organization` while the organization's connection pays: the spend is then that connection's, and `limitUsd` is `null`.
+  - For admins, `effective.organization` is `{ id, name, available, model, provider, working }`: whether the project's organization has a connection.
   - For admins, `effective` also has `instanceModels` and `connections` (`[{ id, kind, label, reportsCost, vision }]`).
   - `usage`: the budget's current period, `{ period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over }`. `limitUsd: null` means unlimited.
   - `instanceModels` and `connections` are only for project and instance admins.
-- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`; `enabled`, `models`, `budget` and `roles` are Studio only for agents and tokens (`403 studio_only`).
+- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`; `enabled`, `models`, `connection` (`auto`, `organization` or `instance`), `budget` and `roles` are Studio only for agents and tokens (`403 studio_only`).
   - `enabled`, `models` and `budget` need an instance admin. Anyone else gets `403 forbidden`, with `details.fields` and a hint.
   - `logRetentionDays` is set on [Data retention](documents.md#data-retention). Here it may only repeat the value in effect: another value is `400 bad_request`, with a hint to `PATCH …/retention`.
   - `models` is `null`, or 1–10 entries `{ provider, model, vision?, priceInput?, priceOutput? }`. `provider` is a connection id of Server admin › AI, and `model` any model id it serves ([Project models](../../guides/ai/projects.md#project-models)).

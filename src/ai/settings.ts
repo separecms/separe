@@ -2,7 +2,7 @@
 // and 8). Who may change what:
 //
 //   enabled, models, budget, logRetentionDays   instance admins only (the server's money and the provider)
-//   roles, knowledge, privateMedia              project admins (and instance admins) (TES-457, TES-549)
+//   roles, knowledge, privateMedia, connection  project admins (and instance admins) (TES-457, TES-549, TES-864)
 //
 // TES-551: the assistant's name and switch are its agent profile (src/ai/agents.ts, PUT …/ai/agents/assistant), and
 // the persona, the house rules and the AI context entries are instructions (src/ai/instructions/).
@@ -43,7 +43,12 @@ export interface ProjectAiSettings {
   enabled: boolean
   /** The project's own models in order (the first answers, the rest are fallbacks); null = the instance chain. Instance admin only. */
   models: ProjectAiModel[] | null
-  /** Spend limit per period (UTC), USD; null or a limit of 0 = unlimited. Instance admin only. */
+  /**
+   * TES-864: whose connection the project uses: `auto` (its own models, else the organization's connection, else the
+   * server's), `organization` or `instance` (src/ai/connection.ts). Project admin.
+   */
+  connection: ConnectionChoice
+  /** Spend limit per period (UTC) on the server's models, USD; null or a limit of 0 = unlimited. Instance admin only. */
   budget: AiBudget | null
   /** Built-in role names and custom role ids whose members may use AI. Default ['owner', 'admin']. Project admin. */
   roles: string[]
@@ -65,6 +70,8 @@ export interface ProjectAiSettings {
    */
   suggestions: SuggestionRule[]
 }
+export const CONNECTION_CHOICES = ['auto', 'organization', 'instance'] as const
+export type ConnectionChoice = (typeof CONNECTION_CHOICES)[number]
 export const SUGGESTION_MODES = ['show', 'hide', 'apply'] as const
 export type SuggestionMode = (typeof SUGGESTION_MODES)[number]
 /** TES-844: `agent` is the custom agent a rule covers (its slug), or "*" for every custom agent (the default). */
@@ -85,7 +92,7 @@ export function suggestionMode(rules: readonly SuggestionRule[], type: string, p
 }
 
 export const INSTANCE_AI_FIELDS = ['enabled', 'models', 'budget', 'logRetentionDays'] as const
-export const PROJECT_AI_FIELDS = ['roles', 'knowledge', 'privateMedia', /** TES-773 */ 'suggestions'] as const
+export const PROJECT_AI_FIELDS = [/** TES-864 */ 'connection', 'roles', 'knowledge', 'privateMedia', /** TES-773 */ 'suggestions'] as const
 const ALL_FIELDS: readonly string[] = [...INSTANCE_AI_FIELDS, ...PROJECT_AI_FIELDS]
 const MAX_ROLES = 50
 const MAX_SOURCES = 20
@@ -93,7 +100,7 @@ export const MAX_PROJECT_MODELS = 10
 const MAX_BUDGET = 1_000_000
 
 export const defaultAiSettings = (): ProjectAiSettings => ({
-  enabled: false, models: null, budget: null, roles: ['owner', 'admin'],
+  enabled: false, models: null, connection: 'auto', budget: null, roles: ['owner', 'admin'],
   knowledge: { sources: [] }, logRetentionDays: 90, privateMedia: false, suggestions: [],
 })
 
@@ -124,6 +131,7 @@ export function normalizeAiSettings(raw: unknown): ProjectAiSettings {
   return {
     enabled: raw.enabled === true,
     models: models.length ? models : null,
+    connection: CONNECTION_CHOICES.find((c) => c === raw.connection) ?? d.connection,
     budget: storedBudget(raw),
     roles: strList(raw.roles) ?? d.roles,
     knowledge: { sources: Array.isArray(k.sources) ? k.sources.filter((s): s is Record<string, unknown> => isObj(s) && typeof s.dataset === 'string')
@@ -162,6 +170,11 @@ export function applyAiPatch(app: App, projectId: string, current: ProjectAiSett
     next.enabled = body.enabled
   }
   if ('models' in body) next.models = validateModels(app, body.models, current.models)
+  if ('connection' in body) {
+    const choice = CONNECTION_CHOICES.find((c) => c === body.connection)
+    if (!choice) throw invalid('connection', `must be one of ${CONNECTION_CHOICES.join(', ')}`, 'auto: the project\'s own models, else the organization\'s connection, else the server\'s; organization: the organization\'s connection; instance: never the organization\'s')
+    next.connection = choice
+  }
   if ('budget' in body) next.budget = validateBudget(body.budget)
   if ('logRetentionDays' in body) {
     const v = body.logRetentionDays
@@ -182,10 +195,10 @@ export function applyAiPatch(app: App, projectId: string, current: ProjectAiSett
     if (denied.length) {
       throw new SepareError(403, 'forbidden', `Only an instance admin may change ${denied.join(', ')}`, {
         details: { required: 'instance admin', fields: denied },
-        hint: `Ask an instance admin to change ${denied.join(', ')} (Server admin › AI › Projects). Project admins change roles, knowledge, privateMedia and suggestions`,
+        hint: `Ask an instance admin to change ${denied.join(', ')} (Server admin › AI › Projects). Project admins change connection, roles, knowledge, privateMedia and suggestions`,
       })
     }
-    if (changed.length && !who.projectAdmin) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin', fields: changed }, hint: 'A project admin or owner changes the project\'s AI roles, knowledge and privateMedia' })
+    if (changed.length && !who.projectAdmin) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin', fields: changed }, hint: 'A project admin or owner changes the project\'s AI connection, roles, knowledge and privateMedia' })
   }
   return { settings: next, changed }
 }
