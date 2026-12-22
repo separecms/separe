@@ -257,7 +257,7 @@ test('a security release: instance admins, once per release, across two processe
   await runNotices(app, Date.now(), { ...noDisk, updates })
   await settle()
   assert.equal(sentTo('owner@sec.test', 'server.security').length, 0, 'no security fixes')
-  reading = { current: '0.76.0', versions: [{ version: '0.78.0', security: true }, { version: '0.77.1', security: false }, { version: '0.77.0', security: true }] }
+  reading = { current: '0.76.0', versions: [{ version: '0.78.0', security: true, fixes: ['Tokens are hashed'] }, { version: '0.77.1', security: false }, { version: '0.77.0', security: true }] }
   const other = new App(loadConfig({ dataDir: h.dir, publicUrl: 'http://cms.test' }))
   other.identity.mailer.transport = mail
   await Promise.all([runNotices(app, Date.now(), { ...noDisk, updates }), runNotices(other, Date.now(), { ...noDisk, updates })])
@@ -267,6 +267,8 @@ test('a security release: instance admins, once per release, across two processe
   assert.equal(m.length, 1)
   assert.equal(m[0].subject, 'Security release: Separe 0.78.0 · cms.test')
   assert.ok(m[0].text.includes('Also with security fixes: 0.77.0.'))
+  assert.ok(m[0].text.includes('Tokens are hashed'), 'what the release fixes')
+  assert.ok(!/fixed in 0\.77\.0/i.test(m[0].text), 'no empty section for a release whose notes name nothing')
   assert.ok(m[0].text.includes('http://cms.test/admin/instance/updates'))
   assert.equal(sentTo('admin2@n77.test', 'server.security').length, 0, 'project admins do not run the server')
   assert.ok(app.email.store.listMessages({ projectId: null, source: ['system'], limit: 50 }).some((x) => x.tag === 'server.security'), 'Server admin › Email, source system')

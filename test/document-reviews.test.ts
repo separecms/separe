@@ -156,6 +156,29 @@ test('several people edited: none of them approves; two approvals; an approver w
   assert.equal((await publish(as(ann), 'p3')).status, 200)
 })
 
+test('who created an API token does not approve what it wrote, also after the token is gone', async () => {
+  await set([{ ...RULE, approvers: { roles: ['editor', 'admin'] } }])
+  const made = await call('POST', `/v1/projects/${pid}/tokens`, { ...as(admin), body: { label: 'Importer', permissions: ['content:read', 'content:write'] } })
+  assert.equal(made.status, 201, made.text)
+  const secret = made.json.secret ?? made.json.token.secret, id = made.json.id ?? made.json.token.id
+  const write = async (doc: string) => { const r = await actions([{ actionType: 'sanity.action.document.create', publishedId: doc, attributes: { _type: 'post', title: 'By token' } }], { token: secret }); assert.equal(r.status, 200, r.text) }
+  await write('tk1'); await write('tk2'); await write('tk3')
+  const a = await ask(ann, 'tk1')
+  assert.equal((await decide(admin, a.review.taskId, 'approve')).json.error.code, 'review_own_change')
+  assert.equal((await decide(ben, a.review.taskId, 'publish')).json.task?.status, 'approved')
+  assert.equal(live('tk1'), 'By token')
+  // In a release too: the version starts from the token's draft.
+  const rel = releases(app).create(ctxOf(cat) as never, { title: 'Token', releaseType: 'asap' })
+  releases(app).putVersion(ctxOf(cat) as never, rel.id, 'tk3', {})
+  const b = await ask(ann, 'tk3', { releaseId: rel.id })
+  assert.equal((await decide(admin, b.review.taskId, 'approve')).json.error.code, 'review_own_change')
+  // Deleting the token does not hide who created it.
+  assert.ok((await call('DELETE', `/v1/projects/${pid}/tokens/${id}`, as(admin))).status < 300)
+  const c = await ask(ann, 'tk2')
+  assert.equal((await decide(admin, c.review.taskId, 'approve')).json.error.code, 'review_own_change')
+  assert.equal((await decide(ben, c.review.taskId, 'approve')).json.task?.status, 'approved')
+})
+
 test('the exception: an administrator with a reason, recorded; never a member, a token or an agent; a rule can forbid it', async () => {
   await set([RULE])
   await edit(admin, 'p4', 'Now')

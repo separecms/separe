@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
-export interface UpdateNotes { highlights: string[]; security: number; changed: number; removed: number; breaking?: string[] }
+export interface UpdateNotes { highlights: string[]; security: number; changed: number; removed: number; breaking?: string[]; fixes?: string[] }
 export interface UpdateVersion { version: string; kind: string; published: string | null; deprecated: string | null; url: string; notes: UpdateNotes | null }
 export interface InstanceUpdates {
   enabled: boolean

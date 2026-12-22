@@ -832,9 +832,16 @@ export function serverUpdateEmail(o: { to: string; server: string; outcome: 'upd
   })
 }
 
+/** The security fixes the email lists per release; the rest are a count. */
+const MAX_FIXES = 8
 /** TES-530: the update check found a newer Separe release with security fixes (once per release, to instance admins). */
-export function securityReleaseEmail(o: { to: string; server: string; current: string; version: string; versions: string[]; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
+export function securityReleaseEmail(o: { to: string; server: string; current: string; version: string; versions: string[]; /** what each release fixes, one plain line per entry */ fixes?: { version: string; fixes: string[] }[]; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
   const others = o.versions.filter((v) => v !== o.version)
+  // The lines come from the release notes: shown as plain text (rows, never Markdown), a few per release.
+  const sections = (o.fixes ?? []).filter((r) => r.fixes.length).slice(0, 5).map((r): DigestSectionView => ({
+    title: `Fixed in ${r.version}`,
+    blocks: [{ kind: 'list', items: r.fixes.slice(0, MAX_FIXES).map((f) => ({ label: '', text: f.replace(/`/g, ''), url: null })), ...(r.fixes.length > MAX_FIXES ? { more: r.fixes.length - MAX_FIXES } : {}) }],
+  }))
   return render(o.to, subjectOf(`Security release: Separe ${o.version} · ${hostOf(o.server)}`), 'server.security', {
     details: o.details,
     preheader: `Separe ${o.version} fixes security issues; ${hostOf(o.server)} runs ${o.current}.`,
@@ -842,6 +849,7 @@ export function securityReleaseEmail(o: { to: string; server: string; current: s
     paragraphs: [`A newer release of Separe has security fixes. ${o.server} runs ${o.current}.`,
       ...(others.length ? [`Also with security fixes: ${others.join(', ')}.`] : []),
       'Server admin › Updates shows what changed and the steps to upgrade this installation.'],
+    ...(sections.length ? { sections } : {}),
     button: { label: 'Open Server admin › Updates', url: o.url },
     footer: 'You receive this because you are an instance admin. It is sent once per release.',
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off security release emails') } : {}),
