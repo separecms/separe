@@ -75,7 +75,7 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 - [backups-and-storage](references/backups-and-storage.md) - new instance setup, health checks, storage, other files and orphans, snapshots, backup targets, server backups and the backups hub, export, import and promote, revision retention, activity log, saved filters, what is logged and logging limits
 - [site-address-and-setup](references/site-address-and-setup.md) - the first-run setup status, giving the server its domain (dry run with what it affects, the reachability check and its causes, certificate, redirect), project hosts and Check from outside (`call_api` on `/v1/instance/site-address/…`), email test causes, the install script on the host
 - [updates](references/updates.md) - new releases (`get_instance_status { part: "updates" }`), security fixes, the updater (Studio only), `separe-server upgrade`, rollback, git and Docker steps
-- [api-recipes](references/api-recipes.md), [api-recipes-content](references/api-recipes-content.md) - `call_api` requests where no tool exists
+- [api-recipes](references/api-recipes.md), [api-recipes-content](references/api-recipes-content.md) - `call_api` requests without a tool
 - [analytics](references/analytics.md) - traffic and slow queries, alert rules, analytics settings, erasing data
 
 ## How to Use
