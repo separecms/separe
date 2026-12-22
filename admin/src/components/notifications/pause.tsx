@@ -18,7 +18,7 @@ interface Pause { level: NotificationLevel; until: string | null; at: string; re
 export interface PauseState { own: Pause | null; effective: Pause | null }
 
 const PART: Record<NotificationPart, { name: string; are: string; them: string; paused: string; back: string }> = {
-  rules: { name: 'Rules', are: 'are', them: 'them', paused: 'New activity is not sent, and messages that wait stay in the delivery log. Digests and a channel\'s test still work.', back: 'New activity is sent again.' },
+  rules: { name: 'Rules', are: 'are', them: 'them', paused: 'New activity and automations\' messages to channels are not sent, and messages that wait stay in the delivery log. A channel\'s test still works; digests have a pause of their own.', back: 'New activity is sent again.' },
   digests: { name: 'Digests', are: 'are', them: 'them', paused: 'Scheduled digests are skipped, and each person\'s next digest covers the time since their last one. Sending now is refused; a test to yourself still works.', back: 'Digests go out on their schedule again.' },
   chat: { name: 'The chat app', are: 'is', them: 'it', paused: 'It answers nobody and posts nothing. A connection\'s test still works.', back: 'The chat app answers again.' },
 }
