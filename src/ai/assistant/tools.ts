@@ -19,8 +19,8 @@ import { knowledgeSources, pageTree, readPage, searchDocsSections, searchKnowled
 import { search, readSearchInput, SORTS, MAX_QUERY_CHARS, MAX_EXPRESSION_CHARS } from '../../search/service.ts' // TES-675
 import { ToolOutput } from '../runtime/output.ts'
 import { cleanDoc, displayValue, schemaSummary } from './prompt.ts'
-import { DOCS_DATASET, type Citation } from './store.ts'
-import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, withoutImpact, type SchemaOp } from '../schema-change.ts'
+import { DOCS_DATASET, type Citation, type ProposalView } from './store.ts'
+import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, withoutImpact, type SchemaCard, type SchemaOp } from '../schema-change.ts'
 import { BUILD_KINDS } from '../schema-build.ts'
 import { PROPOSAL_KINDS } from '../../schema/type-editor.ts'
 import { RunStore } from '../runtime/store.ts'
@@ -298,20 +298,25 @@ export const registerAssistantTools = () => registerToolProvider(assistantTools)
 /** The status of a proposal that waits although the conversation says Do it. */
 const waits = (why: string) => `proposed: waiting for the person to apply it or dismiss it. ${why}`
 
-/** TES-456: build a schema change (src/ai/schema-change.ts) and store it as a proposal of the turn or run. */
-async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Record<string, unknown>): Promise<ToolOutput> {
-  const summary = typeof a.summary === 'string' ? a.summary.trim().slice(0, 300) : ''
-  const { plan, card } = await buildSchemaProposal(tc.app, ctx.access, { ops: (Array.isArray(a.changes) ? a.changes : []) as SchemaOp[] })
+/** The card of a schema change as a proposal shows it: its title, the generic change list (Tasks, activity) and the schema card. */
+export function schemaProposalView(card: SchemaCard, summary: string, dataset: string): Omit<ProposalView, 'id' | 'status'> {
   const first = card.types[0]
   const title = card.types.length === 1 ? `${first.created ? 'New type' : 'Schema'}: ${first.title}` : `Schema: ${card.types.map((t) => t.title).join(', ')}`
-  // The generic change list (the Tasks screen, activity): one line per field change and rename.
+  // One line per field change and rename.
   const changes = card.types.flatMap((t) => [
     ...t.renames.map((r) => ({ path: `${t.name}.${r.from}`, label: r.label, before: r.from, after: `Renamed to ${r.to}` })),
     ...t.changes.map((c) => ({ path: c.path, label: c.label, before: c.before ?? null, after: c.after ?? c.text })),
   ])
-  const made = env.propose({ documentId: `schema:${first.name}`, actions: [], idempotencyKey: env.idempotencyKey, schema: plan, view: {
-    documentId: `schema:${first.name}`, dataset: ctx.ds.name, type: first.name, typeTitle: first.title, title, created: card.types.some((t) => t.created),
-    changes, summary, valid: !card.problems.length, errors: card.problems.length, kind: 'schema', schema: card } })
+  return { documentId: `schema:${first.name}`, dataset, type: first.name, typeTitle: first.title, title, created: card.types.some((t) => t.created),
+    changes, summary, valid: !card.problems.length, errors: card.problems.length, kind: 'schema', schema: card }
+}
+
+/** TES-456: build a schema change (src/ai/schema-change.ts) and store it as a proposal of the turn or run. */
+async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Record<string, unknown>): Promise<ToolOutput> {
+  const summary = typeof a.summary === 'string' ? a.summary.trim().slice(0, 300) : ''
+  const { plan, card } = await buildSchemaProposal(tc.app, ctx.access, { ops: (Array.isArray(a.changes) ? a.changes : []) as SchemaOp[] })
+  const shown = schemaProposalView(card, summary, ctx.ds.name)
+  const made = env.propose({ documentId: shown.documentId, actions: [], idempotencyKey: env.idempotencyKey, schema: plan, view: shown })
   const view = await env.settle?.(made.id) ?? made // TES-945
   const lines = card.types.flatMap((t) => [...t.renames.map((r) => `${t.name}.${r.from}: renamed to ${r.to}`), ...t.changes.map((c) => `${c.path}: ${c.text}${c.destructive ? ' (destructive)' : ''}`)])
   return new ToolOutput({
@@ -321,7 +326,7 @@ async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Reco
     // TES-456 review: the model gets the diff and the check only, never what documents hold (counts, ids, what would fail).
     changes: lines.slice(0, 30), inWords: withoutImpact(card).words, destructive: card.destructive,
     ...(view.outcome?.terms.length ? { terms: view.outcome.terms } : {}),
-  }, `${title} (${lines.length} change${lines.length === 1 ? '' : 's'})`)
+  }, `${shown.title} (${lines.length} change${lines.length === 1 ? '' : 's'})`)
 }
 
 async function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string, a: Record<string, unknown>): Promise<ToolOutput> {
