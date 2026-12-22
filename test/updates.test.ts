@@ -24,6 +24,10 @@ import { SQLITE_ONLY } from './engines.ts'
 import { openDatabase } from '../src/store/sqlite/db.ts'
 import { migrationsDir } from '../src/store/migrations.ts'
 import { sqliteScratch, squashMigrations } from '../scripts/squash-migrations.mjs'
+import type { AddressInfo } from 'node:net'
+
+/** A free port for the servers the upgrades look for or start: a fixed one fails when another program holds it. */
+const PORT = await new Promise<string>((done) => { const s = createServer().listen(0, () => { const { port } = s.address() as AddressInfo; s.close(() => done(String(port))) }) })
 
 const ROOT = resolve(import.meta.dirname, '..')
 const CLI = join(ROOT, 'src', 'cli.ts')
@@ -416,7 +420,7 @@ describe('separe-server upgrade (fake npm install, local tarballs)', () => {
     assert.equal(spawnSync('tar', ['-czf', file, '-C', stage, 'package']).status, 0)
     return file
   }
-  const env = () => ({ PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? tmp, NO_COLOR: '1', SEPARE_DATA_DIR: data, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: '4497' })
+  const env = () => ({ PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? tmp, NO_COLOR: '1', SEPARE_DATA_DIR: data, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: PORT })
   const upgrade = (args: string[]) => {
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, 'upgrade', '--dir', inst, ...args], { cwd: base, encoding: 'utf8', env: env(), timeout: 60_000 })
     return { code: r.status, out: r.stdout, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout) } catch { return null } })() }
@@ -469,7 +473,7 @@ echo "$@" >> "${join(base, 'npm.log')}"
     // Dry runs that end in a refusal: upgradeCli in-process with the spawned runs' environment (the tests around this
     // one spawn `separe-server upgrade`, which proves the wiring).
     const dry = async (args: string[]) => {
-      const r = await withEnv({ SEPARE_DATA_DIR: data, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: '4497' }, () => inProcess(() => upgradeCli(['--dir', inst, ...args, '--dry-run', '--json'])))
+      const r = await withEnv({ SEPARE_DATA_DIR: data, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: PORT }, () => inProcess(() => upgradeCli(['--dir', inst, ...args, '--dry-run', '--json'])))
       return JSON.parse(r.out)
     }
     assert.equal((await dry(['--to', '0.29.0'])).error.code, 'upgrade_not_newer')
@@ -569,8 +573,8 @@ echo "$@" >> "${join(base, 'npm.log')}"
       const d = join(base, dataDir)
       mkdirSync(d, { recursive: true })
       openDatabase(join(d, 'separe.db'), { migrationsDir: migrations }).close()
-      const r = await withEnv({ SEPARE_DATA_DIR: d, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: '4497', SEPARE_DATABASE_URL: undefined }, () => inProcess(() => upgradeCli(['--dir', inst, '--to', target, '--dry-run', '--json'])))
-      const text = await withEnv({ SEPARE_DATA_DIR: d, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: '4497', SEPARE_DATABASE_URL: undefined, NO_COLOR: '1' }, () => inProcess(() => upgradeCli(['--dir', inst, '--to', target, '--dry-run'])))
+      const r = await withEnv({ SEPARE_DATA_DIR: d, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: PORT, SEPARE_DATABASE_URL: undefined }, () => inProcess(() => upgradeCli(['--dir', inst, '--to', target, '--dry-run', '--json'])))
+      const text = await withEnv({ SEPARE_DATA_DIR: d, SEPARE_UPDATE_CHECK: '0', SEPARE_PORT: PORT, SEPARE_DATABASE_URL: undefined, NO_COLOR: '1' }, () => inProcess(() => upgradeCli(['--dir', inst, '--to', target, '--dry-run'])))
       return { db: JSON.parse(r.out).plan.database, text: text.out }
     }
     // A database with both files: the next start stamps it (nothing to run first), then runs 001_after.sql.
