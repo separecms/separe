@@ -146,9 +146,9 @@ Saving the plugin's options refreshes the Studio's plugin list, so the entries f
 documentPanels: [{ name, title, icon?, types?, component, useBadge? }]
 ```
 
-Each panel adds an item to the editor header's **Document panels** menu. AI panels go to the **AI assist** menu instead. The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
+Each panel adds an item to the editor header's document menu. AI panels go to the **AI assist** menu instead. The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
 
-`useBadge` is optional. It gives the panel a count, shown beside the panel's item in the **Document panels** menu:
+`useBadge` is optional. It gives the panel a count, shown beside the panel's item in the document menu:
 
 - It is a React hook, like a [document badge](#document-badges)'s, so it may call `useQuery`. It gets `{ id, type, typeDef, document, locale }`, with unsaved edits.
 - It returns `{ label, title? }` or `null`. Keep `label` short, such as `3`. `title` is the tooltip.

@@ -79,7 +79,7 @@ test('review queue: accept keeps the agent translation as a draft; publish is it
 
   // TES-936: the job's page still publishes the accepted draft, after a dialog that checked it.
   await page.goto(studio('/translations/jobs'))
-  await page.getByRole('link', { name: new RegExp('post|Blog', 'i') }).first().click()
+  await page.getByTestId('jobs-list').getByRole('link').first().click()
   const item = page.getByTestId('job-item').filter({ hasText: title })
   await expect(item.getByTestId('job-item-status')).toHaveText('Accepted, not published')
   await item.getByRole('button', { name: /^Publish / }).click()

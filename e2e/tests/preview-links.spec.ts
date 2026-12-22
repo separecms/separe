@@ -65,12 +65,11 @@ test('preview links: share a draft, open it without a session, manage and revoke
     const title = uid('Draft for review ')
     const id = await p.draft(title, 'One pass for the argument, one for the sentences.')
 
-    // The document menu has Share; on a document open to the project the dialog opens on its Preview link part and
+    // The header has one Share button; on a document open to the project the dialog opens on its Preview link part and
     // makes a link with a label and the default expiry.
     await page.goto(p.studio(`/content/post/${id}`))
     await expect(page.getByTestId('editor-footer')).toBeVisible()
-    await page.getByRole('button', { name: 'Document panels and actions' }).click()
-    await page.getByTestId('menu-share').click()
+    await page.getByTestId('share-button').click()
     const path = await createLink(page, 'Jana, legal')
     const dialog = page.getByTestId('share-dialog')
     await noOverflow(page)

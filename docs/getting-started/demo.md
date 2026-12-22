@@ -227,13 +227,13 @@ Who reads them:
 
 - *Internal roadmap* is published but private. Open it under **Content › Blog posts**: the editor header shows the **Private** badge, and the list shows a lock on its row. The list's **Visibility** filter shows only the private posts.
 - The Next.js example answers 404 for `/blog/internal-roadmap`, and the blog list, the sitemap and `llms.txt` leave it out.
-- **Make public…** in the menu next to **Publish** puts it on the website at once. **Make private…** takes it off again.
+- **Make public…** in the document menu (**⋯** in the header) puts it on the website at once. **Make private…** takes it off again.
 - The Demo agent may read private posts (its `types.read` names `post`); the Next.js read token may not.
 
 **A private section.** The user guide is a page tree with per-document visibility, so a page passes its visibility on to the pages below it:
 
 - *Internal notes* is private: the setting is on that page. *Launch checklist* below it has no setting and inherits.
-- Open *Launch checklist* under **Content › User guide**. The menu next to **Publish** says **Inherited from “Internal notes” (private)**.
+- Open *Launch checklist* under **Content › User guide**. The document menu (**⋯** in the header) says **Inherited from “Internal notes” (private)**.
 - **Make public…** sets it on the page. **Reset to inherited…** takes the setting off again.
 - The Next.js example answers 404 for `/guide/internal` and `/guide/launch-checklist`.
 

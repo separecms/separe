@@ -129,7 +129,7 @@ Private means every member who reads the type sees it. To keep a document from o
    npx separe schema deploy
    ```
 
-3. Open a document and choose **Make private…** or **Make public…** in the menu next to **Publish**.
+3. Open a document and choose **Make private…** or **Make public…** in the document menu (**⋯** in the header).
 
 The same over the API, with the visibility action:
 

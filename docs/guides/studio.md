@@ -207,7 +207,7 @@ What you can pin, and where:
 - **A tool**: the pin button in **More**.
 - **A Structure place** (a folder or a list of Content): **Pin to the sidebar** in the item's ⋯ menu (on hover), or **Pin this place** in the command palette while it is open.
 - **A view of a type**: **Pin this view** in the view's ⋯ menu or the command palette.
-- **A document**: **Pin to the sidebar** in the editor's **Document panels** menu (**⋯** in the header) or the command palette.
+- **A document**: **Pin to the sidebar** in the editor's document menu (**⋯** in the header) or the command palette.
 
 The same entries say **Unpin** when the target is pinned. A pinned row has its own ⋯ menu: **Move up**, **Move down** and **Unpin**. A pin whose target is gone (deleted, or no longer open to you) leaves the sidebar and is listed in **More** under **Unavailable pins**, with **Remove**.
 

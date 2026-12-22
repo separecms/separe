@@ -260,7 +260,7 @@ The path shows in small type above the document title, for example *Content › 
 
 - The title has a line of its own.
 - The document's tools sit on the right. They move to a row of their own when the title would get too narrow.
-- The header keeps a few controls and one **Document panels** menu ([Document panels](#document-panels)).
+- The header keeps a few controls and one document menu ([Document panels](#document-panels)).
 - A document of a private type shows a **Private** badge with a crossed-out eye on the title's line, centred with the title. Badges from plugins sit there too.
 
 ### How the Studio shows private types and datasets
@@ -310,16 +310,17 @@ The desk keeps the editor wide enough for its form, however deep the Structure i
 
 ### Document panels
 
-The editor header keeps three to five controls: the language, the AI menu, presence, comments, and **⋯**, the **Document panels** menu. **Release** and **Validation** come back into the header while they have something to say: the document is in a release, or it has errors or warnings.
+The editor header keeps three to five controls: the language, the AI menu, presence, comments, sharing and **⋯**, the document menu. **Release** and **Validation** come back into the header while they have something to say: the document is in a release, or it has errors or warnings.
 
-The **Document panels** menu, in this order:
+The document menu (**Document actions and panels**), in this order:
 
+- **Publishing**: Unpublish, Schedule… (Reschedule… while a schedule is pending), Discard changes and, for a type with an updated date, Minor change. People who can only read the document do not see this group.
 - **Panels**: **History**, **Referenced by**, **Validation** (*No issues*, or the count), **Release** (the release or *Draft*), the plugin panels such as **SEO insights** (with their own count, where the plugin gives one), and **Website and sites** (the sites that show the document).
 - **Inspect**: the JSON and **How to get** (`⌘⌥I`).
-- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share…, Export…, the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Export…, the type's automations and plugin actions.
 - The document's visibility, then **Delete**.
 
-The **⋯** next to **Publish** keeps only the publishing actions: Unpublish, Schedule…, Discard changes and Minor change. The command palette (`⌘K`) lists every item of both menus.
+**Share** is its own button in the header. The command palette (`⌘K`) lists every item of the menu, and Share.
 
 Plugin panels keep their API: each one is a menu item that opens the same panel beside the form ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
 
@@ -330,7 +331,7 @@ Any document or media file can travel to another project, on this server or anot
 ### Export
 
 1. Open **Export…**. It is in four places:
-   - the editor's document menu (the **⋯** button next to **Publish**);
+   - the editor's document menu (the **⋯** button in the header);
    - a document list's selection bar (**⋯ → Select documents…**, then **Actions › Export JSON**);
    - the media library's selection bar;
    - the **⋯** menu of a file's page.

@@ -74,7 +74,7 @@ test('duplicate: the copy is a new draft with a unique slug', async ({ page, api
   const slug = uid('dup-')
   const id = await createDoc(api, 'post', { title: `Duplicate me ${slug}`, slug: { _type: 'slug', current: slug } })
   await openDoc(page, 'post', id)
-  await page.getByRole('button', { name: 'Document panels and actions' }).click()
+  await page.getByRole('button', { name: 'Document actions and panels' }).click()
   await page.getByRole('menuitem', { name: 'Duplicate' }).click()
   await expect(page.getByText('Duplicated as a new draft')).toBeVisible()
   await expect(page).not.toHaveURL(new RegExp(`/${id}$`))

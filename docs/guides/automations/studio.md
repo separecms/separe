@@ -130,7 +130,7 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
 
 ### Run one by hand
 
-- A **Manual** trigger with `on: ["document"]` adds **Run “…”** to the document editor's `⋯` menu (next to Publish), for the trigger's types. The dialog asks for the trigger's `input` fields, and shows the run as it happens.
+- A **Manual** trigger with `on: ["document"]` adds **Run “…”** to the document editor's `⋯` menu (in the header), for the trigger's types. The dialog asks for the trigger's `input` fields, and shows the run as it happens.
 - With `on: ["automation"]`, **Run now…** in the builder's `⋯` menu does the same, without a document.
 - the command palette (<kbd>⌘</kbd> <kbd>K</kbd>) lists the enabled manual automations that run without a document (`on` includes `"automation"`, or no `on`). Type `run` or the automation's name, press <kbd>Enter</kbd>, fill in its inputs and start it. Only people with `automations:run` see them.
 
