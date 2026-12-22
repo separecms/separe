@@ -137,6 +137,9 @@ const actual = JSON.parse(JSON.stringify({
   routes: ROUTES.map((r) => `${r.path} → ${r.screen}${r.note ? ` (${r.note})` : ''}`),
   projectSections: ['dashboard', 'content', 'inbox', 'query', 'settings', 'help', 'plugins', 'tasks', 'nothing'].filter(isProjectSection),
   help: Object.fromEntries(['settings', 'plugins', 'help', 'nothing'].map((s) => [s, sectionHelp(s)])),
+  // TES-862: screens inside a section with a page of their own in the user manual
+  screenHelp: Object.fromEntries(['content/post?view=drafts', 'content/post/p1', 'content/post/p1?history=revisions', 'content/post/p1?comments=', 'media/a1', 'settings/members', 'settings/members/approvals', 'settings/notifications', 'settings/ai', 'inbox/tasks/t1']
+    .map((a) => [a, sectionHelp(a.split('/')[0], a.slice(a.indexOf('/') + 1))])),
   tabsOfSeo: [plugin(PLUGINS[2]), ...plugin(PLUGINS[2]).tabs].map((t: Any) => t.id),
   settings: settingsList(),
   serverAdmin: adminList(),

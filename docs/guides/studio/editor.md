@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Edit a document in the Studio: the editor and its fields, writing mode for long articles, publishing and preview, and the document's history.
 
+In the Studio: [Create and edit content](../../manual/create-and-edit.md), [Write an article with images, video and blocks](../../manual/write-an-article.md).
+
 The tour of the other screens, and the list of these pages, is on [Studio](../studio.md).
 
 **On this page**

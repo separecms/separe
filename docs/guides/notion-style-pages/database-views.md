@@ -6,6 +6,8 @@ updated: 2026-12-20
 
 Saved database views of a type: their layouts, the database header, linked views in a page's text, filters, and views over HTTP and MCP. Views work for every document type, not only Notion-style ones.
 
+In the Studio: [Work with lists, filters and views](../../manual/lists-and-filters.md).
+
 The type option, its fields and the other pages of this guide are on [Notion-style pages](../notion-style-pages.md).
 
 **On this page**

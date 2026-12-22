@@ -33,7 +33,8 @@ test('index comes from docs/README.md and every indexed page exists', () => {
   assert.ok(pages.length >= 30)
   assert.ok(pages.some((p) => p.path === 'guides/structure.md' && p.summary.length > 10 && !p.group))
   assert.ok(pages.some((p) => p.path === 'guides/automations.md' && p.group === 'Optional modules'))
-  assert.equal(sections[0].pages[0].path, 'getting-started/quick-start.md')
+  assert.equal(sections[0].pages[0].path, 'manual/find-your-way.md') // TES-862: the user manual is first
+  assert.equal(sections[1].pages[0].path, 'getting-started/quick-start.md')
   assert.ok(sections.find((s) => s.id === 'getting-started')!.pages.every((p) => !p.group))
   for (const p of pages) assert.ok(resolveDocPath(p.path), p.path)
 })

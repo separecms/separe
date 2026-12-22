@@ -6,6 +6,8 @@ updated: 2026-12-21
 
 Webhooks tell other systems when published content changes, so they can rebuild a static site, revalidate Next.js pages, purge a CDN or notify a chat channel. This page shows how to create one, rebuild a site with a deploy hook, filter it and verify its signature. Every field, header, verifier and retry is listed in the [Webhooks reference](../reference/webhooks.md).
 
+In the Studio: [Publish, unpublish and take back changes](../manual/publish.md).
+
 Separe sends a signed HTTP POST for every published, unpublished or deleted document that matches your filter, and retries failed deliveries. Webhooks can also report form submissions, releases and analytics alerts.
 
 **On this page**

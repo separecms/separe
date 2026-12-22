@@ -6,6 +6,8 @@ updated: 2026-12-16
 
 Separe decides what every URL of your website looks like, in every language. Your website then asks Separe **"what is at this path?"** instead of rebuilding the rules in code. Read this guide when you set up the URLs of a site, add a language or move content to new URLs.
 
+In the Studio: [Translate content](../manual/translate.md).
+
 For translating the content itself, read [Localization](localization.md). For several websites in one project, read [Multisite](multisite.md).
 
 **On this page**

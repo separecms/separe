@@ -30,7 +30,7 @@ export const WELCOME_COPY: Record<WelcomeRole, WelcomeCopy> = {
     actions: [
       { id: 'content', label: 'Open Content', description: 'Your documents, grouped the way your team set them up.', path: ['content'] },
       { id: 'media', label: 'Open Media', description: 'Upload images and files once, use them in any document.', path: ['media'] },
-      { id: 'help', label: 'Read the editing guide', description: 'Fields, drafts, publishing and history in a few minutes.', path: ['help', 'guides', 'studio', 'editor'] },
+      { id: 'help', label: 'Read the editing guide', description: 'Write, publish and take back changes, step by step.', path: ['help', 'manual', 'create-and-edit'] },
     ],
   },
   developer: {

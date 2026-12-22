@@ -6,6 +6,8 @@ updated: 2026-12-20
 
 Store what your website's forms send, such as a contact form, a consultation booking or an order form. Define each form in your frontend's code with `defineForm` and deploy it with the schema.
 
+In the Studio: [Read and answer form submissions](../manual/form-submissions.md).
+
 Separe stores submissions **privately**. They never reach the website, the public API, search or caches. They arrive in **Submissions** in the Studio with a "new" count, statuses, search and CSV export. For who may read private data in general, read [Access control](access-control/private-content.md#private-types-and-datasets).
 
 One website form is one form type, with its own fields and its own validation. The path is always the same:

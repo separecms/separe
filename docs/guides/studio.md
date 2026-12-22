@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 The Studio is Separe's editing interface, served at `/admin/`. This guide tours each screen. For agents and scripts, read [Agent policies, AI actions and Tasks](ai-agents.md) and the [HTTP API](../reference/http-api.md).
 
+In the Studio: [Find your way around the Studio](../manual/find-your-way.md), [Find something](../manual/find-something.md).
+
 The Studio is a React app (shadcn/ui, Tailwind, TanStack Query, `@portabletext/editor`). It talks to the same HTTP API as every other client. Everything it does can also be done by scripts and agents.
 
 **On this page**
@@ -474,15 +476,15 @@ An **organization** groups projects and the people who work on them. Every proje
 
 Open **Help** from the account menu, from the command palette, from the shortcuts sheet (`?`), or at `/admin/help`. It shows this documentation inside the Studio. The server reads it from its own `docs/` folder at request time, so it always matches the version you are running.
 
-- The left column lists Getting started, Guides, Reference and the rest of the docs index, plus the changelog and the releases.
-- The Help home has **Start here**: six pages to begin with (the quick start, the concepts, the Studio, the editor, drafts and publishing, and connecting an agent). Every other page is in the left column.
+- The left column has two parts. **Using the Studio** is the user manual: one short page per task, for the people who write and publish. **Developers and self-hosting** has every other section, plus the changelog and the releases.
+- The Help home shows a few pages of each part to begin with. Every other page is in the left column.
 - **What's new** on the Help home lists the latest release's highlights, with links to its detailed notes and to the changelog. The [changelog](../../CHANGELOG.md) has a few lines per release; [Releases](../releases/README.md) has the detailed notes of each one, with every migration step.
 - **Search the docs** (or press `/`) searches every page by heading and text, and jumps to the matching section.
 - On a wide window each page lists its sections in a rail on the right. A page's own **On this page** list shows only when the rail does not.
 - Each page shows above it when it was last updated. That is the date of its last content change, which every page carries in its front matter.
 - Pages render tables, highlighted code with a copy button, Mermaid diagrams and callouts.
 - Links between pages stay inside the Studio. Links to source files show the repository path.
-- Inside a project, the Help button opens the guide for the current tool. Schema opens Content modeling, Media opens Media library, Submissions opens Forms and private data, and so on.
+- Inside a project, **Help** opens the page about the current screen: the manual's page where there is one, otherwise the guide. A post opens [Create and edit content](../manual/create-and-edit.md), the Calendar opens [Schedule a post](../manual/schedule.md), Schema opens [Content modeling](content-modeling.md).
 - Inside a project, **Welcome and tour** on the Help home opens the welcome again, takes the tour, or starts over ([Your first minutes](#your-first-minutes)).
 
 ## Your first minutes

@@ -288,7 +288,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     ]
     const helpLinks: Row[] = [
       { value: 'help:docs', label: 'Documentation', icon: BookOpen, kind: 'Help', run: () => go(p.to('help')) },
-      { value: 'help:studio', label: 'Studio guide', icon: Compass, kind: 'Help', run: () => go(`${p.to('help')}/guides/studio`) },
+      { value: 'help:studio', label: 'Studio guide', icon: Compass, kind: 'Help', run: () => go(`${p.to('help')}/manual/find-your-way`) },
       { value: 'help:agent', label: 'Connect an AI agent', icon: Sparkles, kind: 'Help', run: () => go(`${p.to('help')}/getting-started/connect-an-agent`) },
       { value: 'help:keys', label: 'Keyboard shortcuts', icon: Keyboard, kind: 'Help', shortcut: 'shortcuts', keywords: 'keys hotkeys', run: () => { paletteStore.set(false); shortcutsSheetStore.set(true) } }, // TES-786: the sheet
       { value: 'help:changes', label: 'What\'s new', icon: History, kind: 'Help', run: () => go(`${p.to('help')}/${docSlug('../CHANGELOG.md')}`) },

@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 A digest is one email on a schedule that tells people what happened: what the team edited, which tasks wait for them, which documents cannot be published, how many form submissions arrived, what the AI agents did, whether the project is healthy. An administrator defines it once for a project or an organization, and an instance admin for the server. Each recipient gets their own copy, rendered with their own access, at the hour in their own time zone.
 
+In the Studio: [Set up notifications](../manual/notifications.md).
+
 Digests are part of the optional [Notifications module](../self-hosting/modules.md#notifications-notifications). It is off until an instance admin turns it on. A person's own daily digest of mentions and replies (**Account › Notifications**) is not part of it and works either way.
 
 **On this page**

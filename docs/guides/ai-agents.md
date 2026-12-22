@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Agents in Separe write **drafts**, and a person reviews and publishes them. This page covers what happens after an agent is connected: what it may do, which calls wait for a person, and where people decide them.
 
+In the Studio: [Check what an AI agent wrote](../manual/check-ai-work.md).
+
 To connect an agent first, read [Connect an agent](../getting-started/connect-an-agent.md). Roles and tokens are on [Access control](access-control.md). Every MCP tool is in the [MCP tools reference](../reference/mcp-tools.md).
 
 **On this page**

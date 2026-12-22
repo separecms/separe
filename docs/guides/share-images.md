@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Give every page a branded share image (`og:image`): a 1200 × 630 card with the page's title, its image and your logo, generated from a template.
 
+In the Studio: [Titles, descriptions and share images](../manual/seo.md).
+
 **Share images** is a part of the built-in [SEO plugin](seo.md) (`seo.images` in code and over the API). You configure it in two places:
 
 - **In code**, next to your document types and deployed with the schema: which types get cards, the template, and the fields that fill it.

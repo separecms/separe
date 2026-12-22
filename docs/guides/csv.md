@@ -6,6 +6,8 @@ updated: 2026-12-08
 
 Move content between Separe and spreadsheets. Export what a list or a view shows as a CSV file, edit it in Excel, Numbers or Google Sheets, and import it back. An import creates documents, or updates the ones that already exist.
 
+In the Studio: [Work with lists, filters and views](../manual/lists-and-filters.md).
+
 Everything here runs with your permissions. You only export what you can read, and you only import into types you can write.
 
 ## Export a view or a type

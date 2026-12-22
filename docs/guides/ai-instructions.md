@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 **Instructions** tell every AI in Separe how to work in a project: your tone, your house rules, how to write a press release. The assistant, the ✨ AI actions, custom agents, automation steps, AI translation, plugins and external agents over MCP all get them. **Saved AI actions** are prompts your team reuses: you run them from the ✨ menus and review the change before it lands in the draft.
 
+In the Studio: [Ask the assistant](../manual/assistant.md).
+
 Both are part of the [AI module](../self-hosting/modules.md#ai-ai-on-by-default) and follow the project's AI rules: who may use AI, the budget and the AI log. For the built-in ✨ actions (Generate, Improve writing, Translate, alt text, SEO), read [AI actions for agents](ai-agents.md). For the chat panel, read [AI assistant](ai-assistant.md).
 
 **On this page**

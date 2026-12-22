@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Use this page to choose a role for a member or a token, or to find out why a request returned `403`. A `403` comes only from a project you are in; a project you are not in answers `404`, like an unknown id ([Projects a caller cannot see](../self-hosting/security.md#projects-a-caller-cannot-see)). To set up roles, tokens and private types step by step, read [Access control](../guides/access-control.md).
 
+In the Studio: [What each role can do and see](../manual/roles.md), [Invite people and change roles](../manual/invite-people.md).
+
 Every request is made by a **principal**:
 
 - a signed-in user (session cookie);

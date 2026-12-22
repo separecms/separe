@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 The project's **Settings** and their sections, your own **Account**, and seeing the Studio as another user.
 
+In the Studio: [Sign in, two-factor and your account](../../manual/sign-in-and-account.md).
+
 The tour of the other screens, and the list of these pages, is on [Studio](../studio.md).
 
 **On this page**

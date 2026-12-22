@@ -204,7 +204,7 @@ bg_start gate "unit tests" "$UNIT" npm test
 # and the Next example check (it writes a tsconfig into examples/next-site, which tests list) wait for them.
 gate "server typecheck"  "$SERVER" npm run -s typecheck
 gate "studio typecheck"  "$STUDIO" bash -c 'cd admin && npx tsc -p tsconfig.app.json --noEmit'
-gate "docs links"        "$ALL"    node scripts/check-docs-links.mjs
+gate "docs links"        "$ALL"    bash -c 'node scripts/check-docs-links.mjs && node scripts/check-docs-manual.mjs'
 gate "docs coverage"     "$ALL"    node scripts/check-docs-coverage.mjs
 run  "docs dates"                  node scripts/docs-updated.mjs --check   # reads git history: never cached
 gate "docker context"    "Dockerfile .dockerignore docker-compose.yml admin src sdk plugins packages scripts package.json" node scripts/check-docker-context.mjs

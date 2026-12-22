@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 How the Studio lists documents and records: **Content** with its types, document lists and views, the panes, export and import, and the pager and tables every list shares.
 
+In the Studio: [Work with lists, filters and views](../../manual/lists-and-filters.md).
+
 The tour of the other screens, and the list of these pages, is on [Studio](../studio.md).
 
 **On this page**

@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Browse, upload, organise, edit, replace and delete the files of a dataset in **Media**, and the asset document that describes each file.
 
+In the Studio: [Upload and organize files](../../manual/upload-files.md), [Edit an image, alt text and focus point](../../manual/edit-an-image.md).
+
 The other pages of this guide are listed on [Media library](../images-and-media.md).
 
 The `curl` examples use these variables. The token needs `assets:write` for uploads and edits:

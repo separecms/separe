@@ -191,12 +191,12 @@ function ReleaseDetail({ id }: { id: string }) {
   const reviews = reviewsOf(report.data) // TES-584: versions that only miss an approval are not invalid
   const invalidCount = (report.data?.documents.filter((d) => !d.valid).length ?? 0) - reviews.ids.length
   const valid = report.data?.valid ?? false
-  const publishBlock = !canPublish ? 'You need the content:publish permission.' : !r.documents.length ? 'Add documents first.'
+  const publishBlock = !canPublish ? 'Your role cannot publish. Ask an editor to publish the release.' : !r.documents.length ? 'Add documents first.'
     : report.isLoading ? 'Checking…' : reviews.only ? 'Its documents need a review first.' : !valid ? (report.data?.error?.message ?? `${invalidCount} document${invalidCount === 1 ? '' : 's'} have errors.`) : ''
   const publish = () => act('publish', async () => {
     if (!(await confirmDialog({ title: `Publish “${r.title}” now?`, description: <>{r.documents.length === 1 ? 'Its document goes live.' : `All ${r.documents.length} documents go live at once.`} If one fails, nothing is published.{r.state === 'scheduled' && ' The schedule is replaced by publishing now.'}</>, confirmLabel: 'Publish release' }))) return
     await rapi.publish(id)
-    toast.success('Release published', { description: `${r.documents.length} document${r.documents.length === 1 ? '' : 's'} are live.` })
+    toast.success('Release published', { description: `${r.documents.length} document${r.documents.length === 1 ? ' is' : 's are'} live.` })
   })
   const revert = (now: boolean) => act('revert', async () => {
     if (!(await confirmDialog({ title: now ? 'Revert and publish now?' : 'Create a revert release?', description: now

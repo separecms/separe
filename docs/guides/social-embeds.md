@@ -6,6 +6,8 @@ updated: 2026-12-17
 
 Put social posts into content and show them on your website without third-party scripts. An `embed` field stores the post's link and a snapshot of it (author, text, date). The website shows the snapshot as a card and loads the original post only when the visitor asks for it.
 
+In the Studio: [Write an article with images, video and blocks](../manual/write-an-article.md).
+
 For videos, audio and other links in the same field, read [Links, embeds and other values](content-modeling/fields.md#links-embeds-and-other-values).
 
 **On this page**

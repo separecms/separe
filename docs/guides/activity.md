@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 The activity log answers "what happened": who created, changed, published or deleted what, when, from where and how. Use this page to read, filter, export and archive it.
 
+In the Studio: [See what changed and restore an older version](../manual/history.md).
+
 The log records every change made in the Studio, over the API, by MCP agents, automations and plugins, and every security and admin action. Each project, each organization and the instance has one. Reads are not in it. They are in [Analytics](../self-hosting/analytics.md).
 
 **On this page**

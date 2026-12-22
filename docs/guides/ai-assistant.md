@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 The assistant is a chat panel in the Studio. It reads your content, answers questions about it, searches the project's knowledge base and proposes changes. It reaches every other feature you may use too: notes, comments, tasks, releases, forms, media and settings. It is the project's built-in `assistant` agent ([The assistant agent](#the-assistant-agent)).
 
+In the Studio: [Ask the assistant](../manual/assistant.md).
+
 It only sees and does what you may. A conversation starts with **Ask**: nothing changes until you say so.
 
 - **Edits to documents and the content model are proposals.** You see a diff and apply it to the draft, or discard it.

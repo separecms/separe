@@ -6,6 +6,8 @@ updated: 2026-12-20
 
 See what is scheduled, planned and published, day by day. Move an entry to another day, plan a draft on an empty one, and subscribe from your calendar app.
 
+In the Studio: [Schedule a post](../manual/schedule.md).
+
 The calendar is always available to everyone who reads content (`content:read`). It has no switch.
 
 **On this page**

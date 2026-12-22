@@ -46,7 +46,7 @@ export function InboxPage() {
         description="What needs you, what happened that concerns you, the work you started and every task of the project. Snooze what can wait; mark updates done."
         actions={<>
           <Button variant="ghost" size="sm" asChild><Link to="/account/notifications"><Settings2 />Email settings</Link></Button>
-          <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/inbox.md')}`}><BookOpen />Guide</Link></Button>
+          <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('manual/inbox.md')}`}><BookOpen />Guide</Link></Button>
         </>} />
       {/* A tab swap starts from a clean URL (an automation task's address too): each tab's filters are its own. */}
       <PageTabs label="Inbox" testIdPrefix="inbox-tab-" value={tab} onChange={pickTab}

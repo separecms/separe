@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Every change in Separe starts as a **draft** and goes live only when someone **publishes** it. This guide covers the actions, what blocks a publish, history, restore and the Trash.
 
+In the Studio: [See what changed and restore an older version](../manual/history.md), [Publish, unpublish and take back changes](../manual/publish.md).
+
 To publish several documents together, or at a set time, read [Releases and scheduled publishing](releases.md).
 
 **On this page**

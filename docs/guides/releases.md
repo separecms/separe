@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 A **release** groups changes to several documents so they go live together, now or at a set time. Use one for a campaign, a product launch or any change that must not go live half-done.
 
+In the Studio: [Schedule a post](../manual/schedule.md), [Publish several things together](../manual/releases.md).
+
 To publish one document at a later time, you do not need a release: read [Scheduling one document](#scheduling-one-document). If you are new to drafts, read [Drafts and publishing](drafts-and-publishing.md) first.
 
 **On this page**

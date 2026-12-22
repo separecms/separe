@@ -4,7 +4,11 @@ updated: 2026-12-22
 
 # Dashboards
 
-Separe has three dashboards, each built from widgets:
+Separe has three dashboards, each built from widgets.
+
+In the Studio: [Find your way around the Studio](../manual/find-your-way.md).
+
+The dashboards are:
 
 - **The project dashboard**: the first screen of a project.
 - **The organization dashboard**: the organization's home.

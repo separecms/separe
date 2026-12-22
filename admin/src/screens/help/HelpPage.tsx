@@ -22,7 +22,9 @@ import { toast } from 'sonner'
 import { toastError } from '@/lib/toast'
 import { openWelcome, startTour, welcomeApi, welcomeKey } from '@/lib/welcome-state' // TES-778
 
-const SECTION_ICON: Record<string, typeof BookOpen> = { 'getting-started': Rocket, guides: Compass, reference: Library, architecture: Wrench, project: History }
+/** The user manual's section (docs/manual/, TES-862): the first of the two parts of the docs, for people who work in the Studio. */
+const MANUAL = 'using-the-studio'
+const SECTION_ICON: Record<string, typeof BookOpen> = { [MANUAL]: BookOpen, 'getting-started': Rocket, guides: Compass, reference: Library, architecture: Wrench, project: History }
 
 export function HelpPage({ inProject = false }: { inProject?: boolean }) {
   const params = useParams()
@@ -58,6 +60,7 @@ export function HelpPage({ inProject = false }: { inProject?: boolean }) {
 
 // ------------------------------------------------------------------ navigation + search
 function HelpNav({ sections, loading, base, current, version }: { sections: DocSection[]; loading: boolean; base: string; current: string; version?: string }) {
+  const list = (part: DocSection[]) => part.map((s) => <NavSection key={s.id} section={s} base={base} current={current} />)
   return (
     <nav aria-label="Documentation" className="space-y-5 text-sm">
       <Link to={base} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-accent">
@@ -67,7 +70,13 @@ function HelpNav({ sections, loading, base, current, version }: { sections: DocS
       </Link>
       <DocSearch base={base} />
       {loading ? <div className="space-y-2">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-6" />)}</div> : (
-        <div className="space-y-1">{sections.map((s) => <NavSection key={s.id} section={s} base={base} current={current} />)}</div>
+        <>
+          <div className="space-y-1">{list(sections.filter((s) => s.id === MANUAL))}</div>
+          <div className="space-y-1" role="group" aria-labelledby="help-technical">
+            <h2 id="help-technical" className="px-2 pb-1 text-xs font-medium text-muted-foreground">Developers and self-hosting</h2>
+            {list(sections.filter((s) => s.id !== MANUAL))}
+          </div>
+        </>
       )}
     </nav>
   )
@@ -85,7 +94,7 @@ function useNavOpen(id: string, containsCurrent: boolean, fallback: boolean): [b
 function NavSection({ section, base, current }: { section: DocSection; base: string; current: string }) {
   const Icon = SECTION_ICON[section.id] ?? FileText
   const has = section.pages.some((p) => p.path === current)
-  const [open, setOpen] = useNavOpen(section.id, has, section.id === 'getting-started' || section.id === 'guides')
+  const [open, setOpen] = useNavOpen(section.id, has, section.id === MANUAL || section.id === 'getting-started')
   // Pages without a ### group come first, then each group in index order.
   const parts = groupPages(section.pages)
   return (
@@ -218,12 +227,11 @@ function groupPages(pages: DocSection['pages']) {
 }
 
 // ------------------------------------------------------------------ home
-/** TES-825: a short Start here instead of a card for every page (the contents on the left list them all). */
-const START_HERE = ['getting-started/quick-start.md', 'getting-started/concepts.md', 'guides/studio.md', 'guides/studio/editor.md', 'guides/drafts-and-publishing.md', 'getting-started/connect-an-agent.md']
+/** TES-825: a few cards for each part of the docs instead of one for every page (the contents on the left list them all). */
+const START_MANUAL = ['find-your-way', 'create-and-edit', 'publish', 'upload-files', 'review', 'inbox'].map((n) => `manual/${n}.md`)
+const START_TECHNICAL = ['getting-started/quick-start.md', 'getting-started/concepts.md', 'guides/content-modeling.md', 'getting-started/connect-an-agent.md']
 
 function HelpHome({ sections, base, version, loading, inProject }: { sections: DocSection[]; base: string; version?: string; loading: boolean; inProject: boolean }) {
-  const pages = sections.flatMap((s) => s.pages)
-  const start = START_HERE.map((path) => pages.find((p) => p.path === path)).filter((p): p is DocSection['pages'][number] => !!p)
   return (
     <div className="mx-auto max-w-4xl space-y-10 pb-16">
       <header className="relative overflow-hidden rounded-2xl border bg-card px-6 py-10 sm:px-10">
@@ -231,25 +239,35 @@ function HelpHome({ sections, base, version, loading, inProject }: { sections: D
         <div className="relative max-w-xl space-y-4 md:max-w-[calc(100%-15rem)] lg:max-w-[calc(100%-18rem)]">
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><BookOpen className="size-4" />Help &amp; documentation{version && <Badge variant="outline" className="font-mono text-[10px] font-normal">v{version}</Badge>}</div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">How can we help?</h1>
-          <p className="text-muted-foreground">Guides, reference and architecture notes for {BRAND.name}, served by this server, so they always match the version you are running. Search them with <Kbd>/</Kbd>; every page is in the contents.</p>
+          <p className="text-muted-foreground">How to work in the Studio, step by step, and the guides and reference for developers. Every page matches the {BRAND.name} version you are running. Press <Kbd>/</Kbd> to search.</p>
         </div>
       </header>
       {inProject && <WelcomeAndTour base={base} />}
-      <section className="space-y-3" data-testid="help-start-here">
-        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Rocket className="size-5 text-muted-foreground" />Start here</h2>
-        {loading ? <div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}</div> : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {start.map((p) => (
-              <Link key={p.path} to={`${base}/${docSlug(p.path)}`} className="group rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-                <div className="flex items-center justify-between gap-2 font-medium">{p.title}<ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></div>
-                {p.summary && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.summary}</p>}
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
+      <StartCards title="Using the Studio" icon={BookOpen} paths={START_MANUAL} sections={sections} base={base} loading={loading} testId="help-start-here" />
+      <StartCards title="Developers and self-hosting" icon={Rocket} paths={START_TECHNICAL} sections={sections} base={base} loading={loading} testId="help-start-technical" />
       <WhatsNew base={base} />
     </div>
+  )
+}
+
+/** The first pages of one part of the docs, as cards. */
+function StartCards({ title, icon: Icon, paths, sections, base, loading, testId }: { title: string; icon: typeof BookOpen; paths: string[]; sections: DocSection[]; base: string; loading: boolean; testId: string }) {
+  const pages = sections.flatMap((s) => s.pages)
+  const start = paths.map((path) => pages.find((p) => p.path === path)).filter((p): p is DocSection['pages'][number] => !!p)
+  return (
+    <section className="space-y-3" data-testid={testId}>
+      <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Icon className="size-5 text-muted-foreground" />{title}</h2>
+      {loading ? <div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}</div> : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {start.map((p) => (
+            <Link key={p.path} to={`${base}/${docSlug(p.path)}`} className="group rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+              <div className="flex items-center justify-between gap-2 font-medium">{p.title}<ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></div>
+              {p.summary && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.summary}</p>}
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 

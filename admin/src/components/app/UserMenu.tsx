@@ -7,7 +7,7 @@ import { Building2, ChevronDown, CircleHelp, Contrast, FolderOpen, LogOut, Monit
 import { useAuth } from '@/lib/auth'
 import { seeAsRoleLabel } from '@/lib/seeAs'
 import type { Me } from '@/lib/types'
-import { useOptionalProject } from '@/lib/project'
+import { useHelpHref } from '@/lib/help-href'
 import { useDocsIndex } from '@/lib/docs'
 import { SERVER_ADMIN_LABEL, SERVER_ADMIN_PATH } from '@/components/app/ServerNav'
 import { Button } from '@/components/ui/button'
@@ -76,7 +76,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { me, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const project = useOptionalProject() // inside a project, Help opens the project's Help
+  const help = useHelpHref() // inside a project: the page about the open screen
   const update = useUpdateBadge() // TES-779: the top bar has no Server admin button, so the update note is here
   if (!me) return null
   const { user } = me
@@ -128,7 +128,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           <DropdownMenuItem onSelect={() => navigate('/account/profile')} data-testid="account-profile"><UserRound />My profile</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate('/account')}><Settings />Account settings</DropdownMenuItem>
           {user.isInstanceAdmin && <DropdownMenuItem onSelect={() => navigate(SERVER_ADMIN_PATH)} data-testid="account-server-admin"><ShieldCheck />{SERVER_ADMIN_LABEL}{update && <span className="ml-auto text-[11px] text-muted-foreground">Update available</span>}</DropdownMenuItem>}
-          <DropdownMenuItem onSelect={() => navigate(project ? project.to('help') : '/help')}><CircleHelp />Help</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate(help.href)}><CircleHelp />Help</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate('/help/project/changelog')}><Sparkles />What&rsquo;s new<WhatsNewVersion /></DropdownMenuItem>
           <AppearanceMenu />
         </DropdownMenuGroup>

@@ -78,7 +78,7 @@ const inbox = screen(() => import('@/screens/inbox/InboxPage'), 'InboxPage')
 
 /** The top of the sidebar, above the sections (Settings sits at the bottom). */
 export const DASHBOARD = defineTool({
-  id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'content', hint: 'Getting started, Submissions at a glance and recent edits', help: 'guides/dashboards.md',
+  id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'content', hint: 'Getting started, Submissions at a glance and recent edits', help: 'manual/find-your-way.md',
   routes: [{ path: 'dashboard', screen: screen(() => import('@/screens/Dashboard'), 'Dashboard') }], preload: true,
 })
 
@@ -86,23 +86,23 @@ export const DASHBOARD = defineTool({
 export const TOOLS: ProjectTool[] = [
   DASHBOARD,
   defineTool({
-    id: 'content', label: 'Content', icon: FileStack, section: 'content', hint: 'Write and publish documents', keywords: 'structure desk', help: 'guides/studio/lists-and-views.md',
+    id: 'content', label: 'Content', icon: FileStack, section: 'content', hint: 'Write and publish documents', keywords: 'structure desk', help: 'manual/lists-and-filters.md',
     sidebar: ['admin', 'developer', 'editor'],
     routes: [{ path: 'content/*', screen: screen(() => import('@/screens/desk/Desk'), 'Desk') }], preload: true,
   }),
   defineTool({
-    id: 'media', label: 'Media', icon: Image, section: 'content', hint: 'Images, files and video', keywords: 'media library', help: 'guides/images-and-media.md',
+    id: 'media', label: 'Media', icon: Image, section: 'content', hint: 'Images, files and video', keywords: 'media library', help: 'manual/upload-files.md',
     sidebar: ['admin', 'developer', 'editor'],
     routes: [{ path: 'media', screen: screen(() => import('@/screens/media/MediaPage'), 'MediaPage') }, { path: 'media/:assetId', screen: screen(() => import('@/screens/media/AssetPage'), 'AssetPage') }], preload: true,
   }),
   defineTool({
-    id: 'releases', label: 'Releases', icon: Layers2, section: 'content', hint: 'Publish several changes together', help: 'guides/releases.md',
+    id: 'releases', label: 'Releases', icon: Layers2, section: 'content', hint: 'Publish several changes together', help: 'manual/releases.md',
     perm: 'content:read', sidebar: ['admin'],
     routes: [{ path: 'releases/:id?', screen: screen(() => import('@/screens/releases/ReleasesPage'), 'ReleasesPage') }],
   }),
   // TES-501: the publishing calendar sits with Releases: both are about when content goes live.
   defineTool({
-    id: 'calendar', label: 'Calendar', icon: CalendarDays, section: 'content', hint: 'What is scheduled, planned and published, day by day', help: 'guides/calendar.md',
+    id: 'calendar', label: 'Calendar', icon: CalendarDays, section: 'content', hint: 'What is scheduled, planned and published, day by day', help: 'manual/schedule.md',
     perm: 'content:read',
     routes: [{ path: 'calendar', screen: screen(() => import('@/screens/calendar/CalendarPage'), 'CalendarPage') }],
   }),
@@ -118,7 +118,7 @@ export const TOOLS: ProjectTool[] = [
     routes: [{ path: 'presentation', screen: screen(() => import('@/screens/presentation/PresentationPage'), 'PresentationPage') }],
   }),
   defineTool({
-    id: 'translations', label: 'Translations', icon: Languages, section: 'content', hint: 'Translation status, jobs and the website\'s UI strings', help: 'guides/localization.md',
+    id: 'translations', label: 'Translations', icon: Languages, section: 'content', hint: 'Translation status, jobs and the website\'s UI strings', help: 'manual/translate.md',
     inUse: (p) => p.locales.length > 1,
     routes: [{ path: 'translations/:tab?/:type?', screen: screen(() => import('@/screens/i18n/TranslationsTool'), 'TranslationsTool') }],
   }),
@@ -128,7 +128,7 @@ export const TOOLS: ProjectTool[] = [
     routes: [{ path: 'trash', screen: screen(() => import('@/screens/trash/TrashPage'), 'TrashPage') }, { path: 'trash/:id', screen: screen(() => import('@/screens/trash/TrashDetailPage'), 'TrashDetailPage') }],
   }),
   defineTool({
-    id: 'submissions', label: 'Submissions', icon: Inbox, section: 'work', hint: 'Submissions from your website\'s forms, private to your team', help: 'guides/forms/submissions.md',
+    id: 'submissions', label: 'Submissions', icon: Inbox, section: 'work', hint: 'Submissions from your website\'s forms, private to your team', help: 'manual/form-submissions.md',
     perm: 'content:read', module: 'forms', inUse: (p) => formTypes(p.schema).some((t) => p.canReadType(t.name)),
     badge: { word: 'new', useCount: (p) => useNewLeadCount(p.papi, p.pid, p.ds, p.can('content:read')) },
     routes: [{ path: 'submissions/:type?/:id?', screen: screen(() => import('@/screens/submissions/SubmissionsPage'), 'SubmissionsPage') }],
@@ -142,7 +142,7 @@ export const TOOLS: ProjectTool[] = [
   // TES-771: the person's one Inbox (Needs you, Updates, My work, All tasks), in every role's sidebar. Its count is on the
   // bell in the top bar only (TES-879).
   defineTool({
-    id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', hint: 'What needs your decision, your notifications, your work in flight and every task of the project', help: 'guides/inbox.md',
+    id: 'inbox', label: 'Inbox', icon: Bell, section: 'work', hint: 'What needs your decision, your notifications, your work in flight and every task of the project', help: 'manual/inbox.md',
     sidebar: ['admin', 'developer', 'editor'],
     routes: [{ path: 'inbox', screen: inbox }, { path: 'inbox/tasks/:taskId', screen: inbox }], // an automation task, highlighted in All tasks
   }),
@@ -189,12 +189,21 @@ export const TOOLS: ProjectTool[] = [
 /** The project's first-level sections that are no tool, with the page Help opens on them. */
 const PLACES: Record<string, string> = { settings: 'guides/studio/settings.md', plugins: 'extending/plugins.md', help: 'README.md' }
 
+/** Screens inside a section with a manual page of their own: the address after the section, the first match wins (TES-862). */
+const SCREEN_HELP: Record<string, [RegExp, string][]> = {
+  content: [[/[?&]history=/, 'manual/history.md'], [/[?&]comments=/, 'manual/comments.md'], [/^[^/?]+\/[^/?]/, 'manual/create-and-edit.md']],
+  media: [[/^[^/?]/, 'manual/edit-an-image.md']],
+  settings: [[/^members\/approvals/, 'manual/review.md'], [/^members/, 'manual/invite-people.md'], [/^notifications/, 'manual/notifications.md']],
+}
+
 /** The built-in tool of a path segment under /p/:pid/:ds. */
 export const toolOf = (segment: string | undefined) => TOOLS.find((t) => t.id === segment)
 /** Is this a first-level section of a project (a link that left out the dataset has it in the dataset's place)? */
 export const isProjectSection = (segment: string) => !!toolOf(segment) || Object.hasOwn(PLACES, segment)
-/** The docs page Help opens on a section. */
-export const sectionHelp = (segment: string) => toolOf(segment)?.help ?? (isProjectSection(segment) ? PLACES[segment] : 'README.md')
+/** The docs page Help opens on a section, or on a screen inside it (`rest`: the address after the section, with its query). */
+export const sectionHelp = (segment: string, rest = '') =>
+  (Object.hasOwn(SCREEN_HELP, segment) ? SCREEN_HELP[segment].find(([at]) => at.test(rest))?.[1] : undefined)
+  ?? toolOf(segment)?.help ?? (isProjectSection(segment) ? PLACES[segment] : 'README.md')
 
 /** Every built-in tool this person may open. */
 export const allowedTools = (p: ProjectCtxValue) => TOOLS.filter((t) => !refusal(t, p))

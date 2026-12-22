@@ -6,6 +6,8 @@ updated: 2026-12-21
 
 Decide who may do what in a project. People sign in and are **members** with a role. Websites, scripts and agents use **API tokens**, which carry a role too, like Sanity's robot tokens. Projects belong to **organizations**, which have their own roles.
 
+In the Studio: [What each role can do and see](../manual/roles.md), [Invite people and change roles](../manual/invite-people.md).
+
 The exact permission strings are in the [permissions reference](../reference/permissions.md). To harden a server, read [Security](../self-hosting/security.md). Who did what is in the [activity log](activity.md).
 
 **On this page**
