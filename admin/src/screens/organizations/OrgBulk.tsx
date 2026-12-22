@@ -3,15 +3,16 @@
 // per project (PATCH /v1/organizations/:oid/members, dryRun) and applied in one request: each project changes completely
 // or not at all. The invitation dialog takes a pasted list too, with a role in chosen projects (POST …/members, emails).
 import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (third review)
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { orgApi, orgKeys, ORG_ROLES, ORG_ROLE_INFO, type InviteMemberResult, type OrgMember, type OrgRole } from '@/lib/organizations'
 import { QuotaOrActionError } from '@/components/organizations/QuotaAlert'
-import { parseEmailList, MAX_BULK_INVITES, type BulkInviteResult, type MemberPlan } from '@/lib/identity'
+import { parseEmailList, MAX_BULK_INVITES, type BulkInviteResult } from '@/lib/identity'
 import { useAuth } from '@/lib/auth'
-import { BulkPreviewDialog, EmailListField, InvitePreviewList, RoleOptionItems, sendable } from '@/components/identity/roles'
+import { BulkMembersDialog } from '@/components/identity/BulkMembersDialog'
+import { EmailListField, InvitePreviewList, RoleOptionItems, sendable } from '@/components/identity/roles'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -73,34 +74,15 @@ export function SetRoleInProjects({ open, onOpenChange, people, onDone }: { open
   const [all, setAll] = useState(true)
   const [projects, setProjects] = useState<string[]>([])
   const [role, setRole] = useState('editor')
-  const [plans, setPlans] = useState<MemberPlan[] | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const [busy, setBusy] = useState(false)
-  const target = all ? 'all' as const : projects
-  const body = (dryRun: boolean) => ({ userIds: people.map((m) => m.userId), projectIds: target, role, dryRun })
-  const preview = async () => {
-    if (!all && !projects.length) { setPlans([]); return }
-    setLoading(true); setError(null)
-    try { setPlans((await orgApi.bulkMembers(oid, body(true))).results) } catch (e) { setError(e) } finally { setLoading(false) }
-  }
-  const key = open ? `${all}:${projects.join(',')}:${role}:${people.map((m) => m.userId).join(',')}` : null
-  useEffect(() => { setPlans(null); if (key) void preview() }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const stepUp = useAdminRoleStepUp() // TES-596 (third review)
-  const apply = async () => {
-    setBusy(true)
-    try {
-      const r = await stepUp.run((proof) => orgApi.bulkMembers(oid, { ...body(false), ...proof }))
-      if (!r) return
-      if (r.summary.failed) toast.warning(`Applied in ${r.summary.ok} of ${r.summary.projects} projects`, { description: 'The others were blocked and did not change (see the preview).' })
-      else toast.success(`Role set in ${r.summary.ok} project${r.summary.ok === 1 ? '' : 's'}`)
-      onDone(); onOpenChange(false)
-    } catch (e) { toastError(e) } finally { setBusy(false) }
-  }
+  const body = { userIds: people.map((m) => m.userId), projectIds: all ? 'all' as const : projects, role }
   return (
-    <>
-    {stepUp.dialog}
-    <BulkPreviewDialog open={open} onOpenChange={onOpenChange} plans={plans} loading={loading} error={error} onRetry={preview} busy={busy} onConfirm={apply}
+    <BulkMembersDialog choice={open ? `${all}:${projects.join(',')}:${role}:${body.userIds.join(',')}` : null} onClose={() => onOpenChange(false)}
+      preview={async () => (all || projects.length ? (await orgApi.bulkMembers(oid, { ...body, dryRun: true })).results : [])} apply={(proof) => orgApi.bulkMembers(oid, { ...body, dryRun: false, ...proof })}
+      onApplied={(r) => {
+        if (r.summary.failed) toast.warning(`Applied in ${r.summary.ok} of ${r.summary.projects} projects`, { description: 'The others were blocked and did not change (see the preview).' })
+        else toast.success(`Role set in ${r.summary.ok} project${r.summary.ok === 1 ? '' : 's'}`)
+        onDone()
+      }}
       title={`Set the role of ${people.length} ${people.length === 1 ? 'person' : 'people'} in projects`}
       description="People not yet in a project join it. Each project changes completely or not at all. Nothing has changed yet." confirmLabel="Apply">
       <div className="space-y-4">
@@ -108,8 +90,7 @@ export function SetRoleInProjects({ open, onOpenChange, people, onDone }: { open
         <div className="space-y-2"><Label htmlFor="bulk-org-role">Role in these projects</Label><OrgProjectRoleSelect id="bulk-org-role" value={role} onChange={setRole} owner={!!me?.user.isInstanceAdmin} /></div>
         {!all && !projects.length && <p className="text-sm text-muted-foreground">Pick at least one project.</p>}
       </div>
-    </BulkPreviewDialog>
-    </>
+    </BulkMembersDialog>
   )
 }
 
@@ -154,7 +135,6 @@ export function OrgInviteDialog({ open, onOpenChange, onDone }: { open: boolean;
       else { setSent(r); setPreview(null); onDone(); if (!r.results.some((l) => l.inviteUrl)) { toast.success(`${(r.summary.sent ?? 0) + (r.summary.added ?? 0)} ${(r.summary.sent ?? 0) + (r.summary.added ?? 0) === 1 ? 'person' : 'people'} invited to ${org.name}`); close(false) } }
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
-  const links = (sent?.results ?? []).filter((l) => l.inviteUrl)
   const projectsOk = !withProjects || all || projects.length > 0
   return (
     <>
@@ -170,7 +150,6 @@ export function OrgInviteDialog({ open, onOpenChange, onDone }: { open: boolean;
           <div className="space-y-5">
             <DialogHeader><DialogTitle>Invitations created</DialogTitle><DialogDescription>This server does not deliver email, or some emails failed: send these links yourself.</DialogDescription></DialogHeader>
             <InvitePreviewList lines={sent.results} done />
-            {links.map((l) => <div key={l.email} className="space-y-1"><div className="text-xs font-medium">{l.email}</div><CodeBlock code={l.inviteUrl!} /></div>)}
             <DialogFooter><Button onClick={() => close(false)}>Done</Button></DialogFooter>
           </div>
         ) : preview ? (

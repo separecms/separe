@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DataTable, type Column } from '@/components/app/data-table'
+import { SelectionBar } from '@/components/app/list-header'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
@@ -105,14 +106,10 @@ export function OrgMembers() {
         <EmptyState icon={Users} variant="card" title="No members yet" action={canManage && <Button onClick={() => setInviteOpen(true)}><UserPlus />Invite the first member</Button>}>Invite people by email; they choose a password when they accept.</EmptyState>
       ) : (
         <>
-        {canManage && picked.length > 0 && (
-          <div role="region" aria-label="Selection" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="org-member-selection">
-            <span className="font-medium">{picked.length} selected</span>
-            <div className="ml-auto flex flex-wrap gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-              <Button size="sm" onClick={() => setSetRolesOpen(true)} data-testid="org-set-role-in-projects"><FolderKanban />Set role in projects…</Button>
-            </div>
-          </div>
+        {canManage && (
+          <SelectionBar count={picked.length} onClear={() => setSelected(new Set())} testId="org-member-selection">
+            <Button size="sm" onClick={() => setSetRolesOpen(true)} data-testid="org-set-role-in-projects"><FolderKanban />Set role in projects…</Button>
+          </SelectionBar>
         )}
         {canManage && everyone.some((m) => m.twoFactor !== undefined) && (
           <div className="flex flex-wrap items-center gap-2"><TwoFactorFilter value={tf} onChange={(v) => { setTf(v); setSelected(new Set()) }} />

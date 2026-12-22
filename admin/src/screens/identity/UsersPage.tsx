@@ -5,20 +5,20 @@
 // shared. TES-505: filters by project and organization (`?project=<id>,<id>&organization=<id>`), an Organizations column.
 import { cn } from '@/lib/utils'
 import { TONE_TEXT } from '@/lib/tone'
-import { useDeferredValue, useEffect, useState, type FormEvent } from 'react'
+import { useDeferredValue, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Check, ChevronsUpDown, FolderKanban, FolderPlus, KeyRound, Loader2, LogOut, Mail, MoreHorizontal, RotateCw, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X, XCircle } from 'lucide-react'
+import { Building2, Check, ChevronsUpDown, FolderKanban, FolderPlus, KeyRound, Loader2, LogOut, Mail, MoreHorizontal, ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { membersApi, roleBody, type Invitation, type InviteResult, type MemberPlan, type UserRow } from '@/lib/identity'
-import { BulkPreviewDialog } from '@/components/identity/roles' // feat/org-roles
-import { InviteLinkCard, type InviteLink } from '@/components/identity/InviteLinkCard'
+import { membersApi, roleBody, type Invitation, type InviteResult, type UserRow } from '@/lib/identity'
+import { BulkMembersDialog } from '@/components/identity/BulkMembersDialog'
+import { InvitationsTable } from '@/components/identity/InvitationsTable'
+import { SelectionBar } from '@/components/app/list-header'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,15 +29,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { CodeBlock, EmptyState, ErrorState, PageHeader } from '@/components/app/common'
+import { CodeBlock, EmptyState, PageHeader } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { confirmDialog } from '@/components/app/confirm'
-import { InvitationStatusBadge } from '@/components/identity/badges'
 import { ResetLinkDialog, RoleItems, UserDetailPage, useUserActions } from './UserDetailPage'
 import { IdsFilter, OrganizationsCell, RoleCell, readIds, writeIds } from './UserFilters'
 import { useOrganizations } from '@/lib/organizations'
 import { toastError } from '@/lib/toast'
-import { useAdminRoleStepUp, useStepUpRetry } from '@/components/identity/StepUp' // TES-596
+import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596
 import { useProjectRoles } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
@@ -131,14 +129,10 @@ function UsersList() {
           </div>
         )}
       </div>
-      {tab === 'users' && selected.size > 0 && (
-        <div role="region" aria-label="Selection" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="user-selection">
-          <span className="font-medium">{selected.size} selected</span>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-            <Button size="sm" onClick={() => setAddOpen(true)} data-testid="bulk-add-to-project"><FolderPlus />Add to project with role…</Button>
-          </div>
-        </div>
+      {tab === 'users' && (
+        <SelectionBar count={selected.size} onClear={() => setSelected(new Set())} testId="user-selection">
+          <Button size="sm" onClick={() => setAddOpen(true)} data-testid="bulk-add-to-project"><FolderPlus />Add to project with role…</Button>
+        </SelectionBar>
       )}
       {tab === 'users' ? (
         <DataTable label="Users" selection={{ selected, onChange: setSelected, label: (u) => `Select ${u.name || u.email}` }} columns={columns} rows={users.data?.users} total={users.data?.total} rowKey={(u) => u.id} state={t}
@@ -183,36 +177,16 @@ function UserMenu({ user, self }: { user: UserRow; self: boolean }) {
 
 function InstanceInvitations({ q }: { q: ReturnType<typeof useQuery<Invitation[]>> }) {
   const qc = useQueryClient()
-  const [link, setLink] = useState<InviteLink | null>(null)
-  const reload = () => qc.invalidateQueries({ queryKey: ['instance-invitations'] })
   const stepUp = useStepUpRetry() // TES-596: a new link of an instance admin invitation
-  const resend = async (i: Invitation) => { try {
-    const r = await stepUp.run({ action: 'instance-admin', title: `Resend the invitation for ${i.email}?`, description: 'It makes them an instance admin. The new link replaces the old one.', confirmLabel: 'Resend' },
-      (proof) => api<InviteResult>(`/v1/instance/invitations/${i.id}/resend`, { method: 'POST', body: proof }))
-    if (!r) return
-    toast.success(r.emailSent ? `Invitation re-sent to ${i.email}` : 'New invite link created'); if (r.inviteUrl) setLink({ email: i.email, url: r.inviteUrl }); reload() } catch (e) { toastError(e) } }
-  const revoke = async (i: Invitation) => {
-    if (!(await confirmDialog({ title: `Revoke the invitation for ${i.email}?`, description: 'The invite link stops working.', confirmLabel: 'Revoke', destructive: true }))) return
-    try { await api(`/v1/instance/invitations/${i.id}`, { method: 'DELETE' }); toast.success('Invitation revoked'); reload() } catch (e) { toastError(e) }
-  }
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   return (
-    <div className="space-y-4">
+    <>
       {stepUp.dialog}
-      <InviteLinkCard link={link} onDismiss={() => setLink(null)} />
-      <DataTable label="Invitations" rows={q.data} rowKey={(i) => i.id} loading={q.isLoading} maxHeight={null} hidePager
-        empty={<EmptyState icon={Mail} title="No invitations">Users you invite without a password appear here until they accept.</EmptyState>}
-        columns={[
-          { id: 'email', header: 'Email', cell: (i) => <><div className="font-medium [overflow-wrap:anywhere]">{i.email}</div><div className="text-xs text-muted-foreground">{i.roleLabel}{i.invitedByName && ` · by ${i.invitedByName}`}</div></> },
-          { id: 'status', header: 'Status', cell: (i) => <InvitationStatusBadge status={i.status} /> },
-          { id: 'invited', header: 'Invited', showFrom: '2xl', className: 'text-muted-foreground', cell: (i) => <TimeAgo date={i.createdAt} /> },
-          { id: 'expires', header: 'Expires', showFrom: '2xl', className: 'text-muted-foreground', cell: (i) => <span title={fullDate(i.expiresAt)}>{i.status === 'pending' ? ago(i.expiresAt) : '—'}</span> },
-          { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (i) => (i.status === 'pending' || i.status === 'expired') && (
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${i.email}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => resend(i)}><RotateCw />Resend</DropdownMenuItem>{i.status === 'pending' && <DropdownMenuItem variant="destructive" onSelect={() => revoke(i)}><XCircle />Revoke</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
-          ) },
-        ] satisfies Column<Invitation>[]} />
-    </div>
+      <InvitationsTable query={q} onChanged={() => qc.invalidateQueries({ queryKey: ['instance-invitations'] })}
+        resend={(i) => stepUp.run({ action: 'instance-admin', title: `Resend the invitation for ${i.email}?`, description: 'It makes them an instance admin. The new link replaces the old one.', confirmLabel: 'Resend' },
+          (proof) => api<InviteResult>(`/v1/instance/invitations/${i.id}/resend`, { method: 'POST', body: proof }))}
+        revoke={(i) => api(`/v1/instance/invitations/${i.id}`, { method: 'DELETE' })}
+        empty={{ title: 'No invitations', text: 'Users you invite without a password appear here until they accept.' }} />
+    </>
   )
 }
 
@@ -277,35 +251,17 @@ function AddToProjectBulk({ open, onOpenChange, userIds, count, names, projects,
   const [pid, setPid] = useState('')
   const [role, setRole] = useState('editor')
   const [pickOpen, setPickOpen] = useState(false)
-  const [plan, setPlan] = useState<MemberPlan | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const [busy, setBusy] = useState(false)
   const roles = useProjectRoles(pid || undefined)
   const chosen = projects.find((x) => x.id === pid)
-  const preview = async () => {
-    if (!pid) return
-    setLoading(true); setError(null)
-    try { setPlan(await membersApi.bulk(pid, { userIds, ...roleBody(role), dryRun: true })) } catch (e) { setError(e) } finally { setLoading(false) }
-  }
-  const key = open && pid ? `${pid}:${role}:${userIds.join(',')}` : null
-  useEffect(() => { setPlan(null); if (key) void preview() }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const close = (o: boolean) => { if (!o) { setPid(''); setRole('editor'); setPlan(null); setError(null) } onOpenChange(o) }
-  const stepUp = useAdminRoleStepUp() // TES-596 (third review)
-  const apply = async () => {
-    setBusy(true)
-    try {
-      const r = await stepUp.run((proof) => membersApi.bulk(pid, { userIds, ...roleBody(role), ...proof }))
-      if (!r) return
-      toast.success(`${r.counts.add} added to ${chosen?.name ?? 'the project'}${r.counts.change ? `, ${r.counts.change} changed` : ''}`, r.counts.skip ? { description: `${r.counts.skip} skipped: they have not activated their account (invite them from the project).` } : undefined)
-      onDone(); close(false)
-    } catch (e) { toastError(e) } finally { setBusy(false) }
-  }
+  const close = () => { setPid(''); setRole('editor'); onOpenChange(false) }
   const label = roles.data ? [...roles.data.roles, ...(roles.data.organizationRoles ?? [])].find((r) => r.id === role)?.name ?? role.charAt(0).toUpperCase() + role.slice(1) : role
   return (
-    <>
-    {stepUp.dialog}
-    <BulkPreviewDialog open={open} onOpenChange={close} plans={pid ? (plan ? [plan] : null) : []} loading={loading} error={error} onRetry={preview} busy={busy} onConfirm={apply}
+    <BulkMembersDialog choice={open ? `${pid}:${role}:${userIds.join(',')}` : null} onClose={close}
+      preview={async () => (pid ? [await membersApi.bulk(pid, { userIds, ...roleBody(role), dryRun: true })] : [])} apply={(proof) => membersApi.bulk(pid, { userIds, ...roleBody(role), ...proof })}
+      onApplied={(r) => {
+        toast.success(`${r.counts.add} added to ${chosen?.name ?? 'the project'}${r.counts.change ? `, ${r.counts.change} changed` : ''}`, r.counts.skip ? { description: `${r.counts.skip} skipped: they have not activated their account (invite them from the project).` } : undefined)
+        onDone()
+      }}
       title={`Add ${count} user${count === 1 ? '' : 's'} to a project`}
       description={<>{names.slice(0, 3).join(', ')}{names.length > 3 ? ` and ${names.length - 3} more` : ''}. Choose the project and the role; the preview shows who joins and who changes.</>}
       confirmLabel="Add to project">
@@ -345,7 +301,6 @@ function AddToProjectBulk({ open, onOpenChange, userIds, count, names, projects,
         </div>
         {!pid && <p className="text-sm text-muted-foreground">Choose a project to see the preview.</p>}
       </div>
-    </BulkPreviewDialog>
-    </>
+    </BulkMembersDialog>
   )
 }

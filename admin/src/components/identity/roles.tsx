@@ -19,6 +19,7 @@ import { ConfirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { CodeBlock } from '@/components/app/common'
 import type { Column } from '@/components/app/data-table'
 import { ScopeChips } from './badges'
 
@@ -265,6 +266,7 @@ const minutes = (s?: number) => (s ? ` · try in ${Math.max(1, Math.ceil(s / 60)
 /** One line per address: what the invitation does with it (the dry run), or what it did. */
 export function InvitePreviewList({ lines, done }: { lines: InviteLine[]; done?: boolean }) {
   return (
+    <>
     <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border text-sm" data-testid="invite-preview">
       {lines.map((l) => {
         const s = LINE[l.status]
@@ -277,6 +279,8 @@ export function InvitePreviewList({ lines, done }: { lines: InviteLine[]; done?:
         )
       })}
     </ul>
+    {done && lines.filter((l) => l.inviteUrl).map((l) => <div key={l.email} className="space-y-1"><div className="text-xs font-medium">{l.email}</div><CodeBlock code={l.inviteUrl!} /></div>)}
+    </>
   )
 }
 /** How many addresses get an invitation (or are added) in a preview. */
