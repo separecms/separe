@@ -1,7 +1,7 @@
 ## Safe decisions about the work of agents
 
 Summary:
-- Breaking: approving an agent's draft keeps the change in the draft and publishes nothing; publishing is the new decision `publish` ([upgrade notes](#safe-decisions-about-the-work-of-agents)).
+- Breaking: approving an agent's draft keeps the change in the draft and publishes nothing; publishing is the new decision `publish` ([upgrade notes](#upgrade-notes)).
 - Changed: **Reject undoes only the agent's change.** What people wrote in the same draft stays, and the review shows exactly what the agent changed.
 - Fixed: **A publish waits for the change it belongs to.** The assistant's card reads **Apply and publish**, and a newer proposal replaces the older one.
 
