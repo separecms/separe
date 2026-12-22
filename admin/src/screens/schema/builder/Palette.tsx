@@ -2,7 +2,7 @@
 // reusable groups of the schema are kinds of their own. Enter adds the first match; the arrow keys move through the list.
 // One pick per opening (TES-758: a double click added a field twice).
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { PALETTE_CATEGORIES, searchPalette, type PaletteItem } from '@separecms/type-editor'
+import { PALETTE_CATEGORIES, offeredKinds, searchPalette, type PaletteItem } from '@separecms/type-editor'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { KindPreview, paletteIcon } from './kinds'
 import { EmptyState } from '@/components/app/common'
@@ -15,7 +15,7 @@ export function Palette({ open, onOpenChange, items, onPick, into }: {
 }) {
   const [q, setQ] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
-  const found = useMemo(() => searchPalette(items, q), [items, q])
+  const found = useMemo(() => searchPalette(offeredKinds(items), q), [items, q])
   const groups = PALETTE_CATEGORIES.map((c) => ({ ...c, items: found.filter((i) => i.category === c.id) })).filter((g) => g.items.length)
   // TES-758: one field per opening. The dialog stays on screen while it closes, so a double click (or fast repeated
   // clicks) on a kind used to add it again with each click; the next opening takes a pick again.

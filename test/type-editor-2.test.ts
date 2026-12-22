@@ -10,7 +10,7 @@ import { buildType, draftProblems, fieldDraft, fieldProblems, newDraft, withFiel
 import { fieldFromSpec } from '../sdk/forms.js'
 import {
   FORM_KINDS, PALETTE, allFields, applyRename, canMoveTo, contextOf, formReferenceOf, formReferencePatch, datesOf, datesPatch, draftIssues, featuredOf, featuredPatch, fieldChoices, findField, inTarget, includePatch, includesOf,
-  kindInfo, kindOf, markSaved, mergeTypes, moveFieldTo, moveInto, moveOut, newField, openDraft, openDraftOver, optionControls, optionPatch, optionValue, orderingPatch, orderingsOf, outTarget, pagesPatch,
+  kindInfo, kindOf, markSaved, mergeTypes, moveFieldTo, moveInto, moveOut, newField, openDraft, openDraftOver, offeredKinds, searchPalette, inverseFor, takesInverse, optionControls, optionPatch, optionValue, orderingPatch, orderingsOf, outTarget, pagesPatch,
   linkedViewsOf, linkedViewsPatch, mentionsOf, mentionsPatch, syncedBlocksOf, syncedBlocksPatch, paletteFor, placeOf, previewOf, previewPatch, renamePath, schedulePatch, toTypeDef, treePatch, typeTraits, updateType, type Draft, type Json,
 } from '../src/schema/type-editor.ts'
 
@@ -358,7 +358,7 @@ test('TES-686: a website form\'s linked document: offered in the palette, the fo
   assert.deepEqual(draftProblems({ ...f, fields: [fieldDraft('reference', 'Listing', { to: ['listing'] })] }, draftCtx), [])
 })
 
-test('TES-687: a form\'s reference field is named as the form palette names it, one document or several; content types keep "Reference"', () => {
+test('TES-687: a form\'s reference field is named as the form palette names it, one document or several; content types say "Relation"', () => {
   const types: Json[] = [{ name: 'listing', type: 'document', title: 'Listing', fields: [{ name: 'title', type: 'string' }] }]
   const content = contextOf(types, 'viewing')
   const form = { ...content, form: true }
@@ -371,7 +371,7 @@ test('TES-687: a form\'s reference field is named as the form palette names it, 
     assert.equal(info.id, kindOf(f, form), 'the row keeps its kind id')
   }
   assert.equal(kindInfo(one, content).title, PALETTE.find((i) => i.id === 'reference')!.title)
-  assert.equal(kindInfo(one, content).title, 'Reference')
+  assert.equal(kindInfo(one, content).title, 'Relation')
   assert.equal(kindInfo(several, content).title, PALETTE.find((i) => i.id === 'references')!.title)
 })
 
@@ -477,4 +477,31 @@ test('changeCount: the builder counts the changes the save review lists', async 
   assert.equal(nameFromTitle(list, 'new', 'Body text'), 'bodyText')
   assert.equal(nameFromTitle(list, 'new', '  '), undefined)
   assert.equal(nameFromTitle(base.def.fields[4].of![0].fields!, 'new', 'Title'), 'title2', 'within its parent list')
+})
+
+test('TES-911: one Relation entry; several documents and the other side are its settings; existing schemas are saved as they were', () => {
+  const stored = { types: [
+    { name: 'author', type: 'document', fields: [{ name: 'name', type: 'string' }] },
+    { name: 'story', title: 'Story', type: 'document', fields: [
+      { name: 'title', type: 'string' },
+      { name: 'author', title: 'Author', type: 'reference', to: [{ type: 'author' }], weak: true, options: { filter: 'defined(name)' }, inverse: { title: 'Stories', name: 'stories' } },
+      { name: 'more', type: 'array', of: [{ options: {}, to: [{ type: 'story' }, { type: 'author' }], type: 'reference', weak: true }], validation: { max: 3 } },
+      { name: 'people', type: 'byline', to: [{ type: 'author' }] },
+    ] },
+  ] }
+  const c = contextOf(stored as never, 'story')
+  const offered = offeredKinds(paletteFor(c))
+  assert.deepEqual(offered.filter((i) => i.category === 'relation' && /relation/i.test(i.title)).map((i) => i.id), ['reference'])
+  assert.ok(searchPalette(offered, 'list of several documents').some((i) => i.id === 'reference'))
+  // What the assistant and the AI proposals name stays: both kinds, by id.
+  assert.ok(paletteFor(c).some((i) => i.id === 'references'))
+  // Opened and saved without a change: the same bytes.
+  const draft = openDraft(stored.types[1] as never)
+  assert.equal(JSON.stringify(toTypeDef(draft)), JSON.stringify(stored.types[1]))
+  const field = (name: string) => (stored.types[1].fields as Json[]).find((f) => f.name === name)!
+  assert.deepEqual(['author', 'more', 'people', 'title'].map((n) => takesInverse(stored.types[1] as never, field(n), true)), [true, true, true, false])
+  assert.equal(takesInverse(stored.types[1] as never, field('author'), false), false, 'not inside a group')
+  assert.equal(takesInverse(stored.types[1] as never, { ...field('author'), localized: true }, true), false)
+  assert.deepEqual([inverseFor({ name: 'story', title: 'Story' }), inverseFor({ name: 'news', title: 'News' }), inverseFor({ name: 'caseStudy' })],
+    [{ name: 'stories', title: 'Stories' }, { name: 'news', title: 'News' }, { name: 'caseStudies', title: 'Case studies' }])
 })
