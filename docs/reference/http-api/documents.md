@@ -36,6 +36,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - The SDK's `getDocuments(ids)` sends any number of ids: groups of 100, and POST for a group whose URL would pass 8 KB.
 - **GET `/p/:projectId/v1/data/info/:dataset/:id`**:
   - Types with `perDocumentVisibility` add `visibility`, `effectiveVisibility`, `visibilitySource` and `inheritedFrom` ([Inheritance in page trees](../../guides/access-control/private-content.md#inheritance-in-page-trees)).
+  - `review` is there when an approval rule asks for a [review before publishing](../mutations-and-actions.md#request-a-review-before-publishing).
   - `referencedBy` lists the ids of the documents that reference this one. The backlinks route says how each one does.
   - **AI provenance:** a document an AI agent wrote or changed adds `ai`: `{ current, draft, published, writers, reviewedBy, requireHumanReview }` ([AI disclosure and human review](../../guides/ai-disclosure.md#agents-and-the-api)).
     - `current`, `draft` and `published` are the versions' `_ai` stamps.
@@ -880,7 +881,7 @@ Document schedules (one document, no release) stay on `/schedules`.
 | GET | `/p/:projectId/v1/releases/:dataset/documents/:docId` | `content:read` | The releases (any state) holding a version of the document, and its pending or failed schedules (the editor's release picker). |
 | GET | `/p/:projectId/v1/releases/:dataset/membership` | `content:read` | `{ documents: { <id>: [{ releaseId, title, state, publishAt, action }] }, schedules: { <id>: [{ id, action, runAt }] } }` for open releases (list badges). |
 | GET | `/p/:projectId/v1/schedules/:dataset` | `content:read` | `{ schedules }`; `?documentId=`, `?state=scheduled,failed`. Schedules of documents you may not read are left out. So are those of deleted documents when your role or token reads only some types. |
-| POST | `/p/:projectId/v1/schedules/:dataset` | `content:publish` | `{ documentId, action?: "publish" \| "unpublish", at, timezone?, correction? }` → `201` schedule. |
+| POST | `/p/:projectId/v1/schedules/:dataset` | `content:publish` | `{ documentId, action?: "publish" \| "unpublish", at, timezone?, correction?, reviewException? }` → `201` schedule. |
 | DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled (or failed) schedule. |
 
 - **GET `/p/:projectId/v1/releases/:dataset`**: one [page](../http-api.md#paged-lists), with `sort` `created` (the default), `title`, `state`, `publishAt` or `publishedAt`. `counts` has the number of releases per state in the whole dataset.

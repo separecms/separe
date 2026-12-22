@@ -4,7 +4,7 @@ updated: 2026-12-22
 
 # Approvals
 
-Some actions wait for a person to approve or reject them: a tool call that an agent's policy holds, a call that a custom agent's run holds, and an automation's approval step. People decide all of them in the [Inbox](inbox.md), under **Needs you**.
+Some actions wait for a person to approve or reject them: a tool call that an agent's policy holds, a call that a custom agent's run holds, an automation's approval step, and a document that is published only [after a review](#review-before-publishing). People decide all of them in the [Inbox](inbox.md), under **Needs you**.
 
 What waits, and who may let it through, is one model: an action needs a number of approvals from certain people. An agent's own policy, the calls that always need a person, and the [approval rules](#approval-rules) are all part of it.
 
@@ -14,6 +14,7 @@ Agent policies are on [Agent policies, AI actions and Tasks](ai-agents.md#agent-
 
 - [What makes something wait](#what-makes-something-wait)
 - [Approval rules](#approval-rules)
+- [Review before publishing](#review-before-publishing)
 - [Agent calls held by a policy](#agent-calls-held-by-a-policy)
 - [What a card says](#what-a-card-says)
 - [Approvals outside projects](#approvals-outside-projects)
@@ -44,12 +45,12 @@ Each level has one **Approvals** page:
 - **Organization**: **Organization settings › Approvals**. The rules hold in every project of the organization and for agents' calls on the organization itself. Its administrators and instance admins read and change them.
 - **Server**: **Server admin › Approvals**. The rules hold everywhere on the server. Instance admins read and change them.
 
-The rules of all levels hold together. A lower level can only add rules. It never removes or loosens a rule from above. **Rules from the levels above** on the page lists those that hold there too, with their level.
+The rules of all levels hold together. A lower level can add rules. It never removes or loosens a rule from above, except a [recommended review rule](#required-and-recommended). **Rules from the levels above** on the page lists those rules, with their level and whether they hold here.
 
 ### Add a rule
 
 1. Open the **Approvals** page of the level.
-2. Choose **Two approvers for publishing**, or **Add a rule**.
+2. Choose **Two approvers for agents**, **Review before publishing**, or **Add a rule**.
 3. Pick what the rule covers and who approves.
 4. Choose **Check which open tasks they cover** to see the effect, then **Save**.
 
@@ -88,9 +89,152 @@ The server enforces the rules on every approval: the Studio, the HTTP API and `d
 - Agents and tokens never count as approvers (`403 human_required`).
 - A rejection needs one person and ends the task.
 
-Changing or removing a rule never lets a waiting task through. A person still decides it.
+Changing or removing a rule never decides a waiting task. A person still decides it. A document that no rule covers any more needs no review, so whoever may publish it can.
 
 Agents read the rules with `get_settings { section: "approvals" }`. Changing them is Studio only ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Routes: [HTTP API: approval rules](../reference/http-api/collaboration.md#approval-rules).
+
+## Review before publishing
+
+A rule can ask for a review before people publish. Then a covered document goes live only after an approver approved exactly that content.
+
+This is off by default. Without such a rule, whoever may publish publishes, and the editor shows nothing about reviews.
+
+### Turn it on
+
+1. Open the **Approvals** page of the project, the organization or the server.
+2. Choose **Review before publishing**.
+3. Pick the document types and datasets. None picked covers all.
+4. Set **Approvals needed**, and who approves under **Approved by**. Nobody named means anyone who may publish the document.
+5. Decide whether **Administrators may publish without the review** ([The exception](#the-exception)).
+6. **Save**.
+
+An approver always needs the permission to publish the document (`content:publish`), also when the rule names them.
+
+When several rules cover a document, it needs the highest count, from people every naming rule allows.
+
+### Required and recommended
+
+A review rule of the server or an organization is one of two:
+
+- **Required** (the default): it holds in every project below. A project can only add rules.
+- **Recommended**: the levels below take it over, and may change it or switch it off. The switch is **Projects may change it** (at the server: **Organizations and projects may change it**).
+
+On the page of a lower level, a recommended rule has two buttons:
+
+- **Change here** makes a rule of this level that stands in for it.
+- **Switch off here** turns it off for this level and those below.
+
+With no rule above, each project decides for itself. Rules that make agents' calls wait are always required.
+
+### Ask for the review
+
+In the editor of a covered document, **Publish** reads **Request review**:
+
+1. Click **Request review** and add an optional note for the approvers.
+2. The button reads **Waiting for review**. The notice above it says who approves and how many approvals are there.
+3. The approvers find the request in **Needs you**, and in **All tasks › Reviews before publishing**.
+4. Once it is approved, the button is **Publish** again.
+
+Whoever may edit the document may ask, also without the permission to publish. The draft must be valid (`422 validation_failed` otherwise). Whoever asked can withdraw the request.
+
+Several documents at once: **Publish** in the bulk actions of a list lists what needs a review, with **Request reviews**. A [release](releases.md#publishing) has the same on its page.
+
+### Approve or reject
+
+The request shows what changes, field by field, against the published version. An approver picks one:
+
+- **Approve**: it may be published as it is. Nothing goes live now.
+- **Approve and publish**: it goes live at once. A document in a release goes live with its release, so it has only **Approve**.
+- **Reject**, with a comment. The draft stays. The editor shows the comment until the review is requested again.
+
+Whoever asked gets the notification **Review decisions** (`review.decided`).
+
+### One approval, one content
+
+An approval is for the content the approver saw.
+
+- Any later change of the draft closes the request and its approvals. The editor says that it changed, and the review is requested again. Changing the text back does not bring the approval back.
+- A change of who may read the document, or marking its AI content as reviewed, is no change of the content.
+- The approval is checked when the content goes live, not only when it was given. Someone who lost the right to publish, or whom the rule does not name any more, does not count.
+- Content that was approved once passes on every path: the editor, a schedule, a promotion to another dataset, publishing again after an unpublish.
+
+### Who counts as an author
+
+The people who changed the draft do not approve it (`403 review_own_change`). Authors are:
+
+- everyone who changed the draft since it was last published or discarded, not only the last one;
+- the person behind a personal agent token or an OAuth connection that changed it;
+- the person who applied an agent's proposal to it.
+
+Someone who only asked for the review, without a change, may approve. A project API token has no person behind it, so its changes have no author.
+
+For a document in a release, the authors are the people who changed that version.
+
+When everyone who may approve also changed the draft, nobody is left to approve it. Name more approvers, or use the exception.
+
+### The exception
+
+An administrator of the project may publish without the approval:
+
+1. Open the document menu (**⋯**) and choose **Publish without a review…**.
+2. Write the reason. It is required, up to 500 characters.
+
+Activity keeps who did it and why (`review.exception`). A release has the same choice on its page.
+
+- Only a person signed in to the Studio with `admin` in the project. Agents, API tokens and "See as" never can (`403 review_exception_forbidden`).
+- A rule with **Administrators may publish without the review** off allows no exception for anyone.
+
+### What meets the rule
+
+The check is in the one place every write goes through. It compares what would go live with what was approved, whoever sends it. Without an approval the write is refused with `409 review_required`, and nothing is written.
+
+These ask for the review:
+
+- **The editor, `data/actions` and `data/mutate`**, a direct write to a published id included, and types without drafts.
+- **Bulk publishing** and **upserts**: each document on its own.
+- **API tokens and agents**: like people, without the exception. A token that publishes in a project with a rule starts to get `409 review_required` for the types it covers. Limit the rule to other types, or let the integration write drafts.
+- **Releases**: every version needs its approval before the release is published, scheduled or moved to another time.
+- **Schedules of one document**: when it is planned, and again when it runs. If the draft changed meanwhile, the schedule fails and waits in **Failed schedules**.
+- **Automations, plugins, the assistant** and translations published by hand.
+- **Promoting a dataset** into one the rule covers, and **merging taxonomy terms** that published documents use.
+- **Replacing a file everywhere** when published documents use it.
+- **Imports**: a covered published document is left out, with the reason `review_required`. Import it as a draft.
+- **The CLI**, which uses the same routes.
+
+These keep the change in the draft instead:
+
+- moving a page in the tree;
+- importing taxonomy terms, and adding a term in the Studio;
+- restoring a document from the Trash, unless an administrator does it or the content was approved.
+
+These need no review:
+
+- **Restores by a project administrator**: the Trash, a reverted release that is published at once, a reverted agent run. They bring back what was live.
+- **Snapshot and backup restores**, and field renames and content migrations run by the server's operator.
+- **Who may read it**: a change of visibility.
+- **Translations that follow their source** automatically, once the source was approved.
+- **Files, notes and form submissions**, data clean-ups and refreshed embeds.
+
+**Unpublishing and deleting** are not held by a review rule. Use a permission for that, or a rule with **Agents' calls wait** for agents.
+
+A document that was live before the rule stays live. The rule asks at its next change.
+
+### Agents and reviews
+
+An agent's call follows the rules for agents first ([What makes something wait](#what-makes-something-wait)). A review rule adds to that:
+
+- **A held publish that a person approves** is the review: the approver counts, for the draft as it was when the call was held.
+- **Publish on an agent's draft** in **All tasks › Agent drafts** counts the same way.
+- An agent asks for a review with `run_document_actions`, and follows it with `list_tasks { kind: ["publish_review"] }`:
+
+  ```json
+  { "actions": [{ "actionType": "separe.action.document.requestReview",
+    "publishedId": "project-rail-gauges", "note": "New figures from the client" }] }
+  ```
+
+- An agent never approves, rejects or uses the exception. It can withdraw its own request with `decide_task { decision: "cancel" }`.
+
+Fields and answers: [Request a review](../reference/mutations-and-actions.md#request-a-review-before-publishing). A **Review request** in the [Inbox](inbox.md#what-notifies-you) is something else: it asks a person to read a document, and holds nothing.
 
 ## Agent calls held by a policy
 

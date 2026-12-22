@@ -392,6 +392,8 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 - When there is nothing to publish, **Publish** is disabled and turns to an outline.
 - While the document has validation errors, Publish is disabled. The tooltip says why. While an edit is saving and being validated, the button keeps its last state, so it does not flicker as you type.
 
+**When Publish reads Request review.** An approval rule covers the document: it goes live after somebody else approved it ([Review before publishing](../approvals.md#ask-for-the-review)). The notice above the footer shows the state of the review.
+
 **Validation.** The validation button in the header (it shows while there are issues; the document menu always has **Validation**) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. An empty required field reads "Byline is required", with the field's title. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
 
 **Required fields.** A red **\*** marks a field that blocks publishing while it is empty. The type's published date field has none: the first publish fills it. Neither does a field inside an object that is not there yet, such as the alt text of an image you have not chosen.

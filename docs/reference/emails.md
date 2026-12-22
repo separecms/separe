@@ -137,6 +137,7 @@ The kinds:
 - `publishing.failed`: a publish you scheduled (a document or a release) failed.
 - `review.waiting`: a new task waits for your decision ([Inbox](../guides/inbox.md#what-notifies-you)). Approval steps, held MCP calls and failed schedules have their own emails and add none.
 - `review.requested`: someone asks you to review a document.
+- `review.decided`: someone approved or rejected the [review before publishing](../guides/approvals.md#approve-or-reject) you requested.
 - `review.reminder`: a task you may decide expires within a day, or waited longer than the project's reminder time. Not in the digest.
 - `agents.escalated`: an AI agent asks for a person.
 - `agents.goals`: a standing goal of an agent found issues.

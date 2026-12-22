@@ -190,6 +190,7 @@ Content-Type: application/json
 `list_tasks` also shows:
 
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
+- requested reviews before publishing (`publish_review`, id `publish:<reviewId>`): people decide them, whoever asked may cancel ([Agents and reviews](../../guides/approvals.md#agents-and-reviews));
 - automation approval steps (`automation_step`, id `step:<taskId>`);
 - single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
 - custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **All tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals));

@@ -451,7 +451,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **GET `/v1/projects/:projectId/tasks`**: `open` in the answer counts the open tasks. Query:
   - `status`: `open` (the default), `closed` or `all`;
-  - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
+  - `kind`: a comma list of `draft_review`, `publish_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
   - `dataset`, and `documentId` (the published id);
   - `mine=1`: only tasks you created or may decide (for `schedule_failed`: the schedules you made);
   - `q`: words in the title, the summary, who asked (`requestedBy.label`), or the document's title or id. Case does not matter;
@@ -466,7 +466,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, revs?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
-  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews only).
+  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews and reviews before publishing).
   - `revs`: `{ "<task id>": "<details.rev>" }`, for draft reviews: the revision you looked at. A draft that changed since answers `409 revision_mismatch`.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
   - `fields`, `values` and `learn` are for AI work (`ai_proposal`, `ai_call`, `ai_instruction`, below). On other kinds they answer `400 bad_request`.
@@ -497,6 +497,13 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - `details.reject`: `{ does, text, reason?, kept? }`. `does` is `undo` (the agent's fields go back), `discard` (the draft holds nothing else), `trash` or `delete` (the agent created the document), or `none` with `reason`: `edited` or `not_recorded`. `kept` lists fields that stay because somebody changed them since.
   - `details.publishes`: the titles of the fields that would go live. `details.problems`: the validation errors that stop it.
   - `details.created`: the agent created the document. `details.recorded: false`: its change was not recorded, so `changes` compares the draft with the published version.
+- **`publish_review`** (`publish:<reviewId>`): somebody asked for the [review before publishing](../../guides/approvals.md#review-before-publishing).
+  - **Approve**: The content may be published as it is; nothing goes live. A person with `content:publish` on the type who did not change the draft (`403 review_own_change`, agents and tokens `403 human_required`).
+  - **Publish**: Approves and publishes the draft. Not for a version in a release (`details.releaseId`).
+  - **Reject**: The draft stays; `comment` (at most 500 characters) reaches whoever asked.
+  - **Cancel**: Only whoever asked withdraws it.
+  - `details.changes`: what would change, `[{ path, label, before, after }]`. `details.authors`: who changed the draft. `details.note`, `details.problems` and, once decided, `details.comment`.
+  - A request whose draft changed is `expired`, with `details.state: "changed"`.
 - **`tool_call`** (`call:<approvalId>`):
   - **Approve**: Runs the call as the agent: a person signed in to the Studio who has the tool's permission. Agents and tokens: `403 human_required`.
   - **Reject**: The same person drops it (`comment` is stored as the reason).
