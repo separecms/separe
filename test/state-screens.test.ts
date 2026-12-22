@@ -187,6 +187,8 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'components/preview/PreviewCheck.tsx': [1, 'the preview check’s result: a status of the website with the steps to fix it'],
   'components/profiles/AccountProfileForm.tsx': [1, 'a field’s own validation messages'],
   'components/routing/UrlPreview.tsx': [1, 'URL conflicts found by the preview, before saving'],
+  'components/reviews/DocumentReview.tsx': [1, 'a status: the review of the draft was rejected, with the reviewer’s comment'],
+  'components/tasks/PublishReviews.tsx': [1, 'the validation errors that stop a publish (validation)'],
   'components/tasks/BulkDecide.tsx': [1, 'the outcome line of each task in a bulk result'],
   'components/taxonomy/TermsInput.tsx': [1, 'a missing term in the field'],
   'components/tree/PagesInput.tsx': [1, 'a missing page in the field'],

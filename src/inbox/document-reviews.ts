@@ -28,6 +28,7 @@ import { isObj, parseJsonColumn, stableStringify, type Obj } from '../lib/json.t
 import { newId, nowIso } from '../lib/ids.ts'
 import { baseOf, draftOf, isDraftId } from '../lib/names.ts'
 import { stmt } from '../store/sqlite/db.ts'
+import { readCache } from '../store/read-cache.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { documentTitle } from '../schema/title.ts'
 import { isNoteType } from '../notes/model.ts'
@@ -163,7 +164,7 @@ export class DocumentReviews implements ReviewHook {
     return (stmt(this.#db, 'SELECT * FROM document_reviews WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, id DESC').all(datasetId, documentId) as Row[]).map(ROW)
   }
   #hasLive(datasetId: string): boolean {
-    return !!stmt(this.#db, "SELECT 1 AS x FROM document_reviews WHERE dataset_id = ? AND state IN ('open','approved') LIMIT 1").get(datasetId)
+    return readCache(this.#db).get(`reviews:live:${datasetId}`, () => !!stmt(this.#db, "SELECT 1 AS x FROM document_reviews WHERE dataset_id = ? AND state IN ('open','approved') LIMIT 1").get(datasetId))
   }
   /**
    * The draft goes live only with the approval that is current for it. Another source (a release version, a promotion, a
@@ -271,7 +272,7 @@ export class DocumentReviews implements ReviewHook {
     for (const d of w.upserts) if (isDraftId(d._id)) drafts.set(baseOf(d._id), reviewKey(d))
     for (const id of w.deletes) if (isDraftId(id)) drafts.set(baseOf(id), null)
     const live = w.upserts.filter((d) => !isDraftId(d._id) && !ASSET_TYPES.has(d._type))
-    if (!drafts.size && !live.length) return
+    if ((!drafts.size && !live.length) || !this.#hasLive(ctx.ds.id)) return
     const rows = (stmt(this.#db, "SELECT * FROM document_reviews WHERE dataset_id = ? AND state IN ('open','approved')").all(ctx.ds.id) as Row[]).map(ROW)
     if (!rows.length) return
     const published = new Map(live.map((d) => [d._id, d]))

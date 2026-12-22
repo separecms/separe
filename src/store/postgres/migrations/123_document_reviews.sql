@@ -34,3 +34,5 @@ CREATE INDEX document_reviews_document ON document_reviews (dataset_id, document
 CREATE INDEX document_reviews_state ON document_reviews (project_id, state, created_at);
 CREATE INDEX document_reviews_live ON document_reviews (dataset_id, state);
 ALTER TABLE release_documents ADD COLUMN editors TEXT;
+-- Whether a dataset has a live review is cached (src/store/read-cache.ts): a change of it reaches every process.
+CREATE TRIGGER separe_changes AFTER INSERT OR DELETE OR UPDATE OF dataset_id, state OR TRUNCATE ON document_reviews FOR EACH STATEMENT EXECUTE FUNCTION separe_notify_change();
