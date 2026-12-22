@@ -1049,7 +1049,7 @@ GET /v1/projects/:pid/structure  tier=open anonymous=401:unauthorized reader=ok
 PUT /v1/projects/:pid/structure  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/structure/problems  tier=open anonymous=401:unauthorized reader=ok
 GET /v1/projects/:pid/structure/versions  tier=open anonymous=401:unauthorized reader=ok
-GET /v1/projects/:pid/structure/versions/:v  tier=open anonymous=401:unauthorized reader=404:not_found
+GET /v1/projects/:pid/structure/versions/:v  tier=open anonymous=401:unauthorized reader=400:bad_request
 GET /v1/projects/:pid/tasks  tier=open anonymous=401:unauthorized reader=ok
 GET /v1/projects/:pid/tasks/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 POST /v1/projects/:pid/tasks/decide  tier=agent dry whileArchived anonymous=401:unauthorized reader=400:bad_request

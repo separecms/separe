@@ -15,6 +15,10 @@ Summary:
 - An unknown path under the prefix of a module that is off, or of an archived project, answers `404 not_found` instead of `module_disabled` or `project_archived`.
 - The hint of an unknown task id lists every form of id.
 
+### Fixed
+
+- `GET /v1/projects/:pid/structure/versions/:v` with a version that is not a whole number answers `400 bad_request` on both databases. On Postgres it answered `500`.
+
 ### Security
 
 - An agent's write to a route without an agent tier is refused, and such a route or settings section stops the server from starting.

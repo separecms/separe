@@ -1,7 +1,7 @@
 // Desk structure API (WS-J): read/replace the structure tree and resolve desk paths with dynamic items and badges.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
-import { SepareError, forbidden, unauthorized } from '../../lib/errors.ts'
+import { SepareError, badRequest, forbidden, unauthorized } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
 import { isObj } from '../../lib/json.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -52,9 +52,11 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
   })
   http.get('/v1/projects/:pid/structure/versions/:v', (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
-    const s = svc.version(a.projectId, Number(c.req.param('v')))
-    if (s === undefined) throw new SepareError(404, 'not_found', `Structure version ${c.req.param('v')} not found`)
-    return c.json({ version: Number(c.req.param('v')), structure: s })
+    const v = Number(c.req.param('v'))
+    if (!Number.isInteger(v) || v < 0) throw badRequest('The version must be a whole number, e.g. /structure/versions/3')
+    const s = svc.version(a.projectId, v)
+    if (s === undefined) throw new SepareError(404, 'not_found', `Structure version ${v} not found`, { hint: 'GET /v1/projects/:pid/structure/versions lists the saved versions' })
+    return c.json({ version: v, structure: s })
   })
 
   // ---------------------------------------------------------------- resolve (project API)
