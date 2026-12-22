@@ -15,3 +15,4 @@ Summary:
 ### Fixed
 - **Hotspot & crop** no longer darkens the whole window when an image has a focal point; the shade stays on the image.
 - The message after publishing a release with one document reads "1 document is live".
+- **⌘K** lists an action that matches what you typed above "Ask Assistant", so Enter runs it.
