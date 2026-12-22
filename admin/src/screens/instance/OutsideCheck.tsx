@@ -133,7 +133,7 @@ function ProbeSetting({ probe: p }: { probe: ReachProbeView | undefined }) {
           <div className="space-y-2">
             <Label htmlFor="reach-probe-url">Probe URL</Label>
             <Input id="reach-probe-url" value={url} onChange={(e) => setUrl(e.target.value)} aria-invalid={(!!url.trim() && !validUrl(url)) || undefined} placeholder={p.defaultUrl} autoComplete="off" spellCheck={false} className="font-mono" />
-            <p className="text-xs text-muted-foreground">The default is <span className="break-all font-mono">{p.defaultUrl}</span>. Any Separe server with the Reachability probe module on answers at <span className="font-mono">/v1/reach-probe</span>.</p>
+            <p className="text-xs text-muted-foreground">The default is <span className="break-all font-mono">{p.defaultUrl}</span>. Any Separe server with “Be a probe for other servers” on answers at <span className="font-mono">/v1/reach-probe</span>.</p>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>

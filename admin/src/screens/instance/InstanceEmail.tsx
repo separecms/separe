@@ -58,7 +58,7 @@ function InstanceEmailSettingsPanel() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   return (
     <>
-      <PageHeader title="Email" description="How this server sends email: account emails (invitations, password resets, security notices) and every project that keeps the server default. Projects can use their own provider in Settings › Email when the email module is on." />
+      <PageHeader title="Email" description="How this server sends email: account emails (invitations, password resets, security notices) and every project that keeps the server default. Projects can use their own provider in Settings › Email." />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !v ? <div className="space-y-4" aria-busy="true"><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-96 rounded-xl" /></div>
         : (
