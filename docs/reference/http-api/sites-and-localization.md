@@ -30,12 +30,18 @@ A project can serve several websites from one content set, and manage its langua
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/sites` | `content:read` | `{ sites, locales, defaultLocale, fallbacks }`: the sites, and the project's languages read from `settings.i18n`. |
-| PUT | `/v1/projects/:projectId/sites` | `admin` | Replace the sites: `{ sites, force?, dryRun? }`. The only write of sites. |
+| PUT | `/v1/projects/:projectId/sites` | `admin` | Replace the sites: `{ sites, assign?, force?, dryRun? }`. The only write of sites. |
 | GET | `/p/:projectId/v1/sites` | public when the default dataset is public or the schema is exposed; otherwise `content:read` | The site list for websites (host → site mapping). |
 | GET | `/p/:projectId/v1/i18n/coverage/:dataset` | `content:read` | Translation coverage per type and locale, counted over the documents you may read. |
 
 - **PUT `/v1/projects/:projectId/sites`**: `dryRun` and `force` are read from the body or the query.
   - A change to a site's `url` or `i18n` (`languages`, `defaultLanguage`, `routing`, `frontPage`) adds `urlImpact` to the answer. Changed URLs answer `308` after the save.
+  - `assign: { sites: ["main"], types?: { "<type>": ["main", "blog"] } }` gives the documents of site-scoped types that are on none of `sites` to those sites, before the sites are saved ([Add a second website](../../guides/multisite.md#add-a-second-website)). It needs `content:publish` for these types.
+    - `assigned` in the answer: how many documents got a site.
+    - When it fails halfway, the sites stay as they were. `details.assigned` counts the documents that are done, and the same request continues.
+    - `400 bad_request` for an unknown site or a type that is not site scoped, `409 dataset_frozen` and `403 forbidden` before anything is written, in dry runs too.
+  - `unassigned: { documents, types: [{ type, title, documents }], datasets: [{ dataset, documents }] }` when documents are on none of the sites. A dry run counts them before `assign`; after a save it counts what is left.
+  - `elsewhere`: the first sites of a project, and this many documents name only other sites of the list than the first.
   - `409 path_conflict` when two documents would share a URL. `force` saves anyway.
   - `409 site_in_use` when a removed site is still used by documents. With `force`, its per-site singletons go to the Trash (`trashed`). Adding the site again restores them (`restored`).
   - The change is refused, not half done: `409 dataset_frozen` when a dataset holding singletons to move is frozen, `403 forbidden` when the caller may not move them there. A dry run reports the same.

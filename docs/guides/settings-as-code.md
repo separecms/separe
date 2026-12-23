@@ -91,6 +91,7 @@ The file is `separe.settings.json` next to `separe.config.*`. `settings: './conf
 
 - **Everything is checked first, against the project as it is.** Unknown keys, secrets, plugins this server does not have, datasets the project does not have and invalid values are listed together, and nothing is written (`422 invalid_settings_file`).
 - **Ids of another project are dropped.** Alert webhooks (`analytics.alerts.webhooks`) that are not the project's, and plugin image options that name an asset it does not have, are left out, with a warning each.
+- **It gives no documents to a site.** When documents are on none of the file's `sites`, the diff has a warning with their number. Add the site with `PUT …/sites` and `assign` first ([Add a second website](multisite.md#add-a-second-website)).
 - **It merges.** A key the file leaves out stays as it is. `null` clears a key. Lists, such as `sites` and a role's permissions, are replaced.
 - **It never deletes.** Plugins, roles, webhooks, notification channels and rules are matched by name (webhooks by name and dataset), forms by type, views by dataset and id, and instructions by level and slug, and created or updated. Remove one in the Studio or with the API.
 - **Modules first.** `settings.modules` is saved before the other settings and sections. A file that turns the AI, Forms or notifications module on can carry its `ai`, `forms` or `notifications` section. A file that turns a module off and changes its section is refused (`module_disabled`).
