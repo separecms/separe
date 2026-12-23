@@ -99,6 +99,8 @@ test("an editor's sidebar: Dashboard, Content, Media, Tasks, the pins and a sear
     await expect(more.getByTestId('more-pin-releases')).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
     await page.getByTestId('nav-pinned').getByRole('link', { name: 'Releases' }).click()
+    await expect(page.getByTestId('nav-pinned').getByRole('link', { name: 'Releases' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('nav-more')).not.toHaveAttribute('aria-current', /.+/) // the pin is the open tool, not More
     await expect(page).toHaveURL(/\/releases$/)
     await page.getByTestId('nav-pinned').getByRole('listitem').first().hover()
     await page.getByTestId('pin-menu').click()

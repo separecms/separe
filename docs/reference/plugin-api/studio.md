@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugin API: Studio plugins
@@ -489,7 +489,7 @@ A media file's page and its quick look (image fields and pickers) are built from
 
 The core sections and their order:
 
-- side: `alt-text` 10, `details` (title, description, tags) 20, `rights` (credit and licence) 30, `focal-point` 40, `optimization` 50;
+- side: `visibility` 5, `alt-text` 10, `details` (title, description, tags) 20, `rights` (credit and licence) 30, `focal-point` 40, `optimization` 50;
 - tabs: `file` 10, `usage` 20, `urls` 30, `versions` 40, `history` 50, `similar` 60.
 
 So a side panel with `order: 15` sits between **Alt text** and **Title, description and tags**. In the quick look, side sections are in its **Details** tab.

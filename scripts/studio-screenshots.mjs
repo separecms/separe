@@ -45,12 +45,14 @@ const SHOTS = [
   }],
   ['studio-ai-assist', 'mock', 'light', async (page, t) => {
     await openPost(page, t)
+    await page.getByRole('tab', { name: 'All fields' }).click() // the Content tab is the article layout, without the fields' labels
     await scrollField(page, 'excerpt')
     await page.getByRole('button', { name: 'AI assist for Excerpt' }).click()
     await page.getByRole('menuitem', { name: 'Shorten' }).waitFor()
   }],
   ['studio-writing-mode', 'demo', 'light', async (page, t) => {
     await openPost(page, t)
+    await page.getByRole('tab', { name: 'All fields' }).click()
     await page.locator('[data-path="body"]').getByTestId('pt-expand').click()
     await page.getByTestId('writing-mode').waitFor()
   }],
@@ -70,7 +72,7 @@ const SHOTS = [
   }],
   ['studio-automation-canvas', 'demo', 'light', async (page, t) => {
     await page.goto(`${t.base}${t.p}/automations/lead-routing`)
-    await page.getByText('Classify the request').waitFor()
+    await page.locator('[data-canvas-node="classify"]').waitFor()
   }],
   // 0.54 (TES-447, TES-448): the demo's Notion-style Editorial handbook (a private type in production): its home with the
   // page sidebar and the saved table and board views.

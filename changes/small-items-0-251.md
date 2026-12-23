@@ -12,3 +12,7 @@ Summary:
 - **`separe demo` again** keeps the demo projects that are there, as they are, and creates the missing ones. It says what it kept and how to start over. A project of yours with the name of a demo project is left alone ([Reset the demo](docs/getting-started/demo.md#reset-the-demo)).
 - **`separe demo --json`** has `kept`, the demo projects that were there. `tokens` is `null` when the Demo site was one of them ([demo](docs/reference/cli/server.md#demo-json)).
 - **`/llms-full.txt`** lists the pages of error codes as links; the overview that says which page has a code stays in the file ([Meta and MCP](docs/reference/http-api/meta-and-mcp.md)).
+
+### Fixed
+- **The sidebar** marks one tool as open: More is not highlighted next to an open pinned tool.
+- **The Next.js example** installs with `npm ci`: its lockfile had a client older than the example needs.

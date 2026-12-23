@@ -94,7 +94,7 @@ export function ProjectNavTools({ collapsed, dashboard, tools, renderItem, onNav
             ))], 'Open from More')}
           </div>
         )}
-        <MoreTools collapsed={collapsed} tools={hidden} current={!open} pins={pins} unavailable={pinned.filter((x) => !x.available).map((x) => x.pin)} onNavigate={onNavigate}
+        <MoreTools collapsed={collapsed} tools={hidden} pins={pins} unavailable={pinned.filter((x) => !x.available).map((x) => x.pin)} onNavigate={onNavigate}
           onPin={(t) => actions.pin.mutate({ target: pinTarget.tool(t.id), label: t.label })}
           onUnpin={(x) => actions.unpin.mutate({ id: x.id, label: x.label })} pinTargetOf={(t) => pinTarget.tool(t.id)} />
       </div>
@@ -125,11 +125,10 @@ function PinMenu({ pin, first, last, onUnpin, onMove }: { pin: Pin; first: boole
 /**
  * More: the tools the role's sidebar leaves out, grouped by section, with a search (the palette's matcher). Each row
  * opens its tool; its pin button keeps it in the sidebar. Counts are quiet numbers. Pins whose target is gone are
- * listed at the end, to remove.
+ * listed at the end, to remove. More itself is never the current entry: an open tool has its pinned or temporary row.
  */
-function MoreTools({ collapsed, tools, current = true, pins, unavailable, onPin, onUnpin, pinTargetOf, onNavigate }: {
-  collapsed: boolean; tools: NavToolEntry[]
-  /** More is the current entry while one of its tools is open, unless that tool has its own (temporary) row. */ current?: boolean; pins: Pin[]; unavailable: Pin[]
+function MoreTools({ collapsed, tools, pins, unavailable, onPin, onUnpin, pinTargetOf, onNavigate }: {
+  collapsed: boolean; tools: NavToolEntry[]; pins: Pin[]; unavailable: Pin[]
   onPin: (t: NavToolEntry) => void; onUnpin: (x: Pin) => void; pinTargetOf: (t: NavToolEntry) => string; onNavigate?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -138,7 +137,6 @@ function MoreTools({ collapsed, tools, current = true, pins, unavailable, onPin,
   const full = pins.length >= PIN_LIMIT
   const shown = useMemo(() => (q.trim() ? tools.filter((t) => matchScore(q.trim(), t.label, t.hint ?? '') > 0) : tools), [tools, q])
   const groups = NAV_SECTIONS.map((s) => ({ s, items: shown.filter((t) => t.section === s.id) })).filter((g) => g.items.length)
-  const active = current && tools.some((t) => t.active)
   // Arrow keys move between the rows' links; from the search field, Down enters the list.
   const onKeys = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -149,9 +147,9 @@ function MoreTools({ collapsed, tools, current = true, pins, unavailable, onPin,
     links[Math.max(0, Math.min(links.length - 1, i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)))].focus()
   }
   const trigger = (
-    <button type="button" data-nav="more" data-testid="nav-more" aria-current={active ? 'page' : undefined}
+    <button type="button" data-nav="more" data-testid="nav-more"
       className={cn('relative flex h-8 items-center gap-2.5 rounded-md text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent/60',
-        collapsed ? 'w-8 justify-center' : 'w-full px-2.5', active && 'bg-accent text-accent-foreground')}>
+        collapsed ? 'w-8 justify-center' : 'w-full px-2.5')}>
       <MoreHorizontal className="size-4 shrink-0" /><span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate text-left'}>More</span>
     </button>
   )
