@@ -48,7 +48,7 @@ const GAP = '\uFFFC'
 /**
  * `text` as the card draws it: emoji and characters no font has (`drawn(char)` is false) are taken out, and the gap they
  * leave is closed. `{ text, emoji, missing }`: the two lists name each thing left out once. A text of which no letter
- * and no digit is left is empty.
+ * and no digit is left is empty, and so is one that lost its letters and kept only a number: "2026" is not the title.
  */
 export function drawable(text, drawn) {
   const emoji = new Set(), missing = new Set()
@@ -70,7 +70,8 @@ export function drawable(text, drawn) {
     const next = all[at + gap.length]
     return !at || !next || /[,.;:!?)\]]/.test(next) || !/\s/.test(gap) ? '' : ' '
   })
-  return { text: /[\p{L}\p{N}]/u.test(closed) ? closed : '', ...lists }
+  const rest = lists.missing.some((c) => /\p{L}/u.test(c)) ? /\p{L}/u : /[\p{L}\p{N}]/u
+  return { text: rest.test(closed) ? closed : '', ...lists }
 }
 
 /** Does the text read from right to left? Its first letter decides, as in a browser's dir="auto". */

@@ -138,6 +138,8 @@ test('scripts: Greek, Cyrillic, Vietnamese, Hebrew and Thai ship with the plugin
       assert.deepEqual(drawable(text, drawnBy(fontsFor([font], [], text))), { text, emoji: [], missing: [] }, `${s} in ${font}`)
     }
   }
+  assert.equal(leftOut('发布 2026').text, '') // a number alone is not the title
+  assert.equal(leftOut('🚀 2026').text, '2026')
   assert.deepEqual(leftOut('Mixed 发布 title'), { text: 'Mixed title', emoji: [], missing: ['发', '布'] })
   assert.equal(leftOut('最初のページ').text, '')
   assert.equal(fontsFor(['Inter'], [], 'Latin only').length, 4) // a Latin card loads what it needs

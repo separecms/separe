@@ -431,7 +431,7 @@ Without it, card routes answer `503 seo_renderer_missing`, and the Share images 
 
 ## Troubleshooting
 
-**The card shows the name of the website instead of a title.** The document has no title, or its title has only emoji or letters no font has. Write a title, or name the field that has it with `options.og.title`.
+**The card shows the name of the website instead of a title.** The document has no title, or its letters are only emoji or ones no font has. Write a title, or name the field that has it with `options.og.title`.
 
 **Letters are missing on the card.** The fonts of the card do not have them. The **Share image** tab names the letters and a font to install.
 
