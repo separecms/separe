@@ -24,7 +24,7 @@ export function mcpTools() {
       name: 'seo_card_templates',
       egress: false,
       title: 'Share card templates and settings',
-      description: 'Everything about generated share images (og:image) in this project: the renderer, the templates (built in and from the schema), each document type with whether it gets cards and why (\`covered\`, \`source\` = private, code (options.og), settings or default, and \`reason\` = private_type, off_in_code, on_in_code, turned_off, turned_on, has_url or no_url; private types never get cards) and its template (`problem`: it does not exist), problems in the settings, and the disk cache. Start here. Each type row is short by default; `type` (one type) or detail: true adds the GROQ-lite expressions that fill the card (title, subtitle, eyebrow, image, alt) with their source, the theme in effect and the tokens the code locks; detail also lists suggested Google Fonts.',
+      description: 'Everything about generated share images (og:image) in this project: the renderer, the templates (built in and from the schema), each document type with whether it gets cards and why (\`covered\`, \`source\` = private, code (options.og), settings or default, and \`reason\`; private types never get cards) and its template (`problem`: it does not exist), problems in the settings, and the disk cache. Start here. Each type row is short by default; `type` (one type) or detail: true adds the GROQ-lite expressions that fill the card (title, subtitle, eyebrow, image, alt) with their source, the theme in effect and the tokens the code locks; detail also lists suggested Google Fonts.',
       inputSchema: props({ type: S('One document type in full'), detail: { type: 'boolean', description: 'Every type in full, and suggested Google Fonts' } }),
       permission: 'content:read',
       run: async ({ type, detail } = {}, ctx) => {
@@ -40,7 +40,7 @@ export function mcpTools() {
       name: 'seo_card_preview',
       egress: false,
       title: 'Preview a share card',
-      description: 'Render the share card of one document and return its values, sources and URL. perspective "drafts" (default) shows unpublished edits; "published" what websites get. `template`, `theme` and `siteName` try another template, theme tokens or site name without saving. `notes`: what the card leaves out (emoji, characters its fonts lack) and what to do. includeImage returns the JPEG as base64. The `url` (published) is the og:image websites use; it changes when the card changes.',
+      description: 'Render the share card of one document and return its values, sources and URL. perspective "drafts" (default) shows unpublished edits; "published" what websites get. `template`, `theme` and `siteName` try others without saving. `notes`: what the card leaves out (emoji, characters its fonts lack) and what to do. includeImage returns the JPEG as base64. The `url` (published) is the og:image websites use; it changes with the card.',
       inputSchema: props({
         id: S('Document id'), perspective: S('drafts (default) or published', { enum: ['drafts', 'published'] }),
         template: S('A template name to try (seo_card_templates lists them)'), theme: THEME,
