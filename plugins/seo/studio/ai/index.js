@@ -7,6 +7,7 @@ import {
   EmptyState, ErrorState, Link, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent,
   TabsList, TabsTrigger, api, cn, icons, usePluginApi, usePluginOptions, useProject, useQuery,
 } from '@separecms/studio'
+import { REASONS, appliesTo } from '../lib/applies.js'
 import { citationReadiness } from './lib/readiness.js'
 import { firewallConflicts, firewallPresets, firewallRules } from './lib/policy.js'
 import { useLlmsEditor } from './llms-state.js'
@@ -46,16 +47,15 @@ function CheckRow({ check }) {
       check.fix && check.status !== 'pass' ? h('p', { className: 'text-xs leading-relaxed text-foreground/80' }, check.fix) : null))
 }
 
-const routedTypes = (project) => Object.keys(project?.settings?.i18n?.permalinks ?? {})
-
 // ------------------------------------------------------------------------------------------------ document panel
 
 function ReadinessPanel({ id, document, typeDef, locale }) {
   const options = usePluginOptions(NAME)
-  const { project, locales } = useProject()
+  const { project, locales, can, to } = useProject()
   const geo = usePluginApi(NAME)
-  const types = Array.isArray(options.panelTypes) && options.panelTypes.length ? options.panelTypes : routedTypes(project)
-  const relevant = !types.length || types.includes(typeDef.name)
+  // TES-958: the types SEO applies to (Content types in the SEO settings), like every other SEO feature.
+  const row = useMemo(() => appliesTo(typeDef, { options, settings: project?.settings ?? {} }), [typeDef, options, project])
+  const relevant = !!row?.on
   const base = String(id ?? '').replace(/^drafts\./, '')
   const q = useQuery({
     queryKey: ['plugin', NAME, project.id, 'audit', base, locale],
@@ -70,7 +70,9 @@ function ReadinessPanel({ id, document, typeDef, locale }) {
   }, q.data?.facts ?? {}), [document, locale, locales, options, q.data])
 
   if (!relevant) {
-    return h(EmptyState, { icon: icons.Info, title: 'Not a page type' }, `AI readiness is shown for ${types.join(', ')}. Change it under Settings › Modules & plugins › AI visibility › Configure › AI readiness.`)
+    return h(EmptyState, { icon: icons.Info, title: `Not used for ${row?.title ?? typeDef.title ?? typeDef.name}`,
+      action: can('admin') && row && !row.locked ? h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: to('settings', 'plugin-settings', NAME, 'content') }, 'Open Content types')) : undefined },
+    `AI readiness shows on the types that get SEO. ${REASONS[row?.reason] ?? 'This type does not get it'}.`)
   }
   const failing = live.checks.filter((c) => c.status === 'fail' || c.status === 'warn')
   const passing = live.checks.filter((c) => c.status === 'pass' || c.status === 'skip')
@@ -125,7 +127,7 @@ function CrawlersTab({ robots }) {
     conflicts.map((c) => h(Alert, { key: c.code, variant: c.level === 'warning' ? 'destructive' : undefined }, h(icons.AlertTriangle, null), h(AlertTitle, null, c.level === 'warning' ? 'Firewall conflict' : 'Note'), h(AlertDescription, null, `${c.message} ${c.hint ?? ''}`))),
     // 1. What the policy says, per kind of AI crawler.
     h(Card, null,
-      h(CardHeader, null, h(CardTitle, null, 'Policy'), h(CardDescription, null, `Which AI crawlers may visit the website. Change it under Settings › Modules & plugins › AI visibility › Configure › AI crawlers (project "${project.name}").`)),
+      h(CardHeader, null, h(CardTitle, null, 'Policy'), h(CardDescription, null, `Which AI crawlers may visit the website. Change it under Settings › Modules & plugins › SEO › Configure › AI crawlers (project "${project.name}").`)),
       h(CardContent, { className: 'grid gap-3 sm:grid-cols-3' },
         card('Training crawlers', 'training', robots.policy.training, 'Keeps content out of future models. No effect on AI search.'),
         card('Search and citation crawlers', 'search', robots.policy.search, 'Blocking removes the site from AI answers and citations.'),
@@ -152,7 +154,7 @@ function HitsTab() {
   if (q.isLoading) return h(Loading)
   if (q.error) return h(ErrorState, { error: q.error, onRetry: () => q.refetch() })
   const r = q.data
-  if (r.tracking === 'off') return h(EmptyState, { icon: icons.Eye, title: 'Hit counting is off', variant: 'card' }, 'Turn on "Count AI crawler hits" under Settings › Modules & plugins › AI visibility › Configure › AI crawlers.')
+  if (r.tracking === 'off') return h(EmptyState, { icon: icons.Eye, title: 'Hit counting is off', variant: 'card' }, 'Turn on "Count AI crawler hits" under Settings › Modules & plugins › SEO › Configure › AI crawlers.')
   if (!r.total) return h(EmptyState, { icon: icons.Eye, title: 'No AI crawler visits counted yet', variant: 'card' }, 'Visits are counted when the website serves llms.txt and Markdown through the SEO helper (separe/next/seo), or reports page hits with seo.reportHit().')
   const tile = (label, n) => h('div', { key: label, className: 'space-y-1 rounded-xl border bg-card p-4' }, h('div', { className: 'text-xs text-muted-foreground' }, label), h('div', { className: 'text-2xl font-semibold tabular-nums' }, n.toLocaleString()))
   return h('div', { className: 'space-y-6' },
@@ -212,7 +214,7 @@ function GeoTool() {
     h(PageHeader, {
       title: 'AI visibility', icon: icons.Sparkles,
       description: 'How AI answer engines see the website: its llms.txt and Markdown pages, which AI crawlers may visit, and which pages are ready to be cited.',
-      actions: h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: to('settings', 'plugin-settings', NAME, 'llms'), 'data-testid': 'tool-settings' }, h(icons.Settings, { className: 'size-4', 'aria-hidden': true }), 'Settings')),
+      actions: h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: to('settings', 'plugin-settings', NAME, 'crawlers'), 'data-testid': 'tool-settings' }, h(icons.Settings, { className: 'size-4', 'aria-hidden': true }), 'Settings')),
     }),
     h(Tabs, { value: tab, onValueChange: choose },
       h('div', { className: 'overflow-x-auto' }, h(TabsList, null, TABS.map((t) => h(TabsTrigger, { key: t.value, value: t.value }, t.label)))),

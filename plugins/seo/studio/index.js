@@ -388,15 +388,17 @@ const PAGE_SIZE = { min: 100, max: 50_000 }
 const hasValue = (v) => v !== undefined && v !== null && v !== ''
 
 /**
- * The sitemap settings (per site): which types SEO applies to with pages are listed, each with its
- * change frequency and priority, the image entries and the URLs per file. A type's options.seo.sitemap in the schema
+ * The sitemap settings (per site): the change frequency and priority of each type SEO applies to with pages, the image
+ * entries and the URLs per file. TES-964: which types are listed is set in Settings › Languages & URLs; the list shows the
+ * result and why a type is left out, and a stored "exclude" can be taken out here. Only one site's exception (this type is
+ * not in this site's sitemap) has its switch here, because Languages & URLs has no switch per site. A type's options.seo.sitemap in the schema
  * wins and shows "Set in code". `value` is this level's raw `sitemap` value. With `inherited` (the project's raw value),
  * it edits one site: each setting shows whether the site sets it (a badge with the site's name) or uses the setting of
  * all sites, with a reset per setting; a site keeps only what differs from the project. `onChange` gets the next raw
  * value (undefined: nothing set at this level).
  */
 function SitemapEditor({ value, onChange, readOnly, inherited, siteName, idPrefix = 'seo-sm' }) {
-  const { schema } = useProject()
+  const { schema, project, to } = useProject()
   // The types SEO applies to that have pages (a URL), by title with the name as secondary text.
   const rows = useAppliesRows().filter((r) => r.on && r.hasUrl)
   const codeOf = (t) => codeSitemap((schema?.types ?? []).find((x) => x.name === t))
@@ -437,7 +439,10 @@ function SitemapEditor({ value, onChange, readOnly, inherited, siteName, idPrefi
   }
   const resetRule = (t) => { const v = ownValue(); emit({ ...v, types: v.types.filter((r) => r.type !== t) }) }
   const setKey = (k, val) => emit({ ...ownValue(), [k]: val })
-  const excluded = (t) => codeOf(t) === false || rule(t).exclude === true
+  const excluded = (t) => rule(t).exclude === true
+  const offInUrls = (t) => project?.settings?.i18n?.permalinks?.[t]?.sitemap?.include === false
+  /** Why the sitemap leaves the type out, or null when it lists it. */
+  const leftOut = (t) => (codeOf(t) === false ? 'Left out in the schema' : offInUrls(t) ? 'Left out in Languages & URLs' : excluded(t) ? (siteSetsType(t) && hasValue(ownRule(t).exclude) ? 'Left out of this site\'s sitemap' : 'Left out by a stored rule of the SEO settings') : null)
   const siteBadge = () => h(Badge, { variant: 'secondary', className: 'h-5 shrink-0 px-1.5 text-[11px] font-medium', 'data-testid': 'seo-sm-site-value' }, siteName ? `${siteName} only` : 'This site only')
   const reset = (label, onClick, testId) => h(Tooltip, null,
     h(TooltipTrigger, { asChild: true }, h(Button, { type: 'button', variant: 'ghost', size: 'icon', className: 'size-8 shrink-0', disabled: readOnly, 'aria-label': label, 'data-testid': testId, onClick }, h(icons.RotateCcw, { className: 'size-3.5', 'aria-hidden': true }))),
@@ -476,22 +481,25 @@ function SitemapEditor({ value, onChange, readOnly, inherited, siteName, idPrefi
         h(Select, { value: cur.servedFrom, disabled: readOnly, onValueChange: (v) => setKey('servedFrom', v) },
           h(SelectTrigger, { id: `${idPrefix}-served-from`, className: 'h-8 w-48', 'data-testid': 'seo-sm-served-from', 'aria-label': 'Served from' }, h(SelectValue)),
           h(SelectContent, null, h(SelectItem, { value: 'website' }, 'The website'), h(SelectItem, { value: 'separe' }, 'Separe (cross-submit)'))))),
-    // Grouped like Content (TypeTreeList); each row: listed or not, change frequency and priority.
+    h('p', { className: 'text-xs text-muted-foreground' }, 'Which types the sitemap lists is set per type in ',
+      h(Link, { to: to('settings', 'languages'), className: 'font-medium text-foreground underline underline-offset-2', 'data-testid': 'seo-sm-types-link' }, 'Settings › Languages & URLs'), site ? '. A switch here leaves a type out of this website only.' : ', under Permalinks.'),
+    // Grouped like Content (TypeTreeList); each row: listed or not (and why), change frequency and priority.
     rows.length ? h(TypeTreeList, {
       rows, label: 'Content types in the sitemap', storageKey: site ? 'seo-sitemap-site' : 'seo-sitemap', testId: 'seo-sitemap-types',
-      isOn: (r) => !excluded(r.type), summary: (n, total) => `${n} of ${total} listed`,
-      rowProps: (r) => ({ 'data-testid': `seo-sitemap-${r.type}`, 'data-on': excluded(r.type) ? 'false' : 'true', 'data-site-value': siteSetsType(r.type) ? 'true' : 'false' }),
+      isOn: (r) => !leftOut(r.type), summary: (n, total) => `${n} of ${total} listed`,
+      rowProps: (r) => ({ 'data-testid': `seo-sitemap-${r.type}`, 'data-on': leftOut(r.type) ? 'false' : 'true', 'data-site-value': siteSetsType(r.type) ? 'true' : 'false' }),
       renderBadges: (r) => {
         const code = codeOf(r.type)
         return h(Fragment, null, code !== null && code !== undefined ? h(LockedInCode, { what: 'options.seo.sitemap' }) : null, siteSetsType(r.type) ? siteBadge() : null)
       },
-      renderDetail: (r) => (excluded(r.type) ? 'Left out of the sitemap' : 'Listed'),
+      renderDetail: (r) => leftOut(r.type) ?? 'Listed',
       renderControl: ({ type: t, title }) => {
         const code = codeOf(t)
         const codeFreq = code && code.changefreq
         const codePriority = code && code.priority !== undefined
         return h(Fragment, null,
-          h(Switch, { checked: !excluded(t), disabled: readOnly || code === false, 'aria-label': `List ${title} pages`, onCheckedChange: (v) => setRule(t, { exclude: !v }) }),
+          site ? h(Switch, { checked: !leftOut(t), disabled: readOnly || code === false || offInUrls(t), 'aria-label': `List ${title} pages`, onCheckedChange: (v) => setRule(t, { exclude: !v }) })
+            : excluded(t) && code !== false ? h(Button, { type: 'button', variant: 'outline', size: 'sm', disabled: readOnly, 'aria-label': `Remove the rule that leaves ${title} out`, 'data-testid': `seo-sm-include-${t}`, onClick: () => setRule(t, { exclude: false }) }, 'Remove the rule') : null,
           h('span', { className: 'flex items-center gap-1.5 text-xs text-muted-foreground' }, 'Changes',
             h(Select, { value: (codeFreq || rule(t).changefreq) ?? 'auto', disabled: readOnly || !!codeFreq, onValueChange: (v) => setRule(t, { changefreq: v === 'auto' ? undefined : v }) },
               h(SelectTrigger, { className: 'h-8 w-28 text-foreground', 'aria-label': `${title} change frequency` }, h(SelectValue)),

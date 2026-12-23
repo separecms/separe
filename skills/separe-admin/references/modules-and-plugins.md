@@ -39,7 +39,7 @@ Preview links have five settings per project: `get_settings` and `update_setting
 
 The parts of `workspace` have no settings of their own: files on comments and posts are at most 25 MB and 10 per comment (images, PDF, office files, text, CSV, ZIP), within the organization's storage quota; reactions are always on; each person chooses in Account › Notifications whether their emails come at once or in the daily digest. With comments on, every document type except forms has comments; a type opts out with `options.comments: false` in the schema (`upsert_type`, or `separe.config.ts` while the schema is managed in code).
 
-Settings of `feeds` (Settings › Feeds: Website feeds, Custom feeds, Delivery; project admins):
+Settings of `feeds` (Settings › Feeds: Website feeds, Custom feeds; project admins):
 
 - Read `get_settings { section: "feeds" }`: every type with `enabled`, `source` and, when it cannot have a feed, `unavailable` (`private`, `locked`, `no_urls`) with the `reason`; each site's feed URLs; the WebSub stats.
 - Switch a type on: `update_settings { section: "feeds", value: { types: { "post": { enabled: true, fullContent: true, limit: 30 } } }, dryRun: true }`, then without `dryRun`. Feeds are opt-in. `terms: true` and `authors: true` add a feed per taxonomy term and per author; `hub` sets a WebSub hub (a public address).

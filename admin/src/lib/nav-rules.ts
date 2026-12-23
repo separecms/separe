@@ -49,10 +49,10 @@ export interface SettingsHit { id: string; label: string; tab?: { id: string; la
 
 /**
  * Settings search, in the navigation's order: a section whose label, hint or id has every word, then
- * its tabs that the words name (every word in "<section> <tab>", one of them in the tab's label). Case and accents are
- * ignored.
+ * its tabs that the words name (every word in "<section> <tab> <the tab's hint>", one of them in the tab's label or
+ * hint). Case and accents are ignored.
  */
-export function searchSettings(sections: { id: string; label: string; hint: string; pages?: { id: string; label: string }[] }[], q: string): SettingsHit[] {
+export function searchSettings(sections: { id: string; label: string; hint: string; pages?: { id: string; label: string; hint?: string }[] }[], q: string): SettingsHit[] {
   const words = queryWords(q)
   if (!words.length) return []
   const all = (text: string) => { const t = fold(text); return words.every((w) => t.includes(w)) }
@@ -61,7 +61,7 @@ export function searchSettings(sections: { id: string; label: string; hint: stri
   for (const s of sections) {
     if (all(`${s.label} ${s.hint} ${s.id}`)) out.push({ id: s.id, label: s.label })
     const tabs = (s.pages?.length ?? 0) > 1 ? s.pages! : []
-    for (const t of tabs) if (t.label !== s.label && some(t.label) && all(`${s.label} ${t.label}`)) out.push({ id: s.id, label: s.label, tab: t })
+    for (const t of tabs) if (t.label !== s.label && some(`${t.label} ${t.hint ?? ''}`) && all(`${s.label} ${t.label} ${t.hint ?? ''}`)) out.push({ id: s.id, label: s.label, tab: t })
   }
   return out
 }

@@ -95,15 +95,17 @@ An address of a section that is not listed opens your first section.
 
 The sections:
 
-- **General**: the project name, project ID and default dataset.
-  - **Advanced** (collapsed; the defaults suit most sites): `exposeSchema`, a link to **Settings › Media**, the revision history limits with **Clean up now**, and the delivery cache times.
+- **General**: the project name, project ID, time zone and default dataset.
+  - **Time zone**: the zone the calendar, reminders, digests, forms, formulas and preview pages go by (`settings.timeZone`). UTC until you pick one.
   - **Transfer project** (administrators of the project's organization and the instance admin): **Transfer…** moves the project to another organization, with a preview first ([Transferring a project](../organizations.md#transferring-a-project)).
   - **Archive project** (admins): makes the project read-only and hides it from the project list. A banner on every page of an archived project offers **Unarchive**. See [Archiving a project](../access-control.md#archiving-a-project).
   - **Delete project** (project owners and admins, the organization's administrators and the instance admin): turns off its website and API at once and removes it for everyone. Type the project ID to confirm. It can be restored for 90 days ([Deleted projects](../projects.md#deleted-projects)).
 - **Websites**: the one place to connect a website.
   - **Connect a website** asks for the address and framework. It allows the address (CORS), sets the draft preview URL, makes a preview secret when the project has none, creates a read token, and shows the values for the site's env file.
-  - **Draft preview**: the preview URL, secret and extra preview origins, with **Test preview URL** ([Visual editing](../visual-editing.md#security)).
-  - **Sites**: the websites served from the project, with URLs, preview URLs and locales ([Multisite](../multisite.md)).
+  - **Draft preview**: the preview URL and the preview secret, with **Test preview URL** ([Visual editing](../visual-editing.md#set-up-a-site)).
+  - **Add website** publishes the same content to several websites ([Multisite](../multisite.md)). **Your websites** then lists them. Open one to change its name, address, preview URL and languages. The arrows change the order, and the first website is the one links use when a document is on several.
+  - **Advanced**: other addresses that Presentation may show ([Preview origins](../visual-editing.md#security)). With several websites, also **Shared preview URL**, for those without their own.
+  - One **Save websites** saves the whole page.
 - **Languages & URLs**: two tabs.
   - **Languages & URLs**: languages, default language, fallback chains, URL structure, permalinks, app routes and a coverage report ([URLs and routing](../urls-and-routing.md#10-the-studio)).
   - **Redirects**: managed redirects with CSV import and export ([Redirect manager](../urls-and-routing.md#redirect-manager)).
@@ -114,12 +116,15 @@ The sections:
   - The Structure is defined in code with `defineStructure` and deployed with the schema. The JSON is editable only while the schema is edited live.
   - **Checks** lists validation and coverage. Every problem shows with its path, message and hint.
   - When the stored Structure points at missing document types, admins can **Reset to default Structure**. It runs a dry run first, and works also while the code owns the Structure.
-- **Media**: image optimization (optimized delivery of plain image URLs, resize on upload), photo metadata and credit from the file, upload size limits (with the server's limits shown), the alt text policy and inline PDFs ([Media settings](../images-and-media.md#media-settings)).
-  - **Maps** (at the end of the page): the map style of map fields. See [Maps](../maps.md#change-the-map-style).
+- **Media**: two tabs.
+  - **Media**: image optimization (optimized delivery of plain image URLs, resize on upload, sizes made ahead), photo metadata and credit from the file, the alt text policy, AI tags for new images and image presets ([Media settings](../images-and-media.md#media-settings)).
+    - **Advanced** has the numbers: sizes, qualities, cropped shapes, limits of AI tags, upload size limits (with the server's limits shown) and PDFs in the browser. It opens by itself when the project uses a value that is not the default.
+    - **Presets only**, under the image presets, refuses other sizes of public images ([Presets only](../images-and-media/images.md#presets-only)).
+  - **Embeds and maps**: the Meta app token of [social embeds](../social-embeds.md#instagram-and-facebook-the-meta-app-token), and the map style of map fields ([Maps](../maps.md#change-the-map-style)).
     - OpenFreeMap is the default and needs no key.
-    - You can pick another OpenFreeMap style, or a custom MapLibre style URL with an API key (MapTiler, Stadia).
-    - You can add an extra attribution line. A live preview shows the result.
-- **Feeds**: with the feeds module. In tabs: Website feeds (RSS, Atom and JSON), Custom feeds (XML, JSON and CSV) and Delivery ([Feeds](../feeds.md)).
+    - You can pick another OpenFreeMap style, or a custom MapLibre style URL with an API key (MapTiler, Stadia) and an extra attribution line.
+    - A live preview shows the result.
+- **Feeds**: with the feeds module. In two tabs: Website feeds (RSS, Atom and JSON, and where feeds are served under Advanced) and Custom feeds (XML, JSON and CSV) ([Feeds](../feeds.md)).
 - **AI**: whether the project has AI, who may use it, its models, budget, knowledge sources, instructions, agents and AI activity. It has four tabs: **Settings**, **Instructions**, **Agents** and **Activity** ([Server AI › Settings › AI in a project](../ai/projects.md#settings--ai-in-a-project)).
 - **Members**: up to six tabs.
   - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
@@ -143,6 +148,8 @@ The sections:
     - A robot gets a token instead: **New agent token** opens the Tokens tab's dialog with **Agent or robot** chosen.
     - The tab lists connected OAuth apps, and per-token limits and agent policies. **Edit** on a token also links it to a custom agent or removes the link.
     - An agent policy sets which tools wait for a person's approval: **Never ask**, a preset, **Ask before every change**, or chosen tool groups.
+    - **Public API description** (`exposeSchema`): anyone can read the API's `schema.json` and `llms.txt` without a token. Content still needs a public dataset. Admins change it.
+    - A project with its own [HTTP caching](../../self-hosting/performance-and-caching.md#configuration) times shows them here. They are set over the API.
     - The tab also holds the MCP URL, the agent guide and schema links, a link to the project's [instructions](../ai-instructions.md#the-instructions-screens) (what MCP agents read when they start) and AI assist, and links to the [Activity](../studio.md#activity) page.
   - **CORS origins**: origins allowed to call the API from browsers, with **Allow credentials**.
   - **Webhooks**: create, edit, enable and disable webhooks, send a test, and inspect deliveries with retry.
@@ -158,7 +165,7 @@ The sections:
 - **Data retention**: for project admins. One list of everything the project deletes by age, with how long it is kept: the activity log, the analytics request log, the email log, the AI log and conversations, revision history and the Trash (with trashed comments and discussions), webhook deliveries, automation runs and form submissions.
   - Change the days in the list and press **Save**. Each value is saved where it was, so the limits of the server still apply. The AI log's days belong to instance admins.
   - Fixed values (webhook deliveries) and values set per item (each form, each automation) are listed with where they are set.
-  - **Revision history** below the list sets how many of a document's newest revisions always stay and how autosaves are grouped. **Clean up now** shows what would be deleted before anything is.
+  - **Revision history** below the list sets how many of a document's newest revisions always stay. How the History panel groups autosaves is set over the API (`settings.history.groupWindowMinutes`, 10 minutes by default); another value is shown here. **Clean up now** shows what would be deleted before anything is.
   - The screens of the logs (Activity, Analytics settings, Email, Settings › AI) show the days with a link here; this is the only place that changes them. Agents: `get_settings` and `update_settings` with `section: "retention"`.
   - Data never outlives its days while a module is off: the analytics request log, the AI log, form submissions and automation runs are still cleaned up.
 - **Client details**: for project admins. How every log of the project keeps IP addresses, and what the project records about the client of submissions, activity and token use, within the server's limits: an area the server records can be turned off here ([Client details](../client-details.md)).

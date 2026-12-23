@@ -2,7 +2,12 @@
 // this project. "Agents" is only Separe's own AI agents (Settings › AI › Agents).
 import { Link } from 'react-router'
 import { BookText, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
+import { qk } from '@/lib/queries'
+import { toastError } from '@/lib/toast'
+import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/app/common'
 import { ConnectAgentCard, AGENT_PERMISSIONS, NEW_PROJECT_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog'
@@ -29,7 +34,9 @@ export function ConnectionsSettings() {
         <SettingRow label="MCP server" description="Streamable HTTP. Agents connect with just this URL and sign in with OAuth; ?project=<id> makes a project the default. Robots send a project token (the Tokens tab, kind “Agent or robot”) as a Bearer header.">
           <div className="flex items-center gap-2"><code className="flex h-9 min-w-0 flex-1 items-center truncate rounded-md border bg-muted/40 px-3 font-mono text-sm">{mcpUrl}</code><CopyButton text={mcpUrl} size="icon-sm" label="Copy MCP URL" /></div>
         </SettingRow>
-        <SettingRow label="Agent guide and schema" description={p.project.settings.exposeSchema ? 'The schema is public, so these work without a token.' : <>These need a token unless “Expose schema publicly” is on in <Link className="underline underline-offset-4" to={p.to('settings', 'general')}>General › Advanced</Link>.</>}>
+        <PublicDescription />
+        <HttpCaching />
+        <SettingRow label="Agent guide and schema" description={p.project.settings.exposeSchema ? 'The API description is public, so these work without a token.' : 'These need a token unless “Public API description” is on.'}>
           <ul className="space-y-2">{links.map(([label, href, desc]) => (
             <li key={href}><a href={href} target="_blank" rel="noreferrer" className="group flex items-start gap-3 rounded-lg border p-3 hover:bg-accent">
               <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-sm font-medium">{label}<ExternalLink className="size-3 text-muted-foreground" /></span><span className="block truncate font-mono text-xs text-muted-foreground">{href}</span><span className="block text-xs text-muted-foreground">{desc}</span></span>
@@ -58,5 +65,37 @@ export function ConnectionsSettings() {
         </SettingRow>
       </div>
     </div>
+  )
+}
+
+/** TES-968: settings.exposeSchema. One switch, saved at once. */
+function PublicDescription() {
+  const p = useProject()
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (exposeSchema: boolean) => p.papi.patchProject({ settings: { exposeSchema } }),
+    onSuccess: async (_, on) => { await qc.invalidateQueries({ queryKey: qk.project(p.pid) }); toast.success(on ? 'The API description is public' : 'The API description needs a token') },
+    onError: toastError,
+  })
+  const on = save.isPending ? save.variables : !!p.project.settings.exposeSchema
+  return (
+    <SettingRow label="Public API description" htmlFor="api-public-description" description="Anyone can read the schema and the API guide for agents (schema.json and llms.txt of the API) without a token. Content still needs a public dataset. Your website's own llms.txt is separate.">
+      <Switch id="api-public-description" checked={on} disabled={!p.can('admin') || !!p.project.archivedAt || save.isPending} onCheckedChange={(v) => save.mutate(v)} data-testid="api-public-description" />
+    </SettingRow>
+  )
+}
+
+/** The defaults of settings.cache (keep in sync with src/cache/settings.ts). */
+const CACHE_DEFAULTS = { maxAge: 60, staleWhileRevalidate: 600 }
+
+/** TES-968: how long public answers are cached is set over the API; a project with its own values sees them here. */
+function HttpCaching() {
+  const c = useProject().project.settings.cache ?? {}
+  const maxAge = c.maxAge ?? CACHE_DEFAULTS.maxAge, shared = c.sMaxAge ?? maxAge, stale = c.staleWhileRevalidate ?? CACHE_DEFAULTS.staleWhileRevalidate
+  if (maxAge === CACHE_DEFAULTS.maxAge && shared === maxAge && stale === CACHE_DEFAULTS.staleWhileRevalidate) return null
+  return (
+    <SettingRow label="HTTP caching" description={<>This project has its own times for public answers. Change them over the API (<code className="text-xs">settings.cache</code>).</>}>
+      <p className="text-sm tabular-nums" data-testid="api-http-caching">Browsers keep an answer for {maxAge} s, a CDN for {shared} s. Both may serve it for {stale} s more while they fetch a new one.</p>
+    </SettingRow>
   )
 }

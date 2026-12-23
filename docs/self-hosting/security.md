@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Security
@@ -530,7 +530,7 @@ Form uploads (private types) are stored outside the public store. They are only 
 ## Uploads and URL imports
 
 - **Type sniffing.** The MIME type is detected from the file's bytes. The client's `Content-Type` is ignored. Image endpoints refuse non-images (`415`).
-- **Size limits.** By default, 25 MB for images and 200 MB for files (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`), and 100 megapixels per image. A project can set lower limits in **Settings › Media**.
+- **Size limits.** By default, 25 MB for images and 200 MB for files (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`), and 100 megapixels per image. A project can set lower limits in **Settings › Media › Advanced**.
 - **SVG.** Uploaded SVGs are never parsed by the image library and never rasterized. Their size is read from the root element.
   - They are sanitized from an allow-list: no scripts, handlers, external references or entity expansion.
   - They are then still served with the sandboxing CSP, so scripts in them do not run on the CMS origin.
@@ -584,7 +584,7 @@ Setting `SEPARE_ALLOW_PRIVATE_NETWORK=0` forbids private addresses, even on a lo
 
 ## Reachability probe
 
-[Check from outside](site-address.md#check-from-outside) asks a probe on the internet to fetch the server's check token. The probe is `https://separe.dev/api/reach/` by default, or any Separe server with **Be a probe for other servers** on (**Server admin › Site address**, `POST /v1/reach-probe`). Both run the same code (`src/lib/reach-probe.ts`). A probe fetches URLs for strangers, so it is a server-side request forgery surface by design. The rules are narrow.
+[Check from outside](site-address.md#check-from-outside) asks a probe on the internet to fetch the server's check token. The probe is `https://separe.dev/api/reach/` by default, or any Separe server that is [a probe for other servers](site-address.md#be-a-probe-for-other-servers) (`POST /v1/reach-probe`). Both run the same code (`src/lib/reach-probe.ts`). A probe fetches URLs for strangers, so it is a server-side request forgery surface by design. The rules are narrow.
 
 **What the server sends.** Only when an instance admin, or their agent, asks: a `POST` with the JSON body `{ host, token }`, over `https`. A plain `http` probe URL is accepted only where `SEPARE_ALLOW_PRIVATE_NETWORK` allows private addresses, for local probes. The token is valid for 10 minutes, for any number of fetches, and proves nothing but the way in. Nothing goes in the URL, so nothing ends up in access logs.
 
@@ -698,10 +698,10 @@ The firewall complements a CDN or WAF. It does not replace one.
 
 ## Sign-ins and live traffic
 
-The **security log** records who tries to get in, and what the firewall does about it. Instance admins read it in **Server admin › Security**:
+The **security log** records who tries to get in, and what the firewall does about it. Instance admins read it in **Server admin › Live traffic**, in two tabs:
 
 - **Sign-ins** (always there): every sign-in attempt on this server.
-- **Live traffic** (the [firewall](firewall.md#live-traffic) module): firewall decisions, probes of secret paths, refused requests and bans, as they happen.
+- **Traffic** (the [firewall](firewall.md#live-traffic) module): firewall decisions, probes of secret paths, refused requests and bans, as they happen.
 
 ### What is recorded
 
@@ -738,10 +738,10 @@ The log keeps full client addresses. That is the point of it, so keep it short:
 
 ### Read it
 
-Both screens work the same way:
+Both tabs work the same way:
 
 - **Period, search and filters,** all in the URL: result, method, account or address, user, IP address or range (`203.0.113.0/24`, `203.0.113.*`), country, client type (browser, bot, AI, tool), user agent, status, path, rule. Click a value in a top list to filter by it; Alt-click to leave it out.
-- **Summary:** totals, a chart over the period, and the top addresses, countries, accounts and user agents (Sign-ins) or addresses, paths, rules and user agents (Live traffic).
+- **Summary:** totals, a chart over the period, and the top addresses, countries, accounts and user agents (Sign-ins) or addresses, paths, rules and user agents (Traffic).
 - **Events:** a paged list, or **Live**. On a phone, rows become cards.
 - **An event's details:** what happened in one sentence, the session (with **Revoke**), the firewall's decision, and the address's counts: events in the last hour and 24 hours, accounts it tried, other addresses that tried the account, first and last seen, banned now.
 - **Export:** CSV or JSON of exactly the view.

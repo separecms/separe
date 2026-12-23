@@ -351,7 +351,7 @@ function fromOembed(json: unknown, url: string, provider: string): EmbedValue {
 }
 
 const compact = (v: EmbedValue): EmbedValue => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as unknown as EmbedValue
-const tokenHint = 'Add a Meta app token ("<app id>|<client token>") in Settings › Media › Social embeds, with PATCH /v1/projects/<project>/embed/settings or the MCP tool update_settings (section "embeds"); an instance admin can set one for every project'
+const tokenHint = 'Add a Meta app token ("<app id>|<client token>") in Settings › Media › Embeds and maps, with PATCH /v1/projects/<project>/embed/settings or the MCP tool update_settings (section "embeds"); an instance admin can set one for every project in Server admin › Site address'
 const keepLinkHint = 'The value can still be saved as { "url": "…" } without a preview'
 
 /** A failed request to a provider: the HTTP status (none for a timeout or a network error) and the start of the body. */
@@ -501,7 +501,7 @@ export class EmbedResolver {
       if (f.status && f.status >= 400 && f.status < 500 && !notEmbeddable(f)) {
         const why = metaError(f.body)?.message
         if (!token) throw new SepareError(422, 'embed_token_required', `${name} refused the request without an app token (HTTP ${f.status}${why ? `: ${why}` : ''})`, { details: { provider }, hint: tokenHint })
-        throw new SepareError(502, 'embed_failed', `${name} refused the request with the configured app token (HTTP ${f.status}${why ? `: ${why}` : ''})`, { details: { provider }, hint: 'Check the Meta app token in Settings › Media › Social embeds: it is "<app id>|<client token>" of an app with oEmbed Read, or a valid access token' })
+        throw new SepareError(502, 'embed_failed', `${name} refused the request with the configured app token (HTTP ${f.status}${why ? `: ${why}` : ''})`, { details: { provider }, hint: 'Check the Meta app token in Settings › Media › Embeds and maps: it is "<app id>|<client token>" of an app with oEmbed Read, or a valid access token' })
       }
       throw e
     }

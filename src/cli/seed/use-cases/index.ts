@@ -12,6 +12,7 @@ import { onlyModules, setProjectModules } from '../../../modules.ts'
 import { DEMO_TEAM } from '../people.ts'
 import { useCaseKit, type PersonKey, type UseCase } from './kit.ts'
 import { seedPins } from '../pins.ts'
+import { recordDemoProject } from '../made.ts'
 import { company } from './company.ts'
 import { blog } from './blog.ts'
 import { docs } from './docs.ts'
@@ -32,7 +33,7 @@ export interface SeededUseCase { key: string; name: string; projectId: string; p
  * Creates every use-case project in the organization, owned by `owner`, with the demo people who work in it. `only`
  * limits it to some keys (the refresh adds the ones an organization lacks). Returns what it created.
  */
-export async function seedUseCases(app: App, opts: { organizationId: string; owner: User; only?: readonly string[]; now?: number }): Promise<SeededUseCase[]> {
+export async function seedUseCases(app: App, opts: { organizationId: string; owner: User; only?: readonly string[]; now?: number; /** TES-922: of the plain demo: remember which projects it made (../made.ts). */ record?: boolean }): Promise<SeededUseCase[]> {
   const people: Partial<Record<PersonKey, User>> = {}
   for (const p of DEMO_TEAM) { const u = app.admin.userByEmail(p.email); if (u) people[p.key as PersonKey] = u }
   if (!app.plugins.plugins.size) await app.plugins.loadFromEnv()
@@ -49,6 +50,7 @@ export async function seedUseCases(app: App, opts: { organizationId: string; own
     for (const [k, role] of Object.entries(uc.members)) { const u = people[k as PersonKey]; if (u && u.id !== opts.owner.id) store.setMember(project.id, u.id, role!, null) }
     await uc.seed(useCaseKit(app, app.project(project.id), opts.owner, people, opts.now))
     const pins = seedPins(app, app.project(project.id), opts.owner, uc.pins) // TES-779: the owner's pinned tools of this project (../pins.ts)
+    if (opts.record) recordDemoProject(app, project.id, uc.key)
     out.push({ key: uc.key, name: uc.name, projectId: project.id, private: uc.private, pins })
   }
   return out

@@ -32,7 +32,7 @@ test('pin targets: the keys the server takes and where they open', () => {
   assert.equal(pinnedTool('doc:post/x'), null)
 })
 
-test('settings search: sections by label, hint and id; tabs by their label', () => {
+test('settings search: sections by label, hint and id; tabs by their label and hint', () => {
   const sections = [
     { id: 'general', label: 'General', hint: 'Name, project ID, default dataset, archive and delete' },
     { id: 'api', label: 'API', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks', pages: [{ id: 'tokens', label: 'Tokens' }, { id: 'webhooks', label: 'Webhooks' }] },
@@ -46,4 +46,6 @@ test('settings search: sections by label, hint and id; tabs by their label', () 
   assert.deepEqual(ids('api tokens'), ['api', 'api/tokens'])
   assert.deepEqual(ids('REDIRECTS'), ['languages', 'languages/redirects'])
   assert.deepEqual(ids('nothing like this'), [])
+  const media = [{ id: 'media', label: 'Media', hint: 'Alt text and social embeds', pages: [{ id: 'media', label: 'Media' }, { id: 'embeds', label: 'Embeds and maps', hint: 'Social embeds and the map style' }] }]
+  assert.deepEqual(searchSettings(media, 'social embed').map((h) => h.tab?.id ?? h.id), ['media', 'embeds'], 'a tab by its hint')
 })

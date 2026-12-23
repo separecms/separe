@@ -266,7 +266,7 @@ Without outbound network access, download the TTF files from fonts.google.com yo
 
 ## Settings
 
-The options are two settings pages. The Share images page edits both; **Settings › Modules & plugins › SEO › Configure** lists them and links there.
+The options are two settings pages. The Share images page edits both; **Settings › Modules & plugins › SEO › Configure** links there.
 
 - **Templates** (`templates`): which document types get cards, the project's default template and a template per type.
 - **Brand** (`brand`): the site name, the logo, the colours, the fonts and the fallback image. With several websites, each can have its own.

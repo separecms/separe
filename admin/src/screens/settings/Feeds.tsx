@@ -1,20 +1,19 @@
-// TES-557, TES-891: Settings › Feeds (the feeds module), everything a project publishes as a feed, in three tabs: Website
-// feeds, Custom feeds (CustomFeeds.tsx) and Delivery. RSS, Atom and JSON Feed of the website: which types have a feed
+// TES-557, TES-891: Settings › Feeds (the feeds module), everything a project publishes as a feed, in two tabs: Website
+// feeds and Custom feeds (CustomFeeds.tsx). RSS, Atom and JSON Feed of the website: which types have a feed
 // (opt-in; the schema's options.feed: false and private types show their switch disabled with the reason), each
-// feed's items, full text and title, the site-wide feed, term and author feeds, the formats, where the website serves
-// them, per-site overrides, the WebSub hub and every feed's URL. Server: GET/PATCH /v1/projects/:pid/feeds
+// feed's items, full text and title, the site-wide feed, term and author feeds, every feed's URL and, under Advanced
+// (TES-963), where feeds are served, per-site overrides and the WebSub hub. Server: GET/PATCH /v1/projects/:pid/feeds
 // (src/server/routes/feeds.ts); agents: get_settings / update_settings { section: "feeds" }.
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Loader2, Rss, SlidersHorizontal } from 'lucide-react'
+import { ChevronRight, ExternalLink, Loader2, Rss, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -24,8 +23,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CopyButton, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 import { CustomFeeds } from './CustomFeeds'
 import { SaveBar } from '@/components/app/SaveBar'
+import { Advanced } from '@/components/app/Advanced'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { andList } from '@/lib/format'
 
 type Format = 'rss' | 'atom' | 'json'
 type Served = 'website' | 'separe'
@@ -55,7 +58,6 @@ const SOURCE: Record<TypeState['source'], string> = { default: '', schema: 'On i
 const PAGE_TEXT = {
   website: 'RSS, Atom and JSON feeds of the website\'s content, for feed readers, aggregators and newsletters. A type has a feed only when you switch it on.',
   custom: 'One type as XML, JSON or CSV with the elements or columns you name.',
-  delivery: 'Where the website\'s feeds and the custom feeds are served, for each site, and the hub that hears about new items.',
 }
 
 export function FeedsSettings({ page }: { page: keyof typeof PAGE_TEXT }) {
@@ -80,20 +82,26 @@ export function FeedsSettings({ page }: { page: keyof typeof PAGE_TEXT }) {
   }
   const disabled = !admin || !!busy
   const anyOn = v.types.some((t) => t.enabled)
+  // A type that cannot have a feed is folded away, unless someone switched it on: that has no effect until it is fixed.
+  const isFolded = (t: TypeState) => !!t.unavailable && !v.settings.types?.[t.type]?.enabled
+  const shown = v.types.filter((t) => !isFolded(t))
+  const folded = v.types.filter(isFolded)
+  const siteRules = v.settings.sites?.length ?? 0
   return (
     <div className="space-y-6" data-testid="feeds-settings">
       {header}
       <ReadOnlyNotice />
+      {v.sites.some((s) => !s.url) && (
+        <Alert data-testid="feed-no-url"><AlertTitle>A site has no URL</AlertTitle>
+          <AlertDescription>Feeds need absolute links. Add the site's address in <Link to={p.to('settings', 'websites')} className="underline underline-offset-4">Settings › Websites</Link>.</AlertDescription></Alert>
+      )}
       {page === 'custom' && <CustomFeeds />}
-      {page === 'delivery' && <>
-        <ServedCard v={v} disabled={disabled} save={save} />
-        <HubCard v={v} disabled={disabled} busy={busy === 'hub'} save={save} />
-      </>}
       {page === 'website' && <>
         <SectionCard id="feed-types" title="Feeds per type" description="Each switched-on type has its own feed under its archive path (for example /blog/feed.xml), and its items are in the site-wide feed." bodyClassName="p-0 sm:p-0">
           {v.types.length === 0 ? <div className="p-4"><EmptyState icon={Rss} title="No document types yet">Add a document type with a permalink, then switch its feed on here.</EmptyState></div> : (
             <ul className="divide-y" data-testid="feed-types">
-              {v.types.map((t) => <TypeRow key={t.type} t={t} max={v.limits.max} disabled={disabled} busy={busy === `type:${t.type}`} save={save} />)}
+              {shown.map((t) => <TypeRow key={t.type} t={t} max={v.limits.max} disabled={disabled} busy={busy === `type:${t.type}`} save={save} />)}
+              {folded.length > 0 && <UnavailableTypes types={folded} />}
             </ul>
           )}
         </SectionCard>
@@ -105,8 +113,48 @@ export function FeedsSettings({ page }: { page: keyof typeof PAGE_TEXT }) {
             </div>
           )}
         </SectionCard>
+        <Advanced card title="Advanced" hint="Where feeds are served, settings per site, WebSub" testId="feeds-advanced"
+          inUse={v.effective.servedFrom !== 'website' || siteRules > 0 || !!v.settings.hub}>
+          <ServedBlock v={v} disabled={disabled} save={save} />
+          <HubBlock v={v} disabled={disabled} busy={busy === 'hub'} save={save} />
+        </Advanced>
       </>}
     </div>
+  )
+}
+
+/** The types that cannot have a feed, in one line; the names and reasons on demand. */
+function UnavailableTypes({ types }: { types: TypeState[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <li>
+      <Collapsible open={open} onOpenChange={setOpen} data-testid="feed-types-unavailable">
+        <CollapsibleTrigger className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-muted-foreground outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-5">
+          <ChevronRight className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
+          {types.length} {types.length === 1 ? 'type' : 'types'} cannot have a feed
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="space-y-2 px-4 pb-3 pl-10 sm:px-5 sm:pl-11">
+            {types.map((t) => (
+              <li key={t.type} data-type={t.type} className="text-xs text-muted-foreground">
+                <span className="text-sm text-foreground">{t.title}</span> <code className="font-mono">{t.type}</code>
+                <p data-testid="feed-type-reason">{t.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
+  )
+}
+
+/** One titled block of the Advanced section. */
+function Block({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="min-w-0 space-y-4">
+      <div className="space-y-1"><h3 id={id} className="text-sm font-medium">{title}</h3><p className="text-sm text-muted-foreground">{description}</p></div>
+      {children}
+    </section>
   )
 }
 
@@ -173,10 +221,8 @@ function SiteFeedCard({ v, disabled, busy, save }: { v: FeedsView; disabled: boo
   const changed = title.trim() !== (s.title ?? '') || description.trim() !== (s.description ?? '') || n !== e.limit
   const submit = (ev: FormEvent) => { ev.preventDefault(); if (limitOk) void save('site', { title: title.trim() || null, description: description.trim() || null, limit: n }, 'Feed settings saved') }
   const toggle = (key: 'siteFeed' | 'terms' | 'authors' | 'fullContent', x: boolean, done: string) => void save(key, { [key]: x }, done)
-  const setFormat = (f: Format, on: boolean) => {
-    const next = v.formats.filter((x) => (x === f ? on : e.formats.includes(x)))
-    if (next.length) void save('formats', { formats: next }, `Formats: ${next.map((x) => FORMAT_LABEL[x]).join(', ')}`)
-  }
+  // TES-963: every feed is served in all formats; a project that stored fewer sees which, and can go back to all.
+  const fewer = e.formats.length < v.formats.length
   return (
     <SectionCard id="feed-site" title="Site-wide feed and defaults" description="The feed of every switched-on type at /feed.xml, and the defaults of every feed.">
       <div className="space-y-5">
@@ -184,17 +230,13 @@ function SiteFeedCard({ v, disabled, busy, save }: { v: FeedsView; disabled: boo
         <ToggleRow id="feed-terms" label="A feed per term" help="Every taxonomy term page gets a feed of the items tagged with it (a parent term includes its children)." checked={e.terms} disabled={disabled} onChange={(x) => toggle('terms', x, x ? 'Term feeds are on' : 'Term feeds are off')} />
         <ToggleRow id="feed-authors" label="A feed per author" help="Every author page gets a feed of that author's items." checked={e.authors} disabled={disabled} onChange={(x) => toggle('authors', x, x ? 'Author feeds are on' : 'Author feeds are off')} />
         <ToggleRow id="feed-full" label="Full text by default" help="Items carry the whole text as HTML. A type's own switch above wins." checked={e.fullContent} disabled={disabled} onChange={(x) => toggle('fullContent', x, x ? 'Feeds carry the full text' : 'Feeds carry summaries')} />
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Formats</legend>
-          <div className="flex flex-wrap gap-x-5 gap-y-2" data-testid="feed-formats">
-            {v.formats.map((f) => (
-              <div key={f} className="flex items-center gap-2">
-                <Checkbox id={`feed-format-${f}`} checked={e.formats.includes(f)} disabled={disabled || (e.formats.length === 1 && e.formats.includes(f))} onCheckedChange={(x) => setFormat(f, x === true)} />
-                <Label htmlFor={`feed-format-${f}`} className="font-normal">{FORMAT_LABEL[f]}</Label>
-              </div>
-            ))}
+        {fewer && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="feed-formats">
+            <div className="min-w-0 space-y-1"><p className="text-sm font-medium">Formats</p>
+              <p className="text-xs text-muted-foreground">Only {andList(e.formats.map((f) => FORMAT_LABEL[f]))} {e.formats.length === 1 ? 'is' : 'are'} served. Readers pick the format they know, so serving all of them costs nothing.</p></div>
+            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => void save('formats', { formats: null }, 'Every feed is served in all formats')} data-testid="feed-formats-all">{busy === 'formats' && <Loader2 className="animate-spin" />}Serve all formats</Button>
           </div>
-        </fieldset>
+        )}
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="feed-site-title">Title</Label>
@@ -225,8 +267,7 @@ function ToggleRow({ id, label, help, checked, disabled, onChange }: { id: strin
   )
 }
 
-function ServedCard({ v, disabled, save }: { v: FeedsView; disabled: boolean; save: Save }) {
-  const p = useProject()
+function ServedBlock({ v, disabled, save }: { v: FeedsView; disabled: boolean; save: Save }) {
   const served = v.effective.servedFrom
   const sites = v.settings.sites ?? []
   const [editing, setEditing] = useState<string | null>(null)
@@ -238,7 +279,7 @@ function ServedCard({ v, disabled, save }: { v: FeedsView; disabled: boolean; sa
   }
   const edited = v.sites.find((s) => s.site === editing)
   return (
-    <SectionCard id="feed-served" title="Where feeds are served" description="Self links and WebSub topics use this address. Item links always point at the website.">
+    <Block id="feed-served-title" title="Where feeds are served" description="Self links and WebSub topics use this address, for custom feeds too. Item links always point at the website.">
       <div className="space-y-5">
         <RadioGroup value={served} disabled={disabled} aria-label="Where feeds are served" data-testid="feed-served"
           onValueChange={(x) => void save('served', { servedFrom: x }, x === 'separe' ? 'Feeds are served by Separe' : 'Feeds are served by the website')}>
@@ -249,10 +290,6 @@ function ServedCard({ v, disabled, save }: { v: FeedsView; disabled: boolean; sa
             </div>
           ))}
         </RadioGroup>
-        {v.sites.some((s) => !s.url) && (
-          <Alert data-testid="feed-no-url"><AlertTitle>A site has no URL</AlertTitle>
-            <AlertDescription>Feeds need absolute links. Add the site's address in <Link to={p.to('settings', 'websites')} className="underline underline-offset-4">Settings › Websites</Link>.</AlertDescription></Alert>
-        )}
         {v.sites.length > 1 && (
           <div className="space-y-2">
             <div className="text-sm font-medium">Per site</div>
@@ -282,7 +319,7 @@ function ServedCard({ v, disabled, save }: { v: FeedsView; disabled: boolean; sa
       </div>
       {edited && <SiteFeedDialog key={edited.site} site={edited} own={sites.find((x) => x.site === edited.site)} types={v.types} disabled={disabled}
         onClose={() => setEditing(null)} onSave={async (patch) => { if (await setSite(edited.site, patch, `${edited.name}: feeds saved`)) setEditing(null) }} />}
-    </SectionCard>
+    </Block>
   )
 }
 
@@ -359,7 +396,7 @@ function SiteFeedDialog({ site, own, types, disabled, onClose, onSave }: {
   )
 }
 
-function HubCard({ v, disabled, busy, save }: { v: FeedsView; disabled: boolean; busy: boolean; save: Save }) {
+function HubBlock({ v, disabled, busy, save }: { v: FeedsView; disabled: boolean; busy: boolean; save: Save }) {
   const [hub, setHub] = useState(v.settings.hub ?? '')
   useEffect(() => { setHub(v.settings.hub ?? '') }, [v.settings.hub])
   const value = hub.trim()
@@ -367,7 +404,7 @@ function HubCard({ v, disabled, busy, save }: { v: FeedsView; disabled: boolean;
   const submit = (e: FormEvent) => { e.preventDefault(); if (ok) void save('hub', { hub: value || null }, value ? 'WebSub hub saved: publishes ping it' : 'WebSub is off') }
   const w = v.websub
   return (
-    <SectionCard id="feed-websub" title="WebSub" description="Tell a hub about every publish, so readers that subscribe there get new items at once instead of polling.">
+    <Block id="feed-websub-title" title="WebSub" description="Tell a hub about every publish, so readers that subscribe there get new items at once instead of polling.">
       <form onSubmit={submit} className="space-y-3">
         <div className="space-y-1.5">
           <Label htmlFor="feed-hub">Hub URL</Label>
@@ -384,7 +421,7 @@ function HubCard({ v, disabled, busy, save }: { v: FeedsView; disabled: boolean;
           </dl>
         )}
       </form>
-    </SectionCard>
+    </Block>
   )
 }
 

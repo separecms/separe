@@ -19,6 +19,7 @@ For the code of your stack, read the [framework guides](frameworks/README.md). T
 - [The render module](#the-render-module)
 - [Caching and revalidation](#caching-and-revalidation)
 - [Draft mode and previews](#draft-mode-and-previews)
+  - [Check a page as a visitor](#check-a-page-as-a-visitor)
 - [Live updates](#live-updates)
 - [Visual editing](#visual-editing)
 - [Images](#images)
@@ -195,8 +196,9 @@ The webhook (step 2 below) is the one step left. Settings can do each step by ha
 **Check that it works:**
 
 1. In the Studio, change a post's title and click **Preview**. The site shows the draft title with a draft banner. **Presentation** shows the site next to the editor, and edits refresh it.
-2. Click **Publish**. Reload the post in a private window, which has no draft cookie. The new title is live.
-3. Check **Settings › API › Webhooks › Deliveries** for the signed request and its `200` response.
+2. Open the post's plain URL as a visitor, without the draft cookie ([Check a page as a visitor](#check-a-page-as-a-visitor)). It still shows the old title.
+3. Click **Publish** and reload that visitor page. The new title is live.
+4. Check **Settings › API › Webhooks › Deliveries** for the signed request and its `200` response.
 
 ## The data module
 
@@ -474,11 +476,24 @@ Rules that apply in every framework:
 - **Cookies inside the Studio.** The Presentation tool frames your site from the CMS origin. Over HTTPS the cookies need `SameSite=None; Secure`, and the SDK sets them so. Over plain `http://localhost` both run on the same site, and `SameSite=Lax` works.
 - **CSRF checks.** The Studio's POST is a cross-origin form submission. Astro's `security.checkOrigin` refuses it, so turn it off and check origins in middleware. SvelteKit accepts it once the CMS origin is in `csrf.trustedOrigins`.
 - **No caching in draft mode.** Answer draft pages with `Cache-Control: private, no-store`. Make sure a page cache keyed by URL cannot serve published HTML to an editor, or draft HTML to a visitor.
-- **Framing.** Do not send `X-Frame-Options: DENY` or a `frame-ancestors` policy that excludes the CMS origin. The Studio allows the origin of the preview URL automatically. Add others under **Settings › Websites › Draft preview → origins**.
-- **Leaving draft mode.** A disable route clears the cookie. Show editors a banner with a link to it.
+- **Framing.** Do not send `X-Frame-Options: DENY` or a `frame-ancestors` policy that excludes the CMS origin. The Studio allows the origin of the preview URL automatically. Add others under **Settings › Websites › Advanced**.
+- **Leaving draft mode.** A disable route clears the cookie. Show editors a banner with a link to it, so they can [see the page as a visitor](#check-a-page-as-a-visitor).
 - **Static builds** contain only published content. Previews need a server-rendered deployment, or a preview build with `perspective: 'drafts'` behind authentication.
 
 Agents get the same URLs with the MCP tool `get_document_urls` with `preview: true`. With `includeToken: true` it also returns a token to POST. `check_preview` tests the route ([Check the preview connection](visual-editing.md#check-the-preview-connection)).
+
+### Check a page as a visitor
+
+**Preview** sets the draft cookie for the whole browser session, not for one tab. Until it expires, every tab of that session shows drafts, also at the plain URL. A private window is no exception: all open private windows share their cookies.
+
+To see what visitors see, do one of these:
+
+- **Use a browser session that never opened Preview:** another browser, another browser profile, or a private window opened after you closed all the others.
+- **Leave draft mode first.** Open the site's disable route, then the plain URL:
+
+  ```text
+  https://www.example.com/api/draft-mode/disable
+  ```
 
 ## Live updates
 

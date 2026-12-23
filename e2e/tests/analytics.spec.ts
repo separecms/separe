@@ -276,6 +276,8 @@ test('analytics: settings page and the dashboard card', async ({ page }) => {
   await page.getByTestId('analytics-page').getByRole('tab', { name: 'Settings', exact: true }).click() // TES-824: the last tab
   await expect(page).toHaveURL(/\/analytics\/settings$/)
   await expect(page.getByTestId('analytics-settings')).toBeVisible()
+  await expect(page.getByLabel('Request log sampling')).toBeHidden() // TES-969: under Advanced while it is the default
+  await page.getByTestId('analytics-advanced-toggle').click()
   await page.getByLabel('Request log sampling').click()
   await page.getByRole('option', { name: 'Half (50%)' }).click()
   await page.getByRole('button', { name: 'Save settings' }).click()

@@ -13,6 +13,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
 import { NONE, filtersSql, invalidFilterValue, numRange, rangeHint, rangeSql, type FilterGrammar, type Filters, type SqlDim, type SqlTerm } from '../lib/filters.ts'
 import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
+import { agentNameOf } from './agents.ts' // TES-966
 import { ORGANIZATION_SETUP_ERROR, SETUP_CAUSES, SETUP_ERROR } from './provider-errors.ts'
 import type { AiPayer } from './connection.ts'
 import { isObj, parseJsonColumn } from '../lib/json.ts'
@@ -340,7 +341,7 @@ export function aiCallFacets(app: App, f: AiCallFilter, dims: readonly AiFacetDi
       const value = (r.k as string) || NONE
       const label = value === NONE ? (dim === 'project' ? 'Server' : null)
         : dim === 'project' ? app.admin.project(value)?.name ?? null
-        : dim === 'agent' ? ((stmt(db(app), 'SELECT name FROM ai_agents WHERE id = ?').get(value) as Row | undefined)?.name ?? null)
+        : dim === 'agent' ? nameOfAgent(stmt(db(app), 'SELECT slug, name, kind FROM ai_agents WHERE id = ?').get(value) as Row | undefined)
         : dim === 'user' ? (r.label ?? null) : null
       return { value, label, count: num(r.n), ...(dim === 'user' ? { kind: r.kind ?? null } : {}) }
     })
@@ -481,9 +482,12 @@ export function agentUsage(app: App, f: AiCallFilter) {
     const t = totalsOf(r)
     const versions = [...(prefixes.get(r.k)?.entries() ?? [])].map(([prefixVersion, e]) => ({ prefixVersion, ...e, cacheHitRatio: hitRatio(e.tokensCached, e.tokensIn) }))
       .sort((a, b) => (a.last < b.last ? 1 : -1)).slice(0, 10)
-    return { agentId: r.k as string, slug: agent?.slug ?? null, name: agent?.name ?? null, kind: agent?.kind ?? null, ...t, cacheHitRatio: hitRatio(t.tokensCached, t.tokensIn), prefixVersions: versions }
+    return { agentId: r.k as string, slug: agent?.slug ?? null, name: nameOfAgent(agent), kind: agent?.kind ?? null, ...t, cacheHitRatio: hitRatio(t.tokensCached, t.tokensIn), prefixVersions: versions }
   })
 }
+
+/** The name of an agent's row (the fixed one of a built-in agent), null without a row. */
+const nameOfAgent = (r: Row | undefined): string | null => (r ? agentNameOf(r as { slug: string; kind: string; name: string }) : null)
 
 // ------------------------------------------------------------------------------------------------ retention
 /**

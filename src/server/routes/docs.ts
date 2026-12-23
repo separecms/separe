@@ -256,7 +256,7 @@ export function registerDocs(http: Http, app: { config: { publicUrl: string } },
 // ------------------------------------------------------------------ public docs for agents (llms.txt)
 // TES-875: the docs hold no project data and ship with every server (the image, the repository, the npm package), like
 // the skills of /v1/skills: agents read them before they sign in. /llms.txt is a slim index of http links,
-// /llms/<path>.md one page (links rewritten to /llms/… addresses), /llms-full.txt every page in one file.
+// /llms/<path>.md one page (links rewritten to /llms/… addresses), /llms-full.txt the pages in one file.
 
 /** A page of docs/ as served at /llms/<path>: only files inside docs/ (never "..", top-level files or internal notes). */
 export function publicDocFile(rel: string): { file: string; path: string; type: string } | null {
@@ -330,7 +330,7 @@ function llmsHeader(publicUrl: string): string[] {
 /**
  * 0.17 (WS-E), TES-875: the instance `/llms.txt`, a slim docs index like Sanity's: the orientation, then every page of
  * docs/README.md as an http link (/llms/<path>.md, public), with its one-line summary in the sections an agent starts
- * with and the title elsewhere. The skills list is appended by the caller; /llms-full.txt has every page in full.
+ * with and the title elsewhere. The skills list is appended by the caller; /llms-full.txt has the pages in full.
  */
 export function instanceLlmsTxt(publicUrl: string): string {
   const lines: string[] = [
@@ -347,18 +347,22 @@ export function instanceLlmsTxt(publicUrl: string): string {
       lines.push(`- [${title}](${llmsUrl(publicUrl, p.path)})${LLMS_START.has(s.id) && p.summary ? `: ${p.summary}` : ''}`)
     }
   }
-  lines.push('', '## Optional', '', `- [Every page in one file](${publicUrl}/llms-full.txt): the full text of the pages above, for tools that load the whole documentation at once.`)
+  lines.push('', '## Optional', '', `- [The documentation in one file](${publicUrl}/llms-full.txt): the full text of the pages above (the lists of error codes as links), for tools that load the whole documentation at once.`)
   return lines.join('\n') + '\n'
 }
 
 let fullCache: { key: string; text: string } | null = null
-/** TES-875: /llms-full.txt: the orientation, then every page of the index in full, with /llms/… links. Built once per change of the files. */
+/** TES-904: the long lists /llms-full.txt links to instead of quoting: an agent looks one code up on its page. The overview (error-codes.md) stays: it says which page has a code. */
+const LLMS_FULL_LINKED = 'reference/http-api/error-codes/'
+/** TES-875: /llms-full.txt: the orientation, then the pages of the index in full, with /llms/… links. Built once per change of the files. */
 export function instanceLlmsFull(publicUrl: string): string {
   const pages = llmsSections().flatMap((s) => s.pages).filter((p, i, all) => all.findIndex((x) => x.path === p.path) === i)
-  const files = pages.map((p) => resolveDocPath(p.path)).filter((r): r is NonNullable<typeof r> => !!r)
+  const linked = pages.filter((p) => p.path.startsWith(LLMS_FULL_LINKED))
+  const files = pages.filter((p) => !linked.includes(p)).map((p) => resolveDocPath(p.path)).filter((r): r is NonNullable<typeof r> => !!r)
   const key = `${publicUrl}|${files.map((f) => (existsSync(f.file) ? statSync(f.file).mtimeMs : 0)).join(',')}`
   if (fullCache?.key === key) return fullCache.text
-  const parts = [llmsHeader(publicUrl).join('\n')]
+  const parts = [[...llmsHeader(publicUrl), '', '## Not in this file', '', 'These pages are long lists to look one thing up in. Read them at their addresses:', '',
+    ...linked.map((p) => `- [${p.title}](${llmsUrl(publicUrl, p.path)})${p.summary ? `: ${p.summary}` : ''}`)].join('\n')]
   for (const f of files) {
     const md = publicDocPage(publicUrl, f.path)
     if (md === null) continue

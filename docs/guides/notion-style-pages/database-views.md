@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Notion-style pages: database views
@@ -172,7 +172,7 @@ Each change is one draft edit of the page. The timeline scrolls inside its own b
 
 #### Map
 
-A map view shows a pin per page at its `geo` field, a `geopoint` field of the type. An area or a line shows as a pin at its middle. The map is the map field's own: the project's map style from **Settings › Media**.
+A map view shows a pin per page at its `geo` field, a `geopoint` field of the type. An area or a line shows as a pin at its middle. The map is the map field's own: the project's map style from **Settings › Media › Embeds and maps**.
 
 ```json
 {

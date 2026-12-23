@@ -29,7 +29,10 @@ test('Settings › Media: defaults, explanations, save; no horizontal scroll', a
   await expect(form.getByRole('heading', { name: 'Image optimization' })).toBeVisible()
   await expect(form.getByRole('switch', { name: 'Optimize images for websites' })).toBeChecked()
   await expect(form.getByRole('switch', { name: 'Resize large uploads' })).toBeChecked()
-  await expect(form.getByLabel('Longest side').first()).toHaveValue('2560')
+  // TES-961: the numbers are under Advanced, closed while every one is the default.
+  await expect(form.getByLabel('Quality')).toBeHidden()
+  await form.getByTestId('media-advanced-toggle').click()
+  await expect(form.locator('#m-delivery-max')).toHaveValue('2560')
   await expect(form.getByLabel('Quality')).toHaveValue('80')
   // TES-707: sizes made before the first visitor, on by default.
   await expect(form.getByRole('switch', { name: 'Make sizes before the first visitor' })).toBeChecked()
@@ -45,10 +48,14 @@ test('Settings › Media: defaults, explanations, save; no horizontal scroll', a
   await form.getByRole('button', { name: 'Save settings' }).click()
   await expect(page.getByText('Media settings saved')).toBeVisible()
   const media = (await (await api.get(`/v1/projects/${pid}`)).json()).project.settings.media
-  expect(media.delivery).toEqual({ optimize: true, maxDimension: 2560, quality: 70 })
+  expect(media.delivery).toEqual({ quality: 70 }) // only what changed is stored
   expect(media.altText).toBe('required')
-  expect(media.warm).toEqual({ enabled: true, maxWidth: 2048 })
-  expect(media.metadata).toBe('strip')
+  expect(media.warm).toEqual({ maxWidth: 2048 })
+  expect(media.metadata).toBeUndefined()
+  // A value that is not the default opens Advanced.
+  await page.reload()
+  await expect(form.getByLabel('Quality')).toHaveValue('70')
+  await expect(form.getByLabel('Quality')).toBeVisible()
 
   // The other qualities and cropped shapes the site uses (comma-separated); a bad value is refused with the reason.
   await form.getByLabel('Other qualities').fill('90')
@@ -59,7 +66,7 @@ test('Settings › Media: defaults, explanations, save; no horizontal scroll', a
   await form.getByRole('button', { name: 'Save settings' }).click()
   await expect(page.getByText('Media settings saved').last()).toBeVisible()
   await expect.poll(async () => (await (await api.get(`/v1/projects/${pid}`)).json()).project.settings.media.warm)
-    .toEqual({ enabled: true, maxWidth: 2048, qualities: [90], aspectRatios: ['2:1', '8:5'] })
+    .toEqual({ maxWidth: 2048, qualities: [90], aspectRatios: ['2:1', '8:5'] })
   expect(await noHorizontalScroll(page)).toBe(true)
 })
 

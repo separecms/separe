@@ -26,8 +26,13 @@ import { KeptFor } from '@/screens/settings/shared' // TES-517 (B14)
 import { useAnalyticsSource } from './source'
 import { AlertSettings } from './AlertSettings'
 import { toastError } from '@/lib/toast'
+import { Advanced } from '@/components/app/Advanced'
+import { changedValues } from '@/lib/changed-values'
 
 const SAMPLES = [[1, 'Every request (100%)'], [0.5, 'Half (50%)'], [0.25, 'A quarter (25%)'], [0.1, '10%'], [0.01, '1%'], [0, 'None (rollups only)']] as const
+
+/** The values under Advanced that differ from their defaults (ANALYTICS_DEFAULTS in src/analytics/settings.ts). */
+const usesAdvanced = (s: Settings) => s.sampleRate !== 1 || s.slowQueryMs !== 200 || s.logReads === false || s.logAgents === false
 
 export type SettingsSection = 'recording' | 'alerts'
 
@@ -67,8 +72,7 @@ function RecordingSettings() {
   const save = async () => {
     setBusy(true)
     try {
-      const { alerts: _alerts, ...rest } = s // the Alerts section saves the rules
-      const r = await api.saveSettings(rest)
+      const r = await api.saveSettings(changedValues({ ...s }, { ...q.data.settings })) // the Alerts section saves the rules
       qc.setQueryData(analyticsKeys.of(p.pid, 'settings', null), r)
       qc.invalidateQueries({ queryKey: analyticsKeys.all(p.pid) })
       toast.success('Analytics settings saved')
@@ -81,42 +85,17 @@ function RecordingSettings() {
     <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); save() }}>
       {!canEdit && <p className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground"><Lock className="size-4" />Only project admins can change these settings.</p>}
       {!inst.enabled && <Notice>The analytics module is off. Nothing new is recorded.</Notice>}
-      <fieldset disabled={!canEdit || busy} className="space-y-4">
+      <fieldset disabled={!canEdit || busy} className="min-w-0 space-y-4">
         <Panel title="Recording">
           <div className="space-y-5">
             <label className="flex items-start justify-between gap-4 text-sm">
               <span><span className="font-medium">Record analytics for this project</span><span className="block text-muted-foreground">Off: nothing new is stored; existing data ages out.</span></span>
               <Switch checked={s.enabled} onCheckedChange={(v) => patch({ enabled: v })} aria-label="Record analytics" />
             </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="an-sample">Request log sampling</Label>
-                <Select value={String(s.sampleRate)} onValueChange={(v) => patch({ sampleRate: Number(v) })}>
-                  <SelectTrigger id="an-sample" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>{SAMPLES.map(([v, l]) => <SelectItem key={v} value={String(v)}>{l}</SelectItem>)}{!SAMPLES.some(([v]) => v === s.sampleRate) && <SelectItem value={String(s.sampleRate)}>{Math.round(s.sampleRate * 1000) / 10}%</SelectItem>}</SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">Charts, routes and query statistics always count every request.</p>
-              </div>
-              <div className="space-y-1.5">
-                <KeptFor label="The request log is kept for" kept={`${s.retentionDays} day${s.retentionDays === 1 ? '' : 's'}`} to={canEdit ? p.to('settings', 'retention') : null} />
+            <div className="space-y-1.5">
+              <KeptFor label="The request log is kept for" kept={`${s.retentionDays} day${s.retentionDays === 1 ? '' : 's'}`} to={canEdit ? p.to('settings', 'retention') : null} />
                 <p className="text-xs text-muted-foreground">Rollups: {inst.minuteDays} days per minute, {Math.round(inst.hourDays / 30.4)} months per hour.{lim && lim.maxRetentionDays < 90 ? ` This server keeps the request log for at most ${lim.maxRetentionDays} days.` : ''}</p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="an-slow">Slow query threshold (ms, p95)</Label>
-                <Input id="an-slow" type="number" min={1} max={60000} value={s.slowQueryMs} onChange={(e) => patch({ slowQueryMs: Math.max(1, Number(e.target.value) || 1) })} />
-              </div>
-            </div>
-            {/* TES-485: what the raw request log keeps (charts and statistics count every request either way). */}
-            <div className="space-y-3 rounded-lg border p-3">
-              <label className="flex items-start justify-between gap-4 text-sm">
-                <span><span className="font-medium">Log reads</span><span className="block text-muted-foreground">GET requests and GROQ queries in the request log. Off: only writes are logged one by one.</span></span>
-                <Switch checked={s.logReads !== false} onCheckedChange={(v) => patch({ logReads: v })} aria-label="Log reads" data-testid="analytics-log-reads" />
-              </label>
-              <label className="flex items-start justify-between gap-4 text-sm">
-                <span><span className="font-medium">Log agents' requests</span><span className="block text-muted-foreground">MCP calls and agent credentials in the request log. The statistics count them either way.</span></span>
-                <Switch checked={s.logAgents !== false} onCheckedChange={(v) => patch({ logAgents: v })} aria-label="Log agents' requests" data-testid="analytics-log-agents" />
-              </label>
-            </div>
           </div>
         </Panel>
         <Panel title="Privacy" description="Request bodies, headers, tokens and secrets are never stored.">
@@ -129,6 +108,34 @@ function RecordingSettings() {
             </label>
           </div>
         </Panel>
+        {/* TES-969: values that suit almost every project; one that differs from its default opens the section. */}
+        <Advanced card testId="analytics-advanced" hint="Sampling, what the request log keeps, slow queries" inUse={usesAdvanced(q.data.settings)}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="an-sample">Request log sampling</Label>
+              <Select value={String(s.sampleRate)} onValueChange={(v) => patch({ sampleRate: Number(v) })}>
+                <SelectTrigger id="an-sample" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{SAMPLES.map(([v, l]) => <SelectItem key={v} value={String(v)}>{l}</SelectItem>)}{!SAMPLES.some(([v]) => v === s.sampleRate) && <SelectItem value={String(s.sampleRate)}>{Math.round(s.sampleRate * 1000) / 10}%</SelectItem>}</SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Charts, routes and query statistics always count every request.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="an-slow">Slow query threshold (ms, p95)</Label>
+              <Input id="an-slow" type="number" min={1} max={60000} value={s.slowQueryMs} onChange={(e) => patch({ slowQueryMs: Math.max(1, Number(e.target.value) || 1) })} />
+            </div>
+          </div>
+          {/* TES-485: what the raw request log keeps (charts and statistics count every request either way). */}
+          <div className="space-y-3 rounded-lg border p-3">
+            <label className="flex items-start justify-between gap-4 text-sm">
+              <span><span className="font-medium">Log reads</span><span className="block text-muted-foreground">GET requests and GROQ queries in the request log. Off: only writes are logged one by one.</span></span>
+              <Switch checked={s.logReads !== false} onCheckedChange={(v) => patch({ logReads: v })} aria-label="Log reads" data-testid="analytics-log-reads" />
+            </label>
+            <label className="flex items-start justify-between gap-4 text-sm">
+              <span><span className="font-medium">Log agents' requests</span><span className="block text-muted-foreground">MCP calls and agent credentials in the request log. The statistics count them either way.</span></span>
+              <Switch checked={s.logAgents !== false} onCheckedChange={(v) => patch({ logAgents: v })} aria-label="Log agents' requests" data-testid="analytics-log-agents" />
+            </label>
+          </div>
+        </Advanced>
       </fieldset>
       <Panel title="Storage" description="A separate SQLite file next to the content database (analytics.db).">
         {!st ? <p className="text-sm text-muted-foreground">Not available.</p> : (

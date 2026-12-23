@@ -339,7 +339,7 @@ test('TES-531: forms, AI, data retention and shared views travel to another proj
   // TES-551: the assistant agent and the project's instructions travel in the ai section too.
   await ok(h.call('PUT', `${S}/ai/agents/assistant`, { body: { enabled: true, name: 'Helper' } }))
   await ok(h.call('POST', `${S}/ai/instructions`, { body: { slug: 'tone', title: 'Tone', body: 'Friendly and short.' } }), 201)
-  await ok(h.call('POST', `${S}/ai/instructions`, { body: { level: 'agent', agent: 'assistant', slug: 'persona', title: 'Persona', body: 'Be brief.' } }), 201)
+  await ok(h.call('POST', `${S}/ai/instructions`, { body: { level: 'agent', agent: 'actions', slug: 'persona', title: 'Persona', body: 'Be brief.' } }), 201)
   await ok(h.call('PATCH', `${S}/retention`, { body: { activity: 120, history: 60, historyKeepLast: 20, ai: 30 } }))
   const view = { type: 'post', name: 'My posts', kind: 'table', sort: [{ field: 'title', dir: 'asc' }], filter: [{ field: 'owner', op: '==', value: '@me' }] }
   await ok(h.call('PUT', `/v1/views/documents/my-posts?scope=project:${src.pid}&dataset=production`, { body: view }), 201)
@@ -363,7 +363,7 @@ test('TES-531: forms, AI, data retention and shared views travel to another proj
   assert.equal(dry.status, 200, dry.text)
   const paths = dry.json.changes.map((c: any) => `${c.action} ${c.path}`)
   for (const want of [`set forms.${dst.form}.notify.emails`, `set forms.${dst.form}.notify.webhook`, `set forms.${dst.form}.captcha`, `set forms.${dst.form}.retentionDays`, 'create roles["Writers"]', 'set ai.enabled', 'set ai.roles',
-    'set ai.agents.assistant.name', 'set ai.agents.assistant.enabled', 'create ai.instructions["project:tone"]', 'create ai.instructions["agent:assistant:persona"]', 'set retention.activity', 'set retention.history', 'set retention.historyKeepLast', 'set retention.ai', 'create views["my-posts" in production]']) {
+    'set ai.agents.assistant.name', 'set ai.agents.assistant.enabled', 'create ai.instructions["project:tone"]', 'create ai.instructions["agent:actions:persona"]', 'set retention.activity', 'set retention.history', 'set retention.historyKeepLast', 'set retention.ai', 'create views["my-posts" in production]']) {
     assert.ok(paths.includes(want), `${want} in ${JSON.stringify(paths)}`)
   }
   const r = await push(file, '', dst.pid)
@@ -375,7 +375,7 @@ test('TES-531: forms, AI, data retention and shared views travel to another proj
   const writers = h.app.identity.store.roleByName(dst.pid, 'Writers')!
   assert.deepEqual((D.ai as any).roles, ['owner', 'admin', writers.id], 'the name resolves to the target\'s role id')
   assert.equal(builtinAgent(h.app, dst.pid, 'assistant').name, 'Helper')
-  const persona = (await h.call('GET', `/v1/projects/${dst.pid}/ai/instructions?agent=assistant`)).json.instructions.find((i: any) => i.slug === 'persona')
+  const persona = (await h.call('GET', `/v1/projects/${dst.pid}/ai/instructions?agent=actions`)).json.instructions.find((i: any) => i.slug === 'persona')
   assert.equal(persona?.body, 'Be brief.', 'the persona instruction travelled')
   assert.equal((D.ai as any).logRetentionDays, 30)
   assert.equal(D.activity!.retentionDays, 120)
@@ -426,22 +426,40 @@ test('TES-531: the new sections are checked first: secrets, unknown keys and for
   assert.equal((await pull(src.pid)).json.forms, undefined, 'no forms section while the module is off')
 })
 
+test('TES-965: a file that still has ai.suggestions is refused with a hint; without the key it deploys', async () => {
+  const src = await project('Suggestions source')
+  const file = (await pull(src.pid)).json
+  assert.equal('suggestions' in file.ai, false)
+  const r = await push({ ...file, ai: { ...file.ai, suggestions: [] } }, '?dryRun=true', src.pid)
+  assert.equal(r.status, 422, r.text)
+  assert.deepEqual(r.json.error.details.problems.map((p: any) => [p.path, p.code]), [['ai.suggestions', 'unknown_key']])
+  assert.match(r.json.error.details.problems[0].hint, /Leave suggestions out/)
+  assert.equal((await push(file, '?dryRun=true', src.pid)).status, 200)
+})
+
 test('TES-819: the digest agent (Digest summaries) travels in ai.agents while the notifications module is on', async () => {
   const src = await project('Digest agent source')
   const dst = await project('Digest agent target')
   assert.equal((await pull(src.pid)).json.ai.agents.digest, undefined, 'not in the file while the module is off')
   assert.equal((await h.call('PATCH', '/v1/instance/modules', { body: { modules: { notifications: true } } })).status, 200)
   try {
-    assert.equal((await h.call('PUT', `/v1/projects/${src.pid}/ai/agents/digest`, { body: { name: 'Weekly summaries', enabled: false } })).status, 200)
+    assert.equal((await h.call('PUT', `/v1/projects/${src.pid}/ai/agents/digest`, { body: { enabled: false } })).status, 200)
     const file = (await pull(src.pid)).json
     assert.deepEqual(Object.keys(file.ai.agents).sort(), ['actions', 'assistant', 'digest'])
-    assert.deepEqual(file.ai.agents.digest, { name: 'Weekly summaries', enabled: false })
+    assert.deepEqual(file.ai.agents.digest, { enabled: false }, 'TES-966: its name is fixed, so the file has none')
     const dry = await push(file, '?dryRun=true', dst.pid)
     assert.equal(dry.status, 200, dry.text)
     const paths = dry.json.changes.map((c: any) => `${c.action} ${c.path}`)
-    for (const want of ['set ai.agents.digest.name', 'set ai.agents.digest.enabled']) assert.ok(paths.includes(want), `${want} in ${JSON.stringify(paths)}`)
+    assert.ok(paths.includes('set ai.agents.digest.enabled'), JSON.stringify(paths))
+    // A file that carries the fixed name is fine; another name is refused before anything is written.
+    const named = (name: string) => push({ format: 'separe-project-settings', version: 1, ai: { agents: { digest: { name } } } }, '?dryRun=true', dst.pid)
+    assert.deepEqual((await named('Digest summaries')).json.changes, [])
+    const renamed = await named('Weekly summaries')
+    assert.equal(renamed.status, 422, renamed.text)
+    assert.equal(renamed.json.error.details.problems[0].path, 'ai.agents.digest')
+    assert.match(renamed.json.error.details.problems[0].hint, /name/)
     assert.equal((await push(file, '', dst.pid)).status, 200)
-    assert.deepEqual([builtinAgent(h.app, dst.pid, 'digest').name, builtinAgent(h.app, dst.pid, 'digest').enabled], ['Weekly summaries', false])
+    assert.deepEqual([builtinAgent(h.app, dst.pid, 'digest').name, builtinAgent(h.app, dst.pid, 'digest').enabled], ['Digest summaries', false])
     assert.deepEqual((await push(file, '?dryRun=true', dst.pid)).json.changes, [], 'pushed again: nothing to change')
     // The module off in the target: refused, with the way to turn it on in the file.
     assert.equal((await h.call('PATCH', `/v1/projects/${dst.pid}/modules`, { body: { modules: { notifications: false } } })).status, 200)

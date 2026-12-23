@@ -95,6 +95,21 @@ test('Check from outside: a new address through a local probe, then the probe se
   }
 })
 
+test('Being a probe for other servers shows only while it is on, with Turn off (TES-971)', async ({ page, api }, info) => {
+  test.skip(info.project.name === 'mobile', 'the two runs share the instance setting')
+  const set = (enabled: boolean) => api.put('/v1/instance/site-address/serve-probe', { data: { enabled } })
+  const before = (await (await api.get('/v1/instance/site-address')).json()).serveProbe.enabled as boolean
+  try {
+    expect((await set(true)).ok()).toBe(true)
+    await page.goto('/admin/instance/site')
+    await page.getByTestId('reach-probe-serve-off').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Turn off' }).click()
+    await expect(page.getByTestId('reach-probe-serve')).toHaveCount(0)
+    await expect(page.locator('#check-outside')).toBeVisible()
+    expect((await (await api.get('/v1/instance/site-address')).json()).serveProbe.enabled).toBe(false)
+  } finally { await set(before) }
+})
+
 test('375 px: Check from outside fits, with its results', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'layout check at phone width')
   // No setting changes here: the Studio's two requests are answered in the browser.

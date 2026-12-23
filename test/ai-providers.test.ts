@@ -89,7 +89,7 @@ const allFour = () => ({
   providers: [
     { id: 'claude', kind: 'anthropic', baseUrl: URLS.anthropic, effort: 'low' },
     { id: 'openai', kind: 'openai', baseUrl: URLS.openai },
-    { id: 'openrouter', kind: 'openrouter', baseUrl: URLS.openrouter, referer: 'https://www.example.com', title: 'Example CMS' },
+    { id: 'openrouter', kind: 'openrouter', baseUrl: URLS.openrouter },
     { id: 'gateway', kind: 'openai-compatible', baseUrl: URLS.custom, headers: ['X-Gateway-Key'] },
   ],
   secrets: { claude: { apiKey: KEYS.anthropic }, openai: { apiKey: KEYS.openai }, openrouter: { apiKey: KEYS.openrouter }, gateway: { headers: { 'X-Gateway-Key': KEYS.gateway } } },
@@ -122,12 +122,12 @@ test('each provider kind: request shape, headers, test connection per model with
   assert.equal(o.headers.authorization, `Bearer ${KEYS.openai}`)
   assert.equal(o.body.response_format.type, 'json_schema')
   assert.ok('max_completion_tokens' in o.body && !('max_tokens' in o.body))
-  // OpenRouter: Bearer and the attribution headers.
+  // OpenRouter: Bearer, and nothing that names the site or the app (TES-967).
   const r = lastHit('/openrouter/api/v1/chat/completions')
   assert.equal(r.headers.authorization, `Bearer ${KEYS.openrouter}`)
-  assert.equal(r.headers['http-referer'], 'https://www.example.com')
-  assert.equal(r.headers['x-openrouter-title'], 'Example CMS')
-  assert.equal(r.headers['x-title'], 'Example CMS')
+  assert.equal(r.headers['http-referer'], undefined)
+  assert.equal(r.headers['x-openrouter-title'], undefined)
+  assert.equal(r.headers['x-title'], undefined)
   assert.equal(r.body.model, 'anthropic/claude-sonnet-5-5')
   assert.ok('max_tokens' in r.body)
   // Custom: the extra header, no Authorization without a key.
@@ -161,13 +161,12 @@ test('model lists: Anthropic, OpenAI and OpenRouter (image input, prices, key ch
   assert.equal(lastHit('/anthropic/v1/models').headers['anthropic-version'], '2023-06-01')
   const oai = await call('POST', '/v1/instance/ai/models', { body: { provider: { kind: 'openai', baseUrl: URLS.openai }, secrets: { apiKey: KEYS.openai } } })
   assert.deepEqual(oai.json.models.map((m: any) => [m.id, m.vision]), [['gpt-5.5', null], ['gpt-5.5-mini', null]])
-  const or = await call('POST', '/v1/instance/ai/models', { body: { provider: { kind: 'openrouter', baseUrl: URLS.openrouter, referer: 'https://www.example.com' }, secrets: { apiKey: KEYS.openrouter } } })
+  const or = await call('POST', '/v1/instance/ai/models', { body: { provider: { kind: 'openrouter', baseUrl: URLS.openrouter }, secrets: { apiKey: KEYS.openrouter } } })
   assert.equal(or.status, 200, or.text)
   assert.equal(or.json.keyChecked, true, 'GET /key proves the key')
   const sonnet = or.json.models.find((m: any) => m.id === 'anthropic/claude-sonnet-5-5')
   assert.deepEqual([sonnet.vision, sonnet.priceInput, sonnet.priceOutput, sonnet.contextLength, sonnet.structuredOutputs], [true, 3, 15, 1000000, true])
   assert.equal(or.json.models.find((m: any) => m.id === 'meta-llama/llama-4-text').vision, false)
-  assert.equal(lastHit('/openrouter/api/v1/models').headers['http-referer'], 'https://www.example.com')
   assert.equal(lastHit('/openrouter/api/v1/models').headers.authorization, undefined, 'the public list goes without the key (the keyed list can take half a minute)')
   const bad = await call('POST', '/v1/instance/ai/models', { body: { provider: { kind: 'openrouter', baseUrl: URLS.openrouter }, secrets: { apiKey: 'sk-or-wrong-0123456789' } } })
   assert.equal(bad.status, 422)
@@ -298,7 +297,8 @@ test('secrets: sealed, never returned (API, MCP, audit log, database); a new bas
     [{ providers: [{ kind: 'openai', headers: ['X-A'] }] }, 'providers[0].headers'],
     [{ providers: [{ kind: 'openai-compatible', baseUrl: URLS.custom, headers: ['Host'] }] }, 'providers[0].headers[0]'],
     [{ providers: [{ kind: 'openai-compatible', baseUrl: 'http://169.254.169.254/v1' }] }, 'providers[0].baseUrl'],
-    [{ providers: [{ kind: 'openrouter', referer: 'not a url' }] }, 'providers[0].referer'],
+    [{ providers: [{ kind: 'openrouter', referer: 'https://www.example.com' }] }, 'providers[0].referer'],
+    [{ providers: [{ kind: 'openrouter', title: 'Example CMS' }] }, 'providers[0].title'],
     [{ providers: [{ kind: 'anthropic', id: 'Bad Id' }] }, 'providers[0].id'],
     [{ providers: [{ kind: 'gpt' }] }, 'providers[0].kind'],
     [{ models: [{ provider: 'ghost', model: 'x' }] }, 'models[0].provider'],
@@ -310,6 +310,24 @@ test('secrets: sealed, never returned (API, MCP, audit log, database); a new bas
     assert.equal(r.status, 422, `${JSON.stringify(body)}: ${r.text}`)
     assert.equal(r.json.error.details.field, field, JSON.stringify(body))
   }
+})
+
+test('TES-967: a connection stored with a site URL and an app name reads without them and can be saved again', async () => {
+  const set = await call('PATCH', '/v1/instance/ai', { body: { ...allFour(), models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5' }] } })
+  assert.equal(set.status, 200, set.text)
+  const row = () => JSON.parse((app.admin.db.prepare('SELECT value FROM meta WHERE key = ?').get(META_KEY) as { value: string }).value)
+  const stored = row()
+  const c = stored.settings.providers.find((p: { id: string }) => p.id === 'openrouter')
+  Object.assign(c, { referer: 'https://www.example.com', title: 'Example CMS' })
+  app.admin.settings.setRaw(META_KEY, JSON.stringify(stored))
+  const view = (await call('GET', '/v1/instance/ai')).json
+  const seen = view.settings.providers.find((p: { id: string }) => p.id === 'openrouter')
+  assert.ok(!('referer' in seen) && !('title' in seen), JSON.stringify(seen))
+  // What the Studio does: send the providers back as they were read.
+  const again = await call('PATCH', '/v1/instance/ai', { body: { providers: view.settings.providers } })
+  assert.equal(again.status, 200, again.text)
+  assert.ok(!JSON.stringify(row()).includes('Example CMS'), 'the next save drops them')
+  assert.equal(again.json.secrets.providers.openrouter.apiKey.set, true, 'the key stays')
 })
 
 test('only the lists: the flat fields (provider, model, baseUrl, effort, apiKey, secrets.apiKey) are refused with the current shape in the hint', async () => {

@@ -1,6 +1,6 @@
 // TES-517 (B14): Settings › Data retention lists every log with how long it is kept, edits the days in one place
 // (saved where they were) and holds the revision history options that were in General. Desktop and 375 px.
-import { test, expect, studio, PID } from '../support/fixtures.ts'
+import { test, expect, studio, uid, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 async function noHorizontalScroll(page: Page) {
@@ -46,11 +46,11 @@ test('Data retention: one list of every log; the days are edited here and saved 
     await kept.getByRole('link', { name: 'Change in Data retention' }).click()
     await expect(page.getByRole('heading', { name: 'Data retention', level: 1 })).toBeVisible()
 
-    // Revision history: the age limit is a row; what always stays and the grouping are below, with the clean-up.
+    // Revision history: the age limit is a row; what always stays is below, with the clean-up.
     const history = page.locator('#revision-history')
     const keep = history.getByLabel('Always keep the newest (per document)')
     await expect(keep).toHaveValue(String(keepLast))
-    await expect(history.getByLabel('Group autosaves within (minutes)')).toHaveValue(/\d+/)
+    await expect(history.getByTestId('history-group')).toHaveCount(0) // TES-970: said only when it is not the default
     // TES-527: what always stays is saved through the retention route, like the days (PATCH …/retention historyKeepLast).
     const nextKeep = keepLast === 40 ? 41 : 40
     await keep.fill(String(nextKeep))
@@ -70,12 +70,9 @@ test('Data retention: one list of every log; the days are edited here and saved 
   }
 })
 
-test('General links to Data retention instead of holding the history options', async ({ page }) => {
-  await page.goto(studio('/settings/general'))
-  await expect(page.getByRole('heading', { name: 'General', level: 1 })).toBeVisible()
-  await expect(page.getByLabel('Always keep the newest (per document)')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Advanced' }).click()
-  await page.getByRole('link', { name: 'Open Settings › Data retention' }).click()
-  await expect(page).toHaveURL(/\/settings\/retention$/)
-  await expect(page.getByRole('heading', { name: 'Data retention', level: 1 })).toBeVisible()
+test('a grouping of autosaves that is not the default is said under Revision history', async ({ page, api }) => {
+  const pid = (await (await api.post('/v1/projects', { data: { name: uid('Grouping ') } })).json()).project.id as string
+  await api.patch(`/v1/projects/${pid}`, { data: { settings: { history: { groupWindowMinutes: 30 } } } })
+  await page.goto(`/admin/p/${pid}/production/settings/retention`)
+  await expect(page.getByTestId('history-group')).toContainText('less than 30 minutes apart')
 })

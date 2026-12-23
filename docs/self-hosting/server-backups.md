@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Server backups
@@ -116,15 +116,17 @@ An archive kept by any rule stays. The settings page previews the result before 
 
 Each file in the archive is compressed on its own:
 
-- **Automatic** (default): zstd when this Node.js has it (Node.js 24 does), else gzip.
-- **zstd** (level 3) or **gzip** (level 6).
-- **Off**.
+- **`auto`** (default): zstd when this Node.js has it (Node.js 24 does), else gzip.
+- **`zstd`** (level 3) or **`gzip`** (level 6).
+- **`none`**: no compression.
+
+`auto` picks the best this server can do, so the Studio has no choice for it. Another value is set over the API (`compression` in `PATCH /v1/instance/backups/settings`), and **Backups › Settings** then says which one is in use.
 
 Media that are compressed already (JPEG, PNG, WebP, AVIF, video, audio, PDF, ZIP …) are stored as they are. Databases, JSON and SVG are compressed. Compression runs before encryption.
 
 The archive list and the history show the stored size, the original size and the ratio. A demo-sized server (an 82 MB analytics database, 3 MB of content) makes a 15 MB archive with zstd in under a second, 16 MB with gzip.
 
-**Project snapshots** take the same choice under **Project snapshots**: it sets how the documents of every project snapshot are compressed. Copies to another Separe server always use gzip.
+**Project snapshots** take the same values in `projectCompression`: how the documents of every project snapshot are compressed. Copies to another Separe server always use gzip.
 
 ## Encryption and the secret key
 

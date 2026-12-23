@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Social embeds
@@ -265,7 +265,7 @@ Meta answers oEmbed requests for Instagram, Facebook and Threads without a token
 
 1. In the [Meta developer dashboard](https://developers.facebook.com/apps/), create an app and add **Meta oEmbed Read**.
 2. Copy the app id and the client token (**App settings › Advanced › Client token**).
-3. In the Studio, open **Settings › Media › Social embeds** and paste `<app id>|<client token>` into **Meta app token**.
+3. In the Studio, open **Settings › Media › Embeds and maps** and paste `<app id>|<client token>` into **Meta app token**.
 
 Or set it over HTTP:
 
@@ -280,7 +280,7 @@ The server sends the token to Meta's Graph API `v27.0` as `Authorization: Bearer
 - **Storage.** The token is encrypted with `SEPARE_SECRET_KEY` and never shown again. Reads show only its first and last four characters.
 - **Permission.** Setting it needs `admin`. `"metaToken": null` removes it.
 - **Agents** read the `embeds` section with `get_settings`. Setting the token is Studio only: agents get `403 studio_only` ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
-- **A default for every project.** Instance admins use **Default for every project** in the same section, or the same body on the instance route. A project's own token wins over the default.
+- **A default for every project.** Instance admins set it in **Server admin › Site address › Social embeds**, or with the same body on the instance route. A project's own token wins over the default.
 
   ```http
   PATCH /v1/instance/embed/settings

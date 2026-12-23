@@ -40,7 +40,7 @@ const AREAS = {
   'notification-channels': { label: 'Notification channels', project: 'settings/notifications/channels', organization: 'settings/notifications/channels', instance: 'notifications/channels' },
   'digest-targets': { label: 'A digest\'s channel targets and audience role', project: 'settings/notifications/digests', organization: 'settings/notifications/digests', instance: 'notifications/digests' },
   'backup-targets': { label: 'Backup targets', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
-  'social-embeds': { label: 'Social embeds token', project: 'settings/media', instance: 'site' },
+  'social-embeds': { label: 'Social embeds token', project: 'settings/media/embeds', instance: 'site#social-embeds' },
   'automation-secrets': { label: 'Automation secrets', project: 'automations?view=secrets' }, // TES-951
   'plugin-secrets': { label: 'Secret plugin settings', project: 'settings/plugins', instance: 'plugins' },
   tokens: { label: 'API tokens and connections', project: 'settings/api/tokens', organization: 'settings/tokens', instance: 'tokens', account: 'connections' },
