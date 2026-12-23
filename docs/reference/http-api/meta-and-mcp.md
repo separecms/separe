@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # HTTP API: meta, docs and MCP
