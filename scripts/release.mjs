@@ -7,7 +7,8 @@
 //     each fragment's body becomes the detailed notes, docs/releases/<version>.md (Keep a Changelog sections,
 //     workstream attribution removed), listed in docs/releases/README.md. A fragment without a summary, or with a summary
 //     kind other than Breaking, Added, Changed, Removed, Fixed and Security (such as "Deprecated:"), stops it, and so does a
-//     "Breaking:" bullet in a fragment without a "### Upgrade notes" section. It bumps the versions in package.json, admin/package.json, their
+//     "Breaking:" bullet in a fragment without a "### Upgrade notes" section. When more than one fragment has upgrade
+//     notes, each block gets the fragment's "## Title" as its heading; one without a title stops the release. It bumps the versions in package.json, admin/package.json, their
 //     lockfiles, the published packages (packages/*/package.json, one version for all) and the SDK's SDK_VERSION
 //     (sdk/internal/version.js), and prints the git commands. It never commits, tags or deletes the fragments.
 //     The server (/healthz, MCP serverInfo) reads its version from package.json at runtime (src/version.ts).
@@ -58,7 +59,15 @@ export function parseFragment(text, name = 'fragment') {
   const out = {}
   let current = null
   const warnings = []
+  let fence = null // a line in a code block is never a heading (a shell comment starts with "# ")
   for (const raw of parseSummary(text).body.split('\n')) {
+    const mark = /^(```|~~~)/.exec(raw)?.[1]
+    if (current && (fence || mark)) {
+      if (!fence) fence = mark
+      else if (mark === fence) fence = null
+      out[current].push(stripAttribution(raw))
+      continue
+    }
     if (/^#{1,2}\s/.test(raw)) { current = null; continue }
     const h = /^###\s+(.+?)\s*$/.exec(raw)
     if (h) {
@@ -88,16 +97,42 @@ export function fragmentFiles(dir) {
     .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
 }
 
+/** The fragment's title: its first `## ` line, without attribution; null when it has none (code blocks do not count). */
+export function fragmentTitle(text) {
+  const m = /^##[ \t]+(.+?)[ \t]*$/m.exec(text.replace(FENCE, ''))
+  return (m && stripAttribution(m[1]).trim()) || null
+}
+
+/**
+ * TES-974: the upgrade notes of several fragments, each block under the title of its fragment, so a reader sees where
+ * one change ends and the next begins. One block alone needs no heading. A block that starts with its own `#### `
+ * headings keeps them.
+ */
+function headedUpgradeNotes(blocks) {
+  if (blocks.length < 2) return blocks.flatMap((b) => b.lines)
+  const own = (b) => /^####\s/.test(b.lines[0])
+  const bare = blocks.filter((b) => !own(b) && !b.title).map((b) => b.name)
+  if (bare.length) {
+    throw new Error(`${bare.join(', ')}: upgrade notes without a title. ${blocks.length} fragments of this release have upgrade notes, and each block needs a heading: start the fragment with a "## <what changed>" line, such as "## Automation secrets" (CONTRIBUTING.md § Changelog)`)
+  }
+  return blocks.flatMap((b, i) => [...(i ? [''] : []), ...(own(b) ? [] : [`#### ${b.title}`, '']), ...b.lines])
+}
+
 /** Build the `## [version] - date` section from fragment texts (plus any entries already under [Unreleased]). */
 export function buildSection(version, date, fragments, unreleased = '', opts = {}) {
   const merged = {}
   const warnings = []
+  const upgrades = []
   const all = unreleased.trim() ? [{ name: '[Unreleased]', text: unreleased }, ...fragments] : fragments
   for (const f of all) {
     const r = parseFragment(f.text, f.name)
     warnings.push(...r.warnings)
-    for (const [k, lines] of Object.entries(r.sections)) (merged[k] ??= []).push(...lines)
+    for (const [k, lines] of Object.entries(r.sections)) {
+      if (k === UPGRADE_NOTES) upgrades.push({ name: f.name, title: fragmentTitle(f.text), lines })
+      else (merged[k] ??= []).push(...lines)
+    }
   }
+  if (upgrades.length) merged[UPGRADE_NOTES] = headedUpgradeNotes(upgrades)
   const parts = [`## [${version}] - ${date}`]
   for (const s of BODY_SECTIONS) if (merged[s]?.length) parts.push(`### ${s}\n${merged[s].join('\n')}`)
   if (parts.length === 1 && !opts.allowEmpty) throw new Error(`No changelog entries found in ${opts.where ?? 'changes/*.md'}`)
