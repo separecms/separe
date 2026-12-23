@@ -149,7 +149,7 @@ test('notes: notebooks, write a note, cards by date, pin and share, the note pag
 })
 
 // TES-891: one "New page" and one list for notes and pages, and the copy of a note into a page tree.
-test('new page: the kinds with who reads them, pages in the list, a personal note copied to a page', async ({ page, api }) => {
+test('new page: the kinds with who reads them, pages in the list, a personal note copied under a parent page', async ({ page, api }) => {
   const created = await api.post('/v1/projects', { data: { name: uid('Pages ') } })
   expect(created.status(), await created.text()).toBe(201)
   const PID = (await created.json()).project.id as string
@@ -176,6 +176,11 @@ test('new page: the kinds with who reads them, pages in the list, a personal not
     const note = await api.post(N, { data: { title: 'Naming rules', body: 'Keep names short.\n\n| A | B |\n| - | - |\n| 1 | 2 |', visibility: 'personal' } })
     expect(note.status(), await note.text()).toBe(201)
     const id = (await note.json()).note.id as string
+    const pages = await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [
+      { create: { _id: 'drafts.guide', _type: 'wiki', title: 'Style guide', order: 10 } },
+      { create: { _id: 'drafts.words', _type: 'wiki', title: 'Words', order: 10, parent: { _type: 'reference', _ref: 'guide' } } },
+    ] } })
+    expect(pages.ok(), await pages.text()).toBe(true)
     await page.reload()
     const card = page.locator(`[data-testid="note-card"][data-note="${id}"]`)
     await expect(card.getByTestId('card-kind')).toHaveText('Personal note: only you can read it')
@@ -184,13 +189,31 @@ test('new page: the kinds with who reads them, pages in the list, a personal not
     await expect(page.getByTestId('note-copy-readers')).toContainText('Everyone in the project whose role reads this type')
     await expect(page.getByTestId('note-copy-left-out')).toContainText('1 table')
     await expect(page.getByTestId('note-copy-submit')).toBeDisabled()
+    // The parent page, by keyboard: Escape closes the picker alone, and focus comes back to the button.
+    const parent = page.getByTestId('note-copy-parent')
+    await expect(parent).toHaveAccessibleName('Parent page Top level')
+    await parent.press('Enter')
+    await expect(page.getByRole('combobox', { name: 'Find a page' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('combobox', { name: 'Find a page' })).toHaveCount(0)
+    await expect(parent).toBeFocused()
+    await parent.press('Enter')
+    await page.getByRole('combobox', { name: 'Find a page' }).fill('Words')
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(parent).toHaveAccessibleName('Parent page Words')
+    await expect(parent).toContainText('Style guide')
+    await expect(parent).toBeFocused()
     await page.getByTestId('note-copy-agree').click()
     await page.getByTestId('note-copy-submit').click()
     await expect(page).toHaveURL(/\/content\/wiki\/[^/?]+/)
     await expect(page.getByTestId('editor-footer')).toBeVisible()
+    const copyId = new URL(page.url()).pathname.split('/').pop()
+    const copied = await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.${copyId}`)).json()
+    expect(copied.documents[0].parent._ref, 'the copy is under the page picked').toBe('words')
     expect((await (await api.get(`${N}/${id}`)).json()).note.visibility, 'the note stays as it was').toBe('personal')
 
-    // The filter leaves the pages: the empty one and the copy.
+    // The filter leaves the pages: the empty one and the copy (the two made above are not this person's work).
     await page.goto(studio('/notes'))
     await page.getByTestId('notes-filter-pages').click()
     await expect(page.getByTestId('page-card')).toHaveCount(2)

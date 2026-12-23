@@ -76,7 +76,7 @@ switch (cmd) {
   case 'upgrade': await done(await (await import('./cli/upgrade.ts')).upgradeCli(rest)) // TES-355: npm installs; prints the steps elsewhere
   case 'demo': {
     if (demoWebsite) await done(await (await import('../sdk/cli/example.ts')).exampleCli(rest.slice(1))) // TES-780: the demo's website
-    const { seed, useCaseRow } = await import('./cli/seed.ts')
+    const { seed, seedMissingUseCases, useCaseRow } = await import('./cli/seed.ts')
     const { App } = await import('./server/context.ts')
     // TES-724: --refresh needs --organization; --dry-run needs --refresh (a plain demo has nothing to preview).
     const json = !!values.json // TES-811
@@ -84,11 +84,9 @@ switch (cmd) {
     if (values.refresh && values.organization === undefined) fail('--refresh needs --organization', 'separe demo --organization "<the demo organization>" --refresh')
     if (values['dry-run'] && !values.refresh) fail('--dry-run goes with --refresh', 'separe demo --organization "<the demo organization>" --refresh --dry-run')
     const app = new App(loadConfig())
-    const earlier = app.admin.listProjects().filter((p) => p.name === 'Demo site')
     // TES-550: the demo media cache when it is there (else drawn pictures). TES-654, TES-818: --photos fills it first.
     const { defaultDemoMediaDir, fetchDemoMediaForSeed } = await import('./cli/demo-media.ts')
     const cacheDir = resolve(defaultDemoMediaDir())
-    if (values.photos) await fetchDemoMediaForSeed(cacheDir)
     // A flag the table above does not name parses as `true` (strict: false): never seed the plain demo by mistake.
     if (values.organization !== undefined && typeof values.organization !== 'string') fail('--organization needs a name', 'separe demo --organization "Demo"')
     const organization = str(values.organization)
@@ -98,41 +96,46 @@ switch (cmd) {
       if (json) console.log(JSON.stringify(refreshed, null, 2)); else printRefresh(refreshed)
       break
     }
-    const seeded = await withProgress('Seeding the Demo site', () => seed(app, { mediaCache: cacheDir, quiet: true, ...(organization !== undefined ? { organization } : {}) }), 'Seeded the Demo site', { indent: 0 })
-    // TES-707: the demo's images leave the seed warm. The seed makes the WebP sizes and the plain URLs' renditions with
-    // every core (an AVIF request is answered with the WebP of its size until its AVIF exists, so no visitor waits for a
-    // transform), and leaves the AVIF sizes to the server, which makes them in the background after it starts.
-    const { imageWarm } = await import('./media/warm.ts')
-    const { setTransformLimits } = await import('./media/media.ts')
-    const { systemCtx } = await import('./dataops/core.ts')
-    const cores = (await import('node:os')).availableParallelism()
-    setTransformLimits({ concurrency: cores + 1, burst: cores + 1, threads: 1 }) // background work takes every core but one slot
-    const t0 = Date.now()
-    let made = 0, handedOver = 0
-    await withProgress('Making the image sizes', async () => {
-      // The Demo site and the use-case projects of the same organization.
-      for (const project of [seeded.project, ...seeded.useCases.map((u) => app.project(u.projectId))]) for (const ds of app.admin.datasets(project.id)) {
-        const ctx = systemCtx(app, project, ds)
-        const items = imageWarm(app).publishedImages(ctx)
-        made += (await imageWarm(app).warm(ctx, items, { wait: true, formats: ['webp'] })).made ?? 0
-        handedOver += imageWarm(app).handOver(ctx, items)
-      }
-    }, () => `Made ${plural(made, 'WebP image size')}`, { indent: 0 })
-    const seconds = Math.round((Date.now() - t0) / 100) / 10
+    // TES-922: what an earlier plain demo made stays as it is, and only what is missing is added. A project that only
+    // shares a name with the demo is not one of them (src/cli/seed/made.ts).
+    const { demoProjects, DEMO_SITE } = await import('./cli/seed/made.ts')
+    const { USE_CASES } = await import('./cli/seed/use-cases/index.ts')
+    const kept = organization === undefined ? demoProjects(app) : []
+    const site = kept.find((p) => p.key === DEMO_SITE)
+    const missing = USE_CASES.map((u) => u.key).filter((key) => !kept.some((p) => p.key === key))
+    const earlier = app.admin.listProjects().filter((p) => p.name === 'Demo site')
+    if (values.photos && !(site && !missing.length)) await fetchDemoMediaForSeed(cacheDir)
+    if (site) {
+      const useCases = missing.length ? await withProgress('Adding the missing demo projects', () => seedMissingUseCases(app, { demoSiteId: site.projectId, only: missing }), 'Added the missing demo projects', { indent: 0 }) : []
+      const images = useCases.length ? await warmImages(app, useCases.map((u) => u.projectId)) : { made: 0, handedOver: 0, seconds: 0 }
+      if (json) { console.log(JSON.stringify(demoJson({ project: { id: site.projectId, name: site.name }, admin: null, organizations: { demo: { id: app.project(site.projectId).organizationId }, acme: null }, useCases, tokens: null, kept, ...images, earlier: [], database: app.database, publicUrl: app.config.publicUrl }), null, 2)); break }
+      say(success(useCases.length ? `Added ${plural(useCases.length, 'missing demo project')}; the demo projects that were here stay as they are.` : 'The demo is here already. Nothing was added or changed.'))
+      say()
+      printReport([
+        { heading: 'Demo projects', rows: [...(useCases.length ? [['Added:', useCases.map((u) => `${u.name} (${u.projectId})`).join(', ')] as [string, string]] : []), keptRow(kept)] },
+        { heading: 'Next', rows: [['Studio:', `${app.config.publicUrl}/admin/`], ['Tokens:', 'a token is shown only when it is made. Make new ones in the Studio (Settings › API › Tokens).'], startFresh(app)] },
+      ])
+      break
+    }
+    const seeded = await withProgress('Seeding the Demo site', () => seed(app, { mediaCache: cacheDir, quiet: true, ...(kept.length ? { useCases: missing } : {}), ...(organization !== undefined ? { organization } : {}) }), 'Seeded the Demo site', { indent: 0 })
+    const { made, handedOver, seconds } = await warmImages(app, [seeded.project.id, ...seeded.useCases.map((u) => u.projectId)])
     const again = earlier.length && organization === undefined ? earlier.map((p) => p.id) : []
-    if (json) { console.log(JSON.stringify(seedJson(seeded, { organization, made, handedOver, seconds, earlier: again, database: app.database, publicUrl: app.config.publicUrl }), null, 2)); break }
+    if (json) { console.log(JSON.stringify(demoJson({
+      project: { id: seeded.project.id, name: seeded.project.name }, organization, admin: seeded.admin, organizations: seeded.organizations, useCases: seeded.useCases, kept,
+      tokens: organization !== undefined ? null : { agent: seeded.agentToken, read: seeded.readToken, browser: seeded.browserToken, forms: seeded.formsToken, export: seeded.exportToken },
+      made, handedOver, seconds, earlier: again, database: app.database, publicUrl: app.config.publicUrl }), null, 2)); break }
     // TES-814: the seed's summary in sections, with the image sizes under Demo content.
     const images: [string, string] = ['Images:', `${made} WebP sizes made in ${seconds.toFixed(1)} s; the server makes the AVIF sizes of ${handedOver} images after it starts`]
     if (organization === undefined) {
       say(success(`Seeded project "${seeded.project.name}" (${seeded.project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.`))
       say()
-      printReport(seeded.summary.map((sec) => sec.heading === 'Demo content' ? { ...sec, rows: [...sec.rows, images] } : sec))
+      printReport(seeded.summary.map((sec) => sec.heading === 'Demo content' ? { ...sec, rows: [...sec.rows, images, ...(kept.length ? [keptRow(kept), startFresh(app)] : [])] } : sec))
     } else {
       say(success(`Seeded project "${seeded.project.name}" (${seeded.project.id}) in the new organization "${organization.trim()}".`))
       say()
       printReport([{ heading: 'Demo content', rows: [['Sign in:', 'the demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).'], ...(seeded.useCases.length ? [useCaseRow(seeded.useCases)] : []), images] }])
     }
-    if (again.length) say(`\n! This data directory already had a Demo site (${again.join(', ')}); this run added another one. To start over with one demo, stop the server, delete ${app.config.dataDir} and run separe demo again.`)
+    if (again.length) say(`\n! ${again.length === 1 ? 'A project' : `${again.length} projects`} named "Demo site" (${again.join(', ')}) ${again.length === 1 ? 'was' : 'were'} here already and ${again.length === 1 ? 'is' : 'are'} not known as the demo's: left as ${again.length === 1 ? 'it is' : 'they are'}.`)
     break
   }
   case 'users': await done(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user
@@ -238,22 +241,58 @@ function failWith(e: unknown): never {
   process.exit(1)
 }
 
+type DemoApp = InstanceType<typeof import('./server/context.ts').App>
+
 /**
- * TES-811: `separe demo --json`. The shape (stable; fields are only added): the project, the database, the instance
- * admin's login when this run created it, the organizations, the tokens (not with --organization, which prints none),
- * the image sizes and the earlier Demo sites of this data directory.
+ * TES-707: the demo's images leave the seed warm. The seed makes the WebP sizes and the plain URLs' renditions with
+ * every core (an AVIF request is answered with the WebP of its size until its AVIF exists, so no visitor waits for a
+ * transform), and leaves the AVIF sizes to the server, which makes them in the background after it starts.
  */
-function seedJson(seeded: Awaited<ReturnType<typeof import('./cli/seed.ts').seed>>, o: { organization?: string; made: number; handedOver: number; seconds: number; earlier: string[]; database: string; publicUrl: string }) {
+async function warmImages(app: DemoApp, projectIds: string[]): Promise<{ made: number; handedOver: number; seconds: number }> {
+  const { imageWarm } = await import('./media/warm.ts')
+  const { setTransformLimits } = await import('./media/media.ts')
+  const { systemCtx } = await import('./dataops/core.ts')
+  const cores = (await import('node:os')).availableParallelism()
+  setTransformLimits({ concurrency: cores + 1, burst: cores + 1, threads: 1 }) // background work takes every core but one slot
+  const t0 = Date.now()
+  let made = 0, handedOver = 0
+  await withProgress('Making the image sizes', async () => {
+    for (const project of projectIds.map((id) => app.project(id))) for (const ds of app.admin.datasets(project.id)) {
+      const ctx = systemCtx(app, project, ds)
+      const items = imageWarm(app).publishedImages(ctx)
+      made += (await imageWarm(app).warm(ctx, items, { wait: true, formats: ['webp'] })).made ?? 0
+      handedOver += imageWarm(app).handOver(ctx, items)
+    }
+  }, () => `Made ${plural(made, 'WebP image size')}`, { indent: 0 })
+  return { made, handedOver, seconds: Math.round((Date.now() - t0) / 100) / 10 }
+}
+
+/** TES-922: what a second run of the demo left alone, and how to get a new demo instead. */
+function keptRow(kept: import('./cli/seed/made.ts').DemoProject[]): [string, string] {
+  return ['Kept:', `${kept.map((p) => `${p.name} (${p.projectId})`).join(', ')}. Nothing in ${kept.length === 1 ? 'it' : 'them'} was changed.`]
+}
+function startFresh(app: DemoApp): [string, string] {
+  return ['Start over:', `stop the server, move ${app.config.dataDir} away${app.database === 'postgres' ? ', point SEPARE_DATABASE_URL at an empty database' : ''} and run separe demo again. Your own projects on this server stay behind in that folder too.`]
+}
+
+/**
+ * TES-811: `separe demo --json`. The shape (stable; fields are only added): the Demo site, the database, the instance
+ * admin's login when this run created it, the organizations, the use-case projects this run made, the tokens (null with
+ * --organization, which prints none, and when the Demo site was here already), the image sizes, the projects named
+ * "Demo site" that are not the demo's, and the demo projects that were here and stay as they are (`kept`, TES-922).
+ */
+function demoJson(o: { project: { id: string; name: string }; organization?: string; admin: unknown; organizations: unknown; useCases: unknown[]; tokens: Record<string, string> | null; made: number; handedOver: number; seconds: number; earlier: string[]; kept: import('./cli/seed/made.ts').DemoProject[]; database: string; publicUrl: string }) {
   return {
-    project: { id: seeded.project.id, name: seeded.project.name },
+    project: o.project,
     database: o.database,
     organization: o.organization !== undefined ? { name: o.organization.trim() } : null,
-    admin: seeded.admin,
-    organizations: seeded.organizations,
-    useCases: seeded.useCases,
-    tokens: o.organization !== undefined ? null : { agent: seeded.agentToken, read: seeded.readToken, browser: seeded.browserToken, forms: seeded.formsToken, export: seeded.exportToken },
-    urls: { studio: `${o.publicUrl}/admin/`, api: `${o.publicUrl}/p/${seeded.project.id}/v1` },
+    admin: o.admin,
+    organizations: o.organizations,
+    useCases: o.useCases,
+    tokens: o.tokens,
+    urls: { studio: `${o.publicUrl}/admin/`, api: `${o.publicUrl}/p/${o.project.id}/v1` },
     images: { webp: o.made, avifPending: o.handedOver, seconds: o.seconds },
     earlier: o.earlier,
+    kept: o.kept,
   }
 }

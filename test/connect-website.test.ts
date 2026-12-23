@@ -3,13 +3,20 @@
 // the browser reached it under another loopback name.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draftPreviewUrl, separeUrlFor, urlPatterns } from '../admin/src/lib/connect-website.ts'
+import { connectedPreview, draftPreviewUrl, separeUrlFor, urlPatterns } from '../admin/src/lib/connect-website.ts'
 import { fillPreviewUrl } from '../src/preview/preview.ts'
 
 test('the preview URL opens the document at its path', () => {
   const url = draftPreviewUrl('http://localhost:3000')
   assert.equal(url, 'http://localhost:3000/api/draft-mode/enable?redirect={path}')
   assert.equal(fillPreviewUrl(url, { path: '/blog/hello' }), 'http://localhost:3000/api/draft-mode/enable?redirect=%2Fblog%2Fhello')
+})
+
+test('TES-980: connecting again keeps the stored preview secret; only a project without one gets a new one', () => {
+  const make = () => 'new-secret'
+  assert.deepEqual(connectedPreview('https://www.example.com', undefined, make), { url: draftPreviewUrl('https://www.example.com'), secret: 'new-secret' })
+  assert.deepEqual(connectedPreview('https://www.example.com', '', make).secret, 'new-secret')
+  assert.deepEqual(connectedPreview('https://www.example.com', 'in-use', () => assert.fail('a stored secret is kept')), { url: draftPreviewUrl('https://www.example.com'), secret: 'in-use' })
 })
 
 test('SEPARE_URL: the public URL when only the loopback name differs, else the browser address', () => {

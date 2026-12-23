@@ -96,6 +96,32 @@ test('Breaking: comes first in the summary and needs upgrade notes; Deprecated: 
   assert.match(parseFragment('### Deprecated\n- x\n', 'd.md').warnings[0], /unknown section "### Deprecated"/)
 })
 
+test('TES-974: the upgrade notes of several fragments each get their title as a heading; one without a title stops the release', () => {
+  const f = (name: string, title: string, notes: string) => ({ name, text: `${title}Summary:\n- Breaking: x.\n\n### Upgrade notes\n${notes}\n\n### Changed\n- x\n` })
+  const secrets = f('secrets.md', '## Automation secrets (WS-B)\n\n', '- Set them in the Studio.')
+  const chat = f('chat.md', 'Module: chat\n\n## Google Chat links\n\n', '- **Who links again.** Everyone.\n\n```md\n## not a title\n```')
+  const own = f('own.md', '', '#### Bookmarks\n\n- Change them.\n\n#### Links\n\n- Change them too.')
+  const bare = f('bare.md', '', '- Do this:\n\n```md\n## not a title\n```')
+  const notes = (...all: { name: string; text: string }[]) => buildSection('1.0.0', 'd', all).section.split('### Upgrade notes\n')[1].split('\n\n### Changed')[0]
+  assert.equal(notes(secrets, own, chat), '#### Automation secrets\n\n- Set them in the Studio.\n\n#### Bookmarks\n\n- Change them.\n\n#### Links\n\n- Change them too.\n\n'
+    + '#### Google Chat links\n\n- **Who links again.** Everyone.\n\n```md\n## not a title\n```')
+  // One block needs no heading, and a fragment without upgrade notes needs no title.
+  assert.ok(notes(bare).startsWith('- Do this:'))
+  assert.ok(notes(bare, { name: 'fix.md', text: 'Summary:\n- Fixed: y.\n\n### Fixed\n- y\n' }).startsWith('- Do this:'))
+  assert.throws(() => buildSection('1.0.0', 'd', [secrets, bare]), /^Error: bare\.md: upgrade notes without a title\. 2 fragments .*"## <what changed>"/)
+  // The page has them one level up, and the release stops before it writes anything.
+  const dir = join(tmp, 'untitled-notes')
+  mkdirSync(join(dir, 'changes'), { recursive: true })
+  writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n')
+  writeFileSync(join(dir, 'package.json'), '{ "version": "0.1.0" }\n')
+  for (const x of [secrets, bare]) writeFileSync(join(dir, 'changes', x.name), x.text)
+  assert.throws(() => release(dir, '0.2.0', { date: '2026-12-01' }), /bare\.md: upgrade notes without a title/)
+  assert.ok(!existsSync(join(dir, 'docs')))
+  writeFileSync(join(dir, 'changes', 'bare.md'), `## Do this\n\n${bare.text}`)
+  release(dir, '0.2.0', { date: '2026-12-01' })
+  assert.match(readFileSync(join(dir, 'docs/releases/0.2.0.md'), 'utf8'), /\n## Upgrade notes\n### Do this\n\n- Do this:[\s\S]*\n### Automation secrets\n\n- Set them/)
+})
+
 test('detailed notes: links rebased into docs/releases, the index newest first, absolute links for GitHub', () => {
   const md = '### Added\n- [Guide](docs/guides/a.md#x), [contributing](CONTRIBUTING.md), [site](https://x.dev), [here](#y), `[code](docs/a.md)`\n\n```md\n[fenced](docs/b.md)\n```\n#### Details\n- ![img](docs/images/a.png)\n'
   assert.equal(releasePage('2.0.0', '2026-12-01', md).split('\n').slice(8).join('\n'),
