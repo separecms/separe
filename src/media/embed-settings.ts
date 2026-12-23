@@ -2,8 +2,8 @@
 // June 2026, at lower rate limits; a token from an app with oEmbed Read ("<app id>|<client token>") lifts them.
 //
 // Where the token comes from, first match wins:
-//   1. the project's own token (Settings › Media › Social embeds; PATCH /v1/projects/:pid/embed/settings)
-//   2. the instance default (PATCH /v1/instance/embed/settings, instance admins)
+//   1. the project's own token (Settings › Media › Embeds and maps; PATCH /v1/projects/:pid/embed/settings)
+//   2. the instance default (Server admin › Site address › Social embeds; PATCH /v1/instance/embed/settings, instance admins)
 //   3. none: Meta is asked without a token
 //
 // Tokens are sealed with SEPARE_SECRET_KEY (AES-256-GCM, src/lib/secrets.ts), write-only (reads show whether one is

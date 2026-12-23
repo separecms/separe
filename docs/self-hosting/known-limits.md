@@ -1,0 +1,101 @@
+---
+updated: 2026-12-23
+---
+
+# Known limits
+
+What one Separe server can hold, what its design does not do, and the limits it sets on queries, writes and files. For how to size and tune a server, read [Performance and caching](performance-and-caching.md).
+
+**On this page**
+
+- [Capacity](#capacity)
+- [One server process](#one-server-process)
+- [One database](#one-database)
+- [SQLite or Postgres](#sqlite-or-postgres)
+- [Queries and search](#queries-and-search)
+- [Writes](#writes)
+- [Files and images](#files-and-images)
+- [Live connections](#live-connections)
+
+## Capacity
+
+Memory is the limit, not the database. The server holds the content of every dataset it reads in memory, on SQLite and on Postgres.
+
+For news articles of about 500 words, counted over all projects of the server:
+
+| Articles | Node heap | Server memory |
+|---:|---:|---:|
+| 280,000 | 4 GB (the default) | 16 GB |
+| 550,000 | 8 GB | 12 GB |
+| 1,100,000 | 16 GB | 24 GB |
+
+- These sizes are estimates from measurements at 50,000, 200,000 and 500,000 articles ([Heap size and large datasets](performance-and-caching.md#heap-size-and-large-datasets)). Shorter documents need less memory, and more of them fit.
+- Node takes 4 GB by default only on a machine with 16 GB of memory or more, and less on a smaller one. Set the heap by hand there.
+- A server that comes close to its heap limit says so at start and in `separe-server doctor`, with the value to set.
+- A cold start takes about 20 s at 550,000 articles and about a minute at 1,100,000.
+
+## One server process
+
+Run one Separe process per database ([Scaling](deployment.md#scaling)).
+
+- **No standby.** Separe does not run behind a load balancer as several servers, and no second server takes over when the first one stops.
+- **An upgrade or a restart is a short outage** of the Studio and the API. A CDN in front of the website keeps serving what it has cached.
+- **One core for queries and writes.** More cores help with image transforms, not with queries. A CDN in front takes the traffic of public websites.
+
+## One database
+
+- **All organizations and projects of a server share one database.** An organization cannot have a database, a region or a server backup of its own. Run a separate Separe server for a client who needs that.
+- **SQLite is a file on the server's disk.** Separe does not connect to hosted SQLite services. Use Postgres for a managed database.
+- **API analytics and the shared firewall counters** are SQLite files on the server's disk, also with Postgres.
+
+## SQLite or Postgres
+
+Reads are equally fast on both, and the memory limit is the same.
+
+- **SQLite** for up to tens of thousands of documents on one server. Writes are the fastest, and there is nothing to operate.
+- **Postgres** when you want a managed database, point-in-time recovery or data that outlives the server, and above 1,000,000 documents. Keep it in the same region: every write waits for the network.
+
+[Which backend for which site](storage.md#which-backend-for-which-site) has the measured numbers.
+
+## Queries and search
+
+Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.md) lists what it supports.
+
+- **Query text:** 10,000 characters
+- **One query parameter:** 64 KB
+- **Work of one query:** 20,000,000 steps (`SEPARE_QUERY_BUDGET`)
+- **Result of one query:** 256 MB (`SEPARE_QUERY_MAX_RESULT_MB`)
+- **Uncached queries without a token:** 10 s of evaluation per network, refilled at 100 ms a second
+- **Rows of one page in a paged list:** 500
+- **Search results that pages can reach:** 10,000
+
+[Query limits](performance-and-caching.md#query-limits) has the error of each one.
+
+## Writes
+
+- **Request body:** 32 MB (`SEPARE_MAX_BODY_MB`)
+- **Actions in one request:** 1,000
+- **Documents in one bulk action:** 500
+- **Documents in one bulk action that runs an AI action:** 25
+- **Documents added to a release in one call:** 500
+- **Nesting inside a document:** 64 levels
+- **Pages in one answer of a page tree:** 5,000
+- **Import archive:** 2,048 MB (`SEPARE_MAX_IMPORT_MB`)
+
+## Files and images
+
+- **Image upload:** 25 MB (`SEPARE_MAX_IMAGE_MB`)
+- **Pixels of an image:** 100 megapixels
+- **File upload and import from a URL:** 200 MB (`SEPARE_MAX_FILE_MB`)
+- **Output of an image transform:** 8,192 px a side and 25 megapixels
+- **Media folders of a dataset:** 2,000, up to 8 levels deep
+- **ZIP download:** 1,000 files and 2 GB
+
+[Limits and formats](../guides/images-and-media.md#limits-and-formats) has the formats and the settings of a project.
+
+## Live connections
+
+- **Open at once on the server:** 2,000 (`SEPARE_LIVE_MAX_CONNECTIONS`)
+- **Open at once per client:** 20 (`SEPARE_LIVE_MAX_PER_CLIENT`)
+
+A limit with a variable next to it can be changed ([Configuration](../reference/configuration.md)). The others are fixed in the server.

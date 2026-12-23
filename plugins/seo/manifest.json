@@ -214,21 +214,22 @@
       "id": "content",
       "title": "Content types",
       "scope": "project",
-      "part": "search",
-      "description": "Which document types get SEO: the SEO tab and score, the SEO field, the site audit and the sitemap.",
+      "part": [
+        "search",
+        "ai"
+      ],
+      "description": "Which document types get SEO: the SEO tab and score, the SEO field, the AI readiness panel, the site audit and the sitemap.",
       "icon": "FileText",
       "sections": [
         {
           "fields": [
-            "appliesTo"
-          ]
-        },
-        {
-          "title": "Where the SEO data lives",
-          "description": "Only for schemas that name things differently. Most projects leave both empty.",
-          "fields": [
+            "appliesTo",
+            "settingsType",
             "seoField",
-            "settingsType"
+            "summaryField",
+            "authorField",
+            "authorTypes",
+            "publishedField"
           ]
         }
       ]
@@ -238,32 +239,19 @@
       "title": "Analysis",
       "scope": "project",
       "part": "search",
-      "description": "The limits of the SEO analysis and score in this project. The defaults follow Google's current limits.",
+      "description": "What the SEO analysis checks and when a score is too low. The limits under Advanced follow Google's current limits.",
       "icon": "Gauge",
       "sections": [
         {
-          "title": "Search result length",
-          "description": "How long titles and descriptions may be before Google cuts them off. The SEO tab measures every page against these.",
           "fields": [
-            "titleWidthPx",
-            "descriptionMin",
-            "descriptionMax"
-          ]
-        },
-        {
-          "title": "Content checks",
-          "description": "What the analysis looks at in the text of a page.",
-          "fields": [
-            "minWords",
             "readability",
             "keyphrase",
+            "scoreThreshold",
+            "titleWidthPx",
+            "descriptionMin",
+            "descriptionMax",
+            "minWords",
             "externalNofollow"
-          ]
-        },
-        {
-          "title": "Score",
-          "fields": [
-            "scoreThreshold"
           ]
         }
       ]
@@ -273,7 +261,7 @@
       "title": "Sitemap and robots.txt",
       "scope": "project",
       "part": "search",
-      "description": "What the sitemap lists and what robots.txt allows, for every site or one site.",
+      "description": "How the sitemap describes your pages and what robots.txt allows, for every site or one site.",
       "icon": "Globe",
       "fields": [
         "sitemap",
@@ -313,6 +301,22 @@
       "icon": "Check",
       "fields": [
         "verification"
+      ]
+    },
+    {
+      "id": "crawlers",
+      "title": "AI crawlers",
+      "scope": "project",
+      "part": "ai",
+      "description": "Which AI crawlers may visit this project's websites, whether their visits are counted, and the Markdown version of every page for AI assistants.",
+      "icon": "Globe",
+      "fields": [
+        "aiTraining",
+        "aiSearch",
+        "hitsTracking",
+        "markdown",
+        "markdownFields",
+        "freshnessMonths"
       ]
     },
     {
@@ -366,57 +370,6 @@
         "fullMaxKb",
         "fullOptional",
         "fullPreamble"
-      ]
-    },
-    {
-      "id": "markdown",
-      "title": "Markdown pages",
-      "scope": "project",
-      "part": "ai",
-      "description": "A Markdown version of every page with a public URL, for agents.",
-      "icon": "Code",
-      "fields": [
-        "markdown",
-        "markdownFields"
-      ]
-    },
-    {
-      "id": "readiness",
-      "title": "AI readiness",
-      "scope": "project",
-      "part": "ai",
-      "description": "The fields the readiness checks read, and which types show the AI readiness panel.",
-      "icon": "Gauge",
-      "sections": [
-        {
-          "fields": [
-            "panelTypes",
-            "freshnessMonths"
-          ]
-        },
-        {
-          "title": "Fields the checks read",
-          "description": "The names of fields in your schema. The defaults match the demo schema; change them when yours differ.",
-          "fields": [
-            "summaryField",
-            "authorField",
-            "authorTypes",
-            "publishedField"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "crawlers",
-      "title": "AI crawlers",
-      "scope": "project",
-      "part": "ai",
-      "description": "Which AI crawlers may visit this project's websites, and whether their visits are counted.",
-      "icon": "Globe",
-      "fields": [
-        "aiTraining",
-        "aiSearch",
-        "hitsTracking"
       ]
     },
     {
@@ -516,7 +469,7 @@
       "name": "appliesTo",
       "type": "object",
       "title": "Document types",
-      "description": "Which document types get SEO: the SEO analysis tab and score, the SEO field, the site audit and the sitemap. By default, public types with a URL. Private types never do, and a type's options.seo in the schema wins.",
+      "description": "Which document types get SEO: the SEO analysis tab and score, the SEO field, the AI readiness panel, the site audit and the sitemap. By default, public types with a URL. Private types never do, and a type's options.seo in the schema wins.",
       "options": {
         "component": "seoAppliesTo",
         "docsAnchor": "which-types-get-seo"
@@ -576,6 +529,7 @@
         "integer": true
       },
       "options": {
+        "advanced": true,
         "unit": "px",
         "slider": true,
         "step": 10,
@@ -597,6 +551,7 @@
         "integer": true
       },
       "options": {
+        "advanced": true,
         "unit": "characters",
         "slider": true,
         "step": 5,
@@ -618,6 +573,7 @@
         "integer": true
       },
       "options": {
+        "advanced": true,
         "unit": "characters",
         "slider": true,
         "step": 2,
@@ -639,6 +595,7 @@
         "integer": true
       },
       "options": {
+        "advanced": true,
         "unit": "words",
         "slider": true,
         "step": 50,
@@ -714,7 +671,7 @@
       "name": "sitemap",
       "type": "object",
       "title": "Sitemap",
-      "description": "Applies to /p/:pid/v1/routes/:dataset/sitemap.xml and its JSON form. It lists the pages of the types SEO applies to (Applies to). In a project with several sites, a site can change any of it: its values win key by key, and per-type rules merge by type.",
+      "description": "How the sitemap describes the pages of the types SEO applies to. In a project with several sites, a site can change any of it: its values win key by key, and per-type rules merge by type.",
       "perSite": true,
       "fields": [
         {
@@ -764,7 +721,7 @@
               ]
             }
           ],
-          "description": "Priority, change frequency, or leave a type's pages out of the sitemap while it keeps SEO. A type's options.seo.sitemap in the schema wins."
+          "description": "Priority and change frequency per type. Which types the sitemap lists is set in Languages & URLs, not here: settings section \"i18n\", permalinks.<type>.sitemap.include (send the whole permalinks object back). exclude leaves a type out of one site's sitemap; a stored project-wide exclude: true still works. A type's options.seo.sitemap in the schema wins."
         },
         {
           "name": "images",
@@ -1880,6 +1837,7 @@
       "description": "The TL;DR (60 words or fewer) used in llms.txt, Markdown and the readiness checks",
       "initialValue": "summary",
       "options": {
+        "advanced": true,
         "example": "summary"
       }
     },
@@ -1890,6 +1848,7 @@
       "description": "The author field of types without a byline (a reference, or an inline geoEntity). A type's byline always holds its people.",
       "initialValue": "author",
       "options": {
+        "advanced": true,
         "example": "author"
       }
     },
@@ -1904,6 +1863,7 @@
         }
       ],
       "options": {
+        "advanced": true,
         "layout": "tags",
         "widget": "documentTypes",
         "emptyMeans": "no type counts as an author."
@@ -1917,8 +1877,10 @@
       "name": "publishedField",
       "type": "string",
       "title": "Publication date field",
+      "description": "The date field the AI readiness checks and Markdown pages read as the publication date.",
       "initialValue": "publishedAt",
       "options": {
+        "advanced": true,
         "example": "publishedAt"
       }
     },
@@ -1934,6 +1896,7 @@
         "integer": true
       },
       "options": {
+        "advanced": true,
         "unit": "months",
         "slider": true,
         "recommended": "12 months",
@@ -1994,22 +1957,6 @@
       "title": "Count AI crawler hits",
       "description": "Count visits by AI crawlers that your website reports (llms.txt, Markdown pages and pages it forwards). Shown in AI visibility.",
       "initialValue": true
-    },
-    {
-      "name": "panelTypes",
-      "type": "array",
-      "title": "AI readiness panel types",
-      "description": "Document types that show the AI readiness panel in the editor.",
-      "of": [
-        {
-          "type": "string"
-        }
-      ],
-      "options": {
-        "layout": "tags",
-        "widget": "documentTypes",
-        "emptyMeans": "every type with a URL shows it."
-      }
     },
     {
       "name": "template",

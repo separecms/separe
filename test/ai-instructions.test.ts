@@ -7,6 +7,7 @@ import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
+import { storedAssistantInstruction } from './ai-prompt-fixtures.ts'
 import { agents } from '../src/agent/index.ts'
 import { exportSettingsFile, pushSettingsFile } from '../src/setup/settings-file.ts'
 import { compile, systemText } from '../src/ai/compiler.ts'
@@ -77,9 +78,11 @@ test('levels: who may write each (instance admins, organization administrators, 
   const ds = await call('POST', I, { body: { level: 'dataset', dataset: 'staging', slug: 'test-prices', title: 'Test prices', body: 'Prices are 0.00 EUR here.' } })
   assert.equal(ds.status, 201, ds.text)
   assert.equal(ds.json.instruction.scopeId, `${pid}/staging`)
-  const ag = await call('POST', I, { body: { level: 'agent', agent: 'assistant', slug: 'persona', title: 'Persona', body: 'You are Pip.' } })
+  const ag = await call('POST', I, { body: { level: 'agent', agent: 'actions', slug: 'terse', title: 'Terse', body: 'Be terse.' } })
   assert.equal(ag.status, 201, ag.text)
-  assert.equal(ag.json.instruction.agentId, builtinAgent(app, pid, 'assistant').id)
+  assert.equal(ag.json.instruction.agentId, builtinAgent(app, pid, 'actions').id)
+  assert.equal((await call('DELETE', `${I}/${ag.json.instruction.id}`)).status, 200)
+  storedAssistantInstruction(app, pid, { slug: 'persona', title: 'Persona', body: 'You are Pip.' }) // TES-966: from before; the next tests read it
   // Editors read the project's instructions, never write them; anonymous callers get nothing.
   const list = await call('GET', I, as(editor))
   assert.equal(list.status, 200)
@@ -320,6 +323,40 @@ test('MCP: the instruction tools read (changes are Studio only), list_ai_instruc
   assert.equal('agentInstructions' in ctx.structuredContent, false)
 })
 
+test('TES-966: the assistant takes no new instructions; a stored one stays in its prompt, editable and deletable', async () => {
+  const body = { level: 'agent', agent: 'assistant', slug: 'voice', title: 'Voice', body: 'You are Pip.' }
+  for (const [path, b] of [[I, body], [I, { ...body, dryRun: true }], [`${I}/propose`, { level: 'agent', agent: 'assistant', title: 'Voice', body: 'You are Pip.' }]] as const) {
+    const r = await call('POST', path, { body: b })
+    assert.equal(r.status, 422, `${path} ${r.text}`)
+    assert.equal(r.json.error.code, 'ai_agent_setting_unavailable')
+    assert.match(r.json.error.hint, /personas/)
+  }
+  assert.equal((await call('POST', I, { body, ...as(editor) })).status, 403)
+  // What the hint says works: a project instruction for the assistant only.
+  const own = await call('POST', I, { body: { slug: 'voice', title: 'Voice', body: 'Answer in one paragraph.', appliesTo: { surfaces: ['assistant'] } } })
+  assert.equal(own.status, 201, own.text)
+  const stored = storedAssistantInstruction(app, pid, { slug: 'old-voice', title: 'Old voice', body: 'OLD: You are Ada.' })
+  const text = async () => JSON.stringify((await preview({ surface: 'assistant' })).segments)
+  assert.match(await text(), /OLD: You are Ada\./)
+  const put = await call('PUT', `${I}/${stored.id}`, { body: { body: 'NEW: You are Ada.' } })
+  assert.equal(put.status, 200, put.text)
+  assert.match(await text(), /NEW: You are Ada\./)
+  assert.equal((await call('DELETE', `${I}/${stored.id}`)).status, 200)
+  assert.equal((await call('DELETE', `${I}/${own.json.instruction.id}`)).status, 200)
+})
+
+test('TES-966: the names of AI actions and Digest summaries are fixed; a name stored before is not used', async () => {
+  for (const [slug, name] of [['actions', 'AI actions'], ['digest', 'Digest summaries']] as const) {
+    const r = await call('PUT', `${P}/agents/${slug}`, { body: { name: 'Mine' } })
+    assert.equal(r.status, 422, r.text)
+    assert.equal(r.json.error.code, 'ai_agent_setting_unavailable')
+    assert.ok(r.json.error.hint)
+    assert.equal((await call('PUT', `${P}/agents/${slug}`, { body: { name, enabled: true } })).status, 200, 'the same name is no change')
+    app.admin.db.prepare('UPDATE ai_agents SET name = ? WHERE project_id = ? AND slug = ?').run('Mine', pid, slug)
+    assert.equal(builtinAgent(app, pid, slug).name, name)
+  }
+})
+
 test('agents: the built-in assistant and actions; built-ins change name, description and enabled only; admins only', async () => {
   const list = (await call('GET', `${P}/agents`, as(editor))).json.agents
   // TES-819: the digests module (on here) adds its built-in agent, the digest summaries.
@@ -358,6 +395,10 @@ test('settings as code: the settings file pulls, diffs and pushes the project\'s
   assert.equal(after.find((i: any) => i.slug === 'brand-voice').body, 'Say "you" (from the file).')
   assert.ok(after.some((i: any) => i.slug === 'from-file'))
   assert.equal(builtinAgent(app, pid, 'assistant').name, 'Pip 2')
+  // TES-966: a file cannot give the assistant a new instruction either (the one it has is matched and changes).
+  const fresh = structuredClone(next)
+  ;(fresh.ai as any).instructions = [{ level: 'agent', agent: 'assistant', slug: 'second', title: 'Second', body: 'x' }]
+  await assert.rejects(pushSettingsFile(app, owner, pid, fresh, { dryRun: true }), (e: any) => /personas/.test(e.details.problems[0].hint))
   const bad = structuredClone(next)
   ;(bad.ai as any).instructions = [{ slug: 'x', title: 'X', body: 'x', locked: true }]
   await assert.rejects(pushSettingsFile(app, owner, pid, bad, { dryRun: true }), (e: any) => e.code === 'invalid_settings_file')

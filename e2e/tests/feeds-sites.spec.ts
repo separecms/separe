@@ -35,7 +35,7 @@ test('Settings › Feeds: a site\'s own title, description and type switches', a
       await page.getByTestId('settings-section-picker').click()
       await page.getByRole('option', { name: 'Feeds' }).click()
     } else await page.getByTestId('settings-nav-feeds').click()
-    await page.getByTestId('settings-tab-delivery').click()
+    await page.getByTestId('feeds-advanced-toggle').click()
     await expect(page.getByTestId('feed-sites')).toBeVisible()
     await noOverflow(page)
 

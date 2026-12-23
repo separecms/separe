@@ -156,7 +156,8 @@ export function documentReader(app: App, access: Access): (dataset: string, docu
  * sent to Tasks: the project. Checked before the rejection (dryRun), saved after it.
  */
 export function learnFromRejection(app: App, access: Access, o: { agentId: string | null; reason: string; about: string; runId: string | null }, dryRun: boolean): string | null {
-  const agent = o.agentId ? listAgents(app, access.projectId).find((a) => a.id === o.agentId) : null
+  // TES-966: the assistant takes no instructions of its own, so what it should avoid is proposed for the project.
+  const agent = o.agentId ? listAgents(app, access.projectId).find((a) => a.id === o.agentId && a.kind !== 'assistant') : null
   const title = `Avoid: ${o.about}`.slice(0, 80)
   const r = proposeInstruction(app, access, { level: agent ? 'agent' : 'project', ...(agent ? { agent: agent.slug } : {}), title, body: o.reason, reason: 'A person rejected this agent\'s work in the Inbox with this reason' },
     { surface: 'review', runId: o.runId }, { dryRun })

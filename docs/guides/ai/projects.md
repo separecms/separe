@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Server AI: projects, budgets and the AI log
@@ -40,14 +40,13 @@ The generic `PATCH /v1/projects/<project>` refuses `settings.ai`.
 - **`roles`** (default `["owner", "admin"]`): built-in role names and custom role ids whose members may use AI. A custom role's name is accepted, and stored as its id.
 - **`knowledge`** (default `{ sources: [] }`): datasets (and optionally document types) that the assistant may read as knowledge besides the open dataset, as `[{ dataset, types? }]`. It always reads with the user's own access. Datasets and types must exist.
 - **`privateMedia`** (default `false`, **AI may send files of private datasets**): whether AI features may send the files of the project's private datasets to a provider: [alt text, tags and focal points](../images-and-media/library.md#ai-for-images), [AI image edits](../../extending/ai-assets.md#edit-an-image) and [transcripts](../images-and-media/video-and-audio.md#transcripts). While it is off, they answer `403 ai_private_media` there, and `GET /p/<project>/v1/agent/status` lists those datasets in `mediaBlockedDatasets` (the Studio does not offer them there). Private files (form uploads) are never sent. See [Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai).
-- **`suggestions`** (default `[]`, **Agent suggestions**): what happens to an agent's suggested edit, per document type and field: `[{ type, field, mode: "show" | "hide" | "apply" }]`. See [Agent suggestions](../custom-agents.md#agent-suggestions).
 
 Two things are not AI settings:
 
-- **The assistant**: on or off and its name are the built-in `assistant` agent (`PUT /v1/projects/<project>/ai/agents/assistant`, [The assistant agent](../ai-assistant.md#the-assistant-agent)). Its persona is an instruction of that agent.
+- **The assistant**: on or off and its name are the built-in `assistant` agent (`PUT /v1/projects/<project>/ai/agents/assistant`, [The assistant agent](../ai-assistant.md#the-assistant-agent)). How it answers is a [persona](../ai-assistant.md#personas).
 - **Brand voice, glossary and house rules**: [instructions](../ai-instructions.md) of the project.
 
-A `PATCH` with `assistant` or `contexts` answers `400 invalid_ai_settings`, with a hint to where they live.
+A `PATCH` with `assistant`, `contexts` or `suggestions` answers `400 invalid_ai_settings`, with a hint to what to use. An edit a custom agent suggests always waits in **All tasks**; what an agent may do alone is set on the agent ([How much may it do alone?](../custom-agents.md#how-much-may-it-do-alone)).
 
 Instance admin: allowed to use the server's models, its own two models, 25 USD a week, with a dry run first:
 
@@ -187,11 +186,11 @@ An administrator of the organization can limit what the connection spends:
 A bar next to the fields shows the spend of the current period. It is amber from 80 %, and red when the cap is reached.
 
 - **What counts:** every call the organization's key paid for, in all of its projects and in its digests. The server's calls never count.
-- **At the cap**, new calls on the connection answer `402 ai_budget_exceeded` with `details.scope: "organization"` until the period resets or the cap is raised. The server's connection does not take over. **Test** is refused as well.
+- **At the cap**, new calls on the connection answer `402 ai_budget_exceeded` with `details.scope: "organization"` until the period resets or the cap is raised. The server's connection does not take over. **Test connection** is refused as well.
 - **What the error tells:** the period and when it resets, never the amounts. Only the organization's administrators and instance admins see the spend.
 - **Prices:** only calls with a known cost count, as for budgets. The page names the models without a price.
 - **The AI log is the source.** Calls it no longer keeps do not count, so keep the logs of the projects at least as long as the period (`logRetentionDays`, [AI log](#the-ai-log)).
-- A call that has started always finishes, so the spend can go a little over. **Test** and the check of a changed connection on **Save** make one tiny call per model, which is not logged and does not count.
+- A call that has started always finishes, so the spend can go a little over. **Test connection** and the check of a changed connection on **Save** make one tiny call per model, which is not logged and does not count.
 - Removing the connections removes the cap.
 
 Over HTTP it is `budget` in `PATCH /v1/organizations/<id>/ai`. Agents read it with `get_settings { scope: "organization", section: "ai" }` (`settings.budget`, `usage`) and never change it.
@@ -423,9 +422,8 @@ Each card says who sets it: *Set by instance admins* or *Set by project admins*.
   - the last 30 days' cost, calls and tokens, with a cost-per-day chart;
   - a link to the project's Usage.
 - **Agents and instructions:** whether the built-in `assistant` and `actions` agents are on, how many instructions the project has and inherits, and links to **Settings › AI › Instructions**, **Agents** and **Instructions › Prompt preview**, where they are changed ([The assistant agent](../ai-assistant.md#the-assistant-agent)).
-- **Knowledge sources:** the datasets (private ones are marked) and, per dataset, the document types the assistant may read besides the open dataset.
+- **Knowledge sources:** the datasets (private ones are marked) and, per dataset, the document types the assistant may read besides the open dataset. Each ticked dataset says what it covers: **Every type**, or the names of the types. **Choose** (or **Change**) opens the list of types.
 - **Advanced:** settings few projects need. It is open when one of them is in use.
-  - **Agent suggestions**: what happens when a custom agent suggests an edit ([Agent suggestions](../custom-agents.md#agent-suggestions)).
   - **AI may send files of private datasets** ([Private datasets and AI](../images-and-media/other-files-and-privacy.md#private-datasets-and-ai)).
   - **Connection**, while the organization has no connection of its own. Once it has one, **Connection** is a card of its own above **Models**.
 - **AI log:** how many days the log is kept, the five latest calls (who, feature, model, cost, when, status), and links to the project's calls and its assistant conversations in **Settings › AI › Calls**.

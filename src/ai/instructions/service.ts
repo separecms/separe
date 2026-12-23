@@ -94,6 +94,16 @@ export function checkScope(app: App, scope: InstructionScope): InstructionScope 
   return scope
 }
 
+/**
+ * TES-966: the assistant takes no new instructions of its own: how it answers is a persona, how to write here is a
+ * project instruction. The ones it has keep working and stay editable.
+ */
+export function assertTakesInstructions(app: App, scope: InstructionScope): void {
+  if (scope.level !== 'agent' || getAgent(app, scope.projectId, scope.agentId).kind !== 'assistant') return
+  throw new SepareError(422, 'ai_agent_setting_unavailable', 'The assistant takes no new instructions of its own', { details: { fields: ['instructions'], agent: 'assistant' },
+    hint: 'How it answers is a persona (Settings › AI › Personas): give the persona its text with a project instruction limited to it, { "level": "project", "appliesTo": { "personas": ["<persona id>"] } }. For every persona: { "level": "project", "appliesTo": { "surfaces": ["assistant"] } }' })
+}
+
 // ------------------------------------------------------------------------------------------------ the budget
 
 /** The projects whose prompts a change at this scope reaches. */
@@ -178,6 +188,7 @@ export function saveInstruction(app: App, editor: Editor, scope: InstructionScop
   scope = checkScope(app, scope)
   const store = instructionStore(app)
   const prev = id ? getInScope(app, scope, id) : null
+  if (!prev) assertTakesInstructions(app, scope)
   const origin = opts.propose ? 'agent' as const : 'person' as const
   const c = checkInstruction(scope.level, body, prev)
   // TES-551 (M6): a copy of a locking organization template keeps the template's agent instructions.

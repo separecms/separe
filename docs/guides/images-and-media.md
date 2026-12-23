@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Media library
@@ -109,6 +109,8 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT" \
         "altText": "required", "maxImageMb": 10, "upload": { "maxDimension": 3000 }
       } } }'
 ```
+
+The page shows the switches; the numbers, the upload limits and **Show PDFs in the browser** are under **Advanced**, which opens by itself when a value is not the default.
 
 Invalid values are refused with `400 invalid_media_settings`. Its `hint` lists every setting.
 

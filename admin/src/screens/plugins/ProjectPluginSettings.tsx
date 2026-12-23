@@ -18,7 +18,7 @@ export function ProjectPluginSettings({ name, page, list }: { name: string; page
   const current = plugin?.pages.find((x) => x.id === page) ?? (page ? undefined : plugin?.pages[0])
   const editedIn = current?.tool?.split('#')[0]
   // TES-892: a page of one part (SEO › Share images) offers that part's tools, not the plugin's others.
-  const tools = usePluginTools().filter((t) => t.plugin === name && t.name !== editedIn && (!current?.part || !t.part || t.part === current.part))
+  const tools = usePluginTools().filter((t) => t.plugin === name && t.name !== editedIn && (!current?.part || !t.part || [current.part].flat().includes(t.part)))
   return (
     <div className="space-y-6">
       <PluginSettingsScreen scope="project" name={name} page={page} plugin={plugin} listLoading={list.isLoading} listError={list.error} onRetry={() => list.refetch()} pid={p.pid}

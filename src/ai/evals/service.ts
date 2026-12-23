@@ -13,7 +13,7 @@ import { stmt } from '../../store/sqlite/db.ts'
 import { requireModule } from '../../modules.ts'
 import { getAgent, listAgents, type AgentProfile } from '../agents.ts'
 import { checkInstruction, type Instruction } from '../instructions/model.ts'
-import { checkScope, instructionStore, scopeColumns, type InstructionScope } from '../instructions/service.ts'
+import { assertTakesInstructions, checkScope, instructionStore, scopeColumns, type InstructionScope } from '../instructions/service.ts'
 import { agentRunner } from '../runtime/runner.ts'
 import { assistant } from '../assistant/service.ts'
 import { MAX_CASES_PER_AGENT, MAX_CASES_PER_RUN, checkCase, type EvalCase } from './model.ts'
@@ -160,6 +160,7 @@ function draftOf(app: App, pid: string, v: unknown): { row: Instruction; info: D
     scope = level === 'dataset' ? { level: 'dataset', projectId: pid, dataset: String(v.dataset ?? '') } : level === 'agent' ? { level: 'agent', projectId: pid, agentId: getAgent(app, pid, String(v.agent ?? '')).id } : { level: 'project', projectId: pid }
   }
   scope = checkScope(app, scope)
+  if (!prev) assertTakesInstructions(app, scope)
   const c = checkInstruction(scope.level, v.draft, prev)
   const now = nowIso()
   const row: Instruction = {

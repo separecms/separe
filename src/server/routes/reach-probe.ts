@@ -1,5 +1,5 @@
 // TES-399 (0.79): POST /v1/reach-probe, the reachability probe this server can offer to other Separe servers (their
-// Check from outside, Server admin › Site address). The instance setting serve_probe (Server admin › Site address, off by
+// Check from outside, Server admin › Site address). The instance setting serve_probe (set over the API; Server admin › Site address turns it off; off by
 // default; src/setup/reach-check.ts) switches it on; while it is off the route answers 404 probe_not_served. The work is src/lib/reach-probe.ts,
 // the same module the website's /api/reach runs: public addresses only, port 80 and one redirect to the same check
 // path over HTTPS, 5 s, the body never returned, nothing logged or stored, a rate limit per client network and host.
@@ -18,7 +18,7 @@ export const reachProbeTestDeps = new WeakMap<App, ProbeDeps>()
 export function registerReachProbe(http: Http, app: App) {
   http.post('/v1/reach-probe', async (c) => {
     if (!serveProbeView(app).enabled) throw new SepareError(404, 'probe_not_served', 'This server does not answer reachability checks for other servers', {
-      hint: 'Use the default probe (https://separe.dev/api/reach/) or another server\'s. An instance admin of this server turns it on in Server admin › Site address (PUT /v1/instance/site-address/serve-probe { "enabled": true })' })
+      hint: 'Use the default probe (https://separe.dev/api/reach/) or another server\'s. An instance admin of this server turns it on with PUT /v1/instance/site-address/serve-probe { "enabled": true }' })
     let limits = LIMITS.get(app)
     if (!limits) { limits = createProbeLimits(); LIMITS.set(app, limits) }
     return handleReachProbe(c.req.raw, { clientIp: clientIp(c), limits, deps: reachProbeTestDeps.get(app) })

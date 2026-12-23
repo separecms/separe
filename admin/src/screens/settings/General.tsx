@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, ArrowRightLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Archive, ArchiveRestore, ArrowRightLeft, Loader2, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CopyButton } from '@/components/app/common'
+import { TimeZoneItems } from '@/components/app/TimeZoneItems' // TES-957
+import { changedValues } from '@/lib/changed-values'
 import { confirmDialog } from '@/components/app/confirm' // WS-G (TES-209)
 import { useAuth } from '@/lib/auth'
 import { ReadOnlyNotice, SettingRow, SettingsHeader } from './shared'
@@ -30,14 +30,10 @@ export function GeneralSettings() {
   const qc = useQueryClient()
   const { refresh: refreshMe } = useAuth()
   const s = p.project.settings
-  const init = () => ({
-    name: p.project.name, defaultDataset: s.defaultDataset,
-    exposeSchema: !!s.exposeSchema, maxAge: String(s.cache?.maxAge ?? 60), swr: String(s.cache?.staleWhileRevalidate ?? 600),
-  })
+  const init = () => ({ name: p.project.name, defaultDataset: s.defaultDataset, timeZone: s.timeZone || 'UTC' })
   const [f, setF] = useState(init)
   const [saving, setSaving] = useState(false)
   useEffect(() => setF(init()), [p.project])
-  const [advanced, setAdvanced] = useState(false)
   const archived = !!p.project.archivedAt // WS-G (TES-209): archived projects are read-only
   const ro = !p.can('admin') || archived
   const dirty = JSON.stringify(f) !== JSON.stringify(init())
@@ -45,11 +41,9 @@ export function GeneralSettings() {
   const save = async () => {
     setSaving(true)
     try {
-      const settings: Record<string, unknown> = {
-        defaultDataset: f.defaultDataset,
-        exposeSchema: f.exposeSchema, cache: { maxAge: Math.max(0, Math.round(Number(f.maxAge)) || 0), staleWhileRevalidate: Math.max(0, Math.round(Number(f.swr)) || 0) },
-      }
-      await p.papi.patchProject({ name: f.name, settings })
+      const { name, ...settings } = changedValues(f, init())
+      if (settings.timeZone === 'UTC') settings.timeZone = null // UTC is what a project without a time zone uses
+      await p.papi.patchProject({ ...(name !== undefined ? { name: f.name } : {}), settings })
       await qc.invalidateQueries({ queryKey: qk.project(p.pid) })
       toast.success('Settings saved')
     } catch (e) { toastError(e) } finally { setSaving(false) }
@@ -58,12 +52,18 @@ export function GeneralSettings() {
   return (
     <div className="space-y-10">
     <form onSubmit={(e) => { e.preventDefault(); save() }} className="space-y-6">
-      <SettingsHeader title="General" description="The project's name, ID and default dataset. Websites, languages, API access, modules and plugins have their own sections." />
+      <SettingsHeader title="General" description="The project's name, ID, time zone and default dataset. Websites, languages, API access, modules and plugins have their own sections." />
       <ReadOnlyNotice />
       <fieldset disabled={ro} className="divide-y">
         <SettingRow label="Project name" htmlFor="s-name"><Input id="s-name" value={f.name} required onChange={(e) => set('name', e.target.value)} /></SettingRow>
         <SettingRow label="Project ID" description="Used in API URLs and SDK config.">
           <div className="flex items-center gap-2"><code className="flex h-9 flex-1 items-center rounded-md border bg-muted/40 px-3 font-mono text-sm">{p.pid}</code><CopyButton text={p.pid} size="icon-sm" label="Copy project ID" /></div>
+        </SettingRow>
+        <SettingRow label="Time zone" htmlFor="s-zone" description="The day and the hour the calendar, reminders, digests, forms, formulas and preview pages go by. Lists and editors show times in each person's own zone.">
+          <Select value={f.timeZone} onValueChange={(v) => set('timeZone', v)} disabled={ro}>
+            <SelectTrigger id="s-zone" className="w-full sm:w-64" data-testid="project-time-zone"><SelectValue /></SelectTrigger>
+            <SelectContent className="max-h-72"><TimeZoneItems also={f.timeZone} /></SelectContent>
+          </Select>
         </SettingRow>
         <SettingRow label="Default dataset" description="Used by the SDK, llms.txt and this dashboard when no dataset is given.">
           <Select value={f.defaultDataset} onValueChange={(v) => set('defaultDataset', v)} disabled={ro}>
@@ -72,32 +72,6 @@ export function GeneralSettings() {
           </Select>
         </SettingRow>
       </fieldset>
-      {/* 0.17: settings whose defaults suit almost every site (audit #12), collapsed. */}
-      <Collapsible open={advanced} onOpenChange={setAdvanced} className="rounded-xl border">
-        <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left text-sm font-medium outline-none hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50" data-testid="general-advanced">
-          <ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />Advanced
-          <span className="ml-auto text-xs font-normal text-muted-foreground">The defaults suit most sites</span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-      <fieldset disabled={ro} className="divide-y border-t px-4">
-        <SettingRow label="Expose schema publicly" description="Serve llms.txt and schema.json without a token. Content still needs the dataset to be public.">
-          <Switch checked={f.exposeSchema} onCheckedChange={(v) => set('exposeSchema', v)} aria-label="Expose schema publicly" />
-        </SettingRow>
-        <SettingRow label="Media" description="Image optimization, photo metadata, upload limits, alt text and PDFs have their own page.">
-          <Button type="button" variant="outline" size="sm" asChild><Link to={p.to('settings', 'media')}>Open Settings › Media</Link></Button>
-        </SettingRow>
-        <SettingRow label="Revision history" description="How long revisions, the Trash and every log are kept has its own page, with the clean-up.">
-          <Button type="button" variant="outline" size="sm" asChild><Link to={p.to('settings', 'retention')}>Open Settings › Data retention</Link></Button>
-        </SettingRow>
-        <SettingRow label="HTTP caching" description="Cache-Control for anonymous reads of public datasets (queries, documents, routes). The browser keeps a response for max-age; a CDN uses the same value unless settings.cache.sMaxAge is set.">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm"><span className="text-muted-foreground">max-age (seconds)</span><Input type="number" min={0} value={f.maxAge} onChange={(e) => set('maxAge', e.target.value)} /></label>
-            <label className="space-y-1.5 text-sm"><span className="text-muted-foreground">stale-while-revalidate (seconds)</span><Input type="number" min={0} value={f.swr} onChange={(e) => set('swr', e.target.value)} /></label>
-          </div>
-        </SettingRow>
-      </fieldset>
-        </CollapsibleContent>
-      </Collapsible>
       {!ro && <SaveBar dirty={dirty} saving={saving} onReset={() => setF(init())} label="Save settings" />}
     </form>
     {/* TES-830: the project's brand (its organization's fills what it leaves empty). */}

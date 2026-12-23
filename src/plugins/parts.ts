@@ -2,7 +2,7 @@
 // what it adds into parts, each with its own switch, so a project turns on one job without the others.
 //
 //   manifest.json   "parts": [{ "name": "images", "title": "Share images", "description": "…", "defaultEnabled": false }]
-//                   and "part": "images" on the settings pages of the part
+//                   and "part": "images" on the settings pages of the part (a list: a page several parts share)
 //   definition      parts: { images: { routes, mcpTools, schemaTypes, validators, dashboardWidgets } }
 //
 // The switch of a part is `<plugin>.<part>` in the same maps as the plugin's own switch (src/plugins/enablement.ts): the
@@ -41,6 +41,9 @@ export function splitSwitchName(name: string): [string, string | null] {
   const i = name.indexOf('.')
   return i < 0 ? [name, null] : [name.slice(0, i), name.slice(i + 1)]
 }
+
+/** Is something of one part, or of any of several, on? Without a part it belongs to the plugin: yes. */
+export const anyPartOn = (part: string | string[] | undefined, on: (name: string) => boolean): boolean => !part?.length || [part].flat().some(on)
 
 /** The switch names of a plugin: its own, then `<plugin>.<part>` for each part. */
 export const switchNames = (lp: { name: string; parts: readonly { name: string }[] }): string[] => [lp.name, ...lp.parts.map((p) => `${lp.name}.${p.name}`)]

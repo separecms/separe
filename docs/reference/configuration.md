@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Configuration reference
@@ -168,7 +168,7 @@ The server reads no variable for these. They are set in the Studio, over the API
 - **The base domain of project hosts**: Server admin › Site address (`separe-server instance base-domain`, `PUT /v1/instance/site-address/base-domain`). See [Project hosts](../self-hosting/project-hosts.md).
 - **The probe of Check from outside**: Server admin › Site address › Check from outside (`PUT /v1/instance/site-address/reach-probe`). Default `https://separe.dev/api/reach/`, empty turns it off. See [Site address: Check from outside](../self-hosting/site-address.md#check-from-outside).
 - **HTTP caching and the query cache of a project**: `settings.cache` of the project (`maxAge`, `sMaxAge`, `staleWhileRevalidate`, `query`, `ttl`). See [Performance and caching](../self-hosting/performance-and-caching.md).
-- **The Meta token for Instagram and Facebook embeds**: Settings › Media › Social embeds of a project, or the default for every project (`PATCH /v1/instance/embed/settings`).
+- **The Meta token for Instagram and Facebook embeds**: Settings › Media › Embeds and maps of a project, or the default for every project in Server admin › Site address › Social embeds (`PATCH /v1/instance/embed/settings`).
 - **Rate limits of tokens**: the limit of each token, set when it is created or edited.
 
 Fixed values, not variables or settings:
@@ -326,7 +326,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
     { "provider": "fastly", "serviceId": "…", "apiToken": "env:FASTLY_TOKEN" }
     ```
 
-- **`exposeSchema`**: when `true`, `/p/:projectId/v1/llms.txt` and `/schema.json` are readable without a token.
+- **`exposeSchema`**: when `true`, `/p/:projectId/v1/llms.txt` and `/schema.json` are readable without a token. In the Studio: **Settings › API › Connections › Public API description**.
 - **`media`**: media settings (**Settings › Media**). Invalid values return `400 invalid_media_settings`.
 - **`analytics`**: [analytics](../self-hosting/analytics.md) settings. Invalid values return `400 invalid_analytics_settings`. `PATCH …/analytics/settings` merges single keys.
   - `enabled`: default `true`.
@@ -360,7 +360,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - `agentReads`: record agents' MCP read calls as `mcp.read` events, default `false`.
   - Values above the instance's [logging limits](../guides/activity.md#limits) return `400 logging_limit_exceeded`.
   - Also `PATCH /v1/projects/:id/activity/settings`. The organization and instance settings are `PATCH /v1/organizations/:oid/activity/settings` and `PATCH /v1/instance/activity/settings` (with `ip` for instance events).
-- **`map`**: the map style of map fields in the Studio (**Settings › Media › Maps**): `style`, `apiKey`, `attribution` and `origins`. `style` is a MapLibre style URL, where `{key}` is replaced with `apiKey`. Unset, maps use OpenFreeMap. Invalid values return `400 invalid_map_settings`. See [Maps](../guides/maps.md#change-the-map-style).
+- **`map`**: the map style of map fields in the Studio (**Settings › Media › Embeds and maps**): `style`, `apiKey`, `attribution` and `origins`. `style` is a MapLibre style URL, where `{key}` is replaced with `apiKey`. Unset, maps use OpenFreeMap. Invalid values return `400 invalid_map_settings`. See [Maps](../guides/maps.md#change-the-map-style).
 - **`content`**: `pinned` is a list of up to 10 document type names, shown at the top of Content for everyone, in that order ([Pinned types](../guides/structure.md#pinned-types)). A name the schema does not have is ignored. Invalid values return `400 invalid_content_settings`.
 - **`members`**: `showEmails: true` shows the members' emails to every member signed in to the Studio (**Settings › Members › Member emails**). Unset, emails are for project admins and roles that may publish ([Who sees whom](../guides/access-control.md#a-projects-members)). Agents never get them, and only a person changes the setting: agents get `403 studio_only`. Invalid values return `400 invalid_member_settings`.
 - **`clientDetails`**: what [client details](../guides/client-details.md) records for the project: `forms` and `security` (`false` turns an area off; the server turns it on), `ip` (`"truncated"`, `"hashed"` or `"none"`) and `retentionDays` (1–3650), within the server's cap. Changed only with `PATCH /v1/projects/:id/client-details` or **Settings › Client details** (`PATCH /v1/projects/:id` refuses it); invalid values return `400 invalid_client_details`.
@@ -391,7 +391,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - `logRetentionDays`;
   - `privateMedia`.
 
-  The assistant's name and switch are its [agent](../guides/ai-assistant.md#the-assistant-agent), and the persona, house rules and AI context are [instructions](../guides/ai-instructions.md).
+  The assistant's name and switch are its [agent](../guides/ai-assistant.md#the-assistant-agent), how it answers is a [persona](../guides/ai-assistant.md#personas), and house rules and AI context are [instructions](../guides/ai-instructions.md).
 - **`forms`**: operational settings per form type: notifications, origins, retention, captcha, statuses, rate limit and redirects. Read only here: `PATCH` answers `400 bad_request`. Change them with `PATCH /v1/projects/:id/forms/:type` (MCP `update_form`). See [Form settings](../guides/forms.md#form-settings).
 
 ### Media settings

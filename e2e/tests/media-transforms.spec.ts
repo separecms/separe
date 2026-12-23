@@ -39,6 +39,7 @@ test('Settings › Media › Image presets: add, save, presets only refuses free
   await expect(section.getByRole('alert')).toContainText('Use a-z')
   await expect(section.getByRole('button', { name: 'Save presets' })).toBeDisabled()
   await section.getByLabel('Preset 2 name').fill('card')
+  await section.getByTestId('image-presets-advanced-toggle').click()
   await section.getByRole('switch', { name: 'Presets only for public images' }).click()
   await expect(section.getByTestId('presets-only-warning')).toContainText('Websites must use presets')
   expect(await noHorizontalScroll(page)).toBe(true)

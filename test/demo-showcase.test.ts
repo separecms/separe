@@ -1271,7 +1271,7 @@ test('TES-817 (K3): the Demo organization arranged its home (Home for everyone, 
   assert.equal(t.saveable, true)
 })
 
-test('TES-551: layered instructions: an instance default, the project voice, a dataset rule, the assistant persona, auto and on-request ones', async () => {
+test('TES-551: layered instructions: an instance default, the project voice, a dataset rule, one for the assistant only, auto and on-request ones', async () => {
   const { compile } = await import('../src/ai/compiler.ts')
   const { builtinAgent } = await import('../src/ai/agents.ts')
   const helper = builtinAgent(app, pid, 'assistant')
@@ -1281,13 +1281,13 @@ test('TES-551: layered instructions: an instance default, the project voice, a d
     return { segs: Object.fromEntries(c.segments.map((s) => [s.id, s.sources.map((x) => `${x.level}:${x.slug}`)])), context: c.context.flatMap((x) => x.sources.map((s) => `${s.level}:${s.slug}`)) }
   }
   const prod = sources('production', 'assistant', { type: 'post' })
-  assert.deepEqual(prod.segs.inherited, ['instance:plain-language', 'project:brand-voice'])
-  assert.deepEqual(prod.segs.agent, ['agent:persona'])
+  assert.deepEqual(prod.segs.inherited, ['instance:plain-language', 'project:brand-voice', 'project:assistant-answers'])
+  assert.equal(prod.segs.agent, undefined, 'TES-966: the assistant has no instructions of its own')
   assert.ok(prod.segs.style, 'TES-944: Write like a person is on in the demo')
   assert.deepEqual(prod.segs.catalog, ['project:press-release'])
   assert.deepEqual(prod.context, ['project:blog-posts'], 'the auto instruction for blog posts')
   assert.deepEqual(sources('staging', 'action').segs.inherited, ['instance:plain-language', 'project:brand-voice', 'dataset:staging-content'], 'the staging dataset has its own rule')
-  assert.equal(sources('production', 'action').segs.agent, undefined, 'the persona is the assistant\'s only')
+  assert.ok(!sources('production', 'action').segs.inherited.includes('project:assistant-answers'), 'it is the assistant\'s only')
 })
 
 test('TES-777: the persona SEO writer of the project, with an instruction that applies only while it is picked', async () => {
@@ -1361,12 +1361,11 @@ test('TES-773: the SEO reviewer has a standing goal, off, with a stored report o
   assert.ok(full.documents.every((d) => d.type === 'post'))
 })
 
-test('TES-772, TES-773: agent work: trust and quiet hours, a goal that proposes fixes, a replay of a run, a suggestion rule', async () => {
+test('TES-772, TES-773: agent work: trust and quiet hours, a goal that proposes fixes, a replay of a run', async () => {
   const { getAgent } = await import('../src/ai/agents.ts')
   const { listGoals } = await import('../src/ai/goals/service.ts')
   const { RunStore } = await import('../src/ai/runtime/store.ts')
-  const { readProjectAiSettings } = await import('../src/ai/settings.ts')
-  const { DEMO_TRUST, DEMO_QUIET_HOURS, DEMO_PROPOSE_GOAL, DEMO_REPLAY_INSTRUCTIONS, DEMO_SUGGESTION_RULE } = await import('../src/cli/seed/agent-work.ts')
+  const { DEMO_TRUST, DEMO_QUIET_HOURS, DEMO_PROPOSE_GOAL, DEMO_REPLAY_INSTRUCTIONS } = await import('../src/cli/seed/agent-work.ts')
   const a = getAgent(app, pid, 'seo-reviewer')
   assert.deepEqual([a.trust, a.quietHours, a.enabled], [DEMO_TRUST, DEMO_QUIET_HOURS, false])
   const g = listGoals(app, ctx.access, a).goals.find((x) => x.title === DEMO_PROPOSE_GOAL)!
@@ -1379,7 +1378,6 @@ test('TES-772, TES-773: agent work: trust and quiet hours, a goal that proposes 
   assert.equal(replay.status, 'succeeded')
   assert.equal(replay.dryRun, true)
   assert.deepEqual(replay.origin && replay.origin.kind === 'replay' ? [replay.origin.mode, replay.origin.instructions] : null, ['dry_run', DEMO_REPLAY_INSTRUCTIONS])
-  assert.deepEqual(readProjectAiSettings(app, pid).suggestions, [DEMO_SUGGESTION_RULE])
   // TES-844: the ready agents of the template gallery, filled in for the Demo site.
   const { listAgentTemplates } = await import('../src/ai/agent-gallery.ts')
   const gallery = new Map(listAgentTemplates(app, ctx.access).map((t) => [t.id, t]))

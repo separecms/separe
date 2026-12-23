@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 # Maps
@@ -191,7 +191,7 @@ The value `{ "enabled": false }` turns the search off, and `{ "url": null }` goe
 
 The Studio's maps use vector tiles from [OpenFreeMap](https://openfreemap.org) by default. They are free, need no key and show OpenStreetMap data.
 
-1. Open **Settings › Media › Maps**.
+1. Open **Settings › Media › Embeds and maps**.
 2. Pick another OpenFreeMap style, or **Custom style URL**.
 3. For a custom style, paste the style URL. Put `{key}` where the provider expects the key, and fill **API key**.
 4. Save. The Studio loads the page again so that its security policy allows the new host.
@@ -205,7 +205,7 @@ Stadia:   https://tiles.stadiamaps.com/styles/alidade_smooth.json?api_key={key}
 
 The key is sent to every editor's browser. Restrict it to your Studio's address in the provider's dashboard.
 
-When a style loads tiles, fonts or icons from another host than the style URL, list that host in `origins` (at most 10). `attribution` adds a credit line to the map.
+When a style loads tiles, fonts or icons from another host than the style URL, list that host in `origins` (at most 10). `attribution` (**Extra attribution**) adds a credit line to the map; the built-in styles bring their own credits.
 
 ### Change the style over MCP or HTTP
 

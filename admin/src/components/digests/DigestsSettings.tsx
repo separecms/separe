@@ -16,7 +16,7 @@ import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { fullDate } from '@/lib/time'
-import { timeZones } from '@/lib/releases'
+import { TimeZoneItems } from '@/components/app/TimeZoneItems'
 import { savedViewsApi } from '@/lib/saved-views'
 import type { DocumentView } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -450,7 +450,6 @@ function AudiencePreview({ audience }: { audience: NonNullable<PreviewOut['audie
 
 // ---------------------------------------------------------------------------------------------------------- schedule
 function ScheduleEditor({ value: s, onChange, level }: { value: Schedule; onChange: (s: Schedule) => void; level: DigestLevel }) {
-  const zones = useMemo(timeZones, [])
   const set = (p: Partial<Schedule>) => onChange({ ...s, ...p })
   return (
     <div className="space-y-3" data-testid="digest-schedule">
@@ -489,7 +488,7 @@ function ScheduleEditor({ value: s, onChange, level }: { value: Schedule; onChan
         <Label htmlFor="digest-zone">Time zone</Label>
         <Select value={s.timeZone || '__default'} onValueChange={(v) => set({ timeZone: v === '__default' ? '' : v })}>
           <SelectTrigger id="digest-zone" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
-          <SelectContent className="max-h-72"><SelectItem value="__default">{level === 'project' ? "The project's time zone, else UTC" : 'UTC'}</SelectItem>{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}</SelectItem>)}</SelectContent>
+          <SelectContent className="max-h-72"><SelectItem value="__default">{level === 'project' ? "The project's time zone, else UTC" : 'UTC'}</SelectItem><TimeZoneItems also={s.timeZone} /></SelectContent>
         </Select>
       </div>
       {s.preset !== 'custom' && (

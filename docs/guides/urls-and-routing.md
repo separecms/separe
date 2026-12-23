@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # URLs and routing
@@ -537,10 +537,10 @@ With `trustForwardedHost`, the proxy reads the last value of `X-Forwarded-Host`:
 
 **Settings › Languages & URLs** has these sections:
 
-- **Languages**: drag to reorder. Set the default, enabled, native name, tag, prefix, RTL and flag per language. "Add language" searches all languages by native or English name. Removing a language that still has content asks you to type its id. Turning it off is the safe alternative.
+- **Languages**: drag to reorder. Set the default, enabled, native name, tag, prefix and flag per language. The text direction comes from the tag; a stored `dir` that differs from it shows as set by hand, with a button to use the tag's. "Add language" searches all languages by native or English name. Removing a language that still has content asks you to type its id. Turning it off is the safe alternative.
 - **Fallbacks**: chains per language.
-- **URL structure**: the four strategies (prefixes or `?lang=`) with a live example each, the query parameter, trailing slash, untranslated policy, x-default, language detection and language domains.
-- **Permalinks**: a switch per type, the pattern, per-language overrides, slug, parent, date and category fields, archive and sitemap, plus the front page.
+- **URL structure**: the four strategies (prefixes or `?lang=`) with a live example each, the query parameter, untranslated policy, language detection (with **Prefix every language**) and language domains. The trailing slash is under **Advanced**. `xDefault` shows only when it is stored as `none`, with a button to use the default language.
+- **Permalinks**: a switch per type, the pattern and, under **Options**, per-language overrides, slug, parent, date and category fields, the archive and whether the type is **In the sitemap**, plus the front page. A type that the sitemap leaves out says so in its row, also when the schema or the SEO settings do it ([Sitemap](seo/sitemaps.md#sitemap)).
 - **App routes**: `pathnames`, an internal path and its public path per language.
 - **URL preview**: a sticky table of a sample document per routed type in every language. The browser computes it with the server's own engine as you type. Below it, the dry run reports conflicts and how many published URLs will change (they will redirect).
 

@@ -20,7 +20,6 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { BUILTIN_ROLES } from '../identity/service.ts'
 import { instanceConnections } from './instance.ts'
-import { stmt } from '../store/sqlite/db.ts' // TES-844: the custom agents a suggestion rule may name
 
 // Here and not in budget.ts: the budget reads the log and the connection, which both read these settings (an import cycle).
 export const BUDGET_PERIODS = ['day', 'week', 'month'] as const
@@ -65,38 +64,11 @@ export interface ProjectAiSettings {
    * Default false. Private files (form uploads) are never sent. Project admin.
    */
   privateMedia: boolean
-  /**
-   * TES-773: what happens to an agent run's suggestions (proposed edits) by document type and field: show (a proposal
-   * in Tasks; the default), hide (dropped) or apply (written into the draft at once, revertible from the run). Project
-   * admin. The most specific rule wins (a type over "*", a longer field path over a shorter one, a path over "*", then
-   * one agent over every agent). TES-844: the rules cover the runs of custom agents only (`agent`: one custom agent's
-   * slug, or "*" for every custom agent); the Studio assistant and the AI actions always show their proposals.
-   */
-  suggestions: SuggestionRule[]
 }
 export const CONNECTION_CHOICES = ['auto', 'organization', 'instance'] as const
 export type ConnectionChoice = (typeof CONNECTION_CHOICES)[number]
-export const SUGGESTION_MODES = ['show', 'hide', 'apply'] as const
-export type SuggestionMode = (typeof SUGGESTION_MODES)[number]
-/** TES-844: `agent` is the custom agent a rule covers (its slug), or "*" for every custom agent (the default). */
-export interface SuggestionRule { type: string; field: string; mode: SuggestionMode; agent: string }
-const MAX_SUGGESTION_RULES = 50
-
-/** TES-773: the rule for one changed field of a document type, made by a custom agent (TES-844: its slug), or "show" when none matches. */
-export function suggestionMode(rules: readonly SuggestionRule[], type: string, path: string, agent: string): SuggestionMode {
-  let best: SuggestionRule | null = null
-  const score = (r: SuggestionRule) => (r.type === '*' ? 0 : 1000) * 2 + (r.field === '*' ? 0 : r.field.length + 1) * 2 + ((r.agent ?? '*') === '*' ? 0 : 1)
-  for (const r of rules) {
-    if ((r.agent ?? '*') !== '*' && r.agent !== agent) continue
-    if (r.type !== '*' && r.type !== type) continue
-    if (r.field !== '*' && r.field !== path && !path.startsWith(`${r.field}.`) && !path.startsWith(`${r.field}[`)) continue
-    if (!best || score(r) > score(best)) best = r
-  }
-  return best?.mode ?? 'show'
-}
-
 export const INSTANCE_AI_FIELDS = ['enabled', 'models', 'budget', 'logRetentionDays'] as const
-export const PROJECT_AI_FIELDS = [/** TES-864 */ 'connection', 'roles', 'knowledge', 'privateMedia', /** TES-773 */ 'suggestions'] as const
+export const PROJECT_AI_FIELDS = [/** TES-864 */ 'connection', 'roles', 'knowledge', 'privateMedia'] as const
 const ALL_FIELDS: readonly string[] = [...INSTANCE_AI_FIELDS, ...PROJECT_AI_FIELDS]
 const MAX_ROLES = 50
 const MAX_SOURCES = 20
@@ -105,7 +77,7 @@ const MAX_BUDGET = 1_000_000
 
 export const defaultAiSettings = (): ProjectAiSettings => ({
   enabled: false, models: null, connection: 'auto', budget: null, roles: ['owner', 'admin'],
-  knowledge: { sources: [] }, logRetentionDays: 90, privateMedia: false, suggestions: [],
+  knowledge: { sources: [] }, logRetentionDays: 90, privateMedia: false,
 })
 
 const strList = (v: unknown): string[] | null => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x.trim()).map((x) => (x as string).trim()))] : null
@@ -142,8 +114,6 @@ export function normalizeAiSettings(raw: unknown): ProjectAiSettings {
       .map((s) => ({ dataset: s.dataset as string, ...(strList(s.types) ? { types: strList(s.types)! } : {}) })) : [] },
     logRetentionDays: Number.isInteger(days) && days >= 7 && days <= 3650 ? days : d.logRetentionDays,
     privateMedia: raw.privateMedia === true,
-    suggestions: Array.isArray(raw.suggestions) ? raw.suggestions.filter((r): r is SuggestionRule => isObj(r) && typeof r.type === 'string' && typeof r.field === 'string' && (SUGGESTION_MODES as readonly unknown[]).includes(r.mode))
-      .map((r) => ({ type: r.type, field: r.field, mode: r.mode, agent: typeof r.agent === 'string' && r.agent ? r.agent : '*' })).slice(0, MAX_SUGGESTION_RULES) : [],
   }
 }
 
@@ -156,6 +126,9 @@ const invalidSetting = (field: string, message: string, hint?: string) =>
   new SepareError(400, 'invalid_ai_settings', `${field}: ${message}`, { details: { field }, hint: hint ?? 'GET /v1/projects/<project>/ai shows the current settings; docs/guides/ai/projects.md#projects explains each field' })
 const invalid = invalidSetting
 
+/** TES-965: what decides instead of the rules (also for a settings file that still has the key: src/setup/settings-file-ai.ts). */
+export const SUGGESTIONS_HINT = 'Leave suggestions out. An edit an agent suggests waits in All tasks for a person; what an agent may do alone is its autonomy, its trust per action (trust) and its ask-first list (requireApproval), on the agent\'s page in Settings › AI › Agents'
+
 /** Who is changing the settings. */
 export interface AiEditor { instanceAdmin: boolean; projectAdmin: boolean }
 
@@ -165,8 +138,9 @@ export interface AiEditor { instanceAdmin: boolean; projectAdmin: boolean }
  */
 export function applyAiPatch(app: App, projectId: string, current: ProjectAiSettings, body: Record<string, unknown>, who: AiEditor): { settings: ProjectAiSettings; changed: string[] } {
   const unknown = Object.keys(body).filter((k) => !ALL_FIELDS.includes(k))
-  if (unknown.includes('assistant')) throw invalid('assistant', 'the assistant is an agent now', 'Its name and switch: PUT /v1/projects/<project>/ai/agents/assistant { name, enabled } (the Studio: Settings › AI › Agents); its persona: an instruction of the assistant agent (POST …/ai/instructions { level: "agent", agent: "assistant" })')
+  if (unknown.includes('assistant')) throw invalid('assistant', 'the assistant is an agent now', 'Its name and switch: PUT /v1/projects/<project>/ai/agents/assistant { name, enabled } (the Studio: Settings › AI › Agents); how it answers: a persona (Settings › AI › Personas)')
   if (unknown.includes('contexts')) throw invalid('contexts', 'AI context entries are instructions now', 'POST /v1/projects/<project>/ai/instructions (Settings › AI › Instructions): activation always, or on_request for reference material')
+  if (unknown.includes('suggestions')) throw invalid('suggestions', 'unknown field: there are no rules for agent suggestions', SUGGESTIONS_HINT)
   if (unknown.length) throw invalid(unknown[0], `unknown field (fields: ${ALL_FIELDS.join(', ')})`)
   const next: ProjectAiSettings = structuredClone(current)
 
@@ -188,7 +162,6 @@ export function applyAiPatch(app: App, projectId: string, current: ProjectAiSett
   }
   if ('roles' in body) next.roles = validateRoles(app, projectId, body.roles)
   if ('knowledge' in body) next.knowledge = validateKnowledge(app, projectId, body.knowledge)
-  if ('suggestions' in body) next.suggestions = validateSuggestions(app, projectId, body.suggestions)
   if ('privateMedia' in body) {
     if (typeof body.privateMedia !== 'boolean') throw invalid('privateMedia', 'must be true or false', 'true lets AI tags and transcripts send the media of private datasets to the AI provider; private files (form uploads) are never sent')
     next.privateMedia = body.privateMedia
@@ -200,7 +173,7 @@ export function applyAiPatch(app: App, projectId: string, current: ProjectAiSett
     if (denied.length) {
       throw new SepareError(403, 'forbidden', `Only an instance admin may change ${denied.join(', ')}`, {
         details: { required: 'instance admin', fields: denied },
-        hint: `Ask an instance admin to change ${denied.join(', ')} (Server admin › AI › Projects). Project admins change connection, roles, knowledge, privateMedia and suggestions`,
+        hint: `Ask an instance admin to change ${denied.join(', ')} (Server admin › AI › Projects). Project admins change connection, roles, knowledge and privateMedia`,
       })
     }
     if (changed.length && !who.projectAdmin) throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin', fields: changed }, hint: 'A project admin or owner changes the project\'s AI connection, roles, knowledge and privateMedia' })
@@ -284,35 +257,6 @@ function validateRoles(app: App, projectId: string, v: unknown): string[] {
       throw invalid(`roles[${i}]`, `unknown role ${JSON.stringify(name)}`, `Built-in roles: ${BUILTIN_ROLES.join(', ')}${customs.length ? `; custom roles: ${customs.join(', ')}` : ''}`)
     }
     if (!out.includes(id)) out.push(id)
-  }
-  return out
-}
-
-/** TES-844: the slugs of the project's custom agents (the suggestion rules may name one). */
-const customAgentSlugs = (app: App, projectId: string): string[] =>
-  (stmt(app.admin.db, "SELECT slug FROM ai_agents WHERE project_id = ? AND kind = 'custom' ORDER BY slug").all(projectId) as { slug: string }[]).map((r) => String(r.slug))
-
-const SUGGESTION_EXAMPLE = '[{ "type": "post", "field": "seo.description", "mode": "apply", "agent": "seo-reviewer" }, { "type": "*", "field": "slug", "mode": "hide" }]'
-/** TES-773: the suggestion rules: at most 50, a document type or "*", a field path or "*", show | hide | apply; TES-844: a custom agent's slug or "*" (default). */
-function validateSuggestions(app: App, projectId: string, v: unknown): SuggestionRule[] {
-  if (v === null) return []
-  if (!Array.isArray(v) || v.length > MAX_SUGGESTION_RULES) throw invalid('suggestions', `must be a list of at most ${MAX_SUGGESTION_RULES} rules`, `For example ${SUGGESTION_EXAMPLE}`)
-  const types = new Set(app.schemas.get(projectId).documentTypes().map((t) => t.name))
-  const out: SuggestionRule[] = []
-  let agents: string[] | undefined
-  for (const [i, r] of v.entries()) {
-    const at = `suggestions[${i}]`
-    if (!isObj(r) || Object.keys(r).some((k) => !['type', 'field', 'mode', 'agent'].includes(k))) throw invalid(at, 'must be { type, field, mode, agent? }', `For example ${SUGGESTION_EXAMPLE}`)
-    if (typeof r.type !== 'string' || (r.type !== '*' && !types.has(r.type))) throw invalid(`${at}.type`, `must be a document type or "*"`, `Types: ${[...types].join(', ')}`)
-    if (typeof r.field !== 'string' || (r.field !== '*' && !/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*$/.test(r.field)) || r.field.length > 200) throw invalid(`${at}.field`, 'must be a field path such as seo.description, or "*"')
-    if (!(SUGGESTION_MODES as readonly unknown[]).includes(r.mode)) throw invalid(`${at}.mode`, `must be one of ${SUGGESTION_MODES.join(', ')}`, 'show: a proposal in the Inbox; hide: dropped; apply: written into the draft at once (revertible from the run)')
-    // TES-844: the rules cover custom agents only: "*" (every custom agent) or one custom agent's slug.
-    const agent = r.agent === undefined || r.agent === null || r.agent === '' ? '*' : r.agent
-    if (typeof agent !== 'string' || (agent !== '*' && !(agents ??= customAgentSlugs(app, projectId)).includes(agent))) {
-      throw invalid(`${at}.agent`, 'must be "*" (every custom agent) or the slug of one of this project\'s custom agents', `Custom agents: ${(agents ??= customAgentSlugs(app, projectId)).join(', ') || '(none yet)'}. The Studio assistant and the AI actions always show their proposals`)
-    }
-    if (out.some((x) => x.type === r.type && x.field === r.field && x.agent === agent)) throw invalid(at, `${r.type} ${r.field}${agent === '*' ? '' : ` for ${agent}`} has a rule already`)
-    out.push({ type: r.type, field: r.field, mode: r.mode as SuggestionMode, agent })
   }
   return out
 }

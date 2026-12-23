@@ -935,7 +935,7 @@ Document types:
     },
     "agent": {
      "type": "string",
-     "description": "level agent: the agent (custom agents propose for themselves only)"
+     "description": "level agent: the agent (custom agents propose for themselves only; the assistant takes none)"
     },
     "activation": {
      "type": "string",

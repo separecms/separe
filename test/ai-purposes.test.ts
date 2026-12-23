@@ -197,6 +197,11 @@ test('translation jobs use the translation chain (with its fallback), actions th
   assert.equal(calls.length, 2)
   assert.deepEqual([calls[0].feature, calls[0].modelRequested, calls[0].modelAnswered, calls[0].connectionId, calls[0].fallback], ['translate', 'broken/model', 'fallback-model', 'main', true])
   assert.deepEqual([calls[1].modelRequested, calls[1].connectionId], ['translate-model', 'second'])
+  // TES-967: a purpose with one model that fails: the main models do not step in.
+  assert.equal((await call('PATCH', AI, { body: { purposes: { translation: [{ provider: 'second', model: 'broken/model' }] } } })).status, 200)
+  hits.length = 0
+  await assert.rejects(aiProvider(app, owner(), 'translate').complete(ASK))
+  assert.deepEqual([...new Set(hits)], ['broken/model'])
   assert.equal((await call('PATCH', AI, { body: { purposes: { translation: [{ provider: 'second', model: 'translate-model' }] } } })).status, 200)
 })
 

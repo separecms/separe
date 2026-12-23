@@ -229,7 +229,7 @@ On the website: [separe.dev/modules/feeds](https://separe.dev/modules/feeds/) (w
 
 Everything a project publishes as a feed: RSS 2.0, Atom 1.0 and JSON Feed 1.1 of the website, and custom feeds of one type as XML, JSON or CSV. See [Feeds](../guides/feeds.md). It adds:
 
-- **Settings › Feeds**, in tabs: **Website feeds** (which types have one, their items, full text and title, the site-wide feed, a feed per term and per author, the formats and every URL), **Custom feeds**, and **Delivery** (where feeds are served, per site, and the WebSub hub);
+- **Settings › Feeds**, in tabs: **Website feeds** (which types have one, their items, full text and title, the site-wide feed, a feed per term and per author, every URL and, under **Advanced**, where feeds are served, the settings per site and the WebSub hub) and **Custom feeds**;
 - the feed routes (`/p/:projectId/v1/feeds/:dataset`, `…/feed.xml`, `…/feed.atom`, `…/feed.json`, `…/feed?path=`, `…/custom/<name>.<ext>`, `…/at/<website path>`) and the settings (`/v1/projects/:projectId/feeds`);
 - the `feeds` section of the MCP tools `get_settings` and `update_settings`;
 - WebSub pings to the hub after each publish.
@@ -247,7 +247,7 @@ These areas look optional but are core. They have no module switch; where they h
 - **Type locks.** A project admin locks a type in the Schema screen or with `options.locked`; nothing is locked until someone does. See [Locked types](../guides/content-modeling/deploying.md#locked-types).
 - **Preview links.** **Share** in a document's or a release's menu makes them. Who may share is the project setting **Who can share** (**Settings › Preview links**: nobody, editors or project admins only). See [Preview links](../guides/preview-links.md#who-can-share).
 - **Magic link.** A sign-in method, switched in **Server admin › Sign-in methods**. See [Sign-in methods](../guides/sign-in-methods.md).
-- **Answering other servers' reachability checks.** **Be a probe for other servers** in **Server admin › Site address › Check from outside**, off by default. See [Site address: be a probe for other servers](site-address.md#be-a-probe-for-other-servers).
+- **Answering other servers' reachability checks.** Turned on over the API, off by default; while it is on, **Server admin › Site address › Check from outside** shows it with **Turn off**. See [Site address: be a probe for other servers](site-address.md#be-a-probe-for-other-servers).
 - **Client details.** Two areas (forms, security), each off until an instance admin turns it on in **Server admin › Client details**; an organization or a project can turn one off for itself. See [Client details](../guides/client-details.md).
 - **Passages and file text.** The text of documents and uploaded files in passages that agents cite (`get_passages`, `search_documents { passages: true }`). See [Passages and file text](../guides/passages.md).
 - **Knowledge base.** Ordinary content: a document type with the `tree` option, public or private. `knowledge` is not a module name. See [Knowledge base](../guides/knowledge-base.md).

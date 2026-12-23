@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugins
@@ -363,7 +363,7 @@ To set up a plugin in a project:
 
 1. Turn the plugin on in **Settings › Modules & plugins**.
 2. Choose **Configure** on its row. The project's settings open at `settings/plugin-settings/<plugin>`.
-3. Set it up. A plugin with several pages shows them as tabs, for example SEO's Content types, Analysis, Sitemap and robots.txt, and Site verification.
+3. Set it up. A plugin with several pages shows them as tabs, for example SEO's Content types, Analysis, Sitemap and robots.txt, and Site verification. Pages that the plugin edits in its own tool are links above the form.
 
 To set a plugin's key or provider for the server:
 

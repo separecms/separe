@@ -179,7 +179,8 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
   const pending = prev?.status === 'pending'
   const pid = scope.kind === 'project' ? scope.pid : null
   const [evalsOpen, setEvalsOpen] = useState(false)
-  const initial = useMemo(() => withSlug(draftOf(prev, { level: levelOfScope === 'project' ? 'project' : levelOfScope, dataset: project?.dataset ?? '', agent: project?.agents[0]?.slug ?? '', ...(target.kind === 'new' ? target.defaults : {}) }), related),
+  const takers = (project?.agents ?? []).filter((a) => a.kind !== 'assistant' || prev?.agentId === a.id) // TES-966: the assistant takes no new ones
+  const initial = useMemo(() => withSlug(draftOf(prev, { level: levelOfScope === 'project' ? 'project' : levelOfScope, dataset: project?.dataset ?? '', agent: takers[0]?.slug ?? '', ...(target.kind === 'new' ? target.defaults : {}) }), related),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [])
   const [d, setD] = useState<InstructionDraft>(initial)
@@ -332,7 +333,7 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
                 <SelectContent>
                   <SelectItem value="project">The whole project</SelectItem>
                   <SelectGroup><SelectLabel>One dataset</SelectLabel>{project.datasets.map((x) => <SelectItem key={x} value={`dataset:${x}`}>Only the dataset {x}</SelectItem>)}</SelectGroup>
-                  <SelectGroup><SelectLabel>One agent</SelectLabel>{project.agents.map((x) => <SelectItem key={x.slug} value={`agent:${x.slug}`}>Only {x.name}</SelectItem>)}</SelectGroup>
+                  <SelectGroup><SelectLabel>One agent</SelectLabel>{takers.map((x) => <SelectItem key={x.slug} value={`agent:${x.slug}`}>Only {x.name}</SelectItem>)}</SelectGroup>
                 </SelectContent>
               </Select>
             </Field>

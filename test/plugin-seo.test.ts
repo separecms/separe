@@ -633,6 +633,7 @@ test('applies to: private never, the schema\'s options.seo wins, then the settin
   assert.match(checkSeoTypeOption('yes', { type: doc('x') })[0].message, /true, false or \{ sitemap \}/)
   assert.deepEqual([...codeRulesOf(types)], [['landing', false]])
   // The old per-feature lists are reported, with where their values go now.
+  assert.deepEqual(checkOptions({ panelTypes: ['post'] }).map((i: any) => [i.path, i.code]), [['panelTypes', 'removed_option']]) // TES-958
   const removed = checkOptions({ types: ['post'], excludeTypes: ['tag'], sitemap: { includeTypes: ['post'], excludeTypes: ['tag'] }, appliesTo: { on: ['a'], off: ['a'] } })
   assert.deepEqual(removed.map((i: any) => [i.path, i.code]), [['types', 'removed_option'], ['excludeTypes', 'removed_option'], ['sitemap.includeTypes', 'removed_option'], ['sitemap.excludeTypes', 'removed_option'], ['appliesTo.off', 'invalid_option']])
 })

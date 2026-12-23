@@ -15,6 +15,7 @@ import { mediaApi } from '@/components/media/api'
 import { SettingRow } from './shared'
 import { toastError } from '@/lib/toast'
 import { SaveBar } from '@/components/app/SaveBar'
+import { Advanced } from '@/components/app/Advanced'
 
 /** next/image's widths, the server's default (keep in sync with DEFAULT_PRESET_WIDTHS in src/media/presets.ts). */
 const DEFAULT_WIDTHS = [16, 32, 48, 64, 96, 128, 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048, 3840]
@@ -120,6 +121,9 @@ export function ImagePresetsSettings() {
             <p className="text-xs text-muted-foreground">Parameters are the image URL parameters: <code>w</code>, <code>h</code>, <code>fit</code>, <code>crop</code>, <code>fm</code>, <code>q</code>, <code>auto=format</code> and the others. A preset is the whole transform: a field's crop and hotspot are not added.</p>
           </div>
         </SettingRow>
+      </fieldset>
+      <Advanced testId="image-presets-advanced" title="Presets only" hint="Refuse other sizes of public images" inUse={media?.transforms?.mode === 'presets' || !!media?.transforms?.widths?.length} force={widthsBad} className="mb-4">
+      <fieldset disabled={ro} className="-my-4">
         <SettingRow label="Presets only for public images" htmlFor="m-presets-only"
           description="Visitors, the media host and signed URLs may then ask only for a preset, plus a width, so nobody can fill the server's image cache with new sizes. The Studio and API tokens keep every parameter.">
           <div className="space-y-3">
@@ -147,6 +151,7 @@ export function ImagePresetsSettings() {
           </div>
         </SettingRow>
       </fieldset>
+      </Advanced>
       {!ro && <SaveBar dirty={dirty} saving={saving} disabled={problems.size > 0 || widthsBad} onReset={reset} label="Save presets" status="Unsaved presets" />}
     </form>
   )
