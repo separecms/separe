@@ -214,6 +214,7 @@ seo_audit  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_card_font  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry
 seo_card_preview  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_card_regenerate  tier=agent group=plugins.tools perm=content:publish toolset=seo dry
+seo_card_template  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry destructive
 seo_card_templates  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_card_types  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry
 seo_configure  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry

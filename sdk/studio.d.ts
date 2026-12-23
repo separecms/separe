@@ -369,7 +369,11 @@ export interface DocumentBadge {
   useBadge(props: DocumentBadgeProps): DocumentBadgeDescription | null
 }
 
-export interface DocumentViewProps { id: string; document: Record<string, any>; typeDef: TypeDef; locale: string }
+export interface DocumentViewProps {
+  id: string; document: Record<string, any>; typeDef: TypeDef; locale: string
+  /** Set a top-level field of the open document, saved into the draft like an edit in the form (undefined removes it). Missing when the person cannot change the document. */
+  setField?(field: string, value: unknown): void
+}
 /** 0.30: a full-width tab next to the editor form (Sanity's `S.view.component`). */
 export interface DocumentView {
   name: string; title: string; icon?: IconRef; types?: TypesFilter; component: ComponentType<DocumentViewProps>
@@ -430,6 +434,8 @@ export interface ProjectContext {
   pid: string
   ds: string
   project: { id: string; name: string; settings: Record<string, any> }
+  /** The project's own Brand (Settings › General): its name and pictures, null where none is set. */
+  brand?: { name: string | null; logo: { url: string; png: string } | null; logoDark: { url: string; png: string } | null; mark: { url: string; png: string } | null }
   role: string
   can(permission: string): boolean
   datasets: { name: string; visibility: 'public' | 'private' }[]
@@ -448,7 +454,7 @@ export function useNavigate(): (to: string) => void
 /** 0.32: the URL's query parameters (keep a filter or an open detail in the URL, so it can be shared). An updater gets the URL as it is at the call, so two updates in one event both count. */
 export function useSearchParams(): [URLSearchParams, (next: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams), opts?: { replace?: boolean }) => void]
 /** The document being edited (in field inputs, panels and actions), or null elsewhere. */
-export function useDocument(): { document: Record<string, any>; typeDef: TypeDef; locale: string; locales: { id: string; title: string }[]; defaultLocale: string; readOnly: boolean } | null
+export function useDocument(): { document: Record<string, any>; typeDef: TypeDef; locale: string; locales: { id: string; title: string }[]; defaultLocale: string; readOnly: boolean; /** When the last edit here was saved (ms), null before the first: a key for what the server computes from the stored draft. */ savedAt: number | null } | null
 export function usePluginOptions<T = Record<string, unknown>>(plugin: string): T
 /**
  * 2026-11-17: the path of the plugin's settings screen in this project (optionally one page), or null when the plugin
@@ -728,6 +734,18 @@ export function AssetScopeChoice(props: { drafts: number; published: number; val
 export function authorsOf(doc: Record<string, unknown> | null | undefined, type: { fields?: unknown[]; options?: Record<string, unknown> } | undefined, opts?: { fallback?: string }): { ref: string; role: string; roleTitle: string }[]
 /** TES-688: the field that holds a type's people and how (`byline`, `reference`, `references`), or null when the type has none. */
 export function authorshipField(type: { fields?: unknown[]; options?: Record<string, unknown> } | undefined, fallback?: string): { field: { name: string; title?: string; type: string }; kind: 'byline' | 'reference' | 'references' } | null
+/** An image of the project's media library: its thumbnail and name with Change and Remove, or "Choose an image". `value` is the asset id; private images can be refused with `publicOnly` (a picture for anonymous visitors). */
+export function ImagePicker(props: { id?: string; value: string; onChange(id: string | undefined): void; described?: string; disabled?: boolean; publicOnly?: boolean; empty?: ReactNode; label?: string }): ReactNode
+/** The Save and Reset row of a form saved by hand, sticky at the bottom of the page: it says when there are unsaved changes, asks before they are lost (`guard`) and saves on ⌘S. `status` replaces "Unsaved changes". */
+export function SaveBar(props: {
+  dirty: boolean; saving?: boolean; onSave?(): void; onReset?(): void; label?: string; resetLabel?: string; status?: ReactNode; disabled?: boolean
+  variant?: 'bar' | 'inline'; guard?: boolean | string; shortcut?: boolean; className?: string; testId?: string; saveTestId?: string; resetTestId?: string
+}): ReactNode
+/**
+ * While `dirty`, leaving the page or closing the tab asks first ("Leave without saving?"). `within`: a tool with several
+ * views at one path keeps its changes while only the query string changes, so such a step does not ask.
+ */
+export function useUnsavedChangesGuard(dirty: boolean, message?: string, opts?: { within?: boolean }): void
 /** The settings form's font picker: specimen cards in groups (`group`), "Another family" with `allowOther`, extra `actions`. */
 export function SettingsFontPicker(props: {
   choices: (SettingChoice & { group?: string; family?: string })[]; value: unknown; onChange(v: string | undefined): void

@@ -641,8 +641,9 @@ documentViews: [{
 
 **Hooks**:
 
-- `useProject()`: ids, project, permissions via `can()`, schema, locales, and `to(...)` for in-app paths;
-- `useDocument()`, inside the editor;
+- `useProject()`: ids, project, permissions via `can()`, schema, locales, the project's own `brand` (name and pictures), and `to(...)` for in-app paths;
+- `useDocument()`, inside the editor. `savedAt` says when the last edit was saved: put it in the key of a query whose answer the server computes from the draft;
+- `useUnsavedChangesGuard(dirty, message?, { within? })`: asks before unsaved work is lost. `within: true` lets a tool with several views at one path change its query string without asking;
 - `usePluginOptions(name)`;
 - `useSettingsPath(name, page?)`: the path of the plugin's [settings screen](options-and-hooks.md#settings-screens) in this project, or `null` while it is off there or has no project pages. Use it for a **Settings** link from a tool: `h(Link, { to: path }, 'Settings')`;
 - `usePluginApi(name)`: `get/post/put/del` on `/plugins/<name>/<projectId>…`, with CSRF;
@@ -666,6 +667,8 @@ documentViews: [{
 - `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `DropdownMenuRadioItem`, `DropdownMenuLabel`, `DropdownMenuSeparator`, `DropdownMenuGroup`, `DropdownMenuSub`, `DropdownMenuSubTrigger`, `DropdownMenuSubContent` and `Progress`;
 - `Sheet`, `SheetTrigger`, `SheetContent` (`side`), `SheetHeader`, `SheetTitle`, `SheetDescription`, `SheetFooter`, `SheetClose`;
 - `PrivateBadge` (the lock with the word "Private") and `PrivateIcon` (the lock alone; `inline` inside links and buttons), the Studio's mark for private types. Both take `kind: 'type' | 'dataset'`.
+- `SaveBar`: the Save and Reset row of a page saved by hand, with ⌘S and the question before leaving.
+- `ImagePicker`: an image of the media library with its thumbnail, **Change** and **Remove**. `value` is the asset id; `publicOnly` refuses private images.
 - `Code` highlights inline code ([Code blocks](#code-blocks)).
 - `AssetScopeChoice` (`drafts`, `published`, `value`, `onChange`), the choice of which documents a new version of a file updates: everywhere now, or in drafts. Count `drafts` and `published` from a dry run.
 

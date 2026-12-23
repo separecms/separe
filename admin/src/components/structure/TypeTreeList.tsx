@@ -1,6 +1,6 @@
 // Type tree list: a list of document types grouped by the project's Content structure, the same
 // hierarchy editors see in Content. Built once for the screens that switch something per type (SEO › Content types and
-// sitemap settings, Share images › Types and templates, the plugins' Applies to settings) and exported to plugins from
+// sitemap settings, the plugins' Applies to settings) and exported to plugins from
 // `@separecms/studio` as `useStructureTypes()` and `TypeTreeList`. The grouping itself is ./typeTree.ts (pure, tested).
 //
 // Groups are buttons with aria-expanded, show "2 of 3 get SEO" and remember being collapsed per screen (local

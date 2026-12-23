@@ -92,6 +92,7 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 - **Share cards drawn at once:** 2
 - **Share cards waiting to be drawn:** 64, nobody longer than 8 s
 - **Share cards kept on the disk:** 5,000 of a project and 2 GB on the server
+- **Share card templates made in the Studio:** 50 in a project
 - **Media folders of a dataset:** 2,000, up to 8 levels deep
 - **ZIP download:** 1,000 files and 2 GB
 

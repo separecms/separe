@@ -4,14 +4,14 @@ updated: 2026-12-23
 
 # Share images
 
-Give every page a branded share image (`og:image`): a 1200 × 630 card with the page's title, its image and your logo, generated from a template.
+Give every page a branded share image (`og:image`): a 1200 × 630 card with the page's title, its image and your logo, drawn from a template.
 
 In the Studio: [Titles, descriptions and share images](../manual/seo.md).
 
 **Share images** is a part of the built-in [SEO plugin](seo.md) (`seo.images` in code and over the API). You configure it in two places:
 
 - **In code**, next to your document types and deployed with the schema: which types get cards, the template, and the fields that fill it.
-- **In the Studio**, for what editors may change: colours, fonts, logo, fallback image and the template per type.
+- **In the Studio**, for the look (logo, colours, fonts), templates of blocks, and the template of each type.
 
 Code wins where both set a value, and the Studio shows those values as locked. Page metadata and the Next.js helpers use the card when a page has no share image of its own.
 
@@ -23,8 +23,12 @@ Every key, binding, route, tool and error is in the [Share images reference](../
 - [Which types get cards](#which-types-get-cards)
 - [Which image a page shares](#which-image-a-page-shares)
 - [Templates](#templates)
+- [Make a template in the Studio](#make-a-template-in-the-studio)
+- [Lists and app pages](#lists-and-app-pages)
+- [A picture of its own](#a-picture-of-its-own)
+- [Redraw](#redraw)
 - [Cards in code](#cards-in-code)
-- [Your own template](#your-own-template)
+- [A template in code](#a-template-in-code)
 - [Cards in the Studio](#cards-in-the-studio)
 - [Settings](#settings)
 - [On the website](#on-the-website)
@@ -48,7 +52,7 @@ Share images is **off in every project** until a project admin turns it on. SEO 
    ```
 
 2. Open **SEO** in the project sidebar (**Insights** section) and choose the **Share images** tab. The page shows a preview of a real document's card.
-3. Check the **Logo**: it is the one of the project's [Brand](branding.md) until you choose another. Pick the **Accent** colour and choose **Save changes**.
+3. Check **Look**: the logo is the one of the project's [Brand](branding.md). For another accent colour, click **Change for cards only**, pick it and click **Save**.
 
 With nothing else set, every public document type with a URL (a permalink in **Settings › Languages & URLs**) gets cards from the `standard` template. The title, the description and the featured image fill it.
 
@@ -60,7 +64,7 @@ One list says which document types get a generated card and the **Share image** 
 
 1. **Private types never get cards.** That covers the editorial handbook, every form's submissions and any type with `visibility: 'private'`. Nothing turns it on ([private types](access-control/private-content.md#private-types)). A type with `perDocumentVisibility` gets cards for its public documents; a [private document](access-control/private-content.md#private-documents) has no card URL (404).
 2. **Code**: `options.og` on the type. `false` turns cards off; `true` or an object turns them on ([Cards in code](#cards-in-code)). The Studio shows it as **Set in code**.
-3. **The Studio's list**: the `cardTypes` option, switched under **Types and templates** on the Share images page. It groups the types like **Content** ([the SEO guide](seo.md#change-the-list-in-the-studio) has the details). It holds only the types that differ from the default.
+3. **The Studio's list**: the `cardTypes` option, switched under **Where cards are made** on the Share images page. It holds only the types that differ from the default.
 4. **The default**: on for types with a URL. Off for the rest, such as the site settings singleton.
 
 A type that is off has no **Share image** tab. Its card URL answers `404 seo_no_card`, and the info route says `covered: false` with the `reason`. Its pages share their own image or the site's. A private type gets no preview either (`422 seo_private_type`).
@@ -71,7 +75,7 @@ SEO keeps [its own list](seo.md#which-types-get-seo) with the same rules, becaus
 
 The page's metadata takes the share image in this order:
 
-1. the document's own `seo.ogImage` (an editor chose it);
+1. the document's own `seo.ogImage` ([a picture of its own](#a-picture-of-its-own));
 2. **the generated card**, when the type gets cards;
 3. the featured image, then other images, the type's image and the site's image ([The share image](seo.md#the-share-image)).
 
@@ -79,17 +83,17 @@ The card wins over the featured image because it contains it. To use a document'
 
 ## Templates
 
-A template is the layout of the card. Four ship with Separe:
+A template says what stands on the card, and where. Four ship with Separe:
 
 - **Standard** (`standard`, the default): text on the left, the page's image down the right edge. Fits most sites.
 - **Split** (`split`): the image on the left half, the text on a panel in your accent colour.
 - **Banner** (`banner`): the image fills the card, with the title in white on a dark fade. For photo-led sites.
 - **Minimal** (`minimal`): type only, a large title and an accent rule. For sites without photos.
 
-Pick one on the Share images page:
+You can add your own in two ways:
 
-- **Types and templates** sets this project's **Default template**, and a template per document type. For example, Banner for blog posts and Minimal for docs pages.
-- **Templates** lists the built-in templates and those your schema defines. **Preview** tries one on the current document without saving.
+- **In the Studio**, from blocks, without code: [Make a template in the Studio](#make-a-template-in-the-studio).
+- **In code**, with elements and CSS: [A template in code](#a-template-in-code).
 
 Which template a page gets, first match wins:
 
@@ -98,7 +102,89 @@ Which template a page gets, first match wins:
 3. the project's default template;
 4. the server's default template.
 
-A template of your own is written in code: [Your own template](#your-own-template).
+A template in code and one of the Studio can have the same name. The one in code wins, and the Studio says so.
+
+## Make a template in the Studio
+
+A template of the Studio is a list of blocks. The preview shows a real page's card while you edit.
+
+1. Open **SEO › Share images**. Under **Where cards are made**, open the template list of a type and choose **New template…**.
+2. Choose what to start from: one of the built-in templates or one of yours.
+3. Give it a **Name**.
+4. Add, move and remove blocks. Drag a block, or select it and press Alt and an arrow key.
+5. Click **Save and use for** the type.
+
+To make one that no type uses yet, click **Templates**, then **New template**.
+
+The card has three parts: **Top** and **Bottom** are rows of up to 3 blocks, and **Middle** holds up to 6 blocks under each other. The blocks:
+
+- **Logo**, **Website name** and **Website address**;
+- **Small line**: the line above the title, usually the name of the type;
+- **Title** and **Description**, with their size and number of lines. They stand in the middle, once each;
+- **Author** and **Date**;
+- **Field**: a field of the type, such as a price or a place, with a few words before and after it. Only fields everybody can see are offered;
+- **Text**: a line that is the same on every card, up to 80 characters;
+- **Short line**: a rule in the accent colour.
+
+**Picture** puts the page's image on the right, on the left, behind the text, or leaves it out. **Behind the text** chooses the background or the accent colour.
+
+What a template never shows:
+
+- **An empty value.** A page without a price gets a card without the price, and without the words around it.
+- **A private field**, whoever edits the template or writes it over the API. The same holds for a field that its type hides on that page.
+- **A remote picture.** Pictures come from the page and the look.
+
+**A type lost the field.** The card leaves the block out. The Share images page lists it under **Problems in the settings**, and the builder names the types.
+
+**Two people edit the same template.** The second save is refused and changes nothing. The builder shows what happened: take their version, or save yours as another template.
+
+**Delete a template** from its menu on **Templates**. The dialog says what uses it. Those types go back to the default template in the same step.
+
+Templates are plugin settings (`cardTemplates`). [Snapshots](../self-hosting/backups-and-migration.md), copies of a project and the [settings file](settings-as-code.md) carry them. A project keeps up to 50.
+
+## Lists and app pages
+
+A page without a document can have a card too: the list of a type (`/blog`), a page of your app (`/contact`), and a start page that is no document. None has one until you turn it on.
+
+1. Open **SEO › Share images**. The pages are under **Lists and app pages** in **Where cards are made**.
+2. Turn the page on, and choose a template if the default does not fit.
+3. Click **Save**.
+
+The card shows the title and description of the page's metadata: the texts of `seoSite.types[]` and `seoSite.pages[]` in the [site settings](seo.md#site-defaults-and-the-homepage). It has no fields, no author and no date.
+
+An image chosen for a page of your app (`seoSite.pages[].image`) wins over the card. The setting is `cardPages`:
+
+```json
+{ "cardPages": [{ "page": "archive:post" }, { "page": "app:/contact", "template": "minimal" }] }
+```
+
+## A picture of its own
+
+An editor can give one page its own picture:
+
+1. Open the document and its tab **Share image**.
+2. Choose **Own picture**, then **Choose an image**. Pick one or upload it. 1200 × 630 pixels fits every network.
+3. Click **Publish**.
+
+The preview shows the picture right away. **Use the drawn card** takes it back. It is the same field as **Social image** on the **SEO** tab (`seo.ogImage`).
+
+A type without the `seo` field has nowhere to keep it, so the tab offers only the drawn card.
+
+## Redraw
+
+Networks keep a picture by its address. **Redraw** gives a card an address it never had, so a network that reads the page again fetches it again. You do not need it after an edit: a changed card has a new address already.
+
+- **One page:** its **Share image** tab › **Redraw**.
+- **A type, a website or everything:** **SEO › Share images › Redraw…**. The dialog says how many published pages change before you click.
+
+Who may: everybody who may publish the pages. For a website, that is every type with cards.
+
+Good to know:
+
+- An address is never used twice.
+- A redraw of 5,000 pages writes one mark. The 20 newest cards are drawn at once, the others when somebody asks for them. A restart of the server loses nothing.
+- Your website shows the new address when it reads the page's metadata again. The Next.js helpers keep the metadata for 300 seconds, and a page that is built once shows it after the next build. Ask a network to read the page after that.
+- Facebook and LinkedIn read a page again on request: the **Share image** tab links to their tools.
 
 ## Cards in code
 
@@ -133,7 +219,7 @@ npx separe schema deploy
 
 The keys, all optional:
 
-- **`template`**: a built-in template name, or your own [`defineOgTemplate()`](#your-own-template).
+- **`template`**: a built-in template name, or your own [`defineOgTemplate()`](#a-template-in-code).
 - **`title`, `subtitle`, `eyebrow`, `image`, `alt`**: GROQ-lite expressions. Left out, they follow conventions: the preview title, the meta description or excerpt, the type's title, the featured image, and "title – site name" ([the defaults in full](../reference/share-images.md#type-options)).
 - **`theme`**: colours, fonts and images fixed for this type. Editors cannot change them.
 - **`prefer`**: `'card'` (default) or `'image'` ([Which image a page shares](#which-image-a-page-shares)).
@@ -142,9 +228,9 @@ Turn cards off for a type with `og: false`, and on with the defaults with `og: t
 
 The server checks `options.og` when you deploy. A mistake fails with `422 invalid_schema` and a path, for example `types[0].options.og.eyebrow: Invalid expression: …`.
 
-## Your own template
+## A template in code
 
-A template is data: a tree of elements with bindings. Write it with JSX or with `h()` from `separe/og`:
+A template in code is data: a tree of elements with bindings. Write it with JSX or with `h()` from `separe/og`:
 
 ```tsx
 /** @jsxImportSource separe/og */
@@ -213,43 +299,34 @@ The Share images page and `seo_card_templates` also list warnings: a style prope
 
 ## Cards in the Studio
 
-Open **SEO › Share images** in the project sidebar. Every setting of the look is on this page, next to a preview of a real page.
+Open **SEO › Share images** in the project sidebar. A preview of a real page stands next to the settings and follows every change before you save.
 
-- **How share images work** at the top says which pages get a card, when websites use it, and what wins. **Hide** folds it away, and **How it works** brings it back.
-- **The preview** shows a real document's card with your unsaved changes. Pick another document or try another template without saving.
-- **The save bar** at the bottom: **Save changes** makes your changes live, and **Discard** drops them.
-- **The ↺ button** next to a value puts the default back. For one site, it puts back the value for all sites.
+- **Look**: where the name, the logo, the colours and the fonts of the cards come from. **Edit brand** opens the project's [Brand](branding.md#share-cards). **Change for cards only** opens the values for the cards:
+  - **Name and logo**: the name next to the logo, and a logo only for cards. Empty: the website's name (**Settings › Websites**) and the logo of the Brand, on a dark colour the one for dark backgrounds. Without a Brand: the project's name.
+  - **Colours**: **Background**, **Text**, **Secondary text** (description and address) and **Accent** (the small line and the rule; in Split the whole panel).
+  - **Fonts**: the heading font for the title and the name, the body font for the rest.
+  - **When a page has no picture**: an image or a colour that takes its place.
+- **Where cards are made**: one list of the document types and of the [pages without a document](#lists-and-app-pages).
+  - **Default template** counts for every row that names no other.
+  - Each row has a switch and a template. A click on its name shows one of its pages in the preview.
+  - Types without an address wait behind one line at the end, and a line counts the private types, which never get cards.
+- **Preview**: pick any page. **All templates** draws it with each of them; a click on one takes it for the type.
+- **Templates**: the library and [the builder](#make-a-template-in-the-studio).
+- **Redraw…**: [new addresses](#redraw).
 
-The settings, by section:
+One **Save** at the bottom saves everything on the page, and says before that how many published pages get a new picture. When somebody else changed the same setting meanwhile, the page names it and asks whose value counts.
 
-- **Brand**
-  - **Site name**: next to the logo, and part of the alt text. Empty: the website's name (**Settings › Websites**), else the display name of the project's [Brand](branding.md), else the project name.
-  - **Logo**: top left, next to the site name. Empty: the logo of the project's [Brand](branding.md#share-cards) (**Settings › General**), or its mark. Where the logo stands on a dark colour, the card takes the logo for dark backgrounds. Choose an image here only when the cards need another one; a PNG or SVG with a transparent background works best.
-- **Colours** (any CSS colour)
-  - **Background**: behind the text. In Split it colours the text on the accent panel when people can read it there, else the **Text** colour, black or white does; in Banner, it is the logo chip.
-  - **Text**: the title and the site name.
-  - **Secondary text**: the subtitle and the site address.
-  - **Accent**: the eyebrow above the title and the short rule. In Split, the whole text panel.
-- **Fonts**
-  - **Heading font**: the title and the site name, in bold.
-  - **Body font**: the eyebrow (bold), the subtitle and the site address.
-- **When a document has no image**
-  - **Fallback image**: takes the image's place.
-  - **Fallback background**: fills the image area of Split and Banner when there is no image at all.
-- **Types and templates**
-  - **Default template**: for every type without a template of its own.
-  - **Each type**, grouped like **Content**. Each group says how many of its types get cards and can collapse. Groups of private types only, such as **Other types** when it holds only form types, start collapsed with the lock.
-  - **Each row**: the type's title and name, whether it gets cards and why, and its template. Private types show the lock and stay off.
-- **Templates**: the built-in ones and those your schema defines.
+**Several websites:** pick one at the top to give it its own look. Its empty values follow the settings of all websites. The list of types and the templates count for every website.
 
-With several sites, pick a site at the top to set values for it alone. Empty values use the settings for all sites.
+Values the code sets show **Set in code** and are read-only here. Change them in the schema and deploy.
 
-Values the code sets show **Set in code** and are read-only here. The note under the setting says which template or type sets it. Change them in the schema and deploy.
+Who sees what: everybody who may read content sees the page. Admins change it.
 
-In the editor, the **Share image** tab of a document has two parts:
+In the editor, the **Share image** tab of a document shows:
 
-- **What networks show**: the page as Facebook, LinkedIn and X show it once the draft is published, and where its picture comes from. The **SEO analysis** tab shows the same picture.
-- **The generated card**: the card with the unpublished changes, its template, and where each value comes from. A note says what the card leaves out, such as emoji.
+- **What networks show**: the page on Facebook and LinkedIn, on X, and in chat apps, which cut a small square out of the middle. It counts your unpublished changes. The **SEO analysis** tab shows the same picture.
+- **Picture**: the drawn card with its template, or [a picture of its own](#a-picture-of-its-own). A note says what the card leaves out, such as emoji.
+- **Where the texts on the card come from**: each value with its field.
 
 ### Fonts
 
@@ -262,9 +339,9 @@ Three fonts ship with Separe: **Inter**, **Funnel Display** and **Source Serif 4
 
 Use any family from [Google Fonts](https://fonts.google.com):
 
-1. Click **Google font** next to the heading or body font.
+1. In **Look**, click **Change for cards only**. Open the list of the heading or body font and choose **Add a Google font…**.
 2. Pick a suggested family, or type any family name as Google writes it (`Playfair Display`).
-3. Click **Download and use**, then **Save changes**.
+3. Click **Download and use**, then **Save**.
 
 What happens:
 
@@ -280,7 +357,7 @@ Without outbound network access, download the TTF files from fonts.google.com yo
 
 The options are two settings pages. The Share images page edits both; **Settings › Modules & plugins › SEO › Configure** links there.
 
-- **Templates** (`templates`): which document types get cards, the project's default template and a template per type.
+- **Templates** (`templates`): which document types and which [pages without a document](#lists-and-app-pages) get cards, the project's default template, a template per type, and the templates made in the Studio.
 - **Brand** (`brand`): the site name, the logo, the colours, the fonts and the fallback image. With several websites, each can have its own.
 
 Agents change them with `update_plugin_settings` ([Agents](#agents)).
@@ -348,9 +425,10 @@ Link preview crawlers may always fetch the cards: the server's `robots.txt` allo
 
 Load the tools with `…/mcp?toolsets=core,seo`:
 
-- **`seo_card_templates`**: the renderer state, the templates, each type with whether it gets cards and why, the expressions that fill it, and the tokens the code locks.
-- **`seo_card_preview`**: render a document's card (draft or published), optionally with another template, theme or `siteName`, without saving; `includeImage` returns the image.
-- **`seo_card_regenerate`**: drop cached cards and render them again (`dryRun` first).
+- **`seo_card_templates`**: the renderer state, the templates with their blocks and what uses them, each type with whether it gets cards and why, the fields a card of the type can show, and the tokens the code locks.
+- **`seo_card_preview`**: draw a page's card (draft or published) and return the picture. `template`, `layout`, `theme` and `siteName` try something without saving. `pageKey` names a page without a document, such as `archive:post`.
+- **`seo_card_template`**: save, change or delete a template of blocks (admin). `dryRun` says how many live pages change.
+- **`seo_card_regenerate`**: give cards a new address (`dryRun` first, it counts the pages).
 - **`seo_card_types`**: which types get cards (admin, `dryRun` first). `types` switches types on or off; `null` puts one back to its default:
 
   ```json
@@ -383,9 +461,28 @@ To try a template before you switch, render a page's card with it. Nothing is sa
 ```json
 {
   "name": "seo_card_preview",
-  "arguments": { "id": "hello-world", "template": "minimal", "includeImage": true }
+  "arguments": { "id": "hello-world", "template": "minimal" }
 }
 ```
+
+A template with the price of a product: try the blocks on a page, then save them.
+
+```json
+{
+  "name": "seo_card_preview",
+  "arguments": {
+    "id": "oak-chair",
+    "layout": {
+      "image": { "place": "right", "size": "half" },
+      "top": [{ "block": "logo" }],
+      "middle": [{ "block": "title" }, { "block": "field", "field": "price", "before": "€ " }],
+      "bottom": [{ "block": "siteAddress" }]
+    }
+  }
+}
+```
+
+`seo_card_template { name: "price-tag", layout: … , dryRun: true }` checks it, and the call without `dryRun` waits for a person's approval. Every block and key: [Blocks](../reference/share-images.md#blocks).
 
 The topic `share-images` of the plugin's agent skill `seo` walks through the tools.
 
@@ -394,7 +491,7 @@ The topic `share-images` of the plugin's agent skill `seo` walks through the too
 - A card renders on its first request and is kept on disk under `<data dir>/cache/plugins/seo/<project>/`.
 - Publishing a document renders its new card in the background.
 - A change to the document, the template or the settings changes the hash, so the next request renders the new card. A project keeps up to 5,000 cards on the disk, and all projects of a server together 2 GB. Beyond that the cards nobody asked for the longest go first.
-- After replacing an image or font file in place, run **Render all again** on the Share images page, or `seo_card_regenerate`.
+- For a new address without a change, [redraw](#redraw) the card.
 - With the current `?v=`, the card is served with `Cache-Control: public, max-age=31536000, immutable`, so a CDN keeps it.
 - A card drawn while one of its images could not be read is served with `Cache-Control: no-store` and `X-Separe-Card: incomplete`. It is not kept on disk. After a minute the next request draws it again.
 - Two cards render at once. Up to 64 wait, previews in the Studio first, and the projects of a server take turns.
@@ -423,7 +520,9 @@ Without it, card routes answer `503 seo_renderer_missing`, and the Share images 
 
 ## Limits
 
-- Cards are for documents. Archives, app routes and language roots keep the site's share image.
+- Cards of [lists and app pages](#lists-and-app-pages) show the texts of the page's metadata, no fields. Language roots without a front page keep the site's share image.
+- A template of the Studio has blocks, not free positions. For another layout, write [a template in code](#a-template-in-code).
+- One size, 1200 × 630, for every network.
 - **No emoji.** The card leaves them out and closes the gap. A title of emoji only becomes the name of the website.
 - **Letters no font has** are left out too, and the preview names them. Install a Google font that has them ([Fonts](#fonts)).
 - **Right-to-left text** (Hebrew, Arabic) starts at the right, and the layout of the template stays as it is.
@@ -442,9 +541,11 @@ Without it, card routes answer `503 seo_renderer_missing`, and the Share images 
 - `turned_off`: the Studio's list switches it off;
 - `private_type`: private types never get cards.
 
-A page of such a type also has no **Share image** tab. **Types and templates** on the Share images page says why for each type.
+A page of such a type also has no **Share image** tab. **Where cards are made** on the Share images page says why for each type.
 
-**A shared link still shows the old card.** Social networks keep the card they fetched. The card's URL changes when the card changes, so ask the network to read the page again: Facebook's Sharing Debugger or LinkedIn's Post Inspector.
+**A shared link still shows the old card.** Social networks keep the card they fetched. Ask the network to read the page again: the **Share image** tab links to Facebook's Sharing Debugger and LinkedIn's Post Inspector. When it still shows the old one, [redraw](#redraw) the card and ask again.
+
+**The price is missing on the card.** The page has no price, or its type hides the field on that page. The Share images page lists a field that the type lost or keeps private under **Problems in the settings**.
 
 **The template of one type cannot be changed.** Its schema sets it (`options.og.template`), so it shows **Set in code**. Change it in the schema and deploy.
 

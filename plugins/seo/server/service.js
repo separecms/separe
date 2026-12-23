@@ -9,7 +9,7 @@ import { checkOptions, codeRulesOf, resolveSettings, sitemapOverrides } from '..
 import { REASONS, appliesOption, appliesRows, withTypes } from '../studio/lib/applies.js'
 import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceLabel } from '../studio/lib/site.js'
 import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
-import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, noPicture, originOf, shareCard, sitesOf, typeCards } from './data.js'
+import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, noPicture, originOf, pageCard, shareCard, sitesOf, typeCards } from './data.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -87,7 +87,7 @@ function appNoIndexUrls(ctx, sd, site, rows) {
  * the language root, with hreflang alternates: unless the entry is noIndex or the path has parameters. Returns the
  * rows and the URLs of noindex app routes for applySitemap().
  */
-function withSiteDefaults(ctx, settings, site, rows) {
+export function withSiteDefaults(ctx, settings, site, rows) {
   if (!ctx.routes) return { rows, noIndexUrls: new Set() }
   const sd = loadSiteDefaults(ctx, settings, { site: site || undefined, perspective: 'published' })
   const noIndexUrls = appNoIndexUrls(ctx, sd, site, rows)
@@ -432,6 +432,7 @@ export function metaFor(ctx, { id, path, home, lang, site, url, perspective = 'p
       siteSettings: { type: sd.info.type ?? null, field: sd.info.field ?? null, document: sd.id, found: sd.site.found, ...(sd.info.problem ? { problem: sd.info.problem.code } : {}) },
     } : {}),
     _identity: identityJsonLd(sd.site, { origin, assets, locale }),
+    _page: kind === 'archive' ? `archive:${type}` : kind === 'app' ? `app:${route.route}` : kind === 'root' ? 'start' : null,
     // 0.44 (TES-414): what applyCard() needs to place a generated share card (pageMeta).
     _card: { ogSource: sources.ogImage ?? null, twitterOwn: sources.twitterImage?.level === 'document' && /twitterImage$/.test(String(sources.twitterImage.field)), twitterCardOwn: sources.twitterCard?.level === 'document' },
   }
@@ -500,8 +501,8 @@ function mergeArticle(own, answers) {
  * `{ meta, who }`: `who` is the site's publisher node.
  */
 function metaWithCard(ctx, args) {
-  const { _identity: who, _card: placing, ...found } = metaFor(ctx, args)
-  const card = found.id && found.kind === 'document' ? shareCard(ctx, { id: found.id, lang: found.locale, site: found.site ?? args.site, perspective: args.perspective ?? 'published' }) : null
+  const { _identity: who, _card: placing, _page: page, ...found } = metaFor(ctx, args)
+  const card = found.id && found.kind === 'document' ? shareCard(ctx, { id: found.id, lang: found.locale, site: found.site ?? args.site, perspective: args.perspective ?? 'published' }) : page ? pageCard(ctx, page, found) : null
   return { meta: card ? applyCard(found, card, placing) : found, who }
 }
 
@@ -805,7 +806,7 @@ function appPagesCheck(ctx, { site, lang, sd, issues, field }) {
     const rootPath = r?.status === 200 ? null : (() => { try { return pathOf(resolvePath(ctx, { path: '/', ...(site ? { site } : {}), lang }, 'published')?.path ?? '/') } catch { return '/' } })()
     const at = r?.status === 200 ? r.path : final ? (rootPath === '/' ? page.route : `${rootPath}${page.route}`) : null
     if (at) {
-      try { const { _identity, _card, id: _id, ...m } = metaFor(ctx, { path: at, site, explain: true }); out.meta = { title: m.title, description: m.description, robots: m.robots, canonical: m.canonical, image: m.openGraph?.images?.[0] ?? null, sources: m.sources } } catch (e) { if (!(e instanceof SeoError)) throw e }
+      try { const { _identity, _card, _page, id: _id, ...m } = metaFor(ctx, { path: at, site, explain: true }); out.meta = { title: m.title, description: m.description, robots: m.robots, canonical: m.canonical, image: m.openGraph?.images?.[0] ?? null, sources: m.sources } } catch (e) { if (!(e instanceof SeoError)) throw e }
     }
     return out
   })

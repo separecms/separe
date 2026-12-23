@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugin API: routes, MCP tools and automation steps
@@ -118,6 +118,7 @@ mcpTools: (tc) => [{
 - **`tc`** has `project`, `options`, `permissions` (of the token), `digest` (the compact schema digest, handy for descriptions) and `llm: { available, model }`.
 - **Names.** Tool names must be snake_case and start with the plugin name in snake case (`seo-insights` → `seo_insights_…`). Others are refused and logged. The description is suffixed with `(plugin: <name>)`.
 
+- **A picture.** A result with `image: { mimeType: 'image/jpeg', base64 }` at its top level reaches the client as an MCP image, so a model can look at it. The text of the result has no bytes.
 - **Errors.** A thrown [`PluginError`](packaging.md#errors-pluginerror) becomes an `isError: true` result with `{ error: { code, message, hint } }`, like core tool errors. Do not return error objects as successful results.
 - **Confirmation**. `confirm: true` on a tool, or `confirmFor(args)` for some calls, makes callers pass `confirm: true` (or `dryRun: true`), like the core tools that replace or remove data. The server adds `confirm` to the input schema and answers `confirmation_required` without it.
 - **Untrusted output and egress**. `untrustedOutput: true` marks a tool that returns text from outside the project's team (search queries, fetched pages, what visitors sent). `egress: true` marks a tool that sends data out of Separe. The tools of a plugin whose manifest declares `network.outbound` count as egress unless a tool says `egress: false` (a tool that only reads stored data). An egress or open-world tool counts as untrusted output too, unless it says `untrustedOutput: false`. After an AI run (the assistant, a custom agent) called an untrusted tool, it has read text from outside: from then on its egress calls, open-world tools (`openWorldHint: true`) and publishing wait for a person ([Untrusted content](../../guides/custom-agents.md#untrusted-content)).

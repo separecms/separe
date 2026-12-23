@@ -45,6 +45,9 @@ import { DataTable, Pagination, useTableState, pageRows } from '@/components/app
 import { TypeTreeList, useStructureTypes } from '@/components/structure/TypeTreeList'
 import { SortableTree } from '@/components/tree/SortableTree' // TES-727: nested items dragged between levels
 import { SettingsChoices, SettingsFontPicker } from './settings-widgets' // 2026-11-17: the settings form's pickers
+import { ImagePicker } from '@/components/media/ImagePicker'
+import { SaveBar } from '@/components/app/SaveBar'
+import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { ScopeChoice } from '@/components/media/dialogs' // TES-547
 import { Code, CodeBlock, CopyButton, EmptyState, ErrorState, Kbd, PageHeader, StatusBadge } from '@/components/app/common'
 import { usePluginsContext } from './context'
@@ -64,7 +67,7 @@ export function defineStudioPlugin(def: StudioPluginDefinition): StudioPluginDef
 export function useDocument() {
   const f = useForm()
   if (!f) return null
-  return { document: f.doc, typeDef: f.typeDef, locale: f.locale, locales: f.locales, defaultLocale: f.defaultLocale, readOnly: f.readOnly, issues: f.issueMap }
+  return { document: f.doc, typeDef: f.typeDef, locale: f.locale, locales: f.locales, defaultLocale: f.defaultLocale, readOnly: f.readOnly, savedAt: f.savedAt ?? null, issues: f.issueMap }
 }
 
 /**
@@ -152,6 +155,8 @@ export const studio = {
   useStructureTypes, TypeTreeList,
   // 2026-11-17: the pickers of plugin settings screens (admin/src/components/plugins/settings-widgets.tsx), for field components
   SettingsChoices, SettingsFontPicker,
+  // The media library's picker as a settings control, the Save row of a form, and the question before unsaved changes are lost
+  ImagePicker, SaveBar, useUnsavedChangesGuard,
   // TES-547: which documents a new version of a file updates (the replace scope; admin/src/components/media/dialogs.tsx)
   AssetScopeChoice: ScopeChoice,
   // TES-688: who wrote a document, read like the server reads it (ctx.schema.authorsOf): a plugin checks the live document

@@ -1,7 +1,7 @@
 // Data access for the SEO plugin. Content reads go through ctx.content and the route index through ctx.routes (plugin
 // API 2), both with the caller's permissions (private types excluded, custom-role read scopes applied).
 import { pageJsonLdFor } from '../ai/engine.js'
-import { cardInfo, cardPlan } from '../cards/plan.js'
+import { cardInfo, cardPlan, pageCardPlan } from '../cards/plan.js'
 import { isLocaleMap } from '../studio/lib/text.js'
 
 /**
@@ -151,6 +151,16 @@ export function shareCard(ctx, { id, lang, site, perspective = 'published' }) {
     if (e?.status !== 404) ctx.log.warn(`The share card of ${id} is left out: ${e?.message ?? e}`)
     return null
   }
+}
+
+/**
+ * The card of a page that is no document (`page`: `archive:<type>`, `app:</path>` or `start`), from its metadata, or null
+ * when the images part is off, the page is not listed (`cardPages`) or the dataset is private.
+ */
+export function pageCard(ctx, page, meta) {
+  if (!ctx.parts.images || !(ctx.options?.cardPages ?? []).some((p) => p?.page === page)) return null
+  const data = cardInfo(ctx, pageCardPlan(ctx, { page, title: meta.openGraph.title, subtitle: meta.openGraph.description, lang: meta.locale, site: meta.site ?? undefined }))
+  return data.covered && typeof data.url === 'string' ? data : null
 }
 
 /**

@@ -1,7 +1,7 @@
 // 0.44 (TES-414): the demo's share card template (Share images, a part of the SEO plugin), defined in code like the site would
 // (examples/next-site/lib/og.ts is the same template). Posts and pages use it through `options.og` in the demo schema;
 // the logo and the colours the template leaves open are Studio settings (Share images).
-import { defineOgTemplate, fit, h } from '../../sdk/og.js'
+import { defineOgTemplate, fit, h, type OgLayout } from '../../sdk/og.js'
 
 const W = 1200
 const H = 630
@@ -26,3 +26,19 @@ export const DEMO_OG_TEMPLATE = defineOgTemplate({
     h('div', { style: { display: 'flex', width: 560, height: H, backgroundColor: '{{theme.fallbackBackground}}' } },
       h('img', { src: '{{image}}', $if: 'image', width: 560, height: H, style: { width: 560, height: H, objectFit: 'cover' } }))),
 })
+
+/** A card for people, built from blocks as in the Studio (Share images › Templates): the portrait, the name and the role. */
+const PERSON_LAYOUT: OgLayout = {
+  image: { place: 'left', size: 'third' }, ground: 'background',
+  top: [{ block: 'logo' }, { block: 'siteName' }],
+  middle: [{ block: 'title', size: 'l', lines: 2 }, { block: 'field', field: 'role' }, { block: 'subtitle', lines: 3 }],
+  bottom: [{ block: 'line' }, { block: 'siteAddress' }],
+}
+
+/** The share image settings of the Demo site: a template made in the Studio for authors, and cards for two pages without a document. */
+export const DEMO_CARD_OPTIONS = {
+  cardTemplates: [{ name: 'person', title: 'Person', description: 'The portrait, the name and the role of an author.', layout: PERSON_LAYOUT }],
+  typeTemplates: [{ type: 'author', template: 'person' }],
+  // The blog's list and the contact page of the website (app/[site]/[lang]/contact in examples/next-site).
+  cardPages: [{ page: 'archive:post' }, { page: 'app:/contact', template: 'minimal' }],
+}

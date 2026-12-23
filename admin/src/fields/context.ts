@@ -34,6 +34,8 @@ export interface FormContextValue {
   setField?: (name: string, value: unknown) => void
   /** TES-514: stored values that do not fit their field, by index path; the field shows "Invalid value" with Reset value. */
   integrity?: Map<string, IntegrityIssue>
+  /** When the last edit of this editor was saved (ms): what plugins ask the server about the stored draft follows it. */
+  savedAt?: number | null
   /**
    * An input that batches its edits (the Portable Text editor) says it holds some (`on`) and that it handed them over:
    * the save indicator, a save and closing the tab count them as unsaved meanwhile.

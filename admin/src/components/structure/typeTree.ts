@@ -1,5 +1,5 @@
 // Type tree: document types grouped by the project's Content structure, so the screens that list
-// types (SEO › Content types, the sitemap settings, Share images › Types and templates, the plugins' Applies to
+// types (SEO › Content types, the sitemap settings, the plugins' Applies to
 // settings) read like the navigation editors know. Pure (no React; at runtime only the dependency-free lib/slug.ts),
 // so test/type-tree.test.ts runs it under Node.
 //

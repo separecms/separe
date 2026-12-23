@@ -289,13 +289,14 @@ export function resolvePage(o = {}) {
  * 0.44 (TES-414): put a generated share card (Share images) into resolved metadata. Order: the document's
  * own seo.ogImage → the card → the featured image and the rest. With `prefer: "image"` on the type, any image of the
  * document itself (its featured image first) wins and only documents without one get the card. JSON-LD keeps the
- * real images. `ogSource`, `twitterOwn` and `twitterCardOwn` come from resolvePage's sources (the source of og:image; whether
+ * real images. A page of the app keeps the image of its own entry in the site settings. `ogSource`, `twitterOwn` and `twitterCardOwn` come from resolvePage's sources (the source of og:image; whether
  * seo.twitterImage and seo.twitterCard are set).
  */
 export function applyCard(meta, card, { ogSource = null, twitterOwn = false, twitterCardOwn = false } = {}) {
   if (!card?.url) return meta
   if (ogSource?.level === 'document' && /(^|\.)ogImage$/.test(String(ogSource.field))) return meta
   if (card.prefer === 'image' && ogSource?.level === 'document') return meta
+  if (ogSource?.level === 'page') return meta // the picture somebody chose for this page of the app
   const image = { url: card.url, ...(card.width ? { width: card.width, height: card.height } : {}), ...(card.mimeType ? { type: card.mimeType } : {}), ...(card.alt ? { alt: card.alt } : {}) }
   const source = { level: 'plugin', field: 'og', plugin: 'seo', template: card.template, label: `Share images › ${card.template} template` }
   const out = { ...meta, openGraph: { ...meta.openGraph, images: [image] } }

@@ -1,12 +1,18 @@
-// What the Share images page and seo_card_templates show: templates, types, the renderer, fonts, the cache and problems.
+// What the Share images page and seo_card_templates show: templates and what uses them, types, the pages that are no
+// document, the renderer, fonts, the cache and problems.
 import { checkOgTheme } from '../../../sdk/og.js'
 import { cardApplies } from '../studio/lib/applies.js'
 import { stats } from './cache.js'
 import { templateWarnings } from './check.js'
 import { isColour } from './colour.js'
-import { DEFAULT_THEME, allTemplates, resolveTheme, typeConfig } from './config.js'
+import { DEFAULT_THEME, allTemplates, checkStoredTemplate, pageConfig, resolveTheme, typeConfig } from './config.js'
+import { cardFields } from './fields.js'
 import { SUGGESTED_FONTS, fontList } from './fonts.js'
+import { fieldWarnings, revisionOf, usage } from './library.js'
+import { projectPages } from './pages.js'
 import { rendererStatus } from './render.js'
+import { cardSettings } from './settings.js'
+import { storedTemplates } from '../studio/lib/templates.js'
 import { BUNDLED_FONTS } from './typefaces.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -16,20 +22,42 @@ export async function overview(ctx) {
   const types = ctx.schema?.types?.() ?? []
   const options = ctx.options ?? {}
   const docTypes = types.filter((t) => t.type === 'document' && !t.plugin)
-  const all = allTemplates(types)
-  const templates = all.map(({ def, ...t }) => ({ ...t, size: def.size ?? { width: 1200, height: 630 }, format: def.format ?? 'jpeg', theme: def.theme ?? {} }))
+  const all = allTemplates(types, options)
+  const used = usage(ctx)
+  const stored = storedTemplates(options)
+  const templates = all.map(({ def, ...t }) => {
+    const u = used.get(t.name)
+    return {
+      ...t, size: def.size ?? { width: 1200, height: 630 }, format: def.format ?? 'jpeg', theme: def.theme ?? {},
+      usedBy: u ? { types: u.types, pages: u.pages, isDefault: u.isDefault, count: u.count } : { types: [], pages: [], isDefault: false, count: 0 },
+      ...(t.source === 'studio' ? { layout: def.layout, revision: revisionOf(stored.find((x) => x.name === t.name)) } : {}),
+    }
+  })
+  const livePages = new Map([...used.values()].flatMap((u) => u.types).map((t) => [t.type, t.pages]))
   const rows = docTypes.map((t) => {
     const c = typeConfig({ typeDef: t, types, options, settings: ctx.project.settings ?? {} })
     const th = c.template ? resolveTheme({ siteOptions: options, template: c.template, typeOverrides: c.themeOverrides ?? {} }) : null
     return {
-      type: t.name, title: t.title ?? t.name, covered: c.covered, reason: c.reason, source: c.source ?? null, hasUrl: !!c.hasUrl,
+      type: t.name, title: t.title ?? t.name, covered: c.covered, reason: c.reason, source: c.source ?? null, hasUrl: !!c.hasUrl, ...(c.covered ? { pages: livePages.get(t.name) ?? 0 } : {}), fields: c.source === 'private' ? [] : cardFields(ctx, t.name),
       template: c.template ? { name: c.template.name, source: c.template.source } : null,
       mapping: c.mapping ? Object.fromEntries(Object.entries(c.mapping).map(([k, m]) => [k, m ? { expr: m.expr, source: m.source } : null])) : null,
       ...(c.problem ? { problem: c.problem } : {}), prefer: c.prefer ?? null, locked: th?.locked ?? [], themeSources: th?.sources ?? null, theme: th?.theme ?? null,
     }
   })
+  const pages = projectPages(ctx).map(({ page, kind, type, path, lang }) => {
+    const c = pageConfig({ page, types, options })
+    return { page, kind, ...(type ? { type } : {}), title: type ? docTypes.find((t) => t.name === type)?.title ?? type : null, path, lang, covered: c.covered, template: { name: c.template.name, source: c.template.source }, ...(c.problem ? { problem: c.problem } : {}) }
+  })
   const issues = []
   const names = new Set(templates.map((t) => t.name))
+  for (const [i, t] of (Array.isArray(options.cardTemplates) ? options.cardTemplates : []).entries()) {
+    const code = isObj(t) && all.find((x) => x.name === t.name && x.source === 'code')
+    if (code) issues.push({ path: `cardTemplates[${i}]`, message: `The schema has a template named "${t.name}" too (${code.type}), and the schema wins: the one made here is not used`, hint: 'Delete it here, or give the one in code another name' })
+    else for (const x of checkStoredTemplate(t).slice(0, 3)) issues.push({ path: `cardTemplates[${i}]${x.path ? `.${x.path}` : ''}`, message: `${isObj(t) ? t.name : 'A template'} is not valid and is not used: ${x.message}`, hint: 'Correct it with seo_card_template, or delete it' })
+  }
+  for (const t of all) if (t.source === 'studio') issues.push(...fieldWarnings(ctx, { name: t.name, title: t.title, layout: t.def.layout }, used.get(t.name) ?? { types: [] }))
+  for (const p of Array.isArray(options.cardPages) ? options.cardPages : []) if (isObj(p) && !pages.some((x) => x.page === p.page)) issues.push({ path: `cardPages.${p.page}`, message: `No website of this project has the page "${p.page}"`, hint: 'Turn it off on the Share images page, or bring the page back (Settings › Languages & URLs, or the site settings)' })
+  for (const p of pages) if (p.problem?.path === 'cardPages') issues.push({ path: `cardPages.${p.page}`, message: p.problem.message, hint: p.problem.hint })
   if (typeof options.template === 'string' && options.template && !names.has(options.template)) issues.push({ path: 'template', message: `Unknown template "${options.template}"`, hint: `Templates: ${[...names].join(', ')}` })
   for (const [i, r] of (Array.isArray(options.typeTemplates) ? options.typeTemplates : []).entries()) {
     if (!isObj(r)) continue
@@ -74,7 +102,8 @@ export async function overview(ctx) {
     defaults: DEFAULT_THEME,
     fonts: Object.keys(BUNDLED_FONTS),
     googleFonts: { installed, suggested: SUGGESTED_FONTS, browse: 'https://fonts.google.com' },
-    templates, types: rows, reasons: cardApplies.REASONS, issues,
+    settings: cardSettings(options),
+    templates, types: rows, pages, reasons: cardApplies.REASONS, issues,
     cache: stats(ctx.cacheDir),
   }
 }

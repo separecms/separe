@@ -1061,6 +1061,31 @@ test('categories are a hierarchical taxonomy: News › Events, Guides › Writin
   assert.ok(posts.length > 5 && posts.every((p) => p.ok), JSON.stringify(posts.filter((p) => !p.ok)))
 })
 
+test('share images: a template of blocks for authors, cards for the blog and the contact page, a post with its own picture, the Journal in orange', async () => {
+  const http = createHttpApp(app)
+  const get = async (path: string) => {
+    const res = await http.request(`http://localhost:4400/plugins/seo/${pid}${path}`, { headers: { authorization: `Bearer ${seeded.agentToken}` } })
+    assert.equal(res.status, 200, `${path}: ${res.status}`)
+    return await res.json() as any
+  }
+  const o = await get('/cards/templates')
+  const person = o.templates.find((t: any) => t.name === 'person')
+  assert.deepEqual([person.source, person.usedBy.types.map((t: any) => t.type)], ['studio', ['author']])
+  assert.deepEqual(o.issues, [])
+  const role = await get('/cards/preview?id=mira-novak&json=1')
+  assert.equal(role.template, 'person')
+  assert.ok(role.plan.values['field.role'], 'the role of the author is on the card')
+  // Pages without a document, as the website asks for them.
+  for (const [path, file, name] of [['/blog', 'archive.jpg', 'post'], ['/contact', 'app.jpg', '/contact']]) {
+    const image = new URL((await get(`/meta?path=${path}&site=main`)).openGraph.images[0].url)
+    assert.ok(image.pathname.endsWith(`/card-page/production/${file}`), `${path}: ${image.href}`)
+    assert.equal(image.searchParams.get('name'), name)
+  }
+  const own = (await get('/meta?id=summit-venue-photo-story')).openGraph.images[0].url as string
+  assert.ok(!own.includes('/card/'), own)
+  assert.equal(o.settings.sites.blog.accent, '#c2410c')
+})
+
 test('TES-558: a paywalled NewsArticle, a live blog and a ProductGroup; the Journal has a Google News sitemap', async () => {
   const http = createHttpApp(app)
   const get = async (path: string) => {

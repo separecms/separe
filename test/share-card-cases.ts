@@ -1,7 +1,10 @@
 // The cards of the picture tests (test/plugin-seo-card-pictures.test.ts): each built-in template with a photo, without one,
 // with the longest title, on a dark background and with a light accent. The references are test/fixtures/share-cards/
-// (plugins/seo/scripts/build-references.mjs draws them).
+// (plugins/seo/scripts/build-references.mjs draws them). Then the layouts: every block at least once, each place of the
+// picture, both grounds, the rows with too much text and a text that reads from right to left.
 import { createRequire } from 'node:module'
+import { ogLayoutRoot, type OgLayout } from '../sdk/og.js'
+const { STARTERS } = (await import('../plugins/seo/studio/lib/templates.js' as string)) as { STARTERS: Record<string, OgLayout> }
 
 const sharp = createRequire(import.meta.url)('sharp')
 /** References are half the size of a card: large enough to see a line break move, small enough for the repository. */
@@ -29,6 +32,25 @@ const LONGEST = 'The complete guide to planning, writing, reviewing, translating
 const THEME = { background: '#ffffff', text: '#111827', muted: '#4b5563', accent: '#2b3fd8', fallbackBackground: '#e5e7eb', headingFont: 'Inter', bodyFont: 'Inter' }
 const DARK = { background: '#0b0b14', text: '#f5f5fa', muted: '#a0a0b4', accent: '#7c8cff', fallbackBackground: '#1c1c2b', headingFont: 'Funnel Display' }
 
+/** Every block a layout has, the rows filled to the brim. */
+const EVERY: OgLayout = {
+  image: { place: 'right', size: 'third' }, ground: 'background',
+  top: [{ block: 'logo' }, { block: 'siteName' }, { block: 'text', text: 'New listing' }],
+  middle: [{ block: 'eyebrow' }, { block: 'title', size: 's', lines: 2 }, { block: 'line' }, { block: 'subtitle', lines: 2 }, { block: 'field', field: 'price', before: 'From ', after: ' €' }],
+  bottom: [{ block: 'author' }, { block: 'date' }, { block: 'siteAddress' }],
+}
+const LAYOUTS: Record<string, { layout: OgLayout; values?: Record<string, string>; theme?: Record<string, string> }> = {
+  'standard': { layout: STARTERS.standard as OgLayout },
+  'split-left-accent': { layout: STARTERS.split as OgLayout, theme: { accent: '#ffd400' } },
+  'behind': { layout: STARTERS.banner as OgLayout },
+  'behind-no-photo': { layout: STARTERS.banner as OgLayout, values: { image: '' } },
+  'minimal-longest': { layout: STARTERS.minimal as OgLayout, values: { title: LONGEST } },
+  'every-block': { layout: EVERY },
+  'every-block-no-photo': { layout: EVERY, values: { image: '' } },
+  'rows-too-long': { layout: EVERY, values: { title: LONGEST, author: 'Alexandra Konstantinopoulou-Montgomery, Bartholomew Featherstonehaugh', 'site.host': 'a-very-long-website-address.northwind-traders.example' } },
+  'right-to-left': { layout: { ...EVERY, image: { place: 'left', size: 'half' } }, values: { title: 'איך אנחנו מתכננים השקה בשבוע אחד', subtitle: 'מדריך קצר לצוותים קטנים', author: 'נועה לוי' } },
+}
+
 /** Every case: `{ name, template, values, theme }` with the values a card binds. */
 export async function shareCardCases() {
   const image = await photo(), mark = await logo()
@@ -36,17 +58,21 @@ export async function shareCardCases() {
     'photo': {}, 'no-photo': { image: '' }, 'longest-title': { title: LONGEST }, 'dark': { theme: DARK },
     'light-accent': { theme: { accent: '#ffd400', headingFont: 'Source Serif 4' } },
   }
-  return TEMPLATES.flatMap((template) => Object.entries(cases).map(([name, c]) => {
+  const card = (name: string, template: string, def: { root: unknown } | null, c: { title?: string; image?: string; theme?: Record<string, string> }, more: Record<string, string> = {}) => {
     const theme = { ...THEME, ...c.theme }
     return {
-      name: `${template}-${name}`, template, theme,
+      name, template, def, theme,
       values: {
         title: c.title ?? 'How we plan a launch in one week', subtitle: 'A short guide for small teams, from the first draft to the day it goes live.', eyebrow: 'Guide',
         image: c.image ?? image, logo: mark, alt: '', date: '1 Jan 2026', 'site.name': 'Northwind', 'site.host': 'northwind.example', 'type.title': 'Guide',
-        ...Object.fromEntries(Object.entries(theme).map(([k, v]) => [`theme.${k}`, v])),
+        ...Object.fromEntries(Object.entries(theme).map(([k, v]) => [`theme.${k}`, v])), ...more,
       } as Record<string, string>,
     }
-  }))
+  }
+  return [
+    ...TEMPLATES.flatMap((template) => Object.entries(cases).map(([name, c]) => card(`${template}-${name}`, template, null, c))),
+    ...Object.entries(LAYOUTS).map(([name, l]) => card(`layout-${name}`, `layout-${name}`, { root: ogLayoutRoot(l.layout) }, { theme: l.theme }, { author: 'Mira Novak', 'field.price': '420,000', ...l.values })),
+  ]
 }
 
 /** How far a card is from its reference: the mean difference of a channel (0 to 255) and the share of pixels that differ clearly. */

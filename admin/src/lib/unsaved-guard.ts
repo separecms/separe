@@ -16,7 +16,7 @@ const BASE = '/admin'
 
 const DEFAULT_MESSAGE = 'Your changes on this page are not saved yet. Leave without saving?'
 // One guard for the page, however many dirty forms it holds: the message of the newest one is asked.
-const dirtyForms = new Set<{ message: string }>()
+const dirtyForms = new Set<{ message: string; within: boolean }>()
 let asking = false
 /** Set while a navigation the person confirmed (or the guard's own step back) passes through. */
 let passing = false
@@ -37,8 +37,9 @@ const idxNow = (): number | null => {
   const nav = (window as { navigation?: { currentEntry?: { index: number } | null } }).navigation
   return nav?.currentEntry?.index ?? (window.history.state as { idx?: number } | null)?.idx ?? null
 }
-/** The index of the page the person is on, to measure a Back or Forward step. */
+/** The index of the page the person is on, to measure a Back or Forward step, and its path. */
 let here: number | null = null
+let herePath = typeof window === 'undefined' ? '' : window.location.pathname
 
 /** The part of the router's navigator the guard stands in front of (react-router's Navigator). */
 interface Nav { createHref(to: never): string; push(to: never, state?: unknown, opts?: unknown): void; replace(to: never, state?: unknown, opts?: unknown): void; go(delta: number): void }
@@ -81,8 +82,11 @@ if (typeof window !== 'undefined') {
   let back = 0 // popstate events of the guard's own step back still to swallow
   window.addEventListener('popstate', (e: PopStateEvent) => {
     const idx = idxNow()
-    if (back > 0) { back--; e.stopImmediatePropagation(); return }
-    if (passing || !dirtyForms.size) { here = idx; return }
+    if (back > 0) { back--; herePath = window.location.pathname; e.stopImmediatePropagation(); return }
+    // A step between the views of one page (its query string) keeps the work of a form that says so.
+    const within = window.location.pathname === herePath && [...dirtyForms].every((f) => f.within)
+    herePath = window.location.pathname
+    if (passing || !dirtyForms.size || within) { here = idx; return }
     const delta = here !== null && idx !== null ? here - idx : 0
     if (!delta) { here = idx; return } // a step that cannot be measured: nothing to step back to
     e.stopImmediatePropagation() // the router never sees the move
@@ -92,14 +96,19 @@ if (typeof window !== 'undefined') {
   })
 }
 
-export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE) {
+/**
+ * While `dirty`, leaving asks first. `within`: the form keeps its changes while only the query string of the page changes
+ * (a page with views at one path, whose state lives above them), so such a step does not ask.
+ */
+export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE, { within = false }: { within?: boolean } = {}) {
   const navigate = useNavigate()
-  const entry = useRef({ message })
+  const entry = useRef({ message, within })
   entry.current.message = message
   useEffect(() => {
     if (!dirty) return
     const mine = entry.current
     dirtyForms.add(mine)
+    herePath = window.location.pathname
     const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -107,7 +116,7 @@ export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE
       if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
       const url = new URL(a.href, location.href)
       if (url.origin !== location.origin || !url.pathname.startsWith(BASE)) return
-      if (url.pathname === location.pathname && url.search === location.search) return // an anchor on this page
+      if (url.pathname === location.pathname && (url.search === location.search || within)) return // an anchor or another view of this page
       e.preventDefault()
       e.stopPropagation()
       void ask().then((ok) => { if (ok) pass(() => navigate(url.pathname.slice(BASE.length) + url.search + url.hash)) })
@@ -118,7 +127,7 @@ export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE
       window.removeEventListener('beforeunload', onBeforeUnload); document.removeEventListener('click', onClick, true)
       dirtyForms.delete(mine)
     }
-  }, [dirty, navigate])
+  }, [dirty, within, navigate])
 }
 
 /** The guard as an element, for a form whose `dirty` is known only after its loading and error returns. */
