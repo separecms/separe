@@ -219,6 +219,7 @@ test('the activity log: no name of a private folder is written, and older names 
   await tool(grant, 'update_asset_folder', { action: 'move', folder: 'Project Merlin', parent: 'Project Nowhere' })
   await mkdir('Project Condor', { visibility: 'private' })
   assert.equal((await tool(grant, 'update_asset_folder', { action: 'rename', folder: 'Project Merlin', name: 'Project Condor' })).error.code, 'asset_folder_exists')
+  await tool(grant, 'call_api', { method: 'PATCH', path: `${A}/%66olders/${encodeURIComponent('Project Merlin')}`, body: { visibility: 'private' }, confirm: true })
   const everybody = await log({})
   for (const name of ['Heron', 'Osprey', 'Kestrel', 'Merlin', 'Condor', 'Nowhere']) assert.equal(everybody.includes(name), false, `${name} was written to the log`)
   assert.ok(everybody.includes(dir), 'the event itself is there')

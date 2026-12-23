@@ -637,7 +637,7 @@ function activityArgs(group: string | undefined, args: Record<string, any>): Rec
   const out: Record<string, any> = {}
   const media = mediaCall(group, args)
   for (const [k, v] of Object.entries(args ?? {})) {
-    if (media && k === 'path' && g === 'api') out[k] = String(v).replace(FOLDER_REF, (all, before: string, ref: string) => (FOLDER_ID.test(ref) ? all : `${before}[folder]`))
+    if (media && k === 'path' && g === 'api') out[k] = routePathOf(v).replace(FOLDER_REF, (all, before: string, ref: string) => (FOLDER_ID.test(ref) ? all : `${before}[folder]`))
     else if (media && k === 'query' && g === 'api') out[k] = v && typeof v === 'object' ? activityArgs('media', v) : shape(v)
     else out[k] = ARG_IDS.has(k) ? v : g === 'api' && k !== 'body' ? v : shape(v)
   }
