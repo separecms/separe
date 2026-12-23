@@ -175,7 +175,7 @@ The tools, by section (the sections of **More**):
   - **Discussions**: when [discussions](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
   - [Automations](#automations): when the automations module is on, with `automations:read`.
 - **Insights**:
-  - **Analytics**: when the analytics module is on, with `analytics:read`. It has four tabs: **Overview**, **Requests** (the log, grouped by endpoint, source, caller or another dimension, or live), **Queries** and **Usage**. Alert rules are in its **Settings** ([Analytics](../self-hosting/analytics.md#the-studio)).
+  - **Analytics**: when the analytics module is on, with `analytics:read`. It has five tabs: **Overview**, **Requests** (the log, grouped by endpoint, source, caller or another dimension, or live), **Queries**, **Media** (which files are asked for) and **Usage**. Alert rules are in its **Settings** ([Analytics](../self-hosting/analytics.md#the-studio)).
   - [Activity](#activity): with `activity:read`.
   - **Email log**: with `email:read`. Every email the project sent, and the addresses it does not send to ([Email](../self-hosting/email.md#project-settings)).
   - **SEO**: one page with tabs from four plugins, while they are on: **Audit** ([SEO](seo.md#the-seo-page)), **Search insights** ([SEO insights](seo-insights.md)), **AI visibility** ([GEO](geo.md)) and **Share images** ([Share images](share-images.md)). Each tab has its own address. A plugin tool can be a tab of another tool this way ([Plugin API: tabs of another tool](../reference/plugin-api/studio.md#tabs-of-another-tool)).

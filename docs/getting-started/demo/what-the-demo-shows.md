@@ -401,6 +401,9 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - Open **Settings › Data › Backups** of the *Company website* to see the policy from a project: read-only, with **Back up now**.
 - **Analytics:** synthetic traffic over six months, the last 31 days in detail ([Analytics](../../self-hosting/analytics.md)).
   - **Requests › Slow** lists real slow requests: image uploads and the export script's query.
+  - **Media** has 100 days of traffic per file: busy pictures, downloads of the PDFs, `https://partner-agency.example` as a website that shows one, and a deleted picture the Journal still asks for. With the demo's photos (`--photos`), one large photo is also sent without a size ([Media traffic](../../self-hosting/analytics.md#media-traffic)).
+    - Open a picture from the list: its **Traffic** tab has the last 90 days.
+    - In **Media**, **Display** sorts by **Requests in 90 days**. The filter **Used, no request in 90 days** is empty, because the demo's files are new.
   - Scanners probing for `.env`, `.git/config` and `*.php` are tagged as scanner traffic and hidden by default. **Studio and scanners hidden › Show scanners** brings them back.
 - **Sign-ins:** **Server admin › Live traffic › Sign-ins** has a week of the security log ([Sign-ins and Live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)).
   - The owner signs in every morning from the office, and once from a new laptop in another country with Remember me (flagged *New device* and *New country*).

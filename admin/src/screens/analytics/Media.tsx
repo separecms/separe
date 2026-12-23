@@ -49,7 +49,7 @@ export function MediaTab({ go }: { go: Go }) {
   if (d && !t!.requests && !t!.bytes && !filtered) return (
     <EmptyState icon={Images} title={d.since ? 'No requests for files in this period' : 'No requests for files recorded yet'} variant="card"
       action={d.since && f.range !== '90d' ? <Button variant="outline" size="sm" onClick={() => setRange({ range: '90d' })}>Show the last 90 days</Button> : undefined}>
-      {d.recording ? 'Requests of websites and apps for the project’s images and files show here within a few seconds. The Studio’s own previews do not count.' : 'Analytics is turned off for this project. Turn it on under Analytics › Settings.'}
+      {d.since ? 'Choose another period. The Studio’s own previews do not count.' : d.recording ? 'Requests of websites and apps for the project’s images and files show here within a few seconds. The Studio’s own previews do not count.' : 'Analytics is turned off for this project. Turn it on under Analytics › Settings.'}
     </EmptyState>
   )
   const chg = d?.previous?.change
@@ -118,7 +118,7 @@ function columns(list: MediaListId): Column<MediaRow>[] {
     requests, bytes, { id: 'files', header: 'Files', align: 'right', showFrom: 'md', cell: (x) => num(x.files ?? 0) }, downloads, errors,
   ]
   if (list === 'missing') return [
-    { id: 'name', header: 'Address', sortable: true, firstOrder: 'asc', primary: true, className: 'max-w-0 w-1/2', cell: (x) => <span className="block truncate font-mono text-xs" title={x.address}>{x.address}</span> },
+    { id: 'name', header: 'Address', sortable: true, firstOrder: 'asc', primary: true, className: 'max-w-0 w-1/2', cell: (x) => <span className="block font-mono text-xs break-all">{x.address}</span> },
     requests, origins, last,
   ]
   return [

@@ -70,6 +70,8 @@ The files go to the Trash. Open **More**, **Trash** to restore them.
 
 **Where is this file used?** Open it and click **Usage**.
 
+**How often is this file shown?** Open it and click **Traffic**. The tab is there for people who read Analytics. It counts the last 90 days.
+
 **My file is too big or its kind is not allowed.** The server has limits. Ask an admin.
 
 For developers and admins: [The library and uploads](../guides/images-and-media/library.md), [Private files and folders](../guides/images-and-media/private-files.md), [Files, video and audio](../guides/images-and-media/video-and-audio.md).

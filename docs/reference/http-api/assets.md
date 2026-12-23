@@ -140,7 +140,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
     asset, kind,
     usage: { count, documents: [{ id, type, typeTitle, title, draft, published }] },
     urls: { original, download, optimized?, presets?, animated?, thumbnail? },
-    optimization?, exif?, exifLocationHidden?, similar?, replaces?, replacedBy?, history,
+    optimization?, exif?, exifLocationHidden?, similar?, replaces?, replacedBy?, history, traffic?,
     versions: [{
       _id, current, deleted, originalFilename?, mimeType?, size?, dimensions?, url?, thumbnail?, createdAt?,
       replacedAt?
@@ -150,6 +150,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 
   `versions` lists the [versions](../../guides/images-and-media/library.md#versions) of the file, newest first. A deleted one has only `_id` and `deleted: true`.
 
+  - `traffic` is there for callers with `analytics:read`, while the Analytics module is on ([Traffic of the files](#traffic-of-the-files)).
   - An animated image has no `urls.presets`: it is served as uploaded at every URL, and `urls.animated` says so ([Animated images](../../guides/images-and-media/images.md#animated-images)).
   - `urls.presets` starts with the project's [named presets](../../guides/images-and-media/images.md#named-presets) (`?preset=<name>`), listed by name in `urls.namedPresets`. In a "presets only" project they are the only presets.
   - `similar` (raster images): up to 12 [near-duplicates](../../guides/images-and-media/library.md#near-duplicates), as in `GET …/similar`.
@@ -274,7 +275,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 | `mime` | `video/*,application/pdf` | Exact MIME types or `type/*` |
 | `tag` | `press,team` | Any of these tags (case-insensitive) |
 | `uploader` | `usr_…,tok_…` | Uploader ids (from `facets.uploaders`) |
-| `usage` | `used` | `used`, `unused` or `all` |
+| `usage` | `used` | `used`, `unused`, `unrequested` (used, and [no request in 90 days](#traffic-of-the-files)) or `all` |
 | `visibility` | `private` | `public` or `private` files, by what holds for the file: its own state or a private folder |
 | `alt` | `missing` | Images (raster and SVG) `missing` or `present` alt text in the project's default language (the asset's `altText`, see [Alt text](../../guides/images-and-media/images.md#alt-text)), or `all`. Other kinds never match `missing` or `present`. |
 | `from`, `to` | `2026-11-01`, `2026-11-06T12:00:00Z` | Upload time, inclusive. A date alone is the whole UTC day; the Studio sends local-time ISO bounds. |
@@ -284,7 +285,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 | `similarTo` | `image-…` | Only images that look like this asset |
 | `suggested` | `1` | Only images with [AI tags](../../guides/images-and-media/library.md#tags-for-new-images) waiting for a review |
 | `versions` | `all` | `current` (default) leaves out the earlier [versions](../../guides/images-and-media/library.md#versions) of replaced files; `all` lists them too |
-| `sort` | `size` | `created` (upload time, the default), `name` or `size` |
+| `sort` | `size` | `created` (upload time, the default), `name`, `size` or `requests` ([90 days](#traffic-of-the-files)) |
 | `order` | `asc` | `desc` (the default: newest and largest first) or `asc`; `name` sorts A to Z unless `order` is `desc` |
 | `folder` | `Brand/Spring 2026` | A [folder](#media-folders) id, a path, or `root` for files in no folder. An unknown folder is `404 asset_folder_not_found` |
 | `subfolders` | `true` | With `folder`: also the files of the folders below it |
@@ -301,6 +302,22 @@ curl -G "$SEPARE/p/$PROJECT/v1/assets/production" \
   -d from=2026-10-01 \
   -d usage=unused \
   -d sort=size
+```
+
+#### Traffic of the files
+
+`sort=requests` and `usage=unrequested` read the [media traffic](../../self-hosting/analytics.md#media-traffic) of the last 90 days. They need `analytics:read` (`403 forbidden`) and the Analytics module (`404 module_disabled`).
+
+- Each asset then has `requests`: without those of the Studio, and with those of its earlier versions.
+- The answer has `traffic: { days, since, coveredDays, complete }`. While `complete` is `false`, the recording covers less than 90 days.
+- `usage=unrequested` lists files that documents use, that were uploaded more than 90 days ago, and that nobody but the Studio asked for.
+
+The detail of one asset has `traffic`:
+
+```text
+{ days, since, counts: "requests_that_reached_separe", mediaHost,
+  totals: { requests, bytes, downloads, errors, notModified, plays }, lastDay, large: { requests, bytes } | null,
+  series: [{ t, …counts }], sources: [{ source, requests }], origins: [{ origin, requests }], versions }
 ```
 
 #### Storage overview

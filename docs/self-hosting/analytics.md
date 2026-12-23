@@ -16,6 +16,7 @@ The data stays on your server. Read it in the Studio under **Analytics** (the si
 - [Where requests come from](#where-requests-come-from)
 - [The Studio](#the-studio)
 - [Requests: browsing and debugging](#requests-browsing-and-debugging)
+- [Media traffic](#media-traffic)
 - [Request ids](#request-ids)
 - [What is redacted](#what-is-redacted)
 - [Reading a slow site](#reading-a-slow-site)
@@ -59,6 +60,7 @@ Separe records every request to the project's API: queries, documents, writes, i
   - the client IP (by the [privacy](#privacy) setting), the user agent, the referer's origin, and the query fingerprint;
   - the request's [tag, client, origin, source and document types](#where-requests-come-from);
   - for 4xx and 5xx, the error code, message, hint and details. For 5xx, also the error id the client got, and the server stack trace.
+- **Media traffic**, per UTC day, file and source, and per website that shows the file: requests, data, downloads and errors. Kept 13 months. See [Media traffic](#media-traffic).
 - **A content snapshot**, once a day per project and dataset: documents, assets and asset bytes, for [usage](../reference/http-api/activity-and-analytics.md#usage). Kept 13 months.
 
 **Never recorded:** tokens, cookies, passwords and other credentials (replaced by `[redacted]`), the referer's path, and GROQ parameter values in the request log unless you turn them on. Request and response headers and bodies are never stored.
@@ -159,7 +161,7 @@ Filters are never silently ignored. When the server could apply a filter to only
 
 ### Tabs
 
-There are four tabs: **Overview**, **Requests**, **Queries** and **Usage**.
+There are five tabs: **Overview**, **Requests**, **Queries**, **Media** and **Usage**. The instance page has no **Media**: files belong to a project.
 
 - **Overview:**
   - insights: plain-language findings, such as "Query 3f2a… is slow: p95 412 ms over 1,204 runs", with a link;
@@ -174,6 +176,7 @@ There are four tabs: **Overview**, **Requests**, **Queries** and **Usage**.
   - **Frequent**, **Slowest**, **Most expensive** and **Failing** are presets of sort and filter.
   - **Search in** sets what the search box searches. **Everywhere** (the default) searches the query text, a fingerprint prefix, and the requests that ran the query, by path, tag, actor or error. So `website.blog` finds the queries the blog pages run. Rows found only through their requests say *matched its requests*. **Query text** searches only the GROQ text. URL: `searchIn=text`.
   - → shows the formatted query in place. Enter opens the [query's page](#the-query-detail-page).
+- **Media:** the files that websites and apps ask for. See [Media traffic](#media-traffic).
 - **Usage:** like Sanity's project usage page. Requests per calendar month (in your time zone) by source, month over month, the cached share, data sent and MCP calls, and the documents, assets and asset storage per dataset. The filter bar offers the time zone instead of the period and comparison, which do not apply to calendar months.
 
 **Settings** (the last tab, `…/analytics/settings`) has two sections:
@@ -283,6 +286,64 @@ A row opens `…/requests/<id>`, a page of its own. It is shareable. **Newer** a
 - **Error** (4xx, 5xx): the code, message, hint and details as the client got them. For 5xx, the error id and, for admins, the stack trace.
 - **Query** (query routes): the GROQ text, formatted and highlighted, its parameters, a link to the query's statistics in **Queries**, and **Open in the Query playground**. The text comes from the query string (GET), or else from a sample of the fingerprint (POST).
 - **Related:** requests with the same request id (`sameRequestId`), and what the same actor did five minutes either side (`sameActor`).
+
+## Media traffic
+
+**Analytics › Media** answers three questions: which files are asked for, how much data they cost, and which websites show them.
+
+1. Open **Analytics** in the sidebar, then **Media**.
+2. Choose the period. The filters for source, origin (website) and dataset work here too.
+3. Pick a list: **Busiest files**, **Large without a size**, **Missing files** or **Websites**.
+
+A file opens its page in the media library. Its **Traffic** tab has the last 90 days of that file. **Export** downloads the whole list.
+
+The search box narrows the list by file name, address or website. The totals above it do not change.
+
+### What the numbers mean
+
+They are the requests that **reached Separe**. A browser keeps a file it has shown, and a CDN answers for files it has. Neither asks Separe again, so a file is shown more often than its number says. When a [media host](install-and-configure.md) is set (`SEPARE_MEDIA_URL`), the page names it and says so in a notice.
+
+- **Requests:** one per answer. An answer "not modified" (304) is a request without data. So is a `HEAD` request.
+- **Data:** the size of the answers. A visitor who stops a download early still counts in full.
+- **Downloads:** requests with `?dl` that got the file.
+- **Errors:** answers from 400 up. A wrong size or a refused parameter counts for its file.
+- **Video starts:** requests for a video from its first byte. This is an estimate: some players ask twice, and a browser may load the start of a video nobody plays.
+- **Parts of a file:** a player that seeks or buffers asks for a later part. That adds data, and no request.
+- **Thumbnails** (`/thumbs`) count with their file, and earlier versions with the version in use.
+- **The Studio's own previews** are not counted. The page says how many there were.
+
+The days are whole UTC days, whatever the time zone of the page. A period of a few hours shows the days it touches.
+
+### Findings
+
+The page and the overview point at what is worth a change. Each finding opens its list.
+
+- **`large_images`**: large images (500 KB and more) were sent whole, 20 MB or more in the period. Ask for the width the page shows, such as `?w=1200&auto=format`. See [Image delivery](../guides/images-and-media/delivery.md).
+- **`missing_files`**: websites still ask for a file that does not exist, five times or more. Restore the file from the Trash, or change the page that links to it.
+- **`unknown_websites`**: a website that is not in the project's settings shows its files, 100 times or more. It needs at least one public website in the settings to compare with: a site, a preview address or a CORS origin.
+
+### Who sees the name of a file
+
+The numbers need [`analytics:read`](#access). The name of a file also needs the right to see that file in the media library:
+
+- Files of a dataset you may not read, private files without the grant for them, and deleted files are counted together, without a name.
+- The addresses of missing files are shown only to people who may see every file of the project. An address can be the one of a deleted private file. Others get the number.
+
+### In the media library
+
+People who read analytics also get, in **Media**:
+
+- the sort **Requests in 90 days** (under **Display**);
+- **Usage › Used, no request in 90 days**: files that documents use, that are at least 90 days old, and that nobody but the Studio asked for.
+
+A notice says how many days the numbers cover while that is less than 90. Do not delete a file only because it is in that list.
+
+### Limits
+
+- **Names per day:** a finished day keeps its 1,000 busiest files, its 100 most requested missing addresses and 2,000 pairs of a file and a website. The rest is counted as `(other)`.
+- **Unknown addresses:** a scan of random addresses fills only the list of missing files, which is limited while the day runs too.
+- **Private files:** a signed address is never kept.
+- **No visitors:** there is no IP address, user agent or visitor in these numbers. A website is its address only, such as `https://www.example.com`.
 
 ## Request ids
 
@@ -654,6 +715,7 @@ The tools:
 - **`get_analytics_overview`**: "Why is my site slow?", "is anything failing?", "who uses the API?". Totals with the change against the previous period, breakdowns (also by source, origin, client, tag and type), top and slowest routes and queries, agent usage, `insights` with hints, and the alerts firing now.
 - **`query_analytics`**: any question. `metrics` by up to two `groupBy` dimensions, over time and as a table, with `filters`, `exclude` and `compare` ([Grouping and facets](../reference/http-api/activity-and-analytics.md#grouping-and-facets)).
 - **`query_analytics { groupBy: ["origin"] }`** (or `client`, `tag`, `type`, …): the top values of a dimension. Where the traffic comes from, and values for filters.
+- **`query_analytics { groupBy: ["file"] }`**: the busiest files with data, downloads, errors and websites, and the [findings](#findings). `file` stands alone, not with a second dimension.
 - **`get_analytics_usage`**: usage per month (requests by source, cached share, bytes, MCP calls), and documents and assets per dataset.
 - **`list_analytics_queries`**: the query list by fingerprint, sorted by any column (`sort: p95`, `expensive`, `errorRate`, …, `order`), filtered by `q`, `failing` and the shared filters (`filters: { actorKind: "agent" }`).
 - **`list_analytics_queries { fingerprint }`**: one query in depth. The formatted text, parameters (secrets redacted), numbers against the previous period, who ran it (`actors`), cache, sizes, errors, recent runs, and `recommendations` with fixes.
@@ -686,6 +748,7 @@ Analytics is stored in `analytics.db` in the data directory. It is separate from
 - The filterable rollups are written in the same transaction, from the same counters. Their cap of 200 values per project and hour means a scanner sending random tags cannot grow the file without bound.
 - The `analytics-snapshot` job checks every hour and stores the day's content snapshot for [usage](../reference/http-api/activity-and-analytics.md#usage) once. The first usage read of a day stores it too.
 - The `analytics-alerts` job evaluates the [alert rules](#alerts). While the module is off for the server, the three jobs of the module do nothing. Only `analytics-retention` keeps running.
+- [Media traffic](#media-traffic) is counted in memory in the same way. Which file an address belongs to is looked up when the counts are written, not while the request waits.
 - A crash loses at most the last second of counts.
 
 **Overhead on the delivery path.** The analytics code takes about 2 % of the server's CPU on a cached query (a CPU profile under `npm run bench`: 1,000 documents, 16 keep-alive connections, an Apple M4 Pro, about 19,900 simple queries per second with analytics on).
@@ -698,7 +761,8 @@ The demo project (`separe demo`) comes with about six months of synthetic histor
 - The traffic: a website with a daily rhythm, Studio editors, an MCP agent, form posts, bots, a slow query after a "deploy", and a short burst of server errors.
 - Every request has a source, client, origin, tag and types: the example website on `http://localhost:3000` (`website.*` tags), the Studio (`studio.*` tags), the CLI, scripts with the read token, MCP clients, a plugin's job and crawlers.
 - Its queries cover what the [recommendations](#recommendations) look for: whole documents, unbounded lists, subqueries per result, and a public search that rarely hits the cache.
-- Two of them fail on purpose, with the server's real errors: an agent's unfinished query (400 `query_parse_error`), and a reporting export that sometimes runs over the evaluation budget (422 `query_too_expensive`).
+- [Media traffic](#media-traffic) covers 100 days: a few busy pictures, downloads of the PDFs, a website that shows a picture of the demo, and a deleted picture that pages still ask for.
+- Two of the queries fail on purpose, with the server's real errors: an agent's unfinished query (400 `query_parse_error`), and a reporting export that sometimes runs over the evaluation budget (422 `query_too_expensive`).
 
 ## Firewall integration
 

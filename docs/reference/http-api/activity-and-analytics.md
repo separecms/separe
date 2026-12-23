@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # HTTP API: activity and analytics
@@ -210,6 +210,7 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
 | GET | `…/analytics/agents` | S, T | `analytics:read` | MCP usage by tool and credential. |
 | GET | `…/analytics/facets` | S, T | `analytics:read` | `?dim=<dimension>&limit=20` (max 500). |
 | GET | `…/analytics/explore` | S, T | `analytics:read` | `?metrics=requests,errors,errorRate,p50,p95,bytes,cacheHitRatio&groupBy=<dim>[,<dim>]&interval=&seriesLimit=10`. |
+| GET | `…/analytics/media` | S, T | `analytics:read` | `?list=files\|large\|missing\|origins`: the traffic of the media library's files. |
 | GET | `…/analytics/live` | S, T | `analytics:read` | Server-Sent Events. |
 | GET | `…/analytics/usage` | S, T | `analytics:read` | `?months=13&tz=` (1 to 25). |
 | GET | `…/analytics/export` | S, T | `analytics:read` | Export every matching row. |
@@ -238,7 +239,7 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
 
   - `range.statsResolution` tells whether routes and queries came from the per-minute statistics (ranges up to 6 hours) or the hourly ones.
   - `totals`: `requests`, `s2`, `s3`, `s4`, `s5`, `errorRate`, `avgMs`, `p50`, `p95`, `p99`, `maxMs`, `bytes`, `cacheHitRatio`, `cacheHits`, `cacheMisses`, `notModified`, `blocked`, `rateLimited` and `logged`. `previous` is the same for the period before.
-  - `insights`: `[{ level: info | warning | critical, code, message, hint?, link? }]`. The codes are `no_traffic`, `server_errors`, `client_errors`, `slow_query`, `expensive_query`, `low_cache_hit_ratio`, `latency_regression`, `traffic_spike`, `firewall_activity` and `agent_failures`.
+  - `insights`: `[{ level: info | warning | critical, code, message, hint?, link? }]`. The codes are `no_traffic`, `server_errors`, `client_errors`, `slow_query`, `expensive_query`, `low_cache_hit_ratio`, `latency_regression`, `traffic_spike`, `firewall_activity`, `agent_failures`, `large_images`, `missing_files` and `unknown_websites`.
 - **GET `…/analytics/timeseries`**: one point per interval, empty intervals included. `range.resolution` is `minute` or `hour`.
 
   ```text
@@ -292,12 +293,12 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
 - **GET `…/analytics/export`**: Streams every row that matches the filters, with no page limit.
 
   ```text
-  ?view=requests|routes|queries|agents|explore|timeseries|usage|facets&format=csv|ndjson|json
+  ?view=requests|routes|queries|agents|explore|timeseries|usage|media|facets&format=csv|ndjson|json
   ```
 
   - The answer has `Content-Disposition: attachment; filename="separe-<project>-<view>-<from>_<to>.<ext>"`.
   - JSON is `{ filters, range, view, approximate, generatedAt, items }`.
-  - `facets` needs `dim`. `explore` takes `groupBy` and `metrics`. `agents` takes `list`.
+  - `facets` needs `dim`. `explore` takes `groupBy` and `metrics`. `agents` and `media` take `list`.
 - **GET `…/analytics/settings`**:
 
   ```text
@@ -381,8 +382,9 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
   ```
 
   - Metrics: `requests`, `errors`, `errorRate`, `s4`, `s5`, `avgMs`, `p50`, `p95`, `p99`, `maxMs`, `bytes`, `cacheHitRatio`, `notModified`, `blocked` and `rateLimited`.
-  - At most two `groupBy` dimensions.
+  - At most two `groupBy` dimensions. `file` stands alone, and only for a project ([Media traffic](#media-traffic)).
   - `sort` is a metric or `key`.
+- **GET `…/analytics/media`**: see [Media traffic](#media-traffic). MCP: `query_analytics { groupBy: ["file"] }`.
 - **GET `…/analytics/live`**: the events:
   - `welcome`;
   - `request`: a request row. `id:` is its log id;
@@ -566,7 +568,7 @@ curl "$SEPARE/v1/projects/$PROJECT/analytics/explore?range=24h&groupBy=source&me
 ```
 
 - **`metrics`**: `requests`, `errors`, `errorRate`, `s4`, `s5`, `avgMs`, `p50`, `p95`, `p99`, `maxMs`, `bytes`, `cacheHitRatio`, `notModified`, `blocked`, `rateLimited`. The default is requests, errors, errorRate, p50, p95, bytes and cacheHitRatio.
-- **`groupBy`**: up to two dimensions. Any dimension but `q`, and `project` on the instance.
+- **`groupBy`**: up to two dimensions. Any dimension but `q`, `project` on the instance, and `file` alone for a project.
 
 It returns:
 
@@ -605,6 +607,35 @@ What to know:
 - Each user or token can keep 5 streams open. A sixth is `429 too_many_connections`.
 - Dataset-scoped readers only see their datasets.
 
+### Media traffic
+
+`GET …/analytics/media` is the report behind **Analytics › Media**. What the numbers count is in [Media traffic](../../self-hosting/analytics.md#what-the-numbers-mean). It is a project's report: the instance has none (404).
+
+```bash
+# The files that sent the most data this month
+curl "$SEPARE/v1/projects/$PROJECT/analytics/media?range=30d&sort=bytes" \
+  -H "Authorization: Bearer $ANALYTICS_TOKEN"
+```
+
+- **`list`**: `files` (the default), `large` (images of 500 KB and more sent without a size), `missing` (addresses without a file) or `origins` (the websites).
+- **`sort`**: `requests` (the default), `bytes`, `downloads`, `errors`, `plays`, `large` (the default of that list), `name` or `last`.
+- **Filters**: `dataset`, `source` and `origin`. `q` narrows the list by name, address or website. Other filters are not applied, and `approximate` says so.
+
+```text
+{ days: { from, to, timezone: "UTC" }, since, recording, counts: "requests_that_reached_separe", mediaHost,
+  totals: { requests, bytes, downloads, errors, notModified, plays, files }, previous: { …, change } | null,
+  studio, series: [{ t, …counts }], findings, unnamed, other,
+  missing: { addresses, requests, unnamed }, lists: { files, large, missing, origins },
+  list, items, page, pageSize, total, pages, sort, order, range, filters, approximate }
+```
+
+- `since` is the first recorded day, and `mediaHost` the media host when one is set.
+- `studio` are the Studio's own requests. They are not in the other numbers unless the filter names `source=studio`.
+- `unnamed` are requests for files that were deleted, or that the caller may not see. `other` are those above the daily limit.
+- An item of `files` and `large` has `asset`, `dataset`, the counts, `share`, `lastDay`, up to three `origins`, and `large: { requests, bytes }` when there were any.
+- An item of `missing` has `address`. The list is empty for a caller who may not see every file of the project, and `missing.unnamed` counts them.
+- An item of `origins` has `origin`, `files`, and `known`: whether the project's settings name the website, or `null` when they name none.
+
 ### Usage
 
 `GET …/analytics/usage` reports usage per month, like Sanity's project Usage page:
@@ -629,7 +660,7 @@ curl -o errors.csv "$SEPARE/v1/projects/$PROJECT/analytics/export?view=requests&
   -H "Authorization: Bearer $ANALYTICS_TOKEN"
 ```
 
-- **`view`**: `requests` (the request log), `routes`, `queries`, `agents` (`list=tools|credentials`), `explore` (the table, with `groupBy` and `metrics`), `timeseries`, `usage`, or `facets` (with `dim`).
+- **`view`**: `requests` (the request log), `routes`, `queries`, `agents` (`list=tools|credentials`), `explore` (the table, with `groupBy` and `metrics`), `timeseries`, `usage`, `media` (`list=files|large|missing|origins`, project only), or `facets` (with `dim`).
 - **`format`**:
   - `csv`: a header row (RFC 4180), nested values as `a.b` columns. Cells that start like a formula are prefixed, so spreadsheets keep them as text.
   - `ndjson`: one JSON object per line.

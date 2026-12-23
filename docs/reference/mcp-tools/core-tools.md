@@ -217,15 +217,17 @@ These tools are not in the core set. Call them by name, or load their toolset:
 - **`list_assets`**: returns `{ assets, page, pageSize, total, pages, sort, order, facets }`. Arguments:
   - `kind`: an array of `image`, `vector`, `pdf`, `document`, `video`, `audio`, `archive` and `other`;
   - `mime`, `tags`, `uploader`, `q` (search text), `accept`;
-  - `usage`: `used`, `unused` or `all`;
+  - `usage`: `used`, `unused`, `unrequested` (used, and no request in 90 days) or `all`;
   - `visibility`: `public` or `private`. A token finds private files only with the [grant](../../guides/images-and-media/private-files.md#who-opens-a-private-file);
   - `alt`: `missing`, `present` or `all`, for images with or without alt text in the default language;
   - `from`, `to`: the upload date, `YYYY-MM-DD` (the whole UTC day) or ISO;
   - `suggested: true`: images with [AI tags](../../guides/images-and-media/library.md#tags-for-new-images) waiting, each with `suggestedTags`;
   - `versions`: `current` (the default) leaves out the earlier versions of replaced files, which `get_asset` lists under `versions`; `all` lists them too;
-  - `sort`: `created` (upload time, the default), `name` or `size`; `order`: `desc` (the default; `asc` for `name`) or `asc`;
+  - `sort`: `created` (upload time, the default), `name`, `size` or `requests` (90 days); `order`: `desc` (the default; `asc` for `name`) or `asc`;
   - `folder`: one [folder](../../guides/images-and-media/library.md#folders), as an id, a path such as `Brand/Spring 2026`, or `root` (files in no folder); `subfolders: true` adds the folders below it;
   - `page`, `pageSize` (default 20, max 200), `dataset`.
+
+  `usage: "unrequested"` and `sort: "requests"` need `analytics:read` and the Analytics module. The answer then has `traffic` (how many of the 90 days are covered), and each asset `requests` ([Traffic of the files](../http-api/assets.md#traffic-of-the-files)).
 
   Each asset has `_id`, `kind`, `mimeType`, `filename`, `title`, `altText`, `size`, `tags`, `createdAt`, `usageCount`, `uploadedBy` and `url`, plus `dimensions`, `duration`, `pages`, `creditLine`, `license` and `folder` (an id) when present.
 - **`list_asset_folders`** `{ dataset? }`: the folder tree of the media library in tree order, with file counts. Read-only.
@@ -240,6 +242,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `optimization`: for images, the upload state and `canOptimize`, and the delivery settings;
   - `delivered`, with `delivery: true`: the format, bytes and size of what websites receive;
   - `exif` (GPS only with `assets:write`) and `history`;
+  - `traffic`: the requests, data, downloads, errors, sources and websites of the last 90 days, for credentials with `analytics:read` while the Analytics module is on;
   - `versions`: the files it replaced and that replaced it, newest first (`current`, `deleted`, file facts, `replacedAt`). `replace_asset { source: { version } }` makes an earlier one current again ([Versions](../../guides/images-and-media/library.md#versions)).
   - For a private file (`private-image-…`, `private-file-…`: form uploads and files of private documents), `{ asset, private: true, url, expiresAt }` instead: a signed URL valid 5 minutes, which takes image transform parameters such as `&w=800&auto=format`. Callers who cannot read a document that uses the file get `not_found`.
 - **`upload_asset`** `{ url? | dataUrl? | base64?, filename?, kind?, altText?, title?, folder?, visibility?, private?, dataset? }` (`private: true`: a private file for a private document or a note, never in the media library): returns `{ asset, deduplicated, imageValue | fileValue, videoValue?, audioValue?, similar?, similarHint? }`. `asset` is the summary `list_assets` gives (id, kind, MIME type, file name, title, alt text, size, URL, dimensions; `private: true` for a private file); `get_asset` has the rest.

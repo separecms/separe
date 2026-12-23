@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: automations, analytics and email
@@ -123,6 +123,7 @@ Every read tool takes the [filters](../http-api/activity-and-analytics.md#filter
   - agent usage, top sources, origins, clients, tags and types;
   - `insights` (plain-language findings with hints) and `alerts`.
 - **`query_analytics`**: metrics as a paged table, grouped by up to two dimensions (`groupBy`), with the compare period. The endpoints are `groupBy: ["method", "route"]` (sort by `p95` or `errorRate`); the top values of a dimension (origins, clients, tags, sources, types) are `groupBy: [dim]`, with `(none)` for requests without a value and `(other)` past 200 distinct values per hour. `series: true` adds the points over time (one series per top group up to `seriesLimit`); they are most of the answer, so ask for them only to draw or read a trend. As [`GET …/analytics/explore`](../http-api/activity-and-analytics.md#analytics). The Studio's **Requests › Group by** reads the same data.
+  - `groupBy: ["file"]`, alone: the busiest files of the media library, with `bytes`, `downloads`, `errors`, `plays` and `origins`, plus `findings` and `missing` ([Media traffic](../../self-hosting/analytics.md#media-traffic)). Files the credential may not see are counted in `unnamed`.
 - **`get_analytics_usage`**: usage per month: requests by source, cached share, bytes out and MCP calls, plus documents, assets and asset bytes per dataset from the daily snapshot. `months`: default 13, max 25.
 - **`list_analytics_queries`**: GROQ queries by fingerprint (literals replaced), with runs, errors, p50/p95/max, total time, size, cache hit ratio and the number of distinct actors, plus `totalMs` of all queries.
   - `sort`: `count`, `slowest`, `p50`, `p95`, `max`, `avg`, `expensive`, `errors`, `errorRate`, `size`, `cache` or `recent`. `order`: `desc` or `asc`.

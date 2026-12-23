@@ -44,12 +44,12 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
   - **Kind**: Images, Vectors, PDFs, Documents, Video, Audio, Archives, Other;
   - **Uploaded**: one choice of **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…** (a from and a to day), as in the Content lists;
   - **Tag**, **Uploaded by** and **File type** (the exact MIME type);
-  - **Usage**: used in documents, or not used anywhere;
+  - **Usage**: used in documents, not used anywhere, or used without a request in 90 days (for people who read [Analytics](../../self-hosting/analytics.md#in-the-media-library));
   - **Visibility**: public or [private](private-files.md) files;
   - **Alt text**: images without alt text;
   - **Suggested tags**: images with [AI tags](#tags-for-new-images) that wait for a review;
   - **Look-alikes**: [near-duplicates](#near-duplicates).
-- **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)). In the **List** layout, **Group by** puts the loaded files under a heading per kind, usage or month uploaded, and **Properties** picks the columns: kind, size, dimensions, upload date, visibility and usage.
+- **Display:** the sort (upload date, name or size, either way, and requests for people who read Analytics) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)). In the **List** layout, **Group by** puts the loaded files under a heading per kind, usage or month uploaded, and **Properties** picks the columns: kind, size, dimensions, upload date, visibility and usage.
 - **The count** of matching files, and **Copy link to this view**.
 - **One entry per file.** The earlier [versions](#versions) of a replaced file are in its **Versions** tab. Over the API, `versions=all` (MCP `versions: "all"`) lists them too.
 - **Shareable views.** Filters, sort and view live in the URL, such as `/media?kind=pdf&date=30d&sort=size`.
@@ -187,7 +187,7 @@ The overview shows how much space the media takes and where it goes:
 The overview updates live like the library.
 
 - It counts the files of the library. Form uploads and comment and discussion attachments are not part of it. People with `files:manage` see them under **Storage by source** ([Other files](other-files-and-privacy.md#other-files)).
-- It has no traffic or bandwidth figures. While Analytics is on, it records the requests for images and files and the bytes sent, as the route group `assets` ([Analytics](../../self-hosting/analytics.md)).
+- It is about storage. How often files are asked for and how much data they send is in **Analytics › Media**, while Analytics is on ([Media traffic](../../self-hosting/analytics.md#media-traffic)).
 
 The same numbers come from the API. `months` takes 1–60 (default 12), and `largest` takes 1–100 (default 20):
 
@@ -208,7 +208,7 @@ Click a file to open its page, `/p/<project>/<dataset>/media/<assetId>`. It is a
 The page has a fixed layout at desktop width:
 
 - **The header:** the name, kind, dimensions, size and age, the position in the list, **Edit** (still raster images), **Download** and the **⋯** menu.
-- **Left:** the preview, and under it the tabs **File**, **Usage**, **URLs and sizes**, **Versions**, **History**, **Similar** and the tabs of plugins.
+- **Left:** the preview, and under it the tabs **File**, **Usage**, **Traffic**, **URLs and sizes**, **Versions**, **History**, **Similar** and the tabs of plugins.
 - **Right:** **Details**, the metadata you edit, in sections you can fold, with one **Save changes** bar (⌘S). Nothing is written until you save, and leaving with unsaved changes asks first. Plugin sections in this column can join the same Save: their changes count as unsaved, **Save changes** writes them after the details, and **Reset** drops them.
 
 ### Quick look
@@ -236,6 +236,7 @@ If someone else changes the file while you edit, a note says so. Your unsaved ed
 
 - **File:** the facts: kind, MIME type, size, dimensions, duration, codec, pages, dominant colour, PDF title and author, EXIF camera, lens, exposure and date taken, uploader, upload and update dates, id and SHA-1. The location from EXIF is shown only to people who can edit assets.
 - **Usage:** the documents that reference the file, with draft and published state, linked to the editor. **Replace file** and **Delete** are here too.
+- **Traffic:** the requests for the file in the last 90 days: data, downloads, errors, a chart per day, and the websites and sources that asked. Shown to people who read Analytics, while it is on ([Media traffic](../../self-hosting/analytics.md#media-traffic)).
 - **URLs and sizes:** the optimized URL (what websites get), the original and download URLs, transform presets (the project's [named presets](images.md#named-presets) first), a builder for width, height, fit, format and quality, and snippets (Markdown, HTML, and the field value as JSON).
 - **Versions:** shown once the file was replaced. The earlier files, newest first, with **Restore** (see [Versions](#versions)).
 - **History:** upload and metadata edits, with author and time.

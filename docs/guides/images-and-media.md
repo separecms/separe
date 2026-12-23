@@ -45,7 +45,7 @@ Every argument is in the [MCP tools reference](../reference/mcp-tools/media.md).
   - `altText` and `title` go to the asset, and the returned `imageValue` inherits the alt text.
   - A video also returns `videoValue` for a [video field](images-and-media/video-and-audio.md#video), and an audio file `audioValue` for an [audio field](images-and-media/video-and-audio.md#audio).
   - An image that looks like one in the library also returns `similar`.
-- **Find:** `list_assets` filters by kind, MIME type, tags, uploader, usage (`used`/`unused`), alt text (`alt: "missing"`), upload date (`from`/`to`), search text (`q`), folder and a field's `accept` list. It sorts, pages and returns facets.
+- **Find:** `list_assets` filters by kind, MIME type, tags, uploader, usage (`used`, `unused`, or `unrequested`: used without a request in 90 days), alt text (`alt: "missing"`), upload date (`from`/`to`), search text (`q`), folder and a field's `accept` list. It sorts, pages and returns facets.
 - **Read one file:** `get_asset` returns what the detail view shows: metadata, EXIF, the documents that use the file, URLs (with the [named presets](images-and-media/images.md#named-presets)), image optimization, similar images, history and [versions](images-and-media/library.md#versions).
   - `delivery: true` adds what websites receive from the plain URL (format, bytes, size).
   - For a [private file](images-and-media/other-files-and-privacy.md#private-files) it returns a signed URL instead.
