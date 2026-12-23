@@ -121,10 +121,10 @@
       "GET /plugins/seo/:pid/cards/info",
       "GET /plugins/seo/:pid/cards/preview",
       "GET /plugins/seo/:pid/cards/templates",
+      "POST /plugins/seo/:pid/cards/regenerate",
       "PUT /plugins/seo/:pid/cards/templates/:name",
       "DELETE /plugins/seo/:pid/cards/templates/:name",
       "PUT /plugins/seo/:pid/cards/settings",
-      "POST /plugins/seo/:pid/cards/regenerate",
       "POST /plugins/seo/:pid/cards/fonts/google"
     ],
     "mcpTools": [
@@ -141,8 +141,8 @@
       "seo_robots",
       "seo_crawler_hits",
       "seo_card_templates",
-      "seo_card_template",
       "seo_card_preview",
+      "seo_card_template",
       "seo_card_regenerate",
       "seo_card_types",
       "seo_card_font"

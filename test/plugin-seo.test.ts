@@ -728,7 +728,7 @@ test('manifest: the marketplace listing matches the plugin and its package', asy
   const tc = { project: { id: 'x', name: 'x' }, options: {}, permissions: [], digest: '' }
   assert.deepEqual(joined.parts.flatMap((p) => (p.mcpTools?.(tc) ?? []) as { name: string }[]).map((t) => t.name), m.provides.mcpTools)
   const routes: string[] = []
-  const router = Object.fromEntries(['get', 'post', 'put'].map((k) => [k, (p: string) => routes.push(`${k.toUpperCase()} /plugins/seo${p}`)]))
+  const router = Object.fromEntries(['get', 'post', 'put', 'delete'].map((k) => [k, (p: string) => routes.push(`${k.toUpperCase()} /plugins/seo${p}`)]))
   for (const register of [plugin.routes, ...joined.parts.map((p) => p.routes)]) register?.(router as never, {} as never)
   assert.deepEqual(routes, m.provides.routes)
   for (const f of pkg.files) assert.ok(statSync(join(ROOT, 'plugins/seo', f)), f)

@@ -12,7 +12,7 @@ Each part has its own switch for the server, an organization and a project. Whil
 
 - **Search** (`seo.search`, on): the `seo` field and the site defaults (`seoSite`), the analysis with scores and previews, metadata and JSON-LD, the sitemap, audits for agents.
 - **AI visibility** (`seo.ai`, on): `llms.txt` and `llms-full.txt` with an editor, a Markdown twin of every page, robots rules for AI crawlers, FAQ, how-to and author markup (`geoFaq`, `geoHowTo`, `geoEntity`), citation readiness and crawler hits.
-- **Share images** (`seo.images`, off): `og:image` cards of 1200 × 630 from templates in code (`defineOgTemplate()` in `separe/og`), with the brand set in the Studio.
+- **Share images** (`seo.images`, off): `og:image` cards of 1200 × 630 for documents, lists and app pages. The templates are built in, made of blocks in the Studio, or written in code (`defineOgTemplate()` in `separe/og`).
 
 One robots.txt serves Search and AI visibility: `server/robots.js` builds it from the parts that are on. The AI crawler list is `sdk/ai-bots.js`, the same list the firewall uses.
 

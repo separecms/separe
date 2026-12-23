@@ -27,10 +27,20 @@ You can leave them empty. The page then uses its title and its first sentences.
 
 This is the picture people see when somebody shares the link.
 
-1. Click the tab **Share image** to see how Facebook, LinkedIn and X show the page. The Studio usually makes the picture from the title and the main image.
-2. To use your own picture, open the tab **SEO** and then **Social sharing**. Upload it under **Social image**. The best size is 1200 × 630.
+1. Click the tab **Share image**. It shows the page on Facebook and LinkedIn, on X and in chat apps. The Studio usually draws the picture from the title and the main image.
+2. To use your own picture, click **Own picture**, then **Choose an image**. The best size is 1200 × 630.
+3. To go back, click **Use the drawn card**.
 
-The same place has **Social title** and **Social description**.
+**Social title** and **Social description** are on the tab **SEO**, under **Social sharing**.
+
+## Change how the pictures look
+
+Admins do this for the whole website.
+
+1. Click **SEO** in the sidebar, then **Share images**. The right side shows the picture of a real page.
+2. For other colours or fonts, click **Change for cards only**.
+3. For another arrangement, choose a template next to a kind of content, or **New template…** to make your own.
+4. Look at the right side. Click **Save** when you like it.
 
 ## What happens next
 
@@ -40,7 +50,7 @@ Publish the post. Google needs some days to show the new title. It can also choo
 
 **A page should not be in Google.** Open **SEO**, then **Indexing and sitemap**, and turn on **Hide from search engines (noindex)**. Publish the page.
 
-**Facebook or LinkedIn shows the old picture.** They keep the old one for a while. Use the tool of that network to refresh the link.
+**Facebook or LinkedIn shows the old picture.** They keep the old one for a while. The tab **Share image** has links to their tools, which read the page again. If the old picture stays, click **Redraw** on the same tab, wait five minutes and use the tool again.
 
 **An emoji from the title is missing in the picture.** The picture cannot show emoji and leaves them out. The tab **Share image** says so.
 

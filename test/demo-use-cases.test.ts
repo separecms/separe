@@ -156,6 +156,23 @@ for (const uc of USE_CASES) {
   })
 }
 
+test('Real estate: the share card of a listing has its price, and leaves it out when the price is on request', async () => {
+  const pid = seeded.useCases.find((u) => u.key === 'real-estate')!.projectId
+  const http = createHttpApp(app)
+  const { secret: token } = app.admin.createToken({ projectId: pid, label: 'cards', permissions: ['content:read'] })
+  const listings = app.content.query(ctxOf(pid), '*[_type == "listing"]{ _id, priceOnRequest, price }', {}, 'published').result as { _id: string; priceOnRequest?: boolean; price?: number }[]
+  const price = async (id: string) => {
+    const res = await http.request(`http://localhost:4400/plugins/seo/${pid}/cards/preview?id=${id}&perspective=published&json=1`, { headers: { authorization: `Bearer ${token}` } })
+    const text = await res.text()
+    assert.equal(res.status, 200, text)
+    const card = JSON.parse(text) as { template: string; plan: { values: Record<string, string> } }
+    assert.equal(card.template, 'listing')
+    return card.plan.values['field.price']
+  }
+  assert.ok(await price(listings.find((l) => !l.priceOnRequest && l.price)!._id))
+  assert.equal(await price(listings.find((l) => l.priceOnRequest)!._id), '')
+})
+
 test('the use cases with Discussions and Notes have threads and a team notebook', () => {
   const withBoth = USE_CASES.filter((u) => u.modules.includes('workspace.discussions') && u.modules.includes('workspace.notes'))
   assert.deepEqual(withBoth.map((u) => u.key).sort(), ['blog', 'careers', 'company', 'docs', 'real-estate', 'shop', 'wiki'])

@@ -140,7 +140,7 @@ The [share images](share-images.md) of a project's pages use the logo of its bra
 
 - **Which image:** the logo. Where the logo stands on a dark colour, the logo for dark backgrounds. Without a logo, the mark.
 - **Only the project's own brand.** Share cards are public, so an organization's logo never appears on them by itself.
-- **Another logo for the cards:** set it in **SEO › Share images › Brand**, for all websites or for one. It wins over the brand.
+- **Another logo for the cards:** set it in **SEO › Share images**: under **Look**, click **Change for cards only**. It counts for all websites or for one. It wins over the brand.
 
 ## Activity, imports and deletion
 

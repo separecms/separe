@@ -220,6 +220,11 @@ The project's schema with plugin types, as the content pipeline uses it, with su
 - `types()` and `type(name)` return copies. `type(name)` is `null` for unknown types.
 - `version` is the schema version.
 
+- `publicFields(type, doc?)`: the top-level fields anybody may see, whoever asks: no private fields and nothing that reads them. With a document, fields that its `hidden` conditions hide are left out too.
+- `isPublic(doc)`: whether anybody may read the document.
+
+Use the last two for what a plugin draws or sends in public, such as a picture: an admin who opens the preview then sees what a visitor gets.
+
 Callers without `content:read` in the dataset, such as anonymous callers of public routes, get the public schema: no private types and no references to them.
 
 Who wrote a document, read as the core reads it (feeds, author archives) from the type's [byline](../schema/field-types.md#byline), else its single author field:
@@ -335,6 +340,18 @@ When entries go:
 - Entries with `keepOnPublish` tagged `doc:<id>` or `type:<type>` are still dropped when that document, or a document of that type, is published.
 - Changing the plugin's options empties its cache in that project. A restart empties all of it.
 - At most 500 entries and 8 MB per plugin and project. The least recently used go first.
+
+### `ctx.purge`
+
+`ctx.purge(tags)` drops public answers of the project from its CDN by tag, now and once more a moment later. Use it for a change that is no publish:
+
+```js
+ctx.purge(['seo', 'doc:hello-world'])
+```
+
+- The tags are the ones the plugin's routes set with [`api.cache()`](routes-and-tools.md). Up to 100 in one call.
+- It returns `false` when the project has no purge target ([Performance and caching](../../self-hosting/performance-and-caching.md)) or the dataset is private.
+- An anonymous caller gets `401`.
 
 ### `ctx.content.memo`
 

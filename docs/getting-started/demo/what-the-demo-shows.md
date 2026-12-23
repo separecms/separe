@@ -379,6 +379,10 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Footer links* is the footer of *Separe Demo*: pages, *Field notebook* without a label of its own (it shows the page's title), and *Separe docs*, an external link that opens in a new tab.
   - *Journal footer* is the footer of *Separe Journal*. **Menus** in Content shows every site's locations and the menu each one shows.
 - **Share images:** generated cards for posts, pages and topics, with the logo of the site's Brand ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
+  - **A template of blocks:** *Person* draws the cards of authors with their role, a field of the type. Open **SEO › Share images › Templates › Person** to change it.
+  - **Pages without a document:** the lists of blog posts (`/blog`) and the page `/contact` have a card. The Next.js example names them in the metadata of these two pages.
+  - **A picture of its own:** the post *Scouting the summit venue: a photo story* uses a photo instead of a drawn card.
+  - **A look of its own:** the cards of *Separe Journal* have an orange accent.
 - **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)).
 
 ## Operations
@@ -537,6 +541,7 @@ The listings of Linden & Vale Estates, an agency with two offices ([Real estate]
 - **Listings:** fourteen in all five states, on a map, as a board by status and as a photo gallery. Districts are drawn as areas on the map ([Maps](../../guides/maps.md)).
 - **Signed mandates:** the media folder *Mandates* is private. *Riverside loft with river views* and *Two-room flat off Market Square* link their PDF in **Signed mandate**, a private field: the agents open it, the website gets neither the field nor the file ([Private files and folders](../../guides/images-and-media/private-files.md)).
 - **New homes:** *Harbour Gardens*, whose eight units give "4 of 8 available" on the development.
+- **The price on the share card:** the template *Listing* shows the offer, the price and the district of a listing. A listing with **Price on request** has a card without the price ([Share images](../../guides/share-images.md#make-a-template-in-the-studio)).
 - **Viewing requests:** nine, each assigned to the listing's agent or the office manager, with follow-ups.
 - **Automations:** the six of the guide, on, with two test runs: a request routed to an agent and a listing placed in its district.
 - **Listings in the article editor:** the summary is the lead; status and price, the agent and the reference are sidebar panels.

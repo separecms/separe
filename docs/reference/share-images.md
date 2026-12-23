@@ -10,6 +10,7 @@ This page lists every key, binding, setting, route, MCP tool and error of **Shar
 
 - [Type options](#type-options)
 - [Templates](#templates)
+- [Blocks](#blocks)
 - [Theme tokens](#theme-tokens)
 - [Settings](#settings)
 - [Google Fonts](#google-fonts)
@@ -115,6 +116,45 @@ The built-in templates:
 - **`banner`**: the image full bleed with a dark gradient; the title in white; the logo on a chip.
 - **`minimal`**: type only, with an accent rule.
 
+## Blocks
+
+A template made in the Studio or with `seo_card_template` is a `layout`, stored in the option `cardTemplates` as `{ name, title?, description?, layout }`. `checkOgLayout(layout)` in `separe/og` checks one.
+
+```json
+{
+  "image": { "place": "right", "size": "half" },
+  "ground": "background",
+  "top": [{ "block": "logo" }, { "block": "siteName" }],
+  "middle": [
+    { "block": "eyebrow" },
+    { "block": "title", "size": "l", "lines": 3 },
+    { "block": "field", "field": "price", "before": "€ ", "after": " a month" }
+  ],
+  "bottom": [{ "block": "siteAddress" }]
+}
+```
+
+The keys of a layout:
+
+- **`image`**: `place` is `right`, `left`, `behind` or `none`; `size` is `third` or `half` for `right` and `left`.
+- **`ground`**: the colour behind the text, `background` (default) or `accent`.
+- **`top`**, **`bottom`**: a row of up to 3 blocks.
+- **`middle`**: up to 6 blocks, one under another.
+
+The blocks:
+
+- **`logo`**, **`siteName`**, **`siteAddress`**, **`eyebrow`**, **`author`**, **`date`**, **`line`** have no keys of their own.
+- **`title`**: `size` (`s`, `m`, `l`) and `lines` (1 to 5). Only in `middle`, once.
+- **`subtitle`**: `lines` (1 to 4). Only in `middle`, once.
+- **`text`**: `text`, one line of up to 80 characters.
+- **`field`**: `field`, the name of a top-level field of the type; `before` and `after`, up to 20 characters each. References show the title of their document, dates and numbers follow the language of the page.
+
+A block without a value is left out, with its `before` and `after`. So is a field that is private, that its type hides on that page, or that the type does not have.
+
+Text of a layout cannot hold `{{values}}`. A wrong layout answers `422 seo_invalid_template` with every problem and its path in `details`.
+
+A name is `^[a-z][a-zA-Z0-9-]{0,47}$` and not one of the built-in ones. A project keeps up to 50 templates.
+
 ## Theme tokens
 
 - **Colours** (CSS colours): `background`, `text`, `muted`, `accent`, `fallbackBackground` (behind the image area when there is no image).
@@ -142,6 +182,8 @@ The options:
 - **`cardTypes`**: `{ on: [...], off: [...] }`, the types that differ from the default ([Which types get cards](../guides/share-images.md#which-types-get-cards)). `on` lists types without a URL that get cards anyway; `off` lists types with a URL that get none.
 - **`template`**: the default template (default `standard`).
 - **`typeTemplates`**: `[{ type, template }]`, a template per type.
+- **`cardTemplates`**: the templates made in the Studio, `[{ name, title?, description?, layout }]` ([Blocks](#blocks)).
+- **`cardPages`**: `[{ page, template? }]`, the pages without a document that get a card. `page` is `archive:<type>`, `app:</path>` or `start`. Default: none.
 - **`cardSiteName`**: the name on the card. Empty: the website's name (**Settings › Websites**), else the project name.
 - **The theme**: `background`, `text`, `muted`, `accent`, `fallbackBackground`, `headingFont`, `bodyFont`, and the image options `logo` and `fallbackImage` (`{ _type: 'image', asset: { _ref } }`).
 
@@ -185,7 +227,7 @@ Theme tokens, first match wins:
 3. the settings for the document's site, then for all sites (source `settings`);
 4. the default (source `default`).
 
-The template: the type's `options.og.template`, then `typeTemplates`, then `template`, then `standard`.
+The template: the type's `options.og.template`, then `typeTemplates`, then `template`, then `standard`. A page without a document: its `cardPages` row, then `template`, then `standard`. A name is looked up in the code first, then in `cardTemplates`.
 
 Whether a type gets cards (`reason` in `seo_card_templates` and `/cards/info`; `source` says who decided: `private`, `code`, `settings` or `default`):
 
@@ -208,20 +250,28 @@ All under `/plugins/seo/:projectId`, with `?dataset=` (default: the project's de
   - Without a title the card shows the site's name, else the type's title. It never shows the document's id.
   - `503 seo_card_busy` comes with `Retry-After` (seconds).
   - The response carries the cache tags of the document and its type, so a publish or an unpublish purges it at a CDN that purges by tags ([Performance and caching](../self-hosting/performance-and-caching.md)).
+- **`GET …/card-page/:dataset/<kind>.jpg?name=&v=&site=&lang=`**: the card of a page without a document. `<kind>` is `start`, `archive` (`name` is the type) or `app` (`name` is the path). Public and cached like the card of a document.
+  - `404 seo_no_card` for a page that `cardPages` does not list, `404 not_found` for one no website of the project has.
+  - Take the address from the [meta route](../guides/seo/nextjs.md#the-meta-route).
 - **`GET …/cards/info?id=&lang=&site=`**: `{ id, type, covered, reason, prefer, template, url, width, height, mimeType, alt, v }`. Public like the card.
   - In a private dataset `covered` is `false` with the reason `private_dataset`, and no `url`: a network could not fetch it.
   - `problem` (`{ code: "unknown_template", template, path, message, hint }`): the type names a template that does not exist, so the card uses another one.
   - `url` carries `&site=` and `&lang=` when the card is for another site or language than the document's own, so the URL serves exactly that card.
   - `lang` must be a language of the project. Any other value is ignored.
-- **`GET …/cards/preview?id=&perspective=drafts|published&template=&theme=<JSON>&siteName=&site=&lang=`**: the card as an image, drafts by default, never cached on disk. Needs `content:read`.
-  - `template`, `theme` and `siteName` try unsaved settings.
+- **`GET …/cards/preview?id=&perspective=drafts|published&template=&layout=<JSON>&theme=<JSON>&siteName=&settings=<JSON>&site=&lang=`**: the card as an image, drafts by default, never cached on disk. Needs `content:read`.
+  - `page` instead of `id` draws a page without a document (`archive:post`).
+  - `template`, `layout`, `theme` and `siteName` try something unsaved. `settings` is `{ project, sites }`, the unsaved options of the Share images page.
+  - `picture=none` draws the page as if it had no picture.
   - `json=1` returns the values, sources and locks instead, with `notes`: what the card leaves out or replaces, each `{ path, code, message, hint?, characters? }`. The codes: `no_title`, `emoji_left_out`, `characters_left_out`.
   - A private type's document answers `422 seo_private_type`.
 - **`GET …/share?id=&lang=&site=&perspective=drafts|published`**: the picture networks get for a page, its draft by default. Needs `content:read`.
   - `image` (Facebook, LinkedIn) and `x` are `{ url, preview, from, label }` or `null`. `from` is `own` (the page's SEO fields), `card`, `document` or `site`; `preview` is an address the Studio can show.
   - `noPicture` (`{ code, message, hint }`) says that a private dataset names no picture, `problem` what is wrong with the template.
 - **`GET …/cards/templates`**: what `seo_card_templates` returns. Needs `content:read`.
-- **`POST …/cards/regenerate`** `{ ids?, type?, all?, limit?, dryRun? }`: what `seo_card_regenerate` does. Needs `content:publish`.
+- **`POST …/cards/regenerate`** `{ ids?, page?, type?, site?, all?, dryRun? }`: what `seo_card_regenerate` does. Needs `content:publish`.
+- **`PUT …/cards/templates/:name`** `{ title?, description?, layout?, revision?, dryRun? }`: saves a template. Needs `admin`. `revision: null` means that it must be new; left out, the last save wins.
+- **`DELETE …/cards/templates/:name?revision=&dryRun=`**: deletes one. Needs `admin`.
+- **`PUT …/cards/settings`** `{ project?, sites?, base?, dryRun? }`: the one save of the Share images page. Needs `admin`. `base` holds the values the caller started from; a value somebody else changed since answers `409 seo_settings_changed`, and nothing is saved.
 - **`POST …/cards/fonts/google`** `{ family, use?, dryRun? }`: what `seo_card_font` does. Needs `admin`. With `use`, the answer also has `configured`:
 
   ```text
@@ -236,15 +286,21 @@ The tools are in the toolset `seo`, while Share images is on:
 …/mcp?toolsets=core,seo
 ```
 
-- **`seo_card_templates`** (`content:read`, read-only): `{ type?, detail? }`. The renderer, the templates, which types get cards (`covered`, `source` and `reason`), the problems of the settings and of the schema's templates (`issues`), and the cache size.
+- **`seo_card_templates`** (`content:read`, read-only): `{ type?, detail? }`. The renderer, the templates (a template of the Studio with its `layout` and `revision`) and what uses each (`usedBy`), the pages without a document (`pages`), which types get cards (`covered`, `source` and `reason`), the problems of the settings and of the schema's templates (`issues`), and the cache size.
   - By default each type is a short row: `covered`, `reason`, `source`, `template`.
-  - `type` returns one type in full: the expressions that fill the card, the theme and the locked tokens.
+  - `type` returns one type in full: `fields` (what a field block can show), the expressions that fill the card, the theme and the locked tokens.
   - `detail: true` returns every type in full and the suggested Google Fonts.
-- **`seo_card_preview`** (`content:read`, read-only): `{ id, perspective?, template?, theme?, siteName?, site?, lang?, includeImage? }`. The card's URL, values and sources, and `notes` on what it leaves out (as `json=1` above). `template`, `theme` and `siteName` try another template, theme or site name without saving. `includeImage` adds the image as base64.
-- **`seo_card_regenerate`** (`content:publish`, idempotent): `{ ids?, type?, all?, limit?, dryRun? }`. Drops cached cards and renders them again.
-  - `ids`: those published documents.
-  - `type`: the latest published documents of the type, up to `limit` (default 50, at most 500).
-  - `all: true` empties the whole cache. Cards then render on their next request.
+- **`seo_card_preview`** (`content:read`, read-only): `{ id | pageKey, perspective?, template?, layout?, theme?, siteName?, site?, lang?, includeImage? }`. The picture, its URL, values and sources, and `notes` on what it leaves out (as `json=1` above).
+  - `template`, `layout`, `theme` and `siteName` try something without saving.
+  - The picture is an MCP image, so a model that sees images sees it. `includeImage: false` leaves it out.
+- **`seo_card_template`** (`admin`, destructive, idempotent): `{ name, title?, description?, layout?, revision?, delete?, dryRun? }`. Saves a template of [blocks](#blocks), or deletes it.
+  - The answer has `template` with its new `revision`, `pages` (the live pages whose card changes), `usedBy` and `warnings` (fields a type lacks or keeps private).
+  - `delete: true`: the types and pages that used it go back to the default template.
+  - The call [waits for a person](permissions.md#always-approval); a dry run runs at once.
+- **`seo_card_regenerate`** (`content:publish`): `{ ids | pageKey | type | site | all, dryRun? }`. Gives cards an address they never had. Name one target; `pageKey` also takes a `site`.
+  - `ids`: up to 500 documents. `site`: every page of a website. `all: true`: every page of the project.
+  - The answer has `pages`, the number of live pages that change. `dryRun` only counts.
+  - It needs the publishing right for every type it touches (`403 forbidden` names the others).
 - **`seo_card_types`** (`admin`, idempotent): `{ types, dryRun? }`. `types` is `{ "<type>": true | false | null }`: cards on, off, or back to the default. The answer has the saved `cardTypes` and every type's `covered`, `source` and `reason`. The other options are the settings pages `templates` and `brand` (`update_plugin_settings`).
 - **`seo_card_font`** (`admin`, idempotent, open world): `{ family, use?, dryRun? }`. Downloads a [Google font](#google-fonts). `use: "heading" | "body" | "both"` also saves it as that font for every site. `dryRun` lists the files without downloading.
 
@@ -253,11 +309,18 @@ The tools are in the toolset `seo`, while Share images is on:
 - **`plugin_disabled`** (404): Share images, or the whole SEO plugin, is off in the project.
 - **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori@0.67.1`.
 - **`seo_card_busy`** (503): too many cards are being rendered at once. Two render at a time; up to 64 wait, nobody longer than 8 seconds. Try again after `Retry-After` seconds (`details.retryAfter`); a card that was rendered once is served from the cache.
-- **`seo_no_card`** (404): the document's type gets no card.
+- **`seo_no_card`** (404, on a redraw 422): the document's type gets no card, or `cardPages` does not list the page.
 - **`seo_private_type`** (422): a private type's document has no card, not even a preview; or `seo_card_types` tried to turn a private type on.
 - **`seo_type_locked`** (409): `seo_card_types` tried to switch a type whose schema sets `options.og`.
 - **`seo_unknown_type`** (404): `seo_card_types` named a type the schema does not have.
-- **`seo_unknown_template`** (404): `template=` names no template.
+- **`seo_unknown_template`** (404): `template=` names no template, or the template to delete was not made in this project.
+- **`seo_unknown_site`** (404): the project has no website with this id.
+- **`seo_invalid_template`** (422): the layout, the name or a text of a template is wrong. `details` lists each problem with its path.
+- **`seo_template_exists`** (409): a new template has the name of an existing one.
+- **`seo_template_in_code`** (409): the schema has a template with this name, and the schema wins.
+- **`seo_template_changed`** (409): somebody else changed or deleted the template since `revision`. `details.template` is what is stored now.
+- **`seo_too_many_templates`** (422): the project has 50 templates.
+- **`seo_settings_changed`** (409): somebody else changed the same settings since `base`. `details.changed` names them, `details.settings` holds what is stored now.
 - **`seo_card_render_failed`** (422): Satori could not lay out the template. A single style it does not know is left out instead, and `issues` of `seo_card_templates` lists it.
 - **`seo_card_empty`** (422): the root element's `$if` is empty for this document.
 - **`seo_font_unknown`** (404): Google Fonts has no such family. Check the spelling and capitals on fonts.google.com.
@@ -271,7 +334,7 @@ The tools are in the toolset `seo`, while Share images is on:
 - Satori 0.67.1 lays the card out and draws it as SVG; sharp rasterizes it and encodes JPEG (quality 82) or PNG. A card with a photo is about 30–150 KB.
 - Images are read from the media library as the caller, cut to their box, and embedded.
 - Emoji and characters no font of the card has are left out. The alt text keeps them.
-- The cache key (`v`) is a hash of the template, the size, the format, the values, the image ids with their crop and hotspot, and the theme. Files live in `<data dir>/cache/plugins/seo/<projectId>/<v>.jpg`: at most 5,000 per project and 2 GB per server. The least recently used go first; a file's time stamp is renewed at most once a day.
+- The cache key (`v`) is a hash of the template, the size, the format, the values, the image ids with their crop and hotspot, the theme, and the redraws of the page, its type, its website and the project. Files live in `<data dir>/cache/plugins/seo/<projectId>/<v>.jpg`: at most 5,000 per project and 2 GB per server. The least recently used go first; a file's time stamp is renewed at most once a day.
 - Previews render before the cards websites ask for, and those before the cards rendered ahead. The projects of a server take turns.
 - Publishing renders the cards of the published documents (up to 20 per publish) in the background.
 - A card is only ever served to a caller who computed the same `v` from content they may read.

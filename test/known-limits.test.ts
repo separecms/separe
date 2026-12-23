@@ -17,6 +17,7 @@ import { MAX_TREE_NODES } from '../src/tree/service.ts'
 import { MAX_FOLDERS, MAX_FOLDER_DEPTH } from '../src/media/folders.ts'
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES } from '../src/media/zip.ts'
 
+const { MAX_TEMPLATES } = await import('../plugins/seo/studio/lib/templates.js' as string)
 const { RENDER_LIMITS } = await import('../plugins/seo/cards/draw.js' as string)
 const { CACHE_LIMITS } = await import('../plugins/seo/cards/cache.js' as string)
 
@@ -59,6 +60,7 @@ const LIMITS: Record<string, string> = {
   'Share cards drawn at once': String(RENDER_LIMITS.atOnce),
   'Share cards waiting to be drawn': `${RENDER_LIMITS.waiting}, nobody longer than ${RENDER_LIMITS.waitMs / 1000} s`,
   'Share cards kept on the disk': `${n(CACHE_LIMITS.projectFiles)} of a project and ${CACHE_LIMITS.serverBytes / 1024 ** 3} GB on the server`,
+  'Share card templates made in the Studio': `${MAX_TEMPLATES} in a project`,
   'Media folders of a dataset': `${n(MAX_FOLDERS)}, up to ${MAX_FOLDER_DEPTH} levels deep`,
   'ZIP download': `${n(MAX_ZIP_ENTRIES)} files and ${MAX_ZIP_BYTES / 1024 ** 3} GB`,
   'Open at once on the server': byEnv('SEPARE_LIVE_MAX_CONNECTIONS', ''),

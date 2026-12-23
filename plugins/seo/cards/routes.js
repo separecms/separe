@@ -48,7 +48,7 @@ export function routes(router, api) {
     if (!m) throw new SeoError(404, 'not_found', 'Card URLs end in .jpg or .png', 'GET /plugins/seo/<project>/cards/info?id=<document> returns the URL')
     const ctx = website(api, c, c.req.param('dataset'))
     const plan = cardPlan(ctx, { id: m[1], perspective: 'published', site: c.req.query('site') || undefined, lang: c.req.query('lang') || undefined })
-    if (!plan.covered) throw new SeoError(404, 'seo_no_card', `Documents of type ${plan.type} have no generated share card (${plan.reason})`, 'Turn cards on for the type: options.og in the schema, or Share images › Types and templates in the Studio (seo_card_types { "types": { "<type>": true } })')
+    if (!plan.covered) throw new SeoError(404, 'seo_no_card', `Documents of type ${plan.type} have no generated share card (${plan.reason})`, 'Turn cards on for the type: options.og in the schema, or Share images › Where cards are made in the Studio (seo_card_types { "types": { "<type>": true } })')
     return send(c, ctx, plan)
   }))
 
@@ -59,7 +59,7 @@ export function routes(router, api) {
     if (!m) throw new SeoError(404, 'not_found', 'Cards of pages are start.jpg, archive.jpg and app.jpg', 'GET /plugins/seo/<project>/meta?path=/journal returns the URL')
     const ctx = website(api, c, c.req.param('dataset'))
     const page = m[1] === 'start' ? 'start' : `${m[1]}:${c.req.query('name') ?? ''}`
-    if (!(ctx.options?.cardPages ?? []).some((p) => p?.page === page)) throw new SeoError(404, 'seo_no_card', 'This page has no generated share card', 'Turn it on under SEO › Share images › Lists and app pages (the option cardPages)')
+    if (!(ctx.options?.cardPages ?? []).some((p) => p?.page === page)) throw new SeoError(404, 'seo_no_card', 'This page has no generated share card', 'Turn it on under SEO › Share images › Where cards are made (the option cardPages)')
     return send(c, ctx, planPage(ctx, { page, site: c.req.query('site') || undefined, lang: c.req.query('lang') || undefined }))
   }))
 
