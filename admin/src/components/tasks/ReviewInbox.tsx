@@ -37,7 +37,7 @@ import type { SchemaDef } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
 import { ApprovalBadge, ApprovalCard, ApprovalProgress, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
-import { HeldCallCard } from '@/components/agent/ApprovalRequests'
+import { HeldCallCard, LIMITED_APPROVER } from '@/components/agent/ApprovalRequests'
 import { CallPreview, EffectBadges, callHeadline } from '@/components/agent/CallPreview'
 import { BulkDecideButtons } from './BulkDecide'
 import { matchesSearch, useTaskTabView } from './TaskTabHeader'
@@ -305,9 +305,9 @@ function Item({ t, focused, onFocus, selected, onSelect, children }: Pick<ItemPr
   )
 }
 
-function Buttons({ t, busy, onApprove, onReject, approve = 'Approve', reject = 'Reject', testIds }: Pick<ItemProps, 't' | 'busy' | 'onApprove' | 'onReject'> & { approve?: string; reject?: string; testIds: { approve: string; reject: string } }) {
+function Buttons({ t, busy, onApprove, onReject, approve = 'Approve', reject = 'Reject', cannot, testIds }: Pick<ItemProps, 't' | 'busy' | 'onApprove' | 'onReject'> & { approve?: string; reject?: string; /** Why this person may not decide it, when it is not a missing permission */ cannot?: string; testIds: { approve: string; reject: string } }) {
   if (t.status !== 'open') return null
-  if (!t.canDecide) return <p className="shrink-0 text-xs text-muted-foreground sm:max-w-44 sm:text-right">You cannot decide it: it needs the permission it uses{t.kind === 'ai_instruction' ? ', as a person signed in' : ''}.</p>
+  if (!t.canDecide) return <p className="shrink-0 text-xs text-muted-foreground sm:max-w-44 sm:text-right">{cannot ?? <>You cannot decide it: it needs the permission it uses{t.kind === 'ai_instruction' ? ', as a person signed in' : ''}.</>}</p>
   // TES-771: an approval rule covers it: the approvals so far, and why the caller may not add one.
   const a = t.approval
   return (
@@ -395,7 +395,7 @@ function CallItem(props: ItemProps) {
     <Item {...props}>
       <ApprovalCard icon={Hand} data-testid="ai-call-task" data-id={t.id} data-status={t.status} data-tool={d.tool} aria-label={t.title}
         header={<><span className="min-w-0 text-sm font-medium break-words" data-testid="approval-headline">{question ? `${d.agent?.name ?? 'An agent'} asks you a question` : callHeadline(d.preview, d.tool)}</span>{d.preview && <EffectBadges preview={d.preview} />}{t.status !== 'open' && <ApprovalBadge status={t.status} />}</>}
-        actions={<Buttons {...props} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
+        actions={<Buttons {...props} cannot={p.limited ? LIMITED_APPROVER : undefined} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
         <p className="text-xs text-foreground/80" data-testid="ai-call-reason">{holdReason(d.reason, d.because)}.</p>
         {d.preview ? <CallPreview preview={d.preview} to={p.to} dataset={p.ds} /> : t.summary && <p className={cn('whitespace-pre-wrap [overflow-wrap:anywhere]', question ? 'text-sm' : 'text-xs text-muted-foreground')}>{t.summary}</p>}
         <Meta>
@@ -417,7 +417,7 @@ function RequestItem(props: ItemProps) {
   const { t, busy } = props
   return (
     <Item {...props}>
-      <HeldCallCard t={t} busy={busy} to={p.to} dataset={p.ds} onDecide={(v) => (v === 'approve' ? props.onApprove() : props.onReject())} />
+      <HeldCallCard t={t} busy={busy} to={p.to} dataset={p.ds} limited={p.limited} onDecide={(v) => (v === 'approve' ? props.onApprove() : props.onReject())} />
     </Item>
   )
 }

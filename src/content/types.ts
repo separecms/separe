@@ -7,6 +7,7 @@ import type { ValidationContext } from '../schema/validate.ts'
 import type { ValidationIssue } from '../schema/types.ts'
 import type { Obj } from '../lib/json.ts'
 import type { Access } from '../auth/permissions.ts'
+import type { PlannedVersion } from './write-scope.ts' // TES-583
 import type { VisibilitySource } from './visibility.ts' // TES-477
 import type { Visibility } from '../forms/types.ts'
 import type { SepareError } from '../lib/errors.ts'
@@ -233,6 +234,8 @@ export interface ReleaseHooks {
   overrides(ds: Dataset, ids: string[]): Map<string, Doc | null>[]
   /** TES-956: is the document in a release that is still open, or does a schedule wait for it? */
   holds(ds: Dataset, documentId: string): boolean
+  /** TES-583: the versions of the document in releases that are still open; they go with it when it is deleted. */
+  staged(ds: Dataset, documentId: string): PlannedVersion[]
 }
 /** TES-357: `marks` are performance.now() stamps for analytics' timing waterfall: start, parsed, evaluated, serialized (a hit: start, parsed). */
 export type CachedQueryResult = { payload: QueryPayload; status: 'HIT' | 'MISS' | 'BYPASS'; ms: number; result?: unknown; marks?: number[] }

@@ -8,6 +8,15 @@ import type { Paging } from '../lib/paging.ts' // TES-364
 import type { TaskApproval } from '../inbox/rules.ts' // TES-771: approval rules
 import { quoted, type CallPreview } from './call-preview.ts' // TES-699, TES-933
 
+/**
+ * TES-583: an approved call runs with the agent's access, not the approver's, so a person whose own changes are limited
+ * to some documents or fields approves none: nobody lets an agent do what they may not do. They decide an agent's
+ * drafts and proposals, which are written as themselves.
+ */
+export const limitedApprover = (access: Pick<Access, 'writeScopes'>): boolean => access.writeScopes.length > 0
+export const approverLimited = (): SepareError => new SepareError(403, 'forbidden', 'Your role can change only some documents or fields, so it cannot decide an agent\'s call', {
+  hint: 'Ask someone whose role has no limit on changes. You can decide the agent\'s drafts and proposals inside your limit' })
+
 export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
 export const TASK_VIEWS = ['open', 'closed', 'all'] as const
 export type TaskView = (typeof TASK_VIEWS)[number]

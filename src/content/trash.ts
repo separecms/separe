@@ -36,6 +36,7 @@ import { parentOf } from '../taxonomy/hierarchy.ts'
 import { documentTitle } from '../schema/title.ts'
 import { releases, type RestorePlan } from '../releases/service.ts' // TES-519
 import { baseOf } from '../lib/names.ts'
+import { assertVersionsInFilters } from './write-scope.ts' // TES-583
 import { authorLabels } from '../identity/author-label.ts' // 0.121
 
 /** At most this many ids per restore or purge call. */
@@ -312,6 +313,7 @@ export function restoreOne(app: App, ctx: Ctx, id: string, opts: { as?: 'auto' |
   const kids = childMoves(app, ctx, row, asPublished)
   // TES-519: its versions go back into the releases that are still open, in the same transaction.
   const plan = releases(app).restorePlan(ctx, row.id, row.releaseVersions)
+  assertVersionsInFilters(ctx, plan.restore.map((v) => ({ documentId: row.id, type: v.type, action: v.action, document: v.document }))) // TES-583
   try {
     const r = app.content.restoreDocuments(ctx, docs, { dryRun: opts.dryRun, inTransaction: plan.restore.length ? () => releases(app).restoreVersions(ctx, row.id, plan.restore) : undefined }, kids.mutations)
     // The commit took the id out of the Trash (any create does); nothing else to do.

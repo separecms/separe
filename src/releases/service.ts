@@ -182,6 +182,7 @@ class ReleaseService {
         for (const v of this.store.versions(ds.id, id)) m.set(v.documentId, v.action === 'unpublish' ? null : this.#overlayDoc(ds, v))
         return m
       }),
+      staged: (ds, id) => this.store.versionsOf(ds.id, id).filter((v) => OPEN.includes(this.store.release(ds.id, v.releaseId)?.state as (typeof OPEN)[number])),
       holds: (ds, id) => this.store.schedules(ds.id, { documentId: id, states: ['scheduled'] }).length > 0
         || this.store.versionsOf(ds.id, id).some((v) => OPEN.includes(this.store.release(ds.id, v.releaseId)?.state as (typeof OPEN)[number])),
     }

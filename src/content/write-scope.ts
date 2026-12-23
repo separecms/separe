@@ -26,8 +26,12 @@ import { baseOf, draftOf, type Ctx } from './types.ts'
 
 /** The two stored versions of a document. */
 export interface Versions { published?: Doc; draft?: Doc }
+/** A write scope speaks for documents only: a file or a note under the same id is not a version of one. */
+const documentsOf = (v: Versions): Versions => ({ ...(v.published && !outsideWriteScopes(v.published._type) ? { published: v.published } : {}), ...(v.draft && !outsideWriteScopes(v.draft._type) ? { draft: v.draft } : {}) })
+
 /** One document a write changes: as it is stored, and as the write leaves it (undefined: the version is not there). */
-export interface DocumentChange { id: string; before: Versions; after: Versions; /** It is published: the fields refused are other people's unfinished changes. */ publish?: boolean }
+export interface DocumentChange { id: string; before: Versions; after: Versions; /** It is published: the fields refused are other people's unfinished changes. */ publish?: boolean
+  /** The write deletes a stored version and creates it again: two changes to the whole document, whatever the values. */ recreated?: boolean }
 
 export const hasWriteScope = (a: Pick<Access, 'writeScopes'>): boolean => a.writeScopes.length > 0
 /** Files of the media library follow assets:write, notes have their own rules: a write scope says nothing about either. */
@@ -145,9 +149,11 @@ export function assertWholeDocument(ctx: Ctx, id: string, type: string, action: 
  * server's changes (assertInWriteScope, `when: 'after'`), because defaults and plugins can still change it.
  */
 export function assertChangeInScope(svc: ContentService, ctx: Ctx, change: DocumentChange): void {
-  const { before, after, id } = change
+  const { id } = change
+  // A file's id that becomes a document is a new document, and the other way round a deleted one.
+  const before = documentsOf(change.before), after = documentsOf(change.after)
   const type = (each(before)[0] ?? each(after)[0])?._type
-  if (!type || outsideWriteScopes(type)) return
+  if (!type) return
   const isNew = !before.published && !before.draft
   const gone = !after.published && !after.draft
   if (isNew && gone) return
@@ -162,13 +168,15 @@ export function assertChangeInScope(svc: ContentService, ctx: Ctx, change: Docum
   for (const s of ctx.access.writeScopes) {
     if (s.fields) {
       if (isNew) throw s.unreadable ? outOfScope(ctx, id, type, s, 'before', false) : wholeRefused(ctx, id, type, s, 'create')
-      if (gone) throw wholeRefused(ctx, id, type, s, 'delete')
+      if (gone || change.recreated || each(after).some((d) => d._type !== type)) throw wholeRefused(ctx, id, type, s, 'delete')
       if (before.published && !after.published) throw wholeRefused(ctx, id, type, s, 'unpublish')
     }
     const frozen = new Set(filterReads(s))
     const allowed = s.fields ? new Set(s.fields) : null
     for (const p of pairs) {
-      const moved = frozen.size && p.frozen ? changedFields(nctx, p.frozen, p.to, (f) => frozen.has(f)) : []
+      // The type and the creation date are the server's, but a delete and a create in one write can change them.
+      const was = p.frozen
+      const moved = frozen.size && was ? [...['_type', '_createdAt'].filter((f) => frozen.has(f) && was[f] !== undefined && was[f] !== p.to[f]), ...changedFields(nctx, was, p.to, (f) => frozen.has(f))] : []
       if (moved.length) throw fieldsRefused(ctx, nctx.schema, id, type, s, moved, { publish: change.publish, frozen: true })
       const outside = allowed ? changedFields(nctx, p.from, p.to, (f) => !allowed.has(f)) : []
       if (outside.length) throw fieldsRefused(ctx, nctx.schema, id, type, s, outside, { publish: change.publish })
@@ -241,6 +249,11 @@ export function assertActionInScope(svc: ContentService, ctx: Ctx, id: string, a
   if (before.published) assertChangeInScope(svc, ctx, { id: baseOf(id), before, after: { draft: before.draft ?? before.published } })
 }
 
+/** Versions of a document in releases that go or come back with it: inside the filters, as when they are changed on their own. */
+export function assertVersionsInFilters(ctx: Ctx, versions: readonly PlannedVersion[]): void {
+  for (const v of versions) assertInWriteScope(ctx, v.documentId, [versionDoc(v)])
+}
+
 /** May the caller put this version live? For publishing, planning and dropping a version of a release. */
 export function assertVersionInScope(svc: ContentService, ctx: Ctx, v: PlannedVersion): void {
   if (!hasWriteScope(ctx.access)) return
@@ -259,8 +272,9 @@ export function assertVersionChangeInScope(svc: ContentService, ctx: Ctx, o: { e
   const was = o.existing ? versionDoc(o.existing) : undefined
   assertInWriteScope(ctx, id, [stored.published, stored.draft, was])
   // A version that takes the document offline is that decision, whoever changes it to or from anything else.
-  if (o.to.action === 'unpublish' || o.existing?.action === 'unpublish') return assertActionInScope(svc, ctx, id, 'unpublish')
-  const from = was ?? (o.from && { ...o.from, _id: id, _type: o.to.type } as Doc)
+  if (o.to.action === 'unpublish' || o.existing?.action === 'unpublish') assertActionInScope(svc, ctx, id, 'unpublish')
+  if (o.to.action === 'unpublish') return
+  const from = was ?? (o.from ? { ...o.from, _id: id, _type: o.to.type } as Doc : stored.draft ?? stored.published)
   const to = versionDoc(o.to)!
   assertChangeInScope(svc, ctx, { id, before: { draft: from }, after: { draft: to } })
   assertInWriteScope(ctx, id, [to], { when: 'after', isNew: !from })

@@ -217,3 +217,18 @@ test('9: reading form submissions (a private type) taints the run: an upload fro
   assert.deepEqual([apr.tool, apr.reason], ['upload_asset', 'egress_after_untrusted'])
   runner.cancel(app.identity.access({ kind: 'user', user: editor.user } as never, pid), s.json.run.id)
 })
+
+test('TES-583: a person with a limit on changes decides no held call of a run, whatever its document', async () => {
+  assert.equal((await put([{ _id: 'lim1', _type: 'post', title: 'Live' }])).status, 200)
+  const role = await call('POST', `/v1/projects/${pid}/roles`, { body: { name: 'Limited', permissions: ['content:read', 'content:write', 'content:publish'], writeScope: { filter: 'title == "Live"' } } })
+  assert.equal(role.status, 201, role.text)
+  const limited = await h.member('limited@review.test', role.json.role.id)
+  fake.script = [() => ({ calls: [{ name: 'delete_document', args: { ids: ['lim1'], confirm: true } }] }), () => ({ text: 'ok' })]
+  const s = await call('POST', R, { ...as(editor), body: { agent: 'edapp', task: 'delete lim1' } })
+  await runner.runToEnd(s.json.run.id)
+  const apr = held(s.json.run.id)
+  assert.equal((await call('GET', `/v1/projects/${pid}/tasks/aicall:${apr.id}`, as(limited))).json.task.canDecide, false)
+  assert.equal(await decide(`aicall:${apr.id}`, 'approve', limited), 403)
+  assert.equal(runApprovals(app.admin.db).get(apr.id)!.status, 'pending')
+  assert.equal(await decide(`aicall:${apr.id}`, 'reject', editor), 200)
+})

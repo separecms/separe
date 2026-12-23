@@ -121,6 +121,7 @@ export function ProjectLayout() {
       canCreateType: (t) => canWriteType(t) && (!info.scope?.create || t in info.scope.create),
       canWriteField: (n) => (info.scope?.writeScopes ?? []).every((s) => !s.fields || s.fields.includes(n)),
       fieldsOnly: !!info.scope?.writeScopes?.some((s) => s.fields),
+      limited: !!info.scope?.writeScopes?.length,
       startValues: (t) => info.scope?.create?.[t] ?? {},
       typeLock: (t) => locks.get(t) ?? null,
       typeLocked: (t) => lockedNow(locks.get(t)),

@@ -11,7 +11,7 @@ import { callRuleFacts } from '../inbox/rules.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
 import { callPreview } from './call-preview.ts' // TES-699, TES-933
-import { callDocument, callSummary, callTitle, credentialIdOf, isPerson, namesHidden, taskClosed, taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource, type TaskStatus } from './task-types.ts'
+import { approverLimited, limitedApprover, callDocument, callSummary, callTitle, credentialIdOf, isPerson, namesHidden, taskClosed, taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource, type TaskStatus } from './task-types.ts'
 
 const CALL_STATUS: Record<ApprovalRequest['status'], TaskStatus> = { pending: 'open', approved: 'approved', rejected: 'rejected', failed: 'failed', cancelled: 'cancelled', expired: 'expired' }
 
@@ -41,6 +41,9 @@ function personalNoteOwner(app: App, access: Access, r: ApprovalRequest): string
   return authorOf(doc) ?? asker
 }
 const ownsNoteCall = (access: Access, owner: string | null) => !!owner && personOf(access) === owner && !(access.principal.kind === 'user' && access.principal.seeAs)
+
+/** TES-583: a limit on changes keeps a person from deciding the call; notes have rules of their own. */
+const limitedOn = (app: App, access: Access, r: ApprovalRequest): boolean => limitedApprover(access) && personalNoteOwner(app, access, r) === undefined
 
 /** May the caller see this held call at all (the agent that asked; people who read its dataset)? */
 function callVisible(app: App, access: Access, r: ApprovalRequest): boolean {
@@ -78,7 +81,7 @@ function callTask(app: App, access: Access, r: ApprovalRequest): Task {
     requestedBy: { kind: r.credential.kind, id: r.credential.id, label: r.credential.label },
     ...callDocument(preview),
     // TES-450 (R3): the approver may do the same in the same type (a role that writes posts approves no memo).
-    canDecide: r.status === 'pending' && isPerson(access) && shown && can(access, toolPerm(app, r), ds, type),
+    canDecide: r.status === 'pending' && isPerson(access) && shown && !limitedOn(app, access, r) && can(access, toolPerm(app, r), ds, type),
     details: shown ? { ...r, rules, args, result: r.result === null ? null : redact(r.result), ...(preview ? { preview } : {}) }
       : { ...r, args: null, result: null, summary: hidden, hidden: true, ...(preview ? { preview } : {}) },
   }
@@ -89,7 +92,7 @@ const toolPerm = (app: App, r: ApprovalRequest) => ((toolPermission(app, r)?.per
 /** May this access decide the held call now (decideTask's own checks: a person who sees it and may do the same)? */
 function mayDecideCall(app: App, access: Access, r: ApprovalRequest): boolean {
   const ds = typeof r.args.dataset === 'string' ? r.args.dataset : undefined
-  return r.status === 'pending' && isPerson(access) && callVisible(app, access, r) && callArgsVisible(app, access, r) && can(access, toolPerm(app, r), ds, typeof r.args.type === 'string' ? r.args.type : undefined)
+  return r.status === 'pending' && isPerson(access) && !limitedOn(app, access, r) && callVisible(app, access, r) && callArgsVisible(app, access, r) && can(access, toolPerm(app, r), ds, typeof r.args.type === 'string' ? r.args.type : undefined)
 }
 
 /**
@@ -149,6 +152,7 @@ async function decideCall(app: App, access: Access, id: string, ref: string, d: 
   const perm = toolPerm(app, r)
   const ds = typeof r.args.dataset === 'string' ? r.args.dataset : undefined
   if (!can(access, perm, ds, typeof r.args.type === 'string' ? r.args.type : undefined) || !callArgsVisible(app, access, r)) throw forbidden(perm)
+  if (limitedOn(app, access, r)) throw approverLimited()
   if (d.decision === 'reject') {
     if (!store.decide(r.id, 'rejected', user.id, d.comment ? { reason: String(d.comment).slice(0, 500) } : undefined)) throw taskClosed('This request was decided already')
     app.activity.record({ action: 'agent_approval.rejected', projectId: access.projectId, actor: access, target: { type: 'approval', id: r.id }, details: { tool: r.tool, agent: r.credential.label } })

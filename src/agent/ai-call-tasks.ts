@@ -19,7 +19,7 @@ import { agentRunner } from '../ai/runtime/runner.ts'
 import { blockingProposals, publishBlocked, publishTargets } from '../ai/publish-order.ts' // TES-931
 import { describeCall, type CallPreview, type PreviewTool } from './call-preview.ts' // TES-933
 import { learnFromRejection, wantsLearn } from './review.ts' // TES-771
-import { callDocument, callSummary, callTitle, isPerson, namesHidden, taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource, type TaskStatus } from './task-types.ts'
+import { approverLimited, limitedApprover, callDocument, callSummary, callTitle, isPerson, namesHidden, taskNotFound, type Task, type TaskDecisionInput, type TaskFilter, type TaskSource, type TaskStatus } from './task-types.ts'
 
 const AI_CALL_STATUS: Record<RunApproval['status'], TaskStatus> = { pending: 'open', approved: 'approved', rejected: 'rejected', used: 'approved', expired: 'expired', cancelled: 'cancelled' }
 
@@ -58,7 +58,8 @@ function aiCallRules(app: App, r: RunApproval) {
   return callRuleFacts(app, r.projectId, r.tool, tool ? groupsOf(tool, r.args) : [], { dataset: r.dataset, ...r.args })
 }
 /** May `access` do everything the held call does, in its dataset (and type, or with no type limits when it names none)? */
-const mayApprove = (app: App, access: Access, r: RunApproval) => { const { perms, type } = aiCallPerms(app, r); return perms.every((p) => can(access, p, r.dataset, type)) }
+const limitedOn = (access: Access, r: RunApproval) => limitedApprover(access) && r.reason !== 'escalation' // TES-583: a question changes nothing
+const mayApprove = (app: App, access: Access, r: RunApproval) => { if (limitedOn(access, r)) return false; const { perms, type } = aiCallPerms(app, r); return perms.every((p) => can(access, p, r.dataset, type)) }
 /**
  * People who read the call's dataset see it; its arguments only readers of its type. A call that names no type (a
  * delete of some ids, a settings change) is shown to, and decided by, people whose access has no type limits only.
@@ -129,6 +130,7 @@ async function decideAiCall(app: App, access: Access, id: string, ref: string, d
   const { perms, type } = aiCallPerms(app, r)
   const lacking = perms.find((p) => !can(access, p, r.dataset, type))
   if (lacking || !aiCallArgsVisible(app, access, r)) throw forbidden(lacking ?? 'content:read')
+  if (limitedOn(access, r)) throw approverLimited()
   const run = new RunStore(app.admin.db).get(r.runId)
   if (!run || !['waiting', 'queued', 'running'].includes(run.status)) throw new SepareError(409, 'task_closed', 'The run ended', { hint: 'Nothing to decide; the run page shows how it ended' })
   if (d.decision === 'approve') assertPublishOrder(app, r)

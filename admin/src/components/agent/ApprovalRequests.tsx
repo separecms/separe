@@ -56,7 +56,7 @@ export function ApprovalRequests() {
       error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={shown.length}
       header={{ id: 'tasks-requests', view, noun: 'request', total: q.data?.tasks.length ?? 0, onRefresh: () => { void q.refetch() }, fetching: q.isFetching, placeholder: 'Search tool, agent, what it does…' }}
       empty={{ icon: Hand, waiting: 'No requests waiting', all: 'No requests yet', text: 'When an agent calls a tool that waits for a person (its connection asks first, or an approval rule covers it), the call waits here until someone approves or rejects it.' }}>
-      {shown.map((t) => <li key={t.id}><HeldCallCard t={t} busy={busy} onDecide={(v) => void run(t, v)} to={p.to} dataset={p.ds} /></li>)}
+      {shown.map((t) => <li key={t.id}><HeldCallCard limited={p.limited} t={t} busy={busy} onDecide={(v) => void run(t, v)} to={p.to} dataset={p.ds} /></li>)}
     </ApprovalQueue>
   )
 }
@@ -65,7 +65,9 @@ export function ApprovalRequests() {
  * One held call: what it would do, who asked, when it expires, the approvals so far, Approve and Reject while it waits.
  * `to` links the preview's subject into the project (left out outside projects); `where` names the level it waits at.
  */
-export function HeldCallCard({ t, busy, onDecide, to, dataset, where }: { t: Task; busy: string | null; onDecide: (verdict: 'approve' | 'reject') => void; to?: To; /** The dataset the Studio shows (document links) */ dataset?: string; where?: string }) {
+/** An approved call runs with the agent's access, so a person with a limit on changes decides none (the server refuses it). */
+export const LIMITED_APPROVER = 'Your role can change only some documents or fields, so somebody else decides an agent’s call.'
+export function HeldCallCard({ t, busy, onDecide, to, dataset, where, limited }: { /** The person has a limit on changes */ limited?: boolean; t: Task; busy: string | null; onDecide: (verdict: 'approve' | 'reject') => void; to?: To; /** The dataset the Studio shows (document links) */ dataset?: string; where?: string }) {
   const a = callOf(t)
   return (
     <ApprovalCard icon={Bot} data-testid="approval-request" data-tool={a.tool} data-status={a.status}
@@ -84,6 +86,7 @@ export function HeldCallCard({ t, busy, onDecide, to, dataset, where }: { t: Tas
         {a.status === 'pending' && <> · <Clock className="inline size-3" /> expires <TimeAgo date={a.expiresAt} /></>}
       </p>
       {a.preview ? <CallPreview preview={a.preview} to={to} dataset={dataset} /> : !a.hidden && a.summary && <p className="text-sm text-muted-foreground">{a.summary}</p>}
+      {limited && t.status === 'open' && !t.canDecide && <p className="text-xs text-muted-foreground" data-testid="approval-limited">{LIMITED_APPROVER}</p>}
       {a.hidden ? <p className="text-xs text-muted-foreground">{HIDDEN_ARGS}</p> : <CallArgs label={a.result != null ? 'The whole call and its result' : 'The whole call'} values={[a.args, a.result]} />}
     </ApprovalCard>
   )

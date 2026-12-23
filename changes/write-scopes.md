@@ -9,6 +9,7 @@ Summary:
 - The limit holds on every way to write content: the editor, actions, bulk actions, imports, history, the Trash, releases, schedules (checked again when they are due), sharing, AI actions and MCP tools. It hides nothing: people read what they read before.
 - In the Studio, documents and fields outside the limit are read-only and say why. New documents and copies start inside the limit. Bulk actions skip what is outside and list it.
 - `GET /v1/projects/:projectId` and MCP `get_project_context` return the limits as `scope.writeScopes` and the types to create as `scope.create`. A document's info has `writeScope`: what the caller may do with it.
+- A person with a limit cannot approve an agent's waiting call, because it runs with the agent's access. Drafts and proposals inside the limit are theirs to decide.
 - Error codes `document_out_of_scope`, `field_not_writable`, `publish_out_of_scope`, `invalid_write_filter` and `write_scope_not_available`.
 - The demo has a *Journal editor*, a *Search editor* and, in the Real estate project, a *Broker*.
 

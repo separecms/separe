@@ -94,6 +94,7 @@ What the members see:
 - **Publish** is off when the draft holds changes to fields they may not change. The button names the fields.
 - **Bulk actions** skip the documents outside the limit and list them with the reason.
 - **The AI writing help** is off in a read-only field.
+- **An agent's call that waits for approval** is for somebody without a limit to decide. The Inbox says so.
 
 > [!IMPORTANT]
 > A limit on changes hides nothing. Members read every document of the types they can read. To hide content, use the [type scope](#type-scopes), [private content](private-content.md) or [document access](document-sharing.md).

@@ -253,15 +253,16 @@ _sites[0] == "brand-a" && count(_sites) == 1
 
 With a `filter`:
 
-- Every stored version of the document must match: the published one, the draft and the version in a release (`403 document_out_of_scope`).
+- The published version and the draft must both match (`403 document_out_of_scope`). A version in a release must match when it is changed, published or removed, also when it goes with a deleted document or comes back with it.
 - The fields the filter reads stay as they are on an existing document (`403 field_not_writable` with `details.frozen`). Nobody moves a document in or out of their own limit. `references()` reads the whole document, so it keeps no field; the result must still match.
 - The saved document must match too. A new document starts with the values the filter names with `==` or `in`; the caller gets them as `create`. A copy of a document starts with them as well.
-- A page and the pages below it must all match when they move or are deleted together.
+- When a page moves, all the pages below it must match too.
 
 With `fields`:
 
 - Only these fields differ after the change. A replace that sends the other fields unchanged is fine.
 - Creating, unpublishing, deleting and sharing a document change it as a whole, so they are refused (`403 field_not_writable` with `details.action`).
+- Deleting a document and creating it again in one request is refused as well.
 - Publishing is refused while the draft holds changes to other fields (`403 publish_out_of_scope`). `details.fields` names them.
 
 Fields the server or a plugin fills on save, for example a slug or a date, are not counted as the caller's changes.
@@ -277,7 +278,8 @@ Fields the server or a plugin fills on save, for example a slug or a date, are n
 
 - Not together with `admin`, `schema:write`, `automations:write` or `content:create` (`422 write_scope_not_available`). With these permissions the limit could be changed or avoided. The built-in roles have no write scope.
 - Personal agent tokens, OAuth connections, organization tokens and instance tokens have no write scope of their own. They carry the limit of their person's role.
-- A changed limit applies to the next request. Nobody signs in again.
+- A changed limit applies to the next request. Nobody signs in again. A translation job that is already running ends with the limit it started with.
+- Its holder cannot decide an agent's call that waits for approval, because the call runs with the agent's access. They can decide an agent's drafts and proposals inside their limit.
 
 #### What stays possible
 
@@ -285,10 +287,11 @@ A write scope covers content. Its holder can still, with the permission for it:
 
 - read everything their type scope allows, and link to any document they can read;
 - edit files of the media library with `assets:write`, also files that documents outside the limit use;
-- write comments, tasks and notes, and approve a review they are asked for;
+- write comments, tasks and notes, approve a review they are asked for, and answer an automation that waits for a person;
 - change the UI dictionary and redirects;
 - start an automation with `automations:run`. It writes with its own credential;
-- change a document inside the limit that shows in other places, for example an author on many pages.
+- change a document inside the limit that shows in other places, for example an author on many pages;
+- change the fields that translations share: saving the source document updates its translations, also those outside the filter, such as `_lang == "en"`.
 
 Leave these permissions out of the role to close them.
 

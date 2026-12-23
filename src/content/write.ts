@@ -42,7 +42,7 @@ import { readTracker } from '../lib/read-tracker.ts'
 import { trashEntries } from './trash-entries.ts' // 0.40 (TES-387)
 import { collectRefs, queryError } from './views.ts'
 import { guardPrivateFields, redactFor, redactIssues } from './private-fields.ts' // TES-858
-import { assertChangeInScope, assertInWriteScope, assertWholeDocument, hasWriteScope, versionsOf } from './write-scope.ts' // TES-583
+import { assertChangeInScope, assertInWriteScope, assertVersionsInFilters, assertWholeDocument, hasWriteScope, versionsOf } from './write-scope.ts' // TES-583
 import { isTemplate, templatesAllowed, noTemplates, MAX_TEMPLATE_DESCRIPTION } from './templates.ts' // TES-482 (N1)
 import type { ContentService } from './service.ts'
 import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, takenDown, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type PublishedVersion, type ReviewHook, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
@@ -93,6 +93,8 @@ interface WriteRun {
   syncIds: Set<string>
   /** Pages whose inherited visibility this write changes (history kind "visibility"). */
   derivedIds: Set<string>
+  /** TES-583: stored versions a delete of the caller took away (not the draft a publish uses up). */
+  dropped: Set<string>
   /** TES-477: documents whose effective visibility this write changes (the published version decides, else the draft). */
   visChanges: VisibilityChange[]
   validation: Map<string, ValidationResult>
@@ -218,7 +220,7 @@ function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
     for (const d of ws.values()) if (d && d._type === t) yield d
   }
   return { ctx, opts, raw, schema, txId, now, ws, get, results, touched, record, checkPerm, writeOnly, privSet, hidden, rawView, all, ofTypeAll, ofType,
-    warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), answers: new Map(), queryPatched: new Set(),
+    warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), dropped: new Set(), visChanges: [], validation: new Map(), answers: new Map(), queryPatched: new Set(),
     refuseUnknown: refusesUnknownFields(opts), markdownNotes: new Map(), copiedFrom: new Map() }
 }
 
@@ -261,7 +263,10 @@ function checkWriteScopes(svc: ContentService, w: WriteRun) {
     const kind = w.opts.kinds.get(id) ?? w.opts.kinds.get(draftOf(id))
     const type = (w.get(id) ?? w.get(draftOf(id)))?._type
     if (kind === 'review' && type) assertWholeDocument(w.ctx, id, type, 'review') // a review speaks for the whole document
-    assertChangeInScope(svc, w.ctx, { id, before: versionsOf(w.raw, id), after: { published: w.get(id), draft: w.get(draftOf(id)) }, publish: w.opts.kinds.get(id) === 'publish' })
+    const before = versionsOf(w.raw, id), after = { published: w.get(id), draft: w.get(draftOf(id)) }
+    assertChangeInScope(svc, w.ctx, { id, before, after, publish: w.opts.kinds.get(id) === 'publish', recreated: [id, draftOf(id)].some((v) => w.dropped.has(v) && !!w.get(v)) })
+    // A deleted document takes its versions out of the open releases (src/releases/service.ts).
+    if ((before.published || before.draft) && !after.published && !after.draft) assertVersionsInFilters(w.ctx, svc.releases?.staged(w.ctx.ds, id) ?? [])
   }
 }
 
@@ -278,6 +283,20 @@ function checkWriteScopeResults(w: WriteRun) {
 function checkInheritedScopes(w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
   for (const id of w.derivedIds) assertInWriteScope(w.ctx, baseOf(id), Object.values(versionsOf(w.raw, id)))
+  const seen = new Set<string>()
+  for (const id of w.touched) {
+    const was = versionsOf(w.raw, id), now = w.get(id), from = w.raw.get(id) ?? was.published ?? was.draft
+    if (!now || !from || now._type !== from._type || parentOf(from) === parentOf(now)) continue
+    const children = termIndex(w.rawView, now._type).children // stored ids (either version) by the parent's base id
+    const below = [...(children.get(baseOf(id)) ?? [])]
+    while (below.length) {
+      const b = baseOf(below.pop()!)
+      if (seen.has(b)) continue
+      seen.add(b)
+      assertInWriteScope(w.ctx, b, Object.values(versionsOf(w.raw, b)))
+      below.push(...(children.get(b) ?? []))
+    }
+  }
 }
 
 // ------------------------------------------------------------------ apply mutations
@@ -530,6 +549,7 @@ function applyMutations(svc: ContentService, w: WriteRun, mutations: (Mutation |
           throw new SepareError(403, 'ai_floor', `An AI agent cannot delete ${id} without a person's approval`, { details: { id, runId: run.runId, floor: 'delete' },
             hint: 'Deleting documents always waits for a person: the run holds the call in the Inbox (kind ai_call) and runs it once someone approves it' })
         }
+        if (!lifecycle && raw.has(id)) w.dropped.add(id)
         ws.set(id, null)
         record(id, 'delete')
       }
