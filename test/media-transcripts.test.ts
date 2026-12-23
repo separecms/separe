@@ -326,7 +326,7 @@ test('the OpenAI adapter: a multipart request to /audio/transcriptions, verbose_
 
 test('Server admin › AI: Transcription is a purpose; which model a connection transcribes with; privateMedia is a project setting', () => {
   assert.ok((AI_PURPOSES as readonly string[]).includes('transcription'))
-  const conn = (kind: string, baseUrl: string | null = null) => ({ id: 'c', kind, label: null, baseUrl, effort: null, referer: null, title: null, headers: [] }) as never
+  const conn = (kind: string, baseUrl: string | null = null) => ({ id: 'c', kind, label: null, baseUrl, effort: null, headers: [] }) as never
   assert.equal(transcriptionModelOf(conn('openai'), 'gpt-5.5', false), 'whisper-1')
   assert.equal(transcriptionModelOf(conn('openai'), 'gpt-4o-mini-transcribe', false), 'gpt-4o-mini-transcribe')
   assert.equal(transcriptionModelOf(conn('openai-compatible', 'http://localhost:8000/v1'), 'llama3', false), null)

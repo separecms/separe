@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: agents and AI actions
@@ -189,7 +189,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
   ```
 
   - `settings`: `{ providers, models, purposes }`.
-    - `providers` is `[{ id, kind, label, baseUrl, effort, referer, title, headers: [name] }]`.
+    - `providers` is `[{ id, kind, label, baseUrl, effort, headers: [name] }]`.
     - `models` is `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`, the main model first, then the fallbacks.
     - `purposes` is `{ assistant?: [models], translation?: [models] }`: a chain per purpose with the entries of `models`. A purpose left out uses `models` ([A model per purpose](../../guides/ai/models.md#a-model-per-purpose)).
   - `secrets`: `{ providers: { <id>: { apiKey: { set, hint, updatedAt }, headers: { <name>: { set, hint, updatedAt } } } } }`. Never a value.
@@ -208,11 +208,11 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
   - `source`: `stored` (saved in Server admin › AI) or `default` (no LLM).
   - `problem` (`{ code, message, hint }` or `null`): the saved setting cannot be used, for example a key sealed with another secret key.
 - **PATCH `/v1/instance/ai`**: merges, and applies at once. Studio only for agents and tokens (`403 studio_only`). The body:
-  - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, referer?, title?, headers? }`.
+  - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, headers? }`.
     - `id` is lowercase, with a default from the kind.
     - `kind` is `"anthropic"`, `"openai"`, `"openrouter"`, `"ollama"`, `"ollama-cloud"` or `"openai-compatible"`.
     - `baseUrl` is http(s), with no credentials and not link-local. It is required for `openai-compatible`.
-    - `effort` is for Anthropic. `referer` and `title` are the OpenRouter attribution.
+    - `effort` is for Anthropic.
     - `headers: [name]` is for `openai-compatible`. Not `Host`, `Content-Length`, `Content-Type`, `Connection` and the like.
   - `models` replaces the list, at most 10, the main model first. Each is `{ provider: <id>, model, vision: true | false | null, priceInput, priceOutput }`. An empty `model` means Anthropic's default. Prices are USD per million tokens.
   - `secrets` is `{ <id>: { apiKey, headers: { <name>: <value> } } }`. `null` removes a secret. Left out, the saved value is kept while the provider's kind and base URL stay the same. Otherwise it is removed.
@@ -259,7 +259,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
   - The body is `{ provider: "<saved id>" }`, or for a provider not saved yet:
 
     ```text
-    { provider: { id?, kind, baseUrl?, referer?, title?, headers? },
+    { provider: { id?, kind, baseUrl?, headers? },
       secrets?: { apiKey, headers: { <name>: <value> } } }
     ```
 
@@ -284,9 +284,7 @@ curl -X PATCH "$SEPARE/v1/instance/ai?dryRun=true" \
   -d '{
     "providers": [{
       "id": "openrouter",
-      "kind": "openrouter",
-      "referer": "https://www.example.com",
-      "title": "Example CMS"
+      "kind": "openrouter"
     }],
     "models": [
       { "provider": "openrouter", "model": "anthropic/claude-sonnet-5-5" },
@@ -354,7 +352,7 @@ The calls, the facets and the usage take the same query parameters. Dimensions c
 Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `order` or dimension, a malformed cost or latency range, `from` after `to`, and `project` on a project route.
 
 - **GET `/v1/projects/:pid/ai`**: MCP: `get_settings { section: "ai" }`.
-  - `settings`: `enabled`, `models`, `budget`, `roles`, `knowledge` (`sources`), `logRetentionDays` and `privateMedia`. The assistant's name and switch are its [agent](#instructions-agents-and-runs), and the persona and AI context are [instructions](../../guides/ai-instructions.md).
+  - `settings`: `enabled`, `models`, `budget`, `roles`, `knowledge` (`sources`), `logRetentionDays` and `privateMedia`. The assistant's name and switch are its [agent](#instructions-agents-and-runs), how it answers is a [persona](#personas), and AI context is [instructions](../../guides/ai-instructions.md).
     - `models` is `null` (the instance chain), or model entries `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`.
     - `budget` is `{ limitUsd, period }` or `null`.
   - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`project`, `organization` or `instance`: [whose connection answers](../../guides/ai/projects.md#which-connection-answers)) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
@@ -369,7 +367,7 @@ Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `
   - `models` is `null`, or 1–10 entries `{ provider, model, vision?, priceInput?, priceOutput? }`. `provider` is a connection id of Server admin › AI, and `model` any model id it serves ([Project models](../../guides/ai/projects.md#project-models)).
   - `budget` is `null`, or `{ limitUsd, period }`. `period` is `day`, `week` or `month` (UTC). `limitUsd` runs from 0 (unlimited) to 1000000.
   - `roles` (built-in role names, and custom role ids or names), `knowledge` (existing datasets and document types) and `privateMedia` are the project admin's.
-  - `assistant` and `contexts` answer `400 invalid_ai_settings`, with a hint to `PUT …/ai/agents/assistant` and `POST …/ai/instructions`.
+  - `assistant`, `contexts` and `suggestions` answer `400 invalid_ai_settings`, with a hint to what to use instead.
   - The answer is the `GET` view plus `changed`, the fields that changed. A dry run adds `dryRun: true` and `preview`, the settings.
   - Errors: `400 invalid_ai_settings` (`details.field`) and `403 forbidden`.
   - Activity: `ai.settings_updated`, with `details.fields`.
@@ -766,7 +764,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   - Its role and scope must stay within your own access (`403 ai_agent_exceeds_owner`). You become its owner.
   - `autonomy: "auto"` needs `role: "editor"` (`422 ai_autonomy_not_allowed`). `models` is for instance admins only.
   - `instructions` is the agent's always-on text (an agent-level instruction, at most 8,000 characters).
-- **PUT `/v1/projects/:pid/ai/agents/:id`** (admin): a built-in agent changes `name`, `description` and `enabled`; other fields answer `422 ai_agent_setting_unavailable`. A custom agent changes every field but `slug`. Answers `{ agent, changed }`.
+- **PUT `/v1/projects/:pid/ai/agents/:id`** (admin): a built-in agent changes `description` and `enabled`, and `assistant` its `name` (the others' names are fixed); other fields answer `422 ai_agent_setting_unavailable`. A custom agent changes every field but `slug`. Answers `{ agent, changed }`.
   - Changing the role, scope or autonomy, or turning the agent on, makes you its owner.
   - Turning a custom agent off ends its queued and waiting runs at once; a working run stops before its next step.
 - **DELETE `/v1/projects/:pid/ai/agents/:id`** (admin, `?dryRun=true`): `{ deleted, agent }`. The credential and the agent's instructions go with it, active runs are cancelled, finished runs stay readable. Built-in agents answer `409 ai_agent_builtin`.

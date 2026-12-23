@@ -1,7 +1,7 @@
 // TES-551 (W-G2): Settings › AI › Agents: the project's built-in agents, `assistant` (the Studio assistant) and
-// `actions` (the ✨ AI actions and saved actions), each a card with its name, description, on/off switch (what turning
-// it off stops, said before it happens) and its own instructions (level agent: the assistant's persona, rules for every
-// generated text). Custom agents come with the agents module; the grid has room for them.
+// `actions` (the ✨ AI actions and saved actions), each a card with its description, on/off switch (what turning it off
+// stops, said before it happens) and its own instructions (level agent: rules for every generated text). TES-966: only
+// the assistant has a name to choose, and it takes no new instructions: how it answers is a persona; stored ones stay editable. Custom agents come with the agents module; the grid has room for them.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -74,7 +74,7 @@ export function AgentsView({ previewTo }: { previewTo?: (agent: AiAgent) => stri
             {builtins.map((a) => (
               <AgentCard key={a.id} agent={a} canWrite={canWrite} previewTo={previewTo?.(a)}
                 rows={(list.data?.instructions ?? []).filter((i) => i.level === 'agent' && i.agentId === a.id)} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()}
-                onOpen={(i) => setTarget({ kind: canWrite ? 'edit' : 'view', id: i.id })} onAdd={() => setTarget({ kind: 'new', defaults: { level: 'agent', agent: a.slug } })} />
+                onOpen={(i) => setTarget({ kind: canWrite ? 'edit' : 'view', id: i.id })} onAdd={a.kind === 'assistant' ? undefined : () => setTarget({ kind: 'new', defaults: { level: 'agent', agent: a.slug } })} />
             ))}
           </div>
         )}
@@ -85,12 +85,13 @@ export function AgentsView({ previewTo }: { previewTo?: (agent: AiAgent) => stri
 }
 
 function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetry, onOpen, onAdd }: {
-  agent: AiAgent; canWrite: boolean; previewTo?: string; rows: Instruction[]; loading: boolean; error: unknown; onRetry: () => unknown; onOpen: (i: Instruction) => void; onAdd: () => void
+  agent: AiAgent; canWrite: boolean; previewTo?: string; rows: Instruction[]; loading: boolean; error: unknown; onRetry: () => unknown; onOpen: (i: Instruction) => void; /** Left out: it takes no new instructions. */ onAdd?: () => void
 }) {
   const p = useProject()
   const qc = useQueryClient()
   const fixed = ABOUT[a.slug] ?? ABOUT[a.kind] // a module's built-in agent has its own entry (digest), before its kind's
   const about = fixed ?? { does: a.description, off: 'It stops at once.', autonomy: AUTONOMY_LABEL[a.autonomy as Autonomy] ?? a.autonomy }
+  const named = !fixed || a.kind === 'assistant'
   const [name, setName] = useState(a.name)
   const [description, setDescription] = useState(a.description)
   useEffect(() => { setName(a.name); setDescription(a.description) }, [a.name, a.description])
@@ -105,7 +106,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
   }
   const save = async () => {
     setBusy('save')
-    try { await agentsApi(p.pid).update(a.slug, { name: name.trim(), description: description.trim() }); await refresh(); toast.success(`${name.trim()} saved`) }
+    try { await agentsApi(p.pid).update(a.slug, { ...(named ? { name: name.trim() } : {}), description: description.trim() }); await refresh(); toast.success(`${name.trim()} saved`) }
     catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) } finally { setBusy(null) }
   }
   const toggle = async (on: boolean) => {
@@ -115,6 +116,8 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
     catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) } finally { setBusy(null) }
   }
   const Icon = agentIcon(a.kind)
+  const instructionsTo = p.to('settings', 'ai', 'instructions')
+  const personasTo = p.to('settings', 'ai', 'personas')
   const id = (s: string) => `agent-${a.slug}-${s}`
   return (
     <section className={cn('group/agent flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-150 dark:border-input dark:bg-secondary',
@@ -142,7 +145,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
           <dt className="text-muted-foreground">On its own</dt><dd>{about.autonomy}</dd>
           <dt className="text-muted-foreground">Version</dt><dd className="tabular-nums">v{a.version}</dd>
         </dl>
-        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (dirty && !nameBad) void save() }} aria-label={fixed ? `${a.name}: name` : `${a.name}: name and description`}>
+        {named && <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (dirty && !nameBad) void save() }} aria-label={fixed ? `${a.name}: name` : `${a.name}: name and description`}>
           <div className="grid gap-1.5">
             <Label htmlFor={id('name')}>Name</Label>
             <Input id={id('name')} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} disabled={!canWrite} aria-invalid={nameBad || undefined} data-testid="agent-name" />
@@ -159,14 +162,16 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
             <SaveBar variant="inline" dirty saving={busy === 'save'} disabled={!!busy || nameBad} onReset={() => { setName(a.name); setDescription(a.description) }} resetLabel="Undo"
               shortcut={false} guard={`The changes to the ${a.name} agent are not saved. Leave without saving?`} saveTestId="agent-save" />
           )}
-        </form>
-        <div className="grid gap-2 border-t pt-4">
+        </form>}
+        {a.kind === 'assistant' && !loading && !error && rows.length === 0 ? (
+          <p className="border-t pt-4 text-sm text-muted-foreground" data-testid="agent-voice">How it answers is a <Link to={personasTo} className="font-medium text-foreground underline underline-offset-2">persona</Link>. How to write here is a <Link to={instructionsTo} className="font-medium text-foreground underline underline-offset-2">project instruction</Link>.</p>
+        ) : <div className="grid gap-2 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-sm font-medium">Its instructions <span className="font-normal text-muted-foreground tabular-nums">{rows.length}</span></h4>
             <span className="flex-1" />
-            {canWrite && <Button variant="outline" size="sm" onClick={onAdd} data-testid="agent-add-instruction"><Plus />Add</Button>}
+            {canWrite && onAdd && <Button variant="outline" size="sm" onClick={onAdd} data-testid="agent-add-instruction"><Plus />Add</Button>}
           </div>
-          <p className="text-xs text-muted-foreground">{a.kind === 'assistant' ? 'Its persona and its job: tone, audience, what to focus on. They come after the binding policy and before the project’s instructions.' : a.slug === 'digest' ? 'Rules for every digest summary it writes, on top of the project’s instructions.' : 'Rules for everything the AI actions write, on top of the project’s instructions.'}</p>
+          <p className="text-xs text-muted-foreground">{a.kind === 'assistant' ? <>In every one of its prompts, whichever persona answers. New ones are not added here: how it answers is a <Link to={personasTo} className="underline underline-offset-2 hover:text-foreground">persona</Link>.</> : a.slug === 'digest' ? 'Rules for every digest summary it writes, on top of the project’s instructions.' : 'Rules for everything the AI actions write, on top of the project’s instructions.'}</p>
           {loading ? <Skeleton className="h-14 rounded-lg" /> : error ? <ErrorState size="compact" title="Its instructions could not be loaded" error={error} onRetry={onRetry} />
             : rows.length === 0 ? <EmptyState variant="card" size="compact" title="No instructions of its own" data-testid="agent-instructions-empty" />
             : (
@@ -186,7 +191,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
                 })}
               </ul>
             )}
-        </div>
+        </div>}
       </div>
       {previewTo && (
         <footer className="mt-auto flex justify-end border-t px-4 py-2.5">

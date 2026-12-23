@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Server AI: providers and models
@@ -40,7 +40,6 @@ Each provider has an `id` (lowercase, for example `openrouter` or `local`), whic
 - **OpenRouter** (`kind: "openrouter"`):
   - API key: required.
   - `baseUrl`: optional. Default `https://openrouter.ai/api/v1`.
-  - `referer`, `title`: optional [attribution](https://openrouter.ai/docs/app-attribution). They are sent as `HTTP-Referer` (your site's URL) and `X-OpenRouter-Title` (your app's name; `X-Title` is sent too).
   - Model: required, no default.
   - Accepts images: from OpenRouter's model list.
   - Cost: reported in every answer.
@@ -111,7 +110,7 @@ Every AI feature uses this default chain, unless a purpose has a chain of its ow
 
 ## A model per purpose
 
-A purpose can have its own models, next to the default chain. Use it for a cheaper model for translation, or a stronger one for the assistant.
+A purpose can have its own model, next to the default chain. Use it for a cheaper model for translation, or a stronger one for the assistant.
 
 There are three purposes:
 
@@ -121,7 +120,9 @@ There are three purposes:
 
 Everything else uses the default chain: AI actions, AI steps in automations, and plugins that call `ctx.llm`.
 
-`purposes` is stored next to `models`. Each purpose is a chain like `models`: the main model first, then the fallbacks. Each entry names an existing provider.
+The Studio sets one model per purpose. When it fails, the call fails: the default chain does not step in.
+
+`purposes` is stored next to `models`. Over the API, each purpose is a chain like `models`: the main model first, then fallbacks of its own. Each entry names an existing provider. The Studio shows a longer chain with all its models, to reorder or remove.
 
 ```json
 {
@@ -343,14 +344,14 @@ curl -X PATCH "$SEPARE/v1/instance/ai" \
   }'
 ```
 
-**OpenRouter** with attribution, and a second OpenRouter model as fallback:
+**OpenRouter**, with a second OpenRouter model as fallback:
 
 ```bash
 curl -X PATCH "$SEPARE/v1/instance/ai" \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{
     "providers": [
-      { "id": "openrouter", "kind": "openrouter", "referer": "https://www.example.com", "title": "Example CMS" }
+      { "id": "openrouter", "kind": "openrouter" }
     ],
     "models": [
       { "provider": "openrouter", "model": "anthropic/claude-sonnet-5-5" },

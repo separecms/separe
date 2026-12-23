@@ -84,7 +84,7 @@ interface ProviderInfo {
 export const PROVIDER_INFO: Record<LlmKind, ProviderInfo> = {
   anthropic: { label: 'Anthropic (Claude)', needsKey: true, needsBaseUrl: false, needsModel: false, defaultModel: DEFAULT_ANTHROPIC_MODEL, defaultBaseUrl: 'https://api.anthropic.com', description: 'Claude through the Messages API, with structured outputs. Every Claude model accepts images', vision: 'all', reportsCost: false, fields: ['apiKey', 'baseUrl', 'effort'] },
   openai: { label: 'OpenAI', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://api.openai.com/v1', description: 'GPT models through the Chat Completions API, with JSON schema output', vision: 'manual', reportsCost: false, fields: ['apiKey', 'baseUrl'] },
-  openrouter: { label: 'OpenRouter', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://openrouter.ai/api/v1', description: 'Hundreds of models (Claude, GPT, Gemini, Llama…) with one key. Image input and prices come from the model list; every answer reports its cost', vision: 'listed', reportsCost: true, fields: ['apiKey', 'baseUrl', 'referer', 'title'] },
+  openrouter: { label: 'OpenRouter', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://openrouter.ai/api/v1', description: 'Hundreds of models (Claude, GPT, Gemini, Llama…) with one key. Image input and prices come from the model list; every answer reports its cost', vision: 'listed', reportsCost: true, fields: ['apiKey', 'baseUrl'] },
   // TES-943: the OpenAI-compatible adapter with the address filled in; src/ai/ollama.ts knows the rest.
   ollama: { label: 'Ollama', needsKey: false, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'http://localhost:11434/v1', description: 'Models on your own computer or server. No key and no cost per call', vision: 'listed', reportsCost: false, fields: ['apiKey', 'baseUrl'] },
   'ollama-cloud': { label: 'Ollama Cloud', needsKey: true, needsBaseUrl: false, needsModel: true, defaultModel: null, defaultBaseUrl: 'https://ollama.com/v1', description: 'Large open models that run at Ollama, with one key from ollama.com', vision: 'listed', reportsCost: false, fields: ['apiKey'] },
@@ -101,9 +101,6 @@ export interface LlmConnection {
   baseUrl: string | null
   /** Anthropic only: low | medium | high | xhigh | max (default medium). */
   effort: string | null
-  /** OpenRouter attribution: HTTP-Referer (your site's URL) and X-OpenRouter-Title (its name). */
-  referer: string | null
-  title: string | null
   /** Custom endpoints: names of extra headers; the values are sealed secrets. */
   headers: string[]
 }
@@ -149,7 +146,7 @@ function connectedPurposes(purposes: LlmPurposes, providers: LlmConnection[]): L
   return out
 }
 
-const emptyConnection = (id: string, kind: LlmKind): LlmConnection => ({ id, kind, label: null, baseUrl: null, effort: null, referer: null, title: null, headers: [] })
+const emptyConnection = (id: string, kind: LlmKind): LlmConnection => ({ id, kind, label: null, baseUrl: null, effort: null, headers: [] })
 const emptyModel = (provider: string, model: string | null = null): LlmModelEntry => ({ provider, model, vision: null, visionDetected: null, priceInput: null, priceOutput: null })
 
 /** A stored row as settings (a row without the lists reads as no LLM). */
@@ -157,7 +154,8 @@ function normalizeStored(v: unknown): { settings: InstanceLlmSettings; secrets: 
   const raw = isObj(v) && isObj(v.settings) ? v.settings : {}
   if (!Array.isArray(raw.providers) || !Array.isArray(raw.models)) return { settings: defaultLlmSettings(), secrets: {} }
   const secrets: StoredSecrets = isObj(v) && isObj(v.secrets) ? { ...(v.secrets as StoredSecrets) } : {}
-  const providers = (raw.providers as unknown[]).filter(isObj).map((c) => ({ ...emptyConnection(String(c.id), c.kind as LlmKind), ...c, headers: Array.isArray(c.headers) ? c.headers.map(String) : [] }) as LlmConnection)
+  // TES-967: a connection stored with OpenRouter's site URL and app name reads without them.
+  const providers = (raw.providers as unknown[]).filter(isObj).map(({ referer: _r, title: _t, ...c }) => ({ ...emptyConnection(String(c.id), c.kind as LlmKind), ...c, headers: Array.isArray(c.headers) ? c.headers.map(String) : [] }) as LlmConnection)
   const models = (raw.models as unknown[]).filter(isObj).map((m) => ({ ...emptyModel(String(m.provider)), ...m }) as LlmModelEntry)
   const purposes: LlmPurposes = {}
   if (isObj(raw.purposes)) for (const p of AI_PURPOSES) {
@@ -253,13 +251,9 @@ async function assertAllowedHost(app: App, org: LlmOwner, url: string, field: st
 // ------------------------------------------------------------------------------------------------ building providers
 const baseUrlOf = (c: LlmConnection) => (c.baseUrl ?? PROVIDER_INFO[c.kind].defaultBaseUrl ?? '').replace(/\/$/, '')
 
-/** Request headers of a connection besides the key (OpenRouter attribution, a custom endpoint's extra headers). */
+/** Request headers of a connection besides the key (a custom endpoint's extra headers). */
 function connectionHeaders(c: LlmConnection, plain: PlainSecrets[string] | undefined): Record<string, string> {
   const h: Record<string, string> = {}
-  if (c.kind === 'openrouter') {
-    if (c.referer) h['HTTP-Referer'] = c.referer
-    if (c.title) { h['X-OpenRouter-Title'] = c.title; h['X-Title'] = c.title }
-  }
   if (c.kind === 'openai-compatible') for (const name of c.headers) { const v = plain?.headers[name]; if (v !== undefined) h[name] = v }
   return h
 }
@@ -595,7 +589,9 @@ const BASE_EXAMPLE: Record<LlmKind, string> = {
 /** One connection from a request body (validated; unknown fields refused). */
 function validateConnection(raw: unknown, at: string, fallbackId: string): LlmConnection {
   if (!isObj(raw)) throw invalid(at, 'must be an object', 'e.g. { "id": "openrouter", "kind": "openrouter" }')
-  const known = ['id', 'kind', 'label', 'baseUrl', 'effort', 'referer', 'title', 'headers']
+  const known = ['id', 'kind', 'label', 'baseUrl', 'effort', 'headers']
+  // TES-967
+  for (const k of ['referer', 'title']) if (k in raw) throw invalid(`${at}.${k}`, 'is not a provider field', `Leave ${k} out: Separe sends OpenRouter no site URL or app name. Provider fields: ${known.join(', ')}`)
   for (const k of Object.keys(raw)) if (!known.includes(k)) throw invalid(`${at}.${k}`, 'is not a provider field', `Provider fields: ${known.join(', ')}. Keys and header values go in secrets`)
   if (!(LLM_KINDS as readonly string[]).includes(raw.kind as string)) throw invalid(`${at}.kind`, `must be one of ${LLM_KINDS.join(', ')}`)
   const kind = raw.kind as LlmKind
@@ -606,11 +602,6 @@ function validateConnection(raw: unknown, at: string, fallbackId: string): LlmCo
   if (raw.effort !== undefined && raw.effort !== null) {
     if (kind !== 'anthropic') throw invalid(`${at}.effort`, 'is for Anthropic only')
     c.effort = effortOf(`${at}.effort`, raw.effort)
-  }
-  for (const f of ['referer', 'title'] as const) {
-    if (raw[f] === undefined || raw[f] === null || raw[f] === '') continue
-    if (kind !== 'openrouter') throw invalid(`${at}.${f}`, 'is for OpenRouter only (attribution)')
-    c[f] = f === 'referer' ? url(`${at}.referer`, raw.referer, 'Your site\'s URL, e.g. https://www.example.com') : str(`${at}.title`, raw.title, 100)
   }
   if (raw.headers !== undefined && raw.headers !== null) {
     if (!Array.isArray(raw.headers)) throw invalid(`${at}.headers`, 'must be a list of header names', 'e.g. ["X-Api-Key"]; the values go in secrets')

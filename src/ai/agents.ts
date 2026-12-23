@@ -3,9 +3,10 @@
 // M1 has the built-in agents only, created on first use for every project:
 //
 //   assistant   the Studio assistant (kind assistant, delegated, autonomy suggest: it reads and proposes). Its name and
-//               switch were settings.ai.assistant { name, enabled }; its persona is an agent-level instruction.
+//               switch were settings.ai.assistant { name, enabled }; how it answers is a persona (./personas.ts), and it
+//               takes no new agent-level instructions (TES-966; stored ones keep working).
 //   actions     the AI actions and saved actions (kind actions, delegated, single-shot). Its instructions are where an
-//               admin adds "for every generated text …".
+//               admin adds "for every generated text …". Its name is fixed (TES-966), like digest's.
 //
 // TES-551 (M2): custom agents (kind custom, their own credential, budgets, background runs) are in ./custom-agents.ts
 // and the `agents` module. Every save is a version (ai_agent_versions), like automations.
@@ -90,9 +91,14 @@ const DEFAULTS: Record<BuiltinAgent, Pick<AgentProfile, 'name' | 'description' |
     autonomy: 'suggest', tools: { toolsets: [] }, limits: { ...ACTION_LIMITS, maxOutputTokens: 600, maxWritesPerRun: 0 } },
 }
 
+/** TES-966: only the assistant has a name of its own (the panel's title). The other built-in agents keep the server's, whatever is stored. */
+export const hasFixedName = (a: { slug: string; kind: string }): boolean => a.kind !== 'custom' && a.slug !== 'assistant' && isBuiltinSlug(a.slug)
+/** An agent's name from its row (also for code that reads ai_agents itself: src/ai/log.ts). */
+export const agentNameOf = (r: { slug: string; kind: string; name: string }): string => (hasFixedName(r) ? DEFAULTS[r.slug as BuiltinAgent].name : r.name)
+
 type Row = Record<string, unknown>
 const fromRow = (r: Row): AgentProfile => ({
-  id: String(r.id), projectId: String(r.project_id), slug: String(r.slug), name: String(r.name), description: String(r.description ?? ''), icon: (r.icon as string | null) ?? null,
+  id: String(r.id), projectId: String(r.project_id), slug: String(r.slug), name: agentNameOf({ slug: String(r.slug), kind: String(r.kind), name: String(r.name) }), description: String(r.description ?? ''), icon: (r.icon as string | null) ?? null,
   kind: r.kind as AgentKind, enabled: r.enabled === 1 || r.enabled === true || r.enabled === '1', identity: r.identity === 'own' ? 'own' : 'delegated', credentialId: (r.credential_id as string | null) ?? null,
   tools: parseJsonColumn(r.tools, { toolsets: [] }), scope: parseJsonColumn(r.scope, {}), models: parseJsonColumn(r.models, null), autonomy: (AUTONOMY_LEVELS as readonly unknown[]).includes(r.autonomy) ? r.autonomy as Autonomy : 'approve',
   requireApproval: parseJsonColumn(r.require_approval, []), budget: parseJsonColumn(r.budget, null),
@@ -188,7 +194,7 @@ export const agentView = (a: AgentProfile) => ({
 const bad = (field: string, message: string, hint?: string) => new SepareError(400, 'invalid_ai_agent', `${field}: ${message}`, { details: { field }, hint: hint ?? 'docs/guides/ai-assistant.md#the-assistant-agent lists what a built-in agent may change' })
 
 /**
- * Change a built-in agent: name, description, enabled. M1 changes nothing else (custom agents, autonomy, tools and
+ * Change a built-in agent: name (the assistant's only), description, enabled. M1 changes nothing else (custom agents, autonomy, tools and
  * budgets come with the agents module). Returns the agent and the fields that changed; `dryRun` saves nothing.
  */
 export function updateAgent(app: App, access: Access, idOrSlug: string, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}): { agent: AgentProfile; changed: string[] } {
@@ -206,6 +212,9 @@ export function updateAgent(app: App, access: Access, idOrSlug: string, body: Re
   if ('name' in body) {
     const n = typeof body.name === 'string' ? body.name.trim() : ''
     if (!n || n.length > 60) throw bad('name', 'must be a name of 1 to 60 characters', 'For example "Assistant" or "Editor\'s helper"')
+    if (n !== a.name && hasFixedName(a)) {
+      throw new SepareError(422, 'ai_agent_setting_unavailable', `The name of the built-in agent ${a.slug} is fixed ("${a.name}")`, { details: { fields: ['name'] }, hint: 'Leave name out; enabled turns the agent on or off. Only the assistant and custom agents have a name you choose' })
+    }
     next.name = n
   }
   if ('description' in body) {
@@ -227,10 +236,10 @@ export function updateAgent(app: App, access: Access, idOrSlug: string, body: Re
   return { agent: saved, changed }
 }
 
-/** Settings as code and the seed: set a built-in agent's name and switch without an access (no activity entry). */
+/** Settings as code and the seed: set a built-in agent's switch (and the assistant's name) without an access (no activity entry). */
 export function setBuiltin(app: App, projectId: string, slug: BuiltinAgent, v: { name?: string; enabled?: boolean }) {
   const a = builtinAgent(app, projectId, slug)
-  const name = typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 60) : a.name
+  const name = !hasFixedName(a) && typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 60) : a.name
   const enabled = typeof v.enabled === 'boolean' ? v.enabled : a.enabled
   if (name === a.name && enabled === a.enabled) return a
   stmt(app.admin.db, 'UPDATE ai_agents SET name = ?, enabled = ?, version = version + 1, updated_at = ? WHERE id = ?').run(name, enabled ? 1 : 0, nowIso(), a.id)

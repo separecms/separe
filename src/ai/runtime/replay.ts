@@ -3,7 +3,7 @@
 // agent would do with another model or other instructions before changing the agent:
 //
 //   mode       dry_run (the default: tools that change something only check the change), proposals (every change
-//              waits as a proposal; the project's "apply" rules for suggestions never apply to a replay) or live (the
+//              waits as a proposal) or live (the
 //              autonomy of the run it replays, never above the agent's now)
 //   model      one of the models the project may use (its own set, else the server's), as "<connection>/<model>"
 //   instructions  the agent's own instructions for this run only (nothing is stored; the agent keeps its own)

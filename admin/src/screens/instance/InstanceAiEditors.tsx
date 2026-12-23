@@ -31,7 +31,7 @@ const KIND_HINT: Record<LlmKind, string> = {
   'ollama-cloud': 'A key from ollama.com/settings/keys. The address is filled in.',
   'openai-compatible': 'Any endpoint with /chat/completions and JSON schema output: LM Studio, vLLM or a gateway.',
 }
-const ADVANCED_HINT: Partial<Record<LlmKind, string>> = { anthropic: 'Base URL, effort', openai: 'Base URL', openrouter: 'Base URL, how your app shows on OpenRouter', 'ollama-cloud': 'Base URL', 'openai-compatible': 'Extra headers' }
+const ADVANCED_HINT: Partial<Record<LlmKind, string>> = { anthropic: 'Base URL, effort', openai: 'Base URL', openrouter: 'Base URL', 'ollama-cloud': 'Base URL', 'openai-compatible': 'Extra headers' }
 const CUSTOM_PRESETS = [
   { label: 'LM Studio', url: 'http://localhost:1234/v1' },
   { label: 'vLLM', url: 'http://localhost:8000/v1' },
@@ -82,7 +82,7 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
   return (
     <section className="min-w-0 rounded-lg border bg-background" data-testid="instance-ai-provider-card" data-kind={conn.kind} data-id={conn.id} aria-label={`${providerName(conn)} provider`}>
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
-        <Select value={conn.kind} onValueChange={(k) => onChange({ id: conn.id, kind: k as LlmKind, label: null, baseUrl: null, effort: null, referer: null, title: null, headers: [] })}>
+        <Select value={conn.kind} onValueChange={(k) => onChange({ id: conn.id, kind: k as LlmKind, label: null, baseUrl: null, effort: null, headers: [] })}>
           <SelectTrigger size="sm" className="w-full font-medium sm:w-60" aria-label="Provider kind" data-testid="instance-ai-provider-kind"><SelectValue /></SelectTrigger>
           <SelectContent>{KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>)}</SelectContent>
         </Select>
@@ -113,7 +113,7 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
           </div>
         </div>
         {hasAdvanced && (
-          <Advanced testId="instance-ai-connection-advanced" hint={ADVANCED_HINT[conn.kind]} inUse={!!conn.effort || !!conn.referer || !!conn.title || conn.headers.length > 0 || (!addressFirst && !!conn.baseUrl)}>
+          <Advanced testId="instance-ai-connection-advanced" hint={ADVANCED_HINT[conn.kind]} inUse={!!conn.effort || conn.headers.length > 0 || (!addressFirst && !!conn.baseUrl)}>
             {conn.kind !== 'openai-compatible' && <div className="grid gap-3 sm:grid-cols-2">
               {!addressFirst && <Field label="Base URL" className="sm:col-span-2" hint="Only for a gateway in front of the provider.">
                 <Input value={conn.baseUrl ?? ''} onChange={(e) => set('baseUrl', e.target.value.trim() || null)} placeholder={info.defaultBaseUrl ?? 'https://llm.example.com/v1'} autoComplete="off" inputMode="url" data-testid="instance-ai-base-url" />
@@ -125,16 +125,6 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
                   <SelectContent>{view.efforts.map((e) => <SelectItem key={e} value={e}>{e === 'medium' ? 'medium (default)' : e}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-            )}
-            {conn.kind === 'openrouter' && (
-              <>
-                <Field label="Site URL (optional)" hint="Sent as HTTP-Referer: your app on OpenRouter's rankings.">
-                  <Input value={conn.referer ?? ''} onChange={(e) => set('referer', e.target.value.trim() || null)} placeholder="https://www.example.com" autoComplete="off" inputMode="url" data-testid="instance-ai-referer" />
-                </Field>
-                <Field label="App name (optional)" hint="Sent as X-OpenRouter-Title.">
-                  <Input value={conn.title ?? ''} onChange={(e) => set('title', e.target.value || null)} placeholder="Example CMS" autoComplete="off" data-testid="instance-ai-title" />
-                </Field>
-              </>
             )}
             </div>}
             {conn.kind === 'openai-compatible' && (

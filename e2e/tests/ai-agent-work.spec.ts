@@ -2,7 +2,6 @@
 // called and nothing is saved:
 //   - the SEO reviewer's page: Trust per action (the seeded choices, a change and Undo) and Quiet hours;
 //   - its standing goal in mode Propose fixes, and the mode in the goal dialog;
-//   - Settings › AI › Agent suggestions with the seeded rule;
 //   - the Editor in chief's run: its Replays, the replay's page names the run it replays, and the Replay dialog (Dry run
 //     by default), closed with Escape.
 import { test, expect, PID } from '../support/fixtures.ts'
@@ -45,16 +44,6 @@ test('trust per action and quiet hours on the agent page; a goal that proposes f
   await expect(dialog).toContainText('starts the fixes as proposals')
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-})
-
-test('agent suggestions in Settings › AI', async ({ page }) => {
-  await page.goto(studio('/settings/ai'))
-  const card = page.getByTestId('ai-suggestions')
-  await expect(card).toBeVisible()
-  const rule = card.getByTestId('ai-suggestion-rule')
-  await expect(rule).toHaveCount(1)
-  await expect(rule.getByTestId('ai-suggestion-field')).toHaveValue('slug')
-  await expect(rule.getByTestId('ai-suggestion-mode')).toContainText('Hide')
 })
 
 test('a run with a replay, and the Replay dialog', async ({ page, api }) => {

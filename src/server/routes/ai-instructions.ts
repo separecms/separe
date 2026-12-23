@@ -170,7 +170,7 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
       return { level: 'dataset', projectId: a.projectId, dataset: b.dataset }
     }
     if (level === 'agent') {
-      if (typeof b.agent !== 'string' || !b.agent) throw new SepareError(400, 'invalid_ai_instruction', 'agent: an agent instruction names its agent', { details: { field: 'agent' }, hint: 'Send { "level": "agent", "agent": "assistant", … } (GET …/ai/agents lists them)' })
+      if (typeof b.agent !== 'string' || !b.agent) throw new SepareError(400, 'invalid_ai_instruction', 'agent: an agent instruction names its agent', { details: { field: 'agent' }, hint: 'Send { "level": "agent", "agent": "actions", … } (GET …/ai/agents lists them)' })
       return { level: 'agent', projectId: a.projectId, agentId: getAgent(app, a.projectId, b.agent).id }
     }
     throw new SepareError(400, 'invalid_ai_instruction', `level: ${JSON.stringify(level)} is not a project level`, { details: { field: 'level' }, hint: 'Project routes take level project, dataset or agent; instance and organization instructions have their own routes (/v1/instance/ai/instructions, /v1/organizations/<id>/ai/instructions)' })
