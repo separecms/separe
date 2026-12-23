@@ -15,6 +15,7 @@ Summary:
 
 ### Fixed
 - The **Domain check** card in Settings › Email has its inner spacing.
+- **SEO › Share images › Site name** can be edited again. What you typed was not shown and not saved.
 
 ### Upgrade notes
 - **A moved name shows in more places.** The display name is also what the Studio shows for the project in its lists and sidebar. Change or clear it in **Settings › General › Brand**.
