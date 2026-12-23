@@ -9,7 +9,7 @@ import { agents } from '../../agent/index.ts'
 import type { CredentialScope, PartInput, PersonalToken } from '../../agent/credentials.ts'
 import { credentialReach, personalAgentAccessAllowed } from '../../agent/reach.ts' // TES-446
 import { assertAgentCredentialsAllowed } from '../../auth/two-factor-policy.ts' // TES-835
-import { normalizePolicy, withCreator, describePolicy, storedPolicy, TOOL_GROUPS, POLICY_PRESETS } from '../../mcp/policy.ts'
+import { EMPTY_POLICY, normalizePolicy, withCreator, describePolicy, storedPolicy, TOOL_GROUPS, POLICY_PRESETS } from '../../mcp/policy.ts'
 import { describeOrigin } from '../../agent/origin.ts' // WS-G (TES-208)
 import { catalogFor } from '../../mcp/server.ts'
 import { toolsetCatalog } from '../../mcp/toolsets.ts' // TES-713
@@ -42,7 +42,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     return p.user
   }
   /** The calling agent's own policy (a token principal carries it), to cap what it may grant to others. */
-  const callerPolicy = (a: Access) => (a.principal.kind === 'token' ? a.principal.token.agentPolicy ?? null : null)
+  const callerPolicy = (a: Access) => (a.principal.kind === 'token' ? a.principal.token.agentPolicy ?? EMPTY_POLICY : null)
   const callerTokenId = (a: Access) => (a.principal.kind === 'token' ? a.principal.token.id : null)
 
   // ---------------------------------------------------------------- catalog

@@ -28,6 +28,7 @@ import { AssetAiMenu, AssetAiProvider } from './ai'
 import { useAssetSections, type AssetSectionContext, type ResolvedSection } from './sections'
 import { DeleteAssetsDialog, ReplaceAssetDialog } from './dialogs'
 import { ImageEditorDialog, isEditableImage } from './ImageEditor' // TES-547
+import { PrivateLock } from './visibility' // TES-982
 import { KIND_ICONS, KIND_LABELS, assetFacts, assetKind, assetName, isAnimatedAsset } from './shared'
 import { openItemsExport } from '@/components/items/store' // TT
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -222,7 +223,8 @@ function DetailHeader({ detail, page, nav, back, canWrite, onUse, fullPageHref, 
       {back && <><AssetBack back={back} /><span className="h-6 w-px shrink-0 bg-border" aria-hidden /></>}
       <span className="hidden size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 sm:flex"><KindIcon className="size-4 text-muted-foreground" /></span>
       <div className="min-w-0 flex-1">
-        {page ? <h1 className="truncate text-base font-semibold" data-testid="asset-detail-title">{assetName(a)}</h1> : <h2 className="truncate text-sm font-semibold sm:text-base" data-testid="asset-detail-title">{assetName(a)}</h2>}
+        {page ? <h1 className="flex min-w-0 items-center gap-1.5 text-base font-semibold" data-testid="asset-detail-title"><span className="truncate">{assetName(a)}</span><PrivateLock of={a} /></h1>
+          : <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold sm:text-base" data-testid="asset-detail-title"><span className="truncate">{assetName(a)}</span><PrivateLock of={a} /></h2>}
         <p className="truncate text-xs text-muted-foreground">{KIND_LABELS[kind]} · {assetFacts(a)} · <TimeAgo date={a._createdAt} /></p>
       </div>
       {nav && (nav.prev || nav.next) && (

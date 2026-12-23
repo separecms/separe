@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DataTable, type Column } from '@/components/app/data-table'
@@ -30,7 +31,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { FolderBreadcrumb, FolderTree, MoveToDialog, SubfolderTiles, isAssetDrag, startAssetDrag, useFolderActions, useFolderIndex } from '@/components/media/folders' // TES-546
-import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, downloadZip, filtersFromParams, filtersToParams, mediaApi, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters } from '@/components/media/api'
+import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, downloadZip, filtersFromParams, filtersToParams, mediaApi, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters, type Visibility } from '@/components/media/api'
+import { NEEDS_PUBLISH, PrivateLock, useVisibility } from '@/components/media/visibility' // TES-982
 import { ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
 import { MediaListHeader } from '@/components/media/MediaListHeader' // TES-779
 import { useListDisplay, type ListDisplay } from '@/components/app/list-header'
@@ -228,12 +230,17 @@ export function MediaPage() {
   const dragDepth = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const { upload, pending } = useUploader(undefined, { folder: uploadFolder, onReview: (d) => openAsset(d._id) }) // TES-548: Review opens the file with its look-alikes
+  // TES-982: new files get the project's setting; the menu next to Upload offers the other state. In a private folder every
+  // file is private, so there is nothing to choose.
+  const uploadAs = useRef<Visibility | undefined>(undefined)
+  const pickFiles = (as?: Visibility) => { uploadAs.current = as; fileInput.current?.click() }
+  const otherVisibility: Visibility | null = uploadFolder && folders.byId.get(uploadFolder)?.visibility === 'private' ? null : p.project.settings.media?.newFiles === 'private' ? 'public' : 'private'
   // TES-546: dragging a library file onto a folder is not an upload (an image drag also carries `Files`).
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files') && !isAssetDrag(e)
   const onDragEnter = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDrag(true) }
   const onDragLeave = () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDrag(false) }
   const onDrop = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current = 0; setDrag(false); upload(e.dataTransfer.files) }
-  const narrowed = !!(filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.alt || filters.duplicates || filters.similarTo || filters.date)
+  const narrowed = !!(filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.visibility || filters.alt || filters.duplicates || filters.similarTo || filters.date)
   const filtered = !!filters.q || narrowed
   const clearAll = () => setFilters({ q: '', ...NO_FILTERS })
   // TES-825: an empty library is only its empty state: no toolbar, no folder row (nothing to filter, sort or select).
@@ -271,8 +278,18 @@ export function MediaPage() {
               <DropdownMenuItem onSelect={openItemsImport}><FileArchive />From an export archive…</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button onClick={() => fileInput.current?.click()} disabled={pending > 0}>{pending > 0 ? <Loader2 className="animate-spin" /> : <Upload />}{pending > 0 ? `Uploading ${pending}…` : uploadFolder ? 'Upload here' : 'Upload'}</Button>
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = '' }} data-testid="media-upload-input" />
+          <div className="flex">
+            <Button onClick={() => pickFiles()} disabled={pending > 0} className={cn(otherVisibility && 'rounded-r-none')}>{pending > 0 ? <Loader2 className="animate-spin" /> : <Upload />}{pending > 0 ? `Uploading ${pending}…` : uploadFolder ? 'Upload here' : 'Upload'}</Button>
+            {otherVisibility && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button size="icon" disabled={pending > 0} className="rounded-l-none border-l border-l-primary-foreground/25" aria-label="More ways to upload" data-testid="media-upload-menu"><ChevronDown /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuItem onSelect={() => pickFiles(otherVisibility)} data-testid="media-upload-other">{otherVisibility === 'private' ? <Lock /> : <LockOpen />}Upload as {otherVisibility} files…</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { upload(e.target.files, { visibility: uploadAs.current }); uploadAs.current = undefined; e.target.value = '' }} data-testid="media-upload-input" />
           </>}
         </>} />
 
@@ -287,7 +304,7 @@ export function MediaPage() {
           <h2 className="text-sm font-semibold">Storage overview</h2>
           <ViewToggle view="storage" onView={setView} />
         </div>
-        <StorageView onShow={showFiltered} onOpen={openAsset} onUpload={canWrite ? () => fileInput.current?.click() : undefined} />
+        <StorageView onShow={showFiltered} onOpen={openAsset} onUpload={canWrite ? () => pickFiles() : undefined} />
       </> : <div className="min-w-0 space-y-5">
       {/* TES-825: at the top level the pane's tree already says "All files"; the breadcrumb shows inside a folder. */}
       {!emptyLibrary && (!wide || !!folder) && <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
@@ -311,10 +328,10 @@ export function MediaPage() {
           filtered
             ? <NoMatches query={filters.q} filtered={narrowed} onClear={clearAll} />
             : folder ? <EmptyState icon={FolderOpen} title={folder === ROOT_FOLDER ? 'Every file is in a folder' : folders.children.get(folder)?.length ? 'No files directly in this folder' : 'This folder is empty'} variant="card" className="py-12"
-                action={canWrite && folder !== ROOT_FOLDER && <Button onClick={() => fileInput.current?.click()}><Upload />Upload here</Button>}>
+                action={canWrite && folder !== ROOT_FOLDER && <Button onClick={() => pickFiles()}><Upload />Upload here</Button>}>
                 {folder === ROOT_FOLDER ? 'Files you upload outside a folder show here.' : 'Drag files here from another folder, use “Move to…” on a selection, or upload new ones.'}</EmptyState>
             : <EmptyState icon={UploadCloud} title="No files yet" variant="card" className="py-16"
-                action={canWrite && <Button onClick={() => fileInput.current?.click()}><Upload />Upload files</Button>}>Drag images, PDFs, documents, video or audio anywhere on this page, or use Upload.</EmptyState>
+                action={canWrite && <Button onClick={() => pickFiles()}><Upload />Upload files</Button>}>Drag images, PDFs, documents, video or audio anywhere on this page, or use Upload.</EmptyState>
         ) : (
           <div ref={gridRef} role={view === 'grid' ? 'grid' : undefined} aria-label="Media files" aria-multiselectable="true" className={cn(view === 'grid' && GRID, list.isPlaceholderData && 'opacity-60 transition-opacity')}>
             {view === 'grid'
@@ -382,7 +399,7 @@ const MEDIA_GROUP: Record<string, { label: string; key: (a: LibraryAsset) => str
 }
 const MEDIA_DISPLAY = {
   groups: Object.entries(MEDIA_GROUP).map(([id, g]) => ({ id, label: g.label })),
-  properties: [{ id: 'kind', label: 'Kind' }, { id: 'size', label: 'Size' }, { id: 'dimensions', label: 'Dimensions' }, { id: 'uploaded', label: 'Uploaded' }, { id: 'used', label: 'Used by' }],
+  properties: [{ id: 'kind', label: 'Kind' }, { id: 'size', label: 'Size' }, { id: 'dimensions', label: 'Dimensions' }, { id: 'uploaded', label: 'Uploaded' }, { id: 'visibility', label: 'Visibility' }, { id: 'used', label: 'Used by' }],
 } satisfies ListDisplaySpec
 
 function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, onKey, onDragStart }: {
@@ -403,7 +420,7 @@ function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, on
           <button type="button" data-index={i} tabIndex={i === focusIdx ? 0 : -1} onKeyDown={(e) => onKey(i, e)} onClick={(e) => { e.stopPropagation(); onClick(i, e) }}
             className="flex w-full min-w-0 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <span className={cn('flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border [&_svg]:size-4', checker)}><AssetVisual asset={a} size={80} iconClassName="[&>span]:hidden" /></span>
-            <span className="min-w-0"><span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium">{assetName(a)}</span>{isAnimatedAsset(a) && <span className="shrink-0 rounded bg-muted px-1 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase" title={animationFacts(a)} data-testid="asset-animated-badge">{animationLabel(a)}</span>}</span><span className="block truncate text-xs text-muted-foreground @2xl:hidden">{KIND_LABELS[a.kind]} · {assetFacts(a)}</span>{a.title && a.originalFilename && <span className="hidden truncate text-xs text-muted-foreground @2xl:block">{a.originalFilename}</span>}</span>
+            <span className="min-w-0"><span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium">{assetName(a)}</span><PrivateLock of={a} />{isAnimatedAsset(a) && <span className="shrink-0 rounded bg-muted px-1 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase" title={animationFacts(a)} data-testid="asset-animated-badge">{animationLabel(a)}</span>}</span><span className="block truncate text-xs text-muted-foreground @2xl:hidden">{KIND_LABELS[a.kind]} · {assetFacts(a)}</span>{a.title && a.originalFilename && <span className="hidden truncate text-xs text-muted-foreground @2xl:block">{a.originalFilename}</span>}</span>
           </button>
         ) },
         { id: 'kind', header: 'Kind', width: '6rem', showFrom: '2xl', className: 'text-muted-foreground', cell: (a) => KIND_LABELS[a.kind] },
@@ -414,10 +431,24 @@ function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, on
           return m?.pages ? `${m.pages} pages` : m?.duration ? formatDuration(m.duration) + (m.dimensions ? ` · ${m.dimensions.width}×${m.dimensions.height}` : '') : m?.dimensions ? `${m.dimensions.width} × ${m.dimensions.height}` : '—'
         } },
         { id: 'uploaded', header: 'Uploaded', width: '9rem', showFrom: 'lg', className: 'text-muted-foreground', cell: (a) => <span title={fullDate(a._createdAt)}>{dateOnly(a._createdAt)}</span> },
+        { id: 'visibility', header: 'Visibility', width: '6rem', showFrom: '3xl', className: 'text-muted-foreground', cell: (a) => (a.visibility === 'private' ? <span className="text-foreground">Private</span> : 'Public') }, // TES-982
         { id: 'used', header: <><span className="sr-only @lg:not-sr-only">Used by</span><span className="@lg:hidden" aria-hidden>Used</span></>, width: '5rem', align: 'right', className: 'tabular-nums',
           cell: (a) => <span className={cn(!a.usageCount && 'text-muted-foreground')}>{a.usageCount || '—'}</span> },
       ] satisfies Column<LibraryAsset>[])} />
   )
+}
+
+/** TES-982: Make private / Make public for the selection: each shows while it would change something. */
+function BulkVisibility({ selected }: { selected: LibraryAsset[] }) {
+  const access = useVisibility()
+  const [busy, setBusy] = useState(false)
+  const ids = selected.map((a) => a._id)
+  const set = async (to: Visibility) => { setBusy(true); await access.setFiles(ids, to); setBusy(false) }
+  const open = selected.some((a) => a.ownVisibility !== 'private'), closed = selected.some((a) => a.ownVisibility === 'private')
+  return <>
+    {open && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void set('private')} aria-label="Make private" data-testid="bulk-make-private"><Lock /><span className="hidden sm:inline">Make private</span></Button>}
+    {closed && <Button size="sm" variant="ghost" disabled={busy || !access.canOpen} title={access.canOpen ? undefined : NEEDS_PUBLISH} onClick={() => void set('public')} aria-label="Make public" data-testid="bulk-make-public"><LockOpen /><span className="hidden sm:inline">Make public</span></Button>}
+  </>
 }
 
 /** The bulk actions of the selected files: the list header's bulk bar holds them (TES-779). */
@@ -458,6 +489,7 @@ function BulkActions({ selected, canWrite, onDelete, onMove }: { selected: Libra
           </Popover>
         )}
         {canWrite && <Button size="sm" variant="ghost" onClick={onMove} aria-label="Move to…" data-testid="bulk-move"><FolderInput /><span className="hidden sm:inline">Move to…</span></Button>}{/* TES-546 */}
+        {canWrite && <BulkVisibility selected={selected} />}
         {canWrite && <BulkCredits ids={ids} />}{/* TES-542 */}
         {canWrite && <BulkAi assets={selected} />}
         <PluginMediaActions placement="selection" assets={selected} />{/* 0.30 */}
@@ -472,14 +504,15 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const p = useProject()
   const invalidate = useInvalidateMedia()
   const [url, setUrl] = useState('')
+  const [closed, setClosed] = useState(false) // TES-982
   const [busy, setBusy] = useState(false)
   const submit = async () => {
     setBusy(true)
     try {
-      const r = await p.papi.importUrl(p.ds, url)
+      const r = await p.papi.importUrl(p.ds, url, closed ? { visibility: 'private' } : {})
       toast.success(`Imported ${r.document?.originalFilename ?? 'asset'}`)
       invalidate()
-      setUrl(''); onOpenChange(false)
+      setUrl(''); setClosed(false); onOpenChange(false)
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
@@ -491,6 +524,7 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
             <DialogDescription>The server downloads the file (30 s timeout). Private and loopback addresses are refused.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2"><Label htmlFor="import-url">Public URL</Label><Input id="import-url" type="url" required autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/photo.jpg" /></div>
+          {p.project.settings.media?.newFiles !== 'private' && <Label className="flex items-center gap-2.5 font-normal"><Checkbox checked={closed} onCheckedChange={(v) => setClosed(v === true)} data-testid="import-private" />Import as a private file</Label>}
           <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={busy || !url}>{busy && <Loader2 className="animate-spin" />}Import</Button></DialogFooter>
         </form>
       </DialogContent>

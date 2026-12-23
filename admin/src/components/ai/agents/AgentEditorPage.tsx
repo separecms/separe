@@ -62,6 +62,8 @@ import { AgentActivity, settingsLine } from './AgentActivity' // TES-772
 import { AbilityList, UnreadableTypes } from './Abilities' // TES-935
 import { slugify } from '@/lib/slug'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { PRIVATE_MEDIA } from '@/components/access/TypeScopeEditor' // TES-982
+import { PUBLIC_MEDIA, PUBLIC_MEDIA_RUNS } from '@/lib/agent'
 
 interface Draft {
   slug: string; slugTouched: boolean; name: string; description: string; enabled: boolean; role: AgentRole; instructions: string
@@ -275,9 +277,9 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const approvalOptions: PickOption[] = [{ value: 'writes', label: 'Every change' }, ...(groups.some((g) => g.value === 'admin') ? [] : [{ value: 'admin', label: 'Project administration' }]), ...groups, ...tools]
   const datasetOptions: PickOption[] = p.datasets.map((x) => ({ value: x.name, label: x.name }))
   const typeOptions: PickOption[] = documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name, ...(isPrivate(t) ? { hint: 'Private: only when it is named here' } : {}) }))
-  const readOptions: PickOption[] = [{ value: '*', label: 'Every type', hint: 'Without private content' }, ...typeOptions]
+  const readOptions: PickOption[] = [{ value: '*', label: 'Every type', hint: 'Without private content' }, { value: PRIVATE_MEDIA, label: 'Private media files', hint: 'Files and folders of the media library set to private' }, ...typeOptions]
   // Naming a private type on top of "every type" adds it; naming another type means only that one.
-  const setRead = (v: string[]) => set({ readTypes: !d.readTypes.length && v.length === 1 && documentTypes(p.schema).some((t) => t.name === v[0] && isPrivate(t)) ? ['*', ...v] : v.length === 1 && v[0] === '*' ? [] : v })
+  const setRead = (v: string[]) => set({ readTypes: !d.readTypes.length && v.length === 1 && (v[0] === PRIVATE_MEDIA || documentTypes(p.schema).some((t) => t.name === v[0] && isPrivate(t))) ? ['*', ...v] : v.length === 1 && v[0] === '*' ? [] : v })
   // A viewer does not read form submissions, so naming a form would open nothing.
   const openable = (abilities?.unreadable ?? []).filter((t) => !(t.form && d.role === 'viewer') && !d.readTypes.includes(t.type))
   const disabled = !canWrite
@@ -468,11 +470,16 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
 
         <SectionCard title="Per action" description="Change one action, whatever the level says. Deleting, people, tokens, agents, settings and AI setup always wait for a person.">
           <div className="grid gap-5">
+            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">{/* TES-982: asks at every level, unless an admin turns it off */}
+              <Label htmlFor={fid('media-public')} className="flex-col items-start gap-0.5"><span>Ask before it makes media public</span><span className="font-normal text-xs text-muted-foreground">A private file becomes public: also with a move out of a private folder. Off: the level above and the media action decide.</span></Label>
+              <Switch id={fid('media-public')} checked={!d.requireApproval.includes(PUBLIC_MEDIA_RUNS)} disabled={disabled} data-testid="agent-media-public"
+                onCheckedChange={(v) => set({ requireApproval: [...d.requireApproval.filter((x) => x !== PUBLIC_MEDIA && x !== PUBLIC_MEDIA_RUNS), ...(v ? [] : [PUBLIC_MEDIA_RUNS])] })} />
+            </div>
             <TrustPerAction d={d} set={set} abilities={abilities} disabled={disabled} fid={fid} error={err('trust')} />
             <div className="grid gap-1.5">
               <Label htmlFor={fid('approval')}>Also ask a person first</Label>
-              <MultiPicker id={fid('approval')} label="Also ask a person first" values={d.requireApproval.filter((x) => !TRUST_ACTIONS.some((a) => a.entry === x))} options={approvalOptions.filter((o) => !TRUST_ACTIONS.some((a) => a.entry === o.value))}
-                onChange={(v) => set({ requireApproval: [...d.requireApproval.filter((x) => TRUST_ACTIONS.some((a) => a.entry === x)), ...v] })} placeholder="Add a tool or group" free disabled={disabled} />
+              <MultiPicker id={fid('approval')} label="Also ask a person first" values={d.requireApproval.filter(extraApproval)} options={approvalOptions.filter((o) => extraApproval(o.value))}
+                onChange={(v) => set({ requireApproval: [...d.requireApproval.filter((x) => !extraApproval(x)), ...v] })} placeholder="Add a tool or group" free disabled={disabled} />
               <p className="text-xs text-muted-foreground">Tools and groups beyond the actions above. Their calls wait for a person at every level. “Every change” covers the four actions too. The ask-first list of whoever starts a run adds to it.</p>
             </div>
           </div>
@@ -690,4 +697,6 @@ function TrustPerAction({ d, set, abilities, disabled, fid, error }: { d: Draft;
     </fieldset>
   )
 }
+/** An entry of the ask-first list that no row above it stands for. */
+const extraApproval = (e: string) => e !== PUBLIC_MEDIA && e !== PUBLIC_MEDIA_RUNS && !TRUST_ACTIONS.some((a) => a.entry === e)
 const OUTCOME_LABEL = { can: 'It does this alone.', asks: 'It asks a person first.', cannot: 'It cannot do this.' } as const

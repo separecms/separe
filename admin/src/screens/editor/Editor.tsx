@@ -113,6 +113,7 @@ import { CommentsButton, EditorCommentsPanel, useEditorComments } from '@/compon
 import { LockBadge, RestrictedBadge, ShareButton, useDocumentAccess, useLockActions } from '@/components/sharing/Share' // TES-556, TES-852
 import { editorsPhrase, LEVEL_LABEL } from '@/lib/sharing' // TES-852
 import { StatePanel } from '@/components/app/StateScreen' // TES-808
+import { usePrivateFilesCheck } from '@/components/media/visibility' // TES-982
 
 function docTitle(t: TypeDef, doc: Record<string, any> | null, locale: string) {
   if (!doc) return ''
@@ -402,6 +403,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     if (choice !== 'minor') { await p.papi.actions(p.ds, [{ actionType: 'separe.action.document.correction', publishedId: id, kind: choice.kind, text: choice.text }]); await reload() }
     return true
   }
+  const privateFilesOk = usePrivateFilesCheck()
   const publish = async (exception?: { reason: string }) => { let done = false; await run('publish', async () => {
     if (!(await autosave.flush())) return
     const r = await p.papi.info(p.ds, id)
@@ -416,6 +418,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       return
     }
     if (!r.draft) { toast('Nothing to publish'); return }
+    if (!(await privateFilesOk(r.validation.warnings))) return // TES-982: the website would not show them
     if (!exception && needsReview(r)) { if (r.review!.state === 'open') toast('The review was requested already'); else if (await noteBeforeReview(r)) setReviewOpen(true); return } // TES-584
     if (scheduleAt) {
       // The schedule publishes the draft as it is then; an earlier pending publish of this document is replaced.

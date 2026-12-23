@@ -12,7 +12,7 @@ import { validateDocument, type ValidationContext } from '../schema/validate.ts'
 import type { TypeDef, ValidationResult } from '../schema/types.ts'
 import { normalizeDocument, type NormalizeCtx } from './normalize.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
-import { canReadPrivate } from './visibility.ts' // WS-I
+import { canReadPrivate, isPrivateLibraryFile } from './visibility.ts' // WS-I; TES-982
 import { can, type Access } from '../auth/permissions.ts' // TES-482 (N3)
 import { sameUniquenessScope } from '../schema/i18n.ts' // WS-C
 import { siteIds, siteLocales } from './i18n.ts'
@@ -190,7 +190,7 @@ export class ContentValidation extends ContentViews {
       },
       lookup: (id) => {
         const d = state(id) ?? (forPublish ? undefined : state(draftOf(id)))
-        return d ? { _type: d._type, mimeType: d.mimeType as string | undefined, size: typeof d.size === 'number' ? d.size : undefined,
+        return d ? { _type: d._type, mimeType: d.mimeType as string | undefined, size: typeof d.size === 'number' ? d.size : undefined, ...(isPrivateLibraryFile(d) ? { privateFile: true } : {}),
           ...(d._type === 'separe.imageAsset' ? { altText: d.altText as string | undefined, altTextI18n: d.altTextI18n as Record<string, string> | undefined } : {}), // OO: alt inheritance
           ...(d._type === 'separe.fileAsset' && typeof (d.metadata as { duration?: unknown } | undefined)?.duration === 'number' ? { duration: (d.metadata as { duration: number }).duration } : {}) } : undefined // audio-field: maxDuration
       },

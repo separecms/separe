@@ -13,7 +13,8 @@ import type { AssetDoc } from '@/lib/types'
 import { kindOf, matchesAccept as matchesAcceptPure, formatDuration, KIND_LABELS, type AssetKind } from '@separecms/media-kinds'
 import { ensureThumbnail } from './thumbs'
 import { formatBytes as formatLimit } from '@separecms/fields' // field limits in the server's own wording
-import type { LibraryAsset, SimilarAsset } from './api'
+import type { LibraryAsset, SimilarAsset, Visibility } from './api'
+import { PrivateLock, privateReason } from './visibility' // TES-982
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatBytes } from '@/lib/format'
 
@@ -151,16 +152,20 @@ export function AssetTile({ asset, selected, onClick, checked, onCheck, selectin
   return (
     <div className="group/tile relative min-w-0" data-asset-id={asset._id} draggable={onDragStart ? true : undefined} onDragStart={onDragStart} {...watch}>
       <button type="button" onClick={onClick} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() /* no text selection on shift-click */ }} title={asset.originalFilename} aria-pressed={selected} tabIndex={tabIndex} onKeyDown={onKeyDown} data-index={dataIndex}
-        aria-label={`${assetName(asset)}, ${KIND_LABELS[kind]}, ${assetFacts(asset)}`}
+        aria-label={`${assetName(asset)}, ${KIND_LABELS[kind]}, ${assetFacts(asset)}${(asset as LibraryAsset).visibility === 'private' ? `, ${privateReason(asset)}` : ''}`}
         className={cn('flex w-full min-w-0 flex-col rounded-xl border bg-card p-1.5 text-left shadow-xs transition-colors outline-none hover:border-foreground/25 focus-visible:ring-3 focus-visible:ring-ring/50',
           (selected || checked) && 'border-primary/60 ring-2 ring-primary/30')}>
         <span className={cn('relative flex aspect-square items-center justify-center overflow-hidden rounded-lg', checker)}>
           <AssetVisual asset={asset} play={playing} className="transition-transform duration-200 group-hover/tile:scale-[1.02] motion-reduce:transition-none" />
-          {(m?.duration || m?.pages) && (
-            <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
-              {m?.pages ? `${m.pages} p.` : formatDuration(m?.duration)}
-            </span>
-          )}
+          <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1">
+            {/* TES-982: always visible, not only under the pointer. */}
+            <PrivateLock of={asset} className="h-6 rounded-md bg-background/90 px-1.5 text-foreground shadow-sm backdrop-blur-sm" />
+            {(m?.duration || m?.pages) && (
+              <span className="rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+                {m?.pages ? `${m.pages} p.` : formatDuration(m?.duration)}
+              </span>
+            )}
+          </span>
           {kind !== 'image' && (isImage(asset) || m?.thumbnail) && (
             <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-[10px] font-medium uppercase backdrop-blur-sm"><KindIcon className="size-3" />{asset.extension}</span>
           )}
@@ -223,19 +228,23 @@ export function useUploader(onUploaded?: (doc: AssetDoc) => void, opts: { accept
   const p = useProject()
   const qc = useQueryClient()
   const [pending, setPending] = useState(0)
-  const upload = async (files: FileList | File[] | null | undefined) => {
+  /** TES-982: `visibility` for this upload only; left out, the folder and the project's setting decide. */
+  const upload = async (files: FileList | File[] | null | undefined, how: { visibility?: Visibility } = {}) => {
     const list = [...(files ?? [])].filter((f) => precheck(f, opts.maxSize)) // TES-233
     if (!list.length) return
     setPending((n) => n + list.length)
     for (const file of list) {
       try {
         const k = file.type.startsWith('image/') ? 'images' : 'files'
-        const r = await api<{ document: AssetDoc; deduplicated: boolean; similar?: SimilarAsset[] }>(`${p.papi.base}/assets/${k}/${p.ds}`, {
-          method: 'POST', raw: true, body: file, headers: { 'content-type': file.type || 'application/octet-stream' }, query: { filename: file.name, accept: opts.accept || undefined, maxSize: opts.maxSize || undefined, folder: opts.folder || undefined, private: opts.private ? 1 : undefined },
+        const r = await api<{ document: AssetDoc; deduplicated: boolean; similar?: SimilarAsset[]; visibility?: Visibility }>(`${p.papi.base}/assets/${k}/${p.ds}`, {
+          method: 'POST', raw: true, body: file, headers: { 'content-type': file.type || 'application/octet-stream' }, query: { filename: file.name, accept: opts.accept || undefined, maxSize: opts.maxSize || undefined, folder: opts.folder || undefined, private: opts.private ? 1 : undefined, visibility: how.visibility },
         })
         // TES-548: a look-alike is a warning (the file is stored); otherwise the usual note. QQ: "Resized from …"
-        if (!similarWarning(file.name, r.similar, opts.onReview ? () => opts.onReview!(r.document) : undefined)) {
-          toast.success(r.deduplicated ? `${file.name} is already in the library` : `Uploaded ${file.name}`, { description: uploadNote(r.document) })
+        // TES-982: an upload changes no file's state: the same bytes were here already, as a public file.
+        if (how.visibility === 'private' && r.visibility === 'public') {
+          toast.warning(`${file.name} was already in the library, and it is public`, { description: 'Open the file to make it private.', duration: 10_000 })
+        } else if (!similarWarning(file.name, r.similar, opts.onReview ? () => opts.onReview!(r.document) : undefined)) {
+          toast.success(r.deduplicated ? `${file.name} is already in the library` : `Uploaded ${file.name}${r.visibility === 'private' && !opts.private ? ' as a private file' : ''}`, { description: uploadNote(r.document) })
         }
         onUploaded?.(r.document)
         if (!r.deduplicated) ensureThumbnail(p.papi.base, p.ds, r.document as LibraryAsset).then((a) => { if (a) qc.invalidateQueries({ queryKey: qk.assets(p.pid, p.ds) }) })

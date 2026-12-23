@@ -191,7 +191,7 @@ function NewInstanceTokenDialog({ onClose, view, onCreated }: { onClose: () => v
           {reads !== 'all' && (
             <div className="space-y-2"><Label htmlFor="itk-types">{reads === 'some' ? 'Types it reads' : 'Private types it also reads'} {reads === 'public' && <span className="font-normal text-muted-foreground">(optional)</span>}</Label>
               <Input id="itk-types" value={typeNames} onChange={(e) => setTypeNames(e.target.value)} placeholder={reads === 'some' ? 'post, author' : 'lead, note'} />
-              <p className="text-xs text-muted-foreground">{reads === 'some' ? 'It reads these types in full, private documents included, and nothing else.' : 'Private content (form submissions, private documents) stays hidden unless its type is named here.'}</p></div>
+              <p className="text-xs text-muted-foreground">{reads === 'some' ? 'It reads these types in full, private documents included, and nothing else.' : 'Private content (form submissions, private documents) stays hidden unless its type is named here; separe.privateMedia names the private files of the media library.'}</p></div>
           )}
         </fieldset>
       )}

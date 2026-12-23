@@ -259,3 +259,16 @@ test('the project setting for new files', async () => {
   await h.call('PATCH', `/v1/projects/${h.pid}`, { body: { settings: { media: { newFiles: 'public' } } } })
   assert.equal((await up()).visibility, 'public')
 })
+
+test('a website document with a private file: a warning that names the file, never an error', async () => {
+  const f = await up('?visibility=private'), g = await up()
+  const check = async (attributes: Record<string, unknown>) => (await h.call('POST', `${P}/data/validate/production`, { body: { documents: [{ _id: 'warned', _type: 'page', title: 'A page', ...attributes }] } })).json.results[0]
+  const image = (id: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: id } })
+  const r = await check({ cover: image(f.document._id) })
+  const w = (r.warnings as { code: string; received: string; hint: string }[]).filter((x) => x.code === 'asset_private')
+  assert.equal(r.valid, true, JSON.stringify(r))
+  assert.equal(w.length, 1)
+  assert.equal(w[0].received, f.document._id)
+  assert.match(w[0].hint, /update_assets/)
+  assert.equal(((await check({ cover: image(g.document._id) })).warnings as { code: string }[]).some((x) => x.code === 'asset_private'), false)
+})

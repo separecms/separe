@@ -11,8 +11,28 @@ import { DATE_PRESETS, type DatePreset } from '@/lib/datefilter'
 export type { AssetKind, SimilarAsset }
 export { ASSET_KINDS }
 
+export type Visibility = 'public' | 'private'
+/** TES-982: who may open a file or a folder, as the server resolves it. */
+export interface WithVisibility {
+  /** The state that counts: private when it is private itself or when a folder above it is. */
+  visibility?: Visibility
+  ownVisibility?: Visibility
+  /** The folder that makes it private. */
+  privateBecauseOf?: { id: string; name: string } | null
+  /** Private files: the datasets where the same bytes are public, so the address stays open. */
+  publicCopies?: string[]
+}
+/** What a change does to who may open files (src/media/visibility-plan.ts): ids for files, counts for folders. */
+export interface VisibilityEffect<T = string[] | number> {
+  toPrivate: T; toPublic: T; already: number
+  stayPrivate: { byFolder: number; own: number }
+  documents: { id: string; type: string; title: string | null }[]
+  documentCount: number
+  publicCopies: T extends number ? number : { id: string; datasets: string[] }[]
+  allowed: boolean
+}
 export interface Uploader { id: string; kind: 'user' | 'token' | 'system'; name: string }
-export interface LibraryAsset extends AssetDoc {
+export interface LibraryAsset extends AssetDoc, WithVisibility {
   kind: AssetKind
   usageCount: number
   uploadedBy: Uploader | null
@@ -41,6 +61,7 @@ export interface Facets {
   tags: { tag: string; count: number }[]
   uploaders: (Uploader & { count: number })[]
   usage: { used?: number; unused?: number }
+  visibility?: Record<Visibility, number>
   /** RR: image assets with / without alt text in the default language. */
   altText?: { missing?: number; present?: number }
   /** TES-549: images with AI tag suggestions waiting (absent while there are none). */
@@ -88,7 +109,7 @@ export interface EditResult extends ReplaceResult { width: number; height: numbe
 export interface ReplaceResult { restored?: boolean; previousId: string; newId: string; scope: 'all' | 'drafts'; documents: { id: string; type: string; draft: boolean }[]; aspectRatioChanged: boolean; dryRun: boolean; asset?: LibraryAsset; deletedOld?: boolean; size?: number; dimensions?: { width: number; height: number }; optimized?: { from: ImageSize; to: ImageSize } }
 
 // ---------------------------------------------------------------- TES-546: folders
-export interface AssetFolder {
+export interface AssetFolder extends WithVisibility {
   id: string; name: string; parent: string | null
   /** Names from the top level, joined by " / ". */
   path: string
@@ -101,7 +122,8 @@ export interface AssetFolder {
 export interface FolderList { folders: AssetFolder[]; root: { assetCount: number; totalCount: number }; maxDepth: number }
 /** The `folder` filter value of files at the top level (in no folder). */
 export const ROOT_FOLDER = 'root'
-export interface DeleteFolderResult { deleted: { id: string; path: string }; moveTo: { id: string; path: string } | 'root' | null; movedAssets: string[]; movedFolders: string[]; dryRun: boolean }
+export interface DeleteFolderResult { deleted: { id: string; path: string }; moveTo: { id: string; path: string } | 'root' | null; movedAssets: string[]; movedFolders: string[]; effect: VisibilityEffect<number>; dryRun: boolean }
+export interface FolderChange { folder: AssetFolder; effect: VisibilityEffect<number>; dryRun: boolean }
 
 // ---------------------------------------------------------------- RR: storage overview
 export interface Bucket { count: number; bytes: number }
@@ -144,6 +166,7 @@ export interface MediaFilters {
   tags: string[]
   uploader: string[]
   usage: '' | 'used' | 'unused'
+  visibility: '' | Visibility
   /** RR: images without alt text in the default language. */
   alt: '' | 'missing'
   /** TES-549: images with AI tag suggestions waiting. */
@@ -162,7 +185,7 @@ export interface MediaFilters {
   /** With a folder: also the files in the folders below it. */
   subfolders: boolean
 }
-export const EMPTY_FILTERS: MediaFilters = { kind: [], mime: [], tags: [], uploader: [], usage: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '', q: '', sort: 'newest', folder: '', subfolders: true }
+export const EMPTY_FILTERS: MediaFilters = { kind: [], mime: [], tags: [], uploader: [], usage: '', visibility: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '', q: '', sort: 'newest', folder: '', subfolders: true }
 
 const csv = (v: string | null) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : [])
 export function filtersFromParams(p: URLSearchParams): MediaFilters {
@@ -172,6 +195,7 @@ export function filtersFromParams(p: URLSearchParams): MediaFilters {
     kind: csv(p.get('kind')).filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k)),
     mime: csv(p.get('mime')), tags: csv(p.get('tag')), uploader: csv(p.get('uploader')),
     usage: p.get('usage') === 'used' || p.get('usage') === 'unused' ? (p.get('usage') as 'used' | 'unused') : '',
+    visibility: p.get('visibility') === 'private' ? 'private' : p.get('visibility') === 'public' ? 'public' : '',
     alt: p.get('alt') === 'missing' ? 'missing' : '', suggested: p.get('suggested') === '1',
     duplicates: p.get('duplicates') === '1', similarTo: p.get('similarTo') ?? '',
     date: ([...DATE_PRESETS.map((d) => d.id), 'custom'] as string[]).includes(date) ? (date as DatePreset) : '',
@@ -183,12 +207,13 @@ export function filtersFromParams(p: URLSearchParams): MediaFilters {
 /** Writes only non-default values, so the plain library URL stays /media. Other params (view, asset) are kept. */
 export function filtersToParams(f: MediaFilters, base: URLSearchParams): URLSearchParams {
   const p = new URLSearchParams(base)
-  for (const k of ['kind', 'mime', 'tag', 'uploader', 'usage', 'alt', 'suggested', 'duplicates', 'similarTo', 'date', 'from', 'to', 'q', 'sort', 'folder', 'sub']) p.delete(k)
+  for (const k of ['kind', 'mime', 'tag', 'uploader', 'usage', 'visibility', 'alt', 'suggested', 'duplicates', 'similarTo', 'date', 'from', 'to', 'q', 'sort', 'folder', 'sub']) p.delete(k)
   if (f.kind.length) p.set('kind', f.kind.join(','))
   if (f.mime.length) p.set('mime', f.mime.join(','))
   if (f.tags.length) p.set('tag', f.tags.join(','))
   if (f.uploader.length) p.set('uploader', f.uploader.join(','))
   if (f.usage) p.set('usage', f.usage)
+  if (f.visibility) p.set('visibility', f.visibility)
   if (f.alt) p.set('alt', f.alt)
   if (f.suggested) p.set('suggested', '1')
   if (f.duplicates) p.set('duplicates', '1')
@@ -201,9 +226,9 @@ export function filtersToParams(f: MediaFilters, base: URLSearchParams): URLSear
   if (f.folder && !f.subfolders) p.set('sub', '0')
   return p
 }
-export const activeFilterCount = (f: MediaFilters) => [f.kind.length, f.mime.length, f.tags.length, f.uploader.length, f.usage, f.alt, f.suggested, f.duplicates, f.similarTo, f.date].filter(Boolean).length
+export const activeFilterCount = (f: MediaFilters) => [f.kind.length, f.mime.length, f.tags.length, f.uploader.length, f.usage, f.visibility, f.alt, f.suggested, f.duplicates, f.similarTo, f.date].filter(Boolean).length
 /** Resets every filter (search and sort stay). */
-export const NO_FILTERS: Partial<MediaFilters> = { kind: [], mime: [], tags: [], uploader: [], usage: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '' }
+export const NO_FILTERS: Partial<MediaFilters> = { kind: [], mime: [], tags: [], uploader: [], usage: '', visibility: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '' }
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 /** Local-time date range → ISO bounds for the server. */
@@ -228,7 +253,7 @@ export function listQuery(f: MediaFilters, extra: { accept?: string; kind?: Asse
   const kinds = extra.kind && !f.kind.length ? extra.kind : extra.kind ? f.kind.filter((k) => extra.kind!.includes(k)) : f.kind
   return {
     kind: kinds.join(',') || undefined, mime: f.mime.join(',') || undefined, tag: f.tags.join(',') || undefined, uploader: f.uploader.join(',') || undefined,
-    usage: f.usage || undefined, alt: f.alt || undefined, suggested: f.suggested ? '1' : undefined, duplicates: f.duplicates ? '1' : undefined, similarTo: f.similarTo || undefined, from, to, q: f.q || undefined, ...SORT_QUERY[f.sort], accept: extra.accept || undefined,
+    usage: f.usage || undefined, visibility: f.visibility || undefined, alt: f.alt || undefined, suggested: f.suggested ? '1' : undefined, duplicates: f.duplicates ? '1' : undefined, similarTo: f.similarTo || undefined, from, to, q: f.q || undefined, ...SORT_QUERY[f.sort], accept: extra.accept || undefined,
     folder: f.folder || undefined, subfolders: f.folder && f.subfolders ? 'true' : undefined,
   }
 }
@@ -254,16 +279,16 @@ export function mediaApi(base: string, ds: string) {
     rendition: (id: string) => api<Rendition>(`${one(id)}/rendition`), // QQ
     optimize: (id: string, opts: { dryRun?: boolean } = {}) => api<ReplaceResult>(`${one(id)}/optimize`, { method: 'POST', body: { dryRun: !!opts.dryRun } }), // QQ
     /** update: the same change on every asset (tags, credit, licence, folder: a move); delete: with the usage check. */
-    bulk: (body: { action: 'delete' | 'update'; ids: string[]; force?: boolean; addTags?: string[]; removeTags?: string[]; creditLine?: string | null; license?: string | null; folder?: string; dryRun?: boolean }) =>
-      api<{ deleted?: string[]; blocked?: { id: string; referencedBy: string[]; outsideScope?: number; notWritable?: string[] }[]; updated?: string[]; unchanged?: string[]; deletedVersions?: string[] }>(`${root}/bulk`, { body }),
+    bulk: (body: { action: 'delete' | 'update'; ids: string[]; force?: boolean; addTags?: string[]; removeTags?: string[]; creditLine?: string | null; license?: string | null; folder?: string; visibility?: Visibility; dryRun?: boolean }) =>
+      api<{ deleted?: string[]; blocked?: { id: string; referencedBy: string[]; outsideScope?: number; notWritable?: string[] }[]; updated?: string[]; unchanged?: string[]; deletedVersions?: string[]; effect?: VisibilityEffect<string[]> }>(`${root}/bulk`, { body }),
     thumbnail: (id: string, blob: Blob, hints: Record<string, number | undefined> = {}) =>
       api<{ asset: LibraryAsset }>(`${one(id)}/thumbnail`, { method: 'PUT', raw: true, body: blob, headers: { 'content-type': blob.type || 'image/webp' }, query: hints }),
     stats: () => api<MediaStats>(`${root}/stats`), // RR
     similar: (id: string) => api<{ id: string; hashed: boolean; similar: SimilarAsset[] }>(`${one(id)}/similar`), // TES-548
     // TES-546: folders
     folders: () => api<FolderList>(`${root}/folders`),
-    createFolder: (name: string, parent: string | null) => api<{ folder: AssetFolder }>(`${root}/folders`, { body: { name, parent: parent ?? ROOT_FOLDER } }),
-    updateFolder: (id: string, patch: { name?: string; parent?: string }) => api<{ folder: AssetFolder }>(`${root}/folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),
+    createFolder: (name: string, parent: string | null, visibility?: Visibility) => api<{ folder: AssetFolder }>(`${root}/folders`, { body: { name, parent: parent ?? ROOT_FOLDER, visibility } }),
+    updateFolder: (id: string, patch: { name?: string; parent?: string; visibility?: Visibility; dryRun?: boolean }) => api<FolderChange>(`${root}/folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),
     deleteFolder: (id: string, opts: { moveTo?: string; dryRun?: boolean } = {}) =>
       api<DeleteFolderResult>(`${root}/folders/${encodeURIComponent(id)}`, { method: 'DELETE', query: { moveTo: opts.moveTo, dryRun: opts.dryRun ? 1 : undefined } }),
     zipUrl: `${root}/zip`,

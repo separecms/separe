@@ -13,6 +13,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
+/** TES-982: the read-list entry for private files of the media library (src/auth/permissions.ts); they are no document type. */
+export const PRIVATE_MEDIA = 'separe.privateMedia'
+
 type Choice = 'none' | 'read' | 'write'
 
 /** Can documents of this type be private (a private type, or per-document visibility)? */
@@ -24,7 +27,7 @@ export const allTypes = (credential: boolean): TypeScope => (credential ? { read
 /** A short description of a scope for lists ("Every type", "Reads post, author; writes post"). */
 export function describeTypes(s: TypeScope | null | undefined, credential = true, /** TES-820: a type's title (default its name). */ title: (type: string) => string = (t) => t): string {
   if (!s || (s.read === null && s.write === null)) return credential ? 'Every type, private content included' : 'Every type'
-  const named = (s.read ?? []).filter((t) => t !== ANY_TYPE).map(title)
+  const named = (s.read ?? []).filter((t) => t !== ANY_TYPE).map((t) => (t === PRIVATE_MEDIA ? 'media files' : title(t)))
   const reads = s.read === null ? 'every type' : s.read.includes(ANY_TYPE) ? `every type${named.length ? ` + private ${named.join(', ')}` : ''}` : named.join(', ') || 'nothing'
   const writes = s.write === null ? '' : `; writes ${s.write.map(title).join(', ') || 'nothing'}`
   return `Reads ${reads}${writes}`
@@ -67,12 +70,20 @@ export function TypeScopeFields({ value, onChange, credential, canWrite, admin =
   const setChoice = (t: string, c: Choice) => {
     const others = types.map((x) => x.name).filter((x) => x !== t)
     const pick = (want: Choice[]) => [...others.filter((x) => want.includes(choice(x))), ...(want.includes(c) ? [t] : [])]
-    onChange({ read: pick(['read', 'write']), write: canWrite ? pick(['write']) : [] })
+    onChange({ read: [...pick(['read', 'write']), ...(media ? [PRIVATE_MEDIA] : [])], write: canWrite ? pick(['write']) : [] })
   }
   const named = (value.read ?? []).filter((t) => t !== ANY_TYPE)
   const allPrivate = value.read === null
   const setPrivate = (t: string, on: boolean) => onChange({ read: [ANY_TYPE, ...(on ? [...new Set([...named, t])] : named.filter((x) => x !== t))], write: value.write })
   const limitWrites = !some && value.write !== null
+  const media = named.includes(PRIVATE_MEDIA)
+  const mediaGrant = (
+    <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
+      <Checkbox id={`${idPrefix}-media`} checked={media} data-testid="scope-private-media"
+        onCheckedChange={(v) => onChange({ read: v === true ? [...value.read!, PRIVATE_MEDIA] : value.read!.filter((x) => x !== PRIVATE_MEDIA), write: value.write })} />
+      <span className="min-w-0 flex-1 text-sm"><span className="flex items-center gap-1.5 font-medium"><Lock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />Private media files</span><span className="block text-xs text-muted-foreground">Files and folders of the media library that are set to private.</span></span>
+    </label>
+  )
 
   return (
     <fieldset className="min-w-0 space-y-3">{/* min-w-0 and the list's inline-size containment: long type names must not widen the dialog at 375 px */}
@@ -86,13 +97,13 @@ export function TypeScopeFields({ value, onChange, credential, canWrite, admin =
       {!some && (
         <div className="space-y-3">
           {credential ? (
-            privateCapable.length > 0 && (
               <div className="space-y-2" role="group" aria-label="Private content it may read">
-                <p className="text-xs text-muted-foreground">Every type without its private content. Tick a type to read its private documents too (form submissions, a private handbook, private pages). Grant this only to credentials that need it, never to a website's read token.</p>
+                <p className="text-xs text-muted-foreground">Every type without its private content. Tick a type to read its private documents too (form submissions, a private handbook, private pages), or private media files. Grant this only to credentials that need it, never to a website's read token.</p>
                 <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
                   <Checkbox id={`${idPrefix}-allpriv`} checked={allPrivate} onCheckedChange={(v) => onChange(v === true ? { read: null, write: value.write } : { read: [ANY_TYPE], write: value.write })} />
                   <span className="flex-1 text-sm"><span className="font-medium">All private content</span><span className="block text-xs text-muted-foreground">Of every type, also types added later.</span></span>
                 </label>
+                {!allPrivate && mediaGrant}
                 {!allPrivate && privateCapable.map((t) => (
                   <label key={t.name} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
                     <Checkbox checked={named.includes(t.name)} onCheckedChange={(v) => setPrivate(t.name, v === true)} />
@@ -100,7 +111,6 @@ export function TypeScopeFields({ value, onChange, credential, canWrite, admin =
                   </label>
                 ))}
               </div>
-            )
           ) : <p className="text-xs text-muted-foreground">Every type, private content included.</p>}
           {canWrite && (
             <div className="space-y-2">
@@ -147,6 +157,7 @@ export function TypeScopeFields({ value, onChange, credential, canWrite, admin =
               </li>
             ))}
           </ul>}
+          {credential && mediaGrant}
           <p className="text-xs text-muted-foreground">A type it may read is read in full, private documents included. Other types stay invisible in drafts, raw queries and private datasets; published content of public datasets stays public.</p>
         </div>
       )}

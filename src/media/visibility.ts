@@ -79,7 +79,7 @@ export function stampAssets(upserts: Doc[], folders: () => ReadonlySet<string>, 
 
 /** How a file's visibility is shown: the effective state, its own, and whether a folder makes it private. */
 export function fileVisibility(d: Doc): { visibility: Visibility; ownVisibility: Visibility; inherited: boolean } {
-  return { visibility: isPrivateLibraryFile(d) ? 'private' : 'public', ownVisibility: ownVisibility(d) === 'private' ? 'private' : 'public', inherited: inheritedVisibility(d) === 'private' }
+  return { visibility: isPrivateLibraryFile(d) || d.private === true ? 'private' : 'public', ownVisibility: ownVisibility(d) === 'private' ? 'private' : 'public', inherited: inheritedVisibility(d) === 'private' }
 }
 
 /**
