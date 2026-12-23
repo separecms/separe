@@ -138,8 +138,11 @@ test('Set a field…: one author of a byline replaced by another, the rest of th
   await page.goto(studio('/content/post'))
   await page.getByRole('searchbox').or(page.getByPlaceholder('Search…')).first().fill(word)
   await expect(page.getByText(`${word} 1`)).toBeVisible()
-  await expect(page.getByText('Hello world')).toHaveCount(0)
+  // The list has narrowed to the two posts before the header's checkbox ticks every row.
+  await expect(page.getByText('2 documents', { exact: true })).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(3)
   await page.getByRole('checkbox').first().click()
+  await expect(page.getByRole('region', { name: 'Selection' })).toContainText('2 selected')
   await page.getByTestId('bulk-actions').click()
   await page.getByTestId('bulk-setField').click()
   const dialog = page.getByTestId('bulk-dialog')
