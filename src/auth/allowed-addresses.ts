@@ -20,7 +20,7 @@
 //   separe-server instance off allowed_addresses
 import type { Context } from 'hono'
 import { compileIpSet, formatIp, parseCidr, parseIp } from '../../sdk/firewall.js'
-import { clientIp, fromTrustedProxy, peerAddress, PLATFORM_CLIENT_HEADERS } from '../identity/request.ts'
+import { clientIp, fromTrustedProxy, geoCountry, peerAddress, PLATFORM_CLIENT_HEADERS } from '../identity/request.ts'
 import { networkCidr } from '../lib/ip-filter.ts'
 import { nowIso, sha256 } from '../lib/ids.ts'
 import { isObj } from '../lib/json.ts'
@@ -215,7 +215,8 @@ function refuse(app: App, c: Context<Env>, ip: string, via: 'sign_in' | 'session
   c.set('addressRefused', user ? 'person' : 'unknown')
   securityLog(app).record({
     kind: 'sign_in', action: via === 'token' ? 'auth.token_address_refused' : 'auth.address_refused', hit: 'warning', result: 'address_not_allowed', method: null, fold: true,
-    ip, userId: user?.id ?? null, identifier: user?.email ?? null, scope: token?.project_id ?? null, details: { via, ...(token ? { token: token.label } : {}) },
+    // The request context (its browser, country and id) starts after the gate.
+    ip, userAgent: c.req.header('user-agent') ?? null, country: geoCountry(c), requestId: c.get('requestId') ?? null, userId: user?.id ?? null, identifier: user?.email ?? null, scope: token?.project_id ?? null, details: { via, ...(token ? { token: token.label } : {}) },
   })
   return { ignoreSession: false, error: addressNotAllowed(ip, via === 'token') }
 }

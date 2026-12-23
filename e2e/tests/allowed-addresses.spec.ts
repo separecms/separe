@@ -18,7 +18,7 @@ const COLLEAGUE = { email: 'mira@addresses.test', name: 'Mira', password: 'mira-
 const OFFICE = '203.0.113.7', VPN = '192.0.2.44', TRAIN = '198.51.100.20'
 const DOC = 'on-the-train'
 
-test.skip(({}, info) => info.project.name === 'mobile', 'desktop first')
+test.beforeEach(({}, info) => { test.skip(info.project.name === 'mobile', 'the Studio is desktop first') })
 
 /** A browser on one network, signed in or not; `move` takes it to another. */
 async function on(browser: Browser, ip: string, as?: { email: string; password: string }) {
@@ -100,6 +100,12 @@ test('add my address, check another, turn it on, and no way to lock yourself out
 })
 
 test('refused at the sign-in page and in the middle of a document, then on with the same session and the typed text', async ({ browser }) => {
+  // On its own too (a retry starts a new server): the office is on the list, and the limit is on.
+  const owner = await on(browser, OFFICE, OWNER)
+  const set = await owner.context.request.patch('/v1/instance/allowed-addresses', { headers: { 'x-csrf-token': owner.csrf }, data: { enabled: true, entries: [{ address: OFFICE, note: 'Office' }], currentPassword: OWNER.password } })
+  expect(set.ok(), await set.text()).toBe(true)
+  await owner.context.close()
+
   const stranger = await on(browser, TRAIN)
   await stranger.page.goto('/admin/')
   await expect(stranger.page.getByTestId('address-refused')).toBeVisible()

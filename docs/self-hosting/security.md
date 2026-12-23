@@ -133,6 +133,8 @@ SEPARE_TRUSTED_PROXIES=digitalocean                 # DigitalOcean App Platform
   - the country of the [sign-in history](../reference/http-api/accounts.md#sign-in-history), from a CDN's geo header (`cf-ipcountry`, `x-vercel-ip-country`, `cloudfront-viewer-country`, `x-country-code`);
   - the IP address, location and network in the [details of account emails](../reference/emails.md#details) and the [new sign-in](#new-sign-in-notices) notice.
 - **Chains.** Separe reads `X-Forwarded-For` from the right and skips the hops that are in the list. The first hop that is not is the client. The left end is whatever the client sent, and is used only when every hop is trusted. With a CDN in front of your proxy, list the CDN's ranges too.
+  - A port after an address (`203.0.113.7:4711`) is ignored.
+  - An entry that is not an address ends the search, and the client is the proxy that wrote it. Nothing to its left counts, because the client may have sent it.
 - **Several values.** For `X-Forwarded-Host` and `X-Forwarded-Proto`, the last value counts: the one the nearest proxy set.
 
 The install script, `separe init` with Docker and the Compose file set `private`: Caddy reaches Separe over the Compose network, and Separe's port is published on loopback only. `separe init` without Docker sets `loopback`. On Coolify and Dokploy, set `private` ([Coolify](platforms/coolify.md), [Dokploy](platforms/dokploy.md)). Other platforms: [Hosting platforms](platforms/README.md#check-the-client-address).
@@ -747,7 +749,7 @@ SEPARE_TRUSTED_PROXIES=loopback     # a proxy on this machine
 SEPARE_TRUSTED_PROXIES=private      # Docker, or a proxy on a private network
 ```
 
-Until then the page says **The limit cannot be turned on yet**. An `X-Forwarded-For` header from anybody who is not a listed proxy is ignored, so nobody can claim an allowed address. With a CDN in front of your proxy, list the CDN's ranges too.
+Until then the page says **The limit cannot be turned on yet**. An `X-Forwarded-For` header from anybody who is not a listed proxy is ignored, so nobody can claim an allowed address. The listed proxy itself must append to the header or overwrite it, never pass on what the client sent. With a CDN in front of your proxy, list the CDN's ranges too.
 
 ### What a refused person sees
 

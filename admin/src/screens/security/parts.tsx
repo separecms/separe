@@ -1,7 +1,7 @@
 // TES-767: the small pieces of Security › Sign-ins and Live traffic: the page context (screen, URL filters, the client
 // sheet and the Block dialog), click-to-filter values, result and hit badges, and how an address, a client and a time read.
 import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
-import { CircleCheck, CircleX, KeyRound, Lock, Mail, ShieldAlert, UserX } from 'lucide-react'
+import { CircleCheck, CircleX, KeyRound, Lock, Mail, MapPinOff, ShieldAlert, UserX } from 'lucide-react'
 import { ToneBadge } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { cn } from '@/lib/utils'
@@ -44,7 +44,7 @@ export function Drill({ dim, value, children, className, mono }: { dim: Security
 // ------------------------------------------------------------------------------------------------ badges
 const RESULT_ICON: Record<string, typeof CircleCheck> = {
   success: CircleCheck, password: KeyRound, unknown_account: UserX, account_disabled: UserX, account_inactive: UserX, two_factor: ShieldAlert,
-  locked: Lock, rate_limited: Lock, link_expired: Mail, link_used: Mail, link_invalid: Mail, other_browser: Mail,
+  locked: Lock, rate_limited: Lock, link_expired: Mail, link_used: Mail, link_invalid: Mail, other_browser: Mail, address_not_allowed: MapPinOff,
 }
 /** How a sign-in ended: icon, word and tone (never the colour alone). Events without a result show their label. */
 export function ResultBadge({ e, drill = true }: { e: Pick<SecurityEvent, 'result' | 'label' | 'kind'>; drill?: boolean }) {

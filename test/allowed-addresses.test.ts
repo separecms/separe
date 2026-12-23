@@ -304,12 +304,13 @@ test('forwarded headers count only from a trusted proxy', async () => {
 test('a refusal is in the security log once, folded, and never as a failed sign-in', async () => {
   const ip = '198.51.100.201'
   on(['203.0.113.0/24'], true)
-  for (let i = 0; i < 5; i++) await from(ip, 'GET', `/v1/projects/${pid}`)
+  for (let i = 0; i < 5; i++) await from(ip, 'GET', `/v1/projects/${pid}`, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' } })
   for (let i = 0; i < 3; i++) await from(ip, 'POST', '/v1/auth/login', { anonymous: true, body: { email: 'owner@sec.test', password: 'x' } })
   await from(ip, 'GET', `/p/${pid}/v1/data/doc/production/hello`, { token })
   securityLog(app).flush()
   const rows = (await from(OFFICE, 'GET', `/v1/instance/security/sign-ins?ip=${ip}`)).json.events as any[]
   assert.deepEqual(rows.map((e) => [e.action, e.count, e.account, e.details.via]).sort(), [['auth.address_refused', 3, null, 'sign_in'], ['auth.address_refused', 5, 'owner@sec.test', 'session'], ['auth.token_address_refused', 1, null, 'token']])
+  assert.match(JSON.stringify(rows.find((e) => e.details.via === 'session')), /Chrome/, 'the browser that was refused')
   assert.ok(rows.every((e) => e.label === 'Refused: address not allowed' && e.result === 'address_not_allowed'))
   assert.match(rows.find((e) => e.details.via === 'token').sentence, /the token sec was refused from 198\.51\.100\.201/)
   const summary = (await from(OFFICE, 'GET', `/v1/instance/security/sign-ins/summary?ip=${ip}`)).json
