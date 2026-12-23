@@ -72,7 +72,7 @@ test('review queue: accept keeps the agent translation as a draft; publish is it
   const queue = page.getByTestId('review-queue')
   await expect(queue.getByRole('link', { name: title, exact: true })).toBeVisible()
   await noHorizontalScroll(page)
-  await queue.getByRole('button', { name: new RegExp(`^Accept .*${title}.*\\(de\\)`) }).click()
+  await queue.getByRole('button', { name: new RegExp(`^Accept .*${title}.*\\(German\\)`) }).click()
   await expect(page.getByText('Accepted 1 translation')).toBeVisible()
   await expect(queue.getByRole('button', { name: new RegExp(`^Accept .*${title}`) })).toHaveCount(0)
   expect(await groq(api, '*[_translationOf == $id && _lang == "de"][0].title', 'published', { id })).toBeNull()
