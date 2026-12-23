@@ -1,4 +1,4 @@
-// Agent actions (TES-050, internal/ARCHITECTURE.md §10.3): generate, transform, translate, altText, summarize, seo,
+// Agent actions (TES-050): generate, transform, translate, altText, summarize, seo,
 // points (TES-573: points on an image field with options.points, from the image), describeImage (TES-837: a title and a
 // description for an image asset, from the image; a suggestion only, like altText on an asset).
 // Pipeline: resolve target fields → JSON Schema from the content model → LLM (structured output) → convert →

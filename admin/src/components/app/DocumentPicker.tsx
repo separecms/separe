@@ -31,7 +31,7 @@ type Project = ReturnType<typeof useProject>
 
 const LIMIT = 30
 const baseId = (id: string) => id.replace(/^drafts\./, '')
-const toPicked = (d: Row): PickedDocument => ({ id: baseId(d._id), type: d._type, title: typeof d.title === 'string' && d.title ? d.title : baseId(d._id) })
+const toPicked = (d: Row): PickedDocument => ({ id: baseId(d._id), type: d._type, title: typeof d.title === 'string' && d.title ? d.title : 'Untitled' })
 
 /** The documents of these types that match the text (ranked), or the most recently updated ones without text. */
 export async function findDocuments(p: Project, dataset: string, types: TypeDef[], text: string, lang: string): Promise<PickedDocument[]> {

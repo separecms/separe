@@ -88,7 +88,7 @@ test('demo: a project someone named Demo site is not the demo; the existing admi
   const text = await serverAsync(['demo'], { SEPARE_DATA_DIR: dir, XDG_CACHE_HOME: join(tmp, 'no-cache') })
   assert.equal(text.code, 0, text.all)
   assert.match(text.out, /The demo is here already\. Nothing was added or changed\./)
-  assert.match(text.out.replace(/\s+/g, ' '), /Kept: Demo site \(\w+\), .*Nothing in them was changed\. .*Start over: stop the server, move .* away and run separe demo again/)
+  assert.match(text.out.replace(/\s+/g, ' '), /Kept: Demo site \(\w+\), .*Nothing in them was changed\. .*Start over: stop the server, move .* away(, point SEPARE_DATABASE_URL at an empty database)? and run separe demo again/)
   assert.doesNotMatch(text.all, /tsk_/)
   app = new App(loadConfig({ dataDir: dir }))
   assert.deepEqual(app.admin.listProjects().map((p) => p.id), projects)

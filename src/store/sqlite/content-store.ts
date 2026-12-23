@@ -371,8 +371,9 @@ export class SqliteContentStore implements ContentStore {
     if (rows.length > MAX_LOG_ROWS) return null
     const out = new Map<string, WriteLogEntry[]>(ids.map((id) => [id, []]))
     for (const r of rows) {
-      const entry: WriteLogEntry = { transactionId: r.id, author: r.author, agent: r.agent ? JSON.parse(r.agent) : null, createdAt: r.created_at }
-      for (const id of new Set((JSON.parse(r.document_ids) as string[]).map(baseOf))) out.get(id)?.push(entry)
+      const written = JSON.parse(r.document_ids) as string[]
+      const entry: WriteLogEntry = { transactionId: r.id, author: r.author, agent: r.agent ? JSON.parse(r.agent) : null, createdAt: r.created_at, published: new Set(written.filter((id) => baseOf(id) === id)) }
+      for (const id of new Set(written.map(baseOf))) out.get(id)?.push(entry)
     }
     return out
   }

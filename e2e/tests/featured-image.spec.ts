@@ -34,7 +34,7 @@ test('featured image: set it at the top of the editor, see it in the palette and
   await expect(card).toContainText('800 × 500')
   await expect(page.getByTestId('save-indicator')).toHaveText(/Saved/, { timeout: 15_000 })
   await expect.poll(() => groq(api, `*[_id == "drafts.${id}"][0].featuredImage.asset._ref`, 'raw')).toMatch(/^image-[a-f0-9]+-800x500-jpg$/)
-  await expect(card.getByRole('button', { name: 'Hotspot & crop' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Focal point and crop' })).toBeVisible()
   await expect(section.locator('[data-path="featuredImage.alt"]')).toBeVisible() // the alt text sits under the image
   await noOverflow(page)
 

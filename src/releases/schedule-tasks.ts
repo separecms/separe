@@ -35,7 +35,7 @@ function scheduleTasks(app: App, access: Access, filter: TaskFilter): Task[] {
 
 function scheduleTask(app: App, access: Access, dataset: string, s: DocumentSchedule, draft: Doc | undefined, published: Doc | undefined, schema: ReturnType<App['schemas']['get']>, locale: string): Task {
   const doc = draft ?? published
-  const title = (draft && documentTitle(schema.get(draft._type), draft, locale)) || (published && documentTitle(schema.get(published._type), published, locale)) || s.documentId
+  const title = (draft && documentTitle(schema.get(draft._type), draft, locale)) || (published && documentTitle(schema.get(published._type), published, locale)) || (draft || published ? 'Untitled' : s.documentId)
   const who = app.admin.userById(s.createdBy)
   return {
     id: `schedule:${s.id}`, kind: 'schedule_failed', status: 'open', title: `The scheduled ${s.action} of ${title} failed`,

@@ -1,4 +1,4 @@
-// HTTP API (internal/ARCHITECTURE.md §8). Instance API under /v1, project API under /p/:projectId/v<version>.
+// HTTP API. Instance API under /v1, project API under /p/:projectId/v<version>.
 import { projectArchived } from '../content/archive.ts' // WS-G (TES-209)
 import { bodyLimit } from './body-limit.ts' // WS-Y
 import { Hono, type Context } from 'hono'

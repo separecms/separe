@@ -1,6 +1,6 @@
 // WS-K (TES-131): the permalink engine. Pure TypeScript with no imports and no store access, so the server
 // (src/i18n/routeIndex.ts) and the Studio's live URL preview
-// (bundled via the `@separecms/permalinks` Vite alias) compute identical URLs. See internal/ARCHITECTURE.md §18.11.
+// (bundled via the `@separecms/permalinks` Vite alias) compute identical URLs.
 //
 //   settings.i18n ──normalizeI18n──▶ I18nSettings ──routingConfig(site)──▶ RoutingConfig
 //   schema types  ──typeRouteInfo──▶ TypeRouteInfo

@@ -124,6 +124,7 @@ test('fieldLabel: schema titles along the path, readable system fields, the name
   assert.equal(fieldLabel('body[_key=="a1"].tone', 'post', schema), 'Body › Tone')
   assert.equal(fieldLabel('_lang', 'post', schema), 'Language')
   assert.equal(fieldLabel('_sites', 'post', schema), 'Sites')
+  assert.equal(fieldLabel('_ai', 'post', schema), 'AI content')
   assert.equal(fieldLabel('_someNewThing', 'post', schema), 'Some new thing')
   assert.equal(fieldLabel('removedField.inner', 'post', schema), 'Removed field › Inner')
   assert.equal(fieldLabel('seoURL', null), 'Seo URL')

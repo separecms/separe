@@ -7,7 +7,7 @@
 //   - the code is typeToCode / typeModule from ./code.ts, the generator behind GET …/schema/code and `separe schema pull`;
 //   - website forms go through defineForm (sdk/forms.js), exactly like a form written in code.
 // A later full builder (edit the fields of existing types, reorder, delete with impact analysis) reuses the field
-// drafts and fieldDef below; see internal/schema-builder.md.
+// drafts and fieldDef below.
 import { defineForm, formPreview } from '../../sdk/forms.js'
 import { typeModule, typeToCode } from './code.ts'
 

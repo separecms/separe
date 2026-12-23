@@ -1,6 +1,6 @@
 // WS-C (multisite & document-level i18n): schema-level rules for the system fields
 // `_sites`, `_lang` and `_translationOf`, per-site singleton ids and the "translatable" field policy.
-// Pure functions only; the content service supplies the lookups (internal/ARCHITECTURE.md §18.1).
+// Pure functions only; the content service supplies the lookups.
 import type { FieldDef, MemberDef, TypeDef, ValidationIssue } from './types.ts'
 import type { SchemaIndex } from './builtins.ts'
 import { isObj, type Obj } from '../lib/json.ts'

@@ -1,4 +1,4 @@
-// Field type registry (WS-L, internal/ARCHITECTURE.md §18.13). A field type is defined once here and every layer reads it:
+// Field type registry (WS-L). A field type is defined once here and every layer reads it:
 // schema meta-validation, value validation, input normalization, typegen, the agent digest, HTML form
 // coercion, translation policy and the Studio's schema builder (`optionsSchema`). Core types live in ./types/*.ts;
 // plugins add types through `fieldTypes: [defineFieldType(...)]`.

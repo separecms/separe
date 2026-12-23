@@ -1,4 +1,4 @@
-// TES-434: block-level patches for long Portable Text fields (internal/realtime-design.md#block-level-patches). Instead of
+// TES-434: block-level patches for long Portable Text fields. Instead of
 // the whole field, a draft save sends only the blocks that changed, by `_key`:
 //   set    `body[_key=="a"]`: <block>        a changed block            ifMatch on that block (its value when the edit began)
 //   unset  `body[_key=="b"]`                 a removed block            ifMatch on that block

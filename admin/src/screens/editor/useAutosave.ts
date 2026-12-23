@@ -1,6 +1,6 @@
 // Autosave: debounce 800 ms, one `edit` action per flush with set/unset of the changed top-level fields.
 //
-// TES-434 (real-time collaboration, internal/realtime-design.md#the-sync-model): the hook keeps the server's copy of the
+// TES-434 (real-time collaboration): the hook keeps the server's copy of the
 // document (the snapshot) and, per unsaved field, the snapshot value the edit started from (its base). A draft save
 // sends `ifMatch: { <field>: hash(base) }` instead of the whole document's revision, so edits of other fields never
 // conflict. A field someone else changed meanwhile comes back as 409 field_conflict with its current value: it is merged

@@ -10,6 +10,7 @@ import { initials } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
+import { changedFields, fieldLabel, type LabelSchema } from '@/lib/detail-pages'
 import { useActivityFilters, useOptionalActivitySource, type ActivitySource } from './source'
 
 // ------------------------------------------------------------------------------------------------ click-to-filter
@@ -156,20 +157,21 @@ export function Summary({ e, className }: { e: ActivityEvent; className?: string
   )
 }
 
-/** Changed field paths as small code chips ("title", "body[3].text"); the first `max`, then "+N". */
-export function FieldPaths({ paths, max = 6, className }: { paths: string[] | null | undefined; max?: number; className?: string }) {
+/** The changed fields by their names in the editor ("Title", "Body › Text"), the stored path on hover; the first `max`, then "+N". */
+export function FieldPaths({ paths, type = null, schema, max = 6, className }: { paths: string[] | null | undefined; type?: string | null; schema?: LabelSchema | null; max?: number; className?: string }) {
   if (!paths?.length) return null
-  const shown = paths.slice(0, max)
+  const fields = changedFields(paths, (x) => fieldLabel(x, type, schema))
+  const shown = fields.slice(0, max)
   return (
-    <span className={cn('inline-flex min-w-0 flex-wrap items-center gap-1', className)} aria-label={`Changed fields: ${paths.join(', ')}`} data-testid="field-paths">
-      {shown.map((p) => <code key={p} className="max-w-48 truncate rounded bg-muted px-1 py-px font-mono text-[11px] text-muted-foreground">{p}</code>)}
-      {paths.length > max && <span className="text-[11px] text-muted-foreground" title={paths.slice(max).join(', ')}>+{paths.length - max}</span>}
+    <span className={cn('inline-flex min-w-0 flex-wrap items-center gap-1', className)} aria-label={`Changed fields: ${fields.map((f) => f.label).join(', ')}`} data-testid="field-paths">
+      {shown.map((f) => <span key={f.path} title={f.paths.join(', ')} className="max-w-48 truncate rounded bg-muted px-1 py-px text-[11px] text-muted-foreground">{f.label}</span>)}
+      {fields.length > max && <span className="text-[11px] text-muted-foreground" title={fields.slice(max).map((f) => f.label).join(', ')}>+{fields.length - max}</span>}
     </span>
   )
 }
 
 /** The documents of a bulk or MCP event, each with its changed fields and links. */
-export function DocumentList({ e, docs, compact }: { e: ActivityEvent; docs: ActivityDoc[]; compact?: boolean }) {
+export function DocumentList({ e, docs, compact, schema }: { e: ActivityEvent; docs: ActivityDoc[]; compact?: boolean; schema?: LabelSchema | null }) {
   const src = useOptionalActivitySource()
   return (
     <ul className={cn('divide-y rounded-lg border bg-card', compact && 'text-xs')} data-testid="event-documents">
@@ -182,7 +184,7 @@ export function DocumentList({ e, docs, compact }: { e: ActivityEvent; docs: Act
             {href ? <Link to={href} className="min-w-0 truncate font-medium underline-offset-4 hover:underline">{name}</Link> : <span className="min-w-0 truncate font-medium">{name}</span>}
             {d.type && <span className="font-mono text-[11px] text-muted-foreground">{d.type}</span>}
             {d.action && <span className="text-[11px] text-muted-foreground">{d.action}</span>}
-            <FieldPaths paths={d.changes} max={4} />
+            <FieldPaths paths={d.changes} type={d.type} schema={schema} max={4} />
             {href && d.revision && <Link to={`${href}?history=${encodeURIComponent(d.revision)}`} className="ml-auto shrink-0 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Diff</Link>}
           </li>
         )

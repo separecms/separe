@@ -134,7 +134,7 @@ function needsItems(app: App, access: Access, project: Project, unread: InboxIte
       try { r = comments(app).list({ project, ds, access }, { awaiting: 'me', pageSize: 100 }) } catch { continue }
       for (const th of 'threads' in r ? r.threads : []) {
         if (!th.waiting) continue
-        out.push({ id: `thread:${th.id}`, tab: 'needs', source: 'thread', kind: `thread.${th.waiting.reason}`, title: th.documentTitle ?? th.documentId,
+        out.push({ id: `thread:${th.id}`, tab: 'needs', source: 'thread', kind: `thread.${th.waiting.reason}`, title: th.documentTitle ?? UNTITLED,
           summary: `${th.waiting.author.name ?? 'Someone'} ${th.waiting.reason === 'mention' ? 'is waiting for you' : 'answered your thread'}: ${th.waiting.excerpt ?? ''}`.trim(),
           createdAt: th.waiting.at, path: `content/${encodeURIComponent(th.documentType)}/${encodeURIComponent(th.documentId)}?comment=${encodeURIComponent(th.waiting.commentId ?? th.id)}`, dataset: ds.name })
       }
@@ -308,6 +308,9 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
 
 // ------------------------------------------------------------------------------------------------ My work
 
+/** A document without a title, as the Studio's lists name it (never its raw id). */
+const UNTITLED = 'Untitled'
+
 interface MyItem { id: string; title: string; summary?: string; at: string; path: string; dataset: string; status?: string }
 
 /**
@@ -334,7 +337,7 @@ export function myWork(app: App, access: Access, project: Project) {
     const draft = raw.get(`drafts.${id}`)
     if (!draft || !app.content.canRead({ project, ds, access }, draft)) continue
     const published = raw.get(id)
-    drafts.push({ id, title: documentTitle(schema.get(draft._type), draft, locale) || id, summary: published ? 'Changed, not published' : 'Never published', at: r.ts,
+    drafts.push({ id, title: documentTitle(schema.get(draft._type), draft, locale) || UNTITLED, summary: published ? 'Changed, not published' : 'Never published', at: r.ts,
       path: `content/${encodeURIComponent(draft._type)}/${encodeURIComponent(id)}`, dataset: ds.name, status: published ? 'changed' : 'draft' })
   }
   const scheduled: MyItem[] = []
@@ -344,7 +347,7 @@ export function myWork(app: App, access: Access, project: Project) {
     for (const s of releases(app).listSchedules({ project, ds, access }, { states: ['scheduled'] })) {
       if (s.createdBy !== access.author && s.createdBy !== userId) continue
       const doc = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)
-      scheduled.push({ id: s.id, title: (doc && documentTitle(schema.get(doc._type), doc, locale)) || s.documentId, summary: s.action === 'publish' ? 'Scheduled to publish' : 'Scheduled to unpublish', at: s.runAt,
+      scheduled.push({ id: s.id, title: doc ? documentTitle(schema.get(doc._type), doc, locale) || UNTITLED : s.documentId, summary: s.action === 'publish' ? 'Scheduled to publish' : 'Scheduled to unpublish', at: s.runAt,
         path: doc ? `content/${encodeURIComponent(doc._type)}/${encodeURIComponent(s.documentId)}` : 'calendar', dataset: ds.name, status: s.action })
     }
   }

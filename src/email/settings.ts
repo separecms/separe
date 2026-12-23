@@ -1,5 +1,5 @@
 // WS-N: per-project email settings. Plain settings are JSON; credentials are sealed with SEPARE_SECRET_KEY (AES-256-GCM,
-// src/lib/secrets.ts), write-only (responses show { set, hint }) and never logged. Design: internal/email.md §2.
+// src/lib/secrets.ts), write-only (responses show { set, hint }) and never logged.
 import { SepareError } from '../lib/errors.ts'
 import { secretState, type SecretState, type StoredSecrets } from '../lib/secrets.ts'
 import { isEmail } from './mailer.ts'

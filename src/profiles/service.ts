@@ -1,4 +1,4 @@
-// TES-483: user profiles (the `profiles` module; design in internal/user-profiles.md).
+// TES-483: user profiles (the `profiles` module).
 //
 // A profile is a view of a user. The account part (basic fields, each with an audience the person chooses, and the
 // avatar) is instance-wide; the project part (public on the website, slug, the project's custom fields) is per

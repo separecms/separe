@@ -73,14 +73,17 @@ export function FormCard({ type }: { type: TypeDef }) {
   )
 }
 
+/** A form with its fields and settings, for the Schema screen's card and the form's settings page. */
+export function useFormDetail(type: string, enabled = true) {
+  const p = useProject()
+  return useQuery({ queryKey: ['form-detail', p.pid, p.ds, type], queryFn: () => api<FormDetail>(`${p.papi.inst}/forms/${type}`, { query: { dataset: p.ds } }), enabled })
+}
+
 function FormCardOn({ type }: { type: TypeDef }) {
   const p = useProject()
   const fromCode = p.schemaOwner === 'code'
   const saved = true
-  const detail = useQuery({
-    queryKey: ['form-detail', p.pid, p.ds, type.name],
-    queryFn: () => api<FormDetail>(`${p.papi.inst}/forms/${type.name}`, { query: { dataset: p.ds } }),
-  })
+  const detail = useFormDetail(type.name)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [fieldsOpen, setFieldsOpen] = useState(false)
   const canWrite = p.can('schema:write')
@@ -138,7 +141,7 @@ function FormCardOn({ type }: { type: TypeDef }) {
         <Button asChild variant="outline" size="sm"><Link to={p.to('submissions', type.name)}><Inbox />Open Submissions</Link></Button>
       </div>
 
-      {d && <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} detail={d} />}
+      {d && <FormSettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} detail={d} />}
       {!fromCode && <FormBuilderSheet open={fieldsOpen} onOpenChange={setFieldsOpen} type={type.name} />}
     </section>
   )
@@ -193,7 +196,7 @@ function SettingsList({ form, locale }: { form: FormOptions; locale: string }) {
 }
 
 /** Edit the form's settings (PATCH /v1/projects/:pid/forms/:type, dry run first); they never touch the schema. */
-function SettingsSheet({ open, onOpenChange, detail }: { open: boolean; onOpenChange: (o: boolean) => void; detail: FormDetail }) {
+export function FormSettingsSheet({ open, onOpenChange, detail }: { open: boolean; onOpenChange: (o: boolean) => void; detail: FormDetail }) {
   const p = useProject()
   const qc = useQueryClient()
   const f = { ...detail.form, ...detail.settings }

@@ -9,6 +9,7 @@ import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { treeService } from '../../tree/service.ts'
+import { exceptionOf } from '../../inbox/document-reviews.ts'
 import { type Env, type Http, type Helpers, checkApiVersion, queryInt } from './shared.ts'
 
 export function registerTree(http: Http, app: App, h: Helpers) {
@@ -68,8 +69,8 @@ export function registerTree(http: Http, app: App, h: Helpers) {
     const ctx = ctxFor(c, 'content:write')
     const b = await h.body(c)
     svc.treeType(ctx, c.req.param('type'))
-    if (typeof b.id !== 'string' || !b.id) throw new SepareError(400, 'bad_request', 'id is required', { hint: 'Body: {"id", "children"?: "reparent", "dryRun"?}' })
-    return c.json(svc.remove(ctx, { id: b.id, children: b.children, dryRun: !!b.dryRun }))
+    if (typeof b.id !== 'string' || !b.id) throw new SepareError(400, 'bad_request', 'id is required', { hint: 'Body: {"id", "children"?: "reparent", "dryRun"?, "reviewException"?: {"reason"}}' })
+    return c.json(svc.remove(ctx, { id: b.id, children: b.children, dryRun: !!b.dryRun, review: exceptionOf(b) }))
   })
 
   t.post('/tree/:dataset/:type/sync-structure', { dryRun: true }, async (c) => {

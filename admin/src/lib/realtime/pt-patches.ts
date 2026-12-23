@@ -1,4 +1,4 @@
-// TES-434: remote changes into an open Portable Text editor (internal/realtime-design.md#the-sync-model). The editor
+// TES-434: remote changes into an open Portable Text editor. The editor
 // applies `patches` on top of what the person has (their caret and unsaved typing stay); a new `initialValue` would
 // remount it. `ptPatches(prev, next)` describes prev → next per block: `unset` a removed block, `insert` a new one after
 // its neighbour, `diffMatchPatch` per span when only span text changed, `set` the block otherwise. Null when it cannot

@@ -94,7 +94,7 @@ export function describeError(err: unknown): { title: string; description?: stri
   const quota = quotaMessage(err) // 0.18: 409 / 429 quota_exceeded in words, with the limit and the usage
   if (quota) return quota
   // TES-584: the server's hint names the action an agent sends; a person asks in the editor.
-  if (err.code === 'review_required') return { title: err.message, description: 'Nothing was published. Open the document and choose Request review; it can be published once it is approved.' }
+  if (err.code === 'review_required') return { title: err.message, description: (err.details as { action?: string } | undefined)?.action !== 'publish' ? 'Nothing was changed: it is still published. Open the document and choose Unpublish or Delete to request the review.' : 'Nothing was published. Open the document and choose Request review; it can be published once it is approved.' }
   const parts: string[] = []
   // Lists of issues come bare (details: [...]) or wrapped (details: { issues: [...] }, e.g. invalid automations).
   const list = Array.isArray(err.details) ? err.details : Array.isArray(err.details?.issues) ? err.details.issues : null

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # What each role can do and see
@@ -13,7 +13,7 @@ Click your picture in the top right corner. The role is under your name, for exa
 ## The roles
 
 - **Viewer** reads everything, writes comments, and changes no content. A viewer does not see answers to forms.
-- **Contributor** writes drafts, uploads files and reads answers to forms. A contributor cannot publish.
+- **Contributor** writes drafts, uploads files and reads answers to forms. A contributor cannot publish, but can ask for a review and delete their own unpublished drafts.
 - **Editor** does everything a contributor does, and also publishes, schedules, deletes, works with releases and shares previews.
 - **Developer** does everything an editor does, and also changes how content is built and looks after technical tools.
 - **Admin** does everything a developer does, and also invites people, changes roles and changes the project's settings.
@@ -28,7 +28,7 @@ Your project can have its own roles too. For example, a **Translator** who write
 
 ## Common questions
 
-**I am a contributor. How does my text go live?** Someone who may publish does it for you. See [Ask for a review and approve](review.md).
+**I am a contributor. How does my text go live?** Click **Request review**. Someone who may publish does it for you. See [Ask for a review and approve](review.md).
 
 **I need to do more. Whom do I ask?** An admin or the owner of the project. They change your role, and it works at once. You do not sign in again.
 

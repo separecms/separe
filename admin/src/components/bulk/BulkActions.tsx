@@ -35,7 +35,7 @@ import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
 import { DelegateDialog, useDelegateAgents } from '@/components/ai/agents/CustomAgents' // TES-772
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
-import { requestReviews } from '@/lib/reviews' // TES-584
+import { requestReviews, type Takedown } from '@/lib/reviews' // TES-584
 import { refreshInbox } from '@/lib/inbox'
 import { toastError } from '@/lib/toast'
 import { ActionError } from '@/components/app/common'
@@ -212,6 +212,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
     if (action === 'addToRelease') invalidateReleases(qc, p.pid, p.ds)
   }
 
+  const takedown: Takedown | undefined = action === 'unpublish' ? 'unpublish' : action === 'trash' ? 'delete' : undefined // TES-973
   const running = phase === 'running' || phase === 'checking'
   const finish = () => { if (phase === 'done') onDone(); onClose() }
   const skippedBefore = check?.results.filter((r) => r.status !== 'ok') ?? []
@@ -307,7 +308,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
                 : <Alert><AlertTitle>Nothing to do</AlertTitle><AlertDescription>None of the selected documents can be changed this way. The reasons are below.</AlertDescription></Alert>}
               {notable > 0 && <OptionalNote value={note} onChange={setNote} idPrefix="bulk-note"
                 hint={<><span data-testid="bulk-note-count">{plural(notable, 'document')}</span> {notable === 1 ? 'is' : 'are'} already published and {notable === 1 ? 'keeps' : 'keep'} corrections and updates: {notable === 1 ? 'it gets' : 'each gets'} the note, dated at the publish. {check.ok - notable > 0 ? 'The others (first publishes, types without the log) get none.' : ''}</>} />}
-              {check.skipped > 0 && <Skipped items={skippedBefore} hrefFor={hrefFor} title={`${plural(check.skipped, 'document')} skipped`} />}
+              {check.skipped > 0 && <Skipped takedown={takedown} items={skippedBefore} hrefFor={hrefFor} title={`${plural(check.skipped, 'document')} skipped`} />}
             </div>
           )}
 
@@ -324,7 +325,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
               {doneRelease && okRun > 0 && <p className="text-sm"><Link to={p.to('releases', doneRelease)} className="underline underline-offset-2" data-testid="bulk-open-release">Open the release</Link></p>}
               {stopped && <Alert><AlertTitle>Stopped</AlertTitle><AlertDescription>The documents that were not run yet are listed below.</AlertDescription></Alert>}
               {error ? <ActionError error={error}><p className="text-muted-foreground">The rest was not run.</p></ActionError> : null}
-              {skippedAll.length > 0 && <Skipped items={skippedAll} hrefFor={hrefFor} title="Skipped" />}
+              {skippedAll.length > 0 && <Skipped takedown={takedown} items={skippedAll} hrefFor={hrefFor} title="Skipped" />}
             </div>
           )}
 
@@ -358,23 +359,23 @@ function notRun(check: BulkResult, id: string, code: string, message: string): B
 
 /** Skipped documents grouped by reason; each links to its document. */
 /** TES-584: what an approval rule holds can be sent for its review from here, all at once. */
-function RequestReviews({ ids }: { ids: string[] }) {
+function RequestReviews({ ids, takedown }: { ids: string[]; takedown?: Takedown }) {
   const p = useProject()
   const qc = useQueryClient()
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
   const send = async () => {
     setState('busy')
-    try { for (let i = 0; i < ids.length; i += 50) await requestReviews(p.pid, p.ds, ids.slice(i, i + 50)); setState('done') } catch (e) { toastError(e); setState('idle') } finally { refreshInbox(qc, p.pid) }
+    try { for (let i = 0; i < ids.length; i += 50) await requestReviews(p.pid, p.ds, ids.slice(i, i + 50), { action: takedown }); setState('done') } catch (e) { toastError(e); setState('idle') } finally { refreshInbox(qc, p.pid) }
   }
   return (
     <div className="flex items-center justify-between gap-3 border-b px-3 py-1.5">
-      <p className="text-xs text-muted-foreground">{state === 'done' ? 'Requested. The approvers find them in their Inbox.' : 'They are published after somebody else approved them.'}</p>
+      <p className="text-xs text-muted-foreground">{state === 'done' ? 'Requested. The approvers find them in their Inbox.' : takedown ? `They stay published until somebody else approves ${takedown === 'delete' ? 'deleting' : 'unpublishing'} them.` : 'They are published after somebody else approved them.'}</p>
       {state !== 'done' && <Button size="sm" variant="outline" className="h-7" disabled={state === 'busy'} onClick={() => void send()} data-testid="bulk-request-reviews">{state === 'busy' && <Loader2 className="animate-spin" />}{ids.length === 1 ? 'Request the review' : `Request ${ids.length} reviews`}</Button>}
     </div>
   )
 }
 
-function Skipped({ items, hrefFor, title }: { items: BulkOutcome[]; hrefFor: (id: string) => string; title: ReactNode }) {
+function Skipped({ items, hrefFor, title, takedown }: { /** what the action does to published documents */ takedown?: Takedown; items: BulkOutcome[]; hrefFor: (id: string) => string; title: ReactNode }) {
   const groups = useMemo(() => {
     const m = new Map<string, BulkOutcome[]>()
     for (const x of items) { const k = x.code ?? 'skipped'; m.set(k, [...(m.get(k) ?? []), x]) }
@@ -386,7 +387,7 @@ function Skipped({ items, hrefFor, title }: { items: BulkOutcome[]; hrefFor: (id
       {groups.map(([code, list]) => (
         <div key={code} className="rounded-md border" data-testid="bulk-skip-group" data-code={code}>
           <p className="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium">{reasonLabel(code)} <span className="text-muted-foreground tabular-nums">({list.length})</span></p>
-          {code === 'review_required' && <RequestReviews ids={list.map((x) => x.id)} />}
+          {code === 'review_required' && <RequestReviews ids={list.map((x) => x.id)} takedown={takedown} />}
           <ul className="max-h-48 divide-y overflow-y-auto">
             {list.slice(0, 100).map((x) => (
               <li key={x.id} className="px-3 py-1.5 text-sm">

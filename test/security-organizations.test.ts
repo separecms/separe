@@ -1,4 +1,4 @@
-// 0.18 (WS-O3): regression tests of the organization security audit (internal/security-audit-0.18.md). The generic
+// 0.18 (WS-O3): regression tests of the organization security audit. The generic
 // route and tool walk is test/security-organizations-walk.test.ts; this file has one test per finding.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'

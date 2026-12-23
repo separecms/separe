@@ -1,4 +1,4 @@
-// TES-551 (M2): custom AI agents (internal/ai-foundation-design.md §5), the `agents` module. A custom agent is a named
+// TES-551 (M2): custom AI agents, the `agents` module. A custom agent is a named
 // actor of a project with its own instructions (level agent), tools from the MCP registry, model, autonomy, budget,
 // limits and identity. Project admins create, change and delete them (the Studio and its HTTP routes; TES-856: Studio only for agents).
 //

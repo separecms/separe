@@ -1,7 +1,7 @@
 // Email transports (TES-032, WS-N 0.10). Core: log, capture (dev inbox), smtp, memory (tests). The `email` module adds
 // the API providers resend, postmark, ses, mailgun, sendgrid and brevo. No SDKs: fetch and node:net/tls. The instance
 // transport comes from Server admin › Email (src/email/instance.ts); projects configure their own in
-// src/email/settings.ts and every message goes through the pipeline in src/email/service.ts (internal/email.md).
+// src/email/settings.ts and every message goes through the pipeline in src/email/service.ts.
 import { randomBytes } from 'node:crypto'
 import { smtpSend, SmtpError, newSmtpProgress, type SmtpOptions, type SmtpProgress } from './smtp.ts'
 import { env } from '../config.ts'

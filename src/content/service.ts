@@ -19,7 +19,8 @@ import { ContentLifecycle } from './lifecycle.ts'
 import { SepareError, documentNotFound } from '../lib/errors.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { termResolver } from '../taxonomy/resolve.ts'
-import { assertCan } from '../auth/permissions.ts'
+import { assertCan, can } from '../auth/permissions.ts'
+import { mayDeleteOwnDraft } from './own-draft.ts' // TES-956
 import { normalizeSystemFields } from '../schema/i18n.ts' // WS-C
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { isNoteDoc } from '../notes/model.ts' // TES-586
@@ -91,6 +92,7 @@ export class ContentService extends ContentCommits {
     // TES-858: both versions without private fields for readers without content:private-fields.
     return { id: base, status, published: published && this.redact(ctx, published), draft: draft && this.redact(ctx, draft), validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings }, referencedBy, ...(ai ? { ai } : {}),
       ...(review ? { review } : {}),
+      ...(!published && !can(ctx.access, 'content:publish', ctx.ds.name, current._type) && mayDeleteOwnDraft(this, ctx, base) ? { mayDelete: true } : {}), // TES-956: their own draft
       ...(visibility ? { visibility: visibility.visibility, effectiveVisibility: visibility.effectiveVisibility, visibilitySource: visibility.visibilitySource,
         ...(visibility.inheritedFrom !== undefined ? { inheritedFrom: visibility.inheritedFrom } : {}) } : {}) }
   }

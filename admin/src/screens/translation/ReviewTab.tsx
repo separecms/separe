@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
+import { useLanguageName } from './dialogs'
 import { toastError } from '@/lib/toast'
 import { PublishTranslationsDialog } from './PublishTranslationsDialog'
 
@@ -23,6 +24,7 @@ const keyOf = (i: ReviewItem) => `${i.jobId}:${i.documentId}:${i.targetLocale}`
 export function ReviewTab({ onChange }: { onChange: () => void }) {
   const p = useProject()
   const qc = useQueryClient()
+  const language = useLanguageName()
   const tr = useMemo(() => translationApi(p.papi, p.ds), [p.papi, p.ds])
   const q = useQuery({ queryKey: trKeys.review(p.pid, p.ds), queryFn: () => tr.review() })
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -77,8 +79,8 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
           const k = keyOf(i)
           return (
             <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:flex-nowrap">
-              <Checkbox checked={sel.has(k)} onCheckedChange={(c) => setSel((s) => { const n = new Set(s); if (c) n.add(k); else n.delete(k); return n })} aria-label={`Select ${i.title || i.documentId} (${i.targetLocale})`} />
-              <Badge variant="outline" className="shrink-0 font-mono text-[10px] uppercase">{i.job.sourceLocale} → {i.targetLocale}</Badge>
+              <Checkbox checked={sel.has(k)} onCheckedChange={(c) => setSel((s) => { const n = new Set(s); if (c) n.add(k); else n.delete(k); return n })} aria-label={`Select ${i.title || i.documentId} (${language(i.targetLocale)})`} />
+              <Badge variant="outline" className="shrink-0 text-[10px]">{language(i.job.sourceLocale)} → {language(i.targetLocale)}</Badge>
               <span className="min-w-0 flex-1 basis-40">
                 <Link to={p.to('content', i.type, i.targetId ?? i.documentId)} className="block truncate text-sm font-medium hover:underline">{i.title || i.documentId}</Link>
                 <span className="block truncate text-xs text-muted-foreground">{i.type} · {i.job.provider} · {i.segments} segment(s) · <TimeAgo date={i.updatedAt} /></span>
@@ -88,9 +90,9 @@ export function ReviewTab({ onChange }: { onChange: () => void }) {
               </span>
               <span className="ml-auto flex shrink-0 items-center gap-1">
                 <Button variant="ghost" size="icon-sm" asChild aria-label={`Open ${i.title || i.documentId}`}><Link to={p.to('content', i.type, i.targetId ?? i.documentId)}><ExternalLink /></Link></Button>
-                {canPublish && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => setPublishing([i])} aria-label={`Publish ${i.title || i.documentId} (${i.targetLocale})…`}><Send /><span className="hidden sm:inline">Publish…</span></Button>}
-                {canDecide && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => decide('reject', [i])} aria-label={`Reject ${i.title || i.documentId} (${i.targetLocale})`}>{busy === k + 'reject' ? <Loader2 className="animate-spin" /> : <X />}<span className="hidden sm:inline">Reject</span></Button>}
-                {canDecide && <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => decide('accept', [i])} aria-label={`Accept ${i.title || i.documentId} (${i.targetLocale})`}>{busy === k + 'accept' ? <Loader2 className="animate-spin" /> : <Check />}<span className="hidden sm:inline">Accept</span></Button>}
+                {canPublish && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => setPublishing([i])} aria-label={`Publish ${i.title || i.documentId} (${language(i.targetLocale)})…`}><Send /><span className="hidden sm:inline">Publish…</span></Button>}
+                {canDecide && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => decide('reject', [i])} aria-label={`Reject ${i.title || i.documentId} (${language(i.targetLocale)})`}>{busy === k + 'reject' ? <Loader2 className="animate-spin" /> : <X />}<span className="hidden sm:inline">Reject</span></Button>}
+                {canDecide && <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => decide('accept', [i])} aria-label={`Accept ${i.title || i.documentId} (${language(i.targetLocale)})`}>{busy === k + 'accept' ? <Loader2 className="animate-spin" /> : <Check />}<span className="hidden sm:inline">Accept</span></Button>}
               </span>
             </li>
           )

@@ -43,7 +43,7 @@ import { collectRefs, queryError } from './views.ts'
 import { guardPrivateFields, redactFor, redactIssues } from './private-fields.ts' // TES-858
 import { isTemplate, templatesAllowed, noTemplates, MAX_TEMPLATE_DESCRIPTION } from './templates.ts' // TES-482 (N1)
 import type { ContentService } from './service.ts'
-import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type ReviewHook, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
+import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, takenDown, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type PublishedVersion, type ReviewHook, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
 
 /** What the service's own callers add to a write (actions, release publishes, restores, clean-ups, asset swaps). */
 export type WriteInternals = WriteOptions & { strictIds: Set<string>; publishIds: Set<string>; kinds: Map<string, string>; minorIds?: Set<string>; /** TES-482 (N3) */ copiedIds?: Set<string>; fromActions?: boolean; /** Drafts only edit actions write: left alone when the edit changes nothing */ editIds?: Set<string>; report?: boolean; /** TES-514: a clean-up may store a published version that was already invalid, when it adds no error at a new path */ notWorse?: boolean; /** TES-387 */ restoring?: boolean
@@ -896,22 +896,29 @@ function checkIntegrity(svc: ContentService, w: WriteRun) {
 /**
  * TES-584: what a review rule covers goes live only with an approval of exactly that content (409 review_required). After
  * validation, so what is broken is said first, and in dry runs too; a report lists it with each document's errors. Pages
- * that inherit visibility and translations that follow their source change with what was approved.
+ * that inherit visibility and translations that follow their source change with what was approved. TES-973: a published
+ * version the write removes is checked the same way, by what is left of the document: a draft (unpublished) or nothing.
  */
 function checkReview(svc: ContentService, w: WriteRun) {
   if (!svc.reviews) return
   const { ctx, opts, raw } = w
-  const versions = w.upserts.filter((d) => !isDraftId(d._id) && !ASSET_TYPES.has(d._type) && !w.derivedIds.has(d._id) && !w.syncIds.has(d._id)).map((d) => {
+  const versions: PublishedVersion[] = w.upserts.filter((d) => !isDraftId(d._id) && !ASSET_TYPES.has(d._type) && !w.derivedIds.has(d._id) && !w.syncIds.has(d._id)).map((d) => {
     const from = w.copiedFrom.get(d._id)
     const version = opts.versions?.get(d._id)
     return { id: d._id, type: d._type, before: raw.get(d._id), after: d, source: from ?? version ?? d, draft: !!from, direct: !from && !version }
   })
+  for (const id of w.deletes) {
+    const was = isDraftId(id) ? undefined : raw.get(id)
+    if (was && !ASSET_TYPES.has(was._type)) versions.push(takenDown(was, w.get(draftOf(id)) ? 'unpublish' : 'delete'))
+  }
+  // An id deleted and created again as another type: the document that was published is gone.
+  for (const d of w.upserts) { const was = isDraftId(d._id) ? undefined : raw.get(d._id); if (was && was._type !== d._type && !ASSET_TYPES.has(was._type)) versions.push(takenDown(was, 'delete')) }
   const r = (w.review = svc.reviews.check(ctx, versions, { review: opts.notWorse ? { exempt: true } : opts.review, restoring: opts.restoring, dryRun: opts.dryRun, agent: opts.agent }))
   if (!r.error) return
   if (!opts.report) throw r.error
   for (const m of r.missing) {
     const v = w.validation.get(m.id) ?? { valid: true, errors: [], warnings: [] }
-    w.validation.set(m.id, { ...v, valid: false, errors: [...v.errors, { path: '', keyedPath: '', code: r.error.code, level: 'error', message: `${m.id} is published only after a review`, hint: r.error.hint }] } as ValidationResult)
+    w.validation.set(m.id, { ...v, valid: false, errors: [...v.errors, { path: '', keyedPath: '', code: r.error.code, level: 'error', message: m.action ? `${m.id} is ${m.action === 'delete' ? 'deleted' : 'unpublished'} only after a review` : `${m.id} is published only after a review`, hint: r.error.hint }] } as ValidationResult)
   }
 }
 

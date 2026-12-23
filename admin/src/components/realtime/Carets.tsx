@@ -1,4 +1,4 @@
-// TES-434: other people's carets and selections inside Portable Text (internal/realtime-design.md#carets-and-selections).
+// TES-434: other people's carets and selections inside Portable Text.
 // The editor (Editor.tsx) provides CaretsCtx: who else is in the document (with their presence `selection`) and `report`,
 // which sends this person's own caret with the presence heartbeat. A Portable Text input calls useRemoteCarets with its
 // field path (with item keys; TES-592: top-level and nested rich text alike): it reports its selection (block and span

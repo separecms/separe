@@ -1,4 +1,4 @@
-// Media pipeline (internal/ARCHITECTURE.md §11): sniff → hash → metadata (sharp) → content-addressed blob → asset document.
+// Media pipeline: sniff → hash → metadata (sharp) → content-addressed blob → asset document.
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, rmSync, renameSync, createReadStream, readdirSync, utimesSync } from 'node:fs'
 import { join, dirname } from 'node:path'

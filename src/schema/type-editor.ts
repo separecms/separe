@@ -1,7 +1,7 @@
 // Type builder (TES-480): the model behind the Studio's visual type editor, the AI proposal path and its tests. It edits
 // the stored type JSON itself (what PUT /v1/projects/:pid/schema/types/:name and MCP upsert_type take), so nothing is
 // lost: keys the builder has no control for are carried over unchanged. Studio-safe (alias @separecms/type-editor): it
-// imports only ./builder.ts. See internal/type-builder.md.
+// imports only ./builder.ts.
 //   - PALETTE / paletteFor: the field kinds a person picks from, each with the field JSON it makes;
 //   - openDraft / toTypeDef and the operations (add, update, move, remove, groups, fieldsets) on a draft;
 //   - draftIssues: readable problems before the server's own check;

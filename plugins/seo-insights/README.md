@@ -5,7 +5,6 @@ How your pages do in Google Search, what to improve first, and which pages shoul
 It pairs with the built-in [SEO plugin](../seo/README.md), which owns the page itself: meta fields, the analysis and score, previews, sitemap and robots. SEO insights covers what happens after publishing.
 
 - Guide, with the Search Console setup step by step: [docs/guides/seo-insights.md](../../docs/guides/seo-insights.md)
-- Research and the decision behind it: `internal/research-seo-insights.md` (the maintainers' notes)
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 
 ## What it adds

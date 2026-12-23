@@ -2,7 +2,7 @@
 // TES-570: a news archive at scale. Generates a newsroom's dataset (articles with a Portable Text body of about 500
 // words, references to authors, a section and topics, images) and measures, in one fresh process per size, what the
 // in-memory mirror costs as the archive grows: cold start until the dataset answers, memory, reads, writes, the
-// database file, a backup and a project snapshot. internal/archive-scale.md has the numbers and what they mean.
+// database file, a backup and a project snapshot.
 //
 //   node --disable-warning=ExperimentalWarning bench/archive.ts generate --docs 200000 --dir .bench/archive/200000
 //   node --expose-gc --disable-warning=ExperimentalWarning bench/archive.ts measure --dir .bench/archive/200000 \

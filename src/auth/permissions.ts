@@ -231,7 +231,7 @@ export function roleOf(a: Access): string | null {
 export interface AiAccessContext { enabled: boolean; roles: string[]; provider: boolean }
 
 /**
- * 0.37 (TES-372): `ai:use` per project (internal/PLAN-0.37.md decision 3). Never from a role list or `admin` alone:
+ * 0.37 (TES-372): `ai:use` per project. Never from a role list or `admin` alone:
  * - instance admins: always, when the project has an LLM (also while the project has AI off);
  * - members: when AI is on and their role (built-in name, or custom role id) is in settings.ai.roles, or their custom
  *   role grants ai:use;

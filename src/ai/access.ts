@@ -1,4 +1,4 @@
-// 0.37 (TES-372): who may use AI where, with which models, within which budget (internal/PLAN-0.37.md decisions 1–5).
+// 0.37 (TES-372): who may use AI where, with which models, within which budget.
 // Every AI entry point asks aiProvider(app, access, feature) for its model instead of agents(app).provider:
 //
 //   - 0.54: the AI module is off (instance, organization or project)                       404 module_disabled

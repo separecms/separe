@@ -546,7 +546,8 @@ Who must approve what, how many people, and which calls of agents wait ([Approva
 - A rule: `id` (lower case, digits and dashes), `title?`, `kinds?` (task kinds), `actions?` (`publish`, `schema`, `content`, `call`, `instruction`, `automation`), `types?`, `datasets?`, `risk?` (`low`, `medium`, `high`), `approvers?: { roles?, users? }`, `count?` (1 to 5), `hold?` (`true`: agents' calls the rule covers wait, whatever the agent's policy).
 - A [review rule](../../guides/approvals.md#review-before-publishing) has more fields:
   - `review: true`: what the rule covers is published only after its approval, whoever publishes. Leave out `kinds`; `actions` includes `publish` when it lists any.
-  - `exception: false`: no administrator publishes without the approval. Default `true`.
+  - `takedown: true`: a published document the rule covers is also [unpublished and deleted](../../guides/approvals.md#unpublishing-and-deleting) only after an approval. Default `false`.
+  - `exception: false`: no administrator goes on without the approval. Default `true`.
   - `enforcement`: `required` (the default) or `recommended`, for a rule of the server or an organization. A rule with `hold` is always required.
   - `replaces`: the recommended rule of a level above that this one stands in for (`instance:<id>`, `organization:<id>`).
 - `off` next to `rules`: the recommended rules of the levels above that this level switches off, by the same keys.

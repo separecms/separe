@@ -1,5 +1,5 @@
 // WS-E data ops API: export/import, snapshots, backup targets + schedules, promote, deploy, field rename,
-// and the object store other Separe instances push snapshots into (internal/ARCHITECTURE.md §18.5).
+// and the object store other Separe instances push snapshots into.
 import { exceptionOf } from '../../inbox/document-reviews.ts' // TES-584
 import { isNoteDoc } from '../../notes/model.ts' // TES-586
 import type { Doc } from '../../query/index.ts'

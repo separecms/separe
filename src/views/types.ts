@@ -1,4 +1,4 @@
-// 0.54 (N, TES-448): saved database views of a document type. Contract: internal/PLAN-0.54.md § 3 and
+// 0.54 (N, TES-448): saved database views of a document type. Guide:
 // docs/guides/notion-style-pages/database-views.md#database-views. The Studio mirror is admin/src/lib/types.ts (DocumentView, ViewRows).
 import { FILTER_OPS, type FilterOp } from '../query/filter-ops.ts'
 import type { ViewChart, ViewChartData } from './layouts.ts'

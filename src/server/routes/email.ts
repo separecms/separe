@@ -1,4 +1,4 @@
-// WS-N: email routes (internal/email.md). Project settings, the email log, test emails, resend, suppressions, domain
+// WS-N: email routes. Project settings, the email log, test emails, resend, suppressions, domain
 // check, and the provider webhooks for delivery events. 0.121 (HTTP-3): every level's settings are at …/email (project,
 // organization, instance) with PATCH merging, and each level's test and log under it.
 //

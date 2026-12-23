@@ -1,4 +1,4 @@
-// Schema definition format (see internal/ARCHITECTURE.md §4).
+// Schema definition format.
 import type { FormOptions, Visibility } from '../forms/types.ts'
 import type { ConditionalFlag } from './fields/shared/conditions.ts'
 import type { EditorOption } from '../editor/expand.ts'

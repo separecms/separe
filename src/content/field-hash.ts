@@ -1,4 +1,4 @@
-// TES-434: per-field optimistic concurrency (internal/realtime-design.md). A patch may carry `ifMatch: { <path>: <hash> }`:
+// TES-434: per-field optimistic concurrency. A patch may carry `ifMatch: { <path>: <hash> }`:
 // the hash of the value each path had when the writer read it. Before the patch is applied, every path is read from the
 // stored version and hashed; any mismatch refuses the whole transaction with 409 field_conflict and the current values,
 // so the writer can merge and send again. Edits to other fields never conflict, unlike a whole-document ifRevisionID.

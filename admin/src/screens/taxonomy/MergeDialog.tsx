@@ -12,6 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils'
 import { indexTree, termLabel, type TermNode, type TreeIndex, type taxonomyApi } from '@/components/taxonomy/api'
 import { ActionError } from '@/components/app/common'
+import { takeDown } from '@/components/reviews/Takedown'
+import { takedownsOf } from '@/lib/reviews'
+import { useProject } from '@/lib/project'
 
 export function MergeDialog({ source, onOpenChange, idx, terms, tapi, locale, reason, onMerged, remoteSearch }: {
   source: TermNode | null; onOpenChange: (o: boolean) => void; idx: TreeIndex; terms: TermNode[]
@@ -19,6 +22,7 @@ export function MergeDialog({ source, onOpenChange, idx, terms, tapi, locale, re
   /** Large taxonomies: only some levels are loaded, so the picker searches on the server. */
   remoteSearch?: boolean
 }) {
+  const p = useProject()
   const [target, setTarget] = useState<string | null>(null)
   const [mode, setMode] = useState<'delete' | 'redirect'>('delete')
   const [busy, setBusy] = useState(false)
@@ -48,9 +52,11 @@ export function MergeDialog({ source, onOpenChange, idx, terms, tapi, locale, re
   const run = async () => {
     if (!source || !target) return
     setBusy(true); setError(null)
-    try { await tapi.merge({ source: source.id, target, mode }); onMerged(target, mode); onOpenChange(false) } catch (e) { setError(e) } finally { setBusy(false) }
+    try { if (await takeDown(p, { title: termLabel(source, locale), noException: true, run: () => tapi.merge({ source: source.id, target, mode }) })) onMerged(target, mode); onOpenChange(false) } catch (e) { setError(e) } finally { setBusy(false) }
   }
-  const err = error ?? preview.error
+  // TES-973: a rule holds the delete of the old term: Merge asks for its review.
+  const held = !!takedownsOf(preview.error)
+  const err = error ?? (held ? null : preview.error)
 
   return (
     <Dialog open={!!source} onOpenChange={onOpenChange}>
@@ -96,13 +102,13 @@ export function MergeDialog({ source, onOpenChange, idx, terms, tapi, locale, re
                   {s.childTerms > 0 && <li><span className="font-medium text-foreground tabular-nums">{s.childTerms}</span> child term{s.childTerms === 1 ? '' : 's'} move under the new term</li>}
                   <li>{s.references} reference{s.references === 1 ? '' : 's'} rewritten in one atomic transaction</li>
                 </ul>
-              ) : null}
+              ) : held ? <p className="text-muted-foreground" data-testid="merge-review">The old term is published, and an approval rule holds its delete. Merge requests the review; merge again once it is approved.</p> : null}
           </div>
         )}
         {!!err && <ActionError error={err} />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button disabled={!target || busy || !!preview.error || preview.isLoading} onClick={run}>{busy ? <Loader2 className="animate-spin" /> : <GitMerge />}Merge</Button>
+          <Button disabled={!target || busy || (!!preview.error && !held) || preview.isLoading} onClick={run}>{busy ? <Loader2 className="animate-spin" /> : <GitMerge />}Merge</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

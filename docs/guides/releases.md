@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Releases and scheduled publishing
@@ -310,6 +310,7 @@ When an [approval rule](approvals.md#review-before-publishing) covers documents 
 - Changing a version after its approval asks again.
 - An administrator can publish or schedule the release without the approvals, with a reason, unless the rule forbids it. Over HTTP that is `reviewException: { "reason": "…" }` on the action.
 - The approvals are checked again when a scheduled release runs.
+- A document the release unpublishes needs an approval too when the rule [covers unpublishing](approvals.md#unpublishing-and-deleting).
 
 ## Scheduling
 
@@ -359,7 +360,7 @@ The answer, `201`:
 
 - **`action: "publish"`** (the default) publishes the draft **as it is at that time**. Edits made after scheduling are included. It needs a draft (`422 nothing_to_publish` otherwise).
 - **`action: "unpublish"`** takes the published document offline.
-- **A [review rule](approvals.md#review-before-publishing)**: the draft needs its approval when you schedule it (`409 review_required`) and still when it runs. Edits after the approval make the run fail.
+- **A [review rule](approvals.md#review-before-publishing)**: the draft needs its approval when you schedule it (`409 review_required`) and still when it runs. Edits after the approval make the run fail. An unpublish needs one when the rule [covers unpublishing](approvals.md#unpublishing-and-deleting).
 - **An [embargo](drafts-and-publishing.md#embargoes)**: a publish before the draft's embargo time is refused with `409 embargoed`; at or after it is accepted. If the embargo moves later after scheduling, the run fails with `embargoed`.
 
 List and cancel schedules:

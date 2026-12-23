@@ -1,4 +1,4 @@
-// Document validation (internal/ARCHITECTURE.md §5). Pure: all lookups go through ValidationContext.
+// Document validation. Pure: all lookups go through ValidationContext.
 import { templateSample, ME as ME_TOKEN, PARENT as PARENT_TOKEN } from '../content/templates.ts' // TES-482 (N1)
 import type { FieldDef, MemberDef, Rule, CustomRule, PluginRule, TypeDef, ValidationIssue, ValidationResult } from './types.ts'
 import { publishDates } from './dates.ts' // 0.29

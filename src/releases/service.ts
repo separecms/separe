@@ -10,7 +10,7 @@ import { assertNotAiDestroy } from '../ai/runtime/scope.ts' // TES-551 (security
 import { randomUUID } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
-import type { ReviewOptions } from '../content/types.ts' // TES-584
+import { takenDown, type PublishedVersion, type ReviewOptions } from '../content/types.ts' // TES-584
 import { applyPatch } from '../content/service.ts'
 import { checkIfMatch } from '../content/field-hash.ts' // TES-434
 import { localizedSet } from '../content/normalize.ts' // TES-519
@@ -176,6 +176,8 @@ class ReleaseService {
         for (const v of this.store.versions(ds.id, id)) m.set(v.documentId, v.action === 'unpublish' ? null : this.#overlayDoc(ds, v))
         return m
       }),
+      holds: (ds, id) => this.store.schedules(ds.id, { documentId: id, states: ['scheduled'] }).length > 0
+        || this.store.versionsOf(ds.id, id).some((v) => OPEN.includes(this.store.release(ds.id, v.releaseId)?.state as (typeof OPEN)[number])),
     }
   }
 
@@ -690,7 +692,7 @@ class ReleaseService {
     const hidden = this.#hiddenCount(ctx, versions)
     if (hidden) return { release: this.view(r, shown.length), valid: false, documents: [], error: { code: 'release_hidden_documents', message: `The release holds ${hidden} document${hidden === 1 ? '' : 's'} you cannot open`, details: { hidden }, hint: 'Ask someone who may open every document of the release, or a project admin, to publish it' } }
     try {
-      const w = this.app.content.publishVersions(sys, this.#items(versions), { dryRun: true, report: true, ...(at ? { embargoAt: at } : {}), ...(review ? { review } : {}) }) // TES-559: as of the planned time
+      const w = this.app.content.publishVersions(sys, this.#items(versions), { dryRun: true, report: true, ...(at ? { embargoAt: at } : {}), review: { ...review, releaseId: r.id } }) // TES-559: as of the planned time
       const byId = new Map(w.validation.map((x) => [x.id, x]))
       const documents = versions.filter((v) => visible.has(v.documentId)).map((v) => {
         const x = byId.get(v.documentId)
@@ -704,13 +706,15 @@ class ReleaseService {
   }
 
   /** TES-584: a plan that only misses approvals says so (409 review_required), before what is wrong with the documents. */
-  #assertReviewed(ctx: Ctx, versions: ReleaseVersion[], report: { valid: boolean; error?: unknown; documents: { valid: boolean; errors: unknown[] }[] }, exception?: { reason: unknown }) {
+  #assertReviewed(ctx: Ctx, releaseId: string, versions: ReleaseVersion[], report: { valid: boolean; error?: unknown; documents: { valid: boolean; errors: unknown[] }[] }, exception?: { reason: unknown }) {
     if (report.valid || report.error || !report.documents.every((d) => d.valid || d.errors.every((e) => (e as { code?: string }).code === 'review_required'))) return
-    this.app.reviews.assertApproved(ctx, this.#published(ctx, versions), { exception })
+    this.app.reviews.assertApproved(ctx, this.#changes(ctx, versions), { exception, releaseId })
   }
-  #published(ctx: Ctx, versions: ReleaseVersion[]) {
+  /** What the release publishes and takes down, for the review gate. */
+  #changes(ctx: Ctx, versions: ReleaseVersion[]): PublishedVersion[] {
     const raw = this.app.store.load(ctx.ds)
-    return versions.flatMap((v) => {
+    return versions.flatMap((v): PublishedVersion[] => {
+      if (v.action === 'unpublish') { const live = raw.get(v.documentId); return live ? [takenDown(live, 'unpublish')] : [] } // TES-973
       const d = v.action === 'upsert' && v.document ? { ...v.document, _id: v.documentId, _type: v.type } as Doc : null
       return d ? [{ id: v.documentId, type: v.type, before: raw.get(v.documentId), after: d, source: d, draft: false }] : []
     })
@@ -746,7 +750,7 @@ class ReleaseService {
       if (opts.scheduled) this.app.sharing.assertScheduled(ctx, versions.map((v) => v.documentId), r.scheduledBy ?? r.createdBy)
       if (opts.scheduled) this.#assertScheduledSubmissions(ctx, versions.map((v) => v.type), r.scheduledBy ?? r.createdBy) // TES-910
       // TES-482 (N3): a scheduled publish notifies the people it newly mentions in the name of who scheduled it.
-      result = this.app.content.publishVersions(ctx, this.#items(versions), { transactionId: txId, inTransaction: finish, ...(opts.review ? { review: opts.review } : {}), ...(opts.scheduled ? { mentionsBy: r.scheduledBy ?? r.createdBy } : {}) })
+      result = this.app.content.publishVersions(ctx, this.#items(versions), { transactionId: txId, inTransaction: finish, review: { ...opts.review, releaseId: id }, ...(opts.scheduled ? { mentionsBy: r.scheduledBy ?? r.createdBy } : {}) })
       if (!result.transactionId) this.store.transaction(finish) // every version was an unpublish of an offline document
     } catch (e) {
       this.#failed(ctx, r, e, !!opts.scheduled)
@@ -785,14 +789,14 @@ class ReleaseService {
     this.#assertNoEmbargo(ctx, versions, publishAt) // TES-559: not before an embargo (checked again when it runs)
     const exception = input.reviewException
     const report = this.#check(ctx, r, versions, publishAt, exception ? { exception } : undefined)
-    this.#assertReviewed(ctx, versions, report)
+    this.#assertReviewed(ctx, id, versions, report)
     if (!report.valid) {
       throw new SepareError(422, 'release_invalid', `Release ${id} cannot be scheduled: ${report.error?.message ?? `${report.documents.filter((d) => !d.valid).length} document(s) have errors`}`, {
         details: report.error ?? report.documents.filter((d) => !d.valid).map((d) => ({ documentId: d.id, errors: d.errors })), hint: 'Fix the listed documents (validate_release shows them), then schedule again',
       })
     }
     this.store.update(ctx.ds.id, id, { state: 'scheduled', releaseType: 'scheduled', publishAt, timezone: input.timezone !== undefined ? zone(input.timezone) : r.timezone, error: null, scheduledBy: ctx.access.author }, ['active'])
-    if (exception) this.app.reviews.except(ctx, this.#published(ctx, versions), exception, id) // TES-584: holds when the scheduler publishes it
+    if (exception) this.app.reviews.except(ctx, this.#changes(ctx, versions), exception, id) // TES-584: holds when the scheduler publishes it
     const out = this.store.release(ctx.ds.id, id)!
     this.#audit(ctx, 'release.scheduled', out, { publishAt })
     this.store.transaction(() => this.#webhooks(ctx, out, 'release.scheduled', `sch-${newTxId()}`, versions))
@@ -832,7 +836,7 @@ class ReleaseService {
       this.#assertScope(ctx, versions, 'content:publish')
       this.#assertNoEmbargo(ctx, versions, publishAt) // TES-559
       const report = this.#check(ctx, r, versions, publishAt)
-      this.#assertReviewed(ctx, versions, report)
+      this.#assertReviewed(ctx, id, versions, report)
       if (!report.valid) {
         throw new SepareError(422, 'release_invalid', `Release ${id} cannot be rescheduled: ${report.error?.message ?? `${report.documents.filter((d) => !d.valid).length} document(s) have errors`}`, {
           details: report.error ?? report.documents.filter((d) => !d.valid).map((d) => ({ documentId: d.id, errors: d.errors })), hint: 'Fix the listed documents (validate_release shows them), then reschedule',
@@ -959,7 +963,8 @@ class ReleaseService {
     const note = this.#scheduleNote(ctx, input.correction, { docId, type: String(doc._type), action, runAt })
     // TES-584: the approval must be there now, and it is checked again for the draft that goes live. A note for readers
     // changes the draft, so what was approved is not what would go live.
-    const planned = action === 'publish' ? this.app.reviews.draftVersion(ctx, docId) : null
+    const version = () => (action === 'publish' ? this.app.reviews.draftVersion(ctx, docId) : this.app.reviews.takedownVersion(ctx, docId, 'unpublish'))
+    const planned = version()
     const exception = input.reviewException
     if (planned) this.app.reviews.assertApproved(ctx, [note ? { ...planned, source: { ...planned.source, _note: note.text } } : planned], { exception })
     let correction: Correction | undefined
@@ -968,7 +973,7 @@ class ReleaseService {
       const log = correctionsField(this.app.schemas.get(ctx.project.id).get(String(doc._type)))!
       correction = (this.app.store.load(ctx.ds).get(`drafts.${docId}`)?.[log] as Correction[] | undefined)?.[0]
     }
-    if (planned && exception) this.app.reviews.except(ctx, [this.app.reviews.draftVersion(ctx, docId)!], exception)
+    if (planned && exception) this.app.reviews.except(ctx, [version()!], exception)
     const s = this.store.createSchedule({ id: `sch_${randomUUID().replace(/-/g, '').slice(0, 16)}`, projectId: ctx.project.id, datasetId: ctx.ds.id, documentId: docId, action, runAt, timezone: zone(input.timezone), createdBy: ctx.access.author })
     this.#audit(ctx, 'schedule.created', null, { scheduleId: s.id, documentId: docId, action, runAt, ...(correction ? { correction: true } : {}) })
     this.onScheduleChange?.()

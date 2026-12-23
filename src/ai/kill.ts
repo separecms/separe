@@ -1,4 +1,4 @@
-// TES-551 (M2): the kill switches of AI agents (internal/ai-foundation-design.md §6.7). Four levels, each stops every
+// TES-551 (M2): the kill switches of AI agents. Four levels, each stops every
 // custom agent below it before its next step (a run that is working stops between two steps; queued and waiting runs
 // end at once):
 //

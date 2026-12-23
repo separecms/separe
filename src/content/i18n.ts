@@ -1,5 +1,5 @@
 // WS-C (multisite & multilanguage): project settings for sites/fallbacks, the `translate` action payload,
-// translation status (matrix) and locale coverage. See internal/ARCHITECTURE.md §18.1.
+// translation status (matrix) and locale coverage.
 import type { Doc } from '../query/index.ts'
 import type { ContentStore, Dataset, Project, ProjectSettings, Site } from '../store/types.ts'
 import type { ContentService, Ctx } from './service.ts'

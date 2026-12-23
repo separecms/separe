@@ -1,4 +1,4 @@
-// Wire types for the Separe API (see internal/ARCHITECTURE.md §2, §4, §5.2, §8).
+// Wire types for the Separe API.
 export type Json = string | number | boolean | null | Json[] | { [k: string]: Json }
 export type Obj = Record<string, any>
 
@@ -6,7 +6,7 @@ export type Obj = Record<string, any>
 export type { ConditionalFlag, EditorOption, FieldDef, Fieldset, MemberDef, MemberPreset, MemberPreview, MemberVariant, PreviewSelect, Rule, SchemaDef, TypeDef } from './schema-types'
 export type { ExtraProperty, ExtraPropertyKind } from '@/fields/properties/model'
 
-// 0.54 (N): Notion-style pages and saved database views. Server contract: internal/PLAN-0.54.md §§ 1–3,
+// 0.54 (N): Notion-style pages and saved database views. On the server:
 // src/editor/expand.ts, src/editor/properties.ts, src/views/types.ts.
 // The `editor` option and the types of a note's own properties are defined once, in fields/properties/model.ts
 // (re-exported above): a note's own property (`extraProperties[]`) has a unique name ignoring case, at most 50 per note.
@@ -227,7 +227,9 @@ export interface DocInfo {
   visibilitySource?: 'explicit' | 'inherited' | 'type'
   /** With `inherited`: the parent page whose visibility applies (null: not readable, or a move waiting to be published). */
   inheritedFrom?: string | null
-  /** TES-584: only where an approval rule asks for a review before publishing. */
+  /** TES-956: the caller cannot publish, and may delete this draft: they created it and it was never published. */
+  mayDelete?: boolean
+  /** TES-584: where an approval rule asks for a review, or the caller may ask for one, or somebody did. */
   review?: import('./reviews').DocReview
 }
 export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null; version?: 'draft' | 'published'

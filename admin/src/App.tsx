@@ -10,6 +10,7 @@ import { UndoShortcut } from '@/lib/undo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/components/app/theme'
 import { ConfirmHost } from '@/components/app/confirm'
+import { TakedownHost } from '@/components/reviews/Takedown'
 import { MaintenanceOverlay } from '@/components/app/MaintenanceOverlay'
 import { UpdateNotice } from '@/components/app/UpdateNotice' // TES-775
 import { AuthProvider, useAuth } from '@/lib/auth'
@@ -187,6 +188,7 @@ export function App() {
               </RouteBoundary>
               </SeeAsFrame>
               <ConfirmHost />
+              <TakedownHost />{/* TES-973: unpublish and delete under a review rule */}
               <UndoShortcut />{/* TES-787: ⌘Z runs the Undo toast's inverse */}
               <MaintenanceOverlay />{/* TES-441: a server restore runs */}
               <UpdateNotice />{/* TES-775: the updater updates the server */}

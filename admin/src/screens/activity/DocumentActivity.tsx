@@ -58,7 +58,7 @@ export function DocumentActivity({ id, onRevision }: { id: string; onRevision?: 
                 <EventTime iso={e.ts}>{ago(e.ts)}</EventTime>
                 <CoalescedNote e={e} />
               </div>
-              <FieldPaths paths={e.changes.length ? e.changes : e.documents.find((d) => d.id.replace(/^drafts\./, '') === docId)?.changes} />
+              <FieldPaths paths={e.changes.length ? e.changes : e.documents.find((d) => d.id.replace(/^drafts\./, '') === docId)?.changes} type={e.docType} schema={p.schema} />
             </div>
             {e.revision && onRevision && <Button size="sm" variant="ghost" className="h-7 shrink-0 self-start px-2 text-xs" onClick={() => onRevision(e.revision!, e)}>Diff</Button>}
           </li>

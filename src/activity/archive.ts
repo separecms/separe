@@ -1,4 +1,4 @@
-// 0.34 (N1, TES-365): retention and the archive (internal/PLAN-0.34.md § Retention, archive and privacy). A daily job
+// 0.34 (N1, TES-365): retention and the archive. A daily job
 // moves events older than the retention period out of the database into monthly files:
 //   <data>/archive/activity/activity-<scope>-<YYYY-MM>.ndjson.gz   (scope: a project id, an organization id or "instance")
 // one JSON event per line, the shape of the NDJSON export. Each run appends a gzip member to the month's file (a file of

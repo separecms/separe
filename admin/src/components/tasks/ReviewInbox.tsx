@@ -32,8 +32,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FieldChangeList, editableChange, sameAsProposed, type DiffRefs } from '@/components/app/FieldDiff'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys'
-import { namedType, resolveFields } from '@/lib/schema'
-import type { FieldDef, MemberDef, SchemaDef } from '@/lib/types'
+import { fieldAt } from '@/lib/schema'
+import type { SchemaDef } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
 import { ApprovalBadge, ApprovalCard, ApprovalProgress, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
@@ -247,17 +247,6 @@ const DONE: Record<Task['kind'], { approve: string; reject: string }> = {
   draft_review: { approve: 'Kept in the draft', reject: 'The change was undone' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' }, publish_review: { approve: 'Approved', reject: 'Not approved' },
 }
 
-/** The field at a proposal's path; undefined when the schema does not say, or for one language of a field (`title.en`). */
-function fieldAt(schema: SchemaDef | undefined, type: string | undefined, path: string): FieldDef | MemberDef | undefined {
-  let fields = type ? namedType(schema, type)?.fields : undefined
-  let field: FieldDef | MemberDef | undefined
-  for (const seg of path.split('.')) {
-    field = fields?.find((f) => f.name === seg.replace(/\[.*$/, ''))
-    if (!field) return undefined
-    fields = resolveFields(field, schema)
-  }
-  return field
-}
 /**
  * TES-843: the document types a reference field of the proposal may point to (its `to`, or its array's members'), for
  * the document picker of edit before approve; undefined when the schema does not say (the picker then offers the types

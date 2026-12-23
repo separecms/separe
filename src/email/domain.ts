@@ -1,5 +1,5 @@
 // WS-N: sender domain check with node:dns: SPF (RFC 7208), DKIM (RFC 6376) and DMARC (RFC 7489), in plain language.
-// Gmail and Yahoo expect SPF and DKIM from every sender and DMARC from bulk senders (internal/email.md §1).
+// Gmail and Yahoo expect SPF and DKIM from every sender and DMARC from bulk senders.
 import { Resolver } from 'node:dns/promises'
 import { SepareError } from '../lib/errors.ts'
 

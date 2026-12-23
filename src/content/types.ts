@@ -197,19 +197,24 @@ export interface ReviewOptions {
   pending?: boolean
   /** Brings back content that was live before (a revert): an administrator's needs no review. */
   restore?: boolean
+  /** TES-973: the release this write publishes: an approval given for its versions counts for it only. */
+  releaseId?: string
   /** Not a change of content: a data clean-up, a fresh snapshot of an embed. */
   exempt?: boolean
 }
 /** A published version a write stores. `source`: what it was made from (the draft of a publish, a release version, else itself). */
-export interface PublishedVersion { id: string; type: string; before?: Doc; after: Doc; source: Doc; /** `source` is the document's draft */ draft: boolean; /** The content came with the write itself: no draft, release version or other dataset */ direct?: boolean }
+export interface PublishedVersion { id: string; type: string; before?: Doc; after: Doc; source: Doc; /** `source` is the document's draft */ draft: boolean; /** The content came with the write itself: no draft, release version or other dataset */ direct?: boolean
+  /** TES-973: not stored but taken down: before, after and source are the published version. `unpublish`: a draft stays; `delete`: nothing does. */ takedown?: Takedown }
+export type Takedown = 'unpublish' | 'delete'
+export const takenDown = (d: Doc, how: Takedown): PublishedVersion => ({ id: d._id, type: d._type, before: d, after: d, source: d, draft: false, takedown: how })
 export interface ReviewHook {
   /**
    * `missing`: the versions that need an approval they do not have, with the `error` that says so. `sources`: the key of
    * what each version was made from. `record` stores what the write approves, in its
    * transaction; `afterCommit` writes it to Activity.
    */
-  check(ctx: Ctx, versions: PublishedVersion[], o: { review?: ReviewOptions; restoring?: boolean; dryRun?: boolean; agent?: AgentTag }): { missing: { id: string; type: string }[]; error?: SepareError; sources?: Map<string, string>; record?: () => void; afterCommit?: () => void }
-  assertChecked(projectId: string, dataset: string, published: Doc[], before: (id: string) => Doc | null | undefined): void
+  check(ctx: Ctx, versions: PublishedVersion[], o: { review?: ReviewOptions; restoring?: boolean; dryRun?: boolean; agent?: AgentTag }): { missing: { id: string; type: string; action?: Takedown }[]; error?: SepareError; sources?: Map<string, string>; record?: () => void; afterCommit?: () => void }
+  assertChecked(projectId: string, dataset: string, published: Doc[], before: (id: string) => Doc | null | undefined, removed?: { doc: Doc; how: Takedown }[]): void
   /** The review state of a document's draft for the caller; null when no rule covers it. */
   info(ctx: Ctx, documentId: string): unknown
 }
@@ -220,6 +225,8 @@ export interface ReleaseHooks {
   generation(ds: Dataset): number
   /** Per release id (in order): base id → version document, or null when the release unpublishes it. Throws for unknown releases. */
   overrides(ds: Dataset, ids: string[]): Map<string, Doc | null>[]
+  /** TES-956: is the document in a release that is still open, or does a schedule wait for it? */
+  holds(ds: Dataset, documentId: string): boolean
 }
 /** TES-357: `marks` are performance.now() stamps for analytics' timing waterfall: start, parsed, evaluated, serialized (a hit: start, parsed). */
 export type CachedQueryResult = { payload: QueryPayload; status: 'HIT' | 'MISS' | 'BYPASS'; ms: number; result?: unknown; marks?: number[] }

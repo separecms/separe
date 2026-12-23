@@ -1,4 +1,4 @@
-// 0.37 (TES-372): AI governance per project and the AI log over MCP (internal/PLAN-0.37.md decisions 4b and 7):
+// 0.37 (TES-372): AI governance per project and the AI log over MCP:
 // test_ai (0.38; TES-517: with scope, also the server's LLM), get_ai_usage, list_ai_calls (0.121: with id, one call). The settings are the "ai"
 // section of get_settings / update_settings (TES-517).
 // Each maps onto one HTTP route of src/server/routes/project-ai.ts and runs in-process as the agent.

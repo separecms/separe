@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Content modeling: rich text and page builders
@@ -135,7 +135,7 @@ Long-form articles need more than text and images. Separe has built-in types for
 
 - **`gallery`**
   - Holds images (alt, caption, hotspot, crop) and a display, `grid` or `carousel`.
-  - `options.hotspot: true` gives each image **Hotspot & crop**, like an image field ([Focal points in a gallery](../images-and-media/images.md#focal-points-in-a-gallery)).
+  - `options.hotspot: true` gives each image **Focal point and crop**, like an image field ([Focal points in a gallery](../images-and-media/images.md#focal-points-in-a-gallery)).
   - In the editor: thumbnails with the count. The panel uploads several images at once, picks from the media library and sorts by drag. **Drop image files on the text** to create a gallery, or on a gallery to add to it.
 - **`code`**
   - Holds `code`, `language`, `filename` and `highlightedLines` (@sanity/code-input's shape).

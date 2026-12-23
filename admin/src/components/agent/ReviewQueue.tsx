@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, NoMatches, ErrorState, StatusBadge } from '@/components/app/common'
 import { FieldChangeList } from '@/components/app/FieldDiff'
 import { Notice } from '@/components/app/Notice'
+import { fieldAt } from '@/lib/schema'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788: peek at the draft
@@ -90,7 +91,7 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
           </li>
         ))}
       </ul>
-      {ask?.decision === 'reject' && <BulkDecideDialog title={`Reject the change to “${ask.item.title || ask.item.id}”?`} tasks={targetsOf([ask.item.task])} decision="reject" onClose={() => setAsk(null)} onDone={() => setSelected(new Set())} />}
+      {ask?.decision === 'reject' && <BulkDecideDialog title={`Reject the change to “${ask.item.title || 'Untitled'}”?`} tasks={targetsOf([ask.item.task])} decision="reject" onClose={() => setAsk(null)} onDone={() => setSelected(new Set())} />}
       {ask?.decision === 'publish' && <PublishDraftDialog item={ask.item} onClose={() => setAsk(null)} />}
     </div>
   )
@@ -135,7 +136,7 @@ function Draft({ it, busy, onApprove, onReject, onPublish }: { it: ReviewItem; b
       {it.changes.length > 0 && (
         <div className="pt-1" data-testid="review-changes">
           {!it.recorded && <p className="pb-1 text-xs text-muted-foreground">The whole draft against the published version:</p>}
-          <FieldChangeList idPrefix={`draft-${it.id}`} refs={it.refs} max={100} changes={it.changes.map((c) => ({ key: c.path, label: c.label, path: c.label !== c.path ? c.path : undefined, before: c.before, after: c.after,
+          <FieldChangeList idPrefix={`draft-${it.id}`} refs={it.refs} max={100} changes={it.changes.map((c) => ({ key: c.path, label: c.label, path: c.label !== c.path ? c.path : undefined, before: c.before, after: c.after, field: c.path.includes('[') ? undefined : fieldAt(p.schema, it.type, c.path),
             badge: c.edited ? <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">Changed again since</span> : undefined }))} />
           {!!it.review?.texts.length && (
             <dl className="mt-2.5 space-y-1 text-xs" data-testid="review-texts">

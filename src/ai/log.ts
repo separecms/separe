@@ -1,4 +1,4 @@
-// 0.37 (TES-372): the AI log (internal/PLAN-0.37.md decision 4b): every LLM call of a project in `ai_calls`
+// 0.37 (TES-372): the AI log: every LLM call of a project in `ai_calls`
 // (000_baseline.sql), its request and response in `ai_call_bodies`, totals for usage pages and budgets, and
 // the retention job (settings.ai.logRetentionDays). SQLite or Postgres: one SQL text in the SQLite dialect.
 import type { DatabaseSync } from 'node:sqlite'

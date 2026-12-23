@@ -5,7 +5,7 @@
 //   resolvePage({ kind, isHome, doc, type, site, settings, locale, tag, url, canonical, alternates, xDefault, assets, featuredImage, … })
 //     → { title, description, canonical, robots, openGraph, twitter, alternates, jsonLd, sources }
 //
-// The cascade (internal/research-seo-defaults.md § 2.3): the document's `seo` field and own fields → the per-type
+// The cascade: the document's `seo` field and own fields → the per-type
 // defaults of `seoSite.types[]` → the site defaults (`seoSite` in the project's site settings) → built-in defaults.
 // App routes (TES-359) take their own entry of `seoSite.pages[]` first, then the route name through the template.
 // An editor's meta title is absolute. The homepage never gets a type template: `{siteName} – {tagline}`. The site

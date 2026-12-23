@@ -1,4 +1,4 @@
-// TES-483: user profiles (the `profiles` module; design in internal/user-profiles.md). The basic fields every account
+// TES-483: user profiles (the `profiles` module). The basic fields every account
 // has, the audience of each field, and the checks of a profile patch. Custom fields come from the project schema (the
 // object type with `profile: true`) and are validated like a document's (./service.ts).
 import { SepareError } from '../lib/errors.ts'

@@ -1,4 +1,4 @@
-// TES-551 (M5): eval cases and their checks (internal/ai-foundation-design.md §11.3). A case is a task for a custom agent
+// TES-551 (M5): eval cases and their checks. A case is a task for a custom agent
 // that runs as a dry run on the real model (src/ai/evals/runner.ts); the checks look at what the run did. Deterministic
 // checks come first; `judge` asks the project's model with a rubric and runs only when the eval run opts in (it costs
 // money, so the Studio and run_ai_evals show an estimate first).

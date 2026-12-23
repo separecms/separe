@@ -29,7 +29,7 @@ type Person = 'editor' | 'contributor' | 'developer'
 export function seedInbox(app: App, { projectId, dataset, owner, people, policyType, reviewType }: { projectId: string; dataset: string; owner: User; people: Record<string, User>; policyType: string; reviewType: string }) {
   const by = (k: Person) => { const u = people[k] ?? owner; return { kind: 'user', id: u.id, label: u.name || u.email } }
   app.admin.updateProject(projectId, { settings: { approvals: { rules: [{ id: 'two-for-policies', title: 'Two people approve publishing policies', actions: ['publish'], types: [policyType], count: 2 },
-    { id: 'review-client-projects', title: 'Client projects are reviewed before they are published', review: true, types: [reviewType], count: 1 }], remindAfterHours: 24 } } })
+    { id: 'review-client-projects', title: 'Client projects are reviewed before they are published', review: true, takedown: true, types: [reviewType], count: 1 }], remindAfterHours: 24 } } })
   seedReview(app, { projectId, dataset, editor: people.editor })
   const org = app.identity.orgs.get(app.project(projectId).organizationId)
   if (org && !org.settings.approvals) app.identity.orgs.update(org.id, { settings: { ...org.settings, approvals: { rules: [{ id: 'agents-ask-for-policies', title: 'Agents ask before they publish a policy', kinds: ['tool_call', 'ai_call'], actions: ['publish'], types: [policyType], hold: true }] } } })

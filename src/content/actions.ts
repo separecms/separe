@@ -21,6 +21,7 @@ import type { TypeDef } from '../schema/types.ts'
 import { DOC_ID } from '../lib/names.ts'
 import { invalidVisibility, writeOnlyId } from './write.ts'
 import type { ContentService } from './service.ts'
+import { mayDeleteOwnDraft } from './own-draft.ts' // TES-956
 import { stampOf, isPerson, REVIEW_HINT, type AiStamp } from '../ai/provenance.ts' // TES-560
 import { correctionsField, correctionsNotEnabled, newCorrection } from '../schema/corrections.ts' // TES-567
 import { REVISION_HINT, baseOf, draftOf, type Action, type CopyMutation, type Ctx, type Mutation, type WriteWarning } from './types.ts'
@@ -258,7 +259,15 @@ function discard(p: Planner, a: ActionOf<'discard'>, id: string | undefined) {
 /** Delete every version. */
 function remove(p: Planner, a: ActionOf<'delete'>, id: string | undefined) {
   const { mutations, kinds, pending, exists, need } = p
-  need('content:publish')
+  if (can(p.ctx.access, 'content:publish', p.ctx.ds.name)) need('content:publish')
+  else { // TES-956: their own draft that was never published
+    need('content:write')
+    if (id && !exists(id) && !exists(draftOf(id))) throw documentNotFound(id)
+    if (id && (a.force || pending.has(id) || pending.has(draftOf(id)) || !mayDeleteOwnDraft(p.svc, p.ctx, id))) {
+      const e = forbidden('content:publish')
+      throw new SepareError(403, 'forbidden', e.message, { details: e.details as object, hint: 'Without content:publish a person deletes only a draft they created themselves, that was never published and that no open release or schedule holds. Ask someone who may publish the document' })
+    }
+  }
   if (!id) throw new SepareError(400, 'bad_request', 'delete needs id')
   if (!exists(id) && !exists(draftOf(id))) throw documentNotFound(id)
   if (exists(id)) { mutations.push({ delete: { id } }); kinds.set(id, 'delete') }

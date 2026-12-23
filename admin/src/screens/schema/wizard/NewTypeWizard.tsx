@@ -11,7 +11,7 @@
 // TES-686: the first step says so (the code outcome, and the takeover for admins); a takeover keeps the draft, and the
 // last step then creates the type.
 // The draft → type JSON → code logic is src/schema/builder.ts (shared with the tests; agents send the same JSON to MCP
-// upsert_type). See internal/schema-builder.md for the full builder that reuses the field editors.
+// upsert_type).
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'

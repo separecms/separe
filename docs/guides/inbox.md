@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Inbox
@@ -76,7 +76,7 @@ When nothing needs you and you have unread updates, the bell shows a dot instead
 - **All**: every open task, with a search and filters (kind, who asked, document type, how long it has waited). Select several to approve or reject them together.
 - **AI proposals**: what AI agents propose and ask for, held agent calls and proposed instructions.
 - **Agent drafts**: what agents changed in drafts. Keep the change, undo it, or publish the draft ([Agent drafts](ai-agents.md#agent-drafts)).
-- **Reviews before publishing**: documents that go live only after an approval ([Review before publishing](approvals.md#review-before-publishing)).
+- **Reviews before publishing**: documents that go live, or come down, only after an approval, and drafts a contributor asked about ([Review before publishing](approvals.md#review-before-publishing)).
 - **Requests**: agent tool calls that wait for an approval.
 - **Automations**: approval steps of automations (with the automations module on). **Show** picks **For me**, **All open** or **Closed**.
 - **Failed schedules**: scheduled publishes that failed.
@@ -181,7 +181,7 @@ A rule asks for more approvals, or for approvals from certain people, before a t
 
 ## Reminders
 
-A task that waits longer than the project's reminder time reminds the people it waits for, once. The default is 24 hours; 0 turns waiting reminders off. Tasks that were already open when the Inbox started (the first time it ran for the project, for example after an upgrade) count as the backlog: they get no waiting reminder, only the one before their deadline. Set it under **Settings › Members › Approvals › Reminders**.
+A task that waits longer than the project's reminder time reminds the people it waits for, once. The switch **Remind about waiting tasks** under **Settings › Members › Approvals** turns it on and off. It is on by default, after 24 hours. Another number set over the [HTTP API](../reference/http-api/collaboration.md#approval-rules) (`remindAfterHours`, 0 is off) holds, and the page names it. Tasks that were already open when the Inbox started (the first time it ran for the project, for example after an upgrade) count as the backlog: they get no waiting reminder, only the one before their deadline.
 
 A task that expires within a day, such as a held agent call or an approval step with a due time, reminds them too. People who snoozed the task or already approved it are not reminded.
 

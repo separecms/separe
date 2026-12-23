@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError, Page, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { ACTIVE, JobStatusBadge, Progress, useTypeTitle, what } from './JobsTab'
+import { useLanguageName } from './dialogs'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
@@ -76,6 +77,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
   const qc = useQueryClient()
   const tr = useMemo(() => translationApi(p.papi, p.ds), [p.papi, p.ds])
   const typeTitle = useTypeTitle()
+  const language = useLanguageName()
   const [busy, setBusy] = useState<string | null>(null)
   const canWrite = p.can('content:write')
   const canPublish = p.can('content:publish')
@@ -108,7 +110,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1">
             <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{what(j, typeTitle)}<JobStatusBadge status={j.status} /></h1>
-            <p className="text-sm text-muted-foreground">{j.provider} · <span className="font-mono text-xs uppercase">{j.sourceLocale} → {j.targetLocales.join(', ')}</span> · started <TimeAgo date={j.createdAt} /> by {j.createdByLabel}</p>
+            <p className="text-sm text-muted-foreground">{j.provider} · <span>{language(j.sourceLocale)} → {j.targetLocales.map(language).join(', ')}</span> · started <TimeAgo date={j.createdAt} /> by {j.createdByLabel}</p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {canCancel && <Button size="sm" variant="outline" onClick={() => act('cancel')} disabled={!!busy}>{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <Ban />}Cancel job</Button>}
@@ -130,7 +132,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
               <Fact label="Status"><JobStatusBadge status={j.status} /></Fact>
               <Fact label="Provider">{j.provider}</Fact>
-              <Fact label="Languages"><span className="font-mono text-xs uppercase">{j.sourceLocale} → {j.targetLocales.join(', ')}</span></Fact>
+              <Fact label="Languages"><span>{language(j.sourceLocale)} → {j.targetLocales.map(language).join(', ')}</span></Fact>
               <Fact label="Scope">{SCOPE_LABEL[j.selection.scope ?? 'missing']}</Fact>
               <Fact label="Started">{fullDate(j.createdAt)}</Fact>
               <Fact label="Started by">{j.createdByLabel}</Fact>
@@ -157,7 +159,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
                   <li key={k} className="space-y-2 px-4 py-3 sm:px-5" data-testid="job-item" data-document={i.documentId} data-locale={i.targetLocale} data-status={i.status}>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                       <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <Badge variant="outline" className="mt-0.5 shrink-0 font-mono text-[10px] uppercase">{j.sourceLocale} → {i.targetLocale}</Badge>
+                        <Badge variant="outline" className="mt-0.5 shrink-0 text-[10px]">{language(j.sourceLocale)} → {language(i.targetLocale)}</Badge>
                         <div className="min-w-0">
                           <Link to={docTo} className="block text-sm font-medium [overflow-wrap:anywhere] hover:underline">{i.title || i.documentId}</Link>
                           <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -167,10 +169,10 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 pl-[3.25rem] sm:pl-0">
                         <ToneBadge tone={ITEM_TONE[i.status]} className="font-normal" data-testid="job-item-status">{ITEM_STATUS[i.status]}{i.status === 'accepted' && i.draft ? ', not published' : ''}</ToneBadge>
-                        {canPublish && i.draft && (i.status === 'translated' || i.status === 'accepted') && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setPublishing([i])} aria-label={`Publish ${i.title || i.documentId} (${i.targetLocale})…`}><Send />Publish…</Button>}
-                        {i.status === 'translated' && canWrite && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => decide('reject', i)} aria-label={`Reject ${i.title || i.documentId} (${i.targetLocale})`}>{busy === `reject:${k}` ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>}
-                        {i.status === 'translated' && canWrite && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => decide('accept', i)} aria-label={`Accept ${i.title || i.documentId} (${i.targetLocale})`}>{busy === `accept:${k}` ? <Loader2 className="animate-spin" /> : <Check />}Accept</Button>}
-                        <Button variant="ghost" size="icon-sm" asChild aria-label={`Open ${i.title || i.documentId} (${i.targetLocale})`}><Link to={docTo}><ExternalLink /></Link></Button>
+                        {canPublish && i.draft && (i.status === 'translated' || i.status === 'accepted') && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setPublishing([i])} aria-label={`Publish ${i.title || i.documentId} (${language(i.targetLocale)})…`}><Send />Publish…</Button>}
+                        {i.status === 'translated' && canWrite && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => decide('reject', i)} aria-label={`Reject ${i.title || i.documentId} (${language(i.targetLocale)})`}>{busy === `reject:${k}` ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>}
+                        {i.status === 'translated' && canWrite && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => decide('accept', i)} aria-label={`Accept ${i.title || i.documentId} (${language(i.targetLocale)})`}>{busy === `accept:${k}` ? <Loader2 className="animate-spin" /> : <Check />}Accept</Button>}
+                        <Button variant="ghost" size="icon-sm" asChild aria-label={`Open ${i.title || i.documentId} (${language(i.targetLocale)})`}><Link to={docTo}><ExternalLink /></Link></Button>
                       </div>
                     </div>
                     {i.error && <p className="flex gap-1.5 text-xs text-destructive"><AlertTriangle className="mt-0.5 size-3 shrink-0" />{i.error}</p>}

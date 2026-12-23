@@ -1,4 +1,4 @@
-// WS-C: sites, translation status and locale coverage (internal/ARCHITECTURE.md §18.1).
+// WS-C: sites, translation status and locale coverage.
 //   GET  /v1/projects/:pid/sites                     sites + locales + fallbacks (the languages of settings.i18n): the members' read
 //   PUT  /v1/projects/:pid/sites                     replace sites ({ sites, force?, dryRun? }; 409 site_in_use). TES-528: with force,
 //                                                    the per-site singletons of a removed site go to the Trash; adding

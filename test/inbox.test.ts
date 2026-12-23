@@ -151,6 +151,10 @@ test('needs, snooze, done, counts', async () => {
   const mine = await call('GET', `${I}?tab=mine`)
   assert.equal(mine.status, 200)
   assert.ok(Array.isArray(mine.json.mine.drafts) && typeof mine.json.mine.waiting === 'number')
+  // TES-956: a draft without a title reads "Untitled" in My work, never its raw id.
+  assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ create: { _id: 'drafts.no-title', _type: 'post' } }] } })).status, 200)
+  const untitled = (await call('GET', `${I}?tab=mine`)).json.mine.drafts.find((d: any) => d.id === 'no-title')
+  assert.equal(untitled?.title, 'Untitled')
   // An agent acting for the person: list_inbox pages; snooze over call_api, on the same route.
   const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'inbox' } })).json.secret as string
   const listed = await rpc(pat, 'list_inbox', { pageSize: 1 })

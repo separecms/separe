@@ -1,7 +1,6 @@
 // TES-450: every built-in email template, rendered with the app's own code and checked the way mail clients read it.
 // Snapshots of the HTML and text parts live in test/fixtures/email/ (UPDATE_SNAPSHOTS=1 rewrites them). The static
-// checks below are the client quirks the layout is built around (src/email/templates.ts, internal/email.md); the
-// visual pass (headless Chromium at 320, 375 and 600 px, light and dark) is described in internal/email.md.
+// checks below are the client quirks the layout is built around (src/email/templates.ts).
 // The provider adapters are checked against a local mock with the request shapes of the providers' current API docs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

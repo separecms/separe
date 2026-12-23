@@ -8,6 +8,7 @@ import { useProject } from '@/lib/project'
 import { JOB_STATUS, trKeys, translationApi, type Job, type Overview } from '@/lib/translation'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { useLanguageName } from './dialogs'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
@@ -37,6 +38,7 @@ export function JobsTab({ overview, onNew }: { overview: UseQueryResult<Overview
   const p = useProject()
   const tr = useMemo(() => translationApi(p.papi, p.ds), [p.papi, p.ds])
   const typeTitle = useTypeTitle()
+  const language = useLanguageName()
   const { search } = useLocation()
   const q = useQuery({
     queryKey: trKeys.jobs(p.pid, p.ds), queryFn: () => tr.jobs(),
@@ -64,7 +66,7 @@ export function JobsTab({ overview, onNew }: { overview: UseQueryResult<Overview
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="truncate font-medium">{what(j, typeTitle)}</span>
-                    <Badge variant="outline" className="font-mono text-[10px] uppercase">{j.sourceLocale} → {j.targetLocales.join(', ')}</Badge>
+                    <Badge variant="outline" className="text-[10px]">{language(j.sourceLocale)} → {j.targetLocales.map(language).join(', ')}</Badge>
                     <Badge variant="secondary" className="text-[10px]">{j.provider === 'agent' ? <><Bot className="size-3" />agent</> : j.provider}</Badge>
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">{j.createdByLabel} · <TimeAgo date={j.createdAt} />{j.error ? ` · ${j.error}` : ''}</span>
