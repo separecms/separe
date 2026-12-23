@@ -284,6 +284,27 @@ test('analytics: settings page and the dashboard card', async ({ page }) => {
   await page.getByRole('option', { name: 'Every request (100%)' }).click()
   await page.getByRole('button', { name: 'Save settings' }).click()
   await expect(page.getByText('Analytics settings saved').first()).toBeVisible()
+  // A late reload with other storage figures keeps what the person changed right after Save.
+  let reloads = 0
+  await page.route(/\/analytics\/[^?]*settings/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const r = await route.fetch(), body = await r.json()
+    await new Promise((done) => setTimeout(done, 1000))
+    await route.fulfill({ response: r, json: { ...body, storage: { ...body.storage, e2e: ++reloads } } })
+  })
+  await page.getByLabel('Request log sampling').click()
+  await page.getByRole('option', { name: 'Half (50%)' }).click()
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+  const reloaded = page.waitForResponse((r) => r.url().includes('settings') && r.request().method() === 'GET')
+  await page.getByLabel('Request log sampling').click()
+  await page.getByRole('option', { name: 'Every request (100%)' }).click()
+  await reloaded
+  await expect.poll(() => reloads).toBeGreaterThan(0)
+  await expect(page.getByLabel('Request log sampling')).toContainText('Every request (100%)')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   // The alert rules are the second section of the same page, with its own address.
   await page.getByRole('tab', { name: 'Alerts' }).click()
   await expect(page).toHaveURL(/\/analytics\/settings\/alerts$/)

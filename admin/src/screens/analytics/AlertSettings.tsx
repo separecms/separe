@@ -72,7 +72,8 @@ function ProjectRules() {
   const [a, setA] = useState<AlertSettings | null>(null)
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState(false)
-  useEffect(() => { if (settings.data) setA(settings.data.settings.alerts) }, [settings.data])
+  const stored = settings.data?.settings.alerts // not the whole answer: the storage figures change while a person edits
+  useEffect(() => { if (stored) setA(stored) }, [stored])
   const canEdit = p.can('admin')
   if (settings.error) return <ErrorState error={settings.error} onRetry={() => settings.refetch()} />
   if (!settings.data || !a) return <Skeleton className="h-64" />

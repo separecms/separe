@@ -159,7 +159,8 @@ export function TranslationSettings() {
   const q = useQuery({ queryKey: [...trKeys.all(p.pid), 'settings'], queryFn: () => tr.settings() })
   const [provider, setProvider] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (q.data) setProvider(q.data.defaultProvider) }, [q.data])
+  const preferred = q.data?.defaultProvider
+  useEffect(() => { if (preferred !== undefined) setProvider(preferred) }, [preferred])
   const save = async () => {
     setBusy(true)
     try {

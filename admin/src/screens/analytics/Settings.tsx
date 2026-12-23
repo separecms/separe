@@ -56,7 +56,9 @@ function RecordingSettings() {
   const [s, setS] = useState<Settings | null>(null)
   const [busy, setBusy] = useState(false)
   const [erase, setErase] = useState(false)
-  useEffect(() => { if (q.data) setS(q.data.settings) }, [q.data])
+  // The stored settings alone: a reload that only brings new storage figures keeps what the person is changing.
+  const stored = q.data?.settings
+  useEffect(() => { if (stored) setS(stored) }, [stored])
   const canEdit = p.can('admin')
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data || !s) return <div className="max-w-3xl space-y-3"><Skeleton className="h-32" /><Skeleton className="h-48" /></div>

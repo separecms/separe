@@ -59,7 +59,8 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
   const q = useQuery({ queryKey: activityKeys.of(scopeKey, 'settings'), queryFn: () => api.settings() })
   const [s, setS] = useState<ActivitySettings | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (q.data) setS(q.data.settings) }, [q.data])
+  const stored = q.data?.settings // not the whole answer: other figures in it change while a person edits
+  useEffect(() => { if (stored) setS(stored) }, [stored])
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data || !s) return <div className={cn('max-w-3xl space-y-3', className)} aria-busy="true"><Skeleton className="h-36" /><Skeleton className="h-44" /></div>
   const { limits, defaults, backupTargets, instanceLimits, level } = q.data

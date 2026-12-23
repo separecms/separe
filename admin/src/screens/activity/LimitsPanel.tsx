@@ -27,7 +27,8 @@ export function LoggingLimitsPanel() {
   const q = useQuery({ queryKey: KEY, queryFn: () => loggingApi.get() })
   const [s, setS] = useState<LoggingLimits | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (q.data) setS(q.data.limits) }, [q.data])
+  const stored = q.data?.limits // not the whole answer: other figures in it change while a person edits
+  useEffect(() => { if (stored) setS(stored) }, [stored])
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data || !s) return <div className="max-w-3xl space-y-3" aria-busy="true"><Skeleton className="h-36" /><Skeleton className="h-44" /></div>
   const dirty = JSON.stringify(s) !== JSON.stringify(q.data.limits)
