@@ -834,11 +834,22 @@ test('TES-546: the media library sits in nested folders, with one file at the to
   for (const p of ['Brand', 'Brand / Client logos', 'Illustrations', 'Illustrations / People', 'Documents', 'Studio / Section previews']) assert.ok(paths.includes(p), p)
   const at = (p: string) => tree.folders.find((f) => f.path === p)!
   assert.equal(at('Brand / Client logos').assetCount, 6)
-  assert.equal(at('Documents').assetCount, 2)
+  assert.equal(at('Documents').assetCount, 3)
   assert.ok(at('Studio').totalCount >= 20, 'the section previews')
   assert.equal(tree.root.assetCount, 1, 'the chime is in no folder')
   const logos = mediaLibrary(app).list(ctx, parseListQuery({ folder: 'Brand', subfolders: true }))
   assert.equal(logos.total, 7)
+})
+
+test('TES-982: a private folder and a private file: the team finds them, the website does not', async () => {
+  const lib = mediaLibrary(app)
+  const byName = (name: string) => lib.list(ctx, parseListQuery({ q: name })).assets[0] as unknown as { _id: string; url: string; visibility: string; ownVisibility: string; privateBecauseOf: { name: string } | null }
+  const contract = byName('venue-contract-2026'), budget = byName('summit-budget-draft')
+  assert.deepEqual([contract.visibility, contract.ownVisibility, contract.privateBecauseOf?.name], ['private', 'public', 'Contracts'])
+  assert.deepEqual([budget.visibility, budget.ownVisibility], ['private', 'private'])
+  assert.equal(assetFolders(app).list(ctx).folders.find((f) => f.path === 'Documents / Contracts')!.visibility, 'private')
+  const anonymous = { ...ctx, access: resolveAccess({ kind: 'anonymous' }, pid, () => undefined) }
+  assert.deepEqual(app.content.query(anonymous, '*[_id in $ids]._id', { ids: [contract._id, budget._id] }, 'published').result, [])
 })
 
 test('TES-545, TES-544: the Northwind logo has an earlier version; a media webhook is set up', () => {
