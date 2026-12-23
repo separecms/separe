@@ -12,13 +12,14 @@ Everything under **Settings** in the Studio, from an agent: the project's name a
 
 | Studio | Section or tool |
 |---|---|
-| Settings › General | `update_settings` section `project` (`settings.defaultDataset`, `exposeSchema`, `media`, `cache`, `history`, `timeZone`; modules: section `modules`); archive with `set_project_archived` |
+| Settings › General | `update_settings` section `project` (`settings.defaultDataset`, `timeZone`; no control in the Studio: `cache` and `history.groupWindowMinutes`); archive with `set_project_archived` |
+| Settings › Media | section `project` (`settings.media`), the keys below |
 | Settings › Websites | sections `sites` and `project` (`settings.preview`); `get_project_context.sites`, the preview check |
 | Settings › Languages & URLs | sections `i18n`, `redirects` (the server skill `separe-i18n`) |
-| Settings › Media › Maps | section `map`: `style` (a MapLibre style URL; `{key}` is replaced with `apiKey`), `apiKey` (sent to browsers, so restrict it at the provider), `attribution`, `origins`; `null` clears a key, `{ "map": null }` under section `project` resets to OpenFreeMap ([Maps](../../../docs/guides/maps.md#change-the-map-style)) |
+| Settings › Media › Embeds and maps | section `map`: `style` (a MapLibre style URL; `{key}` is replaced with `apiKey`), `apiKey` (sent to browsers, so restrict it at the provider), `attribution`, `origins`; `null` clears a key, `{ "map": null }` under section `project` resets to OpenFreeMap ([Maps](../../../docs/guides/maps.md#change-the-map-style)) |
 | Settings › Structure | `get_structure`, `update_structure` (`reset: true` for the default); types pinned to the top of Content for everyone: section `project`, `settings.content.pinned` (type names, at most 10, the list replaces the old one) |
 | Settings › Members | [people-and-roles](people-and-roles.md) |
-| Settings › API (tokens, agents, CORS origins, webhooks) | [tokens-and-agents](tokens-and-agents.md) (tokens are Studio only); CORS and webhooks below (they wait for approval) |
+| Settings › API (tokens, agents, CORS origins, webhooks) | **Public API description** on Connections: section `project` (`settings.exposeSchema`); [tokens-and-agents](tokens-and-agents.md) (tokens are Studio only); CORS and webhooks below (they wait for approval) |
 | Settings › Email | [email](email.md) |
 | Settings › Modules & plugins | [modules-and-plugins](modules-and-plugins.md) |
 | Settings › Data (datasets, backups, export and import, promote) | [backups-and-storage](backups-and-storage.md); datasets below |
@@ -35,7 +36,7 @@ Everything under **Settings** in the Studio, from an agent: the project's name a
 | `media` | Settings › Media ([Media settings](../../../docs/guides/images-and-media.md#media-settings)): `metadata` (`strip` default; `keepCredit`; `keep` stores files byte for byte, GPS included, because originals are public), `creditFromMetadata` (default on), `maxImageMb` / `maxFileMb` (below the server limits), `altText` (`optional`, `warn` default, `required` blocks publishing), `inlinePdf` (off: PDFs from other sites download), `delivery { optimize, maxDimension 2560, quality 80 }`, `upload { resize, maxDimension 4096 }`. |
 | `cache` | `maxAge`, `sMaxAge`, `staleWhileRevalidate` (seconds) for anonymous reads, `query` and `ttl` for the result cache, `purge` for a CDN. Secret values are `env:NAME` references ([Performance and caching](../../../docs/self-hosting/performance-and-caching.md#configuration)). |
 | `history` | Revision history: `retention`, `days`, `keepLast` (read only here: change them in the `retention` section) and `groupWindowMinutes` (see [backups-and-storage](backups-and-storage.md)). |
-| `timeZone` | IANA name such as `Europe/Bratislava`, the display default for dates and schedules. |
+| `timeZone` | IANA name such as `Europe/Bratislava` (UTC without one): the zone of the calendar, reminders, digests, forms, formulas and preview pages. |
 
 Change only what the user asked for, and say what the default was.
 

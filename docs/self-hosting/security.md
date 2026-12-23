@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Security
@@ -530,7 +530,7 @@ Form uploads (private types) are stored outside the public store. They are only 
 ## Uploads and URL imports
 
 - **Type sniffing.** The MIME type is detected from the file's bytes. The client's `Content-Type` is ignored. Image endpoints refuse non-images (`415`).
-- **Size limits.** By default, 25 MB for images and 200 MB for files (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`), and 100 megapixels per image. A project can set lower limits in **Settings › Media**.
+- **Size limits.** By default, 25 MB for images and 200 MB for files (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`), and 100 megapixels per image. A project can set lower limits in **Settings › Media › Advanced**.
 - **SVG.** Uploaded SVGs are never parsed by the image library and never rasterized. Their size is read from the root element.
   - They are sanitized from an allow-list: no scripts, handlers, external references or entity expansion.
   - They are then still served with the sandboxing CSP, so scripts in them do not run on the CMS origin.
@@ -584,7 +584,7 @@ Setting `SEPARE_ALLOW_PRIVATE_NETWORK=0` forbids private addresses, even on a lo
 
 ## Reachability probe
 
-[Check from outside](site-address.md#check-from-outside) asks a probe on the internet to fetch the server's check token. The probe is `https://separe.dev/api/reach/` by default, or any Separe server with **Be a probe for other servers** on (**Server admin › Site address**, `POST /v1/reach-probe`). Both run the same code (`src/lib/reach-probe.ts`). A probe fetches URLs for strangers, so it is a server-side request forgery surface by design. The rules are narrow.
+[Check from outside](site-address.md#check-from-outside) asks a probe on the internet to fetch the server's check token. The probe is `https://separe.dev/api/reach/` by default, or any Separe server that is [a probe for other servers](site-address.md#be-a-probe-for-other-servers) (`POST /v1/reach-probe`). Both run the same code (`src/lib/reach-probe.ts`). A probe fetches URLs for strangers, so it is a server-side request forgery surface by design. The rules are narrow.
 
 **What the server sends.** Only when an instance admin, or their agent, asks: a `POST` with the JSON body `{ host, token }`, over `https`. A plain `http` probe URL is accepted only where `SEPARE_ALLOW_PRIVATE_NETWORK` allows private addresses, for local probes. The token is valid for 10 minutes, for any number of fetches, and proves nothing but the way in. Nothing goes in the URL, so nothing ends up in access logs.
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Site address
@@ -219,10 +219,7 @@ This server can answer `POST /v1/reach-probe` for other Separe servers, so they 
 
 Turn it on only on a server that should be someone's probe: it then answers anyone who asks, with no credentials. This server's own Check from outside does not need it. The rules and limits are in [Security: Reachability probe](security.md#reachability-probe).
 
-1. Open **Server admin › Site address**.
-2. At the bottom of **Check from outside**, turn on **Be a probe for other servers**. Turning it off asks first.
-
-Over HTTP, an instance admin sends:
+It is turned on over the API. An instance admin sends:
 
 ```bash
 curl -X PUT "$SEPARE_URL/v1/instance/site-address/serve-probe" \
@@ -233,6 +230,7 @@ curl -X PUT "$SEPARE_URL/v1/instance/site-address/serve-probe" \
 
 - The answer is `{ changed, serveProbe: { enabled, updatedAt, updatedBy }, siteAddress }`. `GET /v1/instance/site-address` returns `serveProbe` too.
 - An agent asks with `call_api` on the same route. The change waits for an instance admin's approval in the Inbox ([Agent boundaries](../reference/permissions.md#agent-boundaries)).
+- While it is on, **Server admin › Site address › Check from outside** says so and has **Turn off**, which asks first.
 - Each change is recorded as `instance.serve_probe_changed`.
 - While it is off, `POST /v1/reach-probe` answers `404 probe_not_served`.
 

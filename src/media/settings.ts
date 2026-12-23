@@ -91,7 +91,7 @@ export function uploadLimit(m: Maybe, kind: 'image' | 'file', instanceBytes: num
   const mb = m?.[key]
   const instanceMb = Math.round(instanceBytes / 1048576)
   if (typeof mb === 'number' && mb * 1048576 < instanceBytes) {
-    return { bytes: mb * 1048576, hint: `This project accepts ${kind}s up to ${mb} MB (settings.media.${key}; the server allows up to ${instanceMb} MB with ${env}). Make the file smaller or raise the limit in Settings › Media.` }
+    return { bytes: mb * 1048576, hint: `This project accepts ${kind}s up to ${mb} MB (settings.media.${key}; the server allows up to ${instanceMb} MB with ${env}). Make the file smaller or raise the limit in Settings › Media › Advanced.` }
   }
   return { bytes: instanceBytes, hint: `The server accepts ${kind}s up to ${instanceMb} MB (${env}). Make the file smaller, or ask the server admin to raise ${env}.` }
 }

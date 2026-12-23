@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Performance and caching
@@ -62,6 +62,8 @@ Each project sets its caching in `settings.cache`. The server has one variable f
 - **`sMaxAge`** (default: the value of `maxAge`): the CDN lifetime of public responses. Raise it when the purge hook is set up.
 - **`staleWhileRevalidate`** (default 600): how long a stale response may be served while it is refreshed, in seconds.
 - **`purge`**: the CDN purge on publish. See [CDN setup](#cdn-setup).
+
+The defaults suit most sites, so the Studio has no form for them. A project whose `maxAge`, `sMaxAge` or `staleWhileRevalidate` is not the default shows the times in **Settings › API › Connections**.
 
 Set a project's values with a `PATCH`:
 

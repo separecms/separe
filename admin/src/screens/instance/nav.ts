@@ -56,9 +56,10 @@ export const SERVER_ADMIN: NavTree<ServerEnv, ServerNode> = {
     { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, group: 'monitoring', hint: 'API traffic of every project on this server', keywords: 'traffic requests usage', module: 'analytics', wide: true },
     { id: 'messages', label: 'Message log', icon: MailSearch, group: 'monitoring', hint: 'Every email and channel message of the server, its organizations and projects: what failed, where and why', keywords: 'email emails mail notifications sent failed bounced delivery deliveries slack webhook sms log account', wide: true }, // TES-941
     // TES-396. TES-825: Search engines (TES-765) and Address search (TES-655) are parts of the page.
-    { id: 'site', label: 'Site address', icon: Globe, group: 'platform', hint: 'The address of this server: its domain and certificate, what search engines may index, and the address search of map fields', keywords: 'domain url https certificate dns ip seo robots noindex geocode geocoder nominatim', parts: [
+    { id: 'site', label: 'Site address', icon: Globe, group: 'platform', hint: 'The address of this server: its domain and certificate, what search engines may index, the address search of map fields and the token of social embeds', keywords: 'domain url https certificate dns ip seo robots noindex geocode geocoder nominatim meta instagram facebook', parts: [
       { id: 'search-engines', label: 'Search engines', hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' },
       { id: 'address-search', label: 'Address search', hint: 'The geocoder map fields use to find coordinates for an address', keywords: 'map geocode geocoder nominatim openstreetmap address location geopoint' },
+      { id: 'social-embeds', label: 'Social embeds', hint: 'The Meta app token for Instagram and Facebook posts in every project without its own', keywords: 'embed meta instagram facebook token oembed' }, // TES-971
     ] },
     { id: 'updates', label: 'Updates', icon: CircleArrowUp, group: 'platform', hint: 'New Separe releases and how to upgrade', keywords: 'upgrade version release' }, // TES-355
     // TES-517 (A4): one page for modules and plugins; a plugin's page (plugins/<name>) and its settings

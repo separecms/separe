@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Studio: Server admin
@@ -92,6 +92,7 @@ The pages:
   - Changes ask for your password, and your two-factor code when it is on.
   - **Search engines**: what search engines may index ([Search engines](../../self-hosting/security.md#search-engines)).
   - **Address search**: the geocoder map fields use to find an address: the public OpenStreetMap Nominatim, another Nominatim-compatible search, or off ([Maps: address search](../maps.md#address-search)).
+  - **Social embeds**: the Meta app token for Instagram and Facebook posts in every project without its own ([Social embeds](../social-embeds.md#instagram-and-facebook-the-meta-app-token)).
   - See [Site address](../../self-hosting/site-address.md).
 - **Backups**: backups of the whole server, and the hub for every project's backups ([Server backups](../../self-hosting/server-backups.md)).
   - **Server**: the status, **Back up now**, and the archives with **Verify**, **Download…**, **Restore…** and **Delete…**.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Media library: images
@@ -453,7 +453,7 @@ A preset is the whole transform. The field's crop and hotspot are not added to a
 By default any request may send any parameter, as on Sanity. A project can serve public images through presets only:
 
 1. Open **Settings › Media › Image presets**.
-2. Turn on **Presets only for public images**, then save.
+2. Open **Presets only** and turn on **Presets only for public images**, then save.
 
 Or set it over the API:
 
