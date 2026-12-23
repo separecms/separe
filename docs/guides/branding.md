@@ -138,7 +138,7 @@ Every email of the project follows: comments and mentions, notifications, form e
 
 The [share images](share-images.md) of a project's pages use the logo of its brand. No second upload is needed.
 
-- **Which image:** the logo. On a dark card, the logo for dark backgrounds. Without a logo, the mark.
+- **Which image:** the logo. Where the logo stands on a dark colour, the logo for dark backgrounds. Without a logo, the mark.
 - **Only the project's own brand.** Share cards are public, so an organization's logo never appears on them by itself.
 - **Another logo for the cards:** set it in **SEO › Share images › Brand**, for all websites or for one. It wins over the brand.
 
