@@ -69,7 +69,7 @@ export function treeApi(papi: ProjectApi, ds: string, type: string) {
     /** No query: the whole tree. { parent }: one level; { q } or { ids }: matches plus ancestors; { fullUpTo }: the whole tree up to that size, else the top level. */
     tree: (query?: TreeQuery) => api<PageTreeData>(base, query ? { query: query as Record<string, string | number> } : {}),
     move: (body: { id: string; parent?: string | null; before?: string; after?: string; index?: number }) => api<WriteResult & { order: string[] }>(`${base}/move`, { body }),
-    remove: (body: { id: string; children?: 'reparent' }) => api<WriteResult & { reparented: string[] }>(`${base}/delete`, { body }),
+    remove: (body: { id: string; children?: 'reparent'; reviewException?: { reason: string } }) => api<WriteResult & { reparented: string[] }>(`${base}/delete`, { body }),
     syncStructure: (body: { from: string; to?: string[]; ids?: string[]; dryRun?: boolean }) => api<StructureSyncResult>(`${base}/sync-structure`, { body }),
   }
 }

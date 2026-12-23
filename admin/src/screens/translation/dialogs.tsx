@@ -26,6 +26,12 @@ function useTrApi() {
   return useMemo(() => translationApi(p.papi, p.ds), [p.papi, p.ds])
 }
 
+/** A language by its name in the project's settings ("German"), else its code. */
+export function useLanguageName() {
+  const p = useProject()
+  return (id: string) => p.locales.find((l) => l.id === id)?.title || id
+}
+
 function LocalePicker({ value, onChange, exclude, single }: { value: string[]; onChange: (v: string[]) => void; exclude?: string; single?: boolean }) {
   const p = useProject()
   const locales = p.locales.filter((l) => l.id !== exclude)

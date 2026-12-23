@@ -27,13 +27,13 @@ import type { Attempt, Channel, DeliveryEvent, Owner } from '../channels/types.t
 import { chat } from '../chat/service.ts' // TES-833: chat app channels
 import { privateTypes } from '../content/visibility.ts'
 import { matchDims, type ActivityMatch } from '../activity/match.ts'
-import { eventMatches, type ActivityDims } from '../activity/filters.ts'
+import type { ActivityDims } from '../activity/filters.ts'
 import type { ActivityEvent } from '../activity/types.ts'
 import type { ActivityScope } from '../activity/store.ts'
 import { studio } from '../email/notices.ts'
 import { NotificationStore, LEASE_MS } from './store.ts'
 import { privateFieldsOf } from '../schema/private-fields.ts' // TES-954
-import { checkRule, quietUntil, visibleTo, type CheckedRule, type PrivateParts, type RuleInput } from './rules.ts'
+import { checkRule, matchedEvent, quietUntil, visibleTo, type CheckedRule, type PrivateParts, type RuleInput } from './rules.ts'
 import { buildMessage, deliveryEvent, type RenderContext } from './render.ts'
 import { pausedError, pauseFor, placeOf, setPause, type Part, type Pause } from './pause.ts'
 import type { Delivery, DeliveryStatus, Rule } from './types.ts'
@@ -163,8 +163,9 @@ export class NotificationService {
     for (const e of events) {
       for (const rule of rules.list) {
         try {
-          const seen = visibleTo(e, rule, this.#privateOf, this.#restrictedOf)
-          if (!seen || !eventMatches(seen, rules.dims.get(rule.id)!)) continue
+          const visible = visibleTo(e, rule, this.#privateOf, this.#restrictedOf)
+          const seen = visible && matchedEvent(visible, rule, rules.dims.get(rule.id)!)
+          if (!seen) continue
           if (!this.moduleOn(rule, seen.projectId) || this.#rulesPaused(rule, seen.projectId)) continue
           let matched = false
           for (const id of rule.channels) {
@@ -466,7 +467,7 @@ export class NotificationService {
     const recent = this.app.activity.store.latest(scope, limit)
     const dims = safeDims(r.filters)
     const rule = { ...draftRule(o), ...r }
-    const matched = recent.map((e) => visibleTo(e, rule, this.#privateOf, this.#restrictedOf)).filter((e): e is ActivityEvent => !!e && eventMatches(e, dims))
+    const matched = recent.flatMap((e) => { const seen = visibleTo(e, rule, this.#privateOf, this.#restrictedOf); return (seen && matchedEvent(seen, rule, dims)) ?? [] })
     const first = matched[0]
     const ev = first ? deliveryEvent(first, this.eventUrl(first)) : null
     const message = ev ? this.message(rule, [ev], 1) : null

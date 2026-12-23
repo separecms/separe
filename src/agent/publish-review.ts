@@ -51,7 +51,7 @@ function reviewTask(app: App, access: Access, r: DocumentReview): Task | null {
   const changes = all.filter(([path]) => !hidden?.has(path.split('.')[0])).map(([path, d]) => ({ path, label: pathTitle(schema, type?.fields, path), before: d.before ?? null, after: d.after ?? null }))
   const v = content && !down ? app.content.validateDocs(ctx, [content], { forPublish: true })[0] : null
   const release = r.releaseId ? releases(app).store.release(ctx.ds.id, r.releaseId) : null
-  const title = (content && documentTitle(type, content, ctx.project.settings.i18n.defaultLanguage)) || r.title || r.documentId
+  const title = (content && documentTitle(type, content, ctx.project.settings.i18n.defaultLanguage)) || r.title || (content ? 'Untitled' : r.documentId)
   const labels = changes.map((c) => c.label)
   const mayPublish = isPerson(access) && can(access, 'content:publish', ctx.ds.name, r.type) && !(content && !covered(app, ctx, r) && app.sharing.refusal(ctx, content, 'edit'))
   const author = app.reviews.isAuthor(ctx, r, access.author)

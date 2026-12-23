@@ -7,6 +7,7 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { isTimeZone, localParts, zonedToUtc } from '../lib/time-zone.ts'
 import { narrowEvent } from '../activity/store.ts'
+import { eventMatches, type ActivityDims } from '../activity/filters.ts'
 import { parseActivityMatch } from '../activity/match.ts'
 import type { ActivityEvent } from '../activity/types.ts'
 import { PLACEHOLDERS } from './render.ts'
@@ -122,4 +123,21 @@ export function visibleTo(e: ActivityEvent, rule: Pick<Rule, 'level' | 'organiza
   if (e.dataset && p.datasets.has(e.dataset)) return null
   if (e.docType && p.types.has(e.docType)) return null
   return narrowEvent(e, { hiddenTypes: [...p.types], privateFields: p.fields })
+}
+
+/** A visitor sent a form: the name a rule uses for the entry of a submission (the automations' trigger has the same). */
+export const FORM_SUBMITTED = 'form.submitted'
+/**
+ * The entry (as `visibleTo` answers it) as the rule sends it, or null when its filters leave it out. A form submission is
+ * logged as the document it creates (with its files); a rule may also name it `form.submitted`, and the message then
+ * reads "New submission of <form>". Submissions are private, so only a rule with includePrivate hears of them.
+ */
+export function matchedEvent(e: ActivityEvent, rule: Pick<Rule, 'includePrivate'>, dims: ActivityDims): ActivityEvent | null {
+  if (eventMatches(e, dims)) return e
+  if (e.details?.submission !== true || !rule.includePrivate) return null
+  const docs = Array.isArray(e.details.documents) ? e.details.documents.filter(isObj) : []
+  const doc = docs.find((d) => typeof d.type === 'string' && !d.type.startsWith('separe.'))
+  const type = e.docType ?? (doc?.type as string | undefined) ?? null
+  const sent: ActivityEvent = { ...e, action: FORM_SUBMITTED, docType: type, summary: `New submission of ${type ?? 'a form'}` }
+  return eventMatches(sent, dims) ? sent : null
 }

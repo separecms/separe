@@ -88,6 +88,8 @@ export function eventTitle(e: Pick<ActivityEvent, 'summary' | 'outcome' | 'actio
 
 function EventBody({ e, back }: { e: ActivityEvent; back: ReactNode }) {
   const src = useActivitySource()
+  const p = useOptionalProject()
+  const schema = p && (!e.projectId || e.projectId === p.pid) ? p.schema : null
   const loc = useLocation()
   const doc = targetPath(src, e)
   const isDoc = !!doc && (e.target?.type === 'document' || !!e.docType)
@@ -116,7 +118,7 @@ function EventBody({ e, back }: { e: ActivityEvent; back: ReactNode }) {
       <Changes e={e} doc={isDoc ? doc : null} />
       {e.documents.length > 0 && (
         <SectionCard title={`${e.documents.length} document${e.documents.length === 1 ? '' : 's'}`} description="Each document this event touched, with its changed fields and its diff." bodyClassName="p-3 sm:p-3">
-          <DocumentList e={e} docs={e.documents} />
+          <DocumentList e={e} docs={e.documents} schema={schema} />
         </SectionCard>
       )}
       <div className="grid items-stretch gap-6 md:grid-cols-2" data-testid="event-facts">

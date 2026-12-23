@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { AlarmClock, Bell, Bot, Check, Clock, Eye, ListChecks, Mail, MailOpen, MessageSquareReply, RotateCcw, TriangleAlert, Undo2, UserCheck, Workflow } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { inboxApi, refreshInbox, snoozeChoices, KIND_LABEL, type InboxItem, type InboxView } from '@/lib/inbox'
-import { TASK_KIND_LABEL } from '@/components/tasks/AllTasks'
+import { TASK_KIND_LABEL, taskKindLabel } from '@/components/tasks/AllTasks'
 import { levelLabel, type OutsideTask } from '@/lib/approvals' // TES-890
 import { shownApproval, type TaskKind } from '@/lib/tasks'
 import { dayTime, fullDate } from '@/lib/time'
@@ -27,7 +27,7 @@ const ICON: Record<string, typeof Bell> = {
   'agents.escalated': Bot, 'agents.goals': Bot, 'agents.run': Bot, 'automations.failed': TriangleAlert, 'automations.message': Workflow, 'views.matched': Eye,
 }
 export const itemKindLabel = (it: InboxItem): string =>
-  it.source === 'task' ? TASK_KIND_LABEL[it.kind as TaskKind] ?? 'Task'
+  it.source === 'task' ? (it.task ? taskKindLabel(it.task) : TASK_KIND_LABEL[it.kind as TaskKind]) ?? 'Task'
     : it.source === 'thread' ? (it.kind === 'thread.mention' ? 'Mention' : 'Reply')
     : KIND_LABEL[it.kind] ?? (it.kind.startsWith('discussions.') ? 'Discussion' : it.kind === 'notes.updated' ? 'Note' : it.kind === 'content.mention' ? 'Mention' : it.kind === 'comments.mention' ? 'Mention' : 'Reply')
 

@@ -202,6 +202,40 @@ test('levels: an organization rule leaves out entries outside the organization (
   assert.equal(inLevel({ projectId: null, organizationId: null }, { level: 'instance', organizationId: null, projectId: null }), true)
 })
 
+test('form.submitted: a rule hears of a sent form only with private types included, and never gets what was written', async () => {
+  const deploy = await call('POST', `${P}/schema/deploy`, { body: { message: 'a form', schema: { types: [
+    { name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] },
+    { name: 'memo', type: 'document', visibility: 'private', fields: [{ name: 'title', type: 'string' }] },
+    { name: 'enquiry', type: 'document', visibility: 'private', form: { enabled: true }, fields: [{ name: 'email', type: 'string' }, { name: 'message', type: 'text' }] },
+  ] } } })
+  assert.equal(deploy.status, 200, deploy.text)
+  const rule = async (name: string, extra: object) => {
+    const r = await call('POST', `${P}/notification-rules`, { body: { name, filters: { action: ['form.submitted'] }, channels: [gchat], ...extra } })
+    assert.equal(r.status, 201, r.text)
+    return r.json.rule?.id ?? r.json.id
+  }
+  const send = async () => { const r = await call('POST', `/p/${pid}/v1/forms/production/enquiry`, { anonymous: true, body: { email: 'lead@example.com', message: 'A secret wish' } }); assert.ok(r.status < 300, r.text) }
+  const closed = await rule('Forms, private left out', {})
+  take()
+  await send(); await pump()
+  assert.equal(take().length, 0, 'a submission is private: the rule without includePrivate stays silent')
+  await call('DELETE', `${P}/notification-rules/${closed}`)
+  const open = await rule('Forms', { includePrivate: true })
+  const other = await rule('Another form', { includePrivate: true, filters: { action: ['form.submitted'], docType: ['memo'] } })
+  await send()
+  await mutate([{ createOrReplace: { _id: 'memo-form', _type: 'memo', title: 'Not a form' } }])
+  await pump()
+  const got = take()
+  assert.equal(got.length, 1, 'one message: the created memo is not a sent form')
+  assert.match(got[0].body, /New submission of enquiry/)
+  assert.doesNotMatch(got[0].body, /lead@example|secret wish/)
+  const preview = await call('POST', `${P}/notification-rules`, { body: { name: 'P', filters: { action: ['form.submitted'] }, channels: [gchat], includePrivate: true, dryRun: true } })
+  assert.ok(preview.json.preview.matched >= 2 && preview.json.preview.entries.every((e: any) => e.action === 'form.submitted'), preview.text)
+  const cat = await call('GET', `${P}/notification-rules/actions`)
+  assert.ok(cat.json.groups.some((g: any) => g.actions.some((a: any) => a.action === 'form.submitted')))
+  for (const id of [open, other]) await call('DELETE', `${P}/notification-rules/${id}`)
+})
+
 test('the preview (dryRun) saves nothing and shows what the rule would have sent', async () => {
   const before = (await call('GET', `${P}/notification-rules`)).json.rules.length
   const r = await call('POST', `${P}/notification-rules`, { body: { name: 'Preview', filters: { action: ['document.*'], docType: ['post'] }, channels: [gchat, hook], dryRun: true } })

@@ -24,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
+import { takeDown } from '@/components/reviews/Takedown'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { HoverActions } from '@/components/app/HoverActions'
@@ -152,7 +153,7 @@ export function TaxonomyManager({ typeDef, selected, title, backHref }: { typeDe
     if (!(await confirmDialog({ title: `Delete “${termLabel(t, locale)}”?`, description: `No documents use this term. ${deletedVersions(t.status)}`, confirmLabel: 'Delete term', destructive: true }))) return
     setBusy(t.id)
     try {
-      await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: t.id }])
+      if (!(await takeDown(p, { title: termLabel(t, locale), run: (reviewException) => p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: t.id }], reviewException ? { reviewException } : {}) }))) return
       toast.success('Term deleted')
       if (selected === t.id) navigate(p.to('content', tax))
       await refresh()

@@ -20,7 +20,7 @@ const DIMS: ListDim[] = [
   { id: 'date', label: 'Uploaded', hint: 'When the file was uploaded: a preset or a range', single: true, values: DATE_PRESETS.map((d) => ({ value: d.id, label: d.label })) },
   { id: 'tag', label: 'Tag', hint: 'The tags on the file' },
   { id: 'uploader', label: 'Uploaded by', hint: 'The person or token that uploaded it' },
-  { id: 'mime', label: 'File type', hint: 'The MIME type, such as image/png', mono: true },
+  { id: 'mime', label: 'File type', hint: 'The exact kind of file, such as image/png', mono: true },
   { id: 'usage', label: 'Usage', hint: 'Used in documents, or not used anywhere', single: true, values: [{ value: 'used', label: 'Used in documents' }, { value: 'unused', label: 'Not used anywhere' }] },
   { id: 'alt', label: 'Alt text', hint: 'Images without alt text in the default language', single: true, values: [{ value: 'missing', label: 'Missing alt text' }] },
   { id: 'suggested', label: 'Suggested tags', hint: 'Images with tags AI suggested, waiting for you to add or dismiss them', single: true, values: [{ value: '1', label: 'Waiting for review' }] },

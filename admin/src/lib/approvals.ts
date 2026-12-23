@@ -17,6 +17,8 @@ export interface ApprovalRule {
   hold?: boolean
   /** TES-584: what people publish needs an approved review of exactly that content. */
   review?: boolean
+  /** TES-973, with `review`: a published document is unpublished or deleted only after a review as well. */
+  takedown?: boolean
   /** false: not even a project administrator publishes without the review. */
   exception?: boolean
   /** A review rule above projects: recommended means the level below may change it or switch it off. */

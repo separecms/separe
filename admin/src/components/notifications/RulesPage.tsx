@@ -171,6 +171,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
             </div>
             <div className="flex items-start gap-2 pt-1"><Checkbox id="rule-private" checked={priv} onCheckedChange={(v) => setPriv(v === true)} className="mt-0.5" />
               <Label htmlFor="rule-private" className="block font-normal leading-snug">Include private types and datasets<span className="block text-xs text-muted-foreground">Their activity stays in the Studio unless you choose this: a chat or a phone is outside Separe.</span></Label></div>
+            {actions.includes(FORM_SUBMITTED) && !priv && <p className="text-xs text-amber-700 dark:text-amber-300" role="status" data-testid="rule-private-hint">Form submissions are private: this rule sends them only with private types included. The message names the form, never what was written.</p>}
           </Section>
           <Section title="Send to" description={channels.length ? undefined : 'This level has no channel yet: add one in Channels.'}>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -240,8 +241,10 @@ function Section({ title, description, actions, children }: { title: string; des
   )
 }
 
+/** A visitor sent a form (its entry in the log is the created document of a private type). */
+const FORM_SUBMITTED = 'form.submitted'
 /** What most rules send, listed first in the picker (each also stays in its own area). */
-const COMMON_ACTIONS = ['document.published', 'document.deleted', 'automation.run.failed', 'ai.agent.escalated', 'auth.2fa.policy_updated']
+const COMMON_ACTIONS = ['document.published', 'document.deleted', FORM_SUBMITTED, 'automation.run.failed', 'ai.agent.escalated', 'auth.2fa.policy_updated']
 
 function ActionPicker({ catalog, loading, error, value, onChange }: { catalog?: Catalog; loading: boolean; error: unknown; value: string[]; onChange: (v: string[]) => void }) {
   const [q, setQ] = useState('')
@@ -275,7 +278,7 @@ function ActionPicker({ catalog, loading, error, value, onChange }: { catalog?: 
             {g.actions.map((a) => (
               <label key={a.action} className="flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm hover:bg-accent/50">
                 <Checkbox className="mt-0.5" checked={value.includes(a.action)} onCheckedChange={(v) => toggle(a.action, v === true)} />
-                <span className="min-w-0"><span className="block">{a.description}</span><span className="block font-mono text-[11px] text-muted-foreground">{a.action}</span></span>
+                <span className="min-w-0" title={a.action}>{a.description}</span>
               </label>
             ))}
           </div>

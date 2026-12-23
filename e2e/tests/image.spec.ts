@@ -1,4 +1,4 @@
-// Image upload into an image field, then set the hotspot in the hotspot & crop dialog.
+// Image upload into an image field, then set the hotspot in the focal point and crop dialog.
 import { fileURLToPath } from 'node:url'
 import { test, expect, uid, groq, createDoc, openDoc } from '../support/fixtures.ts'
 
@@ -15,8 +15,8 @@ test('image: upload, then set the hotspot', async ({ page, api }) => {
   await expect(page.getByTestId('save-indicator')).toHaveText(/Saved/, { timeout: 15_000 })
   await expect.poll(() => groq(api, `*[_id == "drafts.${id}"][0].avatar.asset._ref`, 'raw')).toMatch(/^image-[a-f0-9]+-800x500-jpg$/)
 
-  await page.getByRole('button', { name: 'Hotspot & crop' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Hotspot & crop' })
+  await page.getByRole('button', { name: 'Focal point and crop' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Focal point and crop' })
   const canvas = dialog.getByTestId('hotspot-canvas')
   await expect(canvas.locator('img')).toBeVisible()
   const box = (await canvas.boundingBox())!

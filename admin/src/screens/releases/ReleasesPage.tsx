@@ -213,6 +213,7 @@ function ReleaseDetail({ id }: { id: string }) {
     navigate(p.to('releases'))
   })
   const playground = `${p.to('query')}${playgroundSearch({ query: `*[_id in $ids]{_id, _type, _originalId, ...}`, params: JSON.stringify({ ids: r.documents.map((d) => d.id) }, null, 2) })}&perspective=${encodeURIComponent(`release:${r.id}`)}`
+  const developer = p.can('schema:write')
   const editHref = (d: ReleaseDoc) => p.to('content', d.type, d.id)
   const openInEditor = (d: ReleaseDoc) => { if (open_) setPersp(r.id); navigate(editHref(d)) }
 
@@ -241,9 +242,10 @@ function ReleaseDetail({ id }: { id: string }) {
               <DropdownMenuContent align="end" className="w-60">
                 {open_ && canWrite && <DropdownMenuItem onSelect={() => setEditing(true)}><Pencil />Edit details</DropdownMenuItem>}
                 {canSharePreview && <DropdownMenuItem onSelect={() => setSharing(true)} data-testid="menu-share"><Share2 />Share…</DropdownMenuItem>}
-                <DropdownMenuItem asChild><Link to={playground}><SquareTerminal />Preview in query playground</Link></DropdownMenuItem>
+                {/* TES-956: for people who work with the API: who may change the schema or administers the project */}
+                {developer && <DropdownMenuItem asChild><Link to={playground}><SquareTerminal />Preview in query playground</Link></DropdownMenuItem>}
                 {/* TES-748: the perspective string is for developers, so it is here and not beside the date */}
-                <DropdownMenuItem onSelect={() => copy(`release:${r.id}`, 'Perspective copied')} data-testid="copy-perspective"><Copy />Copy perspective<span className="ml-auto max-w-24 truncate font-mono text-xs text-muted-foreground">release:{r.id}</span></DropdownMenuItem>
+                {developer && <DropdownMenuItem onSelect={() => copy(`release:${r.id}`, 'Perspective copied')} data-testid="copy-perspective"><Copy />Copy perspective<span className="ml-auto max-w-24 truncate font-mono text-xs text-muted-foreground">release:{r.id}</span></DropdownMenuItem>}
                 {canPublish && r.publishedAt && r.state !== 'archived' && <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => revert(false)}><RotateCcw />Revert (review first)</DropdownMenuItem>

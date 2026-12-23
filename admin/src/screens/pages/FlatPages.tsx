@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
+import { takeDown } from '@/components/reviews/Takedown'
 import { confirmDialog } from '@/components/app/confirm'
 import { invalidateDesk } from '@/components/structure/api'
 import { titleFieldOf } from '@/components/tree/api'
@@ -102,7 +103,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
     if (!(await confirmDialog({ title: `Delete “${t || 'Untitled'}”?`, destructive: true, confirmLabel: 'Delete page', description: `${deletedVersions(status)} You can restore it from the Trash.` }))) return
     setBusy(id)
     try {
-      await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }])
+      if (!(await takeDown(p, { title: t || 'Untitled', run: (reviewException) => p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }], reviewException ? { reviewException } : {}) }))) return
       movedToTrash({ pid: p.pid, ds: p.ds, id, title: t || 'Untitled', what: 'Page', qc, onRestored: () => void refresh() }) // TES-787: with Undo
       if (selected === id) navigate(pane.listHref)
       await refresh()

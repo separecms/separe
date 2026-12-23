@@ -38,9 +38,9 @@ function aiProposalTask(app: App, access: Access, p: StoredProposal): Task {
     }
   }
   return {
-    id: `aiprop:${p.id}`, kind: 'ai_proposal', status, title: view.title || p.documentId, summary: p.summary || view.summary || `${view.created ? 'New' : 'Changed'} ${view.type ?? 'document'}`, createdAt: p.createdAt,
+    id: `aiprop:${p.id}`, kind: 'ai_proposal', status, title: view.title || 'Untitled', summary: p.summary || view.summary || `${view.created ? 'New' : 'Changed'} ${view.type ?? 'document'}`, createdAt: p.createdAt,
     requestedBy: { kind: 'agent', id: p.tag.agentId ?? null, label: agent?.name ?? p.tag.agentName ?? 'AI agent' },
-    document: { id: p.documentId, type: view.type ?? '', dataset: p.dataset, title: view.title || p.documentId },
+    document: { id: p.documentId, type: view.type ?? '', dataset: p.dataset, title: view.title || 'Untitled' },
     canDecide: status === 'open' && isPerson(access) && can(access, 'content:write', p.dataset, view.type),
     details: { proposalId: p.id, runId: p.runId, view, expiresAt: p.expiresAt, decidedBy: p.decidedBy, decidedAt: p.decidedAt, decision: p.decision, run: runRef(app, access, p.runId),
       // TES-771: the documents and images the diff names, as this viewer may see them (titles, image URLs).

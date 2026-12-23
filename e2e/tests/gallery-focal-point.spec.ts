@@ -1,6 +1,6 @@
 // TES-685: focal points for the images of a gallery (`options.hotspot` on a `gallery` field). Each run creates its own
 // project with a live schema (`story` with a gallery that has focal points), two images (the second with a default
-// focal point in the media library) and a viewer. Covered: "Hotspot & crop" from a tile by keyboard, the state in the
+// focal point in the media library) and a viewer. Covered: "Focal point and crop" from a tile by keyboard, the state in the
 // image's details, the own-focal-point mark and the tile cut around the point, the library default inherited, an own
 // point on the list row and back to the library default, the viewer's read-only state, and no horizontal scroll (the
 // mobile project runs it at 375 px).
@@ -81,8 +81,8 @@ test('set a focal point on a gallery image, see it on the tile, inherit the libr
   await expect(gallery.getByTestId('gallery-own-focus')).toHaveCount(0)
 
   // The tile's action opens the image field's editor; arrow keys move the point (Shift: 10 %).
-  await gallery.getByRole('button', { name: 'Hotspot & crop for image 1' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Hotspot & crop for image 1' })
+  await gallery.getByRole('button', { name: 'Focal point and crop for image 1' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Focal point and crop for image 1' })
   const point = dialog.getByRole('slider', { name: 'Focal point' })
   await point.focus()
   await point.press('Shift+ArrowRight')
@@ -111,8 +111,8 @@ test('set a focal point on a gallery image, see it on the tile, inherit the libr
 
   // The list view: the row's action sets the second image's own point; its details go back to the library default.
   await gallery.getByRole('radio', { name: 'List view' }).click()
-  await gallery.getByRole('button', { name: 'Hotspot & crop for image 2' }).click()
-  const second = page.getByRole('dialog', { name: 'Hotspot & crop for image 2' })
+  await gallery.getByRole('button', { name: 'Focal point and crop for image 2' }).click()
+  const second = page.getByRole('dialog', { name: 'Focal point and crop for image 2' })
   await expect(second).toContainText('uses the focal point and crop set in the media library')
   const p2 = second.getByRole('slider', { name: 'Focal point' })
   await p2.focus()
@@ -137,11 +137,11 @@ test('a viewer sees the focal point state and no controls', async ({ browser }) 
   await open(page, id)
   const gallery = page.locator('[data-path="photos"]')
   await expect(gallery.getByTestId('gallery-own-focus')).toHaveCount(1)
-  await expect(gallery.getByRole('button', { name: /^Hotspot & crop/ })).toHaveCount(0)
+  await expect(gallery.getByRole('button', { name: /^Focal point and crop/ })).toHaveCount(0)
   await gallery.getByRole('button', { name: 'Edit First' }).click()
   const details = page.getByRole('dialog', { name: 'Image 1 of 2' })
   await expect(details.getByTestId('gallery-focus-state')).toHaveText('Focal point 70% × 40%')
-  await expect(details.getByRole('button', { name: /Hotspot & crop|Use library default|Remove focal point/ })).toHaveCount(0)
+  await expect(details.getByRole('button', { name: /Focal point and crop|Use library default|Remove focal point/ })).toHaveCount(0)
   await noSideScroll(page)
   await page.context().close()
 })

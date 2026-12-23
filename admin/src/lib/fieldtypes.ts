@@ -104,7 +104,7 @@ const T: FieldTypeMeta[] = [
     name: 'video', title: 'Video', description: 'Uploaded video or a YouTube, Vimeo, HLS or Mux link, with poster and captions', category: 'content', icon: Film, added: true,
     optionsSchema: o({
       external: { type: 'array', title: 'External sources', description: 'Empty = uploads only (in code, true allows all)', items: { type: 'string', enum: ['youtube', 'vimeo', 'mux', 'hls', 'url'] }, enumTitles: ['YouTube', 'Vimeo', 'Mux', 'HLS', 'Video file URL'] } as OptionSchema,
-      accept: { type: 'string', title: 'Accepted MIME types', default: 'video/*' },
+      accept: { type: 'string', title: 'Accepted file types', default: 'video/*' },
       maxSize: { type: 'integer', title: 'Maximum file size (bytes)', minimum: 1 },
     }),
   },
@@ -112,7 +112,7 @@ const T: FieldTypeMeta[] = [
   {
     name: 'audio', title: 'Audio', description: 'An uploaded audio file with a player, cover image and chapters', category: 'content', icon: Music, added: true,
     optionsSchema: o({
-      accept: { type: 'string', title: 'Accepted MIME types', default: 'audio/*' },
+      accept: { type: 'string', title: 'Accepted file types', default: 'audio/*' },
       maxSize: { type: 'integer', title: 'Maximum file size (bytes)', minimum: 1 },
       maxDuration: { type: 'number', title: 'Maximum duration (seconds)', minimum: 1 },
       cover: { type: 'boolean', title: 'Cover image', description: 'Off hides the cover image', default: true },
@@ -121,7 +121,7 @@ const T: FieldTypeMeta[] = [
   // TES-351: article blocks (fields and Portable Text blocks)
   {
     name: 'gallery', title: 'Gallery', description: 'Several images as a grid or a carousel', category: 'content', icon: Images, added: true,
-    optionsSchema: o({ hotspot: { type: 'boolean', title: 'Hotspot and crop', description: 'Editors set a focal point and crop for each image' }, accept: { type: 'string', title: 'Accepted MIME types', default: 'image/*' }, maxSize: { type: 'integer', title: 'Maximum file size per image (bytes)', minimum: 1 } }),
+    optionsSchema: o({ hotspot: { type: 'boolean', title: 'Focal point and crop', description: 'Editors set a focal point and crop for each image' }, accept: { type: 'string', title: 'Accepted file types', default: 'image/*' }, maxSize: { type: 'integer', title: 'Maximum file size per image (bytes)', minimum: 1 } }),
   },
   {
     name: 'code', title: 'Code', description: 'A code snippet with its language', category: 'content', icon: SquareCode, added: true,

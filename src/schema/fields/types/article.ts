@@ -22,7 +22,7 @@ const GALLERY_KEYS = new Set(['images', 'display'])
 
 /**
  * The image member every gallery item is validated and normalized against: a caption, the gallery's own extra fields,
- * and TES-685: `options.hotspot` (off unless the gallery turns it on; it shows "Hotspot & crop" in the Studio).
+ * and TES-685: `options.hotspot` (off unless the gallery turns it on; it shows "Focal point and crop" in the Studio).
  */
 function galleryImageMember(f: AnyField): MemberDef {
   const own = Array.isArray(f.fields) ? f.fields : []
@@ -93,8 +93,8 @@ export const galleryType = defineFieldType({
   translatable: () => false,
   groq: 'images[]{..., "alt": separe::imageAlt(@, $lang)} gives every image with its alt text (and its hotspot and crop); "thumb": separe::imageUrl(@, {"w": 400, "h": 400, "fit": "crop"}) is a square cut around the focal point; display is "grid" (the default) or "carousel"; count(images) is the number of photos.',
   optionsSchema: { type: 'object', properties: {
-    hotspot: { type: 'boolean', title: 'Hotspot and crop', description: 'Editors set a focal point and crop for each image' },
-    accept: { type: 'string', default: 'image/*', title: 'Accepted MIME types' },
+    hotspot: { type: 'boolean', title: 'Focal point and crop', description: 'Editors set a focal point and crop for each image' },
+    accept: { type: 'string', default: 'image/*', title: 'Accepted file types' },
     maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size per image (bytes)' },
   } },
   fieldKeys: { fields: { type: 'array', description: 'Extra fields on each image (alt and caption are built in)' } },

@@ -31,7 +31,7 @@ export function ReleaseReviews({ releaseId, ids, canWrite, onException, onChange
   const before = useRef(asked.size)
   useEffect(() => { if (asked.size < before.current) onChanged(); before.current = asked.size }, [asked.size]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Notice tone="info" icon={UserRoundSearch} data-testid="release-reviews" title={ids.length === 1 ? '1 document is published only after a review' : `${ids.length} documents are published only after a review`} actions={<>
+    <Notice tone="info" icon={UserRoundSearch} data-testid="release-reviews" title={ids.length === 1 ? '1 document waits for a review' : `${ids.length} documents wait for a review`} actions={<>
       {waiting > 0 && <Button size="sm" variant="ghost" asChild><Link to={tasksTo(p.to, 'publishing')}>See the requests</Link></Button>}
       {onException && <Button size="sm" variant="ghost" onClick={onException} data-testid="release-exception">Publish without a review…</Button>}
       {rest.length > 0 && canWrite && <Button size="sm" variant="outline" className="bg-background" onClick={() => setAsking(true)} disabled={q.isLoading} data-testid="release-request-reviews"><Send />Request {rest.length === 1 ? 'the review' : `${rest.length} reviews`}</Button>}

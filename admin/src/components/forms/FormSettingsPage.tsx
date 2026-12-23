@@ -1,7 +1,7 @@
 // Submissions › <form> › Form settings (submissions/<form>/settings): how the website sends submissions into the form and how they
 // are protected, on a page of its own (it was the "Form settings" sheet). WS-I; WS-C (0.12): the
 // endpoint and snippets come from the server (one source for the Studio, MCP and the API), with a write-only token and a
-// test submission. 0.17: notifications, websites, retention and statuses are edited on the Schema screen (always
+// test submission. 0.17: notifications, websites, retention and statuses are edited here and on the Schema screen (always
 // editable); the fields follow the schema owner ("Edit fields" when the schema is live).
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -11,6 +11,7 @@ import { label, type FormSummary } from '@/lib/forms'
 import { Button } from '@/components/ui/button'
 import { EmptyState, Page, SectionCard } from '@/components/app/common'
 import { FormBuilderSheet, FormEmbed, TestSubmission } from './FormBuilder'
+import { FormSettingsSheet, useFormDetail } from '@/screens/schema/FormCard'
 import { LeadStorageNote } from './LeadStorageNote'
 import { StatusPill } from './PrivacyBits'
 import { BackLink } from '@/components/app/detail-page'
@@ -47,9 +48,11 @@ function Row({ name, on, children }: { name: string; on: boolean; children?: Rea
 export function FormSettingsPage({ form }: { form: FormSummary }) {
   const p = useProject()
   const [editing, setEditing] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const s = form.settings
   const endpoint = form.snippets ? { type: form.type, dataset: p.ds, url: form.endpoint, snippets: form.snippets } : null
   const canSchema = p.can('schema:write')
+  const detail = useFormDetail(form.type, canSchema)
   return (
     <Page data-testid="form-settings-page" data-state="ready" data-form={form.type}>
       <header className="space-y-4">
@@ -62,7 +65,7 @@ export function FormSettingsPage({ form }: { form: FormSummary }) {
           {canSchema && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {p.schemaOwner === 'live' && <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="edit-form-fields"><Pencil />Edit fields</Button>}
-              <Button asChild size="sm"><Link to={p.to('schema', form.type)}><Pencil />Edit settings</Link></Button>
+              <Button size="sm" onClick={() => setSettingsOpen(true)} disabled={!detail.data} data-testid="edit-form-settings"><Pencil />Edit settings</Button>
             </div>
           )}
         </div>
@@ -99,7 +102,7 @@ export function FormSettingsPage({ form }: { form: FormSummary }) {
         </div>
         <div className="min-w-0 space-y-6">
           <div className="min-w-0" data-testid="form-retention">
-            <SectionCard title="Retention and notifications" description="How long submissions are kept, and who hears about a new one." bodyClassName="p-0 sm:p-0" actions={canSchema && <Button variant="ghost" size="sm" asChild><Link to={p.to('schema', form.type)}>Change</Link></Button>}>
+            <SectionCard title="Retention and notifications" description="How long submissions are kept, and who hears about a new one." bodyClassName="p-0 sm:p-0" actions={canSchema && <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)} disabled={!detail.data}>Change</Button>}>
               <ul className="divide-y">
                 <Row name="Retention" on={!!s.retentionDays}>{s.retentionDays ? `Erased with their history after ${s.retentionDays} days` : 'Kept until deleted'}</Row>
                 <Row name="Email notifications" on={s.notify.emails > 0}>{s.notify.emails > 0 ? `${s.notify.emails} recipient${s.notify.emails === 1 ? '' : 's'}, ${s.notify.includeData === false ? 'with a link only' : 'with the submitted values'}` : 'Nobody is emailed'}</Row>
@@ -124,6 +127,7 @@ export function FormSettingsPage({ form }: { form: FormSummary }) {
       </div>
 
       <LeadStorageNote />
+      {detail.data && settingsOpen && <FormSettingsSheet open onOpenChange={setSettingsOpen} detail={detail.data} />}
       <FormBuilderSheet open={editing} onOpenChange={setEditing} type={form.type} />
     </Page>
   )

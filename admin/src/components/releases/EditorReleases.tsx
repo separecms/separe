@@ -17,6 +17,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { takeDown } from '@/components/reviews/Takedown'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReleaseFormDialog, ScheduleDialog } from './ReleaseDialogs'
 import { cn } from '@/lib/utils'
@@ -212,7 +213,8 @@ export function DocumentScheduleDialog({ id, open, onOpenChange, hasDraft, publi
       onSubmit={async (iso, zone) => {
         await flush()
         const correction = offerNote ? noteToSend(note) : null
-        await releasesApi(p.pid, p.ds).scheduleDocument(id, action, iso, zone, correction)
+        // TES-973: a rule may hold unpublishing: then its review is asked for, and it is scheduled once it is approved.
+        if (!(await takeDown(p, { title: 'this document', run: (exception) => releasesApi(p.pid, p.ds).scheduleDocument(id, action, iso, zone, correction, exception) }))) return
         toast.success(action === 'publish' ? (correction ? 'Publish scheduled with a note for readers' : 'Publish scheduled') : 'Unpublish scheduled', { description: formatInZone(iso, zone) })
         invalidateReleases(qc, p.pid, p.ds)
         if (correction) onScheduled?.()
