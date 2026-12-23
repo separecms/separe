@@ -30,7 +30,7 @@ export function seedLeaving(app: App, o: { ctx: Ctx; owner: User }) {
     { actionType: 'create', type: 'post', id: DEMO_LEAVING.planned, attributes: { _lang: 'en', title: 'How we pick case studies', slug: 'how-we-pick-case-studies', author: 'mira-novak', categories: ['guides'], _sites: ['blog'],
       excerpt: 'A case study needs a problem, a number and a person who tells it.',
       body: '## Three things we look for\n\nA problem the reader has too. A number that changed. A person who tells it in their own words.\n\n## What we leave out\n\nProjects where we can only say that everybody was happy.' } },
-    { actionType: 'create', type: 'handbook', id: DEMO_LEAVING.restricted, attributes: { title: 'Freelancer rates', state: 'current', owner: person, team: 'editorial', summary: 'What we pay per article. Only the people on the Share list and the project admins open this page.',
+    { actionType: 'create', type: 'handbook', id: DEMO_LEAVING.restricted, attributes: { title: 'Freelancer rates', icon: '💶', parent: { _type: 'reference', _ref: 'handbook-writing' }, order: 50, state: 'current', owner: person, team: 'editorial', summary: 'What we pay per article. Only the people on the Share list and the project admins open this page.',
       body: 'Rates are agreed once a year, in January.' } },
   ], { quietEmails: true })
   // Two items of the backlog are his (published ones: the change is published too).
