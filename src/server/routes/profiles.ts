@@ -52,7 +52,7 @@ export function registerProfiles(http: Http, app: App, h: Helpers) {
   const matches = (p: ProfileView, q: string) => !q || [p.name, p.title, p.slug].some((v) => typeof v === 'string' && v.toLowerCase().includes(q))
 
   // ================================================================ avatars (the file name is random; public, immutable)
-  http.get('/v1/profiles/avatars/:file', async (c) => {
+  http.get('/v1/profiles/avatars/:file', { fromAnywhere: true }, async (c) => {
     const path = await svc.avatarPath(c.req.param('file'))
     if (!path) throw notFound('Avatar')
     return c.body(readFileSync(path), 200, {

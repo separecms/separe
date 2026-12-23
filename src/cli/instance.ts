@@ -3,7 +3,8 @@
 //   docker compose exec separe separe-server instance on password      the way back in when nobody can sign in
 //   docker compose exec separe separe-server instance off firewall     the way out when a firewall rule locked everyone out
 //   separe instance                               the address, the project hosts, the modules and the sign-in methods
-//   separe instance on|off <name> [<name> …]      modules (src/modules.ts) and sign-in methods (password, magic_link) in one list
+//   docker compose exec separe separe-server instance off allowed_addresses   the way back in when the allowed addresses locked everyone out
+//   separe instance on|off <name> [<name> …]      modules (src/modules.ts), sign-in methods (password, magic_link) and allowed_addresses in one list
 //   separe instance address check|set <address>   TES-396: DNS and a token round-trip; move the server to a new address
 //   separe instance base-domain <domain|off>      TES-417: project hosts
 //   separe instance move --to postgres://…|s3     0.17: the data to Postgres, the files to S3 (server stopped)
@@ -37,17 +38,18 @@ export async function instanceCli(argv: string[]): Promise<number> {
   if (v.help) { console.log(helpText('instance')); return 0 }
   if (sub && !INSTANCE_SUBCOMMANDS.includes(sub)) { printError(new CliError(unknownSubcommand('instance', sub).message, unknownSubcommand('instance', sub))); return 1 }
   if (sub === 'move') return move(v)
-  if ((sub === 'on' || sub === 'off') && pos.length < 2) { printError(new CliError(`separe instance ${sub} needs a module or a sign-in method`, { code: 'bad_request', hint: `separe instance (it lists the names and their state)` })); return 2 }
+  if ((sub === 'on' || sub === 'off') && pos.length < 2) { printError(new CliError(`separe instance ${sub} needs a name: a module, a sign-in method or allowed_addresses`, { code: 'bad_request', hint: `separe instance (it lists the names and their state)` })); return 2 }
   if (sub === 'address' && (!['check', 'set'].includes(pos[1] ?? '') || !pos[2])) { printError(new CliError('separe instance address needs check or set and an address, such as cms.example.com', { code: 'bad_request', hint: 'separe instance address check cms.example.com' })); return 2 }
   if (sub === 'base-domain' && !pos[1]) { printError(new CliError('separe instance base-domain needs a domain, such as api.example.com, or off', { code: 'bad_request', hint: 'separe instance base-domain api.example.com --dry-run' })); return 2 }
   const graceDays = v['grace-days'] === undefined ? undefined : Number(v['grace-days'])
   if (graceDays !== undefined && !Number.isInteger(graceDays)) { printError(new CliError('--grace-days must be a whole number of days', { code: 'bad_flag', hint: 'separe instance address set cms.example.com --grace-days 30' })); return 2 }
 
-  // TES-818: the names of `on|off` are modules or sign-in methods; an unknown one is refused before anything changes.
+  // TES-818: the names of `on|off` are modules, sign-in methods or allowed_addresses (TES-993); an unknown one is refused before anything changes.
   const { checkModuleChanges, setInstanceModules, MODULES, NOT_MODULES } = await import('../modules.ts')
   const { isMethodId, setSignInMethods, METHOD_IDS } = await import('../auth/sign-in-methods.ts')
+  const { ALLOWED_ADDRESSES_NAME, allowedAddresses, emptyList, setAllowedAddresses } = await import('../auth/allowed-addresses.ts')
   const names = sub === 'on' || sub === 'off' ? pos.slice(1) : []
-  const unknown = names.filter((n) => !(MODULES as readonly string[]).includes(n) && !isMethodId(n))
+  const unknown = names.filter((n) => !(MODULES as readonly string[]).includes(n) && !isMethodId(n) && n !== ALLOWED_ADDRESSES_NAME)
   // TES-888: a name that was a module says where it is decided now.
   const moved = unknown.filter((n) => Object.hasOwn(NOT_MODULES, n))
   if (moved.length) {
@@ -56,8 +58,8 @@ export async function instanceCli(argv: string[]): Promise<number> {
     return 1
   }
   if (unknown.length) {
-    printError(new CliError(`Unknown module or sign-in method: ${unknown.join(', ')}`, { code: 'unknown_module', details: { modules: [...MODULES], signIn: [...METHOD_IDS] },
-      hint: `separe instance ${sub} ${MODULES[0]} (modules: ${MODULES.join(', ')}; sign-in methods: ${METHOD_IDS.join(', ')})` }), { json: !!v.json })
+    printError(new CliError(`Unknown name: ${unknown.join(', ')}`, { code: 'unknown_module', details: { modules: [...MODULES], signIn: [...METHOD_IDS], access: [ALLOWED_ADDRESSES_NAME] },
+      hint: `separe instance ${sub} ${MODULES[0]} (modules: ${MODULES.join(', ')}; sign-in methods: ${METHOD_IDS.join(', ')}; access: ${ALLOWED_ADDRESSES_NAME})` }), { json: !!v.json })
     return 1
   }
 
@@ -69,7 +71,12 @@ export async function instanceCli(argv: string[]): Promise<number> {
   try {
     if (sub === 'on' || sub === 'off') {
       const methods = names.filter((n) => isMethodId(n))
-      const modules = names.filter((n) => !isMethodId(n))
+      const modules = names.filter((n) => !isMethodId(n) && n !== ALLOWED_ADDRESSES_NAME)
+      // TES-993: the list stays as it is; an empty one is refused, since it lets nobody in.
+      if (names.includes(ALLOWED_ADDRESSES_NAME)) {
+        if (sub === 'on' && !allowedAddresses(app).entries.length) throw emptyList()
+        setAllowedAddresses(app, { enabled: sub === 'on' }, { by: 'cli', actor: { kind: 'system', id: 'cli', label: 'separe instance' } })
+      }
       // Sign-in methods first: turning one off runs the lock-out guard (an instance admin with a verified address must exist).
       if (methods.length) {
         const changed = setSignInMethods(app, Object.fromEntries(methods.map((m) => [m, sub === 'on'])), { actor: null, by: 'cli' })
@@ -111,21 +118,25 @@ export async function instanceCli(argv: string[]): Promise<number> {
   }
 }
 
-/** `separe instance`: the address and the project hosts, then one table of the modules and the sign-in methods. */
+/** `separe instance`: the address and the project hosts, then one table of the modules, the sign-in methods and the allowed addresses. */
 async function show(app: App, v: Values, o: { switches: boolean; address?: boolean }): Promise<number> {
   const { moduleStates, MODULE_INFO } = await import('../modules.ts')
   const { signInMethodsView } = await import('../auth/sign-in-methods.ts')
+  const { ALLOWED_ADDRESSES_NAME, allowedAddresses } = await import('../auth/allowed-addresses.ts')
   const sa = await import('../setup/site-address.ts')
   const ph = await import('../setup/project-hosts.ts')
   const modules = moduleStates(app)
   const methods = signInMethodsView(app, null).methods
+  const addresses = allowedAddresses(app)
+  const access = [{ id: ALLOWED_ADDRESSES_NAME, enabled: addresses.enabled, entries: addresses.entries.length, credentials: addresses.credentials }]
   const address = o.address ? { ...sa.siteAddressView(app), projectHosts: ph.baseDomainView(app) } : undefined
-  if (v.json) { console.log(JSON.stringify({ ...(address ? { siteAddress: address } : {}), modules, signIn: methods }, null, 2)); return 0 }
+  if (v.json) { console.log(JSON.stringify({ ...(address ? { siteAddress: address } : {}), modules, signIn: methods, access }, null, 2)); return 0 }
   if (address) say(`${renderView(address)}\n`)
   // TES-811: one table: column widths from the content, the state in the status colours
   printTable([
     ...modules.map((m) => [m.enabled ? 'on' : 'off', m.name, 'module', MODULE_INFO[m.name].title, m.source === 'default' ? 'default' : 'set for the server']),
     ...methods.map((m) => [m.enabled ? 'on' : 'off', m.id, 'sign-in', m.title, m.enabled && m.problem ? `cannot be used: ${m.problem.message}` : '']),
+    ...access.map((a) => [a.enabled ? 'on' : 'off', a.id, 'access', 'Allowed addresses', `${a.entries} ${a.entries === 1 ? 'entry' : 'entries'} on the list${a.enabled && a.credentials ? ', tokens and agents too' : ''}`]),
   ], { header: ['STATE', 'NAME', 'KIND', 'WHAT', 'NOTE'], status: [0] })
   return 0
 }

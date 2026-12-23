@@ -18,13 +18,13 @@ export const TRAFFIC_KINDS: readonly Kind[] = ['firewall', 'probe', 'denied', 'b
 /** How a sign-in event ended. */
 export const RESULTS = [
   'success', 'password', 'unknown_account', 'account_disabled', 'account_inactive', 'two_factor', 'locked', 'rate_limited',
-  'link_expired', 'link_used', 'link_invalid', 'other_browser',
+  'link_expired', 'link_used', 'link_invalid', 'other_browser', 'address_not_allowed',
 ] as const
 export type Result = typeof RESULTS[number]
 export const RESULT_LABEL: Record<Result, string> = {
   success: 'Succeeded', password: 'Wrong password', unknown_account: 'Unknown account', account_disabled: 'Account disabled', account_inactive: 'Account not active',
   two_factor: 'Two-factor code wrong', locked: 'Locked out', rate_limited: 'Refused: too many attempts', link_expired: 'Link expired', link_used: 'Link already used',
-  link_invalid: 'Link invalid', other_browser: 'Link from another browser',
+  link_invalid: 'Link invalid', other_browser: 'Link from another browser', address_not_allowed: 'Refused: address not allowed',
 }
 /** The results that are failures (for counts and the "failures" series). */
 export const FAILED: ReadonlySet<string> = new Set(RESULTS.filter((r) => r !== 'success'))

@@ -257,7 +257,7 @@ test('CLI: separe instance | on | off against a data directory (the way out of a
     assert.equal((await inProcess('on')).status, 2, 'on needs a module or a sign-in method')
     const bad = await inProcess('on', 'nope')
     assert.equal(bad.status, 1)
-    assert.match(bad.all, /Unknown module or sign-in method: nope/)
+    assert.match(bad.all, /Unknown name: nope/)
     assert.match(flat(bad.all), /Next: separe instance on ai \(modules: ai, .*; sign-in methods: password, magic_link/, 'TES-531: a hint for the CLI')
     assert.doesNotMatch(bad.all, /Send \{/, 'not the HTTP API\'s hint')
     const badJson = await inProcess('off', 'nope', '--json')

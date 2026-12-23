@@ -39,7 +39,7 @@ export function registerCalendar(http: Http, app: App, h: Helpers) {
   }
 
   // ================================================================ the feed (the secret is the credential)
-  r.get('/calendar-feed/:token', (c) => {
+  r.get('/calendar-feed/:token', { fromAnywhere: true }, (c) => {
     checkApiVersion(c.req.param('ver'))
     const m = /^(.+)\.ics$/.exec(c.req.param('token'))
     const out = m ? feeds.render(c.req.param('pid')!, m[1]) : null

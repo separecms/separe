@@ -12,17 +12,17 @@ import type { Http, Helpers } from './shared.ts'
 const markdown = (text: string) => new Response(text, { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=300' } })
 
 export function registerSkills(http: Http, app: App, _h: Helpers) {
-  http.get('/v1/skills', (c) => {
+  http.get('/v1/skills', { fromAnywhere: true }, (c) => {
     c.header('Cache-Control', 'public, max-age=300')
     // TES-323: plugin skills of the plugins that are on for the instance follow the core skills (with `plugin`).
     const sources = app.plugins.skillSources()
     return c.json({ version: VERSION, skills: [...listSkills(), ...listPluginSkills(sources)].map((s) => ({ ...s, url: `${app.config.publicUrl}/v1/skills/${s.name}` })) })
   })
-  http.get('/v1/skills/:name', (c) => {
+  http.get('/v1/skills/:name', { fromAnywhere: true }, (c) => {
     const dir = skillDir(c.req.param('name'), app.plugins.skillSources())
     return markdown(renderSkillFile(getSkill(c.req.param('name'), dir).name, 'SKILL.md', dir, { served: true, docsBase: app.config.publicUrl }))
   })
-  http.get('/v1/skills/:name/files/*', (c) => {
+  http.get('/v1/skills/:name/files/*', { fromAnywhere: true }, (c) => {
     const name = c.req.param('name')
     const dir = skillDir(name, app.plugins.skillSources())
     const file = decodeURIComponent(c.req.path.slice(`/v1/skills/${name}/files/`.length))

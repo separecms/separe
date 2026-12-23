@@ -208,7 +208,7 @@ export function searchDocs(q: string, limit = 25) {
 export function registerDocs(http: Http, app: { config: { publicUrl: string } }, h: Helpers) {
   // TES-875: one page of docs/ (or an image it shows), public like /llms.txt: the docs hold no project data. Only files
   // inside docs/ (publicDocFile); the firewall's limits for anonymous requests apply as on every public route.
-  http.get('/llms/*', (c) => {
+  http.get('/llms/*', { fromAnywhere: true }, (c) => {
     let rel: string
     try { rel = decodeURIComponent(c.req.path.slice('/llms/'.length)) } catch { rel = '' }
     const r = publicDocFile(rel)

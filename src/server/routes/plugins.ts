@@ -266,7 +266,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
   })
 
   // Studio plugin modules: /admin/plugins/<name>/<file> from the plugin's studio assets folder (registered before /admin/*).
-  http.get('/admin/plugins/:name/*', (c) => {
+  http.get('/admin/plugins/:name/*', { fromAnywhere: true }, (c) => {
     const lp = rt.plugins.get(c.req.param('name'))
     if (!lp?.studio) throw notFound('Studio plugin')
     const prefix = `/admin/plugins/${lp.name}/`

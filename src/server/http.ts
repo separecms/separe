@@ -74,6 +74,8 @@ import { moduleEnabled, moduleOff } from '../modules.ts' // 0.17 (WS-C)
 import { registerModules } from './routes/modules.ts' // 0.17 (WS-C)
 import { registerTypeLocks } from './routes/type-locks.ts' // TES-684
 import { registerSignIn } from './routes/sign-in.ts' // TES-537
+import { registerAllowedAddresses } from './routes/allowed-addresses.ts' // TES-993
+import { addressGate, watchStream } from '../auth/allowed-addresses.ts' // TES-993
 import { registerTwoFactor } from './routes/two-factor.ts' // TES-835
 import { twoFactorGate } from '../auth/two-factor-policy.ts' // TES-835
 import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
@@ -538,13 +540,29 @@ export function createHttpApp(app: App) {
       c.set('internal', true)
       return next()
     }
-    if (authz?.startsWith('Bearer ') && c.req.path === '/v1/instance/metrics' && isMetricsToken(authz)) {
+    const metricsToken = !!authz?.startsWith('Bearer ') && c.req.path === '/v1/instance/metrics' && isMetricsToken(authz)
+    const ownCredential = !!authz?.startsWith('Bearer ') && !!routeOf(c)?.facts.ownCredential
+    const bearer = authz?.startsWith('Bearer ') && !metricsToken && !ownCredential ? authz.slice(7).trim() : null
+    // TES-214: the session cookie only counts for requests from the Studio's own origin.
+    // Other origins, even ones in the CORS list with "allow credentials", are anonymous: they use bearer tokens.
+    // TES-417: never on a project host (token and anonymous access only).
+    let cookie = authz?.startsWith('Bearer ') || foreign || ph !== null ? undefined : getCookie(c, cookieName(c, 'separe_session'))
+    // TES-993: Allowed addresses, before a session, a token, a password or a link is looked at.
+    const route = routeOf(c)
+    const gate = addressGate(app, c, { cookie, bearer, facts: route?.facts, path: route?.route.path ?? c.req.path })
+    if (gate.error) {
+      if (c.req.path !== '/oauth/token') throw gate.error
+      noteError(c, { code: gate.error.code, message: gate.error.message, hint: gate.error.hint })
+      return c.json({ error: 'access_denied', error_description: `${gate.error.message}. ${gate.error.hint}` }, 403, { 'cache-control': 'no-store' }) // RFC 6749 § 5.2 error shape
+    }
+    if (gate.ignoreSession) cookie = undefined
+    if (metricsToken) {
       // WS-M: the metrics scrape token is not an API token; the route checks it again.
-    } else if (authz?.startsWith('Bearer ') && routeOf(c)?.facts.ownCredential) {
+    } else if (ownCredential) {
       // TES-833: the bearer is another service's own token (a chat platform's signed event): the route verifies it, and
       // the request stays anonymous here.
-    } else if (authz?.startsWith('Bearer ')) {
-      const secret = authz.slice(7).trim()
+    } else if (bearer !== null) {
+      const secret = bearer
       const token = app.admin.tokenBySecret(secret)
       if (token) principal = { kind: 'token', token }
       else if (secret.startsWith(INSTANCE_TOKEN_PREFIX)) principal = instanceTokenPrincipal(c, secret) // TES-475
@@ -575,10 +593,6 @@ export function createHttpApp(app: App) {
       else if ((secret.startsWith('tsu_') || secret.startsWith('tso_')) && agents(app).resolveMcpSecret(secret)) throw tokenRequiresMcp(app.config.publicUrl, secret.startsWith('tsu_'))
       if (principal.kind === 'anonymous') throw new SepareError(401, 'invalid_token', 'Unknown or expired API token', { hint: 'The token is mistyped, expired or revoked. Settings › API › Tokens lists the project tokens and makes new ones (or separe-server tokens create --project <id>); MCP clients can connect with OAuth instead' })
     } else {
-      // TES-214: the session cookie only counts for requests from the Studio's own origin.
-      // Other origins, even ones in the CORS list with "allow credentials", are anonymous: they use bearer tokens.
-      // TES-417: never on a project host (token and anonymous access only).
-      const cookie = foreign || ph !== null ? undefined : getCookie(c, cookieName(c, 'separe_session'))
       // TES-429: background requests (the Studio sends X-Separe-Passive: 1 while its user is idle) and live streams
       // do not count as activity, so an open but unattended tab still reaches the idle timeout. /v1/auth/session decides
       // itself: GET never counts, POST always does.
@@ -615,6 +629,7 @@ export function createHttpApp(app: App) {
     phase(c, 'auth', authStart)
     await next()
     finish(c, ph !== null ? 'project' : null)
+    if (c.res.headers.get('content-type')?.startsWith('text/event-stream')) watchStream(app, c) // TES-993: closes when its address leaves the list
   })
   /**
    * TES-475: an instance token (tsi_…). Expired and revoked tokens get 401 invalid_token, a request from outside the
@@ -884,6 +899,7 @@ export function createHttpApp(app: App) {
   registerAuth(core, app, h)
   registerSignIn(core, app, h) // TES-537: sign-in methods and the magic link
   registerTwoFactor(core, app, h) // TES-835: required two-factor authentication
+  registerAllowedAddresses(core, app, h) // TES-993
   registerDocs(core, app, h) // built-in documentation for the Studio's Help page
   registerSkills(core, app, h) // TES-270: agent skills (public)
   registerProjects(core, app, h)

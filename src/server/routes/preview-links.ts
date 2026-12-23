@@ -171,6 +171,6 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     if (page.status === 200) svc.opened(res.link.id)
     return send(c, page, nonce)
   }
-  http.get('/preview/:token', open)
-  http.get('/preview/:token/:document', open)
+  http.get('/preview/:token', { fromAnywhere: true }, open)
+  http.get('/preview/:token/:document', { fromAnywhere: true }, open)
 }

@@ -26,6 +26,8 @@ export type Env = { Variables: { principal: Principal; internal?: boolean
   session?: SessionRow
   /** TES-429: the request carried a session cookie that no longer signs in, and why (401s say so). */
   sessionEnded?: SessionEndReason
+  /** TES-993: refused by Allowed addresses; 'person' when the request carried a session that signs in. */
+  addressRefused?: 'person' | 'unknown'
   /** TES-902: the status of a refusal (401, 403) that the project boundary answered as an unknown project (404). */
   refusedAs?: number
   /** TES-894: the route the request matched, with its facts (src/server/route-facts.ts routeOf); null for none. */

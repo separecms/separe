@@ -65,6 +65,7 @@ const AREAS = {
   'server-backups': { label: 'Restoring and deleting server backups', instance: 'backups' },
   updates: { label: 'Updating the server', instance: 'updates' },
   firewall: { label: 'Firewall', project: 'settings/firewall', instance: 'firewall', reads: false },
+  'allowed-addresses': { label: 'Allowed addresses', instance: 'allowed-addresses', reads: false }, // TES-993
   'security-traffic': { label: 'Security traffic and blocking', instance: 'traffic', reads: false },
   'sign-ins': { label: 'Sign-ins and sessions', instance: 'traffic/sign-ins', account: 'sessions', reads: false },
   'ai-preferences': { label: 'Other people\'s AI preferences', instance: 'users', reads: false },
@@ -192,6 +193,7 @@ export const ROUTE_RULES: RouteRule[] = [
   [W, `${I}/users/**`, studio('members')], [W, `${I}/invitations/**`, studio('members')],
   [W, `${I}/sessions`, studio('sign-in')], [W, `${I}/sign-in-methods`, studio('sign-in')], [W, `${I}/two-factor/**`, studio('sign-in')],
   [W, `${I}/tokens/**`, studio('tokens')],
+  ['*', `${I}/allowed-addresses/**`, studio('allowed-addresses')], // TES-993
   ['*', `${I}/firewall/**`, studio('firewall')], ['*', `${I}/security/**`, studio('security-traffic')],
   [W, `${I}/approval-rules`, studio('approval-rules')], [W, '/v1/inbox/tasks/:id/decide', A], // an agent only withdraws its own request (the route refuses it the rest)
   [W, `${I}/updates/start`, studio('updates')],

@@ -16,7 +16,7 @@ const LIMITS = new WeakMap<App, ProbeLimits>()
 export const reachProbeTestDeps = new WeakMap<App, ProbeDeps>()
 
 export function registerReachProbe(http: Http, app: App) {
-  http.post('/v1/reach-probe', async (c) => {
+  http.post('/v1/reach-probe', { fromAnywhere: true }, async (c) => {
     if (!serveProbeView(app).enabled) throw new SepareError(404, 'probe_not_served', 'This server does not answer reachability checks for other servers', {
       hint: 'Use the default probe (https://separe.dev/api/reach/) or another server\'s. An instance admin of this server turns it on with PUT /v1/instance/site-address/serve-probe { "enabled": true }' })
     let limits = LIMITS.get(app)

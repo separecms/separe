@@ -17,7 +17,7 @@ import type { Env, Http, Helpers } from './shared.ts'
 export function registerBrand(http: Http, app: App, h: Helpers) {
   const { access, need, bool } = h
 
-  http.get('/v1/brand/:file', async (c) => {
+  http.get('/v1/brand/:file', { fromAnywhere: true }, async (c) => {
     const f = await brandFile(app, c.req.param('file'))
     if (!f) throw notFound('Brand image')
     return c.body(readFileSync(f.path), 200, {

@@ -1,4 +1,5 @@
 // Fetch wrapper: same-origin cookie auth, X-CSRF-Token on every non-GET, Separe error envelope → ApiError.
+import { addressAllowed, refuseAddress } from './address-gate' // TES-993
 import { reportAnswer } from './connection'
 import { quotaMessage } from './quota'
 import { HISTORY_LIMIT } from './history'
@@ -44,13 +45,31 @@ export class ApiError extends Error {
 /** `tag` (TES-361): the request tag for Analytics, `studio.<area>.<what>` (lib/requestTags.ts); default: the current screen. */
 export interface ApiOptions { method?: string; body?: unknown; raw?: boolean; headers?: Record<string, string>; query?: Record<string, unknown>; text?: boolean; tag?: string
   /** TES-429: a background request that never counts as activity (default: passive while nobody uses the tab). */
-  passive?: boolean }
+  passive?: boolean
+  /** TES-993: ask even while this address is refused, and hear the refusal (default: wait until it is allowed). */
+  probe?: boolean }
 
 /** TES-361: the client name and request tag every Studio request carries (also for raw fetch() calls). */
 export const studioHeaders = (path: string, tag?: string, passive = isIdle()): Record<string, string> =>
   ({ 'x-separe-client': STUDIO_CLIENT, 'x-separe-tag': requestTagFor(path, tag), ...(passive ? { 'x-separe-passive': '1' } : {}) })
 
+/**
+ * One request to the server. TES-993: refused because of this browser's address, it waits and is sent again once the
+ * address is allowed (lib/address-gate.ts); the server did nothing with the first one.
+ */
 export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise<T> {
+  for (;;) {
+    const wait = opts.probe ? undefined : addressAllowed()
+    if (wait) await wait
+    try { return await send<T>(path, opts) } catch (e) {
+      if (!(e instanceof ApiError && e.status === 403 && e.code === 'address_not_allowed')) throw e
+      refuseAddress(String((e.details as { address?: string } | undefined)?.address ?? 'unknown'))
+      if (opts.probe) throw e
+    }
+  }
+}
+
+async function send<T>(path: string, opts: ApiOptions): Promise<T> {
   const method = (opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')).toUpperCase()
   const headers: Record<string, string> = { ...studioHeaders(path, opts.tag, opts.passive ?? isIdle()), ...(opts.headers ?? {}) }
   let body: BodyInit | undefined

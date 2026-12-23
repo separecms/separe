@@ -38,6 +38,7 @@ async function params(c: Context<Env>): Promise<Record<string, string | undefine
 
 export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentService) {
   const { userOf, access, need, body } = h
+  const open = http.scope({ fromAnywhere: true }) // TES-993: the protocol endpoints read no session; a person's consent (/v1/oauth/requests) does
   const oauth = svc.oauth
   const fail = (c: Context<Env>, e: unknown) => {
     if (e instanceof OAuthError) {
@@ -50,20 +51,20 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
 
   // ---------------------------------------------------------------- discovery (RFC 9728, RFC 8414)
   for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
-    http.get(path, (c) => c.json(oauth.protectedResourceMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
-    http.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
+    open.get(path, (c) => c.json(oauth.protectedResourceMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
+    open.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
   }
   // TES-344: the HTTP API as a resource (separe login).
-  http.get('/.well-known/oauth-protected-resource/v1', (c) => c.json(oauth.apiResourceMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
-  http.options('/.well-known/oauth-protected-resource/v1', (c) => c.body(null, 204, PUBLIC_CORS))
+  open.get('/.well-known/oauth-protected-resource/v1', (c) => c.json(oauth.apiResourceMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
+  open.options('/.well-known/oauth-protected-resource/v1', (c) => c.body(null, 204, PUBLIC_CORS))
   for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/mcp']) {
-    http.get(path, (c) => c.json(oauth.authorizationServerMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
-    http.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
+    open.get(path, (c) => c.json(oauth.authorizationServerMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
+    open.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
   }
-  for (const path of ['/oauth/register', '/oauth/token', '/oauth/revoke']) http.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
+  for (const path of ['/oauth/register', '/oauth/token', '/oauth/revoke']) open.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
 
   // ---------------------------------------------------------------- dynamic client registration (RFC 7591)
-  http.post('/oauth/register', async (c) => {
+  open.post('/oauth/register', async (c) => {
     try {
       const rl = svc.limiter.take(`dcr:${networkKey(clientIp(c))}`, [{ limit: 20, windowMs: 3600_000 }])
       if (!rl.ok) return c.json({ error: 'slow_down', error_description: 'Too many client registrations from this address' }, 429, { ...PUBLIC_CORS, 'retry-after': String(rl.retryAfter) })
@@ -73,17 +74,17 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
   })
 
   // ---------------------------------------------------------------- authorization endpoint
-  http.get('/oauth/authorize', async (c) => {
+  open.get('/oauth/authorize', async (c) => {
     const out = await oauth.authorize(c.req.query())
     if (out.error) return c.html(errorPage(out.error.title, out.error.message), out.error.status as any, { ...NO_STORE, 'x-frame-options': 'DENY' })
     return c.redirect(out.redirect!, 302)
   })
 
   // ---------------------------------------------------------------- token + revocation
-  http.post('/oauth/token', async (c) => {
+  open.post('/oauth/token', async (c) => {
     try { return c.json(oauth.token(await params(c), c.req.header('authorization')), 200, { ...PUBLIC_CORS, ...NO_STORE }) } catch (e) { return fail(c, e) }
   })
-  http.post('/oauth/revoke', async (c) => {
+  open.post('/oauth/revoke', async (c) => {
     try { oauth.revoke(await params(c), c.req.header('authorization')); return c.body(null, 200, PUBLIC_CORS) } catch (e) { return fail(c, e) }
   })
 

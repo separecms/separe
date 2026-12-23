@@ -73,7 +73,7 @@ const bucketTime = (b: string, step: number) => Date.parse(step === 600 ? `${b}0
 /** Series of the Sign-ins chart and of the Live traffic chart. */
 const SERIES: Record<Screen, { expr: string; names: string[] }> = {
   sign_ins: {
-    expr: "CASE WHEN result = 'success' THEN 'signIns' WHEN result = 'locked' THEN 'lockouts' WHEN result = 'unknown_account' THEN 'unknownAccounts' WHEN result IS NOT NULL THEN 'failures' ELSE 'other' END",
+    expr: "CASE WHEN result = 'success' THEN 'signIns' WHEN result = 'locked' THEN 'lockouts' WHEN result = 'unknown_account' THEN 'unknownAccounts' WHEN result = 'address_not_allowed' THEN 'other' WHEN result IS NOT NULL THEN 'failures' ELSE 'other' END",
     names: ['signIns', 'failures', 'lockouts', 'unknownAccounts', 'other'],
   },
   traffic: { expr: 'hit', names: ['person', 'bot', 'agent', 'warning', 'blocked'] },

@@ -105,7 +105,7 @@ export function registerDiscussions(http: Http, app: App, h: Helpers) {
     await svc.removeUpload(ctx, c.req.param('aid'))
     return c.json({ removed: c.req.param('aid') })
   })
-  r.get('/attachments/:aid', async (c) => {
+  r.get('/attachments/:aid', { fromAnywhere: true }, async (c) => {
     const pid = c.req.param('pid')!, aid = c.req.param('aid')
     const row = app.admin.project(pid) ? att.row(aid) : undefined
     const missing = () => new SepareError(404, 'comment_attachment_not_found', 'Attachment not found', { hint: 'Read the discussion again: its answer carries fresh signed URLs' })

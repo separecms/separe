@@ -25,6 +25,7 @@ import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
 import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
 import { seedSecurityLog } from './seed/security.ts' // TES-767
+import { seedAllowedAddresses } from './seed/allowed-addresses.ts' // TES-993
 import { seedTwoFactorPolicy } from './seed/two-factor.ts' // TES-835
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
 import { instanceClientDetails, setInstanceClientDetails } from '../client-details/settings.ts' // TES-888
@@ -1382,6 +1383,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const securityEvents = seedSecurityLog(app, { owner: { id: owner.id, email: owner.email }, team: DEMO_TEAM.flatMap((p) => { const u = app.admin.userByEmail(p.email); return u ? [{ id: u.id, email: u.email, key: p.key }] : [] }) })
   // TES-835: the project requires two-factor authentication of its admins (90 days to set it up; nobody is locked out).
   const twoFactor = showcase && !ownOrg ? seedTwoFactorPolicy(app, project.id, owner) : null
+  if (showcase && !ownOrg) seedAllowedAddresses(app, owner) // TES-993: example entries, the limit off
   // TES-700: the client of the last use of the agent's and the website's tokens (Settings › API › Tokens, Last used).
   const lastUse = new Date(Date.now() - 2 * 3_600_000).toISOString()
   seedClientDetails(app, { kind: 'token', ref: `api:${agentTok.id}`, area: 'security', projectId: project.id, at: lastUse, ip: '198.51.100.24', browser: 'Script', os: null, device: 'script', country: 'DE' })

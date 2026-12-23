@@ -169,7 +169,7 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     const pr = c.get('principal')
     return !!pr && pr.kind !== 'anonymous' && can(app.identity.access(pr, pid), 'content:read', dataset)
   }
-  http.get('/images/:pid/:dataset/:file', async (c) => {
+  http.get('/images/:pid/:dataset/:file', { fromAnywhere: true }, async (c) => {
     const file = c.req.param('file')
     const path = await blobPath(c.req.param('pid'), 'images', file)
     const priv = gate(c, 'images', file)
@@ -258,7 +258,7 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     if (c.req.header('if-none-match') === `"${out.etag}"`) return c.body(null, 304, priv ?? {})
     return serveFile(c, out.path, out.contentType, { etag: `"${out.etag}"`, ...tags, ...(query.get('auto') === 'format' ? { vary: 'Accept' } : {}) })
   }
-  http.get('/files/:pid/:dataset/:file', async (c) => {
+  http.get('/files/:pid/:dataset/:file', { fromAnywhere: true }, async (c) => {
     const file = c.req.param('file')
     const path = await blobPath(c.req.param('pid'), 'files', file)
     const priv = gate(c, 'files', file)
@@ -281,7 +281,7 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     return serveFile(c, path, type, { 'content-disposition': disposition, ...(priv ?? assetTags(c.req.param('pid'), file)), ...cors, ...(type === 'application/pdf' ? { 'x-frame-options': 'SAMEORIGIN' } : {}) })
   })
   // WS-P (TES-223): preview images of PDFs and videos (made in the Studio, re-encoded to WebP by the server).
-  http.get('/thumbs/:pid/:dataset/:file', async (c) => {
+  http.get('/thumbs/:pid/:dataset/:file', { fromAnywhere: true }, async (c) => {
     const file = c.req.param('file')
     if (!/^[a-f0-9]{40}\.webp$/.test(file)) throw notFound('Thumbnail')
     // WS-S (S-42): thumbnails are stored per dataset.
@@ -368,8 +368,8 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
   // Without a build, Studio pages answer with admin/index.html (the dev entry and its CSP: the unit tests run without a
   // build); no other file under admin/ is ever served (TES-218).
   const devDir = resolve(ROOT, 'admin')
-  http.get('/admin', (c) => c.redirect('/admin/'))
-  http.get('/admin/*', (c) => {
+  http.get('/admin', { fromAnywhere: true }, (c) => c.redirect('/admin/'))
+  http.get('/admin/*', { fromAnywhere: true }, (c) => {
     const base = existsSync(join(distDir, 'index.html')) ? distDir : devDir
     const rel = decodeURIComponent(c.req.path.replace(/^\/admin\/?/, '')) || 'index.html'
     const file = resolve(base, rel)
