@@ -6,6 +6,18 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [3.31.0] - 2026-12-23
+
+### Added
+- **AI visibility and Share images are parts of this plugin** (`seo.ai`, `seo.images`), next to Search (`seo.search`). Each has its own switch. Share images stays off until a project turns it on.
+- The Next.js helper has `llmsTxt`, `llmsFullTxt`, `markdown`, `reportHit` and `markdownRewrite`.
+- `?only=ai` on the robots routes returns the rules for AI crawlers alone.
+
+### Changed
+- **Add field in the type builder has one SEO entry.** It puts the fields on their own SEO tab. The plugin's inner types (structured data, content type defaults, app routes) are not offered, and the site defaults only on a singleton.
+- One builder writes robots.txt, with the rules of Search and of the AI crawlers.
+- The options of AI visibility and Share images have names of their own where they clashed: `llmsSiteName`, `aiTraining`, `aiSearch`, `cardSiteName`, `cardTypes`.
+
 ## [3.30.0] - 2026-12-21
 
 ### Changed

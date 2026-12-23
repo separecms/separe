@@ -3,7 +3,7 @@
   "name": "seo",
   "title": "SEO",
   "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
-  "version": "3.30.0",
+  "version": "3.31.0",
   "author": {
     "name": "Jan Horecny",
     "url": "https://github.com/separecms/separe"

@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-12-23
+
+### Changed
+- The digest section is found under **Settings › Notifications › Digests**.
+
 ## [2.20.0] - 2026-12-21
 
 ### Changed

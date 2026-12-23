@@ -3,7 +3,7 @@
   "name": "ai-assets",
   "title": "AI Assets",
   "description": "Generate images from a prompt and edit them (variations, background removal, a larger canvas), from the Studio and for agents over MCP.",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "author": {
     "name": "Jan Horecny",
     "url": "https://github.com/separecms/separe"

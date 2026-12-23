@@ -4,6 +4,96 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.250.0] - 2026-12-23
+
+### Breaking
+- **AI for images is part of Separe.** Alt text, titles, descriptions, tags and focal points work without the AI Assets plugin, for one image, a selection or every new upload. AI Assets generates and edits images; its three other MCP tools are gone.
+- Agents and API tokens cannot set or delete automation secrets; a person does it in the Studio, under Automations › Secrets.
+- People who use Google Chat apps of several projects link their account to each of them, and `POST /v1/auth/chat-link-codes` needs `connectionId`
+- The routes `/v1/organizations/:oid/approvals` and `/v1/instance/approvals` and the MCP tools `list_approvals` and `decide_approval` are replaced by `/v1/inbox/tasks`, `list_tasks` and `decide_task`
+- Digests and Chat channels are part of the Notifications module, with one page at each level: Rules, Channels, Digests, Chat app and Delivery log. An upgrade keeps everything, and what was off stays silent.
+- **One SEO plugin.** AI visibility and Share images are parts of the SEO plugin, each with its own switch. Settings, switches and published addresses move with the upgrade; code that imports `separe/next/geo` changes.
+- Comments, Discussions and Notes are one module, Workspace, with a switch for each. An upgrade keeps every switch: what was off stays off and what was on stays on.
+- The former addresses of moved Server admin pages and of AI › Activity do not redirect.
+- Accepting a translation keeps it as a draft; publishing is its own confirmed step, for one or many translations ([upgrade notes](docs/releases/0.250.0.md#upgrade-notes)).
+
+### Added
+- **How much may it do alone?** An agent's page asks one question with three levels and lists what the agent can do, asks first and cannot do.
+- **Goal rules without GROQ.** A standing goal checks for an empty field, an old document or a short text, picked from your schema.
+- **The assistant builds the content model.** Ask for a taxonomy with its terms, a new type or several at once, and it makes them in one change, goes on with the task and reports what it did.
+- **Ask or Do it.** A switch in the chat lets the assistant make safe changes without a click. It still asks before it deletes, publishes or touches stored content.
+- **Undo a schema change** from its card in the chat, with what would be lost.
+- The snapshots a deleted project leaves are listed with their size and end date, and go when their retention ends.
+- The chat app works in Slack and Microsoft Teams: people ask the AI assistant in a direct message or a channel and decide what waits for them with buttons, with their own access.
+- **Agents pause notifications as a setting.** `update_settings` pauses rules, digests or the chat app of a project, an organization or the server, in the section `notificationPauses`.
+- **Ready HTTP requests for agents.** The server skills list the `call_api` request of each action that has no tool of its own, by area.
+- **Message log.** Server admin › Message log shows every email and channel message of the whole server, with statistics, the projects where messages fail and the most frequent errors.
+- **Ollama and Ollama Cloud are providers of their own**, at the server and an organization: the address is filled in, the models load, and Test connection says whether a model calls tools, returns structured output and has enough context, with the setting to change.
+- **Approval rules for the organization and the server.** They hold in every project below, can make agents' calls wait, and a lower level can only add to them
+- **New page asks who it is for.** Only you, the project, or the readers of a knowledge base, in one menu.
+- **Notes and the pages you work with are one list**, and each card says who can read it.
+- **Copy a note to a page.** Its author sees who will read the copy and what does not fit before it is made.
+- Rules, digests and the chat app can each be paused for a project, an organization or the server, for a while or until someone resumes.
+- A digest goes to the same channels as rules and automations. Slack, Microsoft Teams, Discord and Google Chat are channel kinds of their own.
+- **Parts of a plugin.** A plugin can split what it adds into parts with a switch each, at the server, the organization and the project.
+- Settings › Feeds has three tabs: Website feeds, Custom feeds and Delivery. One guide covers them all, and every feed address stays the same.
+- An organization can have its own AI connections (providers, keys and models). Its projects use them before the server's, and the organization pays; a project admin chooses whose connection the project uses
+- A spending cap an organization sets on its own AI connection
+- A private document an agent wrote counts as your members' text once a person approved exactly what the agent wrote
+- **Relation map:** a new **Relations** screen shows how your documents point at each other, by type or by document, and lists what nothing points at and relations that lead nowhere. Agents read it with `get_backlinks { map }`.
+- **One Relation field in the type builder:** several documents and the name on the other side are its settings.
+- **A review before people publish.** An approval rule can let the document types and datasets you pick go live only after somebody else approved exactly that content. Off by default.
+- **Request review** in the editor, in bulk actions and on releases; approvers find the request in Needs you with the changes, and approve, approve and publish, or reject with a comment.
+- A review rule of the server or an organization is **required**, or **recommended**: then the levels below may change it or switch it off.
+- **Add field › SEO** in the type builder puts the SEO fields on their own tab.
+- **AI writes like a person**: a built-in instruction, on in every project, keeps empty phrases and invented details out of what AI writes, in any language. Switch it off for the server, an organization or a project.
+- **A new instruction asks for three things**: what AI should do, where, and always or only for some content. A gallery of eight ready-made instructions gives you a start.
+- **A user manual for the people who work in the Studio.** 24 short pages, one task each, from signing in to releases, translations and notifications.
+
+### Changed
+- **The AI settings show what most people need**; rare options are under **Advanced**, which is open when one of them is in use. No setting is gone.
+- **Shorter paths in Content.** A project with up to 12 document types lists them all at the root; with more, a project admin pins the important ones to the top for everyone.
+- **One layout from list to document.** Back, next and the breadcrumb keep the list's place, filters, sort and selected rows, and no pane stays empty.
+- **The status is first in Filter** and has words in every list, with a Status column in a type's default table.
+- The document editor has one actions menu and one **Share** button, both in the header.
+- **The document History shows what each edit changed.** The timeline lists the revisions by day with the time, who made them and the changed fields; a revision opens against the version before it, or against the current one.
+- **Nested fields read as text, not JSON.** History, the review inbox and AI proposals show only the parts of an object or a list that changed, with their field names.
+- Agent calls that wait at an organization or the server are in the Inbox (Needs you) of the people who decide them; the separate queues are gone
+- **One template gallery.** Page templates, dashboards, agents and automations start from the same gallery in the Studio.
+- Administrators of a suspended organization can still take access away: revoke tokens, connections, invitations and preview links, and remove members
+- The README is shorter and says what Separe is for: websites, apps and internal knowledge, with one set of rules for people and AI agents.
+- A suspended organization refuses its administrators' changes to notification channels, digests, client details and approvals too. The instance admin can still change it.
+- The server does not start when a route or a settings section lacks its module or agent tier, so a gap in the permissions cannot ship unnoticed.
+- The email about a security release lists what the release fixes.
+- **Tokens, members and roles work the same on every level:** the server, an organization, a project and your account share one token dialog, one list of invitations, one selection bar and one preview of a bulk change.
+- **Studio navigation in one place:** every project tool is one definition and every hub (Settings, Server admin, an organization, Account) one tree, so the menus, searches, ⌘K and addresses always agree on what a person has.
+- **Small fixes:** the tabs of a plugin's page sit under its heading, and with one organization its sidebar no longer leads into Server admin.
+- The default table of a type leaves out long texts such as a meta description, and a long text you add uses the free width of the table.
+- Help shows the manual first, and **Help** in the account menu opens the page about the current screen.
+
+### Fixed
+- Backlinks and the warning before a delete also list references inside inline objects of a text.
+- Snapshots that could not be deleted with a project are tried again every hour, and an incomplete delete leaves no files behind.
+- **Do it** in the assistant works in projects with private types: reading the content model no longer counts as reading text from outside.
+- A field that the editor layout, the preview or an ordering uses can be removed, in the Studio and by the assistant.
+- **Agents confirm two more destructive calls.** Copying a project to another server and deleting a page of a tree need `confirm: true` in `call_api`.
+- Three texts in the settings that were wrong: the preview secret is never part of a site's preview URL, and two of them named modules that do not exist.
+- The types of the plugin API match what the Studio provides.
+- In a content table, Tab returns to the document you were on when someone else's change moves the rows.
+
+### Security
+- The activity log and notifications no longer name changed private fields to people and channels that may not read them.
+- **Agents publish after reading your members' private content.** Sending data out still waits for a person, and text from outside holds both; the card names what was read.
+- A linked Google Chat account counts only for the connection it was linked through, as in Slack and Microsoft Teams
+- The body of a digest addressed to one person is shown only to that person, also in the server's and an organization's email log.
+
+### Plugins
+- **AI Assets** (`ai-assets`) 2.8.0 → 2.9.0 ([changelog](https://github.com/separecms/separe/blob/v0.250.0/plugins/ai-assets/CHANGELOG.md))
+- **SEO** (`seo`) 3.30.0 → 3.31.0 ([changelog](https://github.com/separecms/separe/blob/v0.250.0/plugins/seo/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.20.0 → 2.21.0 ([changelog](https://github.com/separecms/separe/blob/v0.250.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.250.0](docs/releases/0.250.0.md)
+
 ## [0.213.0] - 2026-12-22
 
 ### Breaking

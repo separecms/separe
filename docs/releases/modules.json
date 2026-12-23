@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.213.0",
-  "date": "2026-12-22",
+  "version": "0.250.0",
+  "date": "2026-12-23",
   "categories": [
     {
       "id": "ai",
@@ -54,6 +54,17 @@
         "url": "https://separe.dev/docs/guides/ai"
       },
       "changelog": [
+        {
+          "version": "0.250.0",
+          "date": "2026-12-23",
+          "notes": "docs/releases/0.250.0.md",
+          "entries": [
+            {
+              "kind": "Added",
+              "text": "An organization can have its own AI connections (providers, keys and models). Its projects use them before the server's, and the organization pays; a project admin chooses whose connection the project uses"
+            }
+          ]
+        },
         {
           "version": "0.213.0",
           "date": "2026-12-22",
@@ -119,6 +130,25 @@
         "url": "https://separe.dev/docs/guides/ai-agents"
       },
       "changelog": [
+        {
+          "version": "0.250.0",
+          "date": "2026-12-23",
+          "notes": "docs/releases/0.250.0.md",
+          "entries": [
+            {
+              "kind": "Added",
+              "text": "**How much may it do alone?** An agent's page asks one question with three levels and lists what the agent can do, asks first and cannot do."
+            },
+            {
+              "kind": "Added",
+              "text": "**Goal rules without GROQ.** A standing goal checks for an empty field, an old document or a short text, picked from your schema."
+            },
+            {
+              "kind": "Security",
+              "text": "**Agents publish after reading your members' private content.** Sending data out still waits for a person, and text from outside holds both; the card names what was read."
+            }
+          ]
+        },
         {
           "version": "0.213.0",
           "date": "2026-12-22",
@@ -263,10 +293,10 @@
     {
       "name": "notifications",
       "title": "Notifications",
-      "summary": "Send chosen activity to chats, webhooks, email addresses and SMS",
-      "description": "Rules that send chosen activity of the server, an organization or a project to channels outside Separe: a chat (Google Chat, Slack, Microsoft Teams, Discord) or any URL as signed JSON over a webhook, email addresses through the email pipeline, and text messages through Twilio, Vonage or an HTTP gateway (with a daily cap). A rule names the activity (actions with wildcards, document types, datasets, who acted), its channels, a message template, a burst window, a limit per hour and quiet hours, and sends only what its level's administrators read in their activity log; private types stay out unless the rule opts in. Deliveries retry with backoff and are logged; a channel that keeps failing pauses itself. The notification tools for agents preview a rule on recent activity before it is saved.",
-      "whenOff": "A person's own notifications (the bell, Account › Notifications and their emails) keep working: they are not part of this module. No activity is sent to channels, the Notifications pages and tools are hidden, and the routes answer 404 module_disabled. Channels, rules and the delivery log are kept; deliveries that wait go out when it is on again.",
-      "offSummary": "No activity is sent to channels, and the Notifications pages, routes and tools are hidden. Channels, rules and the delivery log are kept, and turning it on again brings everything back.",
+      "summary": "Rules, digests and a chat app that send to chats, webhooks, email and SMS",
+      "description": "What the server, an organization or a project sends to its team. Channels: Slack, Microsoft Teams, Discord, Google Chat, any URL as signed JSON, email addresses, and text messages (with a daily cap). Rules send chosen activity to channels as it happens, with a template, a burst window, a limit per hour and quiet hours; private types stay out unless the rule opts in. Digests gather a period (tasks, recent edits, submissions, activity, health, traffic, AI spend; for the server its health, backups and updates) and go out on a schedule to people, each with their own access, and to channels. The chat app connects a project to Google Chat, Slack or Microsoft Teams: people who linked their account ask the assistant there and decide what waits for them in Needs you (it needs the AI module). One delivery path retries and logs every message to a channel, and a channel that keeps failing pauses itself. Rules, digests and the chat app can each be paused for a place.",
+      "whenOff": "A person's own notifications (the Inbox, Account › Notifications, their emails and daily digest), content webhooks and form emails keep working: they are not part of this module. No rule or digest sends anything, digests that came due meanwhile are skipped, the chat app's events are refused, the Notifications pages and tools are hidden, and the routes answer 404 module_disabled. Everything set up is kept; messages that wait go out when it is on again. A person can still see and remove their linked chat accounts.",
+      "offSummary": "No rule or digest sends anything, the chat app stops, and their pages are hidden. Everything set up is kept, and turning it on again brings it back.",
       "category": "collaboration",
       "requires": [],
       "defaultOn": false,
@@ -277,88 +307,35 @@
         "path": "docs/guides/notification-channels.md",
         "url": "https://separe.dev/docs/guides/notification-channels"
       },
-      "changelog": []
-    },
-    {
-      "name": "digests",
-      "title": "Digests",
-      "summary": "Scheduled email digests of a project, organization or server for chosen people",
-      "description": "Digests an administrator defines for a project or an organization, and instance admins for the server: a name, sections (the dashboard widgets that can tell what happened in a period: tasks, recent edits, submissions, activity, project health, API traffic, AI runs, agent goals, AI spend, automation runs, comments waiting for you, email delivery, saved views, plugin sections, a note; for the server its health, backups, disk and updates), the recipients (people and roles the administrator names, or members who subscribe) and a schedule (daily, weekly, monthly or a cron expression, at most four runs a day, quiet weekdays, at the hour in each recipient's own time zone). At each run every recipient gets a digest rendered with their own access: a section they may not see is left out, and nobody gets an empty digest. Every recipient can unsubscribe with one click, and an administrator cannot subscribe them again. Every digest of a place can be paused at once. Preview, a test to yourself, a dry run of a send and the history of every run are in the Studio, the digest tools for agents and separe digest.",
-      "whenOff": "A person's own daily digest (Account › Notifications) keeps working: it is not part of this module. No defined digest is sent, the Digests pages and tools are hidden, and the routes answer 404 module_disabled. Definitions, subscriptions and the history are kept; runs that came due meanwhile are skipped.",
-      "offSummary": "No defined digest is sent and its pages and tools are hidden; definitions and history are kept. A person's own daily digest keeps working.",
-      "category": "collaboration",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/digests",
-        "path": "docs/guides/digests.md",
-        "url": "https://separe.dev/docs/guides/digests"
-      },
       "changelog": [
         {
-          "version": "0.206.0",
-          "date": "2026-12-19",
-          "notes": "docs/releases/0.206.0.md",
+          "version": "0.250.0",
+          "date": "2026-12-23",
+          "notes": "docs/releases/0.250.0.md",
           "entries": [
             {
               "kind": "Added",
-              "text": "Organization and server digests can open with an AI summary and go to notification channels, as project digests do. Their summary uses the server's models, with no budget."
+              "text": "The chat app works in Slack and Microsoft Teams: people ask the AI assistant in a direct message or a channel and decide what waits for them with buttons, with their own access."
+            },
+            {
+              "kind": "Security",
+              "text": "A linked Google Chat account counts only for the connection it was linked through, as in Slack and Microsoft Teams"
+            },
+            {
+              "kind": "Breaking",
+              "text": "People who use Google Chat apps of several projects link their account to each of them, and `POST /v1/auth/chat-link-codes` needs `connectionId`"
+            },
+            {
+              "kind": "Breaking",
+              "text": "Digests and Chat channels are part of the Notifications module, with one page at each level: Rules, Channels, Digests, Chat app and Delivery log. An upgrade keeps everything, and what was off stays silent."
             },
             {
               "kind": "Added",
-              "text": "The digest editor's next runs show in the zone each run goes out in, for example *Mon 21 Dec, 08:00 Europe/Bratislava*."
+              "text": "Rules, digests and the chat app can each be paused for a project, an organization or the server, for a while or until someone resumes."
             },
             {
               "kind": "Added",
-              "text": "The settings file carries the **Digest summaries** agent (`ai.agents.digest`) while the digests module is on."
-            }
-          ]
-        },
-        {
-          "version": "0.205.0",
-          "date": "2026-12-18",
-          "notes": "docs/releases/0.205.0.md",
-          "entries": [
-            {
-              "kind": "Added",
-              "text": "Digests can open with an AI summary (off by default): 2 to 4 sentences per copy, one model call per distinct copy, within the project's AI budget, with a plain line instead when it cannot be written."
-            },
-            {
-              "kind": "Added",
-              "text": "A project digest can also go to notification channels and Google Chat spaces, rendered as a role you choose without private types or form submissions; only the Studio sets them."
-            },
-            {
-              "kind": "Added",
-              "text": "Digests: more sections (AI runs, agent goals, AI spend, automation runs, comments waiting for you, email delivery, plugin sections such as Search insights), server digests for instance admins in Server admin › Digests, and the hour in each recipient's own time zone."
-            },
-            {
-              "kind": "Added",
-              "text": "Pause every digest of a project, an organization or the server at once, in the Studio and over HTTP (agents with `call_api`)."
-            },
-            {
-              "kind": "Added",
-              "text": "`separe digest list | preview | send` in the client CLI."
-            }
-          ]
-        },
-        {
-          "version": "0.204.0",
-          "date": "2026-12-17",
-          "notes": "docs/releases/0.204.0.md",
-          "entries": [
-            {
-              "kind": "Added",
-              "text": "Digests: scheduled email digests an administrator defines for a project or an organization, from the dashboard widgets, rendered for each recipient with their own access (an optional module)."
-            },
-            {
-              "kind": "Added",
-              "text": "Settings › Digests with a live preview, **Preview as**, a test to yourself, **Send now** and the history; a per-digest unsubscribe only the person can undo."
-            },
-            {
-              "kind": "Added",
-              "text": "Agents: `list_digest_sources`, `list_digests`, `upsert_digest` (`dryRun` preview), `preview_digest`, `send_digest` and `delete_digest`."
+              "text": "A digest goes to the same channels as rules and automations. Slack, Microsoft Teams, Discord and Google Chat are channel kinds of their own."
             }
           ]
         }
@@ -441,61 +418,83 @@
       "changelog": []
     },
     {
-      "name": "comments",
-      "title": "Comments",
-      "summary": "Comment threads on documents, with mentions and notifications",
-      "description": "Private comment threads on documents of every type except forms (options.comments: false in the schema turns them off for a type), in the editor's side panel, on the whole document, a field or a block: replies, @mentions of people who can read the document, resolve and reopen, the Trash, in-app notifications and emails of comments, comment counts in the document list, and the comment tools for agents. Mentions of people in the text of a page notify without it (the bell then lists only them). Comments are never part of the content, GROQ or the public API.",
-      "whenOff": "Content and the types' comments option stay as they are. The comments panel, the counts, comment notifications and the comment tools are hidden, the comment routes answer 404 module_disabled (the route of a person's notifications stays) and no comment email is sent. People mentioned in page text are still notified: the bell stays and lists only those. Stored comments are kept, and their Trash still empties on the retention schedule; a person can still turn comment emails off in Account › Notifications.",
-      "offSummary": "The comments panel, comment counts, notifications and emails are hidden or stop. Stored comments are kept, and turning it on again brings everything back.",
-      "category": "collaboration",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/comments",
-        "path": "docs/guides/comments.md",
-        "url": "https://separe.dev/docs/guides/comments"
-      },
-      "changelog": []
-    },
-    {
-      "name": "discussions",
-      "title": "Discussions",
-      "summary": "A forum for each project's team",
-      "description": "A forum for each project's team: discussions with a title and a first post, replies, optional categories, pinned and locked threads, an answer marked on a question, follow and unread state, search and \"Waiting for me\". Posts use the comment editor: formatting, @mentions of people with access, files, reactions, edits and the Trash. Followers get notifications and emails of new replies (Account › Notifications). Discussions are private to the project's members, never part of the content, GROQ or the public API, and travel in snapshots and server backups. It does not need the Comments module.",
-      "whenOff": "Content and comments on documents keep working. The Discussions screen, its counts and notifications, the discussion routes (404 module_disabled) and the discussion tools are hidden, and no discussion email is sent. Stored discussions, posts and files are kept, and the Trash still empties on the retention schedule.",
-      "offSummary": "The Discussions screen, its notifications and emails are hidden or stop. Stored discussions are kept, and turning it on again brings everything back.",
+      "name": "workspace",
+      "title": "Workspace",
+      "summary": "Comments, discussions and notes for the team",
+      "description": "What a team writes to each other next to the content, in three parts with a switch each: comments on documents, discussions (a forum for the project) and notes (personal and shared pages in notebooks). The parts share one editor for messages, mentions, files, reactions, the Inbox and the email limits, and none of them needs another one. All of it is private to the team: never part of the content, GROQ, a website or the public API.",
+      "whenOff": "Content keeps working, and people mentioned in page text are still notified. The three parts are off whatever their own switches say; the switches and everything written are kept, the Trash still empties on the retention schedule, and turning the module on again brings back the parts that were on.",
+      "offSummary": "Comments, discussions and notes are hidden and send nothing. Everything written is kept, and turning it on again brings back the parts that were on.",
       "category": "collaboration",
       "requires": [],
       "defaultOn": true,
       "instanceOnly": false,
       "manage": null,
       "docs": {
-        "page": "guides/discussions",
-        "path": "docs/guides/discussions.md",
-        "url": "https://separe.dev/docs/guides/discussions"
+        "page": "guides/workspace",
+        "path": "docs/guides/workspace.md",
+        "url": "https://separe.dev/docs/guides/workspace"
       },
-      "changelog": []
-    },
-    {
-      "name": "notes",
-      "title": "Notes",
-      "summary": "Private team notes in notebooks, linked to documents",
-      "description": "Project notes for the team: notebooks, notes written in the page editor (images, mentions of people and documents, history with versions to compare), each personal to its author or shared with the project, pinned to the top, linked to documents, with followers who hear about changes and comments, reminders, and a discussion below each note with replies, reactions and files. The Notes screen, the note tools for agents and the notes API. Notes are private: never on a website, in a public query, llms.txt, a sitemap, a webhook or the search index.",
-      "whenOff": "Stored notes, notebooks, their discussions, subscribers and reminders are kept but hidden: the Notes screen and the note tools disappear, the notes routes answer 404 module_disabled and no reminder or note email is sent. Snapshots and server backups keep them. The comments module is not needed for a note's discussion, and turning notes off does not change comments on documents.",
-      "offSummary": "The Notes screen and note reminders are hidden or stop. Stored notes are kept, and turning it on again brings everything back.",
-      "category": "collaboration",
-      "requires": [],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/notes",
-        "path": "docs/guides/notes.md",
-        "url": "https://separe.dev/docs/guides/notes"
-      },
-      "changelog": []
+      "parts": [
+        {
+          "name": "workspace.comments",
+          "title": "Comments",
+          "summary": "Comment threads on documents, with mentions and notifications",
+          "description": "Private comment threads on documents of every type except forms (options.comments: false in the schema turns them off for a type), in the editor's side panel, on the whole document, a field or a block: replies, @mentions of people who can read the document, resolve and reopen, the Trash, in-app notifications and emails of comments, comment counts in the document list, and the comment tools for agents. Mentions of people in the text of a page notify without it (the bell then lists only them). Comments are never part of the content, GROQ or the public API.",
+          "whenOff": "Content and the types' comments option stay as they are. The comments panel, the counts, comment notifications and the comment tools are hidden, the comment routes answer 404 module_disabled (the route of a person's notifications stays) and no comment email is sent. People mentioned in page text are still notified: the bell stays and lists only those. Stored comments are kept, and their Trash still empties on the retention schedule; a person can still turn comment emails off in Account › Notifications.",
+          "offSummary": "The comments panel, comment counts, notifications and emails are hidden or stop. Stored comments are kept, and turning it on again brings everything back.",
+          "defaultOn": false,
+          "docs": {
+            "page": "guides/comments",
+            "path": "docs/guides/comments.md",
+            "url": "https://separe.dev/docs/guides/comments"
+          }
+        },
+        {
+          "name": "workspace.discussions",
+          "title": "Discussions",
+          "summary": "A forum for each project's team",
+          "description": "A forum for each project's team: discussions with a title and a first post, replies, optional categories, pinned and locked threads, an answer marked on a question, follow and unread state, search and \"Waiting for me\". Posts use the comment editor: formatting, @mentions of people with access, files, reactions, edits and the Trash. Followers get notifications and emails of new replies (Account › Notifications). Discussions are private to the project's members, never part of the content, GROQ or the public API, and travel in snapshots and server backups. It does not need Comments.",
+          "whenOff": "Content and comments on documents keep working. The Discussions screen, its counts and notifications, the discussion routes (404 module_disabled) and the discussion tools are hidden, and no discussion email is sent. Stored discussions, posts and files are kept, and the Trash still empties on the retention schedule.",
+          "offSummary": "The Discussions screen, its notifications and emails are hidden or stop. Stored discussions are kept, and turning it on again brings everything back.",
+          "defaultOn": true,
+          "docs": {
+            "page": "guides/discussions",
+            "path": "docs/guides/discussions.md",
+            "url": "https://separe.dev/docs/guides/discussions"
+          }
+        },
+        {
+          "name": "workspace.notes",
+          "title": "Notes",
+          "summary": "Private team notes in notebooks, linked to documents",
+          "description": "Project notes for the team: notebooks, notes written in the page editor (images, mentions of people and documents, history with versions to compare), each personal to its author or shared with the project, pinned to the top, linked to documents, with followers who hear about changes and comments, reminders, and a discussion below each note with replies, reactions and files. The Notes screen, the note tools for agents and the notes API. Notes are private: never on a website, in a public query, llms.txt, a sitemap, a webhook or the search index.",
+          "whenOff": "Stored notes, notebooks, their discussions, subscribers and reminders are kept but hidden: the Notes screen and the note tools disappear, the notes routes answer 404 module_disabled and no reminder or note email is sent. Snapshots and server backups keep them. Comments are not needed for a note's discussion, and turning notes off does not change comments on documents.",
+          "offSummary": "The Notes screen and note reminders are hidden or stop. Stored notes are kept, and turning it on again brings everything back.",
+          "defaultOn": false,
+          "docs": {
+            "page": "guides/notes",
+            "path": "docs/guides/notes.md",
+            "url": "https://separe.dev/docs/guides/notes"
+          }
+        }
+      ],
+      "changelog": [
+        {
+          "version": "0.250.0",
+          "date": "2026-12-23",
+          "notes": "docs/releases/0.250.0.md",
+          "entries": [
+            {
+              "kind": "Breaking",
+              "text": "Comments, Discussions and Notes are one module, Workspace, with a switch for each. An upgrade keeps every switch: what was off stays off and what was on stays on."
+            },
+            {
+              "kind": "Added",
+              "text": "Settings › Feeds has three tabs: Website feeds, Custom feeds and Delivery. One guide covers them all, and every feed address stays the same."
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "feeds",
@@ -514,51 +513,19 @@
         "path": "docs/guides/feeds.md",
         "url": "https://separe.dev/docs/guides/feeds"
       },
-      "changelog": []
-    },
-    {
-      "name": "chat",
-      "title": "Chat channels",
-      "summary": "Talk to the assistant and decide approvals from Google Chat",
-      "description": "Connect a project to a chat app (Google Chat first). A person links their chat account once with a one-time code from Account › Chat accounts; after that, they ask the AI assistant in a direct message (or, when the connection allows it, in a shared space) and it answers with their own access, streamed into the thread. Items that wait for them in Needs you arrive as cards they approve or reject (with a reason) in the direct message. People who have not linked an account get instructions and nothing else. The platform's requests are verified, rate limited and deduplicated; the app's key is stored encrypted. Notification rules can also send to a chat space through a connection. Needs the AI module.",
-      "whenOff": "The assistant in the Studio and over MCP keeps working. The chat app's events answer 404 module_disabled, nothing is sent to chat, Settings › AI › Chat channels and the chat tools are hidden. Connections and linked accounts are kept; a person can still see and remove their linked accounts in Account › Chat accounts.",
-      "offSummary": "The chat app stops answering and sends nothing, and Settings › AI › Chat channels is hidden. Connections and linked accounts are kept, and turning it on again brings everything back.",
-      "category": "ai",
-      "requires": [
-        "ai"
-      ],
-      "defaultOn": false,
-      "instanceOnly": false,
-      "manage": null,
-      "docs": {
-        "page": "guides/chat-channels",
-        "path": "docs/guides/chat-channels.md",
-        "url": "https://separe.dev/docs/guides/chat-channels"
-      },
       "changelog": [
         {
-          "version": "0.205.0",
-          "date": "2026-12-18",
-          "notes": "docs/releases/0.205.0.md",
+          "version": "0.250.0",
+          "date": "2026-12-23",
+          "notes": "docs/releases/0.250.0.md",
           "entries": [
             {
-              "kind": "Changed",
-              "text": "Removing a chat connection that notification channels still send through is refused (`409 chat_connection_in_use`); the Studio lists those channels with links. Decisions made from chat are recorded in Activity with the channel **Chat**."
-            }
-          ]
-        },
-        {
-          "version": "0.204.0",
-          "date": "2026-12-17",
-          "notes": "docs/releases/0.204.0.md",
-          "entries": [
-            {
-              "kind": "Added",
-              "text": "Chat channels (the new `chat` module, needs AI): connect a project to Google Chat, ask the AI assistant in a direct message with your own access, and approve or reject what waits for you with buttons."
+              "kind": "Breaking",
+              "text": "Comments, Discussions and Notes are one module, Workspace, with a switch for each. An upgrade keeps every switch: what was off stays off and what was on stays on."
             },
             {
               "kind": "Added",
-              "text": "People link their chat account with a one-time code (Account › Chat accounts) and choose which notifications come as direct messages; notification rules can post to a space as the chat app."
+              "text": "Settings › Feeds has three tabs: Website feeds, Custom feeds and Delivery. One guide covers them all, and every feed address stays the same."
             }
           ]
         }
