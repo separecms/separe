@@ -100,7 +100,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
   },
 
   instance: {
-    title: 'This server: address, modules, sign-in methods, allowed addresses, storage',
+    title: 'This server: address, modules, sign-in, access, storage',
     about: ['In the Studio: Server admin. Guides: docs/self-hosting/site-address.md, docs/self-hosting/modules.md, docs/guides/sign-in-methods.md, docs/self-hosting/security.md#allowed-addresses'],
     usage: [
       ['separe instance', 'the address, the project hosts, the modules, the sign-in methods and the allowed addresses'],
