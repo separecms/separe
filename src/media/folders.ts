@@ -16,7 +16,7 @@ import { earlierVersions, versionIds } from './versions.ts' // TES-545: a file's
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { FOLDER_ID } from './fields.ts'
 import { isPrivateLibraryFile } from '../content/visibility.ts'
-import { assertMayOpen, fileVisibility, isLibraryFile, parseVisibility, privateFolderIds, stampAsset } from './visibility.ts' // TES-982
+import { assertMayOpen, fileVisibility, isLibraryFile, parseVisibility, privateFolderIds, stampAsset, seesPrivate } from './visibility.ts' // TES-982
 import { visibilityEffect, type VisibilityEffect } from './visibility-plan.ts'
 import type { Visibility } from '../forms/types.ts'
 import type { ActivityAction } from '../activity/actions.ts'
@@ -153,6 +153,11 @@ class AssetFolders {
     return stmt(this.#db, `SELECT ${COLUMNS} FROM asset_folders WHERE dataset_id = ?`).all(datasetId) as unknown as Row[]
   }
   tree(ctx: Ctx): Tree { return new Tree(this.#rows(ctx.ds.id)) }
+  /** TES-982: the folders the caller may know about: a token without the grant finds no private folder, nor any inside one. */
+  #readable(ctx: Ctx): Tree {
+    const tree = this.tree(ctx)
+    return seesPrivate(ctx) ? tree : new Tree([...tree.rows.values()].filter((x) => !tree.closedBy(x.id)))
+  }
 
   /** The folder an asset is in, as the tree knows it (null = the top level, also for a folder that is gone). */
   static folderOf(d: Doc, tree: Tree): string | null {
@@ -190,7 +195,6 @@ class AssetFolders {
       visibility: closed ? 'private' : 'public', ownVisibility: r.private ? 'private' : 'public', privateBecauseOf: closed && closed.id !== r.id ? { id: closed.id, name: closed.name } : null, createdAt: r.created_at, updatedAt: r.updated_at,
     }
   }
-  /** Asset counts by folder (null = the top level). */
   /** Files per folder as the library lists them: earlier versions of replaced files are not counted (TES-545). */
   #counts(ctx: Ctx, tree: Tree): Map<string | null, number> {
     const m = new Map<string | null, number>()
@@ -223,7 +227,7 @@ class AssetFolders {
   /** Every folder of the dataset in tree order, with asset counts, and the count at the top level. */
   list(ctx: Ctx) {
     this.#lib.needRead(ctx)
-    const tree = this.tree(ctx)
+    const tree = this.#readable(ctx)
     const counts = this.#counts(ctx, tree)
     let all = 0
     for (const n of counts.values()) all += n
@@ -232,7 +236,7 @@ class AssetFolders {
 
   get(ctx: Ctx, ref: string): AssetFolder {
     this.#lib.needRead(ctx)
-    const tree = this.tree(ctx)
+    const tree = this.#readable(ctx)
     const id = this.resolve(tree, ref)
     if (!id) throw badRequest('"root" is the top level, not a folder', 'List the folders with list_asset_folders')
     return this.#shape(tree, tree.rows.get(id)!, this.#counts(ctx, tree))
@@ -240,7 +244,7 @@ class AssetFolders {
 
   /** Folders of a list filter: the folder alone, or with every folder below it. `null` folder = the top level. */
   filter(ctx: Ctx, ref: unknown, subfolders: boolean): ((d: Doc) => boolean) | undefined {
-    const tree = this.tree(ctx)
+    const tree = this.#readable(ctx)
     const id = this.resolve(tree, ref)
     if (id === null) return subfolders ? undefined : (d) => AssetFolders.folderOf(d, tree) === null
     const ids = subfolders ? tree.subtree(id) : new Set([id])

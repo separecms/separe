@@ -609,7 +609,7 @@ export class SharingService {
 
   /** May the document have a list at all (restricted or locked)? */
   #usable(ctx: Ctx, doc: Doc): { ok: true } | { ok: false; reason: string } {
-    if (ASSET_TYPES.has(doc._type) || doc._type.startsWith('separe.')) return { ok: false, reason: 'Files follow the documents that use them' }
+    if (ASSET_TYPES.has(doc._type) || doc._type.startsWith('separe.')) return { ok: false, reason: 'Files are public or private in the media library, not shared with people' }
     if (isNoteType(doc._type)) return { ok: false, reason: 'Notes have their own sharing (personal or shared)' }
     if (isTemplate(doc)) return { ok: false, reason: 'Templates are for everyone who creates documents' }
     // Security review S1: Submissions (the list, CSV and the inbox) read a form's submissions by type, not one by one.

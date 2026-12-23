@@ -16,7 +16,7 @@ import type { Ctx } from '../content/service.ts'
 import type { Doc } from '../query/index.ts'
 import type { PreparedWrite, Webhook } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
+import { privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile } from '../content/visibility.ts'
 import { passesFilter } from './worker.ts'
 
 export type AssetOp = 'asset.created' | 'asset.updated' | 'asset.replaced' | 'asset.deleted'
@@ -42,7 +42,8 @@ const QUIET = new Set(['_rev', '_updatedAt', '_createdAt', 'replaces', 'replaced
 export function changedFields(before: Doc | null, after: Doc): string[] {
   if (!before) return []
   const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-  return [...keys].filter((k) => !QUIET.has(k) && JSON.stringify((before as Record<string, unknown>)[k]) !== JSON.stringify((after as Record<string, unknown>)[k])).sort()
+  const changed = [...keys].filter((k) => !QUIET.has(k) && JSON.stringify((before as Record<string, unknown>)[k]) !== JSON.stringify((after as Record<string, unknown>)[k]))
+  return [...new Set(changed.map((k) => (k === '_visibility' || k === '_inheritedVisibility' ? 'visibility' : k)))].sort() // TES-982
 }
 
 /** The asset changes of one committed write. */
@@ -78,6 +79,20 @@ function coalesce(changes: Change[]): Change[] {
   return [...by.values()]
 }
 
+/** A file in private storage, or (TES-982) a private file of the media library. */
+const isClosed = (d: Doc) => isPrivateAsset(d) || isPrivateLibraryFile(d)
+
+/**
+ * A change as a hook without private data may know it (null: not at all). TES-982: a file that turned private left its
+ * world, so it is deleted there, and one that turned public is new, like documents (src/webhooks/worker.ts).
+ */
+function asPublic(c: Change): Change | null {
+  const was = c.before !== null && !isClosed(c.before)
+  if (c.op === 'asset.deleted') return was ? c : null
+  if (isClosed(c.doc)) return was ? { ...c, op: 'asset.deleted', doc: c.before! } : null
+  return c.before && !was && c.op === 'asset.updated' ? { ...c, op: 'asset.created', before: null } : c
+}
+
 /** The summary of an asset in a delivery body. */
 function summary(c: Change, extra: Record<string, unknown>): Record<string, unknown> {
   const d = c.doc as Record<string, unknown>
@@ -87,7 +102,7 @@ function summary(c: Change, extra: Record<string, unknown>): Record<string, unkn
     extension: d.extension ?? null, size: d.size ?? null, url: d.url ?? null, title: d.title ?? null, tags: Array.isArray(d.tags) ? d.tags : [],
   }
   if (m.dimensions) out.dimensions = m.dimensions
-  if (d.private === true) out.private = true
+  if (isClosed(c.doc)) out.private = true
   return { ...out, ...extra }
 }
 
@@ -125,20 +140,20 @@ function render(app: App, ctx: Ctx, raw: Change[], replace?: ReplaceInfo): Deliv
   const isPrivate = (id: string) => { const d = live?.get(id); return !!d && !!privacy && isPrivateDoc(d, privacy) }
   const out: Delivery[] = []
   for (const hook of hooks) {
+    // Private files (form uploads, files of private documents, private library files) only go to hooks that opted into private data.
+    const seen = hook.includePrivate ? changes : changes.flatMap((c) => asPublic(c) ?? [])
     for (const op of ops) {
       if (!(hook.events as string[]).includes(op)) continue
       const assets: Record<string, unknown>[] = []
       let tx = ''
-      for (const c of changes) {
+      for (const c of seen) {
         if (c.op !== op) continue
-        // Private files (form uploads, files of private documents) only go to hooks that opted into private data.
-        if (c.doc.private === true && !hook.includePrivate) continue
         const delta = op === 'asset.deleted' ? { before: c.before ?? c.doc, after: null, operation: 'delete' as const }
           : { before: op === 'asset.created' ? null : c.before, after: c.doc, operation: op === 'asset.created' ? 'create' as const : 'update' as const }
         const f = passesFilter(hook, c.doc, delta)
         if (!f.pass) continue
         // Documents that use a replaced file: private ones are named only to hooks with private data.
-        let more = extra.get(c.doc._id) ?? {}
+        let more = op === 'asset.updated' || op === 'asset.replaced' ? extra.get(c.doc._id) ?? {} : {}
         if (Array.isArray(more.documents) && !hook.includePrivate) more = { ...more, documents: (more.documents as { _id: string }[]).filter((d) => !isPrivate(d._id)) }
         assets.push(summary(c, { ...more, ...(f.error ? { _error: f.error } : {}) }))
         tx ||= c.transactionId

@@ -109,8 +109,8 @@ test('the library: a token without the grant does not find the file anywhere', a
   assert.equal((await h.call('POST', `${A}/zip`, { token: grant, body: { ids: [id] } })).status, 200)
   assert.equal((await h.call('DELETE', `${A}/${id}`, { token: plainToken })).status, 404)
   assert.equal((await bulk({ ids: [id], addTags: ['x'] }, { token: plainToken })).status, 404)
-  const count = async (o: Record<string, unknown>) => (await h.call('GET', `${A}/folders/${dir.id}`, o)).json.folder.assetCount
-  assert.deepEqual([await count({ token: plainToken }), await count({ token: grant })], [0, 1])
+  const count = async (o: Record<string, unknown>) => (await h.call('GET', `${A}/folders/${dir.id}`, o)).json.folder?.assetCount
+  assert.deepEqual([await count({ token: plainToken }), await count({ token: grant })], [undefined, 1])
   const total = async (o: Record<string, unknown>) => JSON.stringify((await h.call('GET', `${A}/stats`, o)).json).includes(id)
   assert.equal(await total({ token: plainToken }), false)
   // The Trash keeps it hidden too.

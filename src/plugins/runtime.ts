@@ -31,7 +31,7 @@ import { PLUGIN_API_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from '../../sdk/sch
 import type { PluginContext, PluginEntry, PluginTool, SeparePlugin } from '../../sdk/schema.js'
 import { loadConfigFile, resolvePluginEntry, serverConfigPath, type ResolvedEntry } from './config.ts'
 import { PluginDataStore } from './store.ts'
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // TES-244; TES-455
+import { privacyOf, isPrivateDoc, isPrivateLibraryFile } from '../content/visibility.ts' // TES-244; TES-455
 import { checkOptionsSchema, checkSiteOptions, optionDefaults, resolveImageOptions, secretFields, siteOptions, validateOptions, withSiteOptions, type AssetFinder } from './options.ts'
 import { foldFormerEntries } from './former.ts' // TES-892
 import { BUILTIN_PREFIX, builtinEntries, builtinName, expandBuiltin } from './builtin.ts' // 0.18: built-in plugins
@@ -950,7 +950,9 @@ export class PluginRuntime implements PluginStepHost {
       const counts = (d: Doc) => { const prev = w.previous?.get(d._id); return seesPrivate || !isPrivate(d) || (!!prev && !isPrivate(prev)) } // public before counts too
       const published = w.upserts.filter((d) => !d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.') && counts(d))
       const unpublished = w.deletes.filter((id) => !id.startsWith('drafts.')).map((id) => w.previous?.get(id)).filter((d): d is Doc => !!d && counts(d))
-      if (published.length || unpublished.length) this.cache.published(ctx.project.id, [...published, ...unpublished])
+      // TES-982: a file that turned private leaves what plugins computed from it, too.
+      const closed = w.upserts.filter((d) => { const prev = isPrivateLibraryFile(d) ? w.previous?.get(d._id) : undefined; return !!prev && !isPrivateLibraryFile(prev) })
+      if (published.length || unpublished.length || closed.length) this.cache.published(ctx.project.id, [...published, ...unpublished, ...closed])
       this.#onPublish(ctx, w.transactionId, w.upserts.filter((d) => !d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.')), (id) => w.previous?.get(id) ?? null)
       // TES-549: new files in the media library (an upload, an import, a replacement's new file), not metadata edits.
       const uploaded = w.upserts.filter((d) => (d._type === 'separe.imageAsset' || d._type === 'separe.fileAsset') && !w.previous?.get(d._id))
@@ -1092,7 +1094,7 @@ export class PluginRuntime implements PluginStepHost {
     const origin = new Set(this.#chain())
     for (const lp of plugins) {
       if (origin.has(lp.name)) continue
-      const list = lp.includePrivate ? assets : assets.filter((d) => d.private !== true)
+      const list = lp.includePrivate ? assets : assets.filter((d) => d.private !== true && !isPrivateLibraryFile(d))
       if (!list.length) continue
       const pctx = this.context(lp, ctx.project, ctx.ds, ctx.access, { hook: true })
       const documents = clone(list)

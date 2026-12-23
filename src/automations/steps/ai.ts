@@ -122,7 +122,8 @@ defineStepRunner('ai.action', async (ctx, input) => {
       assetId = value && isObj(value.asset) && typeof value.asset._ref === 'string' ? value.asset._ref : assetId
     }
     // A private file (a form upload) is refused before anything about it is read back into the run's output.
-    const file = assetId ? ctx.app.store.load(c.ds).get(assetId) : undefined
+    const file = assetId ? ctx.app.content.documentsFor(c, [assetId])[0] ?? undefined : undefined
+    if (assetId && !file && ctx.app.store.load(c.ds).has(assetId)) throw new SepareError(404, 'not_found', `Image asset ${assetId} not found`, { hint: 'The automation runs with the rights of the person who enabled it' }) // TES-982
     if (file) assertMediaMaySend(ctx.app, c.project.id, c.ds, file as { _id: string; private?: unknown })
     const has = existingAlt(ctx, value, assetId, locale)
     if (has && input.overwrite !== true) return { documentId: req.documentId ?? null, assetId, changes: [], transactionId: null, skipped: 'has_alt_text', altText: has }

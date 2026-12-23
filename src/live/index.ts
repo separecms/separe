@@ -14,7 +14,7 @@ import type { Perspective } from '../store/types.ts'
 import type { Principal } from '../auth/permissions.ts'
 import { LiveHub, type LiveRecord, type LiveChange } from './hub.ts'
 import { presence } from './presence.ts' // TES-434
-import { canReadPrivate, privacyOf, isPrivateDoc } from '../content/visibility.ts'
+import { canReadPrivate, privacyOf, isPrivateDoc, isPrivateLibraryFile } from '../content/visibility.ts'
 import type { Doc } from '../query/index.ts'
 import { can, isWriteOnly, principalKey } from '../auth/permissions.ts'
 import { SepareError, forbidden } from '../lib/errors.ts'
@@ -159,7 +159,8 @@ export function installLiveHooks(app: App) {
     const priv = privacyOf(app.schemas.get(ctx.project.id))
     const vis = (now: Doc | null | undefined, prev: Doc | null | undefined): { visibility?: 'public' | 'private' } => {
       const d = now ?? prev
-      if (!d || !priv.perDocument.has(d._type)) return {}
+      // TES-982: and so do files of the media library that are, or were, private.
+      if (!d || !(priv.perDocument.has(d._type) || [now, prev].some((x) => x && isPrivateLibraryFile(x)))) return {}
       return { visibility: [now, prev].some((x) => x && !isPrivateDoc(x, priv)) ? 'public' : 'private' }
     }
     // TES-482 (N1): a template, before or after the write (the flag never changes; a delete has only the previous state).

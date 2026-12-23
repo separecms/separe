@@ -183,7 +183,7 @@ The overview shows how much space the media takes and where it goes:
 The overview updates live like the library.
 
 - It counts the files of the library. Form uploads and comment and discussion attachments are not part of it. People with `files:manage` see them under **Storage by source** ([Other files](other-files-and-privacy.md#other-files)).
-- There are no traffic or bandwidth figures, because the server does not record them.
+- It has no traffic or bandwidth figures. While Analytics is on, it records the requests for images and files and the bytes sent, as the route group `assets` ([Analytics](../../self-hosting/analytics.md)).
 
 The same numbers come from the API. `months` takes 1–60 (default 12), and `largest` takes 1–100 (default 20):
 

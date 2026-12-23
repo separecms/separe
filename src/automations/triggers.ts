@@ -25,6 +25,7 @@ import { addDuration, dateValue, parseDuration, nextScheduleFire, checkZone } fr
 import type { AutomationEngine } from './engine.ts'
 import type { AutomationRow, AutomationStore, WaitRow } from './store.ts'
 import { baseOf, isDraftId } from '../lib/names.ts'
+import { isPrivateLibraryFile } from '../content/visibility.ts' // TES-982
 
 const EVENT_TRIGGERS = ['content.changed', 'content.matches', 'date.relative', 'form.submitted', 'submission.status', 'submission.assigned', 'asset.uploaded']
 /** Event types of waitFor steps that come from content commits. */
@@ -411,7 +412,7 @@ export class TriggerDispatcher {
 
   #assetUploaded(a: { row: AutomationRow; def: AutomationDefinition }, project: Project, ds: Dataset, w: PreparedWrite, before: Map<string, Doc | null>, origin: Origin) {
     for (const d of w.upserts) {
-      if (!ASSET_TYPES.has(d._type) || before.get(d._id) || d.private === true) continue
+      if (!ASSET_TYPES.has(d._type) || before.get(d._id) || d.private === true || isPrivateLibraryFile(d)) continue
       const scope = { type: 'asset.uploaded', assetId: d._id, asset: d, dataset: ds.name, actor: origin.actor, at: new Date(this.engine.now()).toISOString() }
       this.#fire(a, project, ds, scope, { summary: `uploaded ${d._id}`, documentId: d._id, depth: origin.depth })
     }

@@ -55,9 +55,9 @@ export function patchAsset(pctx, id, set) {
   return pctx.assets.update(id, set)
 }
 
-/** The asset's original file as bytes (remote storage downloads it). Private assets are refused by ctx.assets. */
+/** The asset's original file as bytes (remote storage downloads it), after assertMediaMaySend. Files in private storage are refused by ctx.assets. */
 export async function assetFile(pctx, asset) {
-  const { bytes } = await pctx.assets.read(asset._id)
+  const { bytes } = await pctx.assets.read(asset._id, { allowPrivate: true })
   return Buffer.from(bytes)
 }
 
@@ -77,9 +77,9 @@ export function actorKey(pctx) {
   return `${pctx.actor.kind}:${pctx.actor.id}`
 }
 
-/** May AI send files of the context's dataset? Public datasets always; private ones only with settings.ai.privateMedia. */
-export function mediaAllowed(pctx) {
-  return pctx.dataset?.visibility !== 'private' || pctx.project?.settings?.ai?.privateMedia === true
+/** May AI send this file (without `asset`: files of the context's dataset)? Private datasets and private files only with settings.ai.privateMedia. */
+export function mediaAllowed(pctx, asset) {
+  return (pctx.dataset?.visibility !== 'private' && asset?.visibility !== 'private') || pctx.project?.settings?.ai?.privateMedia === true
 }
 
 /**
@@ -88,8 +88,8 @@ export function mediaAllowed(pctx) {
  */
 export function assertMediaMaySend(pctx, asset) {
   if (asset.private === true) throw fail(422, 'ai_assets_private_asset', 'Private assets are never sent to AI providers')
-  if (!mediaAllowed(pctx)) {
-    throw fail(403, 'ai_private_media', `Dataset "${pctx.dataset.name}" is private: AI does not send its files`, {
+  if (!mediaAllowed(pctx, asset)) {
+    throw fail(403, 'ai_private_media', pctx.dataset?.visibility === 'private' ? `Dataset "${pctx.dataset.name}" is private: AI does not send its files` : 'This file is private: AI does not send it', {
       details: { dataset: pctx.dataset.name, setting: 'settings.ai.privateMedia' },
       hint: `A project admin allows it in Settings › AI › Access, "AI may send files of private datasets" (PATCH /v1/projects/${pctx.project.id}/ai { "privateMedia": true })`,
     })

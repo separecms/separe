@@ -34,7 +34,7 @@ import { privateBlobKey } from '../forms/signed.ts'
 import { agents } from '../agent/index.ts'
 import { AGENT_ACTIONS, type AgentActionRequest } from '../agent/actions.ts'
 import type { LlmProvider } from '../ai/provider.ts'
-import { canReadPrivate, publicSchema } from '../content/visibility.ts'
+import { canReadPrivate, isPrivateLibraryFile, publicSchema } from '../content/visibility.ts'
 import { moduleStates } from '../modules.ts'
 import { allowedHosts, hostAllowed, type PluginManifest } from './manifest.ts'
 import type { PluginCache, CacheSetOptions } from './cache.ts'
@@ -139,7 +139,8 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
     },
     get(id: string) {
       const d = app.content.documentsFor(ctx, [id])[0] ?? null
-      return d && ASSET_TYPES.has(d._type) ? d : null
+      if (!d || !ASSET_TYPES.has(d._type)) return null
+      return isPrivateLibraryFile(d) ? { ...d, visibility: 'private' as const } : d // TES-982: so a plugin that sends files somewhere can tell
     },
     update(id: string, set: Obj) {
       if (!isObj(set)) throw new SepareError(400, 'bad_request', 'ctx.assets.update(id, set) needs an object of fields')
@@ -164,9 +165,12 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
       if (!bytes) throw new SepareError(400, 'bad_request', 'ctx.assets.replace takes bytes (Uint8Array, Buffer, ArrayBuffer), or null with dryRun: true')
       return host.asPlugin(name, () => mediaLibrary(app).replace(ctx, String(id), bytes, { scope: opts.scope ?? 'all', dryRun: opts.dryRun === true, filename: opts.filename }), { guard: false })
     },
-    async read(id: string, opts: { maxBytes?: number } = {}) {
+    async read(id: string, opts: { maxBytes?: number; /** TES-982: the plugin has checked that a private library file may be used for this */ allowPrivate?: boolean } = {}) {
       const doc = assetsApi.get(id)
       if (!doc) throw new SepareError(404, 'not_found', `Asset ${id} not found`)
+      if (isPrivateLibraryFile(doc) && !lp.includePrivate && opts.allowPrivate !== true) {
+        throw new SepareError(403, 'plugin_private_asset', 'This file is private in the media library', { hint: 'Check asset.visibility before you use a file; ctx.assets.read(id, { allowPrivate: true }) reads a private one with the rights of the caller, when the plugin does not make it public' })
+      }
       if (doc.private === true && !lp.includePrivate) throw new SepareError(403, 'plugin_private_asset', 'Private assets are not available to this plugin', { hint: 'An operator can grant it with includePrivate: true in the plugin\'s config entry' })
       const path = String(doc.path ?? '')
       const local = doc.private === true

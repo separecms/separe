@@ -39,7 +39,7 @@ import { collectRefs } from '../content/service.ts'
 import type { Doc } from '../query/index.ts'
 import type { Dataset, Project } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
+import { privacyOf, isPrivateDoc, isPrivateLibraryFile } from '../content/visibility.ts'
 import { privateFileOfAssetId, libraryFileOfAssetId, privateBlobKey } from '../forms/signed.ts'
 import { systemCtx } from '../dataops/core.ts'
 import { blobPut, blobLocalPath, blobExists, blobDelete, type BlobStorage } from './media.ts'
@@ -286,7 +286,7 @@ class FileFollow {
             if (own && asset.private === true && asset._type === own.type) {
               moves.set(r.id, { to: 'public', from: r.id, into: r.id.slice(PRIVATE.length), kind: own.type === 'separe.imageAsset' ? 'images' : 'files', file: own.file, sha: own.file.slice(0, 40) })
             }
-          } else if (libraryFileOfAssetId(r.id)?.type === asset._type && asset.private !== true) candidates.add(r.id)
+          } else if (libraryFileOfAssetId(r.id)?.type === asset._type && asset.private !== true && !isPrivateLibraryFile(asset)) candidates.add(r.id) // TES-982: a private library file stays in the library, whatever happens to the document
         }
       }
     }
@@ -312,7 +312,7 @@ class FileFollow {
         const v = get(id)
         if (!v || !ASSET_TYPES.has(v._type)) break
         if (!moves.has(id)) {
-          if (m.to === 'private' && libraryFileOfAssetId(id)?.type === v._type && v.private !== true) { if (keepsPublic(id)) stayPublic++; else toPrivate(id) }
+          if (m.to === 'private' && libraryFileOfAssetId(id)?.type === v._type && v.private !== true && !isPrivateLibraryFile(v)) { if (keepsPublic(id)) stayPublic++; else toPrivate(id) }
           const own = m.to === 'public' ? privateFileOfAssetId(id) : null
           if (own && v.private === true && v._type === own.type) moves.set(id, { to: 'public', from: id, into: id.slice(PRIVATE.length), kind: own.type === 'separe.imageAsset' ? 'images' : 'files', file: own.file, sha: own.file.slice(0, 40) })
         }
