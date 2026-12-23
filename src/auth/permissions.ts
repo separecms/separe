@@ -432,15 +432,22 @@ export const typesKey = (a: Pick<Access, 'types' | 'userTypes'>): string =>
 
 /**
  * C15: one scope that covers what `a` reads and writes, as GET /v1/projects/:pid and MCP get_project_context report
- * it. Exact for a single scope. For an agent credential acting for a type-limited person: the types both allow
- * (private content: the types both name; MCP get_project_context lists the private types it reads separately).
+ * it. Exact for a single scope. With several (an agent credential acting for a type-limited person, a token held to
+ * the agent it acts as): the types all of them allow (private content: the types all of them name; MCP
+ * get_project_context lists the private types it reads separately).
  */
-export function reportedTypes(a: Pick<Access, 'types' | 'userTypes'>): TypeScope {
-  if (!a.userTypes) return { read: a.types.read, write: a.types.write }
-  const names = namedTypes(a)
-  const read = limitsTypes(a) ? names.filter((t) => scopeReads(a, t)) : a.types.read === null ? a.userTypes.read : a.userTypes.read === null ? a.types.read : [ANY_TYPE, ...names.filter((t) => scopeReads(a, t, true))]
-  const write = a.types.write === null && a.userTypes.write === null ? null : names.filter((t) => scopeWrites(a, t))
-  return { read, write }
+export function reportedTypes(a: Pick<Access, 'types' | 'userTypes'> & { extraTypes?: TypeScope[] }): TypeScope {
+  const scopes = scopesOf(a)
+  const reads = scopes.filter((s) => s.read !== null)
+  const writes = scopes.filter((s) => s.write !== null)
+  const names = scopes.length > 1 ? namedTypes(a) : []
+  const only = (list: TypeScope[], key: keyof TypeScope): string[] | null | undefined => (list.length > 1 ? undefined : list[0]?.[key] ?? null)
+  const read = only(reads, 'read')
+  const write = only(writes, 'write')
+  return {
+    read: read !== undefined ? read : limitsTypes(a) ? names.filter((t) => scopeReads(a, t)) : [ANY_TYPE, ...names.filter((t) => scopeReads(a, t, true))],
+    write: write !== undefined ? write : names.filter((t) => scopeWrites(a, t)),
+  }
 }
 
 /**

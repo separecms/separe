@@ -334,8 +334,8 @@ The run-as credential is limited to the permissions of the person who enabled th
 Separe checks every minute, before each run, and when a form trigger or a wait meets a submission its credential cannot read. It pauses an automation when the person who enabled it:
 
 - is no longer a member of the project, or their account is disabled (`run_as_owner_removed`);
-- lost a permission the steps need, for example after a change from admin to viewer (`run_as_owner_demoted`).
-- got a role that reaches fewer datasets or document types than the automation's own credential (`run_as_owner_demoted`).
+- lost a permission the steps need, for example after a change from admin to viewer (`run_as_owner_demoted`);
+- got a role that reaches fewer datasets or document types than the run-as credential, created on enable or chosen with `runAs.credential` (`run_as_owner_demoted`).
 
 It also pauses an automation whose chosen `runAs.credential` lost a permission the steps need in the trigger's dataset (`run_as_credential_lacks_permission`). Separe never changes a token it did not create: grant the permission to the token, or let Separe create the run-as credential by removing `runAs.credential`, then enable the automation again.
 

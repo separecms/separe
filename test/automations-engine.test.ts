@@ -18,7 +18,7 @@ import { App } from '../src/server/context.ts'
 import { automations } from '../src/automations/service.ts'
 import { stepRunnerTypes } from '../src/automations/steps/index.ts'
 import { stepTypes } from '../src/automations/meta.ts'
-import { resolveAccess, type Access } from '../src/auth/permissions.ts'
+import { reportedTypes, resolveAccess, type Access } from '../src/auth/permissions.ts'
 import { agents } from '../src/agent/index.ts'
 import { defaultAiSettings } from '../src/ai/settings.ts'
 import { listAiCalls } from '../src/ai/log.ts'
@@ -1077,6 +1077,46 @@ test('TES-984: a narrower dataset or type scope of the enabler pauses the automa
   become(only.id)
   assert.deepEqual(svc.checkRunAs(project.id).sort(), [byDataset.id, limited.id].sort())
   assert.match(paused(byDataset.id)!.message, /may no longer reach every dataset/)
+})
+
+test('TES-583: a chosen run-as credential pauses the automation too when its enabler may reach less than it does', async () => {
+  const person = app.admin.createUser({ email: 'chosen-runas@auto.test', name: 'Chosen Runner', status: 'active' })
+  const perms = ['content:read', 'content:write', 'automations:read', 'automations:write'] as const
+  const become = (name: string, input: { types?: { read: string[] | null; write: string[] | null }; datasets?: string[] }) => {
+    app.identity.store.setMember(project.id, person.id, 'viewer', app.identity.store.createRole(project.id, { name, permissions: [...perms], ...input }).id)
+    return app.identity.userAccess(project.id, person)!
+  }
+  const { token } = app.admin.createToken({ projectId: project.id, label: 'chosen', permissions: ['content:read', 'content:write'], types: { read: ['*'], write: ['post', 'log'] } })
+  const def = { trigger: { type: 'manual' as const }, runAs: { credential: token.id }, steps: [{ id: 'mk', type: 'content.create', with: { type: 'log', document: { title: 'chosen' } } }] }
+  const paused = (id: string) => svc.get(actx(ownerA), id).paused
+
+  const byType = install({ ...def, title: 'Chosen, types' }, become('Chosen: every type', {}))
+  assert.deepEqual(svc.checkRunAs(project.id), [], 'the enabler reaches what it reaches: nothing changes')
+  const narrow = become('Chosen: posts', { types: { read: ['*'], write: ['post'] } })
+  const r = await svc.run(actx(ownerA), byType.id, {})
+  assert.equal(r.status, 'failed')
+  assert.equal(r.error?.code, 'automation_paused')
+  assert.equal(paused(byType.id)?.code, 'run_as_owner_demoted')
+  assert.match(paused(byType.id)!.message, /Chosen Runner, who enabled it, may no longer reach every document type its run-as credential reaches/)
+  assert.ok(app.admin.tokens(project.id).some((t) => t.id === token.id), 'the token is somebody else\'s: it stays')
+  // The same rule as on enable.
+  assert.throws(() => install({ ...def, title: 'Chosen, again' }, narrow), (e: any) => e.code === 'run_as_scope_wider')
+
+  const byDataset = install({ ...def, title: 'Chosen, datasets' }, become('Chosen: every type again', {}))
+  become('Chosen: production', { datasets: ['production'] })
+  assert.deepEqual(svc.checkRunAs(project.id), [byDataset.id])
+  assert.match(paused(byDataset.id)!.message, /may no longer reach every dataset/)
+})
+
+test('TES-583: the reported type scope of an access counts every scope it is held to', () => {
+  const at = (types: any, userTypes?: any, extraTypes?: any[]) => reportedTypes({ types, ...(userTypes ? { userTypes } : {}), ...(extraTypes ? { extraTypes } : {}) })
+  const all = { read: null, write: null }
+  assert.deepEqual(at({ read: ['*'], write: ['post'] }), { read: ['*'], write: ['post'] })
+  // A token held to the agent it acts as, a run started by a limited credential: the agent's limits are in extraTypes.
+  assert.deepEqual(at(all, undefined, [{ read: ['post'], write: ['post'] }]), { read: ['post'], write: ['post'] })
+  assert.deepEqual(at(all, all, [{ read: ['*'], write: ['post', 'log'] }, { read: ['*', 'log'], write: ['log', 'page'] }]), { read: ['*'], write: ['log'] })
+  assert.deepEqual(at({ read: ['*', 'log'], write: null }, { read: ['log', 'post'], write: [] }), { read: ['log', 'post'], write: [] })
+  assert.deepEqual(at(all, all), all)
 })
 
 test('TES-865 (upgrade): a run-as credential made before submissions needed content:private-fields gets it from its enabler', async () => {

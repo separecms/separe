@@ -173,7 +173,7 @@ export class AutomationServiceImpl implements AutomationService {
    * are compared by their permissions; a chosen credential (definition.runAs) by what the steps need.
    * TES-912: a chosen credential is never topped up, so it must itself hold what the active version needs in the
    * trigger's dataset (run_as_credential_lacks_permission otherwise), whoever enabled it.
-   * TES-984: an owned credential must also stay within the enabler's dataset and type scopes.
+   * TES-984: the credential, owned or chosen, must also stay within the enabler's dataset and type scopes.
    */
   #runAsProblem(project: Project, row: AutomationRow): PausedState | null {
     if (!row.enabled || !row.runAs) return null
@@ -203,9 +203,10 @@ export class AutomationServiceImpl implements AutomationService {
       return { code: 'run_as_owner_demoted', message: `${who}, who enabled it, does not have content:private-fields on ${ds}, which reading form submissions needs`, at, userId: uid }
     }
     if (missing.length) return { code: 'run_as_owner_demoted', message: `${who}, who enabled it, no longer has ${missing.join(', ')} on ${ds}`, at, userId: uid }
-    // TES-984: the owned credential keeps the dataset and type scopes its enabler had. When theirs got narrower since, its
-    // runs would reach what the enabler no longer may; enabling it again binds it to the new scope.
-    if (row.runAsOwned && token) {
+    // TES-984: the credential keeps the dataset and type scopes it has. When the enabler's got narrower since, its runs
+    // would reach what the enabler no longer may. Enabling again binds an owned credential to the new scope; a chosen one
+    // (TES-583) is compared as on enable (run_as_scope_wider).
+    if (token) {
       const schema = this.app.schemas.get(project.id)
       const theirs = resolveAccess({ kind: 'token', token, via: 'automation' }, project.id, () => undefined)
       const datasets = !access.datasets || (!!token.datasets && token.datasets.every((x) => access.datasets!.includes(x)))
