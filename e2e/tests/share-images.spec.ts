@@ -208,9 +208,12 @@ test('the builder: a new template from the row of a type, a field block, the key
     await blocks.getByRole('treeitem', { name: 'Logo' }).focus()
     await page.keyboard.press('Alt+ArrowUp')
     await expect.poll(order).toEqual(['Top', 'Short line', 'Middle', 'Small line', 'Title', 'Description', 'Field', 'Logo', 'Bottom', 'Website name', 'Website address'])
-    await expect(blocks.getByRole('treeitem', { name: 'Logo' })).toBeFocused() // the moved row keeps the focus
-    await blocks.getByRole('treeitem', { name: 'Title' }).focus()
-    for (let i = 0; i < 2; i++) await page.keyboard.press('Alt+ArrowUp')
+    // The arrows walk to the title: the tree gives a moved row its focus back a frame later, so a focus() from here could lose it.
+    for (const next of ['Field', 'Description', 'Title']) { await page.keyboard.press('ArrowUp'); await expect(blocks.getByRole('treeitem', { name: next })).toBeFocused() }
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect.poll(async () => (await order()).slice(2, 5)).toEqual(['Middle', 'Title', 'Small line'])
+    await expect(blocks.getByRole('treeitem', { name: 'Title' })).toBeFocused()
+    await page.keyboard.press('Alt+ArrowUp')
     await expect(page.getByText('The title needs more than one line, so it stands in the middle.')).toBeVisible()
     await save.click()
     await expect(tool.getByRole('heading', { level: 1 })).toContainText(title)
