@@ -1,5 +1,5 @@
 // TES-434: presence. Who has a document open and in which field, and agents that just wrote to it
-// (internal/realtime-design.md#presence; docs/guides/collaboration.md; docs/reference/http-api/querying.md#presence).
+// (docs/guides/collaboration.md; docs/reference/http-api/querying.md#presence).
 //
 // The Studio announces itself with POST /p/:pid/v1/data/presence/:dataset (on open, when the focused field changes and
 // every PRESENCE.heartbeatSeconds) and reads the others from the answer and from `presence` events on its live stream

@@ -1,6 +1,6 @@
 // WS-N: the email pipeline (`emailService(app)`). Every message goes through send(): resolve the transport (project
 // settings or the instance transport), suppression list, sandbox, a row in the email log (which is also the durable
-// outbox), one immediate attempt, retries with backoff by the worker, delivery events. Design: internal/email.md.
+// outbox), one immediate attempt, retries with backoff by the worker, delivery events.
 // 0.17: the API providers, delivery events, suppressions and the domain check are the `email` module (src/modules.ts);
 // SMTP, the dev inbox, the log, sandbox and branding are core.
 import { emailBrandFallback } from '../branding/brand.ts' // TES-830

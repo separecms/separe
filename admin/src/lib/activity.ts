@@ -1,6 +1,6 @@
 // 0.34 (TES-365): the activity log's client. One log answers "what happened" for a project, an organization and the
 // whole instance: who did what, through which surface (Studio, MCP, API, CLI, automation, plugin), with what outcome.
-// The wire contract is internal/PLAN-0.34.md § Studio ↔ API contract; normalize() reads it tolerantly (and the 0.33
+// normalize() reads the answers tolerantly (and the 0.33
 // audit entry shape), so the Studio keeps working while the server's fields settle.
 import { api } from './api'
 import type { IpPolicyMode } from '@/components/client-details/IpPolicyNote' // TES-823

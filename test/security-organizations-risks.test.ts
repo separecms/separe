@@ -1,5 +1,5 @@
-// 0.20 (WS-V, TES-330): regression tests for the residual risks of the 0.18 organizations audit
-// (internal/security-audit-0.18.md): R-06 storage reservations (parallel uploads, form attachments), R-10 form
+// 0.20 (WS-V, TES-330): regression tests for the residual risks of the 0.18 organizations audit:
+// R-06 storage reservations (parallel uploads, form attachments), R-10 form
 // retention in read-only projects, R-08 wait_for_changes re-checking access, R-05 agent policies on organization tokens.
 // R-07 (project-prefixed CDN tags) is covered in test/cache-tags*.test.ts.
 import { test, after } from 'node:test'

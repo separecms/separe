@@ -1,5 +1,4 @@
-// 0.37 (TES-372): AI governance per project, stored in `project.settings.ai` (internal/PLAN-0.37.md, decisions 2, 4b
-// and 8). Who may change what:
+// 0.37 (TES-372): AI governance per project, stored in `project.settings.ai`. Who may change what:
 //
 //   enabled, models, budget, logRetentionDays   instance admins only (the server's money and the provider)
 //   roles, knowledge, privateMedia, connection  project admins (and instance admins) (TES-457, TES-549, TES-864)

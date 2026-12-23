@@ -1,4 +1,4 @@
-// Modular page builder (WS-G, internal/ARCHITECTURE.md §18.1): Sanity's array of named object types, plus section
+// Modular page builder (WS-G): Sanity's array of named object types, plus section
 // previews and presets on array members and per-item visibility (`_hidden`, `_visibleFrom`, `_visibleUntil`).
 // 0.17: a layout variant is an ordinary field the member declares (a string with options.list, e.g. `variant`); its list
 // items may carry `image` and `description` for the Studio's visual picker. Nothing is injected.

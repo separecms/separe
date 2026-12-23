@@ -1,5 +1,5 @@
 // separe/schema: typed schema-as-code helpers and the server plugin contract (plugin API 2, which loads API-1 plugins).
-// The helpers are identity functions over the JSON schema format (internal/ARCHITECTURE.md §4); the types below are the
+// The helpers are identity functions over the JSON schema format; the types below are the
 // public, versioned plugin API (docs/reference/plugin-api.md). Additive changes keep the version; breaking ones bump it.
 import type { Context, Hono } from 'hono'
 import type { CountryCode } from './countries.js' // TES-445

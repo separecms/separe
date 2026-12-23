@@ -1,5 +1,5 @@
 // TES-551 (M2): the Studio client of custom AI agents, background runs and the kill switches (the agents module;
-// server: src/server/routes/ai-agents.ts, internal/PLAN-0.86.md "Interface"). The built-in agents (assistant, actions)
+// server: src/server/routes/ai-agents.ts). The built-in agents (assistant, actions)
 // keep their small client in lib/instructions.ts (agentsApi); this one has the full shapes:
 //   agents   GET|POST /v1/projects/:pid/ai/agents, GET|PUT|DELETE …/:id (PUT { enabled } is the switch; dryRun on writes)
 //   runs     GET|POST /v1/projects/:pid/ai/runs, GET …/:id, POST …/:id/cancel|pause|resume|take-over, POST …/:id/revert { dryRun, confirm }

@@ -1,4 +1,4 @@
-// TES-551 (M1): agent profiles (internal/ai-foundation-design.md §5). An agent is a named, configured actor in a
+// TES-551 (M1): agent profiles. An agent is a named, configured actor in a
 // project: its instructions (level "agent"), tools from the MCP registry, model, autonomy, budget, limits and identity.
 // M1 has the built-in agents only, created on first use for every project:
 //

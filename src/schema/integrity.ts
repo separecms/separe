@@ -6,7 +6,6 @@
 // rules and keeps the issues that describe a mismatch of shape, so every field type of the registry (plugins'
 // included) is covered by its own `validate` and nothing is re-implemented here. A walk adds missing `_key`s.
 // `applyFixes` computes the cleaned document; storing it is the content service's job (src/content/integrity.ts).
-// Design and the Sanity behaviour it follows: internal/data-integrity-research.md.
 import type { FieldDef, MemberDef, SchemaDefinition, TypeDef, ValidationIssue } from './types.ts'
 import { SchemaIndex, ASSET_TYPES } from './builtins.ts'
 import { validateDocument, type ValidationContext } from './validate.ts'

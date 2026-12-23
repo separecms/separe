@@ -1,6 +1,6 @@
 // TES-281 automations: the shared contract between workstreams E (engine), M (definition + agent surface) and
 // S (Studio). Written by the lead before the workstreams start.
-// Design: internal/automations.md. Every value in a step's `with` is literal JSON or an expression object.
+// Every value in a step's `with` is literal JSON or an expression object.
 import type { DefinitionDiff } from './diff.ts' // TES-774
 import type { AutomationCondition } from './values.ts' // TES-857
 export type { DefinitionChange, DefinitionDiff, FieldChange } from './diff.ts'

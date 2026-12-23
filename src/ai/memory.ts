@@ -1,4 +1,4 @@
-// TES-551 (M4): memory, as instructions a person accepted (internal/ai-foundation-design.md §7). There is no hidden
+// TES-551 (M4): memory, as instructions a person accepted. There is no hidden
 // memory: nothing is learned from conversations, and nothing an agent wants remembered applies until a person accepts it.
 //
 //  - User preferences: instructions at the level `user` ("answer in Slovak", "short answers"). The person writes them in

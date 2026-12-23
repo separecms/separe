@@ -1,4 +1,4 @@
-// TES-434: real-time collaboration on the server (internal/realtime-design.md). Per-field preconditions (`ifMatch`,
+// TES-434: real-time collaboration on the server. Per-field preconditions (`ifMatch`,
 // 409 field_conflict) on edits, mutate patches and release versions; the changed fields on live events; presence
 // (heartbeat, list, leave, expiry, presence events on the live stream, agents' writes) and its denials: anonymous
 // callers, write-only tokens, tokens whose type scope does not reach the document, and streams that may not read it.

@@ -1,5 +1,5 @@
 // TES-430: server backups. One instance per App (serverBackups(app)), used by the routes, the MCP tools, the CLI,
-// the scheduler and the doctor. Design: internal/research-server-backups.md. Guide: docs/self-hosting/server-backups.md.
+// the scheduler and the doctor. Guide: docs/self-hosting/server-backups.md.
 //
 //   settings   meta 'instance.backups' (normalized here; secrets sealed with SEPARE_SECRET_KEY, never returned)
 //   schedule   meta 'instance.backups.state' { nextRunAt } (compare-and-set: one process runs a slot)

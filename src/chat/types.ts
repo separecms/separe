@@ -3,7 +3,7 @@
 //
 // The adapter contract is a small subset of the Chat SDK's `Adapter` (verify, parse, post, edit, encode a thread id,
 // answer a click), so a plugin could later wrap an `@chat-adapter/*` package for a long-tail platform with its
-// configuration always passed explicitly (internal/chat-channels-design.md § 4).
+// configuration always passed explicitly.
 import { SepareError } from '../lib/errors.ts'
 import type { StoredSecrets } from '../lib/secrets.ts'
 

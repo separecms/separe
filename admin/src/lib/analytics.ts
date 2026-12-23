@@ -1,6 +1,6 @@
 // WS-N: analytics API client and types (GET /v1/projects/:pid/analytics/* and, WS-A, the instance-wide /v1/instance/analytics/*).
 // 0.32 (TES-362, TES-363): filters on every dimension (comma = OR, not.<dim> excludes), any period with a time zone and
-// a comparison, paged lists, facets, explore, live (SSE), usage and exports. Contract: internal/PLAN-0.32.md.
+// a comparison, paged lists, facets, explore, live (SSE), usage and exports.
 import { api } from './api'
 export * from './analytics-filters'
 import { fmtBytes, fmtCount, fmtMs, fmtPct, toPaged, type ApiQuery, type Approximate, type Paged } from './analytics-filters'

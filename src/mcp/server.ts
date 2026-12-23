@@ -1,5 +1,5 @@
 // MCP over Streamable HTTP, stateless JSON-RPC (POST /mcp). Tools are generated per request from the token's project,
-// so tool descriptions always carry the current content model (internal/ARCHITECTURE.md §10).
+// so tool descriptions always carry the current content model.
 import { runApprovedBy, isPerson } from '../ai/provenance.ts' // TES-560
 import { effectiveActivity } from '../activity/settings.ts' // TES-485
 import { loggingLimits } from '../activity/limits.ts' // TES-485

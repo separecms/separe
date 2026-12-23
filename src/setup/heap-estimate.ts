@@ -17,7 +17,7 @@ import { totalmem } from 'node:os'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /**
- * The calibration, measured on Node 24 (internal/archive-scale.md, "Heap estimate"): heap = BASE + the query cache
+ * The calibration, measured on Node 24: heap = BASE + the query cache
  * budget + rows × PER_ROW + JSON bytes × PER_JSON_BYTE, plus VIEWS of the documents' part for the views and indexes
  * that queries build, plus URLs × PER_URL. Measured against the bench (bench/archive.ts): the documents' part is 3 %
  * under to 26 % over the parsed mirror depending on the shape (small documents carry more objects per byte), and the

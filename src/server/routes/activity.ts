@@ -1,4 +1,4 @@
-// 0.34 (N1, TES-365): the activity log API (internal/PLAN-0.34.md § API and agents; docs/guides/activity.md).
+// 0.34 (N1, TES-365): the activity log API (docs/guides/activity.md).
 // Three levels with the same routes under their base:
 //   /v1/projects/:pid/activity        activity:read (admins; roles can grant it). Dataset-scoped readers see their
 //                                     datasets; private datasets only for their readers; type-scoped roles their types.

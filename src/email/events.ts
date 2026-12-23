@@ -1,5 +1,5 @@
 // WS-N: delivery events from providers (POST /p/:pid/v1/email/events/:provider). Each provider authenticates its own
-// way; every event carries a dedupe key, so a replayed request changes nothing (internal/email.md §2.5).
+// way; every event carries a dedupe key, so a replayed request changes nothing.
 //
 //   resend    Svix: svix-id / svix-timestamp / svix-signature, HMAC-SHA256 with the whsec_ secret, ±5 min
 //   mailgun   signature { timestamp, token, signature }: HMAC-SHA256(signing key, timestamp + token), ±5 min

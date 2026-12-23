@@ -1,4 +1,4 @@
-// Classifies the changes of one schema type and its fields as safe or breaking (internal/ARCHITECTURE.md §5.3); the
+// Classifies the changes of one schema type and its fields as safe or breaking; the
 // schema-wide part (types added and removed, the expansion of built-in fields) is ./diff.ts.
 // TES-758: Studio-safe (types, JSON helpers and the page builder's member metadata only), so the type builder counts
 // its unsaved changes with the same rules the save review lists them with (@separecms/type-editor changeCount).

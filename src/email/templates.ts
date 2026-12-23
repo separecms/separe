@@ -1,5 +1,5 @@
 // Email templates: plain text + HTML. Every interpolated value is HTML-escaped. The HTML is built for real mail clients
-// (TES-450; the checks and their reasons: internal/email.md § Templates in mail clients; snapshots of every template:
+// (TES-450; snapshots of every template:
 // test/email-templates.test.ts and test/fixtures/email/):
 //   - inline styles for everything that must survive clients that drop <style>; the <style> block only adds the
 //     narrow-screen padding and the dark colours

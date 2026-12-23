@@ -1,4 +1,4 @@
-// 0.34 (N1, TES-365): the activity log's vocabulary (internal/PLAN-0.34.md § Data model). One event answers "who did
+// 0.34 (N1, TES-365): the activity log's vocabulary. One event answers "who did
 // what, where and how": the actor, the action and its category, the surface it came through (via), the client and the
 // request, the outcome, the target with its label at the time, and for content the document type, revision and the
 // changed field paths (never values).

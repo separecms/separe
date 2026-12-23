@@ -1,4 +1,4 @@
-// LLM providers for agent actions (internal/ARCHITECTURE.md §10.3, §18.4). Plain fetch, no SDK dependency.
+// LLM providers for agent actions. Plain fetch, no SDK dependency.
 // Every provider returns JSON that matches the request's JSON Schema (structured outputs); the caller still
 // validates the result with the schema engine before anything is written.
 import { SepareError } from '../lib/errors.ts'

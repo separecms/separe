@@ -1,4 +1,4 @@
-// TES-551 (M1): the prompt compiler (internal/ai-foundation-design.md §4.5). Every model call in Separe gets its system
+// TES-551 (M1): the prompt compiler. Every model call in Separe gets its system
 // prompt from compile(); external agents get the same instructions over MCP (mcpInstructions). The order is fixed and
 // stable parts come first, so providers can cache them:
 //

@@ -16,7 +16,7 @@
 //
 // The passphrase of an encrypted archive is kept in the marker sealed with the secret key, never in plain text, and is
 // never logged. Agents read the status (get_server_backups { part: "restore" }); starting a restore is for people only.
-// Guide: docs/self-hosting/server-backups.md#restore-from-the-studio. Design: internal/research-server-backups.md.
+// Guide: docs/self-hosting/server-backups.md#restore-from-the-studio.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { env as vars, processEnvironment, type Environment } from '../config.ts'
 import { join } from 'node:path'

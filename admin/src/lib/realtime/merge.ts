@@ -1,4 +1,4 @@
-// TES-434: the three-way merge of concurrent edits (internal/realtime-design.md#the-sync-model). `merge3(base, mine,
+// TES-434: the three-way merge of concurrent edits. `merge3(base, mine,
 // theirs)` combines the person's unsaved value of a field (`mine`, started from `base`) with what is stored now
 // (`theirs`). Rules:
 //   - unchanged on one side: the other side's value; the same change on both sides: that value

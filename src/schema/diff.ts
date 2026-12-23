@@ -1,4 +1,4 @@
-// Classifies schema changes as safe or breaking (internal/ARCHITECTURE.md §5.3).
+// Classifies schema changes as safe or breaking.
 // TES-758: the comparison of one type and its fields is ./diff-type.ts (Studio-safe), so the type builder counts its
 // unsaved changes the way the save review lists them; this file adds the schema-wide part and the expansion.
 import type { SchemaDefinition } from './types.ts'

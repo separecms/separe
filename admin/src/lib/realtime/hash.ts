@@ -1,4 +1,4 @@
-// TES-434: the field hash of `ifMatch` (internal/realtime-design.md). A copy of src/content/field-hash.ts (fieldHash,
+// TES-434: the field hash of `ifMatch`. A copy of src/content/field-hash.ts (fieldHash,
 // canonicalJson): the Studio and the server must give the same hash for the same value; test/realtime-merge.test.ts
 // checks both on the same inputs. No imports, so the server's tests can load this file as it is.
 

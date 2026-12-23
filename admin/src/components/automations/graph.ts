@@ -1,6 +1,6 @@
 // TES-281: pure helpers over an automation definition, shared by the canvas, the steps view, the side panel and the mock.
-// The definition is a list of steps with explicit branches (then/else, cases/default, body) and optional `next` jumps
-// (internal/automations.md). Steps not listed in any branch form the main flow, in list order. Nothing here touches
+// The definition is a list of steps with explicit branches (then/else, cases/default, body) and optional `next` jumps.
+// Steps not listed in any branch form the main flow, in list order. Nothing here touches
 // React or the network, so test/automations-studio-graph.test.ts runs it under plain Node.
 import type { AutomationDefinition, Step, StepTypeMeta, TriggerTypeMeta, ValidationIssue } from '../../../../src/automations/definition/types.ts' // relative: test/ imports this file under Node
 import { slugify as slugText } from '../../lib/slug.ts' // relative: test/ imports this file under Node

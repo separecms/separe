@@ -1,4 +1,4 @@
-// TES-434: presence and live changes in the editor (internal/realtime-design.md; docs/guides/collaboration.md).
+// TES-434: presence and live changes in the editor (docs/guides/collaboration.md).
 //   PresenceAvatars  the header: who else has the document open (up to three avatars, then +n; a popover lists names
 //                    and fields; one avatar and the count at phone width)
 //   FieldPresence    next to a field's label: who is in that field, and who changed it a moment ago

@@ -1,4 +1,4 @@
-// 0.37 (TES-372): AI governance per project and the AI log (internal/PLAN-0.37.md decisions 2–5, 4b).
+// 0.37 (TES-372): AI governance per project and the AI log.
 //
 //   GET  /v1/projects/:pid/ai              settings + what is in effect for the caller + the budget period's spend
 //                                          (content:read; instance models and connections only for admins)

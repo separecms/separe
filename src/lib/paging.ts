@@ -1,4 +1,4 @@
-// TES-364: the paging contract of every list endpoint (internal/PLAN-0.32.md § Paging): `page` (1-based),
+// TES-364: the paging contract of every list endpoint: `page` (1-based),
 // `pageSize` (default 50, max 500), `sort` and `order=asc|desc`; the answer carries `page`, `pageSize`, `total`,
 // `pages`, `sort` and `order` next to the list. TES-517: every list answers a page (there is no unpaged answer, and no
 // `limit` / `offset` next to it); lists that are small by nature (members, tokens, snapshots) default to the maximum

@@ -1,4 +1,4 @@
-// TES-551 (M1): autonomy (internal/ai-foundation-design.md §6.1). How far an agent acts without a person:
+// TES-551 (M1): autonomy. How far an agent acts without a person:
 //
 //   suggest   it reads and proposes; nothing is written until a person applies a proposal (the Studio assistant)
 //   approve   it writes drafts; every tool its requireApproval covers waits in Tasks (the default for new agents)

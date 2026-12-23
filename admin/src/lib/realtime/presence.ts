@@ -1,4 +1,4 @@
-// TES-434: presence in the Studio (internal/realtime-design.md#presence; docs/guides/collaboration.md). The open editor
+// TES-434: presence in the Studio (docs/guides/collaboration.md). The open editor
 // announces this tab (POST /data/presence: on open, when the focused field changes, every heartbeatSeconds) and learns
 // who else is there from the answer and from `presence` events of the dataset's live stream (lib/live.ts opens it with
 // `presence=dataset&session=<this tab>`). Heartbeats are passive requests: they never keep an idle session alive (TES-429).

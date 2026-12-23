@@ -1,6 +1,6 @@
 // TES-434: the Studio's merge rules for concurrent edits (admin/src/lib/realtime/merge.ts), the Portable Text patches
 // for an open editor (pt-patches.ts), and the field hash the Studio and the server must agree on (hash.ts mirrors
-// src/content/field-hash.ts). internal/realtime-design.md#the-sync-model has the rules. TES-592: presence paths with
+// src/content/field-hash.ts). TES-592: presence paths with
 // item keys (presence-core.ts) and the store behind the avatars in lists and views (list-presence-store.ts), measured with a
 // large view.
 import { test } from 'node:test'

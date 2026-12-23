@@ -1,4 +1,4 @@
-// TES-551 (M2): background runs of custom agents (internal/ai-foundation-design.md §6.4–6.7), the `agents` module.
+// TES-551 (M2): background runs of custom agents, the `agents` module.
 //
 // A run is a row of ai_runs with a resumable loop state (`state`): the transcript after the task, the tool calls the
 // model asked for that have not run yet, and counts. The runner works one step at a time and saves the state after

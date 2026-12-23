@@ -1,4 +1,4 @@
-// 0.37 (TES-372): AI governance per project (internal/PLAN-0.37.md decisions 1–5, 4b, 7): settings and who may change
+// 0.37 (TES-372): AI governance per project: settings and who may change
 // which field, the ai:use permission matrix, the project's model chain, budgets, the AI log (every consumer, refused
 // calls, bodies for admins only, retention), the HTTP routes and MCP tools. Fake providers only: no network.
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on

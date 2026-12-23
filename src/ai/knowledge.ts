@@ -1,4 +1,4 @@
-// 0.37 (A1, TES-373; internal/PLAN-0.37.md decision 8): the knowledge base service. Projects may keep Notion-style pages
+// 0.37 (A1, TES-373): the knowledge base service. Projects may keep Notion-style pages
 // (often on private datasets) that the assistant and MCP agents use as knowledge. Everything here reads with the caller's
 // own access: a dataset outside its scope, a private dataset it may not read, types outside its read scope and private
 // types it was not granted never contribute a result (the dataset view of src/content/service.ts filters them).
