@@ -275,6 +275,21 @@ for (const t of targets) {
     assert.equal(describeApplied(['000_baseline.sql', '001_a.sql', '002_b.sql']), '3 migrations (latest 002_b.sql)', 'a database never squashed')
   })
 
+  test(`${t.engine}: a table or an index added to a stamped database does not stop the next start`, { skip: t.skip }, async () => {
+    const dir = directory(t.engine, { '001_sample.sql': SAMPLE })
+    await squash(t, dir)
+    const open = t.create()
+    let db = open(dir) // a new database: the squashed baseline and its stamp
+    db.exec('CREATE INDEX own_index ON users (name)')
+    db.exec('CREATE TABLE own_table (id TEXT PRIMARY KEY)')
+    const status = migrationStatus(applied(db).map((name) => ({ name })), dir, t.engine, () => schemaChecksum(dump(db)))
+    assert.deepEqual([status.state, status.baseline], ['current', null])
+    db.close()
+    db = open(dir)
+    assert.deepEqual(applied(db), ['000_baseline.sql', 'squash:0.90.0'])
+    db.close()
+  })
+
   test(`${t.engine}: a later squash whose record starts from an earlier squashed baseline replaces its stamp, without its record`, { skip: t.skip }, async () => {
     const first = directory(t.engine, { '001_sample.sql': SAMPLE })
     await squash(t, first) // a release with the squash 0.90.0, and a migration after it

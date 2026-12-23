@@ -149,15 +149,22 @@ export function migrationStatus(rows: { name: string; applied_at?: string | null
   const known = new Set([...files, ...squashes.map((s) => squashMarker(s.version))])
   if (!unknown.length) unknown.push(...names.filter((n) => !known.has(n)))
   const pending = files.filter((f) => !names.includes(f))
-  // Only the baseline applied and no squash to resolve first: the runner checks the schema against the baseline's.
+  // Only a baseline without a stamp, and no squash to resolve first: the runner checks the schema against the baseline's.
   let baseline: MigrationStatus['baseline'] = null
-  if (!out.length && !unknown.length && onlyBaseline(names)) baseline = checksum ? (checksum() === baselineSchema(engine, squashes) ? 'matches' : 'differs') : 'unchecked'
+  if (!out.length && !unknown.length && unprovenBaseline(names, squashes)) baseline = checksum ? (checksum() === baselineSchema(engine, squashes) ? 'matches' : 'differs') : 'unchecked'
   const state = unknown.length || baseline === 'differs' || out.some((s) => s.schema === 'differs') ? 'unknown' : pending.length || out.length ? 'pending' : 'current'
   return { applied, pending, squashes: out, unknown: [...new Set(unknown)].sort(), baseline, state }
 }
 
-/** The applied files are the baseline alone (squash markers aside). */
-const onlyBaseline = (names: string[]) => { const files = names.filter((n) => !isSquashMarker(n)); return files.length === 1 && files[0] === BASELINE }
+/**
+ * The applied files are the baseline alone, and nothing says which baseline that is. The stamp of the last squash says
+ * it: only this baseline, or a schema that was compared with it, gets one. A table or an index added later is fine then.
+ */
+const unprovenBaseline = (names: string[], squashes: SquashRecord[]) => {
+  const files = names.filter((n) => !isSquashMarker(n))
+  const last = squashes.at(-1)
+  return files.length === 1 && files[0] === BASELINE && !(last && names.includes(squashMarker(last.version)))
+}
 
 /**
  * The stamps of earlier squashes whose record this version does not carry: the stamp of the later squash `s` replaces
@@ -234,11 +241,11 @@ export function runMigrations(t: MigrationTarget, dir: string, log: (line: strin
     }
   }
   assertKnownMigrations(applied, [...migrations, ...squashes.map((s) => ({ level: 0, name: squashMarker(s.version), sql: '' }))], t.label)
-  // A database that has applied the baseline alone must have its schema. An older
+  // A database that records a baseline alone, without the stamp of a squash, must have its schema. An older
   // database records the same name for another schema: refused before anything runs on it.
   // Another process may commit a migration between the read of `applied` and the checksum (several processes starting
   // on a new database): a migration and its record commit together, so a second read tells such a schema apart.
-  if (!fresh && onlyBaseline(applied) && t.checksum() !== baselineSchema(t.engine, squashes) && onlyBaseline(t.applied())) {
+  if (!fresh && unprovenBaseline(applied, squashes) && t.checksum() !== baselineSchema(t.engine, squashes) && unprovenBaseline(t.applied(), squashes)) {
     throw new SepareError(500, 'database_schema_unknown', `${t.label} records only ${BASELINE}, but its schema is not that baseline's: it was made by a release older than ${FROZEN_SINCE}, or changed outside the migrations. Nothing was changed`, {
       details: { applied, expected: baselineSchema(t.engine, squashes) },
       hint: `This version upgrades databases of ${FROZEN_SINCE} or later. For a database of 0.83.0 or later, start Separe 0.250.0 on it once, then this version. For an older one, keep it as it is, start this version on a new database (another data directory or Postgres schema), and import your content into it: export each dataset with the version that made the database (\`separe-server dataset export\`), or restore a server backup of 0.83.0 or later. \`separe-server database status\` shows what the database records`,

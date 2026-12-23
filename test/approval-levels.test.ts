@@ -9,8 +9,7 @@
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { migrationSql } from './engines.ts'
 import { securityHarness } from './security-helpers.ts'
 import { decideTask } from './task-helpers.ts'
 import { agents } from '../src/agent/index.ts'
@@ -232,7 +231,7 @@ test('the upgrade: approvals of a text edited since are asked again, the others 
     VALUES (?, ?, 'project', ?, ?, 'T', '', 'B', 'always', 1, 'pending', 'agent', 1, ?, ?)`).run(id, id.replace('_', '-'), pid, pid, at, at)
   ins('ins_edited', '2026-12-02T00:00:00.000Z'); ins('ins_same', '2026-12-01T00:00:00.000Z')
   row('aiinstr:ins_edited', '2026-12-01T12:00:00.000Z'); row('aiinstr:ins_same', '2026-12-01T12:00:00.000Z'); row('review:production:x#publish', nowIso())
-  const sql = readFileSync(join(import.meta.dirname, '../src/store/sqlite/migrations/110_agent_call_approvals.sql'), 'utf8')
+  const sql = migrationSql('sqlite', '110_agent_call_approvals.sql')
   app.admin.db.exec(sql.slice(sql.indexOf('DELETE FROM task_approvals')))
   assert.deepEqual((stmt(app.admin.db, "SELECT task_id FROM task_approvals WHERE rule_id = 'two' ORDER BY task_id").all() as { task_id: string }[]).map((r) => r.task_id), ['aiinstr:ins_same', 'review:production:x#publish'])
 })

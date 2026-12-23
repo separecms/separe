@@ -1191,7 +1191,11 @@ test('layout: tabs and fieldsets group the list; a field joins a tab; the bar co
     expect(await namesIn(tabOf(page, 'seo'))).toEqual(['metaTitle', 'text'])
     const staged = page.getByTestId('builder-dirty')
     await expect(staged).toHaveText('1 unsaved change')
-    if (!narrow(page)) { await page.keyboard.press('Escape'); await expect(page.getByTestId('field-panel')).toHaveCount(0) }
+    if (!narrow(page)) {
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('field-panel')).toHaveCount(0)
+      await expect(mainOf(page, 'text')).toBeFocused() // the closed panel gives the focus back to its row
+    }
     // Alt+↑ moves a field among the fields of its fieldset.
     await mainOf(page, 'updatedAt').focus()
     await page.keyboard.press('Alt+ArrowUp')

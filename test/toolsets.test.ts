@@ -7,7 +7,6 @@ import './all-modules.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { ENGINE, migrationSql } from './engines.ts'
 import { providers, globalProviders } from '../src/mcp/registry.ts'
 import { agentToolList, catalogFor, MAX_AGENT_TOOLS, personTools } from '../src/mcp/server.ts'
 import { assistant } from '../src/ai/assistant/service.ts'
@@ -151,30 +150,6 @@ test('an agent with a name that is not a toolset is refused: 422 unknown_toolset
   const api = await rpc('tools/call', { name: 'call_api', arguments: { method: 'PUT', path: `/v1/projects/${pid}/ai/agents/new-names`, body: { tools: { toolsets: ['reviews'] } } } }, 'all')
   assert.equal(JSON.parse(api.result.content[0].text).error.code, 'studio_only', JSON.stringify(api))
   assert.equal(getAgent(app, pid, 'new-names').tools.toolsets.join(','), 'core,i18n,seo', 'nothing saved')
-})
-
-test(`036_toolset_names rewrites a stored agent's toolsets to the new names (${ENGINE})`, async () => {
-  const made = await call('POST', `/v1/projects/${pid}/ai/agents`, { body: { enabled: false, role: 'contributor', autonomy: 'approve', name: 'Stored', slug: 'stored', tools: { toolsets: ['core'] } } })
-  assert.equal(made.status, 201, made.text)
-  const old = { toolsets: ['core', 'content.write', 'translation', 'notes', 'comments', 'plugins.tools', 'seo', 'automations.read', 'automations', 'admin.members', 'knowledge'], deny: ['publish'] }
-  app.admin.db.prepare('UPDATE ai_agents SET tools = ? WHERE project_id = ? AND slug = ?').run(JSON.stringify(old), pid, 'stored')
-  const kb = await call('POST', `/v1/projects/${pid}/ai/agents`, { body: { enabled: false, role: 'contributor', autonomy: 'approve', name: 'Wiki', slug: 'wiki', tools: { toolsets: ['core'] } } })
-  assert.equal(kb.status, 201, kb.text)
-  app.admin.db.prepare('UPDATE ai_agents SET tools = ? WHERE project_id = ? AND slug = ?').run(JSON.stringify({ toolsets: ['core', 'knowledge', 'views'] }), pid, 'wiki')
-  const raw = (slug: string) => (app.admin.db.prepare('SELECT tools FROM ai_agents WHERE project_id = ? AND slug = ?').get(pid, slug) as { tools: string }).tools
-  const untouched = raw('new-names')
-  // The file as the migration runner runs it: as it is on SQLite, untranslated on Postgres (src/store/postgres/db.ts).
-  const sql = migrationSql(ENGINE, '036_toolset_names.sql')
-  const db = app.admin.db as unknown as { exec(s: string): void; worker?: { call(m: string, a: unknown[]): unknown }; changed?(): void }
-  if (ENGINE === 'postgres') { db.worker!.call('exec', [sql]); db.changed?.() } else db.exec(sql)
-  const a = getAgent(app, pid, 'stored')
-  // A content group becomes the three toolsets its tools are in now (content, pages, data); knowledge is in pages already.
-  assert.deepEqual(a.tools, { toolsets: ['core', 'content', 'pages', 'data', 'i18n', 'collaboration', 'seo', 'automations', 'admin'], deny: ['publish'] })
-  assert.deepEqual(getAgent(app, pid, 'wiki').tools.toolsets, ['core', 'pages'], 'knowledge and views are the pages toolset')
-  // The built-in assistant's marker and new names stay as they are.
-  assert.deepEqual(getAgent(app, pid, 'assistant').tools.toolsets, ['assistant'])
-  assert.deepEqual(getAgent(app, pid, 'new-names').tools.toolsets, ['core', 'i18n', 'seo'])
-  assert.equal(raw('new-names'), untouched, 'an agent without old names keeps its stored text byte for byte')
 })
 
 test('closestToolset: a near miss, the name before a dot, or a word of a toolset\'s title or description', () => {

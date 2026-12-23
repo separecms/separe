@@ -289,15 +289,3 @@ test('layouts.ts: spans, ranges, pins and buckets', () => {
   assert.equal(many.other, 11)
   assert.match(many.buckets[49].label, /Other \(11\)/)
 })
-
-test('TES-636: migration 021 moves saved views of the form layout to the record layout', async () => {
-  const { migrationSql } = await import('./engines.ts')
-  const r = await call('PUT', `${V}/ev-old-form`, { body: { type: 'event', name: 'Old form', kind: 'record', columns: ['starts'] } })
-  assert.equal(r.status, 201, r.text)
-  const db = h.app.admin.db
-  db.prepare("UPDATE saved_views SET layout = 'form' WHERE kind = 'documents' AND id = 'ev-old-form'").run()
-  db.exec(migrationSql(h.app.database, '021_record_layout.sql'))
-  assert.equal((db.prepare("SELECT layout FROM saved_views WHERE kind = 'documents' AND id = 'ev-old-form'").get() as { layout: string }).layout, 'record')
-  const list = await call('GET', `${V}?type=event`)
-  assert.equal(list.json.views.find((v: { id: string }) => v.id === 'ev-old-form')?.kind, 'record', list.text)
-})

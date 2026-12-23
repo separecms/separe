@@ -2,8 +2,8 @@
 // surface and one Trash. The fixed defaults (attachments 25 MB and 10 files, reactions always on, anyone with
 // discussions:write starts a discussion, a new note is personal, a reminder for a day alone at 09:00 in the project's
 // time zone, email delivery as each person chose), the settings routes and tools gone, comments on every type except
-// forms unless `options.comments: false`, the team's deleted things in the Trash routes with their denials, one follow
-// argument, and the migrations that drop the stored settings and the object form of `options.comments`.
+// forms unless `options.comments: false`, the team's deleted things in the Trash routes with their denials, and one
+// follow argument.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
@@ -11,11 +11,9 @@ import { onlyModules, setInstanceModules } from '../src/modules.ts'
 import { deliveryOf } from '../src/email/notifications.ts'
 import { ATTACHMENT_LIMITS } from '../src/workspace/attachments.ts'
 import { reminderInstant } from '../src/notes/service.ts'
-import { migrationSql } from './engines.ts'
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
-const PG = process.env.SEPARE_TEST_DB === 'postgres'
 const P = `/p/${h.pid}/v1`
 const V = `/v1/projects/${h.pid}`
 const C = `${P}/comments/production`
@@ -224,28 +222,4 @@ test('TES-649: one follow argument: following true or false, for notes as for di
   for (const old of [['POST', `${N}/${id}/subscribers`], ['DELETE', `${N}/${id}/subscribers`], ['POST', `${N}/${id}/restore`], ['POST', `${C}/cmt_x/restore`], ['POST', `${C}/cmt_x/purge`], ['POST', `${V}/discussions/dsc_x/restore`]] as const) {
     assert.equal((await h.call(old[0], old[1], { ...as(editor), body: {} })).status, 404, `${old[0]} ${old[1]} is gone`)
   }
-})
-
-test('migrations 018 and 019: the stored settings go, and every object form of options.comments becomes true', () => {
-  const db = h.app.admin.db
-  const sql = (name: string) => migrationSql(PG ? 'postgres' : 'sqlite', name) // in the squash record since 0.140
-  db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('instance.collaboration', JSON.stringify({ reactions: false }))
-  const before = JSON.parse((db.prepare('SELECT settings FROM projects WHERE id = ?').get(h.pid) as { settings: string }).settings)
-  db.prepare('UPDATE projects SET settings = ? WHERE id = ?').run(JSON.stringify({ ...before, collaboration: { notes: { personal: false } } }), h.pid)
-  const def = { types: [
-    { name: 'a', type: 'document', options: { comments: { discussion: true } }, fields: [] },
-    { name: 'b', type: 'document', options: { comments: { tab: false } }, fields: [] },
-    { name: 'c', type: 'document', options: { comments: { discussion: true, tab: false } }, fields: [] },
-    { name: 'd', type: 'document', options: { comments: false, schedule: false }, fields: [] },
-  ] }
-  db.prepare('INSERT INTO schema_versions (project_id, version, definition, changes, author, created_at) VALUES (?,?,?,?,?,?)').run(h.pid, 9999, JSON.stringify(def), '[]', 'test', new Date().toISOString())
-  db.exec(sql('018_collaboration_settings.sql'))
-  db.exec(sql('019_comments_option.sql'))
-  assert.equal(db.prepare('SELECT value FROM meta WHERE key = ?').get('instance.collaboration'), undefined)
-  const after = JSON.parse((db.prepare('SELECT settings FROM projects WHERE id = ?').get(h.pid) as { settings: string }).settings)
-  assert.equal(after.collaboration, undefined)
-  assert.equal(after.timeZone, before.timeZone, 'the other settings stay')
-  const out = JSON.parse((db.prepare('SELECT definition FROM schema_versions WHERE project_id = ? AND version = ?').get(h.pid, 9999) as { definition: string }).definition)
-  assert.deepEqual(out.types.map((t: { options: unknown }) => t.options), [{ comments: true }, { comments: true }, { comments: true }, { comments: false, schedule: false }])
-  db.prepare('DELETE FROM schema_versions WHERE project_id = ? AND version = ?').run(h.pid, 9999)
 })

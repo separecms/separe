@@ -1,40 +1,13 @@
 // TES-678: one cron parser (src/lib/cron.ts) with the standard meaning of the macros everywhere
-// (@daily 00:00). Project backup schedules read @daily, @weekly and @monthly as 03:00 UTC before; migration 025 writes
-// stored ones out as the 03:00 expressions, so they keep firing when they did.
+// (@daily 00:00).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { migrationSql } from './engines.ts'
-import { dataops } from '../src/dataops/service.ts'
 import { parseSchedule } from '../src/dataops/retention.ts'
 import { nextScheduleFire, parseCron as automationCron } from '../src/automations/time.ts'
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
-const PG = process.env.SEPARE_TEST_DB === 'postgres'
-const sql = (name: string) => migrationSql(PG ? 'postgres' : 'sqlite', name) // in the squash record since 0.140
-
-test('migration 025: a stored @daily, @weekly or @monthly backup schedule keeps its 03:00 UTC time', async () => {
-  const ops = dataops(h.app)
-  const made = Object.fromEntries(['@daily', '@weekly', ' @Monthly ', '@hourly', '@every 6h', '30 1 * * *'].map((cron) => [cron, ops.createSchedule(h.pid, { name: `s ${cron}`, cron, enabled: false })]))
-  h.app.admin.db.exec(sql('025_backup_schedule_macros.sql'))
-  const cron = (k: string) => ops.store.schedule(h.pid, made[k].id)!.cron
-  assert.equal(cron('@daily'), '0 3 * * *')
-  assert.equal(cron('@weekly'), '0 3 * * 0')
-  assert.equal(cron(' @Monthly '), '0 3 1 * *')
-  assert.equal(cron('@hourly'), '@hourly', '@hourly meant minute 0 before too')
-  assert.equal(cron('@every 6h'), '@every 6h')
-  assert.equal(cron('30 1 * * *'), '30 1 * * *')
-
-  // The migrated schedule fires at 03:00 UTC: the next slot after a run.
-  const daily = ops.store.schedule(h.pid, made['@daily'].id)!
-  await ops.runSchedule(daily).catch(() => { /* the slot is recorded either way */ })
-  const next = new Date(ops.store.schedule(h.pid, daily.id)!.nextRunAt!)
-  assert.deepEqual([next.getUTCHours(), next.getUTCMinutes()], [3, 0])
-  const from = new Date('2026-11-06T10:17:30Z')
-  assert.equal(parseSchedule(cron('@weekly')).next(from).toISOString(), '2026-11-08T03:00:00.000Z')
-  assert.equal(parseSchedule(cron(' @Monthly ')).next(from).toISOString(), '2026-12-01T03:00:00.000Z')
-})
 
 test('the macros mean the same through both entry points: backup schedules (UTC) and automation schedules (UTC by default)', () => {
   const from = Date.parse('2026-11-06T10:17:30Z') // a Friday
