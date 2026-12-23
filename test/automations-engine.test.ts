@@ -1040,6 +1040,43 @@ test('TES-450: the run-as owner removed or demoted pauses the automation; admins
   assert.equal(svc.get(actx(ownerA), late.id).paused?.code, 'run_as_owner_removed')
 })
 
+test('TES-984: a narrower dataset or type scope of the enabler pauses the automation; the same scope does not', async () => {
+  const person = app.admin.createUser({ email: 'scope-runas@auto.test', name: 'Scoped Runner', status: 'active' })
+  const perms = ['content:read', 'content:write', 'automations:read', 'automations:write'] as const
+  const role = (name: string, types: { read: string[] | null; write: string[] | null } | undefined) => app.identity.store.createRole(project.id, { name, permissions: [...perms], ...(types ? { types } : {}) }).id
+  const become = (roleId: string) => { app.identity.store.setMember(project.id, person.id, 'viewer', roleId); return app.identity.userAccess(project.id, person)! }
+  const def = { trigger: { type: 'manual' as const }, steps: [{ id: 'mk', type: 'content.create', with: { type: 'log', document: { title: 'scoped' } } }] }
+  const paused = (id: string) => svc.get(actx(ownerA), id).paused
+
+  // The enabler writes every type, then only posts: the credential made on enable still writes logs.
+  const wide = become(role('Every type', undefined))
+  const byType = install({ ...def, title: 'Narrowed types' }, wide)
+  const runAs = (svc.get(actx(ownerA), byType.id) as { runAs?: string | null }).runAs!
+  assert.deepEqual(svc.checkRunAs(project.id), [], 'the same scope: nothing changes')
+  become(role('Writes posts', { read: ['*'], write: ['post'] }))
+  const r = await svc.run(actx(ownerA), byType.id, {})
+  assert.equal(r.status, 'failed', 'the guard before a run catches it')
+  assert.equal(r.error?.code, 'automation_paused')
+  assert.equal(paused(byType.id)?.code, 'run_as_owner_demoted')
+  assert.match(paused(byType.id)!.message, /Scoped Runner, who enabled it, may no longer reach every document type/)
+  assert.ok(!app.admin.tokens(project.id).some((t) => t.id === runAs), 'the owned run-as credential is revoked')
+
+  // Enabled within a limited scope: it keeps running, also when the enabler's scope gets wider.
+  const logs = become(role('Writes logs', { read: ['*'], write: ['log'] }))
+  const limited = install({ ...def, title: 'Limited' }, logs)
+  assert.deepEqual(svc.checkRunAs(project.id), [])
+  become(role('Every type again', undefined))
+  assert.deepEqual(svc.checkRunAs(project.id), [])
+  assert.equal(paused(limited.id), null)
+
+  // Datasets: the credential reaches every dataset, the enabler only the trigger's one.
+  const byDataset = install({ ...def, title: 'Narrowed datasets' }, app.identity.userAccess(project.id, person)!)
+  const only = app.identity.store.createRole(project.id, { name: 'Production only', permissions: [...perms], datasets: ['production'] })
+  become(only.id)
+  assert.deepEqual(svc.checkRunAs(project.id).sort(), [byDataset.id, limited.id].sort())
+  assert.match(paused(byDataset.id)!.message, /may no longer reach every dataset/)
+})
+
 test('TES-865 (upgrade): a run-as credential made before submissions needed content:private-fields gets it from its enabler', async () => {
   const form = install({ trigger: { type: 'form.submitted', form: 'lead' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] })
   const tokenId = (svc.get(actx(ownerA), form.id) as { runAs?: string | null }).runAs!
