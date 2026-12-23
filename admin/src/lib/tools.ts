@@ -135,7 +135,7 @@ export const TOOLS: ProjectTool[] = [
   }),
   // TES-586: the team's notes next to the content, personal or shared.
   defineTool({
-    id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', hint: 'Team notes in notebooks: personal or shared, linked to documents, with subscribers, reminders and a discussion', help: 'guides/notes.md',
+    id: 'notes', label: 'Notes', icon: NotebookPen, section: 'work', hint: 'Your notes, the shared notes and the pages you work with, in one list', help: 'guides/notes.md',
     perm: 'content:read', module: 'workspace.notes',
     routes: [{ path: 'notes', screen: screen(() => import('@/screens/notes/NotesPage'), 'NotesPage') }, { path: 'notes/:noteId', screen: screen(() => import('@/screens/notes/NotePage'), 'NotePage') }],
   }),

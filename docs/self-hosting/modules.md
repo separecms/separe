@@ -209,7 +209,7 @@ Every document type except forms takes part, unless its schema says `options.com
 
 **Notes** adds:
 
-- the **Notes** screen (under **Work**), the note page and **Write a note** in `⌘K`;
+- the **Notes** screen (under **Work**), the note page, and the notes among the choices of **New page** and of **New** in Content;
 - the discussion below a note, on the comment routes and tools, also while Comments is off;
 - notices of changes, comments and reminders for a note's subscribers, in the Inbox and by email;
 - **Trash › Notes**: the notes you deleted;

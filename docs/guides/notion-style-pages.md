@@ -10,7 +10,7 @@ It is one type option, `editor`. Pages stay ordinary documents and properties st
 
 Some parts of this page work for every document type, not only Notion-style ones: [database views](notion-style-pages/database-views.md#database-views), [mentions and links](notion-style-pages/connected-pages.md#mentions-and-links), [two-way relations](notion-style-pages/connected-pages.md#two-way-relations), [rollups and formulas](notion-style-pages/connected-pages.md#rollups-and-formulas), [synced blocks](notion-style-pages/connected-pages.md#synced-blocks) and [templates](notion-style-pages/templates.md#templates).
 
-Project [notes](notes.md#icon-cover-and-properties) are pages too, with properties of each note's own. For a documentation tree, read [Knowledge base](knowledge-base.md).
+Project [notes](notes.md#icon-cover-and-properties) look the same, with properties of each note's own ([Note or page](workspace.md#note-or-page)). For a documentation tree, read [Knowledge base](knowledge-base.md).
 
 **On this page**
 

@@ -78,6 +78,9 @@ Posts reuse the [comment error codes](#comment-error-codes): `comment_not_yours`
 - **`403 note_not_yours`**: sharing, making personal or deleting a note that is not yours (deleting a shared note: its author or a project admin).
 - **`403 notebook_not_yours`**: deleting a notebook as neither a project admin nor who created it.
 - **`400 note_needs_person`**: a project token without a person wrote a personal note. Pass `"visibility": "shared"`.
+- **`422 note_copy_target`**: the type to copy a note into is missing, is not a page type (a page tree or the Notion-style editor), has no rich text field, or the credential cannot read it.
+- **`409 note_copy_personal`**: a copy of a personal note without `personal: true`. Others may read the page; ask the author first.
+- **`409 note_copy_does_not_fit`**: the page type does not take everything in the note. `details.page.leftOut` lists it; pass `leaveOut: true` to copy without it.
 - **`409 notebook_exists`**: a notebook with that name exists.
 - **`422 note_title_too_long`**: a title over 200 characters.
 - **`422 note_link_invalid`**: a link (or a relation property) to a document that does not exist or that you may not read, or to a note, an asset or a form submission.

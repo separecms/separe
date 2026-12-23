@@ -10,6 +10,8 @@ Keep a **knowledge base** in a project: a handbook, internal docs, support answe
 - The [AI assistant](ai-assistant.md) answers questions from it, with citations.
 - External agents search and read it over MCP.
 
+For when a note is enough and when to write a page, read [Note or page](workspace.md#note-or-page).
+
 To cite the exact paragraph an answer came from, or to search the text of uploaded PDF and Word files, read [Passages and file text](passages.md).
 
 A knowledge base is ordinary content: a document type with the **`tree` option**. Every page is a document with drafts, publishing, history, references, webhooks, exports and the usual permissions. Add the **`editor` option** for Notion-style pages with icons, covers, properties and saved views ([Notion-style pages](notion-style-pages.md)).

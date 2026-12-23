@@ -45,8 +45,10 @@ import { destinations } from '@/lib/nav-tree'
 import { pluginIcon } from '@/components/plugins/PluginsProvider'
 import { needsDocumentLoad } from '@/lib/csp'
 import { useStructureDestinations } from '@/components/structure/PaletteItems' // WS-J
-import { createDocument } from '@/screens/desk/actions'
+import { createDocument, newDocumentPlace } from '@/screens/desk/actions'
 import { notesApi } from '@/lib/notes' // TES-586
+import { NOTE_KINDS, isPageType, newPageReaders } from '@/lib/pages' // TES-891
+import { useNewPage } from '@/components/templates/useNewPage'
 import { templatesApi, useAllTemplates } from '@/lib/templates' // TES-482 (N1)
 import type { TypeDef } from '@/lib/types'
 import { useTheme } from './theme'
@@ -122,6 +124,8 @@ function pick(rows: Row[], q: string, limit: number): Row[] {
 
 /** What the project source gives the palette: result rows, candidates the palette ranks, and the empty state's groups. */
 interface ProjectRows {
+  /** What the person can create (TES-891): first when the search asks for it. */
+  create: Row[]
   docs: Row[]; submissions: Row[]; docsLoading: boolean; docsError: unknown; pending: boolean
   /** TES-586: notes the person may read whose title or text matches (the notes part), with their icons. */
   notes: Row[]
@@ -217,6 +221,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
   const canRun = p.moduleOn('automations') && p.can('automations:run') && p.can('automations:read')
   const autosQ = useAutomations(p.pid, open && canRun)
   const runnable = useMemo(() => (canRun ? paletteAutomations(autosQ.data) : []), [canRun, autosQ.data])
+  const newPage = useNewPage() // TES-891
   // TES-482 (N1): the templates this person can use: "New <type>" starts from a type's default template, and each
   // template is a row of its own ("New Handbook page: Meeting notes").
   const templatesQ = useAllTemplates(p, open && p.can('content:write'))
@@ -247,25 +252,23 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     const types: Row[] = publicTypes.map((t) => ({ value: `type:${t.name}`, label: t.title ?? t.name, icon: typeIcon(t) as Icon, kind: 'Type', keywords: `${t.name} type`, run: () => go(typeLink(p.to, t, p.site)) }))
     const make = (t: TypeDef, template: string | null) => run(async () => {
       try {
-        const id = template ? (await templatesApi(p).use(template)).id : await createDocument(p, t.name)
+        const id = template ? (await templatesApi(p).use(template)).id : await createDocument(p, t.name, await newDocumentPlace(p, t))
         qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds] }); navigate(p.to('content', t.name, id))
       } catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) }
     })
-    const writable = p.can('content:write') ? publicTypes.filter((t) => !t.singleton && p.canWriteType(t.name)) : []
+    const writable = p.can('content:write') ? [...publicTypes, ...privateTypes.filter(isPageType)].filter((t) => !t.singleton && p.canWriteType(t.name)) : []
     const create: Row[] = [
       ...writable.map((t): Row => {
         const def = tpl?.defaults[t.name] ? tpl.templates.find((x) => x.id === tpl.defaults[t.name]) : undefined
-        return { value: `new:${t.name}`, label: `New ${t.title ?? t.name}`, icon: FilePlus2, kind: 'Create', keywords: `create add ${t.name}`, ...(def ? { hint: `From “${def.title}”` } : {}), run: () => make(t, def?.id ?? null) }
+        return { value: `new:${t.name}`, label: `New ${t.title ?? t.name}`, icon: FilePlus2, kind: 'Create', keywords: `create add ${t.name}${isPageType(t) ? ' new page knowledge base wiki' : ''}`, private: isPrivateType(t), ...(def ? { hint: `From “${def.title}”` } : isPageType(t) ? { hint: newPageReaders(t) } : {}), run: () => make(t, def?.id ?? null) }
       }),
       ...(tpl?.templates ?? []).flatMap((x): Row[] => {
         const t = writable.find((w) => w.name === x.type)
         return t ? [{ value: `new-template:${x.id}`, label: `New ${t.title ?? t.name}: ${x.title}`, icon: LayoutTemplate, kind: 'Template', keywords: `create add template ${t.name} ${x.description ?? ''}`, hint: x.description ?? undefined, run: () => make(t, x.id) }] : []
       }),
     ]
-    // TES-586: write a note (the notes part): a new personal note, opened at once.
-    if (p.moduleOn('workspace.notes') && p.can('content:write')) create.push({ value: 'new:separe.note', label: 'Write a note', icon: NotebookPen, kind: 'Notes', keywords: 'create add note notes notebook memo meeting', run: () => run(async () => {
-      try { const n = await notesApi(p.pid, p.ds).create({ title: '' }); qc.invalidateQueries({ queryKey: ['notes', p.pid, p.ds] }); navigate(p.to('notes', n.id), { state: { fresh: true } }) } catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) }
-    }) })
+    // TES-891: "New page": a note, personal or shared, or a page; each row says who will read it.
+    if (newPage.notes) create.push(...NOTE_KINDS.map((k): Row => ({ value: `new:separe.note.${k.visibility}`, label: `New page: ${k.label.toLowerCase()}`, icon: k.icon as Icon, hint: k.readers, kind: 'New page', keywords: 'create add write a note notes notebook memo meeting', run: () => run(() => newPage.createNote(k.visibility)) })))
     const admin_ = p.can('admin')
     const common: Row[] = [
       ...(pagesSidebar ? [{ value: 'action:pages-sidebar', label: `${pagesSidebar.hidden ? 'Show' : 'Hide'} the page sidebar`, icon: pagesSidebar.hidden ? PanelLeftOpen : PanelLeftClose, shortcut: 'pages.sidebar' as const, kind: 'Pages', keywords: 'toggle sidebar pages tree focus full width', run: () => run(pagesSidebar.toggle) }] : []),
@@ -317,7 +320,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     docs: docRows, submissions: submissionRows, notes: noteRows, docsLoading, docsError: docsQ.error, pending, docsIndexing: typing && !!docsQ.data?.indexing,
     types: rows.types,
     pages: [...rows.tools, rows.allTasks, rows.help, ...rows.forms, ...rows.desk, ...rows.settings, ...rows.helpLinks.slice(1)],
-    actions: [...rows.common, ...rows.automations, ...rows.create, ...rows.more],
+    create: rows.create,
+    actions: [...rows.common, ...rows.automations, ...rows.more],
     // 0.37 (TES-373): typing a question offers it to the assistant.
     ask: assistName && canAsk && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${assistName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : [],
     empty: [
@@ -424,11 +428,14 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const instanceAsk: Row[] = outsideName ? [{ value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', shortcut: 'assistant' as const, kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
   const instanceAskDraft: Row[] = outsideName && outsideAssist.data?.available && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${outsideName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : []
   // Search: static destinations are ranked here; documents and Help docs come from the server.
+  // TES-891: "new page", "write a note": what can be created comes first when the search asks for it, else with the actions.
+  const making = /^(new|write|create|add)\b/i.test(q.trim())
   const found = typing ? {
+    create: making ? pick(project?.create ?? [], q, LIMITS.actions) : [],
     context: contextGroups.map((g) => ({ ...g, rows: pick(g.rows, q, CONTEXT_LIMIT) })),
     types: pick(project?.types ?? [], q, LIMITS.types),
     pages: pick([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
-    actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), global.theme, ...global.appearance], q, LIMITS.actions)],
+    actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), ...(making ? [] : project?.create ?? []), global.theme, ...global.appearance], q, LIMITS.actions)],
   } : null
   // Empty: the project's places (with Server admin for instance admins), or, outside a project, every instance destination.
   const empty = project
@@ -442,7 +449,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const noteRows = project?.notes ?? []
   // The visible rows, in order: the selection follows the list as results arrive.
   const visible: Row[] = typing
-    ? [...found!.context.flatMap((g) => g.rows), ...found!.pages, ...found!.types, ...docRows, ...submissionRows, ...noteRows, ...found!.actions, ...helpRows]
+    ? [...found!.context.flatMap((g) => g.rows), ...found!.create, ...found!.pages, ...found!.types, ...docRows, ...submissionRows, ...noteRows, ...found!.actions, ...helpRows]
     : empty.flatMap((g) => g.rows)
   const values = visible.map((r) => r.value)
   const firstValue = values[0] ?? ''
@@ -477,6 +484,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
               {/* TES-785: the open document's or the selection's actions first. */}
               {found!.context.map((g) => <Group key={g.id} heading={g.heading} rows={g.rows} q={q} testId="palette-context" />)}
               {/* TES-730: the Studio's own places first, then what the search finds in the content. */}
+              <Group heading="Create" rows={found!.create} q={q} testId="palette-create" />
               <Group heading="Pages & settings" rows={found!.pages} q={q} />
               <Group heading="Types" rows={found!.types} q={q} />
               {project?.docsLoading && !docRows.length && !submissionRows.length ? (

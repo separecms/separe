@@ -380,6 +380,9 @@ The answers carry `Cache-Control: private, no-store`. Write routes take `dryRun`
 List and write:
 
 - `GET /p/:projectId/v1/notes/:dataset` → `{ notes, notebooks, page, pageSize, total, pages, sort, order }`. Query: `notebook` (an id, or `none`), `visibility` (`personal` or `shared`), `pinned`, `q`, `linkedTo` (a document id), `page`, `pageSize` (default and at most 200), `sort` (`created`) and `order`. Pinned first, then the newest. `limit` and `offset` answer `400 bad_request`.
+  - `withPages=true` adds `workedOn`: the pages the caller created or changed in the last 90 days, newest first, at most 50. A page is a document of a type with a page tree or the Notion-style editor.
+  - Each has `id`, `type`, `typeTitle`, `title`, `icon`, `readers`, `status`, `editedAt` and `studioUrl`. `readers` is `people` (shared with chosen people), `project` or `website`.
+  - `q` filters the pages by title. The list is empty with `notebook`, `visibility`, `pinned` or `linkedTo`, and for a project token without a person.
 - `POST /p/:projectId/v1/notes/:dataset` → `201 { note }`. Body: `title`, `body` (Portable Text, or Markdown), `notebook`, `visibility` (default `personal`), `pinned`, `links` (document ids), `subscribers` (user ids), `icon`, `cover`, `properties`.
 - `GET /p/:projectId/v1/notes/:dataset/:id` → `{ note }` with `body`, `cover`, `properties`, `subscriberList` and `reminders`.
 - `PATCH /p/:projectId/v1/notes/:dataset/:id` → `{ note }`. Body: any of `title`, `body`, `icon`, `cover`, `properties` (the full list), `notebook` (`null`: none), `visibility` (the author only), `pinned`, `links` (the full list), `ifRevisionID`. `null` removes the icon, the cover or the properties.
@@ -389,6 +392,11 @@ List and write:
   - `properties` is `[{ "name", "kind", "value"?, "options"?, "to"? }]`. `kind` is one of `text`, `number`, `checkbox`, `date`, `url`, `select`, `multiSelect`, `person`, `relation`.
 - `DELETE /p/:projectId/v1/notes/:dataset/:id` → `{ deleted, remindersCancelled }`. The author, or a project admin for a shared note. The note goes to the [Trash](documents.md#comments-notes-and-discussions-in-the-trash) (`kind: "notes"`), which restores it.
 - `POST /p/:projectId/v1/notes/:dataset/:id/revisions/restore` → `{ note }`. Body: `revision` (a rev from the document history), and `fields` (any of `title`, `body`, `icon`, `cover`, `properties`) or `block` (`{ "field": "body", "key": "<_key>" }`).
+- `POST /p/:projectId/v1/notes/:dataset/:id/copy` → `201 { page }`: copies the note into a new draft of a page type. The note's author only; the caller needs to create and read the type.
+  - Body: `type`, and optionally `parent` (a page id of the same type), `site`, `lang`, `personal` and `leaveOut`.
+  - `dryRun: true` → `{ dryRun, page, needs }`. `page` has `type`, `typeTitle`, `title`, `parent`, `readers` and `leftOut` (`[{ what, count, how }]`, where `how` is `left_out` or `plain_text`). `needs` names what the copy asks you to confirm.
+  - `personal: true` confirms that others may read the copy of a personal note (else `409 note_copy_personal`).
+  - `leaveOut: true` confirms that what does not fit is left out (else `409 note_copy_does_not_fit`).
 - `GET /p/:projectId/v1/notes/:dataset/type` → `{ type }`: the note type as the page editor uses it (title, body, icon, cover and `extraProperties`, with the project's mention targets).
 
 Notebooks:

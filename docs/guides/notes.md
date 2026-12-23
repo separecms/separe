@@ -8,7 +8,7 @@ Keep the team's notes next to the content: meeting notes, decisions, checklists 
 
 A note is a page like a [Notion-style page](notion-style-pages.md): a cover image, an emoji icon, its own properties and the text.
 
-Each note is **personal** (only you can read it) or **shared** with the project. Websites, GROQ queries, `llms.txt`, sitemaps, webhooks and the search index never see notes.
+Each note is **personal** (only you can read it) or **shared** with the project. When to write a note and when a page of a knowledge base: [Note or page](workspace.md#note-or-page). Websites, GROQ queries, `llms.txt`, sitemaps, webhooks and the search index never see notes.
 
 Notes are a part of the [Workspace module](../self-hosting/modules.md#workspace-workspace-on-by-default), off until an instance admin turns them on in **Server admin › Modules & plugins**. They do not need Comments.
 
@@ -49,9 +49,11 @@ Sign in as `demo@example.com` and open **Notes** in the sidebar (under **Work**)
 
 ## Write a note
 
-1. Open **Notes** in the sidebar, or press `⌘K` and pick **Write a note**.
-2. Click **Write a note**. A new personal note opens, in the notebook you filter by.
+1. Open **Notes** in the sidebar.
+2. Click **New page** and pick **Personal note** or **Shared note**. The note opens, in the notebook you filter by.
 3. Type the title, press `Enter` and write. Changes save as you type.
+
+`⌘K` starts one too: type "new page". The menu also offers the pages of your knowledge bases ([Note or page](workspace.md#note-or-page)).
 
 The body is the [page editor](notion-style-pages/studio.md#the-page-editor) of Notion-style pages:
 
@@ -104,11 +106,11 @@ When a file is deleted:
 ### The Notes screen
 
 - **Notebooks** sit in a row above the notes: **All notebooks**, each notebook with its count, and **No notebook**. With a notebook selected, **Notebook options** at the end of the row edits or deletes it.
-- **Shared** and **Personal** filter by who can read a note. The search box finds words in titles and text.
-- Notes show as cards, newest first, grouped by date: **Pinned**, **Today**, **Yesterday**, **This week**, **This month**, then by month.
-- A card shows the icon and the title, the start of the text, the author, the date, the notebook and the number of comments.
+- **Shared notes**, **Personal notes** and **Pages you work with** filter the list. The search box finds words in the titles and text of notes and in the titles of pages.
+- Your notes, the shared notes and the [pages you work with](workspace.md#see-them-together) show as cards, newest first, grouped by date: **Pinned**, **Today**, **Yesterday**, **This week**, **This month**, then by month.
+- A card says what it is and who reads it. A note's card also shows the start of the text, the author, the date, the notebook and the number of comments.
 - The `⌘K` palette finds notes by the words in their title or text, under **Notes**.
-- The **⋯** menu of a card pins the note, moves it to a notebook, shares it or makes it personal, or deletes it.
+- The **⋯** menu of a card pins the note, moves it to a notebook, shares it or makes it personal, copies it to a page, or deletes it.
 
 Cards sit in a grid on wide screens and in a list on a phone.
 
@@ -141,6 +143,8 @@ Everyone who uses notes sees every notebook. A notebook's name says nothing abou
 - **Shared**: everyone in the project who uses notes reads it. People with `content:write` edit it.
 
 Only the author shares a note or makes it personal again. Making a shared note personal removes the other subscribers.
+
+The author can also [copy a note to a page](workspace.md#copy-a-note-to-a-page) of a knowledge base.
 
 The author's own agent credential (MCP OAuth or a personal agent token) reads and writes the author's personal notes, as the author. A project token without a person writes shared notes only.
 

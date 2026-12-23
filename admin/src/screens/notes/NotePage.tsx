@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { BellRing, Check, Clock, CopyPlus, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useProjectMembers } from '@/lib/queries'
@@ -44,6 +44,7 @@ import { DiscussionSection } from '@/components/comments/Discussion'
 import { DocumentPage } from '@/screens/editor/DocumentPage'
 import { HISTORY_PARAM, HISTORY_REVISIONS, HistoryView, type RestorePart } from '@/screens/editor/HistoryView'
 import { useAutosave } from '@/screens/editor/useAutosave'
+import { CopyToPageDialog, useCopyTargets } from './CopyToPageDialog'
 import { NoteNotFound } from './NotesPage'
 
 const NONE = '__none'
@@ -143,6 +144,8 @@ export function NotePage() {
     } catch (e) { toastError(e) }
   }
 
+  const canCopy = useCopyTargets().length > 0 && !!note?.can.share // the author's alone, like sharing
+  const [copying, setCopying] = useState(false)
   const historyOpen = sp.has(HISTORY_PARAM)
   const openHistory = (rev?: string) => setSp((cur) => { const n = new URLSearchParams(cur); n.set(HISTORY_PARAM, rev ?? HISTORY_REVISIONS); return n })
 
@@ -160,6 +163,7 @@ export function NotePage() {
   return (
     <FormCtx.Provider value={formCtx}>
       <div className="flex h-full min-h-0 flex-col" data-testid="note-page" data-note={note.id}>
+        {copying && <CopyToPageDialog note={note} onClose={() => setCopying(false)} />}
         {/* 2026-12-21: one way back, the Studio's breadcrumb (the arrow before it led to the same place); the title is the page's <h1> */}
         <ScreenTitle>{doc.title || 'Untitled note'}</ScreenTitle>
         <header className="flex min-h-12 items-center gap-2 border-b px-4 py-2 sm:px-6">
@@ -178,6 +182,7 @@ export function NotePage() {
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Note actions" data-testid="note-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => openHistory()}><History />Versions</DropdownMenuItem>
+                {canCopy && <DropdownMenuItem onSelect={() => void autosave.flush().then(() => setCopying(true), toastError)} data-testid="note-page-copy"><CopyPlus />Copy to a page…</DropdownMenuItem>}
                 {note.can.delete && <DropdownMenuItem variant="destructive" onSelect={() => void remove()} data-testid="note-page-delete"><Trash2 />Delete note</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
