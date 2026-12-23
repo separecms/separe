@@ -15,12 +15,13 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
   groups: ['Project', 'Content and AI', 'People and access', 'Data and safety', 'Delivery and extensions'].map((g) => ({ id: g, label: g })),
   strict: true,
   nodes: [
-    { id: 'general', label: 'General', icon: Settings2, group: 'Project', use: 'schema:write', hint: 'Name, project ID, default dataset, archive and delete' },
+    { id: 'general', label: 'General', icon: Settings2, group: 'Project', use: 'schema:write', hint: 'Name, project ID, time zone, default dataset, brand, archive and delete' },
     { id: 'websites', label: 'Websites', icon: MonitorSmartphone, group: 'Project', use: 'schema:write', hint: 'Connect a website: its address, draft previews and sites' },
     { id: 'languages', label: 'Languages & URLs', icon: Languages, group: 'Project', hint: 'Languages, fallbacks, URL structure, trailing slash, which types the sitemap lists and redirects',
       pages: [{ id: 'languages', label: 'Languages & URLs', use: 'schema:write' }, { id: 'redirects', label: 'Redirects', use: 'content:publish' }] },
     { id: 'structure', label: 'Structure', icon: PanelsTopLeft, group: 'Project', use: 'schema:write', hint: 'The navigation editors see in Content' },
-    { id: 'media', label: 'Media', icon: Image, group: 'Content and AI', use: 'admin', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
+    { id: 'media', label: 'Media', icon: Image, group: 'Content and AI', use: 'admin', hint: 'Image optimization and presets, photo metadata, upload limits, alt text, social embeds and the map style of map fields', // QQ; TES-961: two tabs
+      pages: [{ id: 'media', label: 'Media' }, { id: 'embeds', label: 'Embeds and maps', hint: 'Social embeds, the Meta app token, the map style and its attribution' }] },
     // TES-891: everything the feeds module publishes, in one place: the website's feeds, and the custom ones.
     { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds of the website, custom XML, JSON and CSV feeds, where they are served and WebSub',
       pages: [{ id: 'website', label: 'Website feeds' }, { id: 'custom', label: 'Custom feeds' }] },
@@ -37,8 +38,8 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
     { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'People and access', use: 'preview:share', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
       pages: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },
     // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
-    { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',
-      pages: [{ id: 'tokens', label: 'Tokens', use: 'admin' }, { id: 'connections', label: 'Connections' }, { id: 'cors', label: 'CORS origins', use: 'admin' }, { id: 'webhooks', label: 'Webhooks', use: 'admin' }] },
+    { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, the public API description (schema and llms.txt), CORS origins and webhooks',
+      pages: [{ id: 'tokens', label: 'Tokens', use: 'admin' }, { id: 'connections', label: 'Connections', hint: 'MCP clients and the public API description (schema.json and llms.txt)' }, { id: 'cors', label: 'CORS origins', use: 'admin' }, { id: 'webhooks', label: 'Webhooks', use: 'admin' }] },
     // TES-517 (A3): delivery only. The log and the suppression list are Insights › Email log (lib/tools.ts).
     { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, branding and the domain check' },
     // TES-517 (A4): the project's module switches (they were at the bottom of General) and its plugins on one page, as in

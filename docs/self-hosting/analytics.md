@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Analytics
@@ -419,7 +419,7 @@ A steady stream of denials means an agent keeps trying something it may not do. 
 
 Change them in one of these places:
 
-- **Analytics › Settings**: the **Recording** section, and the rules in its **Alerts** section;
+- **Analytics › Settings**: the **Recording** section, and the rules in its **Alerts** section. Sampling, the slow query threshold, **Log reads** and **Log agents' requests** are under **Advanced**, which opens by itself when one is not the default;
 - `PATCH /v1/projects/:projectId/analytics/settings`, which merges;
 - `settings.analytics` in `PATCH /v1/projects/:projectId`, which replaces.
 

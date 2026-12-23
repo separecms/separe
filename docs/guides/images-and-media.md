@@ -112,6 +112,8 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT" \
       } } }'
 ```
 
+The page shows the switches; the numbers, the upload limits and **Show PDFs in the browser** are under **Advanced**, which opens by itself when a value is not the default.
+
 Invalid values are refused with `400 invalid_media_settings`. Its `hint` lists every setting.
 
 - **`delivery.optimize`, `delivery.maxDimension`, `delivery.quality`** (defaults `true`, `2560`, `80`): [optimized delivery](images-and-media/delivery.md#optimized-delivery) of plain image URLs. 256–8192 px, quality 1–100.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Error codes: general, content and delivery
@@ -196,7 +196,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 502 | `mt_provider_error` | The translation model answered with the wrong number of translations. |
 | 422 | `embed_provider_not_allowed` | Embed URL from a provider outside `providers`. |
 | 422 | `embed_not_embeddable` | The provider says the post does not exist, is private or may not be embedded; use another link or save `{ url }` only. |
-| 422 | `embed_token_required` | Instagram or Facebook refused a request without a Meta app token; set one in Settings › Media › Social embeds. |
+| 422 | `embed_token_required` | Instagram or Facebook refused a request without a Meta app token; set one in Settings › Media › Embeds and maps. |
 | 422 | `invalid_embed_settings` | A Meta app token that is not 10–512 characters without spaces, or an unknown embed setting. |
 | 502 | `embed_failed`, `geocode_failed` | oEmbed / geocoding upstream failure (timeout, bad response). |
 | 503 | `geocode_disabled` | Address search is off on this server (Server admin › Site address › Address search). |

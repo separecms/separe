@@ -1,4 +1,4 @@
-// TES-385: Settings › Media, the map style of map fields (settings.map; src/maps/settings.ts). Default OpenFreeMap (vector
+// TES-385: Settings › Media › Embeds and maps, the map style of map fields (settings.map; src/maps/settings.ts). Default OpenFreeMap (vector
 // tiles from OpenStreetMap data, no key); OpenFreeMap's other styles; or any MapLibre style URL (MapTiler, Stadia, a
 // self-hosted one) with `{key}` filled from the API key. A new style host is added to the Studio's CSP on save, so the
 // page loads again when the hosts change.
@@ -43,7 +43,7 @@ function toSettings(f: Form): Record<string, unknown> {
 const originOf = (u: string | undefined) => { try { return u ? new URL(u.replaceAll('{key}', 'k')).origin : '' } catch { return '' } }
 const hostsOf = (m: MapSettings | null | undefined) => [originOf(m?.style), ...(m?.origins ?? [])].filter(Boolean).sort().join(' ')
 
-/** Settings › Media › Maps (TES-517, A3: it was its own settings section): the map style of map fields. */
+/** Settings › Media › Embeds and maps › Maps: the map style of map fields. */
 export function MapSettingsSection() {
   const p = useProject()
   const qc = useQueryClient()
@@ -80,7 +80,6 @@ export function MapSettingsSection() {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!customInvalid) save() }} id="maps" className="scroll-mt-6 space-y-1" aria-labelledby="media-maps" data-testid="map-settings">
-      {/* The same section heading as Image optimization, Uploads, Image presets and Social embeds on this page. */}
       <h2 id="media-maps" className="text-base font-medium">Maps</h2>
       <fieldset disabled={ro} className="divide-y">
         <SettingRow label="Map style" htmlFor="map-preset" description={<>Vector maps from OpenStreetMap data, served by <a className="underline underline-offset-2" href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> without a key. Or use any MapLibre style, such as MapTiler or Stadia Maps.</>}>
@@ -108,9 +107,10 @@ export function MapSettingsSection() {
             </SettingRow>
           </>
         )}
-        <SettingRow label="Extra attribution" htmlFor="map-attribution" description="Shown in the map's credits next to the style's own (OpenStreetMap and the tile provider are credited automatically).">
+        {/* TES-961: a built-in style brings its own credits; a text stored with one stays in view, because the map shows it. */}
+        {(f.preset === 'custom' || !!f.attribution || !!map?.attribution) && <SettingRow label="Extra attribution" htmlFor="map-attribution" description="Shown in the map's credits next to the style's own (OpenStreetMap and the tile provider are credited automatically).">
           <Input id="map-attribution" value={f.attribution} onChange={(e) => set('attribution', e.target.value)} placeholder="Optional" />
-        </SettingRow>
+        </SettingRow>}
         <SettingRow label="Preview" description={newHost && dirty ? 'A new style host is allowed after you save.' : 'Drag and zoom to check labels and detail.'}>
           <div className="relative isolate h-56 overflow-hidden rounded-lg border bg-muted/40" data-testid="map-preview">
             <Suspense fallback={<Skeleton className="size-full rounded-none" />}>

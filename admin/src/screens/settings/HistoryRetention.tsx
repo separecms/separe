@@ -1,5 +1,5 @@
 // WS-R (TES-014): revision history on Settings › Data retention (TES-517 B14; it was part of General): what stays beyond
-// the age limit (saved with PATCH …/retention, TES-527), how autosaves are grouped, and the "Clean up now" preview/confirm dialog.
+// the age limit (saved with PATCH …/retention, TES-527) and the "Clean up now" preview/confirm dialog.
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { History, Loader2, Trash2 } from 'lucide-react'
@@ -29,7 +29,8 @@ const key = (pid: string) => ['history-retention', pid] as const
 
 /**
  * How revisions are kept beyond the age limit (which is a row of the list above): the newest revisions that always
- * stay, how autosaves are grouped in the History panel, the last clean-up and "Clean up now".
+ * stay, the last clean-up and "Clean up now". How autosaves are grouped is set over the API (TES-970): only a value
+ * that is not the default is said here.
  */
 export function RevisionHistoryCard({ readOnly }: { readOnly: boolean }) {
   const p = useProject()
@@ -38,33 +39,31 @@ export function RevisionHistoryCard({ readOnly }: { readOnly: boolean }) {
   const status = useQuery({ queryKey: key(p.pid), queryFn: () => p.papi.get<{ history: Status }>('/retention').then((r) => r.history), staleTime: 30_000 }) // TES-715: part of GET …/retention
   const saved = status.data?.settings
   const [keep, setKeep] = useState('')
-  const [group, setGroup] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (saved) { setKeep(String(saved.keepLast)); setGroup(String(saved.groupWindowMinutes)) } }, [saved?.keepLast, saved?.groupWindowMinutes])
+  useEffect(() => { if (saved) setKeep(String(saved.keepLast)) }, [saved?.keepLast])
   const k = Math.round(Number(keep))
-  const g = Math.round(Number(group))
-  const invalid = keep === '' || group === '' || !(k >= 1 && k <= 100000) || !(g >= 0 && g <= 1440)
-  const dirty = !!saved && (k !== saved.keepLast || g !== saved.groupWindowMinutes)
+  const invalid = keep === '' || !(k >= 1 && k <= 100000)
+  const dirty = !!saved && k !== saved.keepLast
   const save = async () => {
     setBusy(true)
     try {
-      // TES-527: what stays is retention, saved through the one retention route (PATCH …/retention, like the list
-      // above); how the History panel groups edits is a project setting.
-      if (k !== saved!.keepLast) await p.papi.send('/retention', { method: 'PATCH', body: { historyKeepLast: k } })
-      if (g !== saved!.groupWindowMinutes) await p.papi.patchProject({ settings: { history: { groupWindowMinutes: g } } })
+      // TES-527: what stays is retention, saved through the one retention route (PATCH …/retention, like the list above).
+      await p.papi.send('/retention', { method: 'PATCH', body: { historyKeepLast: k } })
       await Promise.all([qc.invalidateQueries({ queryKey: qk.project(p.pid) }), qc.invalidateQueries({ queryKey: key(p.pid) }), qc.invalidateQueries({ queryKey: ['retention', p.pid] })])
       toast.success('Revision history saved')
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <SectionCard id="revision-history" title="Revision history" description="Every save is a revision you can compare and restore. The age limit is in the list above; these decide what stays anyway and how the History panel reads.">
+    <SectionCard id="revision-history" title="Revision history" description="Every save is a revision you can compare and restore. The age limit is in the list above; this decides what stays anyway.">
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5"><Label htmlFor="history-keep">Always keep the newest (per document)</Label><Input id="history-keep" type="number" inputMode="numeric" min={1} max={100000} value={keep} onChange={(e) => setKeep(e.target.value)} disabled={readOnly || !saved} className="tabular-nums" /></div>
-          <div className="space-y-1.5"><Label htmlFor="history-group">Group autosaves within (minutes)</Label><Input id="history-group" type="number" inputMode="numeric" min={0} max={1440} value={group} onChange={(e) => setGroup(e.target.value)} disabled={readOnly || !saved} className="tabular-nums" /></div>
         </div>
         <p className="text-xs text-muted-foreground">A revision is deleted only when it is older than the age limit and not among the newest revisions of its document. Current and release-pinned revisions always stay.</p>
-        {!readOnly && <SaveBar variant="inline" dirty={dirty} saving={busy} disabled={invalid} onReset={() => { setKeep(String(saved!.keepLast)); setGroup(String(saved!.groupWindowMinutes)) }} saveTestId="history-save" />}
+        {saved && saved.groupWindowMinutes !== 10 && (
+          <p className="text-xs text-muted-foreground" data-testid="history-group">{saved.groupWindowMinutes ? `The History panel groups edits less than ${saved.groupWindowMinutes} minutes apart` : 'The History panel does not group edits'} (set over the API; the default is 10 minutes).</p>
+        )}
+        {!readOnly && <SaveBar variant="inline" dirty={dirty} saving={busy} disabled={invalid} onReset={() => setKeep(String(saved!.keepLast))} saveTestId="history-save" />}
       </form>
       {!readOnly && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2 text-sm">

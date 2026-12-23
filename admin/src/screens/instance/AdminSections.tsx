@@ -1,6 +1,6 @@
 // TES-825: Server admin pages made of former pages. Site address holds Search engines (TES-765) and Address search
-// (TES-655); Sign-in methods holds Sessions (TES-429). Each part keeps its own form, Save and agent path (get_settings /
-// update_settings, scope instance, sections searchEngines, geocode and sessions); its heading is an <h2> under the
+// (TES-655) and Social embeds (TES-971); Sign-in methods holds Sessions (TES-429). Each part keeps its own form, Save and agent path (get_settings /
+// update_settings, scope instance, sections searchEngines, geocode, embeds and sessions); its heading is an <h2> under the
 // page's <h1>. Each part has its anchor (#<part>), and the ⌘K palette finds it.
 import { useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
@@ -8,6 +8,7 @@ import { HeadingLevel } from '@/components/app/layout'
 import { SiteAddressPanel } from './SiteAddressPage'
 import { SearchEnginesPanel } from './SearchEnginesPage'
 import { GeocodePanel } from './GeocodePage'
+import { InstanceSocialEmbedPanel } from '../settings/SocialEmbedSettings'
 import { SignInMethodsPanel } from './SignInMethodsPage'
 import { SessionsPanel } from './SessionsPage'
 
@@ -27,13 +28,15 @@ export function PagePart({ id, children }: { id: string; children: ReactNode }) 
   )
 }
 
-/** Server admin › Site address: the address, then what search engines may index, then the address search of map fields. */
+/** Server admin › Site address: the address, then what search engines may index, then the outside services every
+ * project uses: the address search of map fields and the token of social embeds (TES-971). */
 export function SitePanel() {
   return (
     <>
       <SiteAddressPanel />
       <PagePart id="search-engines"><SearchEnginesPanel /></PagePart>
       <PagePart id="address-search"><GeocodePanel /></PagePart>
+      <PagePart id="social-embeds"><InstanceSocialEmbedPanel /></PagePart>
     </>
   )
 }

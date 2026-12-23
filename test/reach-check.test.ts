@@ -212,7 +212,7 @@ test('POST /v1/reach-probe: off by default (404 probe_not_served), switched on S
   const offRes = await call('POST', '/v1/reach-probe', { anonymous: true, body })
   assert.equal(offRes.status, 404)
   assert.equal(offRes.json.error.code, 'probe_not_served')
-  assert.match(offRes.json.error.hint, /Site address/)
+  assert.match(offRes.json.error.hint, /site-address\/serve-probe/)
   assert.equal((await call('GET', '/v1/instance/site-address')).json.serveProbe.enabled, false)
   // Turning it on is an instance admin's change (Server admin › Site address).
   const member = await h.member('editor-probe@example.com', 'editor')

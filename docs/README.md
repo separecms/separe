@@ -137,7 +137,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Build types in the Studio](guides/content-modeling/studio.md) | The **Add document type** wizard and the type builder. |
 | [Structure](guides/structure.md) | The Studio's navigation in code with `defineStructure`, deployed with the schema. |
 | [Page builder](guides/page-builder.md) | Arrays of section objects with previews and presets; rendering them. |
-| [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
+| [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Embeds and maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
 | [User profiles and author pages](guides/profiles.md) | A profile per person with an audience per field, custom profile fields, public profiles and author archives. |
 | [Workspace](guides/workspace.md) | The module with comments, discussions and notes: when to write a note and when a page, its three switches, what they share and who sees what. |
 | [Comments](guides/comments.md) | Private comment threads on a document, a field or a block: replies, `@mentions`, reactions, the side panel, Waiting for me, notifications, MCP tools. An optional module, turned on per type. |

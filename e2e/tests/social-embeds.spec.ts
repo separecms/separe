@@ -1,6 +1,6 @@
 // TES-388: social embeds in the Studio. A pasted post link resolves (mocked here) into a card from the stored snapshot
 // (provider, author, handle, date, text) without loading the provider's script, and the snapshot is saved in the draft.
-// Settings › Media › Social embeds sets and removes the write-only Meta app token in a project of its own.
+// Settings › Media › Embeds and maps sets and removes the write-only Meta app token in a project of its own.
 import { test, expect, uid, type APIRequestContext } from '../support/fixtures.ts'
 import { draft, openShowcase, poll } from '../support/showcase.ts'
 
@@ -76,7 +76,7 @@ test('social embed: the card shows the stored thumbnail; Refresh replaces it and
 
 test('social embed: a refused resolve keeps the link and explains the error', async ({ page, api }) => {
   await page.route('**/v1/projects/*/embed/resolve', (route) => route.fulfill({ status: 422, contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'embed_token_required', message: 'Instagram refused the request without an app token (HTTP 400)', hint: 'Add a Meta app token in Settings › Media › Social embeds' } }) }))
+    body: JSON.stringify({ error: { code: 'embed_token_required', message: 'Instagram refused the request without an app token (HTTP 400)', hint: 'Add a Meta app token in Settings › Media › Embeds and maps' } }) }))
   const id = await openShowcase(page, api, 'Content')
   const embed = page.locator('[data-path="video"]')
   await embed.getByRole('textbox').fill(url)
@@ -92,12 +92,13 @@ async function newProject(api: APIRequestContext) {
   return (await res.json()).project.id as string
 }
 
-test('Settings › Media › Social embeds: set and remove the Meta app token, no horizontal scroll', async ({ page, api }) => {
+test('Settings › Media › Embeds and maps: set and remove the Meta app token, no horizontal scroll', async ({ page, api }) => {
   const pid = await newProject(api)
-  await page.goto(`/admin/p/${pid}/production/settings/media`)
+  await page.goto(`/admin/p/${pid}/production/settings/media/embeds`)
   const section = page.getByTestId('social-embed-settings')
   await expect(section.getByRole('heading', { name: 'Social embeds' })).toBeVisible()
   await expect(section.getByTestId('embed-token-source')).toContainText('No token')
+  await expect(page.getByLabel('Default for every project')).toHaveCount(0) // TES-971: Server admin › Site address
   const input = section.getByLabel('This project')
   await input.fill('1234567890|abcdef0123456789')
   await section.getByRole('button', { name: 'Save token' }).first().click()
@@ -110,4 +111,16 @@ test('Settings › Media › Social embeds: set and remove the Meta app token, n
   await expect(section.getByTestId('embed-token-source')).toContainText('No token')
   // The mobile project runs this at phone width.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('Server admin › Site address › Social embeds: the default token of every project', async ({ page, api }) => {
+  await page.goto('/admin/instance/site#social-embeds')
+  const part = page.getByTestId('instance-social-embeds')
+  try {
+    await part.getByLabel('Default for every project').fill('9876543210|abcdef0123456789')
+    await part.getByRole('button', { name: 'Save token' }).click()
+    await expect(part.getByText('Set 9876…6789')).toBeVisible()
+    await part.getByRole('button', { name: 'Remove' }).click()
+    await expect(part.getByText('Not set')).toBeVisible()
+  } finally { await api.patch('/v1/instance/embed/settings', { data: { metaToken: null } }) }
 })

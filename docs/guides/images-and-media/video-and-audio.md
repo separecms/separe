@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Media library: files, video and audio
@@ -45,7 +45,7 @@ Files are served from `/files/<projectId>/<dataset>/<sha1>.<ext>`.
 - **Media play inline.** See [File kinds](library.md#file-kinds) for every detected type and its metadata.
 - **PDFs download** when they are opened from another site, such as a link on your website. They open inline only in the Studio's own viewer.
   - A PDF cannot carry a Content-Security-Policy, because browsers' PDF viewers stop working under one. So it is not shown as a page on the CMS domain, where the Studio session lives.
-  - A project can allow it: **Settings › Media › Show PDFs in the browser** (`settings.media.inlinePdf: true`).
+  - A project can allow it: **Settings › Media › Advanced › Show PDFs in the browser** (`settings.media.inlinePdf: true`).
   - PDFs are never framed by other sites (`X-Frame-Options: SAMEORIGIN`).
   - To show PDFs inline on your website, serve them from your site's own domain, or open them with a viewer such as pdf.js.
 - **Previews.** PDF and video previews (`metadata.thumbnail.url`) are served from `/thumbs/<projectId>/<dataset>/<sha1>.webp`.

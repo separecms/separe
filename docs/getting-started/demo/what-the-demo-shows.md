@@ -481,6 +481,7 @@ The private wiki of Kestrel Labs, a team of 14 ([Notion-style pages](../../guide
 - **A contractor without HR pages:** Jonas has the custom role **Contractor**. He reads the wiki and the directory but no HR policy ([Access control](../../guides/access-control.md)).
 - **Talk:** a comment on the exact words *VPN already set up*, a forum with a pinned closure notice and answered questions, and notes of the operations team ([Discussions](../../guides/discussions.md), [Notes](../../guides/notes.md)).
 - **Templates:** *How to …* is the default for new wiki pages, next to an incident review and a meeting template.
+- **A time zone:** Europe/Berlin in **Settings › General**, so days and reminders follow the team's office.
 - **The dashboard:** pages due for review, recent edits, comments for you and a note that points to the forum and the notebook.
 
 ### Agent knowledge base
