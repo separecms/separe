@@ -1,7 +1,7 @@
 ## An automation with a chosen credential keeps within its enabler's scope
 
 Summary:
-- An automation that runs as a chosen token is paused when the person who enabled it may no longer reach the datasets or document types the token reaches.
+- Breaking: an automation that runs as a chosen token is paused when the person who enabled it may no longer reach the datasets or document types the token reaches.
 
 ### Security
 - **A chosen `runAs.credential` is checked after enabling too.** Its datasets and document types were compared with the enabler's only when the automation was enabled. When the enabler's role was narrowed later, the automation kept writing what the person no longer may. The check before each run and every minute pauses it now (`run_as_owner_demoted`), as it does for a credential Separe created.

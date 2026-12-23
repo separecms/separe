@@ -1044,6 +1044,7 @@ GET /v1/projects/:pid/roles  tier=open anonymous=401:unauthorized reader=ok
 POST /v1/projects/:pid/roles  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
 DELETE /v1/projects/:pid/roles/:id  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
 PATCH /v1/projects/:pid/roles/:id  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
+POST /v1/projects/:pid/roles/check  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/routes/rebuild  tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/schema  tier=open anonymous=401:unauthorized reader=ok
 PATCH /v1/projects/:pid/schema  tier=agent dry anonymous=401:unauthorized reader=403:forbidden

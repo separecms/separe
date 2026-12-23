@@ -53,13 +53,14 @@ test('R11: get_project_context and GET /v1/projects/:pid return the same scope o
   assert.equal(route.status, 200)
   const tool = await mcp(scoped.secret, 'get_project_context', { setup: false })
   assert.ok(tool.ok, JSON.stringify(tool.data))
-  assert.deepEqual(Object.keys(tool.data.scope).sort(), ['datasets', 'types'])
+  assert.deepEqual(Object.keys(tool.data.scope).sort(), ['datasets', 'types', 'writeScopes'])
+  assert.deepEqual(tool.data.scope.writeScopes, []) // no limit on documents or fields (TES-583)
   assert.deepEqual(tool.data.scope, route.json.scope)
   assert.deepEqual(tool.data.scope.types, { read: ['*'], write: ['post'] })
   assert.deepEqual(tool.data.scope.datasets, [ds.name])
   // Unrestricted tokens: every dataset and type (no private content, C15 read ["*"]), on both paths.
-  assert.deepEqual((await mcp(agentA.secret, 'get_project_context', { setup: false })).data.scope, { datasets: null, types: { read: ['*'], write: null } })
-  assert.deepEqual((await get(`/v1/projects/${pid}`, agentA.secret)).json.scope, { datasets: null, types: { read: ['*'], write: null } })
+  assert.deepEqual((await mcp(agentA.secret, 'get_project_context', { setup: false })).data.scope, { datasets: null, types: { read: ['*'], write: null }, writeScopes: [] })
+  assert.deepEqual((await get(`/v1/projects/${pid}`, agentA.secret)).json.scope, { datasets: null, types: { read: ['*'], write: null }, writeScopes: [] })
 })
 
 test('R6: the review queue is the same on both paths, and proposals whose draft is gone leave it', async () => {
