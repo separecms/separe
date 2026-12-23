@@ -133,6 +133,7 @@ const RECORDED: [RegExp, string][] = [
   [/^(POST|PATCH|PUT|DELETE) \/p\/:pid\/:ver\/assets\/(images|files|import|:dataset)(\/.*)?$/, CONTENT],
   [/^POST \/v1\/projects\/:pid\/media\/rewrite-urls$/, CONTENT], [/^POST \/v1\/projects\/:pid\/embeds\/refresh$/, CONTENT],
   [/^POST \/p\/:pid\/:ver\/forms\/:dataset\/:type$/, CONTENT], [/^PATCH \/p\/:pid\/:ver\/forms\/:dataset\/:type\/submissions$/, CONTENT],
+  [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/copy$/, CONTENT], // TES-891: the new page; the note does not change
   [/^(POST|DELETE) \/p\/:pid\/:ver\/forms\/:dataset\/:type\/submissions\/:id\/notes(\/:key)?$/, CONTENT], // TES-486: notes are submission metadata
   [/^POST \/p\/:pid\/:ver\/forms\/:dataset\/:type\/submissions\/delete$/, 'submissions.erased'],
   [/^POST \/p\/:pid\/:ver\/(taxonomies|tree)\/:dataset\/:type\/(import|merge|move|delete|sync-structure)$/, CONTENT],
