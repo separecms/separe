@@ -295,7 +295,8 @@ test('production keeps private types: anonymous readers and public tokens never 
   const ds = app.dataset(app.project(pid))
   const count = (access: any, q: string) => app.content.query({ project: app.project(pid), ds, access }, q, {}, 'drafts').result
   for (const email of ['demo@example.com', 'mira@example.com', 'leo@example.com']) {
-    assert.equal(count(as(email), 'count(*[_type == "handbook"])'), HANDBOOK_PAGES.length, email)
+    // One more for the owner: "Freelancer rates" is restricted to a member who left (src/cli/seed/leaving.ts).
+    assert.equal(count(as(email), 'count(*[_type == "handbook"])'), HANDBOOK_PAGES.length + (email === 'demo@example.com' ? 1 : 0), email)
     assert.equal(count(as(email), `count(*[_type in ${FORM_LIST}])`), DEMO_SUBMISSIONS.length, email)
   }
   assert.deepEqual([count(as('lena@example.com'), 'count(*[_type == "handbook"])'), count(as('lena@example.com'), `count(*[_type in ${FORM_LIST}])`)], [0, 0], 'the translator reads neither')

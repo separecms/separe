@@ -198,6 +198,7 @@ Content-Type: application/json
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
 - requested reviews before publishing (`publish_review`, id `publish:<reviewId>`): people decide them, whoever asked may cancel ([Agents and reviews](../../guides/approvals.md#agents-and-reviews));
 - automation approval steps (`automation_step`, id `step:<taskId>`);
+- planned publishing whose planner may not publish it (`publish_waiting`, id `waiting:schedule:<scheduleId>` or `waiting:release:<dataset>:<releaseId>`): people decide it ([Whose right it runs with](../../guides/releases.md#whose-right-it-runs-with));
 - single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
 - custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **All tasks › AI proposals** ([AI proposals](../../guides/ai-agents.md#ai-proposals));
 

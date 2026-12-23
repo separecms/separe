@@ -23,8 +23,9 @@ import { newTxId, nowIso } from '../lib/ids.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { can, expand, limitsReads, reportedTypes, UNRESTRICTED, type Access, assertCan } from '../auth/permissions.ts'
 import { privacyOf, isPrivateDoc, readsSubmissions, formSubmissionsForbidden } from '../content/visibility.ts'
-import { ReleaseStore, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
+import { ReleaseStore, type Planner, type WaitingCode, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
 import { RELEASE_ID } from './perspective.ts'
+import { plannerAccess, plannerOf, waitingView } from './planner.ts' // TES-981
 import { diffDocuments } from './diff.ts'
 import { activeFreeze } from '../content/freeze.ts' // TES-536
 import { assertContentWritable } from '../content/gate.ts' // WS-G, TES-878: archived projects and frozen datasets are read-only
@@ -152,6 +153,9 @@ export interface VersionInput {
   ifRevisionID?: string
 }
 
+/** What the scheduler did with one plan; `waiting`: held back for a person (error: why). */
+interface Ran { id: string; ok: boolean; error?: string; waiting?: true }
+
 class ReleaseService {
   app: App
   store: ReleaseStore
@@ -266,8 +270,8 @@ class ReleaseService {
   /**
    * TES-850: a release that holds restricted documents the caller may not open is changed as a whole (published,
    * scheduled, archived, reverted) only by someone who may open every one: 403 release_hidden_documents, with how many
-   * (never which). Release managers who are not invited do not publish content they cannot see. The scheduler checks
-   * the person who scheduled it when it runs (SharingService.assertScheduled).
+   * (never which). Release managers who are not invited do not publish content they cannot see. The scheduler
+   * checks whoever planned it when it runs (runDue).
    */
   #assertNoHidden(ctx: Ctx, versions: ReleaseVersion[]) {
     const n = this.#hiddenCount(ctx, versions)
@@ -305,8 +309,11 @@ class ReleaseService {
 
   /** The API shape of a release. */
   view(r: Release, documentCount?: number) {
-    return { ...r, perspective: `release:${r.id}`, ...(documentCount !== undefined ? { documentCount } : {}) }
+    return { ...r, waiting: waitingView(r.waiting), perspective: `release:${r.id}`, ...(documentCount !== undefined ? { documentCount } : {}) }
   }
+
+  /** The API shape of a single-document schedule. */
+  scheduleView<T extends DocumentSchedule>(s: T) { return { ...s, waiting: waitingView(s.waiting) } }
 
   // ------------------------------------------------------------------ reads
   list(ctx: Ctx, opts: { states?: ReleaseState[] } = {}) {
@@ -418,7 +425,7 @@ class ReleaseService {
     return {
       id,
       releases: versions.map((v) => ({ release: this.view(this.store.release(ctx.ds.id, v.releaseId)!), action: v.action, rev: v.rev, updatedAt: v.updatedAt })),
-      schedules: this.store.schedules(ctx.ds.id, { documentId: id, states: ['scheduled', 'failed'] }),
+      schedules: this.store.schedules(ctx.ds.id, { documentId: id, states: ['scheduled', 'failed'] }).map((s) => this.scheduleView(s)),
     }
   }
 
@@ -426,7 +433,7 @@ class ReleaseService {
   membership(ctx: Ctx) {
     this.#need(ctx, 'content:read')
     const titles = new Map(this.store.list(ctx.ds.id, OPEN).map((r) => [r.id, r]))
-    const docs: Record<string, { releaseId: string; title: string; state: ReleaseState; publishAt: string | null; action: string }[]> = {}
+    const docs: Record<string, { releaseId: string; title: string; state: ReleaseState; publishAt: string | null; action: string; waiting?: true }[]> = {}
     const raw = this.app.store.load(ctx.ds)
     // 0.63 review: a page that only exists in a release is judged on its version (it may sit under a private page).
     const inheriting = privacyOf(this.app.schemas.get(ctx.project.id)).inheriting
@@ -440,12 +447,12 @@ class ReleaseService {
     }
     for (const v of this.store.openMembership(ctx.ds.id).filter(visible)) {
       const r = titles.get(v.releaseId)
-      if (r) (docs[v.documentId] ??= []).push({ releaseId: r.id, title: r.title, state: r.state, publishAt: r.publishAt, action: v.action })
+      if (r) (docs[v.documentId] ??= []).push({ releaseId: r.id, title: r.title, state: r.state, publishAt: r.publishAt, action: v.action, ...(r.waiting ? { waiting: true } : {}) })
     }
-    const schedules: Record<string, { id: string; action: string; runAt: string }[]> = {}
+    const schedules: Record<string, { id: string; action: string; runAt: string; waiting?: true }[]> = {}
     for (const s of this.store.schedules(ctx.ds.id, { states: ['scheduled'] })) {
       const d = raw.get(s.documentId) ?? raw.get(`drafts.${s.documentId}`)
-      if (d && this.app.content.canRead(ctx, d)) (schedules[s.documentId] ??= []).push({ id: s.id, action: s.action, runAt: s.runAt })
+      if (d && this.app.content.canRead(ctx, d)) (schedules[s.documentId] ??= []).push({ id: s.id, action: s.action, runAt: s.runAt, ...(s.waiting ? { waiting: true } : {}) })
     }
     return { documents: docs, schedules }
   }
@@ -731,7 +738,7 @@ class ReleaseService {
     const versions = this.store.versions(ctx.ds.id, id)
     if (opts.dryRun) return { dryRun: true, ...this.#check(ctx, r, versions, undefined, opts.review) }
     if (!versions.length) throw new SepareError(422, 'release_empty', `Release ${id} has no documents`, { hint: 'Add documents first (add_to_release)' })
-    if (!opts.scheduled) this.#assertNoHidden(ctx, versions) // TES-850: the scheduler checks who scheduled it instead
+    if (!opts.scheduled) this.#assertNoHidden(ctx, versions) // TES-850: runDue checks whoever planned it instead (TES-981)
     const raw = this.app.store.load(ctx.ds)
     const before = new Map(versions.map((v) => [v.documentId, (raw.get(v.documentId)?._rev as string | undefined) ?? null]))
     const txId = newTxId()
@@ -746,9 +753,6 @@ class ReleaseService {
     let result
     try {
       this.#assertNoEmbargo(ctx, versions) // TES-559: every embargoed document named at once (the write refuses the first anyway)
-      // TES-852: the scheduler publishes a restricted or locked document only while who scheduled the release may edit it.
-      if (opts.scheduled) this.app.sharing.assertScheduled(ctx, versions.map((v) => v.documentId), r.scheduledBy ?? r.createdBy)
-      if (opts.scheduled) this.#assertScheduledSubmissions(ctx, versions.map((v) => v.type), r.scheduledBy ?? r.createdBy) // TES-910
       // TES-482 (N3): a scheduled publish notifies the people it newly mentions in the name of who scheduled it.
       result = this.app.content.publishVersions(ctx, this.#items(versions), { transactionId: txId, inTransaction: finish, review: { ...opts.review, releaseId: id }, ...(opts.scheduled ? { mentionsBy: r.scheduledBy ?? r.createdBy } : {}) })
       if (!result.transactionId) this.store.transaction(finish) // every version was an unpublish of an offline document
@@ -778,14 +782,14 @@ class ReleaseService {
   schedule(ctx: Ctx, id: string, input: { publishAt?: string; timezone?: string | null; /** TES-584 */ reviewException?: { reason: unknown } } = {}) {
     this.#need(ctx, 'content:publish')
     const r = this.#release(ctx, id)
-    if (r.state !== 'active') throw this.#state(r, 'schedule')
+    if (r.state !== 'active' && !r.waiting) throw this.#state(r, 'schedule') // TES-981: one that waits for a person is planned again
     const raw = input.publishAt ?? r.publishAt
     if (!raw) throw new SepareError(422, 'publish_at_required', 'Scheduling needs publishAt', { hint: 'Pass "publishAt": "2026-12-01T09:00:00Z" (ISO, UTC or with an offset)' })
     const publishAt = isoTime(raw, 'publishAt')
     if (Date.parse(publishAt) <= Date.now()) throw new SepareError(422, 'publish_at_in_past', `publishAt ${publishAt} is in the past`, { hint: 'Pick a future time, or publish it now (sanity.action.release.publish)' })
     const versions = this.store.versions(ctx.ds.id, id)
     this.#assertScope(ctx, versions, 'content:publish') // WS-Y (Y-09): the scheduler publishes with full rights later
-    this.#assertEditable(ctx, versions) // TES-852: and checks the lock again against who scheduled it
+    this.#assertEditable(ctx, versions) // TES-852: and asks at the due time whether whoever scheduled it still may (TES-981)
     this.#assertNoEmbargo(ctx, versions, publishAt) // TES-559: not before an embargo (checked again when it runs)
     const exception = input.reviewException
     const report = this.#check(ctx, r, versions, publishAt, exception ? { exception } : undefined)
@@ -795,7 +799,7 @@ class ReleaseService {
         details: report.error ?? report.documents.filter((d) => !d.valid).map((d) => ({ documentId: d.id, errors: d.errors })), hint: 'Fix the listed documents (validate_release shows them), then schedule again',
       })
     }
-    this.store.update(ctx.ds.id, id, { state: 'scheduled', releaseType: 'scheduled', publishAt, timezone: input.timezone !== undefined ? zone(input.timezone) : r.timezone, error: null, scheduledBy: ctx.access.author }, ['active'])
+    this.store.update(ctx.ds.id, id, { state: 'scheduled', releaseType: 'scheduled', publishAt, timezone: input.timezone !== undefined ? zone(input.timezone) : r.timezone, error: null, scheduledBy: ctx.access.author, planner: plannerOf(this.app, ctx.access) }, [r.state])
     if (exception) this.app.reviews.except(ctx, this.#changes(ctx, versions), exception, id) // TES-584: holds when the scheduler publishes it
     const out = this.store.release(ctx.ds.id, id)!
     this.#audit(ctx, 'release.scheduled', out, { publishAt })
@@ -820,7 +824,7 @@ class ReleaseService {
   /**
    * TES-501: move a release to another time (the calendar's drag, MCP reschedule_calendar_entry). A scheduled release
    * stays scheduled: the same checks as scheduling it (content:publish, every document in the caller's scope, a future
-   * time, a valid release). An active release with a planned time only changes its plan (content:write, like editing it).
+   * time, a valid release), and the caller is its planner from then on (TES-981). An active release with a planned time only changes its plan (content:write, like editing it).
    * `dryRun` runs every check and writes nothing.
    */
   reschedule(ctx: Ctx, id: string, input: { publishAt?: string; timezone?: string | null }, opts: { dryRun?: boolean } = {}) {
@@ -834,6 +838,7 @@ class ReleaseService {
     const versions = this.store.versions(ctx.ds.id, id)
     if (r.state === 'scheduled') {
       this.#assertScope(ctx, versions, 'content:publish')
+      this.#assertEditable(ctx, versions) // TES-981: whoever moves it is its planner
       this.#assertNoEmbargo(ctx, versions, publishAt) // TES-559
       const report = this.#check(ctx, r, versions, publishAt)
       this.#assertReviewed(ctx, id, versions, report)
@@ -845,7 +850,7 @@ class ReleaseService {
     } else this.#assertScope(ctx, versions, 'content:write')
     const change = { from: r.publishAt, to: publishAt }
     if (opts.dryRun) return { dryRun: true, release: this.view({ ...r, publishAt, timezone, releaseType: 'scheduled' }, versions.length), ...change }
-    if (!this.store.update(ctx.ds.id, id, { releaseType: 'scheduled', publishAt, timezone, error: null }, [r.state])) throw this.#state(this.#release(ctx, id), 'reschedule')
+    if (!this.store.update(ctx.ds.id, id, { releaseType: 'scheduled', publishAt, timezone, error: null, ...(r.state === 'scheduled' ? { scheduledBy: ctx.access.author, planner: plannerOf(this.app, ctx.access) } : {}) }, [r.state])) throw this.#state(this.#release(ctx, id), 'reschedule')
     const out = this.store.release(ctx.ds.id, id)!
     this.#audit(ctx, 'release.rescheduled', out, change)
     if (out.state === 'scheduled') {
@@ -936,7 +941,7 @@ class ReleaseService {
    * as a dry run (permissions, a locked type, the corrections log), then the note, then the schedule. A refused schedule
    * adds no note.
    */
-  scheduleDocument(ctx: Ctx, input: { documentId?: string; action?: 'publish' | 'unpublish'; at?: string; timezone?: string | null; correction?: unknown; /** TES-584 */ reviewException?: { reason: unknown } }): DocumentSchedule & { correction?: Correction } {
+  scheduleDocument(ctx: Ctx, input: { documentId?: string; action?: 'publish' | 'unpublish'; at?: string; timezone?: string | null; correction?: unknown; /** TES-584 */ reviewException?: { reason: unknown } }): ReturnType<ReleaseService['scheduleView']> & { correction?: Correction } {
     this.#need(ctx, 'content:publish')
     const docId = String(input.documentId ?? '').replace(/^drafts\./, '')
     if (!BASE_DOC_ID.test(docId)) throw new SepareError(400, 'invalid_id', 'documentId is required', { hint: '{ "documentId": "<id>", "action": "publish", "at": "2026-12-01T09:00:00Z" }' })
@@ -948,10 +953,8 @@ class ReleaseService {
     const raw = this.app.store.load(ctx.ds)
     const pub = raw.get(docId), draft = raw.get(`drafts.${docId}`)
     const doc = draft ?? pub
-    if (!doc || !this.app.content.canRead(ctx, doc) || (pub && !this.app.content.canRead(ctx, pub))) throw documentNotFound(docId)
-    if (!can(ctx.access, 'content:publish', ctx.ds.name, doc._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${doc._type}" documents`)
-    const locked = this.app.sharing.refusal(ctx, doc, 'edit') // TES-852: a restricted or locked document by who may edit it
-    if (locked) throw locked
+    if (!doc) throw documentNotFound(docId)
+    this.#assertDocument(ctx, docId)
     assertTypesUnlocked(this.app, ctx.project.id, [doc._type]) // TES-684: a locked type's documents are not scheduled
     if (!schedulingEnabled(this.app.schemas.get(ctx.project.id).get(doc._type))) { // 0.29: options.schedule false
       throw new SepareError(422, 'scheduling_disabled', `"${doc._type}" documents cannot be scheduled (the type sets options.schedule to false)`,
@@ -974,10 +977,10 @@ class ReleaseService {
       correction = (this.app.store.load(ctx.ds).get(`drafts.${docId}`)?.[log] as Correction[] | undefined)?.[0]
     }
     if (planned && exception) this.app.reviews.except(ctx, [version()!], exception)
-    const s = this.store.createSchedule({ id: `sch_${randomUUID().replace(/-/g, '').slice(0, 16)}`, projectId: ctx.project.id, datasetId: ctx.ds.id, documentId: docId, action, runAt, timezone: zone(input.timezone), createdBy: ctx.access.author })
+    const s = this.store.createSchedule({ id: `sch_${randomUUID().replace(/-/g, '').slice(0, 16)}`, projectId: ctx.project.id, datasetId: ctx.ds.id, documentId: docId, action, runAt, timezone: zone(input.timezone), createdBy: ctx.access.author }, plannerOf(this.app, ctx.access))
     this.#audit(ctx, 'schedule.created', null, { scheduleId: s.id, documentId: docId, action, runAt, ...(correction ? { correction: true } : {}) })
     this.onScheduleChange?.()
-    return correction ? { ...s, correction } : s
+    return this.scheduleView(correction ? { ...s, correction } : s)
   }
 
   /**
@@ -1012,7 +1015,7 @@ class ReleaseService {
       const d = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)
       // TES-450: the type of a deleted document is unknown, so its schedule is only shown to callers who read every type.
       return d ? this.app.content.canRead(ctx, d) : !limitsReads(ctx.access) && !this.app.content.hiddenIn(ctx).has(s.documentId) // TES-556
-    })
+    }).map((s) => this.scheduleView(s))
   }
 
   cancelSchedule(ctx: Ctx, scheduleId: string) {
@@ -1027,12 +1030,13 @@ class ReleaseService {
     if (!this.store.updateSchedule(s.id, { state: 'cancelled' }, ['scheduled', 'failed'])) throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} is ${s.state}`)
     this.#audit(ctx, 'schedule.cancelled', null, { scheduleId: s.id, documentId: s.documentId, action: s.action })
     this.onScheduleChange?.()
-    return this.store.schedule(s.id)!
+    return this.scheduleView(this.store.schedule(s.id)!)
   }
 
   /**
    * TES-501: move a pending (or failed) single-document schedule to another time, with the checks of making it
-   * (content:publish on the type, a readable document, a type that allows scheduling, a future time). `dryRun` writes nothing.
+   * (content:publish on the type, a readable document, a type that allows scheduling, a future time). The caller is its
+   * planner from then on (TES-981). `dryRun` writes nothing.
    */
   rescheduleDocument(ctx: Ctx, scheduleId: string, input: { at?: string; timezone?: string | null }, opts: { dryRun?: boolean } = {}) {
     this.#need(ctx, 'content:publish')
@@ -1057,18 +1061,18 @@ class ReleaseService {
     if (s.action === 'publish' && draft) this.#assertScheduleAfterEmbargo(ctx, s.documentId, draft, pub, runAt) // TES-559
     const timezone = input.timezone !== undefined ? zone(input.timezone) : s.timezone
     const change = { from: s.runAt, to: runAt }
-    if (opts.dryRun) return { dryRun: true, schedule: { ...s, runAt, timezone, state: 'scheduled' as const, error: null }, ...change }
-    if (!this.store.moveSchedule(s.id, runAt, timezone)) throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} already ran or was cancelled`)
+    if (opts.dryRun) return { dryRun: true, schedule: { ...s, runAt, timezone, state: 'scheduled' as const, error: null, plannedBy: ctx.access.author, waiting: null }, ...change }
+    if (!this.store.moveSchedule(s.id, runAt, timezone, plannerOf(this.app, ctx.access))) throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} already ran or was cancelled`)
     this.#audit(ctx, 'schedule.rescheduled', null, { scheduleId: s.id, documentId: s.documentId, action: s.action, runAt, ...change })
     this.onScheduleChange?.()
-    return { dryRun: false, schedule: this.store.schedule(s.id)!, ...change }
+    return { dryRun: false, schedule: this.scheduleView(this.store.schedule(s.id)!), ...change }
   }
 
   // ------------------------------------------------------------------ scheduler
   /**
    * System context the scheduler publishes with (revisions are authored by "system:scheduler"). TES-910: with
    * content:private-fields, so private fields and form submissions publish as scheduled; form submissions only while who
-   * scheduled them may still read them (#assertScheduledSubmissions).
+   * scheduled them may still read them (mayPublish).
    */
   systemCtx(project: Project, ds: Dataset): Ctx {
     const access: Access = { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['content:read', 'content:write', 'content:publish', 'assets:write', 'content:private-fields']), datasets: null, types: UNRESTRICTED, author: SCHEDULER }
@@ -1076,16 +1080,50 @@ class ReleaseService {
   }
 
   /**
-   * TES-910: the scheduler writes form submissions (visitors' personal data) only while the person or token who scheduled
-   * the change still holds content:private-fields in the dataset; else 403 form_submissions_forbidden, which fails the
-   * release or schedule visibly (release.failed / schedule.failed, an email to who scheduled it).
+   * TES-981: why `ctx`'s access may not publish these versions or this document (the checks of planning it now), or null.
+   * TES-910: form submissions (visitors' personal data) also need content:private-fields.
    */
-  #assertScheduledSubmissions(ctx: Ctx, types: Iterable<string>, by: string | null | undefined) {
-    const forms = privacyOf(this.app.schemas.get(ctx.project.id)).forms
-    const form = [...types].find((t) => forms.has(t))
-    if (!form) return
-    const who = this.app.sharing.accessOf(ctx.project.id, by)
-    if (!who || !readsSubmissions(who, ctx.ds.name)) throw formSubmissionsForbidden(form, true)
+  mayPublish(ctx: Ctx, what: { release: string } | { schedule: DocumentSchedule }): SepareError | null {
+    try {
+      assertCan(ctx.access, 'content:publish', ctx.ds.name)
+      let types: string[]
+      if ('release' in what) {
+        const versions = this.store.versions(ctx.ds.id, what.release)
+        this.#assertScope(ctx, versions, 'content:publish')
+        this.#assertEditable(ctx, versions)
+        types = versions.map((v) => v.type)
+      } else {
+        const raw = this.app.store.load(ctx.ds), id = what.schedule.documentId
+        const doc = raw.get(`drafts.${id}`) ?? raw.get(id)
+        if (!doc) return null // gone: the run says so
+        this.#assertDocument(ctx, id)
+        types = [doc._type]
+      }
+      const forms = privacyOf(this.app.schemas.get(ctx.project.id)).forms
+      const form = types.find((t) => forms.has(t))
+      if (form && !readsSubmissions(ctx.access, ctx.ds.name)) throw formSubmissionsForbidden(form, true)
+      return null
+    } catch (e) {
+      if (e instanceof SepareError && e.status < 500) return e
+      throw e
+    }
+  }
+  /** The caller reads the document (both versions), may publish its type, and may edit it when it is restricted or locked (TES-852). */
+  #assertDocument(ctx: Ctx, docId: string) {
+    const raw = this.app.store.load(ctx.ds)
+    const pub = raw.get(docId), draft = raw.get(`drafts.${docId}`)
+    const doc = draft ?? pub
+    if (!doc || !this.app.content.canRead(ctx, doc) || (pub && !this.app.content.canRead(ctx, pub))) throw documentNotFound(docId)
+    if (!can(ctx.access, 'content:publish', ctx.ds.name, doc._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${doc._type}" documents`)
+    const locked = this.app.sharing.refusal(ctx, doc, 'edit')
+    if (locked) throw locked
+  }
+  /** TES-981: why the plan may not run now: everybody whose right it needs must be able to publish it. */
+  #heldBack(ctx: Ctx, planner: Planner, what: Parameters<ReleaseService['mayPublish']>[1]): WaitingCode | null {
+    const who = plannerAccess(this.app, ctx.project.id, planner)
+    if (who === null) return null
+    if (typeof who === 'string') return who
+    return who.every((access) => !this.mayPublish({ ...ctx, access }, what)) ? null : 'planner_not_allowed'
   }
 
   /** Undefined for archived projects: their schedules wait (and publish on the first run after unarchiving). */
@@ -1098,32 +1136,45 @@ class ReleaseService {
     return project && ds ? this.systemCtx(project, ds) : undefined
   }
 
-  /** Publish every due release and run every due single-document schedule. Idempotent: state guards run inside the commit. */
-  runDue(now = new Date()): { releases: { id: string; ok: boolean; error?: string }[]; schedules: { id: string; ok: boolean; error?: string }[] } {
-    const out = { releases: [] as { id: string; ok: boolean; error?: string }[], schedules: [] as { id: string; ok: boolean; error?: string }[] }
+  /**
+   * Publish every due release and run every due single-document schedule. Idempotent: state guards run inside the commit.
+   * TES-981: a plan whose planner may not publish it (every document of a release) is held back whole and waits for a
+   * person (`waiting: true`): it never runs by itself after that.
+   */
+  runDue(now = new Date()): { releases: Ran[]; schedules: Ran[] } {
+    const out = { releases: [] as Ran[], schedules: [] as Ran[] }
     const iso = now.toISOString()
     for (const r of this.store.dueReleases(iso)) {
       const ctx = this.#ctxFor(r.datasetId, r.projectId)
       if (!ctx) continue
+      const held = this.#heldBack(ctx, this.store.releasePlanner(r), { release: r.id })
+      if (held) {
+        if (this.store.holdRelease(ctx.ds.id, r.id, { since: nowIso(), code: held })) this.#audit(ctx, 'release.waiting', this.store.release(ctx.ds.id, r.id)!, { reason: held, publishAt: r.publishAt })
+        out.releases.push({ id: r.id, ok: false, waiting: true, error: held })
+        continue
+      }
       try { this.publish(ctx, r.id, { scheduled: true }); out.releases.push({ id: r.id, ok: true }) } catch (e) { out.releases.push({ id: r.id, ok: false, error: errorOf(e).code }) }
     }
     for (const s of this.store.dueSchedules(iso)) {
       const ctx = this.#ctxFor(s.datasetId, s.projectId)
       if (!ctx) continue
+      const held = this.#heldBack(ctx, this.store.schedulePlanner(s), { schedule: s })
+      if (held) {
+        if (this.store.holdSchedule(s.id, { since: nowIso(), code: held })) this.#audit(ctx, 'schedule.waiting', null, { scheduleId: s.id, documentId: s.documentId, action: s.action, reason: held, runAt: s.runAt })
+        out.schedules.push({ id: s.id, ok: false, waiting: true, error: held })
+        continue
+      }
       out.schedules.push(this.#runSchedule(ctx, s))
     }
     return out
   }
 
-  #runSchedule(ctx: Ctx, s: DocumentSchedule): { id: string; ok: boolean; error?: string } {
+  #runSchedule(ctx: Ctx, s: DocumentSchedule): Ran {
     const txId = newTxId()
     let claimed = false
     try {
-      this.app.sharing.assertScheduled(ctx, [s.documentId], s.createdBy) // TES-852: who scheduled it may still edit it
-      const cur = this.app.store.load(ctx.ds)
-      this.#assertScheduledSubmissions(ctx, [String((cur.get(`drafts.${s.documentId}`) ?? cur.get(s.documentId))?._type ?? '')], s.createdBy) // TES-910
       const w = this.app.content.actions(ctx, [{ actionType: s.action, id: s.documentId }], {
-        mentionsBy: s.createdBy, // TES-482 (N3): new mentions are notified in the name of who scheduled it
+        mentionsBy: s.plannedBy, // TES-482 (N3): new mentions are notified in the name of who scheduled it
         transactionId: txId,
         inTransaction: () => {
           claimed = this.store.updateSchedule(s.id, { state: 'done', transactionId: txId })
@@ -1142,7 +1193,7 @@ class ReleaseService {
       try { this.#scheduleWebhook(ctx, this.store.schedule(s.id) ?? { ...s, state: 'failed', error }, 'schedule.failed') } catch { /* the schedule's state is what counts */ }
       // TES-530: and gets one email (switch publishing.failed), naming the document only when they may read it.
       try {
-        notifyPublishFailed(this.app, ctx.project, ctx.ds, { scheduledBy: s.createdBy, key: `schedule-failed:${s.id}:${s.runAt}`, action: s.action === 'unpublish' ? 'unpublish' : 'publish', error: error.message, path: tasksView('schedules'),
+        notifyPublishFailed(this.app, ctx.project, ctx.ds, { scheduledBy: s.plannedBy, key: `schedule-failed:${s.id}:${s.runAt}`, action: s.action === 'unpublish' ? 'unpublish' : 'publish', error: error.message, path: tasksView('schedules'),
           what: (access) => {
             const raw = this.app.store.load(ctx.ds)
             const doc = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)
@@ -1154,6 +1205,27 @@ class ReleaseService {
     }
   }
 
+  /**
+   * TES-981: a person publishes (or unpublishes) what a waiting schedule planned, now and with their own right. `rev`:
+   * the draft they looked at. The schedule is closed in the same transaction.
+   */
+  runWaiting(ctx: Ctx, scheduleId: string, opts: { rev?: string; dryRun?: boolean } = {}) {
+    this.#need(ctx, 'content:publish')
+    const s = this.store.schedule(scheduleId)
+    if (!s || s.datasetId !== ctx.ds.id || s.state !== 'scheduled' || !s.waiting) throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} does not wait for a person`, { hint: 'list_schedules shows what is planned and what waits' })
+    this.#assertDocument(ctx, s.documentId)
+    const txId = newTxId()
+    const action = { actionType: s.action, id: s.documentId, ...(s.action === 'publish' && opts.rev ? { ifDraftRevisionId: opts.rev } : {}) }
+    if (opts.dryRun) { this.app.content.actions(ctx, [action], { dryRun: true }); return s }
+    const w = this.app.content.actions(ctx, [action], {
+      transactionId: txId,
+      inTransaction: () => { if (!this.store.updateSchedule(s.id, { state: 'done', transactionId: txId })) throw new SepareError(409, 'schedule_state', `Schedule ${s.id} was decided meanwhile`, { hint: 'Reload the Inbox' }) },
+    })
+    if (!w.transactionId) this.store.updateSchedule(s.id, { state: 'done' })
+    this.#audit(ctx, `schedule.${s.action === 'publish' ? 'published' : 'unpublished'}`, null, { scheduleId: s.id, documentId: s.documentId, transactionId: w.transactionId || null })
+    return this.store.schedule(s.id)!
+  }
+
   // ------------------------------------------------------------------ deleted documents (TES-519)
   /**
    * After a committed write that deletes documents, on every delete path (they all commit through ContentService):
@@ -1161,6 +1233,7 @@ class ReleaseService {
    *    leave the open releases, so publishing a release does not create it again. The versions are kept with its Trash
    *    row; a restore puts them back (restorePlan, restoreVersions);
    *  - a discarded draft cancels the pending publishes of the document: there is nothing left for them to publish.
+   * A schedule that waits for a person is done when its document was published (or taken offline) another way.
    * A scheduled release that loses a version stays scheduled and publishes the rest.
    */
   #onCommit(ctx: Ctx, w: PreparedWrite) {
@@ -1172,9 +1245,14 @@ class ReleaseService {
       if (!raw.has(base) && !raw.has(`drafts.${base}`)) gone.add(base)
       else if (id !== base && w.kinds.get(id) === 'discard') discarded.add(base)
     }
-    if (!gone.size && !discarded.size) return
     let cancelled = false
     for (const s of this.store.schedules(ctx.ds.id, { states: ['scheduled'] })) {
+      // TES-981: what a waiting schedule planned happened another way (somebody published it): nothing waits any more.
+      if (s.waiting && !gone.has(s.documentId) && !discarded.has(s.documentId) && w.deletes.some((id) => id.replace(/^drafts\./, '') === s.documentId)
+        && (s.action === 'publish' ? !raw.has(`drafts.${s.documentId}`) : !raw.has(s.documentId))) {
+        this.store.updateSchedule(s.id, { state: 'done', transactionId: w.transactionId })
+        continue
+      }
       const reason = gone.has(s.documentId) ? 'document_deleted' : discarded.has(s.documentId) && s.action === 'publish' ? 'draft_discarded' : null
       if (!reason || !this.store.updateSchedule(s.id, { state: 'cancelled' }, ['scheduled'])) continue
       cancelled = true
@@ -1237,6 +1315,7 @@ class ReleaseService {
       'schedule.created': `Scheduled the ${verb} of ${doc}${typeof details.runAt === 'string' ? ` for ${details.runAt}` : ''}`,
       'schedule.rescheduled': `Moved the scheduled ${verb} of ${doc}${typeof details.runAt === 'string' ? ` to ${details.runAt}` : ''}`,
       'schedule.cancelled': `Cancelled the scheduled ${verb} of ${doc}${details.reason === 'document_deleted' ? ' (the document was deleted)' : details.reason === 'draft_discarded' ? ' (its draft was discarded)' : ''}`, 'schedule.failed': `The scheduled ${verb} of ${doc} failed`,
+      'schedule.waiting': `Held back the scheduled ${verb} of ${doc}: whoever planned it may not publish it`,
     }
     this.app.activity?.record({
       action, projectId: ctx.project.id, dataset: ctx.ds.name,

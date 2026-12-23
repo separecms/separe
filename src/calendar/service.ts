@@ -22,6 +22,7 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj, type Obj } from '../lib/json.ts'
 import { can, personOf, assertCan } from '../auth/permissions.ts'
 import { releases } from '../releases/service.ts'
+import { waitingView, type WaitingView } from '../releases/planner.ts' // TES-981
 import { ViewService } from '../views/service.ts'
 import { ME, addDays, dayStart, isPeriod, localToday, periodRange } from '../views/relative.ts'
 import { documentRef } from '../activity/content.ts'
@@ -32,7 +33,7 @@ import { embargoField, embargoOf } from '../content/embargo.ts' // TES-559
 
 export const CALENDAR_KINDS = ['publish', 'unpublish', 'release', 'planned', 'published', 'embargo'] as const
 export type CalendarKind = (typeof CALENDAR_KINDS)[number]
-export const CALENDAR_STATUSES = ['planned', 'scheduled', 'failed', 'published'] as const
+export const CALENDAR_STATUSES = ['planned', 'scheduled', 'waiting', 'failed', 'published'] as const
 export type CalendarStatus = (typeof CALENDAR_STATUSES)[number]
 /** Limits: the longest range in days, and entries per answer (default and maximum). */
 export const CALENDAR_LIMITS = { days: 400, entries: 1000, maxEntries: 5000, list: 50 } as const
@@ -98,6 +99,8 @@ export interface CalendarEntry {
   documentCount?: number
   /** Failed schedules and releases: what went wrong. */
   error?: string
+  /** TES-981: held back at its time (status waiting): since when and why. It waits for a person. */
+  waiting?: WaitingView
   /** May the caller move the entry? `reason` says why not. */
   can: { reschedule: boolean; reason?: string }
 }
@@ -353,8 +356,8 @@ export class CalendarService {
       if (s.state === 'scheduled' && s.action === 'publish') scheduled.add(s.documentId)
       if (!inRange(Date.parse(s.runAt))) continue
       const may = archived ? fixed('The project is archived') : !can(ctx.access, 'content:publish', ctx.ds.name, d._type) ? fixed(`Needs content:publish for "${d._type}"`) : !schedulingEnabled(t) ? fixed(`"${d._type}" documents cannot be scheduled`) : { reschedule: true }
-      entries.push(docEntry(s.action, s.state === 'failed' ? 'failed' : 'scheduled', `schedule:${s.id}`, t, d, s.runAt, false, dayOf(s.runAt), {
-        authors: [...new Set([...this.#people(t, d), ...(s.createdBy?.startsWith('usr_') ? [s.createdBy] : [])])], can: may, ...(s.error ? { error: s.error.message } : {}),
+      entries.push(docEntry(s.action, s.state === 'failed' ? 'failed' : s.waiting ? 'waiting' : 'scheduled', `schedule:${s.id}`, t, d, s.runAt, false, dayOf(s.runAt), {
+        authors: [...new Set([...this.#people(t, d), ...(s.createdBy?.startsWith('usr_') ? [s.createdBy] : [])])], can: may, ...(s.error ? { error: s.error.message } : {}), ...(s.waiting ? { waiting: waitingView(s.waiting)! } : {}),
       }))
     }
 
@@ -364,9 +367,9 @@ export class CalendarService {
       if (!at || !inRange(Date.parse(at))) continue
       const perm = r.state === 'scheduled' ? 'content:publish' : 'content:write'
       entries.push({
-        id: `release:${r.id}`, kind: 'release', status: r.state === 'published' ? 'published' : r.error ? 'failed' : r.state === 'scheduled' ? 'scheduled' : 'planned',
+        id: `release:${r.id}`, kind: 'release', status: r.state === 'published' ? 'published' : r.waiting ? 'waiting' : r.error ? 'failed' : r.state === 'scheduled' ? 'scheduled' : 'planned',
         at, date: dayOf(at), allDay: false, title: r.title, type: null, typeTitle: null, documentId: null, releaseId: r.id, releases: [r.id], lang: null, sites: [],
-        authors: r.createdBy?.startsWith('usr_') ? [r.createdBy] : [], field: null, documentCount: r.documentCount ?? 0, ...(r.error ? { error: r.error.message } : {}),
+        authors: r.createdBy?.startsWith('usr_') ? [r.createdBy] : [], field: null, documentCount: r.documentCount ?? 0, ...(r.error ? { error: r.error.message } : {}), ...(r.waiting ? { waiting: r.waiting } : {}),
         can: r.state === 'published' ? fixed('A published release cannot move') : archived ? fixed('The project is archived') : can(ctx.access, perm, ctx.ds.name) ? { reschedule: true } : fixed(`Needs ${perm}`),
       })
     }

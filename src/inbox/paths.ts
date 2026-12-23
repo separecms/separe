@@ -8,6 +8,6 @@ export const tasksView = (view: string = 'all') => `inbox?tab=tasks${view === 'a
 /** An automation step's own address (its approval screen). */
 export const taskAddress = (id: string) => `inbox/tasks/${encodeURIComponent(id)}`
 
-const KIND_VIEW: Record<string, string> = { draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', ai_instruction: 'review', automation_step: 'automations', schedule_failed: 'schedules', publish_review: 'publishing' }
+const KIND_VIEW: Record<string, string> = { draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', ai_instruction: 'review', automation_step: 'automations', schedule_failed: 'schedules', publish_waiting: 'schedules', publish_review: 'publishing' }
 /** Where a task is decided: its view of All tasks (an automation step has its own address). */
 export const taskPath = (t: Pick<Task, 'id' | 'kind'>) => (t.kind === 'automation_step' ? taskAddress(t.id) : tasksView(KIND_VIEW[t.kind] ?? 'all'))

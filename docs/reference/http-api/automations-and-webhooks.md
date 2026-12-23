@@ -454,7 +454,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **GET `/v1/projects/:projectId/tasks`**: `open` in the answer counts the open tasks. Query:
   - `status`: `open` (the default), `closed` or `all`;
-  - `kind`: a comma list of `draft_review`, `publish_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
+  - `kind`: a comma list of `draft_review`, `publish_review`, `tool_call`, `automation_step`, `publish_waiting`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
   - `dataset`, and `documentId` (the published id);
   - `mine=1`: only tasks you created or may decide (for `schedule_failed`: the schedules you made);
   - `q`: words in the title, the summary, who asked (`requestedBy.label`), or the document's title or id. Case does not matter;
@@ -469,8 +469,8 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, revs?, reviewed?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
-  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews and reviews before publishing).
-  - `revs`: `{ "<task id>": "<details.rev>" }`, for draft reviews: the revision you looked at. A draft that changed since answers `409 revision_mismatch`.
+  - `decision`: `approve`, `reject`, `cancel`, or `publish` (draft reviews, reviews before publishing and planned publishing that waits).
+  - `revs`: `{ "<task id>": "<details.rev>" }`, for draft reviews and planned publishing that waits: the revision you looked at. A draft that changed since answers `409 revision_mismatch`.
   - `reviewed: true`: a person read the whole change at that revision, so the agent's text [counts as the members' own](../../guides/custom-agents.md#a-review-makes-it-your-members-text). For `approve` and `publish` of one draft review, with its `revs` entry (`400 bad_request` otherwise). Only a person signed in to the Studio sends it (`403 human_required`). `details.review` says first whether it will count (`counts`, `reason`), and lists the `texts` that `changes` holds outside its visible text. The `outcome` says whether it did.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
   - `fields`, `values` and `learn` are for AI work (`ai_proposal`, `ai_call`, `ai_instruction`, below). On other kinds they answer `400 bad_request`.
@@ -518,6 +518,13 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - **Approve**: The run continues with `approved`: an assignee, owner or admin; an agent credential only when the step sets `allowAgents` and it has `automations:run` (`403 approval_needs_person`).
   - **Reject**: The run continues with `rejected`.
   - **Cancel**: not available (`400 bad_request`).
+- **`publish_waiting`** (`waiting:schedule:<scheduleId>` or `waiting:release:<dataset>:<releaseId>`): planned publishing that did not run, because [whoever planned it may not publish it](../../guides/releases.md#whose-right-it-runs-with).
+  - Only a person who may publish every document of it decides. Agents and tokens: `403 human_required`, with a hint to the tools they may use.
+  - **Publish**: Publishes (or unpublishes) it now with that person's right. A release goes live as a whole. The errors are those of publishing, such as `embargoed`.
+  - **Cancel** or **Reject**: Takes the plan away. The draft, or the release with its documents, stays.
+  - **Approve**: not available (`400 bad_request`).
+  - To plan it again, send `details.calendarEntry` to [`POST …/calendar/:dataset/reschedule`](../../guides/calendar.md#move-an-entry).
+  - `details`: `{ target: "schedule" | "release", action, plannedFor, timezone, waiting: { since, code, message, hint }, mine }`, with `scheduleId` and `rev`, or `releaseId`, `documents` (those you may see) and `hidden` (how many you may not).
 - **`schedule_failed`** (`schedule:<scheduleId>`):
   - **Approve**: not available (`400 bad_request`: move the schedule in the calendar, or make a new one).
   - **Reject**: Cancels the schedule (`content:publish` on the document's type).

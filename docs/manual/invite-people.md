@@ -31,7 +31,17 @@ It works at once.
 ## Take access away
 
 1. Open the **⋯** menu in the row and choose **Remove from project**.
-2. Click **Remove member**.
+2. If the person leaves nothing behind, click **Remove member**.
+3. Otherwise the dialog shows **What they leave**. Click a line to see the posts.
+4. Under **Who takes over**, pick a colleague. The box below says what the colleague gets, and what stays.
+5. Turn on **Replace them in the documents that name them** when the colleague should also stand in those fields. This changes drafts only.
+6. Click **Hand over and remove**, or **Remove without handing over**.
+
+A planned post that nobody took over is not published by itself. At its time it waits in the Inbox.
+
+Bylines do not change. To credit somebody else, see [Replace one person with another](lists-and-filters.md#replace-one-person-with-another).
+
+To hand things over before somebody leaves, open the person under **Members** and find **What they leave**. Click **Hand over…**. The person stays in the project.
 
 What the person wrote stays. Their account stays too, because they may use it in other projects.
 
@@ -46,6 +56,10 @@ The tab **Invitations** shows who has not joined yet and until when the link wor
 **Somebody says they do not see something.** Open their **⋯** menu and choose **See as this user**. You then see the Studio as they do.
 
 **A client should only read a draft.** They need no account. See [Share a preview](share-a-preview.md).
+
+**I removed somebody too early. What did they leave?** Open the waiting posts in the Inbox, under **Needs you**. For the rest, click **What they left** in the message right after the removal. Later, an admin opens the person's old address in the Studio.
+
+**Can I hand over personal notes?** No. Personal notes stay private.
 
 **Can I ask everybody to use two-factor?** Yes, on the tab **Two-factor**.
 

@@ -111,7 +111,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/instance\/users\/:id\/reset-link$/, "'user.reset_link'"],
   [/^POST (\/v1\/instance\/invitations|\/v1\/projects\/:pid\/invitations)$/, "'invite.created'"], [/^POST (\/v1\/instance\/invitations|\/v1\/projects\/:pid\/invitations)\/:id\/resend$/, "'invite.resent'"],
   [/^DELETE (\/v1\/instance\/invitations|\/v1\/projects\/:pid\/invitations)\/:id$/, "'invite.revoked'"], [/^POST \/v1\/auth\/accept-invite$/, "'invite.accepted'"],
-  [/^POST \/v1\/projects\/:pid\/members$/, "'member.added'"], [/^PATCH \/v1\/projects\/:pid\/members\/:uid$/, "'member.role_changed'"], [/^DELETE \/v1\/projects\/:pid\/members\/:uid$/, "'member.removed'"],
+  [/^POST \/v1\/projects\/:pid\/members$/, "'member.added'"], [/^POST \/v1\/projects\/:pid\/hand-over$/, "'member.handed_over'"], [/^PATCH \/v1\/projects\/:pid\/members\/:uid$/, "'member.role_changed'"], [/^DELETE \/v1\/projects\/:pid\/members\/:uid$/, "'member.removed'"],
   [/^POST \/v1\/projects\/:pid\/roles$/, "'role.created'"], [/^PATCH \/v1\/projects\/:pid\/roles\/:id$/, "'role.updated'"], [/^DELETE \/v1\/projects\/:pid\/roles\/:id$/, "'role.deleted'"],
   [/^(DELETE \/v1\/projects\/:pid\/oauth\/grants\/:id|DELETE \/v1\/auth\/agent-grants\/:id)$/, "'oauth.grant_revoked'"],
   [/^POST \/p\/:pid\/:ver\/agent\/action\/:dataset$/, "'agent.action'"],

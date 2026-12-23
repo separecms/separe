@@ -381,7 +381,7 @@ Every section is at `/admin/organizations/<organizationId>/settings/<section>`. 
 
 - **Layout**: the same as a project's Settings. The organization's sidebar stays on the left; beside it, **Settings** lists its sections in three groups: **Organization**, **Access** and **Resources**. **Settings** opens the first section your role sees.
 - **Where you are**: the breadcrumb above the title names the organization (a link to its Dashboard) and **Settings**. The sidebar starts with the organization's name. Your role in the organization is in the account menu at the top right. The slug is in **General**.
-- **Leave organization**: in the **Danger zone** at the bottom of **General**, for members of the organization. A role that does not see General finds it at the bottom of **Projects**. After a confirmation, it takes you out of the organization and its projects' memberships. The last administrator cannot leave.
+- **Leave organization**: in the **Danger zone** at the bottom of **General**, for members of the organization. A role that does not see General finds it at the bottom of **Projects**. The dialog shows [what you leave](access-control/members.md#what-somebody-leaves). It takes you out of the organization and its projects' memberships. The last administrator cannot leave.
 - **Collapse**: next to **Settings** at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser, apart from Server admin's.
 - **Small screens**: below 1024 px, the organization's links and the settings sections move into the navigation sheet (the menu button in the top bar).
 

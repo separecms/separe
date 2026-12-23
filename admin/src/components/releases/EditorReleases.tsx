@@ -9,7 +9,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, ChevronDown, CircleOff, ExternalLink, FilePen, Layers2, Loader2, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { STATE_STYLE, formatInZone, invalidateReleases, relative, releaseKeys, releasesApi, useMembership, useReleases, type Release } from '@/lib/releases'
+import { stateStyle, formatInZone, invalidateReleases, relative, releaseKeys, releasesApi, useMembership, useReleases, type Release } from '@/lib/releases'
+import { tasksTo } from '@/lib/inbox' // TES-981
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/app/Notice'
 import { Badge } from '@/components/ui/badge'
@@ -92,10 +93,10 @@ export function ReleasePicker({ id, type, release, onRelease, canWrite, flush, o
             <DropdownMenuRadioItem value="__draft"><FilePen />{main}</DropdownMenuRadioItem>
             {mine.map((m) => (
               <DropdownMenuRadioItem key={m.release.id} value={m.release.id}>
-                <span className={cn('size-2 shrink-0 rounded-full', STATE_STYLE[m.release.state].dot)} />
+                <span className={cn('size-2 shrink-0 rounded-full', stateStyle(m.release).dot)} />
                 <span className="min-w-0 flex-1 truncate">{m.release.title}</span>
                 {m.action === 'unpublish' && <CircleOff className="text-muted-foreground" aria-label="Unpublishes" />}
-                {m.release.state === 'scheduled' && <span className="text-xs text-muted-foreground">{relative(m.release.publishAt)}</span>}
+                {m.release.state === 'scheduled' && <span className="text-xs text-muted-foreground">{m.release.waiting ? 'waiting' : relative(m.release.publishAt)}</span>}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -136,7 +137,7 @@ export function VersionBanner({ release, inRelease, action, onAdd, onDraft, canW
 }) {
   const p = useProject()
   if (!release) return null
-  const s = STATE_STYLE[release.state]
+  const s = stateStyle(release)
   if (!inRelease) return (
     <div role="status" className="flex h-8 shrink-0 items-center gap-2 border-b px-3 text-xs text-muted-foreground sm:px-4" data-testid="version-note">
       <Layers2 className="size-3.5 shrink-0" aria-hidden />
@@ -150,7 +151,7 @@ export function VersionBanner({ release, inRelease, action, onAdd, onDraft, canW
   return (
     <Notice bar="top" tone="violet" icon={Layers2} data-testid="version-banner" actions={<>
       {/* TES-825: the state only when it changes what happens (scheduled); an open release is the normal case. */}
-      {release.state !== 'active' && <ToneBadge tone={s.tone} className="gap-1.5"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}{release.state === 'scheduled' && ` · ${formatInZone(release.publishAt, release.timezone)}`}</ToneBadge>}
+      {release.state !== 'active' && <ToneBadge tone={s.tone} className="gap-1.5"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}{release.state === 'scheduled' && !release.waiting && ` · ${formatInZone(release.publishAt, release.timezone)}`}</ToneBadge>}
       <Button size="xs" variant="ghost" onClick={onDraft}><X />Back to draft</Button>
     </>}>
         {action === 'unpublish'
@@ -173,11 +174,11 @@ export function ScheduleChip({ id, canPublish }: { id: string; canPublish: boole
   return (
     <>
       {list.map((s) => (
-        <span key={s.id} className={cn('inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-xs', s.state === 'failed' ? 'border-destructive/40 text-destructive' : 'border-violet-500/30 bg-violet-500/10 text-violet-800 dark:text-violet-200')} data-testid="schedule-chip"
-          title={s.state === 'failed' ? `Failed: ${s.error?.message ?? ''}` : formatInZone(s.runAt, s.timezone)}>
+        <span key={s.id} className={cn('inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-xs', s.state === 'failed' ? 'border-destructive/40 text-destructive' : s.waiting ? 'border-orange-500/50 bg-orange-500/10 text-orange-800 dark:text-orange-200' : 'border-violet-500/30 bg-violet-500/10 text-violet-800 dark:text-violet-200')} data-testid="schedule-chip"
+          title={s.state === 'failed' ? `Failed: ${s.error?.message ?? ''}` : s.waiting ? `${s.waiting.message}. It was planned for ${formatInZone(s.runAt, s.timezone)}.` : formatInZone(s.runAt, s.timezone)}>
           <CalendarClock className="size-3" />
           {/* TES-748: the words only in a wide footer (the date control shows the time), so the footer keeps one row */}
-          <span className="sr-only @3xl/editor-footer:not-sr-only">{s.state === 'failed' ? `${s.action === 'publish' ? 'Publish' : 'Unpublish'} failed` : `${s.action === 'publish' ? 'Publishes' : 'Unpublishes'} ${relative(s.runAt)}`}</span>
+          <span className="sr-only @3xl/editor-footer:not-sr-only">{s.state === 'failed' ? `${s.action === 'publish' ? 'Publish' : 'Unpublish'} failed` : s.waiting ? <Link className="hover:underline" to={tasksTo(p.to, 'schedules')}>{s.action === 'publish' ? 'Publishing' : 'Unpublishing'} waits for a person</Link> : `${s.action === 'publish' ? 'Publishes' : 'Unpublishes'} ${relative(s.runAt)}`}</span>
           {canPublish && <button type="button" onClick={() => cancel(s.id)} className="rounded p-0.5 hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label="Cancel schedule"><X className="size-3" /></button>}
         </span>
       ))}
@@ -240,7 +241,7 @@ export function useReleaseRowInfo(id: string): { label: string; scheduled: boole
   const rels = data?.documents[id] ?? []
   const sch = data?.schedules[id] ?? []
   if (!rels.length && !sch.length) return null
-  const label = [...rels.map((r) => `${r.title}${r.action === 'unpublish' ? ' (unpublishes)' : ''}${r.state === 'scheduled' ? ` · ${formatInZone(r.publishAt)}` : ''}`), ...sch.map((s) => `${s.action === 'publish' ? 'Publishes' : 'Unpublishes'} ${formatInZone(s.runAt)}`)].join(' · ')
+  const label = [...rels.map((r) => `${r.title}${r.action === 'unpublish' ? ' (unpublishes)' : ''}${r.waiting ? ' · waits for a person' : r.state === 'scheduled' ? ` · ${formatInZone(r.publishAt)}` : ''}`), ...sch.map((s) => (s.waiting ? `${s.action === 'publish' ? 'Publishing' : 'Unpublishing'} waits for a person` : `${s.action === 'publish' ? 'Publishes' : 'Unpublishes'} ${formatInZone(s.runAt)}`))].join(' · ')
   return { label, scheduled: rels.some((r) => r.state === 'scheduled') || sch.length > 0, count: rels.length }
 }
 

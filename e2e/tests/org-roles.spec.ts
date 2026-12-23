@@ -96,12 +96,13 @@ test('Change role… for several members: a preview of who gets what, then one r
   const after = await json<{ members: { id: string; role: string }[] }>(await api.get(`/v1/projects/${PID}/members`))
   expect([after.members.find((x) => x.id === a.id)?.role, after.members.find((x) => x.id === b.id)?.role]).toEqual(['editor', 'editor'])
 
-  // Remove from project: previewed too.
+  // Remove from project: previewed too (what they leave: hand-over.spec.ts).
+  const removal = page.getByTestId('hand-over-dialog')
   await page.getByRole('checkbox', { name: `Select ${a.name}` }).check()
   await page.getByRole('checkbox', { name: `Select ${b.name}` }).check()
   await page.getByTestId('bulk-remove').click()
-  await expect(preview.locator('[data-testid="member-change"][data-action="remove"]')).toHaveCount(2)
-  await preview.getByTestId('bulk-confirm').click()
+  await expect(removal.locator('[data-testid="member-change"][data-action="remove"]')).toHaveCount(2)
+  await removal.getByTestId('hand-over-without').click()
   await expect(page.locator(`[data-testid="member-row"][data-email="${a.email}"]`)).toHaveCount(0)
 })
 

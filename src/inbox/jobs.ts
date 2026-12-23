@@ -19,7 +19,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { systemAccess } from '../dataops/core.ts'
 import { getTask, listTasks } from '../agent/tasks.ts'
-import type { Task } from '../agent/task-types.ts'
+import { taskSources, type Task } from '../agent/task-types.ts'
 import { notify, installInboxNotices, UNLISTED_KINDS } from './notify.ts'
 import { installSignInAlertNotices } from '../security/alerts.ts'
 import { onActivity } from './events.ts'
@@ -96,6 +96,8 @@ export function decidersOf(app: App, projectId: string, taskId: string): User[] 
   for (const m of app.admin.members(projectId)) consider(app.admin.userById(m.id))
   const oid = app.identity.orgs.ofProject(projectId)
   if (oid) for (const m of app.identity.orgs.members(oid)) if (m.role === 'administrator') consider(app.admin.userById(m.userId))
+  // TES-981: nobody in the project or its organization may publish it: the server's administrators hear about it.
+  if (!out.length && taskId.startsWith('waiting:')) for (const u of app.admin.listUsers()) if (u.isInstanceAdmin) consider(app.admin.userById(u.id))
   return out.slice(0, 50)
 }
 
@@ -122,8 +124,10 @@ export function scanNew(app: App, pid: string, open: Task[], now = Date.now()): 
   for (const t of open) {
     if (t.createdAt <= mark || t.createdAt > stamp) continue
     const users = decidersOf(app, pid, t.id)
-    sent += notify(app, users, { kind: 'review.waiting', projectId: pid, dataset: t.document?.dataset ?? project.settings.defaultDataset, key: `waiting:${t.id}`, email: !EMAILED_ON_OPEN.has(t.kind),
-      subject: { title: `${t.requestedBy?.label ?? 'Someone'} waits for your decision: ${t.title}`, ...(t.summary ? { text: t.summary.slice(0, 300) } : {}), path: taskPath(t), taskId: t.id } }).length
+    const own = taskSources().find((s) => s.kind === t.kind)?.notice?.(t)
+    // TES-981: a plan that is planned again may wait again: each time is news (its own key).
+    sent += notify(app, users, { kind: 'review.waiting', projectId: pid, dataset: t.document?.dataset ?? project.settings.defaultDataset, key: `waiting:${t.id}${own ? `:${t.createdAt}` : ''}`, email: !EMAILED_ON_OPEN.has(t.kind),
+      subject: { title: own?.title ?? `${t.requestedBy?.label ?? 'Someone'} waits for your decision: ${t.title}`, ...(own?.text ?? t.summary ? { text: (own?.text ?? t.summary).slice(0, 300) } : {}), path: taskPath(t), taskId: t.id } }).length
   }
   return sent
 }
@@ -146,7 +150,7 @@ export function remind(app: App, pid: string, open: Task[], now = Date.now()): n
     const users = decidersOf(app, pid, t.id).filter((u) => !snoozed.has(u.id))
     if (!users.length) continue
     sent += notify(app, users, { kind: 'review.reminder', projectId: pid, dataset: t.document?.dataset ?? project.settings.defaultDataset,
-      key: expiring ? `reminder:expiring:${t.id}` : `reminder:waiting:${t.id}`, email: !(expiring && EMAILED_BEFORE_DEADLINE.has(t.kind)),
+      key: expiring ? `reminder:expiring:${t.id}` : `reminder:waiting:${t.id}${t.kind === 'publish_waiting' ? `:${t.createdAt}` : ''}`, email: !(expiring && EMAILED_BEFORE_DEADLINE.has(t.kind)),
       subject: { title: expiring ? `Expires within a day: ${t.title}` : `Still waits for your decision: ${t.title}`, text: expiring ? `Decide by ${when(exp!)}; after that it expires.` : `Waiting since ${when(t.createdAt)}.`, path: taskPath(t), taskId: t.id } }).length
   }
   return sent

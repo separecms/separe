@@ -74,7 +74,7 @@ Login is by email. Every demo login uses the password `demo`.
   - **Translator** (a custom role): `lena@example.com` (Lena Brandt) and `anna@example.com` (Anna Schmid). German drafts of posts, pages and guide pages; never publish.
   - **Client editor** (an organization role): `nora@example.com` (Nora Fischer). Edits and publishes pages, reads authors and categories; nothing else.
 - **Not signed in yet:**
-  - `marek@example.com`, Marek Kowalski: a contributor whose account is **disabled**. He is still a member, but he cannot sign in.
+  - `marek@example.com`, Marek Kowalski: a contributor whose account is **disabled**. He is still a member, but he cannot sign in, and he left [things to hand over](demo/what-the-demo-shows.md#team-and-access).
   - Two invitations nobody has accepted: `new.writer@example.com` (contributor) and `jakob@example.com` (Translator).
 - **Acme Agency:**
   - **Administrators:** `acme@example.com` (Acme Admin) and `daniel@example.com` (Daniel Okonkwo). Daniel has no project role: he is admin of the Acme website through the organization.

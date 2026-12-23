@@ -1,4 +1,4 @@
-// TES-796: the list header of Tasks' per-kind tabs (Agent drafts, Requests, AI agents, Automations, Failed schedules),
+// TES-796: the list header of Tasks' per-kind tabs (Agent drafts, Requests, AI agents, Automations, Planned publishing),
 // the same one Tasks › All uses: the tab's own Show filter first, the search (`q` in the URL), Display with Refresh,
 // the count, Copy link, and the bulk bar while rows are selected. The tab's intro sits under it. The search runs over
 // the rows the tab already loaded (a tab lists at most a few hundred open tasks).

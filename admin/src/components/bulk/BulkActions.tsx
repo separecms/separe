@@ -31,6 +31,8 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PropertyInput } from '@/fields/properties'
+import { NO_REPLACEMENT, ReplacePerson, canReplaceIn, replaceParam, type Replacement } from './ReplacePerson' // TES-985
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
 import { DelegateDialog, useDelegateAgents } from '@/components/ai/agents/CustomAgents' // TES-772
@@ -147,6 +149,9 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
   const field = fields.find((f) => f.name === fieldName)
   const [value, setValue] = useState<unknown>(undefined)
   const [clear, setClear] = useState(false)
+  const [how, setHow] = useState<'set' | 'replace'>('set')
+  const [replacement, setReplacement] = useState<Replacement>(NO_REPLACEMENT)
+  const replacing = how === 'replace' && canReplaceIn(field)
   const insQ = useActions(p.pid, p.ds, types[0]?.name ?? null, action === 'runAction')
   const [insId, setInsId] = useState('')
   const ins = insQ.data?.actions.find((i) => i.id === insId)
@@ -158,12 +163,13 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
   const params = (): Record<string, unknown> | undefined => {
     if (action === 'publish') { const c = noteToSend(note); return c ? { correction: c } : undefined }
     if (action === 'addToRelease') return release === '__new' ? { release: { title: newTitle.trim() } } : { releaseId: release }
+    if (action === 'setField' && replacing) return { field: fieldName, replace: replaceParam(field!, replacement) }
     if (action === 'setField') return { field: fieldName, value: clear ? null : value ?? null }
     if (action === 'runAction') return { actionId: insId, ...(input.trim() ? { input: input.trim() } : {}) }
     return undefined
   }
   const ready = action === 'addToRelease' ? (release === '__new' ? !!newTitle.trim() : !!release)
-    : action === 'setField' ? !!field && (clear || (value !== undefined && value !== null && value !== ''))
+    : action === 'setField' ? replacing ? !!replaceParam(field!, replacement) : !!field && (clear || (value !== undefined && value !== null && value !== ''))
     : action === 'runAction' ? !!ins && (!ins.needsInput || !!input.trim()) : true
 
   // ---------------------------------------------------------------- the dry run
@@ -262,13 +268,21 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
             <div className="grid gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="bulk-field">Field</Label>
-                <Select value={fieldName} onValueChange={(v) => { setFieldName(v); setValue(undefined); setClear(false) }}>
+                <Select value={fieldName} onValueChange={(v) => { const f = fields.find((x) => x.name === v); setFieldName(v); setValue(undefined); setClear(false); setReplacement(NO_REPLACEMENT); setHow(f?.type === 'byline' ? 'replace' : 'set') }}>
                   <SelectTrigger id="bulk-field" className="w-full" data-testid="bulk-field"><SelectValue placeholder="Pick a field" /></SelectTrigger>
                   <SelectContent>{fields.map((f) => <SelectItem key={f.name} value={f.name}>{fieldTitle(f)}</SelectItem>)}</SelectContent>
                 </Select>
                 {types.length > 1 && <p className="text-xs text-muted-foreground">Fields every selected type has.</p>}
               </div>
-              {field && (
+              {canReplaceIn(field) && (
+                <ToggleGroup type="single" size="sm" variant="outline" value={how} onValueChange={(v) => v && setHow(v as 'set' | 'replace')} aria-label="What to do" data-testid="bulk-how">
+                  <ToggleGroupItem value="set" className="px-3 text-xs">Set a value</ToggleGroupItem>
+                  <ToggleGroupItem value="replace" className="px-3 text-xs">{field!.type === 'reference' ? 'Replace one with another' : 'Replace a person'}</ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              {replacing && <><ReplacePerson key={field!.name} field={field!} ids={ids} value={replacement} onChange={setReplacement} />
+                <p className="text-xs text-muted-foreground">Everybody else in the field stays. Changes the drafts. Publish them afterwards to put the change live.</p></>}
+              {field && !replacing && (
                 <div className="grid gap-1.5">
                   <Label>New value{field.localized ? ` (${p.defaultLocale})` : ''}</Label>
                   {!clear && <div data-testid="bulk-value"><PropertyInput key={field.name} field={{ ...field, localized: false }} value={value} onChange={setValue} doc={{ _id: 'bulk', _type: types[0].name }} /></div>}

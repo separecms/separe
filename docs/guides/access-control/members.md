@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Access control: custom roles, members and invitations
@@ -206,7 +206,7 @@ A bulk change is all-or-nothing per project: with any problem, nothing in that p
    - A built-in role lists the people without a custom role. Agents and scripts filter the same way: `list_members` with `role`, or [`GET …/members?role=`](../../reference/http-api/projects.md#filter-members-by-role).
 3. In the bar that shows **N selected**, click **Change role…** or **Remove from project**.
 4. **Change role…**: pick the **New role**. The preview lists each person with the old and the new role, and anything that blocks the change. Click **Change role**.
-5. **Remove from project**: the preview lists who leaves. Click **Remove from project**.
+5. **Remove from project**: the dialog lists who leaves and [what they leave](#what-somebody-leaves). Pick who takes over, or click **Remove without handing over**. With nothing to hand over the button is **Remove from project**.
 
 The button stays off while the preview shows a problem, or when nothing would change.
 
@@ -329,11 +329,51 @@ Project admins see who has two-factor authentication:
 
 In **Settings › Members**, click a row (or press Enter on the name) to open the person's page: the picture and name, the role and status, the email address, and the details (member since, last sign-in, two-factor, the role in the organization, the user id). The checkbox and the **⋯** menu of a row still work in place.
 
+For project admins, **What they leave** lists what would need somebody else ([What somebody leaves](#what-somebody-leaves)).
+
 The name shows as the display name, with its parts (first name, middle name, last name, nickname) under **Basics** when the account has them ([Names](../profiles.md#names)).
 
 With the [profiles module](../profiles.md) on, the page also has the profile: bio, links, phone number, the website switch and the team profile fields. See [A member's page](../profiles.md#a-members-page).
 
 Agents: `call_api` with `GET /v1/projects/<projectId>/members/<userId>` (or `me`). It answers whoever may list the members. See [Members](../../reference/http-api/projects.md#members).
+
+## What somebody leaves
+
+Somebody who leaves a project can leave work that needs another person. The Studio shows it and offers **one person** to take it over:
+
+- when you remove a member, or several ([Bulk changes](#in-a-project));
+- when somebody is removed from an organization, or leaves it: all its projects;
+- when an instance admin deletes an account in **Server admin › Users**: every project;
+- on [the member's page](#a-members-page), as **What they leave**, for project admins. **Hand over…** moves things without removing the person. After a removal the message links to **What they left**: the same address, as long as something is there.
+
+With nothing to hand over, the dialog is a short confirmation.
+
+### What is handed over
+
+- **Planned publishing** ([scheduled documents and releases](../releases.md)): the new person becomes its planner, so it runs with their rights. They must be allowed to publish the document, or every document of the release. What nobody takes over waits in the Inbox when the time comes ([Planned publishing that waits](../inbox.md#all-tasks)).
+- **Restricted documents only they manage**: the new person gets full access. Without it, only project admins can share them.
+- **Documents that name them in a `user` field**: only with the switch **Replace them in the documents that name them**. It is off by default and changes drafts only.
+
+### What stays
+
+- **Bylines and author pages.** An article keeps its author. To credit somebody else, use **Set a field…** with **Replace a person** ([Bulk actions](../studio/lists-and-views.md#bulk-actions)).
+- **Automations** they turned on. They pause, and somebody turns each on again.
+- **AI agents** that work with their rights. They stop, and an admin turns each on again.
+- **Personal notes.** They are never handed over, shown or counted.
+
+### Rules
+
+- Handing over needs `admin` in the project. In an organization, projects you do not administer keep what is there.
+- Whoever takes over is an active member of the project and is not one of the people who leave (`400 hand_over_target`).
+- The dialog says what the picked person takes over and what stays, with the reason. An item they have no right to stays (`hand_over_not_allowed`).
+- What you may not read counts as a number, without a title.
+- The hand-over runs first and the removal last. When something fails on the way, the person is still a member: do it again, and the rest moves.
+- **Remove without handing over** always works.
+- Each hand-over is recorded as `member.handed_over`.
+
+Agents read the list with `list_members { leaves: "<user id>" }` and replace a person with `run_bulk_action`. Removing people and handing over are Studio only.
+
+Over HTTP: [Hand over](../../reference/http-api/projects.md#hand-over).
 
 ## Show the welcome again
 

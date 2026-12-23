@@ -189,7 +189,7 @@ test('releases: a version needs edit, and so does publishing or scheduling a rel
   assert.equal(docs().get('policy')!.title, 'Travel policy')
 })
 
-test('schedules: made by who may edit; they run while that person may still edit, and fail otherwise', async () => {
+test('schedules: made by who may edit; they run while that person may still edit, and wait for a person otherwise', async () => {
   const at = new Date(Date.now() + 60_000).toISOString()
   locked(await h.call('POST', `${P}/schedules/production`, { ...bob, body: { documentId: 'policy', action: 'unpublish', at } }), 'a schedule by Bob')
   // Alice adds Carol with edit; Carol drafts and schedules a publish. Alice's schedule of the same kind runs below.
@@ -197,11 +197,11 @@ test('schedules: made by who may edit; they run while that person may still edit
   assert.equal((await act([edit('policy', { body: 'Carol was here' })], carol)).status, 200)
   const s = await h.call('POST', `${P}/schedules/production`, { ...carol, body: { documentId: 'policy', action: 'publish', at } })
   assert.equal(s.status, 201, s.text)
-  // Carol loses edit before it runs: the scheduler refuses it in her name.
+  // Carol loses edit before it runs: her plan is held back.
   assert.equal((await share('policy', { add: [{ user: carolId, level: 'view' }] }, alice)).status, 200)
   const svc = releases(h.app)
-  const failed = svc.runDue(new Date(Date.now() + 120_000))
-  assert.deepEqual(failed.schedules.map((x) => [x.id, x.ok, x.error]), [[s.json.id, false, 'document_locked']])
+  const held = svc.runDue(new Date(Date.now() + 120_000))
+  assert.deepEqual(held.schedules.map((x) => [x.id, x.waiting, x.error]), [[s.json.id, true, 'planner_not_allowed']])
   assert.notEqual(docs().get('policy')!.body, 'Carol was here')
   // Alice's schedule runs: she may edit it.
   const a = await h.call('POST', `${P}/schedules/production`, { ...alice, body: { documentId: 'policy', action: 'publish', at } })

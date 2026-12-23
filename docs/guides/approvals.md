@@ -235,7 +235,7 @@ These ask for the review:
 - **Bulk publishing** and **upserts**: each document on its own.
 - **API tokens and agents**: like people, without the exception. A token that publishes in a project with a rule starts to get `409 review_required` for the types it covers. Limit the rule to other types, or let the integration write drafts.
 - **Releases**: every version needs its approval before the release is published, scheduled or moved to another time.
-- **Schedules of one document**: when it is planned, and again when it runs. If the draft changed meanwhile, the schedule fails and waits in **Failed schedules**.
+- **Schedules of one document**: when it is planned, and again when it runs. If the draft changed meanwhile, the schedule fails and waits in **Planned publishing**.
 - **Automations, plugins, the assistant** and translations published by hand.
 - **Promoting a dataset** into one the rule covers, and **merging taxonomy terms** that published documents use.
 - **Replacing a file everywhere** when published documents use it.

@@ -38,6 +38,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CodeBlock, ErrorState, SectionCard } from '@/components/app/common'
+import { handOverDialog, leaveOrganizationRequest, removeMemberRequest } from '@/components/identity/HandOver'
+import { handOverApi } from '@/lib/handover'
 import { confirmDialog } from '@/components/app/confirm'
 import { SessionList, SignInHistory } from '@/components/identity/sign-ins' // TES-377
 import { UserAiPreferencesCard } from '@/components/ai/PreferenceReads' // TES-551: the audited read
@@ -121,14 +123,21 @@ export function useUserActions(u: { id: string; email: string; isInstanceAdmin: 
       } catch (e) { toastError(e) }
     },
     remove: async (after?: () => void) => {
-      if (!(await confirmDialog({ title: `Delete ${u.email}?`, description: 'The account and all its project memberships are removed. This cannot be undone.', confirmLabel: 'Delete user', destructive: true }))) return
-      try { await api(`/v1/instance/users/${u.id}`, { method: 'DELETE' }) } catch (e) {
-        if (!(e instanceof ApiError && e.code === 'sole_owner')) { toastError(e); return }
-        const names = (e.details?.projects ?? []).map((p: { name: string }) => p.name).join(', ')
-        if (!(await confirmDialog({ title: 'Delete the only owner?', description: `${u.email} is the only owner of ${names}. Instance admins keep access, but those projects will have no owner.`, confirmLabel: 'Delete anyway', destructive: true }))) return
-        try { await api(`/v1/instance/users/${u.id}`, { method: 'DELETE', query: { force: 'true' } }) } catch (e2) { toastError(e2); return }
-      }
-      toast.success('User deleted'); reload(); after?.()
+      const done = await handOverDialog({
+        title: `Delete ${u.email}?`, description: 'The account and all its project memberships are removed. This cannot be undone.',
+        confirm: { label: 'Delete user', without: 'Delete without handing over', withHandOver: 'Hand over and delete' },
+        view: () => handOverApi.accountView(u.id), check: (input) => handOverApi.deleteAccount(u.id, input, { force: true, dryRun: true }),
+        run: async (input) => {
+          try { return await handOverApi.deleteAccount(u.id, input) } catch (e) {
+            if (!(e instanceof ApiError && e.code === 'sole_owner')) throw e
+            const names = (e.details?.projects ?? []).map((p: { name: string }) => p.name).join(', ')
+            if (!(await confirmDialog({ title: 'Delete the only owner?', description: `${u.email} is the only owner of ${names}. Instance admins keep access, but those projects will have no owner.`, confirmLabel: 'Delete anyway', destructive: true }))) return null
+            return handOverApi.deleteAccount(u.id, input, { force: true })
+          }
+        },
+      })
+      if (!done) return
+      toast.success('User deleted', { description: done.note }); reload(); after?.()
     },
   }
 }
@@ -467,8 +476,8 @@ function UserProjects({ d }: { d: UserDetail }) {
   const [addOpen, setAddOpen] = useState(false)
   const reload = () => { qc.invalidateQueries({ queryKey: ['user', d.user.id] }); qc.invalidateQueries({ queryKey: ['users'] }) }
   const remove = async (p: UserDetail['projects'][number]) => {
-    if (!(await confirmDialog({ title: `Remove ${d.user.email} from ${p.name}?`, description: 'Their account stays; they lose access to this project. Content they wrote stays.', confirmLabel: 'Remove', destructive: true }))) return
-    try { await api(`/v1/projects/${p.id}/members/${d.user.id}`, { method: 'DELETE' }); toast.success(`Removed from ${p.name}`); reload() } catch (e) { toastError(e) }
+    const done = await handOverDialog(removeMemberRequest(p.id, d.user, p.name))
+    if (done) { toast.success(`Removed from ${p.name}`, { description: done.note }); reload() }
   }
   return (
     <div className="min-w-0" data-testid="user-projects">
@@ -604,8 +613,8 @@ function UserOrganizations({ d }: { d: UserDetail }) {
     } catch (e) { toastError(e) }
   }
   const remove = async (o: UserDetail['organizations'][number]) => {
-    if (!(await confirmDialog({ title: `Remove ${d.user.email} from ${o.name}?`, description: 'They also lose their memberships of the organization\'s projects. Their account stays.', confirmLabel: 'Remove', destructive: true }))) return
-    try { await api(`/v1/organizations/${o.id}/members/${d.user.id}`, { method: 'DELETE' }); toast.success(`Removed from ${o.name}`); reload() } catch (e) { toastError(e) }
+    const done = await handOverDialog(leaveOrganizationRequest(o, d.user, false))
+    if (done) { toast.success(`Removed from ${o.name}`, { description: done.note }); reload() }
   }
   const available = (orgs.data ?? []).filter((o) => !d.organizations.some((m) => m.id === o.id))
   return (

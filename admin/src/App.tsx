@@ -10,6 +10,7 @@ import { UndoShortcut } from '@/lib/undo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/components/app/theme'
 import { ConfirmHost } from '@/components/app/confirm'
+import { HandOverHost } from '@/components/identity/HandOver'
 import { TakedownHost } from '@/components/reviews/Takedown'
 import { MaintenanceOverlay } from '@/components/app/MaintenanceOverlay'
 import { AddressRefused } from '@/components/app/AddressRefused' // TES-993
@@ -189,6 +190,7 @@ export function App() {
               </RouteBoundary>
               </SeeAsFrame>
               <ConfirmHost />
+              <HandOverHost />{/* TES-985: somebody leaves: what they leave, and who takes it over */}
               <TakedownHost />{/* TES-973: unpublish and delete under a review rule */}
               <UndoShortcut />{/* TES-787: ⌘Z runs the Undo toast's inverse */}
               <AddressRefused />{/* TES-993: this address is not allowed */}

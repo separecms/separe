@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Access control: sharing and locking a document
@@ -114,7 +114,7 @@ In a page tree, the pages below a restricted page are restricted to the same peo
 - **Comments:** with **Can view** everyone reads the discussion; with **Can comment** everyone may also comment.
 - **Tokens and agents:** a token without a person never edits a locked document. An agent that acts for a person edits it only when that person may. An agent that may not edit it gets `document_locked`, like any other refusal, and leaves the change to a person.
 - **Releases:** adding a locked document to a release, and publishing or scheduling a release that holds one, needs **Can edit** on it.
-- **Schedules:** scheduling a locked document needs **Can edit**. When the schedule runs, the person who made it must still be allowed to edit it; otherwise the schedule fails and they get the failure notice. Scheduled releases follow the same rule for the person who scheduled them.
+- **Schedules:** scheduling a locked document needs **Can edit**. When the schedule runs, the person who planned it must still be allowed to edit it; otherwise nothing is published and it [waits for a person](../releases.md#whose-right-it-runs-with). Scheduled releases follow the same rule for the person who scheduled them.
 - **Copies:** a duplicate or a translation of a locked document is not locked: its maker edits it.
 - **Dataset copies, promotions, snapshot restores and copies to another server** keep the lock, like a restriction.
 - **Preview links** work as for any document.

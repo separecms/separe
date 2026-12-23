@@ -15,7 +15,7 @@ import { typeIcon } from '@/lib/icons'
 import { ago } from '@/lib/time'
 import { playgroundSearch } from '@/lib/playground'
 import {
-  STATE_STYLE, TYPE_LABEL, formatInZone, invalidateReleases, relative, releaseKeys, releasesApi, usePerspective,
+  TYPE_LABEL, stateStyle, formatInZone, invalidateReleases, relative, releaseKeys, releasesApi, usePerspective,
   type FieldChange, type Release, type ReleaseDoc, type ReleaseState,
 } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
@@ -57,13 +57,14 @@ export function ReleasesPage() {
 }
 
 function StateBadge({ release }: { release: Release }) {
-  const s = STATE_STYLE[release.state]
+  const s = stateStyle(release)
   return <ToneBadge tone={s.tone} className="gap-1.5 font-medium"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</ToneBadge>
 }
 
 /** When the release publishes (or did), in words. `noted`: the page says "not scheduled yet" in its callout (TES-791: once). */
 function when(r: Release, noted = false): string {
   if (r.state === 'published' || r.publishedAt) return `Published ${ago(r.publishedAt)}`
+  if (r.waiting) return `Planned for ${formatInZone(r.publishAt, r.timezone)}, not published` // TES-981
   if (r.state === 'scheduled') return `Publishes ${relative(r.publishAt)} · ${formatInZone(r.publishAt, r.timezone)}`
   if (r.releaseType === 'scheduled' && r.publishAt) return `Planned for ${formatInZone(r.publishAt, r.timezone)}${noted ? '' : ', not scheduled yet'}` // TES-748
   return TYPE_LABEL[r.releaseType]
@@ -110,7 +111,7 @@ function ReleaseList() {
               {rows.map((r) => (
                 <li key={r.id} data-prefetch={`release:${r.id}`}>{/* TES-787: read on hover or focus */}
                   <Link to={p.to('releases', r.id)} className="flex items-center gap-3 rounded-xl border bg-card p-3 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-4">
-                    <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg border', r.state === 'scheduled' ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300' : 'bg-muted/50 text-muted-foreground')}>
+                    <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg border', r.waiting ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : r.state === 'scheduled' ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300' : 'bg-muted/50 text-muted-foreground')}>
                       {r.state === 'scheduled' ? <CalendarClock className="size-4" /> : <Layers2 className="size-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -264,6 +265,12 @@ function ReleaseDetail({ id }: { id: string }) {
             <span>Not scheduled yet, so it does not publish by itself. When its documents are ready, press <span className="font-medium text-foreground">Schedule</span>: the planned time is filled in.</span>
           </p>
         )}
+        {r.waiting && (
+          <Notice tone="warn" title="Not published as planned" data-testid="release-waiting"
+            actions={canPublish && <Button size="sm" variant="outline" onClick={() => setScheduling(true)} disabled={!!publishBlock || !!busy} data-testid="release-plan-again"><CalendarClock />Plan again</Button>}>
+            {r.waiting.message}. The whole release waits. {canPublish ? 'Publish it now, plan it again, or unschedule it to change it.' : 'Somebody who may publish it decides.'}
+          </Notice>
+        )}
         {r.error && (
           <ActionError title={`Last publish failed ${ago(r.error.at)}`} error={r.error} data-testid="release-publish-error">
             <p className="text-muted-foreground">Nothing was published. Fix the documents below, then publish or schedule again.</p>
@@ -335,7 +342,7 @@ function ReleaseDetail({ id }: { id: string }) {
         await rapi.update(id, r.state === 'scheduled' ? { title: v.title, description: v.description } : v)
         refresh()
       }} />
-      <ScheduleDialog open={scheduling} onOpenChange={setScheduling} title={`Schedule “${r.title}”`} initial={r.publishAt} initialZone={r.timezone} submitLabel="Schedule release"
+      <ScheduleDialog open={scheduling} onOpenChange={setScheduling} title={r.waiting ? `Plan “${r.title}” again` : `Schedule “${r.title}”`} initial={r.publishAt} initialZone={r.timezone} submitLabel="Schedule release"
         description="The release is locked until it publishes (unschedule to edit it). It is validated now and again when it publishes."
         onSubmit={async (iso, zone) => { await rapi.schedule(id, iso, zone); toast.success('Release scheduled', { description: formatInZone(iso, zone) }); refresh() }} />
     </Page>

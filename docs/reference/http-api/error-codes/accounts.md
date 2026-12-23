@@ -54,6 +54,8 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 409 | `already_owner` | Adding a project's owner as a member (`POST …/members` with their address). Nothing changes; an owner changes an owner's role with `PATCH …/members/:userId`. |
 | 409 | `instance_admin_not_member` | Adding the instance admin, who reaches every project without a membership, as a new member. Nothing changes, and no seat of the organization is used. Only an account the organization already knows gets this answer; any other address gets an invitation. |
 | 404 | `not_member` | A bulk member change names someone who is not a member of the project and cannot be added there (outside its organization), or a removal of a non-member. Named by user id only. Invite them instead. |
+| 400 | `hand_over_target` | A hand-over to one of the people who leave (`details.reason: "same_person"`), or to somebody who is not an active member of the project (`"not_member"`). Pick one of `candidates` in `GET …/hand-over` ([Hand over](../projects.md#hand-over)). |
+| – | `hand_over_not_allowed` | In `kept` of a hand-over, not an HTTP error: the person who takes over, or the one who hands over, may not publish the document. Pick somebody who may. Otherwise it waits in the Inbox when its time comes. |
 | 400 | `too_many_members` | A bulk member change with more than 500 user ids (`details.max`). Split the list. |
 | 400 | `too_many_addresses` | A bulk invitation with more than 100 addresses (`details.max`). Split the list. |
 | 409 | `sole_owner` | Deleting a user who is the only owner of projects (`details.projects`). |

@@ -50,10 +50,10 @@ export interface TaskFilter { status?: TaskView; kind?: string[]; dataset?: stri
 /** TES-364: sort keys of the task list. */
 export const TASK_SORTS = ['time', 'kind', 'status', 'title'] as const
 export type TaskSort = typeof TASK_SORTS[number]
-/** `publish` is for draft reviews (approving one keeps the change in the draft; TES-931) and document reviews (TES-584). */
+/** `publish` is for draft reviews (approving one keeps the change in the draft; TES-931), document reviews (TES-584) and planned publishing that waits (TES-981). */
 export const TASK_DECISIONS = ['approve', 'reject', 'publish', 'cancel'] as const
 export type TaskDecision = (typeof TASK_DECISIONS)[number]
-export const DECISION_WORDS = 'decision must be "approve", "reject", "publish" (draft reviews and document reviews) or "cancel"'
+export const DECISION_WORDS = 'decision must be "approve", "reject", "publish" (draft reviews, document reviews and planned publishing that waits) or "cancel"'
 export interface TaskDecisionInput { decision: TaskDecision; comment?: string; input?: unknown
   /** TES-931: the draft revision the caller looked at (details.rev of a draft review); a draft changed since is not decided. */
   rev?: string
@@ -90,6 +90,8 @@ export interface TaskSource {
   outcome: Record<'approve' | 'reject' | 'cancel', string>
   /** The hint when somebody approves a kind that is not approved. */
   notApproved?: string
+  /** The words of the notice to the people it waits for, when "<who> waits for your decision" is not what happened (TES-981). */
+  notice?(t: Task): { title: string; text?: string }
   /** Only a person signed in to the Studio approves or rejects it. */
   needsPerson?: boolean
   /** It takes the fields, values and learn of a decision (AI work); other kinds refuse them. */
