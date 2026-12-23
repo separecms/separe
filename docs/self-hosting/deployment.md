@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Deployment
@@ -1060,7 +1060,7 @@ Separe is a **single-instance** server: run one server process per database.
 - Presence (who has a document open) is in the database, so it is shared. People on different processes see each other with the next heartbeat (15 seconds) instead of at once ([Collaboration](../guides/collaboration.md)).
 - The mirror follows content writes by another process, and the admin read cache follows the rest. Leases keep scheduled work from running twice. Together they make a CLI command, or a short overlap during a restart, safe. See [Storage](storage.md).
 
-One small VPS serves many sites. Put a CDN in front for traffic spikes. [Performance and caching](performance-and-caching.md#capacity-guidance) has measured numbers and sizing advice.
+One small VPS serves many sites. Put a CDN in front for traffic spikes. [Performance and caching](performance-and-caching.md#capacity-guidance) has measured numbers and sizing advice. [Known limits](known-limits.md) has every limit on one page.
 
 [Postgres and S3](#postgres-and-s3) move the data and media off the server's disk. That makes replacing or rebuilding the server simple, but it is still one process.
 

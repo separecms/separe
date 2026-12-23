@@ -246,6 +246,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Server backups](self-hosting/server-backups.md) | The whole server on a schedule, encrypted, on S3, SFTP (e.g. a Hetzner Storage Box), FTP or rclone (WebDAV, SMB and 70+ more), verified; restore from the Studio or with one command; every project's backups in one hub. |
 | [Backups and migration](self-hosting/backups-and-migration.md) | Export and import (a project, a dataset or a selection of documents, one archive format), moving documents to another project, snapshots, remote targets, promotion, Copy to another server, content migrations. |
 | [Performance and caching](self-hosting/performance-and-caching.md) | The query cache, HTTP caching and CDNs, the media CDN, tuning and sizing. |
+| [Known limits](self-hosting/known-limits.md) | What one server holds, one process and one database, SQLite or Postgres, and the limits of queries, writes, files and live connections. |
 | [Security](self-hosting/security.md) | Authentication, account recovery, step-up confirmation, sign-in and query limits, CSRF, headers, SSRF guard, resource limits, the production checklist. |
 | [Server AI](guides/ai.md) | The server's LLM in **Server admin › AI**: providers, fallback models, Test connection, costs. |
 | [Server AI: providers and models](guides/ai/models.md) | Providers, models, costs. |
