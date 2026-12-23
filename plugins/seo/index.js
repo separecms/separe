@@ -7,6 +7,7 @@
 //   ai       ai/       llms.txt and Markdown pages, AI crawler rules and hits, answer markup, citation readiness
 //   images   cards/    generated share cards (og:image), drawn with Satori (package.json, imported on the first render)
 //   shared   server/robots.js: one robots.txt from the rules of search and ai
+//            server/share.js: the picture a network gets for a page, for every screen that shows it
 //
 // Studio modules are in studio/ (SEO), studio/ai and studio/cards, with the pure code the Studio shares in their lib
 // folders; the Next.js helpers are ./next.js. Docs: README.md, docs/guides/{seo,geo,share-images}.md.
@@ -17,6 +18,7 @@ import { schemaTypes } from './server/schema.js'
 import { validators } from './server/validators.js'
 import { routes as searchRoutes } from './server/routes.js'
 import { routes as robotsRoutes } from './server/robots.js'
+import { routes as shareRoutes } from './server/share.js'
 import { mcpTools as searchTools } from './server/tools.js'
 import { dashboardWidgets as searchWidgets } from './server/widgets.js'
 import { sitemapHook } from './server/service.js'
@@ -48,7 +50,7 @@ export default {
     ai: { schemaTypes: answerTypes, validators: answerValidators, routes: aiRoutes, mcpTools: aiTools, dashboardWidgets: aiWidgets },
     images: { routes: cardRoutes, mcpTools: cardTools },
   },
-  routes: robotsRoutes,
+  routes: (router, api) => { robotsRoutes(router, api); shareRoutes(router, api) },
   sitemap: (e) => (e.ctx.parts.search ? sitemapHook(e) : undefined),
   hooks: {
     /** Render the cards of newly published documents, so the first share does not wait for a render. */

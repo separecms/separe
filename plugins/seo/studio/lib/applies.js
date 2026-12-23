@@ -47,6 +47,7 @@ function feature({ option, schemaOption, gets, tool }) {
     turned_on: 'Turned on here',
     has_url: `Has a URL, so it gets ${gets.url}`,
     no_url: 'No URL yet (Settings › Languages & URLs)',
+    private_dataset: 'This dataset is private, so a network could not fetch a picture',
     not_a_document_type: 'Not a document type',
     unknown_type: 'Unknown type',
   }

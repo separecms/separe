@@ -13,7 +13,7 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
  * `dryRun` returns the result without saving.
  */
 export async function configure(ctx, { types, dryRun = false } = {}) {
-  if (!isObj(types) || !Object.keys(types).length || Object.values(types).some((v) => v !== true && v !== false && v !== null)) throw new SeoError(400, 'bad_request', 'types maps document type names to true (cards), false (none) or null (the default)', 'e.g. { "types": { "tag": false, "author": true } }; other settings: update_plugin_settings { plugin: "og", section: "templates" | "brand" }')
+  if (!isObj(types) || !Object.keys(types).length || Object.values(types).some((v) => v !== true && v !== false && v !== null)) throw new SeoError(400, 'bad_request', 'types maps document type names to true (cards), false (none) or null (the default)', 'e.g. { "types": { "tag": false, "author": true } }; other settings: update_plugin_settings { plugin: "seo", section: "templates" | "brand" }')
   const before = ctx.options ?? {}
   let cardTypes
   try { cardTypes = cardApplies.withTypes(before, ctx.schema?.types?.() ?? [], types, { settings: ctx.project.settings ?? {} }) } catch (e) {

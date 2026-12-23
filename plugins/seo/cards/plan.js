@@ -123,7 +123,7 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   return {
     id: base, type: doc._type, perspective, lang: docLang, site: s.id, covered: cfg.covered, reason: cfg.reason, prefer: cfg.prefer ?? 'card',
     config: cfg, template, size, format, values, images, imageFrom: imageRef ? 'document' : images.image ? 'fallbackImage' : null,
-    theme: resolved.theme, themeSources: slot ? { ...resolved.sources, logo: 'brand' } : resolved.sources, locked: resolved.locked, key, urlParams,
+    problem: templateName ? null : cfg.problem ?? null, theme: resolved.theme, themeSources: slot ? { ...resolved.sources, logo: 'brand' } : resolved.sources, locked: resolved.locked, key, urlParams,
   }
 }
 
@@ -136,10 +136,15 @@ export const ext = (plan) => (plan.format === 'png' ? 'png' : 'jpg')
  */
 export const cardUrl = (ctx, plan) => `${ctx.publicUrl ?? ''}/plugins/seo/${encodeURIComponent(ctx.project.id)}/card/${encodeURIComponent(ctx.dataset?.name ?? 'production')}/${encodeURIComponent(plan.id)}.${ext(plan)}?v=${plan.key}${Object.entries(plan.urlParams ?? {}).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('')}`
 
-/** What a website's <head> needs: url, width, height, type and alt (the SEO plugin's meta answer embeds it). */
+/**
+ * What a website's <head> needs: url, width, height, type and alt (the SEO plugin's meta answer embeds it). A private
+ * dataset names no card (`private_dataset`): a network has no token, so the address would answer 401.
+ */
 export function cardInfo(ctx, plan) {
+  const named = plan.covered && ctx.dataset?.visibility !== 'private'
   return {
-    id: plan.id, type: plan.type, covered: plan.covered, reason: plan.reason, prefer: plan.prefer, template: plan.template.name,
-    ...(plan.covered ? { url: cardUrl(ctx, plan), width: plan.size.width, height: plan.size.height, mimeType: plan.format === 'png' ? 'image/png' : 'image/jpeg', alt: plan.values.alt, v: plan.key } : {}),
+    id: plan.id, type: plan.type, covered: named, reason: plan.covered && !named ? 'private_dataset' : plan.reason, prefer: plan.prefer, template: plan.template.name,
+    ...(plan.problem ? { problem: plan.problem } : {}),
+    ...(named ? { url: cardUrl(ctx, plan), width: plan.size.width, height: plan.size.height, mimeType: plan.format === 'png' ? 'image/png' : 'image/jpeg', alt: plan.values.alt, v: plan.key } : {}),
   }
 }

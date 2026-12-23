@@ -13,6 +13,13 @@ const FILE = /^(.+)\.(jpg|jpeg|png)$/
 /** A website-facing context: open for a public dataset, content:read for a private one (401 for anonymous callers). */
 const website = (api, c, dataset) => api.context(c, { permission: 'public', ...(dataset ? { dataset } : {}) })
 
+/**
+ * The cache tags of a card: its document and type too, so a publish, an unpublish and a delete purge it at a CDN that
+ * purges by tags (settings.cache.purge). The address of a card is immutable for a year: without them the title of a page
+ * somebody took down would stay at the CDN.
+ */
+const tagsOf = (plan) => ['separe:seo-cards', `type:${plan.type}`, `doc:${plan.id}`]
+
 const bool = (v) => v === '1' || v === 'true'
 
 export function routes(router, api) {
@@ -24,7 +31,7 @@ export function routes(router, api) {
     const ctx = website(api, c, c.req.param('dataset'))
     const plan = cardPlan(ctx, { id: m[1], perspective: 'published', site: c.req.query('site') || undefined, lang: c.req.query('lang') || undefined })
     if (!plan.covered) throw new SeoError(404, 'seo_no_card', `Documents of type ${plan.type} have no generated share card (${plan.reason})`, 'Turn cards on for the type: options.og in the schema, or Share images › Types and templates in the Studio (seo_card_types { "types": { "<type>": true } })')
-    const notModified = api.cache(c, ctx, { tags: ['separe:seo-cards'], extra: plan.key })
+    const notModified = api.cache(c, ctx, { tags: tagsOf(plan), extra: plan.key })
     if (notModified) return notModified
     const { bytes, cached, incomplete } = await publishedCard(ctx, plan)
     c.header('content-type', plan.format === 'png' ? 'image/png' : 'image/jpeg')
@@ -40,7 +47,7 @@ export function routes(router, api) {
     const ctx = website(api, c)
     const q = c.req.query()
     const plan = cardPlan(ctx, { id: q.id, perspective: 'published', site: q.site || undefined, lang: q.lang || undefined })
-    const notModified = api.cache(c, ctx, { tags: ['separe:seo-cards'], extra: plan.key })
+    const notModified = api.cache(c, ctx, { tags: tagsOf(plan), extra: plan.key })
     return notModified ?? c.json(cardInfo(ctx, plan))
   })
 

@@ -52,6 +52,15 @@ export function loadAssets(ctx, refs, lang) {
   return Object.fromEntries(rows.map((a) => [a._id, { url: a.url, width: a.width, height: a.height, alt: altOf(a) }]))
 }
 
+/**
+ * Why the metadata of this dataset names no picture, or null. A network fetches a picture without a token, and the files
+ * and cards of a private dataset answer 401 or 403 then: a broken picture is worse than none.
+ */
+export const noPicture = (ctx) => (ctx.dataset?.visibility === 'private' ? {
+  reason: 'private_dataset', message: `The dataset ${ctx.dataset.name} is private, so its pages name no share picture`,
+  hint: 'Networks fetch pictures without a token. Publish the pages from a public dataset to give them one.',
+} : null)
+
 /** The draft of a document if there is one, else the published version (what the editor sees). */
 export function currentDoc(ctx, id) {
   const base = String(id).replace(/^drafts\./, '')
@@ -129,13 +138,14 @@ export function keyphrases(ctx, seoField, applies) {
 }
 
 /**
- * 0.44 (TES-414): the generated share card of a published document (`{ covered, url, width, height, mimeType, alt,
- * template, prefer }`), or null when the images part is off, the type gets no card or the document is not published.
+ * 0.44 (TES-414): the generated share card of a document (`{ covered, url, width, height, mimeType, alt, template,
+ * prefer }`), or null when the images part is off, the type gets no card, the dataset is private or the document does
+ * not exist in `perspective` (published by default; `drafts`: the card it gets once it is published).
  */
-export function shareCard(ctx, { id, lang, site }) {
+export function shareCard(ctx, { id, lang, site, perspective = 'published' }) {
   if (!ctx.parts.images) return null
   try {
-    const data = cardInfo(ctx, cardPlan(ctx, { id, perspective: 'published', lang: lang || undefined, site: site || undefined }))
+    const data = cardInfo(ctx, cardPlan(ctx, { id, perspective, lang: lang || undefined, site: site || undefined }))
     return data.covered && typeof data.url === 'string' ? data : null
   } catch (e) {
     if (e?.status !== 404) ctx.log.warn(`The share card of ${id} is left out: ${e?.message ?? e}`)

@@ -9,7 +9,7 @@ import { checkOptions, codeRulesOf, resolveSettings, sitemapOverrides } from '..
 import { REASONS, appliesOption, appliesRows, withTypes } from '../studio/lib/applies.js'
 import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceLabel } from '../studio/lib/site.js'
 import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
-import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, originOf, shareCard, sitesOf, typeCards } from './data.js'
+import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, noPicture, originOf, shareCard, sitesOf, typeCards } from './data.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -410,7 +410,8 @@ export function metaFor(ctx, { id, path, home, lang, site, url, perspective = 'p
   const locale = route?.lang ?? lang ?? doc?._lang ?? langsFor(ctx, siteId).defaultLanguage
   const sd = loadSiteDefaults(ctx, settings, { site: siteId, lang: locale, perspective })
   const featuredImage = kind === 'document' ? featuredOf(ctx, doc?._type ?? type) : null
-  const assets = loadAssets(ctx, [...(doc ? imageRefs(doc, settings.seoField, featuredImage) : []), ...siteImageRefs(sd.site)], locale)
+  const hidden = noPicture(ctx)
+  const assets = hidden ? {} : loadAssets(ctx, [...(doc ? imageRefs(doc, settings.seoField, featuredImage) : []), ...siteImageRefs(sd.site)], locale)
   const pageUrl = url ?? route?.url ?? null
   const origin = originOfUrl(pageUrl ?? '') || originOf(ctx, siteId)
   const section = kind === 'document' && !isHome ? sectionOf(ctx, doc, doc?._type ?? type, { locale, site: siteId, perspective }) : null // 0.44 (TES-424)
@@ -425,7 +426,7 @@ export function metaFor(ctx, { id, path, home, lang, site, url, perspective = 'p
   const { sources, ...rest } = meta
   if (authors.length && rest.openGraph?.type === 'article') rest.openGraph = { ...rest.openGraph, authors: authors.map((x) => x.url ?? x.name) }
   return {
-    id: base, type, locale, tag: route?.tag ?? null, kind, isHome, site: siteId ?? null, url: pageUrl, applies, ...rest, ...(section ? { section } : {}), ...(authors.length ? { authors } : {}),
+    id: base, type, locale, tag: route?.tag ?? null, kind, isHome, site: siteId ?? null, url: pageUrl, applies, ...rest, ...(section ? { section } : {}), ...(authors.length ? { authors } : {}), ...(hidden ? { noPicture: hidden } : {}),
     ...(explain ? {
       sources: explainSources(ctx, sources, sd.info),
       siteSettings: { type: sd.info.type ?? null, field: sd.info.field ?? null, document: sd.id, found: sd.site.found, ...(sd.info.problem ? { problem: sd.info.problem.code } : {}) },
@@ -494,15 +495,23 @@ function mergeArticle(own, answers) {
 }
 
 /**
+ * metaFor() with the generated share card in its place (0.44, TES-414): after the document's own seo.ogImage. A draft
+ * names the card it gets once it is published, so the Studio's previews and seo_meta show what networks will get.
+ * `{ meta, who }`: `who` is the site's publisher node.
+ */
+function metaWithCard(ctx, args) {
+  const { _identity: who, _card: placing, ...found } = metaFor(ctx, args)
+  const card = found.id && found.kind === 'document' ? shareCard(ctx, { id: found.id, lang: found.locale, site: found.site ?? args.site, perspective: args.perspective ?? 'published' }) : null
+  return { meta: card ? applyCard(found, card, placing) : found, who }
+}
+
+/**
  * metaFor() plus the answer markup of the AI visibility part (Article, FAQPage, HowTo) for published documents, so a
  * website renders one `jsonLd` array in one script. The Article points at the site identity's `@id` (TES-354).
  */
 export async function pageMeta(ctx, args) {
-  const { _identity: who, _card: placing, ...found } = metaFor(ctx, args)
-  if ((args.perspective ?? 'published') !== 'published' || !found.id) return found
-  // 0.44 (TES-414): the generated share card, after the document's own seo.ogImage.
-  const card = found.kind === 'document' ? shareCard(ctx, { id: found.id, lang: found.locale, site: found.site ?? args.site }) : null
-  const meta = card ? applyCard(found, card, placing) : found
+  const { meta, who } = metaWithCard(ctx, args)
+  if (!meta.id || (args.perspective ?? 'published') !== 'published') return meta
   const answers = answerJsonLd(ctx, { id: meta.id, lang: meta.locale, site: meta.site ?? args.site })
   const publisher = who ? { '@type': who['@type'], ...(who['@id'] ? { '@id': who['@id'] } : {}), name: who.name, ...(who.url ? { url: who.url } : {}), ...(who.logo ? { logo: who.logo } : {}) } : null
   const withPublisher = answers.map((n) => (publisher && n && ARTICLE_TYPES.has(n['@type']) && !n.publisher ? { ...n, publisher } : n))
@@ -538,7 +547,8 @@ export function siteMeta(ctx, { site, lang, perspective = 'published' } = {}) {
   const root = resolvePath(ctx, { path: '/', ...(siteId ? { site: siteId } : {}), ...(l ? { lang: l } : {}) }, perspective)
   const locale = root?.lang ?? l ?? langsFor(ctx, siteId).defaultLanguage
   const sd = loadSiteDefaults(ctx, settings, { site: siteId, lang: locale, perspective })
-  const assets = loadAssets(ctx, siteImageRefs(sd.site))
+  const hidden = noPicture(ctx)
+  const assets = hidden ? {} : loadAssets(ctx, siteImageRefs(sd.site))
   const origin = originOfUrl(root?.url ?? '') || originOfUrl(s?.url ?? '') || originOf(ctx, siteId)
   const tag = root?.tag ?? locale
   const x = sd.site
@@ -557,6 +567,7 @@ export function siteMeta(ctx, { site, lang, perspective = 'published' } = {}) {
     jsonLd: siteJsonLd(x, { origin, assets, tag, locale }),
     identity: identityJsonLd(x, { origin, assets, locale }),
     siteSettings: { type: sd.info.type ?? null, field: sd.info.field ?? null, document: sd.id, found: x.found },
+    ...(hidden ? { noPicture: hidden } : {}),
   }
 }
 
@@ -710,7 +721,7 @@ export function settingsCheck(ctx, { site, lang } = {}) {
     siteDefaults = { ...sd.site, lang: l, image: imageOf(sd.site.image, assets, l), logo: imageOf(sd.site.logo, assets, l), types: Object.fromEntries(Object.entries(sd.site.types).map(([k, v]) => [k, { ...v, image: imageOf(v.image, assets, l) }])),
       pages: sd.site.pages.map((p) => ({ ...p, image: imageOf(p.image, assets, l) })) }
     // The homepage preview is a bonus: a project without routes (no languages or permalinks yet) has none.
-    try { const { _identity, _card, ...h } = metaFor(ctx, { home: true, lang: l, site: siteId, explain: true }); homepage = h } catch (e) { if (!(e instanceof SeoError)) ctx.log?.warn?.(`The homepage preview failed: ${e?.message ?? e}`) }
+    try { homepage = metaWithCard(ctx, { home: true, lang: l, site: siteId, explain: true }).meta } catch (e) { if (!(e instanceof SeoError)) ctx.log?.warn?.(`The homepage preview failed: ${e?.message ?? e}`) }
     pages = appPagesCheck(ctx, { site: siteId, lang: l, sd, issues, field: info.field })
     // Per-type defaults for a type SEO does not apply to are kept but never used.
     for (const [t] of Object.entries(sd.site.types ?? {})) {
@@ -834,6 +845,7 @@ export async function panelContext(ctx, { id, locale, site }) {
     otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, appliesOf(ctx).applies).filter((k) => k.id !== base) : [],
     // TES-742: the Share images card for the type ({ prefer, template }), or null: the analysis counts it.
     card: doc ? typeCards(ctx, [doc]).get(doc._type) ?? null : null,
+    ...(noPicture(ctx) ? { noPicture: noPicture(ctx) } : {}),
     assets, settings,
   }
 }
@@ -887,7 +899,7 @@ export async function analyzeDocument(ctx, { id, locale, site }) {
   const sc = siteContext(ctx, settings, site)(lang)
   const card = typeCards(ctx, [doc]).get(doc._type) ?? null // TES-742: the generated share card counts
   return {
-    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
+    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, noPicture: !!noPicture(ctx), authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
     url: row?.url ?? null, isDraft: String(doc._id).startsWith('drafts.'), isHome: sc.homeId === x.id,
   }
 }
@@ -918,7 +930,7 @@ export async function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
     const sc = siteOf(r.lang)
     const home = { site: sc.site, isHome: sc.homeId === id }
     const lo = textOpts(ctx, doc, settings)
-    const a = analyze(doc, { settings, locale: r.lang, ...lo, url: r.url, otherKeyphrases: kps, siteHosts: hostsOf(ctx), assetAlts, featuredImage: featuredOf(ctx, doc._type), card: cards.get(doc._type) ?? null, authorship: authorshipOf(doc), dates: datesOf(ctx, doc._type), ...home })
+    const a = analyze(doc, { settings, locale: r.lang, ...lo, url: r.url, otherKeyphrases: kps, siteHosts: hostsOf(ctx), assetAlts, featuredImage: featuredOf(ctx, doc._type), card: cards.get(doc._type) ?? null, noPicture: !!noPicture(ctx), authorship: authorshipOf(doc), dates: datesOf(ctx, doc._type), ...home })
     const x = extract(doc, { seoField: settings.seoField, locale: r.lang, ...lo })
     const t = effectiveTitle(x, settings, home).text.toLowerCase()
     const dsc = effectiveDescription(x, settings, home).text.toLowerCase()

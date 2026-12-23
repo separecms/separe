@@ -105,6 +105,13 @@ export function typeConfig({ typeDef, types, options = {}, settings = {} }) {
   const templates = allTemplates(types)
   const byName = (n) => templates.find((t) => t.name === n)
   let template
+  // A template somebody named and nobody defines: the card is drawn with the next one in line, and everything that
+  // shows the type says so (the Share images page and tab, seo_card_templates, seo_card_preview).
+  const missing = (name, where, path) => ({ code: 'unknown_template', template: name, path, message: `${where} names the template "${name}", which does not exist`, hint: `Templates: ${templates.map((t) => t.name).join(', ')}` })
+  const problem = typeof o.template === 'string' ? (byName(o.template) ? null : missing(o.template, `The schema (options.og.template of ${name})`, 'options.og.template'))
+    : isObj(o.template) ? null
+      : stringOpt(row?.template) ? (byName(row.template) ? null : missing(row.template, `The setting for ${base.title}`, 'typeTemplates'))
+        : stringOpt(options.template) && !byName(options.template) ? missing(options.template, 'The default template', 'template') : null
   if (isObj(o.template)) template = { ...byName(o.template.name), source: 'type' }
   else if (typeof o.template === 'string' && byName(o.template)) template = { ...byName(o.template), source: 'type' }
   else if (stringOpt(row?.template) && byName(row.template)) template = { ...byName(row.template), source: 'settings' }
@@ -112,7 +119,7 @@ export function typeConfig({ typeDef, types, options = {}, settings = {} }) {
   else template = { ...byName('standard'), source: 'default' }
   return {
     ...base, covered, reason, source: a.source,
-    template, mapping: mappingOf(typeDef, o), prefer: o.prefer === 'image' ? 'image' : 'card',
+    template, problem, mapping: mappingOf(typeDef, o), prefer: o.prefer === 'image' ? 'image' : 'card',
     themeOverrides: isObj(o.theme) ? o.theme : {},
   }
 }
