@@ -30,6 +30,7 @@ To report a vulnerability, see [SECURITY.md](../../SECURITY.md), which also desc
 - [Webhooks](#webhooks)
 - [Backups and data ops](#backups-and-data-ops)
 - [Plugins](#plugins)
+- [Allowed addresses](#allowed-addresses) (people get in only from your networks)
 - [Firewall and bot protection](#firewall-and-bot-protection)
 - [Sign-ins and live traffic](#sign-ins-and-live-traffic) (the security log)
 - [Request logging](#request-logging)
@@ -59,7 +60,8 @@ Production checklist:
 13. **Back up the data directory and test restores** ([Deployment](deployment.md#persistence-and-backups)). With Postgres or S3, follow [Storage: hardening Postgres and S3](storage.md#hardening-postgres-and-s3): a least-privilege role, its own schema, `sslmode=verify-full` and a private bucket.
 14. **Run Separe as an unprivileged user.** The Docker image runs the server as the non-root `node` user (`SEPARE_RUN_AS=1000:1000`): it starts as root only to give a root-owned volume to `node`, and switches before any other code runs. `docker-compose.yml` starts it as `node` right away, with a read-only root filesystem, no capabilities and `no-new-privileges` ([Hardening in Compose](deployment.md#hardening-in-compose)). Keep Node.js, `sharp` and the image up to date, and watch the changelog's **Security** sections.
 15. **Install plugins only from sources you trust.** They run with full server access.
-16. **Give instance tokens the narrowest scope and a short life.** `ops` for monitoring, `read` only for jobs that must read every project. Limit them to organizations and IP addresses where you can ([Instance tokens](#instance-tokens)).
+16. **Let people in only from your networks** when they have fixed addresses, such as an office or a VPN ([Allowed addresses](#allowed-addresses)).
+17. **Give instance tokens the narrowest scope and a short life.** `ops` for monitoring, `read` only for jobs that must read every project. Limit them to organizations and IP addresses where you can ([Instance tokens](#instance-tokens)).
 
 ## Authentication
 
@@ -131,6 +133,8 @@ SEPARE_TRUSTED_PROXIES=digitalocean                 # DigitalOcean App Platform
   - the country of the [sign-in history](../reference/http-api/accounts.md#sign-in-history), from a CDN's geo header (`cf-ipcountry`, `x-vercel-ip-country`, `cloudfront-viewer-country`, `x-country-code`);
   - the IP address, location and network in the [details of account emails](../reference/emails.md#details) and the [new sign-in](#new-sign-in-notices) notice.
 - **Chains.** Separe reads `X-Forwarded-For` from the right and skips the hops that are in the list. The first hop that is not is the client. The left end is whatever the client sent, and is used only when every hop is trusted. With a CDN in front of your proxy, list the CDN's ranges too.
+  - A port after an address (`203.0.113.7:4711`) is ignored.
+  - An entry that is not an address ends the search, and the client is the proxy that wrote it. Nothing to its left counts, because the client may have sent it.
 - **Several values.** For `X-Forwarded-Host` and `X-Forwarded-Proto`, the last value counts: the one the nearest proxy set.
 
 The install script, `separe init` with Docker and the Compose file set `private`: Caddy reaches Separe over the Compose network, and Separe's port is published on loopback only. `separe init` without Docker sets `loopback`. On Coolify and Dokploy, set `private` ([Coolify](platforms/coolify.md), [Dokploy](platforms/dokploy.md)). Other platforms: [Hosting platforms](platforms/README.md#check-the-client-address).
@@ -227,7 +231,8 @@ separe-server users reset-link admin@example.com
 - a lasting credential that can administer, or more for one: a personal agent token or an OAuth app with admin (or the instance scope), an organization token with the administrator role, a project API token with admin. Agents never create these, and the administrators of what it reaches get a notice ([HTTP API: Credentials that can administer](../reference/http-api/ai.md#credentials-that-can-administer)). Personal tokens and OAuth apps without admin need no step-up; their person gets a notice ([Account recovery](#account-recovery));
 - a role that administers: owner or admin in a project, or administrator of an organization (also by invitation, a new link of one, in bulk, or as a new organization's administrator). Its holder can create lasting credentials, so it is confirmed like one. Agents never give these roles, dry runs ask nothing, and the people in charge get a notice;
 - the server's email transport, with the password or a code only (never a link: the change could redirect it), after which every instance admin gets a notice through the old transport;
-- the site address and the base domain, and turning password sign-in off.
+- the site address and the base domain, and turning password sign-in off;
+- the [allowed addresses](#allowed-addresses), while the limit is on or goes on.
 
 It confirms with one of these:
 
@@ -685,6 +690,113 @@ Plugins run as trusted code inside the server and the Studio.
 - **Private documents.** Plugin hooks receive private documents (form submissions, private types and assets) only when the plugin sets `includePrivate: true`, or the operator grants it in the server config. Review such a plugin before you install it. See [Plugins: private documents in hooks](../reference/plugin-api/options-and-hooks.md#private-documents-in-hooks).
 - **Studio plugins** that call external APIs from the browser need `SEPARE_STUDIO_CSP`.
 
+## Allowed addresses
+
+Let people sign in and work on this server only from the networks you choose, such as your office and its VPN. It is off by default, and it holds for everybody, instance admins included.
+
+A stolen password, sign-in link or session is then of no use outside those networks. Your websites and their visitors are not affected.
+
+### Turn it on
+
+1. Open **Server admin › Allowed addresses** (under **Security**).
+2. Choose **Add my address**. An IPv6 connection adds its whole network (`/64`), because devices change their address inside it.
+3. Add your other networks with **Add address**. Give each one a note, so you know later whose it is.
+4. Under **Check an address**, try the address of a colleague. It answers whether they would get in, and through which entry.
+5. Turn on **Limit people to these addresses**, and confirm it's you.
+
+Every change on the page is saved at once. Before the limit goes on, and before a change of the list while it is on, the Studio names the administrators whose last seven days of sign-ins came from an address that would be refused.
+
+An entry is one address or a range:
+
+```text
+203.0.113.7
+203.0.113.0/24
+2001:db8:20::/48
+```
+
+- **The widest range** is `/8` for IPv4 and `/16` for IPv6 (`/7` for private IPv6 addresses). A wider one lets in a large part of the internet, so it is refused.
+- **IPv4 written as IPv6** (`::ffff:203.0.113.7`) counts as the IPv4 address.
+- **The list** holds up to 200 entries, with a note of up to 200 characters each.
+
+### If nobody can get in
+
+For example when your office gets a new address. Run this on the server:
+
+```bash
+separe-server instance off allowed_addresses
+```
+
+With Docker:
+
+```bash
+docker compose exec separe separe-server instance off allowed_addresses
+```
+
+A running server picks it up within a few seconds. The list is kept. Correct it in the Studio, then turn the limit on again there or with `separe-server instance on allowed_addresses`.
+
+Three things keep you from locking yourself out in the Studio:
+
+- A change that would leave out your own address is refused (`address_self_lockout`).
+- The limit does not go on while Separe cannot tell who connects (`client_address_unknown`, [Behind a proxy](#behind-a-proxy)).
+- An empty list cannot be turned on (`allowed_addresses_empty`).
+
+### Behind a proxy
+
+Separe must see the address of the person, not of your proxy. Name the proxy in [`SEPARE_TRUSTED_PROXIES`](#trusted-proxies), then restart Separe:
+
+```bash
+SEPARE_TRUSTED_PROXIES=loopback     # a proxy on this machine
+SEPARE_TRUSTED_PROXIES=private      # Docker, or a proxy on a private network
+```
+
+Until then the page says **The limit cannot be turned on yet**. An `X-Forwarded-For` header from anybody who is not a listed proxy is ignored, so nobody can claim an allowed address. The listed proxy itself must append to the header or overwrite it, never pass on what the client sent. With a CDN in front of your proxy, list the CDN's ranges too.
+
+### What a refused person sees
+
+The Studio shows one page: **You cannot use this server from here**, with their address to copy and **Try again**. It never shows the list or its notes.
+
+- **They stay signed in.** The session is neither ended nor extended. Back on an allowed network, they go on without signing in again.
+- **Unsaved work is kept** while the tab stays open, and is saved when they are back.
+- **Open live screens stop** at once, or within about two seconds of a change made on the command line.
+
+Over HTTP the answer is `403 address_not_allowed`, with the caller's own address in `details.address`.
+
+### What it covers
+
+- **Every request with a person's session**: the Studio, its API and live streams, project hosts, and [See as another user](#see-as-another-user).
+- **Every way to get a session**: password, sign-in link, two-factor code, password reset, invitation, setup, confirmation links and the approval of an OAuth app.
+
+**Nothing leaks before the refusal.** The address is checked before the password, code or link is read. The answer is the same for every account, whether it exists or not. The attempt counts against no account, and a single-use link stays usable from an allowed network.
+
+These stay open to everybody:
+
+- the content API without a session, media and forms;
+- preview links, share links and calendar feeds, which carry their own secret;
+- webhooks and automation hooks that come in;
+- health checks, `robots.txt` and other well-known files.
+
+From an address that is not allowed, a session cookie gives no more than an anonymous visitor gets: media, forms and links ignore it, and the content API refuses a request that sends one.
+
+### Tokens and agents
+
+Tokens and agents work from every address until you turn on **Limit tokens and agents too**. It covers API, organization and instance tokens, connected agents and MCP, and counts only while the limit for people is on.
+
+Leave it off when a website on a hosting platform or an AI tool in the cloud connects with a token: their addresses change, so they would stop working. To limit one instance token only, use [its own address list](#instance-tokens). When both are set, both apply.
+
+### What it does not do
+
+- **It does not replace two-factor authentication.** Everybody on an allowed network can still try to sign in. [Require a second factor](../guides/access-control/accounts.md#two-factor-authentication-required-by-policy) of instance admins too.
+- **It does not hide the sign-in page or your public content.** To close the port itself, use the network's own firewall.
+- **It does not trust a network with more.** An allowed address gives no permission.
+- **A shared address lets in everybody behind it**, such as a mobile operator or a public VPN. Use an address only you use.
+
+### Who can change it, and what is recorded
+
+Instance admins, in the Studio, after [confirming it's them](#step-up-confirmation). Agents and tokens can neither read nor change it.
+
+- **Refusals** are in the [security log](#sign-ins-and-live-traffic) as *Address not allowed*, with the address and, for a session, the account. Repeats within a minute are one event.
+- **Changes** are in the activity log as `instance.allowed_addresses_updated`, with the number of entries added and removed. The addresses are left out, because agents can read that log.
+
 ## Firewall and bot protection
 
 The built-in [firewall](firewall.md) is off by default. It works per project and per instance.
@@ -723,6 +835,7 @@ Sign-in events, with or without the firewall:
 - **Attempts on addresses that have no account:** the same results show as *Unknown account*. They exist only in this log, not in Activity.
 - **Sign-in links:** requested, expired, already used, invalid, opened in another browser.
 - **Password resets** that were requested.
+- **Refused addresses:** a sign-in, a session or a token from outside the [allowed addresses](#allowed-addresses).
 
 For each one:
 

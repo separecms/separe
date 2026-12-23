@@ -425,6 +425,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 **Security and personal data** (agents cannot read these either)
 
 - The firewall of projects and of the server: its settings, tests, bans and curated lists.
+- The [allowed addresses](../self-hosting/security.md#allowed-addresses) of the server.
 - Security traffic, blocking and unblocking clients.
 - Sign-in attempts, users' sign-ins and sessions, and the sign-ins of an organization's members.
 - Other people's AI preferences.
@@ -649,6 +650,13 @@ Changing release versions also needs the document type in the type scope.
 - **Change them (`PATCH`)**: instance admin, in the Studio (agents: `403 studio_only`), under the lock-out guard
 - **Turn password sign-in off**: the above, plus the checks: magic link on, a delivering transport, a delivered test email, and a verified address of the person acting
 - **Turn password sign-in back on without the Studio**: a shell on the server: `separe-server instance on password`
+
+### Allowed addresses
+
+[Allowed addresses](../self-hosting/security.md#allowed-addresses).
+
+- **Read, test and change the list (`/v1/instance/allowed-addresses`)**: instance admin, in the Studio (agents and tokens: `403 studio_only`), under the lock-out guard
+- **Turn the limit off without the Studio**: a shell on the server: `separe-server instance off allowed_addresses`
 
 ### AI
 

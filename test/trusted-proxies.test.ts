@@ -69,6 +69,14 @@ test('chains: the rightmost untrusted hop is the client; a client-sent left part
   assert.equal((await whoami('10.0.0.9', { 'x-forwarded-for': '10.1.1.1, 192.168.4.4' })).ip, '10.1.1.1')
   // Junk entries are skipped.
   assert.equal((await whoami('10.0.0.9', { 'x-forwarded-for': 'unknown, 203.0.113.51' })).ip, '203.0.113.51')
+  // TES-993: a proxy that adds the port of the client (some load balancers do), for IPv4 and IPv6.
+  assert.equal((await whoami('10.0.0.9', { 'x-forwarded-for': '6.6.6.6, 203.0.113.52:4711' })).ip, '203.0.113.52')
+  assert.equal((await whoami('10.0.0.9', { 'x-forwarded-for': '6.6.6.6, [2001:db8::7]:4711' })).ip, '2001:db8::7')
+  // An entry that is no address ends the search: the part left of it may be the client's own claim, and so may X-Real-IP.
+  for (const last of ['unknown', 'unix:', '', '203.0.113.52:x']) {
+    assert.equal((await whoami('10.0.0.9', { 'x-forwarded-for': `6.6.6.6, ${last}`, 'x-real-ip': '6.6.6.6' })).ip, '10.0.0.9', last)
+    assert.equal((await whoami('10.0.0.9', { 'x-forwarded-for': `6.6.6.6, ${last}, 192.168.4.4` })).ip, '192.168.4.4', last)
+  }
   // Several X-Forwarded-Host / -Proto values: the one the nearest proxy set (the last).
   const h = await whoami('10.0.0.9', { 'x-forwarded-host': 'spoofed.example, site.example', 'x-forwarded-proto': 'http, https' })
   assert.equal(h.host, 'site.example')

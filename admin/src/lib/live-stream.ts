@@ -1,7 +1,8 @@
 // The plumbing of the Studio's live lists (Activity, Analytics › Requests): a Server-Sent Events stream with its
 // reconnects, polling when there is no stream, and a pause that keeps new rows in a buffer. The screens say what to
 // load first, which URL to open, what each event means and how to poll; this file opens, reconnects and cleans up.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { addressStore } from './address-gate'
 import { onTabVisible, tabVisible } from './tab-visible'
 
 export type StreamMode = 'off' | 'connecting' | 'live' | 'reconnecting' | 'polling'
@@ -34,6 +35,8 @@ export function useEventStream(setup: ((alive: () => boolean) => StreamSetup) | 
   const ref = useRef(setup)
   ref.current = setup
   const enabled = !!setup
+  // TES-993: let in again after a refused address: a new stream instead of polling on.
+  const returns = useSyncExternalStore(addressStore.subscribe, addressStore.returns, () => 0)
   useEffect(() => {
     const make = ref.current
     if (!make) { setMode('off'); return }
@@ -61,8 +64,9 @@ export function useEventStream(setup: ((alive: () => boolean) => StreamSetup) | 
       cur.addEventListener('goaway', () => { cur.close(); es = null; if (!stop) poll() })
       cur.onerror = () => {
         if (stop || es !== cur) return
-        // CLOSED: the server refused the stream (the stream limit): poll instead.
-        if (cur.readyState === EventSource.CLOSED) { cur.close(); es = null; poll() } else setMode('reconnecting')
+        // CLOSED: the server refused the stream (the stream limit, or TES-993 this address): poll instead, the first
+        // time at once, so a refusal shows now.
+        if (cur.readyState === EventSource.CLOSED) { cur.close(); es = null; poll(); s.poll().catch(() => { /* the next tick retries */ }) } else setMode('reconnecting')
       }
     }
     const show = () => {
@@ -77,7 +81,7 @@ export function useEventStream(setup: ((alive: () => boolean) => StreamSetup) | 
     const off = onTabVisible((visible) => { if (visible) show(); else hide() })
     if (tabVisible()) show()
     return () => { stop = true; off(); es?.close(); if (timer) clearInterval(timer) }
-  }, [enabled, key])
+  }, [enabled, key, returns])
   return mode
 }
 

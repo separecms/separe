@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Error codes: plugins, structure and clients
@@ -57,4 +57,4 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 |---|---|---|
 | any | `remote_error` | The CLI called a remote server (`--url`) that answered an error without a Separe envelope (a proxy page, a wrong URL). Check `--url` and the proxy. |
 | any | `request_failed` | The HTTP call of an MCP tool (or `call_api`) failed without a Separe envelope. The message has the first 300 characters of the response. |
-| CLI | `unknown_module` | `separe-server instance on\|off` with a name that is not a module. The hint lists the module names; nothing changed. |
+| CLI | `unknown_module` | `separe-server instance on\|off` with an unknown name. The hint lists the modules, the sign-in methods and `allowed_addresses`; nothing changed. |

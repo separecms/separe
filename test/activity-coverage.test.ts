@@ -119,6 +119,7 @@ const RECORDED: [RegExp, string][] = [
   // TES-537: a sign-in link (src/auth/magic-link.ts records auth.magic_link_sent; using one records auth.login with method magic_link).
   [/^POST \/v1\/auth\/magic-link$/, "'auth.magic_link_sent'"], [/^POST \/v1\/auth\/magic-link\/verify$/, "'magic_link'"],
   [/^PATCH \/v1\/instance\/sign-in-methods$/, "'instance.sign_in_methods_updated'"],
+  [/^PATCH \/v1\/instance\/allowed-addresses$/, "'instance.allowed_addresses_updated'"],
   [/^POST \/v1\/auth\/step-up\/link$/, "'auth.step_up_link_sent'"], [/^POST \/v1\/auth\/step-up\/verify$/, "'auth.step_up'"], // TES-537: the step-up confirmation
   [/^POST \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remembered'"], [/^DELETE \/v1\/auth\/step-up\/remember$/, "'auth.step_up_remember_ended'"], // TES-693
   [/^POST \/v1\/organizations\/:oid\/project-snapshots\/:source\/:id\/new-project$/, "'project.created'"],
@@ -254,6 +255,7 @@ const RECORDED: [RegExp, string][] = [
 ]
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
+  [/^POST \/v1\/instance\/allowed-addresses\/test$/, 'a read: whether an address is on the list; the address is in the body to keep it out of access logs'],
   [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/try$/, 'TES-935: a read: what a check of a goal nobody saved would find; nothing is stored'],
   [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests(\/:id)?\/preview$/, 'TES-819: a read: the digest rendered for the caller (or a definition not saved yet); a preview as one recipient records digest.previewed'],
   [/^POST \/v1\/auth\/chat-link-codes$/, 'TES-833: a one-time code for the person\'s own chat account, valid 10 minutes; linking with it records chat.account_linked'],

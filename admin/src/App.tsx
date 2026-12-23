@@ -12,6 +12,7 @@ import { ThemeProvider } from '@/components/app/theme'
 import { ConfirmHost } from '@/components/app/confirm'
 import { TakedownHost } from '@/components/reviews/Takedown'
 import { MaintenanceOverlay } from '@/components/app/MaintenanceOverlay'
+import { AddressRefused } from '@/components/app/AddressRefused' // TES-993
 import { UpdateNotice } from '@/components/app/UpdateNotice' // TES-775
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
@@ -190,6 +191,7 @@ export function App() {
               <ConfirmHost />
               <TakedownHost />{/* TES-973: unpublish and delete under a review rule */}
               <UndoShortcut />{/* TES-787: ⌘Z runs the Undo toast's inverse */}
+              <AddressRefused />{/* TES-993: this address is not allowed */}
               <MaintenanceOverlay />{/* TES-441: a server restore runs */}
               <UpdateNotice />{/* TES-775: the updater updates the server */}
             </AuthProvider>

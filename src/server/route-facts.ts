@@ -51,6 +51,13 @@ export interface RouteFacts {
   whileReadOnly?: boolean
   /** TES-833: the bearer token is another service's own (a chat platform's signed event), which the route verifies. */
   ownCredential?: boolean
+  /**
+   * TES-993: answers from every address while Allowed addresses is on (src/auth/allowed-addresses.ts): public files,
+   * share and preview links, form and webhook intake, health. From an address that is not on the list a session cookie
+   * is ignored there, so the route must do nothing for a session that an anonymous visitor may not have. Without the
+   * fact, a request with a session cookie is refused: a new route is covered by default.
+   */
+  fromAnywhere?: boolean
   /** TES-434: the Studio's housekeeping (presence), not counted toward the organization's apiRequestsPerMonth. */
   uncounted?: boolean
 }

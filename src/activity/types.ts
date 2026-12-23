@@ -95,6 +95,7 @@ const BY_ACTION: Record<string, Category> = {
   'instance.plugin_installed': 'plugins', 'instance.plugin_uninstalled': 'plugins', 'instance.plugin_options_updated': 'plugins', 'instance.plugins': 'plugins',
   'request.denied': 'security',
   'instance.sign_in_methods_updated': 'security', // TES-537: which ways to sign in are on
+  'instance.allowed_addresses_updated': 'security', // TES-993
   'instance.security_log_updated': 'security', 'security.exported': 'data', // TES-767: Security › Sign-ins and Live traffic
   'organization.sign_in_alert': 'security',
   'instance_token.denied': 'security', // TES-475: a refused use (expired, revoked, outside the IP allowlist)

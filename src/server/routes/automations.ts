@@ -287,7 +287,7 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
   // The key authenticates. Unknown project, unknown or disabled automation, a non-incoming trigger, a wrong key and an
   // archived project all get the same 404, so the endpoint reveals nothing; the service compares keys in constant time.
   // whileReadOnly: it answers its generic 404 itself (a 409 would tell a caller without the key that the project exists).
-  http.post('/p/:pid/:ver/automations/:id/hooks/:key', { whileReadOnly: true }, async (c) => {
+  http.post('/p/:pid/:ver/automations/:id/hooks/:key', { whileReadOnly: true, fromAnywhere: true }, async (c) => {
     if (!/^v(1|\d{4}-\d{2}-\d{2})$/.test(c.req.param('ver'))) throw hookNotFound()
     // TES-915: a body that is too large or not JSON is refused once the key matched: before, the 404 is all there is.
     let raw: Buffer = Buffer.alloc(0), unreadable: unknown = null

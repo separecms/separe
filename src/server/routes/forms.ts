@@ -65,7 +65,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return true
   }
 
-  http.options('/p/:pid/:ver/forms/:dataset/:type', (c) => {
+  http.options('/p/:pid/:ver/forms/:dataset/:type', { fromAnywhere: true }, (c) => {
     const project = app.project(c.req.param('pid'))
     let form: FormOptions
     try { form = formType(app, project.id, c.req.param('type')).form } catch { return c.body(null, 404) }
@@ -76,7 +76,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return c.body(null, 204)
   })
 
-  http.post('/p/:pid/:ver/forms/:dataset/:type', async (c) => {
+  http.post('/p/:pid/:ver/forms/:dataset/:type', { fromAnywhere: true }, async (c) => {
     const ct = (c.req.header('content-type') ?? '').toLowerCase()
     const isHtmlForm = ct.startsWith('application/x-www-form-urlencoded') || ct.startsWith('multipart/form-data')
     const accept = c.req.header('accept') ?? ''
@@ -296,7 +296,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return c.json(signedAssetUrl(app, ctx, c.req.param('assetId'), ttl !== undefined ? Number(ttl) : undefined))
   })
 
-  http.get('/files/private/:pid/:file', { module: 'core' }, async (c) => {
+  http.get('/files/private/:pid/:file', { module: 'core', fromAnywhere: true }, async (c) => {
     const pid = c.req.param('pid'), file = c.req.param('file')
     // Same answer for "no such file" and "bad signature": a probe learns nothing about which files exist.
     if (!PRIVATE_FILE_RE.test(file) || !/^[a-z0-9]{1,64}$/.test(pid)) throw fileNotFound(pid)

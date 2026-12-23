@@ -1881,6 +1881,13 @@ test('TES-700: client details: both areas on; submissions, activity entries and 
   assert.equal(clientDetailsOf(app, 'token', [`api:${formsToken.id}`]).get(`api:${formsToken.id}`)?.country, 'NL')
 })
 
+test('TES-993: allowed addresses: an office and a VPN are listed, and the limit is off', async () => {
+  const { allowedAddresses } = await import('../src/auth/allowed-addresses.ts')
+  const s = allowedAddresses(app)
+  assert.deepEqual([s.enabled, s.credentials], [false, false], 'a demo that refuses its visitors shows nothing')
+  assert.deepEqual(s.entries.map((e) => [e.address, e.note]), [['203.0.113.0/24', 'Office, Berlin'], ['2001:db8:20::/48', 'Company VPN']])
+})
+
 test('TES-767: the security log: sign-ins with a new device and two-factor, unknown accounts, a lockout, probes, firewall decisions and a ban', async () => {
   const { summarize, listEvents } = await import('../src/security/report.ts')
   const { DEMO_BANNED_IP, DEMO_UNKNOWN_ACCOUNTS } = await import('../src/cli/seed/security.ts')

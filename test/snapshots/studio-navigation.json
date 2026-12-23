@@ -582,6 +582,13 @@
      ]
     },
     {
+     "id": "allowed-addresses",
+     "label": "Allowed addresses",
+     "icon": "MapPinCheck",
+     "hint": "Let people use this server only from chosen IP addresses, such as your office or VPN",
+     "keywords": "ip address allowlist whitelist restrict limit access office vpn network range cidr lock out"
+    },
+    {
      "id": "tokens",
      "label": "API",
      "icon": "KeyRound",
@@ -2356,7 +2363,7 @@
     "People: users organizations",
     "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic firewall sign-in tokens approvals client-details",
+    "Security: traffic firewall sign-in allowed-addresses tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "goTo": [
@@ -2397,7 +2404,7 @@
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic firewall sign-in tokens approvals client-details",
+    "Security: traffic firewall sign-in allowed-addresses tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "goTo": [
@@ -2432,6 +2439,7 @@
     "Server admin › Firewall → /instance/firewall",
     "Server admin › Sign-in methods → /instance/sign-in",
     "Server admin › Sign-in methods › Sessions → /instance/sign-in#sessions",
+    "Server admin › Allowed addresses → /instance/allowed-addresses",
     "Server admin › API → /instance/tokens",
     "Server admin › Approvals → /instance/approvals",
     "Server admin › Client details → /instance/client-details",
@@ -2490,7 +2498,7 @@
     "People: users organizations",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic sign-in tokens approvals client-details",
+    "Security: traffic sign-in allowed-addresses tokens approvals client-details",
     "Services: email backups[server projects history space settings]"
    ],
    "goTo": [
@@ -2538,7 +2546,7 @@
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic sign-in tokens approvals client-details",
+    "Security: traffic sign-in allowed-addresses tokens approvals client-details",
     "Services: email backups[server projects history space settings]"
    ],
    "goTo": [
@@ -2571,6 +2579,7 @@
     "Server admin › Live traffic › Sign-ins → /instance/traffic/sign-ins",
     "Server admin › Sign-in methods → /instance/sign-in",
     "Server admin › Sign-in methods › Sessions → /instance/sign-in#sessions",
+    "Server admin › Allowed addresses → /instance/allowed-addresses",
     "Server admin › API → /instance/tokens",
     "Server admin › Approvals → /instance/approvals",
     "Server admin › Client details → /instance/client-details",
@@ -2623,7 +2632,7 @@
     "People: users organizations",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic sign-in tokens approvals client-details",
+    "Security: traffic sign-in allowed-addresses tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "answers": {
@@ -2662,7 +2671,7 @@
     "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic sign-in tokens approvals client-details",
+    "Security: traffic sign-in allowed-addresses tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "answers": {
@@ -2700,7 +2709,7 @@
     "People: users",
     "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
-    "Security: traffic firewall sign-in tokens approvals client-details",
+    "Security: traffic firewall sign-in allowed-addresses tokens approvals client-details",
     "Services: notifications email ai[providers projects instructions personas agents usage calls] backups[server projects history space settings]"
    ],
    "goTo": [

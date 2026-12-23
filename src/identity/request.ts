@@ -84,6 +84,13 @@ function plainIp(a: string): string {
   return /^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(s) ? s.slice(7) : s
 }
 
+/** The address of a forwarded hop, without the port some proxies add ("203.0.113.7:4711", "[2001:db8::7]:4711"); '' when it is none. */
+function hopIp(hop: string): string {
+  const s = hop.trim()
+  const ip = plainIp(/^(\d+\.\d+\.\d+\.\d+):\d{1,5}$/.exec(s)?.[1] ?? /^(\[[^\]]+\]):\d{1,5}$/.exec(s)?.[1] ?? s)
+  return isIP(ip) ? ip : ''
+}
+
 /** Is this address one of the trusted proxies? */
 export function isTrustedProxy(address: string | undefined, proxies = trustedProxies()): boolean {
   if (!proxies.any) return false
@@ -106,23 +113,30 @@ export function fromTrustedProxy(c: Context<any>): boolean { return isTrustedPro
  * to dodge rate limits and the firewall). From a trusted proxy: the client-address header of a platform named in the
  * list (TES-529: `Fly-Client-IP`, `do-connecting-ip`), then X-Forwarded-For read from the right, skipping the trusted
  * proxies of a chain; the first untrusted hop is the client (the left end is whatever the client sent and is used only
- * when every hop is trusted). Then X-Real-IP, then the peer.
+ * when every hop is trusted). A hop that is no address ends the search at the proxy that wrote it: what is left of it may
+ * be the client's own claim (TES-993). Without X-Forwarded-For: X-Real-IP, then the peer.
  */
 export function clientIp(c: Context<any>): string {
   const peer = peerAddress(c)
   const proxies = trustedProxies()
   if (isTrustedProxy(peer, proxies)) {
     for (const h of proxies.headers) {
-      const ip = plainIp(c.req.header(h) ?? '')
-      if (isIP(ip)) return ip
+      const ip = hopIp(c.req.header(h) ?? '')
+      if (ip) return ip
     }
     const xff = c.req.header('x-forwarded-for')
     if (xff) {
-      const hops = xff.split(',').map((x) => plainIp(x)).filter((x) => isIP(x))
-      for (let i = hops.length - 1; i >= 0; i--) if (i === 0 || !isTrustedProxy(hops[i], proxies)) return hops[i]
+      let from = peer
+      for (const hop of xff.split(',').reverse()) {
+        const ip = hopIp(hop)
+        if (!ip) break
+        from = ip
+        if (!isTrustedProxy(ip, proxies)) break
+      }
+      return from ? plainIp(from) : 'local'
     }
-    const real = plainIp(c.req.header('x-real-ip') ?? '')
-    if (isIP(real)) return real
+    const real = hopIp(c.req.header('x-real-ip') ?? '')
+    if (real) return real
   }
   return peer ? plainIp(peer) : 'local'
 }

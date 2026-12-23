@@ -53,7 +53,7 @@ export function registerNotificationChannels(http: Http, app: App, h: Helpers) {
   // TES-847: an SMS short link (channel option shortLinks): the code is a delivery id without its prefix (about 100
   // random bits). It leads only to a Studio link of this server (which asks for a sign-in as any Studio link does),
   // never elsewhere, and ends with the delivery (pruned after 30 days).
-  http.get('/n/:code', { module: 'core' }, (c) => {
+  http.get('/n/:code', { module: 'core', fromAnywhere: true }, (c) => {
     const code = c.req.param('code')!
     const d = /^[0-9a-z]{16,32}$/i.test(code) ? svc().store.delivery(`ndl_${code}`) : null
     const url = d?.message.url

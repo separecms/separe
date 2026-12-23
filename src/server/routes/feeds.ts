@@ -169,7 +169,7 @@ export function registerFeeds(http: Http, app: App, h: Helpers) {
   }
 
   for (const format of FEED_FORMATS) {
-    p.get(`/feeds/:dataset/feed.${format === 'rss' ? 'xml' : format}`, async (c) => {
+    p.get(`/feeds/:dataset/feed.${format === 'rss' ? 'xml' : format}`, { fromAnywhere: true }, async (c) => {
       const r = reader(c)
       const { catalog, index, stamp } = await feeds(app).catalog(r)
       const q = c.req.query()
@@ -193,8 +193,8 @@ export function registerFeeds(http: Http, app: App, h: Helpers) {
     return serve(c, r, catalog, stamp, hit.feed, hit.format)
   }
   registerCustomFeedRoutes(p, app, kit) // 0.100 (TES-656): …/custom/<name>.<xml|json|csv>
-  p.get('/feeds/:dataset/feed', (c) => atPath(c, c.req.query('path')))
-  p.get('/feeds/:dataset/at/*', (c) => {
+  p.get('/feeds/:dataset/feed', { fromAnywhere: true }, (c) => atPath(c, c.req.query('path')))
+  p.get('/feeds/:dataset/at/*', { fromAnywhere: true }, (c) => {
     const rest = c.req.path.slice(c.req.path.indexOf('/at/') + 3)
     // Strategy "query": the website's own query (`?lang=sk`) travels along; Separe's parameters are not part of the path.
     const q = new URL(c.req.url).searchParams

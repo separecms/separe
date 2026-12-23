@@ -28,7 +28,7 @@ export function registerTranscripts(http: Http, app: App, h: Helpers) {
     return c.json(await transcribeAsset(app, ctx, { assetId: c.req.param('assetId'), lang: b.lang, prompt: b.prompt, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) }))
   })
 
-  t.get('/transcripts/:dataset/:file', (c) => {
+  t.get('/transcripts/:dataset/:file', { fromAnywhere: true }, (c) => {
     const file = c.req.param('file')
     if (!file.endsWith('.vtt')) throw new SepareError(404, 'not_found', 'Transcripts are served as <document id>.vtt', { hint: 'GET /p/<project>/v1/transcripts/<dataset>/<document id>.vtt?field=<field path>' })
     const id = decodeURIComponent(file.slice(0, -4))
