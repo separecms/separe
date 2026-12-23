@@ -1477,7 +1477,7 @@ Document types:
  },
  {
   "name": "update_assets",
-  "description": "Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). set: the fields to change (null or \"\" clears one); title, altText, altTextI18n, description, tags (replaces the list), hotspot and crop describe one file and need exactly one id. addTags and removeTags change each tag list; creditLine, license and source in set apply to every id; folder moves the files (list_asset_folders). visibility: \"private\" closes the files (their URLs answer 403, public queries leave them out), \"public\" opens them, which needs content:publish and waits for a person unless an admin turned that off; so does a move out of a private folder. Run it with dryRun: true first: effect says how many files change, stay private because of a folder, and which published documents lose a file. Returns { updated, unchanged, changes: [{ id, fields }], transactionId, dryRun }, and asset for one id. Write alt text that describes the image for screen readers.",
+  "description": "Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). set: the fields to change (null or \"\" clears one); title, altText, altTextI18n, description, tags (replaces the list), hotspot and crop describe one file and need exactly one id. addTags and removeTags change each tag list; creditLine, license and source in set apply to every id; folder moves the files (list_asset_folders). visibility \"private\" closes files (403 for the public). Opening them, also by a move out of a private folder, needs content:publish and by default a person's approval. dryRun: effect counts the changes and names published documents that lose a file. Returns { updated, unchanged, changes: [{ id, fields }], transactionId, dryRun }, and asset for one id. Write alt text that describes the image for screen readers.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1614,8 +1614,7 @@ Document types:
      "enum": [
       "public",
       "private"
-     ],
-     "description": "The files' own state; a file in a private folder is private either way"
+     ]
     },
     "dryRun": {
      "type": "boolean",
