@@ -157,6 +157,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
           </div>
           <Section title="When" description="The activity this rule sends. Pick actions, or type a pattern such as forms.* or auth.2fa.*.">
             <ActionPicker catalog={catalog.data} loading={catalog.isLoading} error={catalog.error} value={actions} onChange={setActions} />
+            {actions.includes(FORM_SUBMITTED) && !priv && <p className="text-xs text-amber-700 dark:text-amber-300" role="status" data-testid="rule-private-hint">Form submissions are private: this rule sends them only with <b className="font-medium">Include private types and datasets</b> on, below. The message names the form, never what was written.</p>}
           </Section>
           <Section title="Only" description="Leave a field empty to send for all.">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -171,7 +172,6 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
             </div>
             <div className="flex items-start gap-2 pt-1"><Checkbox id="rule-private" checked={priv} onCheckedChange={(v) => setPriv(v === true)} className="mt-0.5" />
               <Label htmlFor="rule-private" className="block font-normal leading-snug">Include private types and datasets<span className="block text-xs text-muted-foreground">Their activity stays in the Studio unless you choose this: a chat or a phone is outside Separe.</span></Label></div>
-            {actions.includes(FORM_SUBMITTED) && !priv && <p className="text-xs text-amber-700 dark:text-amber-300" role="status" data-testid="rule-private-hint">Form submissions are private: this rule sends them only with private types included. The message names the form, never what was written.</p>}
           </Section>
           <Section title="Send to" description={channels.length ? undefined : 'This level has no channel yet: add one in Channels.'}>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -329,4 +329,3 @@ function ChatBubble({ text }: { text: string }) {
   const shown = text.replace(/<([^|>]+)\|([^>]+)>/g, '$2 ↗').replace(/\*([^*\n]+)\*/g, '$1')
   return <div className="max-w-xl rounded-2xl rounded-tl-sm border bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap">{shown}</div>
 }
-

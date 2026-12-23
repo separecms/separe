@@ -164,7 +164,7 @@ In a Portable Text field, set it on the member:
   ```
 
 - **An image without its own** uses the media library's [default](#defaults-on-the-asset), exactly like an image field.
-- **In the Studio**, each image has **Hotspot & crop**: on the tile, on the row of the list view, and in its details.
+- **In the Studio**, each image has **Focal point and crop**: on the tile, on the row of the list view, and in its details.
   - The details show the state: "Focal point 70% × 35%", "· library default" when it comes from the media library, or "No focal point set".
   - **Use library default** removes the image's own values.
   - Every tile is cut around its focal point, as the website cuts it. Tiles with their own focal point carry a small focus mark.

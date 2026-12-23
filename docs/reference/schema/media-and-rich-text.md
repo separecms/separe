@@ -251,7 +251,7 @@ The article blocks work as a field, and as a member of an array or of Portable T
   - `min` / `max` rules count the images.
   - On write, a list of asset ids (or one id) becomes a gallery of those images, and `display: "slider"` is read as `carousel`.
   - Image checks are the same as for `image` fields (`asset_missing`, `asset_type`, `asset_too_large`, `alt_text_missing`).
-  - `options.hotspot: true` gives each image **Hotspot & crop** in the Studio. Each image's `hotspot` (`x`, `y`, `width`, `height`) and `crop` (`top`, `bottom`, `left`, `right`) are fractions 0–1. A bad one fails with `invalid_hotspot_crop`. Values are kept and checked with the option off too ([Focal points in a gallery](../../guides/images-and-media/images.md#focal-points-in-a-gallery)).
+  - `options.hotspot: true` gives each image **Focal point and crop** in the Studio. Each image's `hotspot` (`x`, `y`, `width`, `height`) and `crop` (`top`, `bottom`, `left`, `right`) are fractions 0–1. A bad one fails with `invalid_hotspot_crop`. Values are kept and checked with the option off too ([Focal points in a gallery](../../guides/images-and-media/images.md#focal-points-in-a-gallery)).
 - **`code`**: the value of `@sanity/code-input`. See [The code field](#the-code-field).
 - **`table`**: the value of `@sanity/table`, plus `caption` and `headerRow` (the first row is the header).
   - On write, rows may be arrays of strings, and numbers become strings.

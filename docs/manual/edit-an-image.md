@@ -25,12 +25,12 @@ Every post that uses the image takes this text. A post can also have its own: wr
 Websites cut images to fit phones, cards and wide banners. The focus point says what must not be cut off, for example a face.
 
 1. Open the post and find the image.
-2. Click **Crop** under it. With a wide screen it says **Hotspot & crop**.
+2. Click **Focal point and crop** under it. In a narrow place the button only says **Focal point**.
 3. Click the important place in the picture. Make the area bigger or smaller with **Focal area**.
 4. Use the four **Crop** sliders to cut away the edges.
 5. Click **Apply**.
 
-![The window Hotspot & crop: a circle marks the focus point, sliders set the area and the crop](../images/manual/focal-point.webp)
+![The window Focal point and crop: a circle marks the focus point, sliders set the area and the crop](../images/manual/focal-point.webp)
 
 This changes only this post. To set it for every post, open the image in **Media**, find **Focal point and crop**, click **Set**, then **Apply** and **Save changes**.
 

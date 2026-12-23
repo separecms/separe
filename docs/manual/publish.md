@@ -6,7 +6,7 @@ updated: 2026-12-22
 
 Make a post visible on the website, take it off again, or drop changes you do not want.
 
-Editors, developers, admins and owners can publish. Contributors ask for it: see [Ask for a review and approve](review.md).
+Editors, developers, admins and owners can publish. Contributors click **Request review** instead: see [Ask for a review and approve](review.md).
 
 ## Publish
 

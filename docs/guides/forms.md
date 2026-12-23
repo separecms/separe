@@ -255,7 +255,7 @@ The developer owns what the form accepts. The team owns how it is run.
 
 Once a form is deployed, set it up for daily use:
 
-- **Studio:** **Submissions** › the form › **Form settings** (the sliders icon) opens the form's settings page, `submissions/<form>/settings`. **Edit settings** there, or on the form's card on the **Schema** screen, changes them.
+- **Studio:** **Submissions** › the form › **Form settings** (the sliders icon) opens the form's settings page, `submissions/<form>/settings`. **Edit settings** there opens them beside the page. The form's card on the **Schema** screen has the same button.
 - **MCP:** `update_form` with the settings to change. `null` removes one. Run it with `dryRun: true` first.
 - **HTTP:** `PATCH /v1/projects/:pid/forms/:type` (`schema:write`).
 

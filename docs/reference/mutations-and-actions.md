@@ -110,7 +110,7 @@ Each document action needs `publishedId`, or a `draftId` it can derive the publi
 
 - Fields: `draftId`.
 
-**`sanity.action.document.delete`** deletes the published document and its draft. Permission: `content:publish`.
+**`sanity.action.document.delete`** deletes the published document and its draft. Permission: `content:publish`; a person with `content:write` may delete [their own draft that was never published](permissions.md#your-own-draft).
 
 - Fields: `publishedId`, `force?` (Separe).
 - Published documents that strongly reference it block the delete (`409 reference_integrity`), unless `force: true`.
@@ -291,16 +291,18 @@ With `dryRun`, both say what would happen.
 
 **`separe.action.document.requestReview`** asks for the review an approval rule wants before a document goes live ([Review before publishing](../guides/approvals.md#review-before-publishing)). Permission: `content:write`. Agents and tokens may ask.
 
-- Fields: `publishedId`, `releaseId?` (the version in that release instead of the draft), `note?` (at most 500 characters).
+- Fields: `publishedId`, `releaseId?` (the version in that release instead of the draft), `action?`, `note?` (at most 500 characters).
+- `action` is `publish` (the default), `unpublish` or `delete`. The last two ask to take the published document down, when a rule [holds that](../guides/approvals.md#unpublishing-and-deleting). They are not for a release: leave `action` out with `releaseId`, and the review is of what the release does.
 - The answer has `reviews`: `[{ id, review, created }]`. `created: false`: the same content waits or is approved already.
 - `review` is the state, also in [`data/info`](http-api/documents.md): `required`, `state` (`none`, `open`, `approved`, `rejected`, `changed`), `need`, `approvers`, `rules`, `taskId`, `approvedBy`, `comment`.
-- Follow it as the task `publish:<id>`.
+- `review.takedown` has the state of `unpublish` and `delete`, when a rule holds them. `review.mayAsk: true`: no rule covers the draft, and the caller may ask anyway ([Asking without a rule](../guides/approvals.md#asking-without-a-rule)).
+- Follow it as the task `publish:<id>`. Its `details.action` is `unpublish` or `delete` when the request is about that.
 
 ```json
 { "actions": [{ "actionType": "separe.action.document.requestReview", "publishedId": "project-rail-gauges", "note": "New figures from the client" }] }
 ```
 
-**Publishing without the approval.** An administrator signed in to the Studio adds the reason to the body of `data/actions` or `data/mutate`, next to `actions` or `mutations`:
+**Publishing, unpublishing or deleting without the approval.** An administrator signed in to the Studio adds the reason to the body of `data/actions` or `data/mutate`, next to `actions` or `mutations`:
 
 ```json
 { "actions": [{ "actionType": "sanity.action.document.publish", "publishedId": "project-rail-gauges" }],
@@ -773,11 +775,11 @@ Each entry is the code, its HTTP status and the cause.
 - `revision_mismatch` (409): `ifRevisionID`, `ifRevisionId` (edit action), `ifDraftRevisionId` or `ifPublishedRevisionId` does not match. `details.current` holds the current `_rev`. Also when another process (the CLI, a second server) changed a written document after the server read it: `details.reason` is `changed_elsewhere`, nothing was written, retry.
 - `untrusted_ai_content` (409): Publishing (or writing the published version of) a document whose content an AI run wrote after it read untrusted input, and no person reviewed since (`_ai.untrusted`), on every type and every publish path: actions, MCP, agents, releases, schedules, automations. A person reviews it (edits, marks or publishes it). See [Untrusted content](../guides/custom-agents.md#untrusted-content).
 - `human_review_required` (409): Publishing (or writing the published version of) a document of a type with `ai.requireHumanReview` whose AI-written content no person reviewed. `details.ai` holds the stamp. See [Require a person's review](../guides/ai-disclosure.md#require-a-persons-review).
-- `review_required` (409): An approval rule lets the document go live only after a review, and this content has no approval. `details` has `documents`, `rules`, `approvers`, `need` and `exception` (whether the caller may publish with a reason). In dry runs too. See [Review before publishing](../guides/approvals.md#what-meets-the-rule).
+- `review_required` (409): An approval rule lets the document go live, or come down, only after a review, and there is no approval. `details` has `action` (`publish`, `unpublish` or `delete`), `documents`, `rules`, `approvers`, `need` and `exception` (whether the caller may go on with a reason). In dry runs too. See [Review before publishing](../guides/approvals.md#what-meets-the-rule).
 - `review_exception_forbidden` (403): `reviewException` from anyone but an administrator signed in to the Studio, or against a rule that allows no exception.
 - `review_reason_required` (400): `reviewException` without a `reason`, or one over 500 characters.
-- `review_nothing_to_publish` (409): `requestReview` for a document without unpublished changes, or without a version in the release.
-- `review_not_needed` (409): `requestReview` for a document no review rule covers. Publish it.
+- `review_nothing_to_publish` (409): `requestReview` for a document without unpublished changes, or without a version in the release. With `action: "unpublish"` or `"delete"`, a document that is not published.
+- `review_not_needed` (409): `requestReview` for a document no review rule covers, from someone who may publish it, an agent or a token. Also for `action: "unpublish"` or `"delete"` when no rule holds that.
 - `approval_stale` (409): A held call a person approved would publish content an AI agent changed after the call was held. Nothing is written; ask for approval again. See [What counts as a review](../guides/ai-disclosure.md#what-counts-as-a-review).
 - `reference_integrity` (409): Unpublishing or deleting a document that published documents strongly reference. `details.referencedBy` lists them.
 - `transaction_exists` (409): Reused `transactionId`: the earlier request was committed.

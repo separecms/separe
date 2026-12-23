@@ -127,7 +127,7 @@ test('activity: an MCP tool call is one event with the agent and its documents',
   await expect(page).toHaveURL(new RegExp(`/activity/${ev.id}\\?via=mcp`))
   const event = page.getByTestId('event-page')
   await expect(event).toHaveAttribute('data-id', ev.id)
-  await expect(event.getByTestId('event-documents')).toContainText('excerpt')
+  await expect(event.getByTestId('event-documents')).toContainText('Excerpt')
   await expect(event.getByTestId('fact-channel')).toContainText('MCP')
   await expect(event.getByTestId('event-tool')).toContainText('mutate')
   await expect(event.getByTestId('event-summary')).toHaveAttribute('data-sentence', /^.+ [a-z]+ \d+ documents via MCP$/)

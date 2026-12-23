@@ -69,7 +69,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
 - **Empty**: a drop zone. Drag an image onto it, or use **Upload** or **Choose from library**.
 - **Set**: a wide preview, cropped like a share card (1.91 : 1) around the focal point. Below it:
   - the file name, size and focal point;
-  - **Hotspot & crop**, **Replace** (upload or library) and **⋯** (details, open in the media library, open the original, **Remove image**).
+  - **Focal point and crop**, **Replace** (upload or library) and **⋯** (details, open in the media library, open the original, **Remove image**).
 - **Alt text** sits under the image. Empty, it inherits the media library's alt text.
 - Click the preview for the image's media library details.
 - Validation issues (for example a required featured image) show under it, and the issues list jumps to it.
@@ -394,7 +394,9 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 - When there is nothing to publish, **Publish** is disabled and turns to an outline.
 - While the document has validation errors, Publish is disabled. The tooltip says why. While an edit is saving and being validated, the button keeps its last state, so it does not flicker as you type.
 
-**When Publish reads Request review.** An approval rule covers the document: it goes live after somebody else approved it ([Review before publishing](../approvals.md#ask-for-the-review)). The notice above the footer shows the state of the review.
+**When Publish reads Request review.** An approval rule covers the document: it goes live after somebody else approved it ([Review before publishing](../approvals.md#ask-for-the-review)). The notice above the footer shows the state of the review. People who may not publish see **Request review** without a rule too ([Asking without a rule](../approvals.md#asking-without-a-rule)).
+
+**When Unpublish and Delete read … after a review.** The rule covers taking the document down as well ([Unpublishing and deleting](../approvals.md#unpublishing-and-deleting)).
 
 **Validation.** The validation button in the header (it shows while there are issues; the document menu always has **Validation**) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. An empty required field reads "Byline is required", with the field's title. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
 

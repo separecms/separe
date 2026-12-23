@@ -74,7 +74,7 @@ export function TakedownHost() {
   )
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) close(false) }}>
-      <DialogContent className="sm:max-w-md" data-testid="takedown-review-dialog" data-action={req.docs[0].action}>
+      <DialogContent className="sm:max-w-lg" data-testid="takedown-review-dialog" data-action={req.docs[0].action}>
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{w.verb} {what} after a review</DialogTitle>
           <DialogDescription>{many ? 'They stay' : 'It stays'} published until then: it needs {reviewersInWords(req.review)}. Publishing a change before that asks for a new review.</DialogDescription>
