@@ -1,6 +1,6 @@
 // The templates of a project: the ones made here (change, duplicate, delete), the built-in ones and the ones of the
 // schema, each drawn with a real page; and the first step of a new one, the choice of what it starts from.
-import { createElement as h, useState } from 'react'
+import { createElement as h, useEffect, useState } from 'react'
 import {
   Alert, AlertDescription, AlertTitle, Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu,
   DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Skeleton, describeError, icons, toast, usePluginApi, useProject, useQuery, useQueryClient,
@@ -28,6 +28,8 @@ function DeleteDialog({ template: t, onClose, defaultTitle }) {
   const [busy, setBusy] = useState(false)
   const path = `/cards/templates/${encodeURIComponent(t.name)}?revision=${t.revision}`
   const dry = useQuery({ queryKey: ['plugin', NAME, pid, 'delete-template', t.name, t.revision], queryFn: () => cards.del(`${path}&dryRun=1`), retry: false })
+  // Changed by somebody else since the list was read: read it again, and the dialog follows.
+  useEffect(() => { if (dry.error?.code === 'seo_template_changed') qc.invalidateQueries({ queryKey: overviewKey(pid) }) }, [dry.error]) // eslint-disable-line react-hooks/exhaustive-deps
   const used = dry.data?.usedBy
   const names = used ? usedByWords({ usedBy: used }) : ''
   const problem = dry.error ? describeError(dry.error) : null
@@ -52,6 +54,7 @@ export function TemplatesView({ overview: o, target, openTemplate, startFrom, on
   const { pid, ds, can } = useProject()
   const admin = can('admin')
   const [deleting, setDeleting] = useState(null)
+  const current = deleting && o.templates.find((t) => t.name === deleting.name && t.source === 'studio') // as it is stored now
   const page = target && !target.empty ? target : null
   const order = SOURCES.flatMap(([source]) => o.templates.filter((t) => t.source === source))
   const [n, next] = useOneByOne(page ? page.id ?? page.page : '')
@@ -86,5 +89,5 @@ export function TemplatesView({ overview: o, target, openTemplate, startFrom, on
           : h(EmptyState, { icon: icons.Image, title: 'No template of your own yet', variant: 'card', action: admin ? h(Button, { type: 'button', size: 'sm', onClick: onNew }, h(icons.Plus, { 'aria-hidden': true }), 'New template') : null },
             admin ? 'Make one from blocks: a title, a picture, a price or any other field of the page.' : 'An admin of the project can make one.'))
     }),
-    deleting ? h(DeleteDialog, { template: deleting, onClose: () => setDeleting(null), defaultTitle }) : null)
+    current ? h(DeleteDialog, { key: current.revision, template: current, onClose: () => setDeleting(null), defaultTitle }) : null)
 }

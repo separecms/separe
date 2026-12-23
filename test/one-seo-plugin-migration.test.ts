@@ -132,8 +132,10 @@ test('policies, waiting approvals and AI agents: the new tool names, and no agen
   assert.deepEqual(row('only-og').tools, { toolsets: ['seo', 'media'], deny: [...SEARCH, ...AI] })
   assert.deepEqual(row('everything').tools, { toolsets: ['all', 'seo'] })
   assert.deepEqual(row('others').tools, { toolsets: ['core'] })
-  // The names are the plugin's real tools.
-  assert.deepEqual([...SEARCH, ...AI, ...CARDS].sort(), [...(app.plugins.plugins.get('seo')!.manifest!.provides as Any).mcpTools].sort())
+  // The names are real tools of the plugin. The migration is a released file, so tools that came after it are not in it;
+  // seo_card_template always waits for a person's approval (src/auth/agent-boundaries.ts).
+  const later = ['seo_card_template']
+  assert.deepEqual([...SEARCH, ...AI, ...CARDS, ...later].sort(), [...(app.plugins.plugins.get('seo')!.manifest!.provides as Any).mcpTools].sort())
 })
 
 test('dashboards, pins, the Structure, personas and the schema validator', async () => {

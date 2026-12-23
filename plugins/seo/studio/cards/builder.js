@@ -164,7 +164,7 @@ export function Builder({ overview: o, template, start, useFor, target: first, o
       toast.success(`${title} saved`, { description: r.pages ? `${plural(r.pages, 'published page')} ${r.pages === 1 ? 'has' : 'have'} the new card now.` : !template && useFor ? `${useFor === 'default' ? 'Every page without another template' : typeTitle(useFor)} uses it now.` : undefined })
       if (!template) openTemplate(name)
     } catch (e) {
-      if (e?.code === 'seo_template_changed') setConflict(e.details?.template ?? { gone: true })
+      if (e?.code === 'seo_template_changed') { setConflict(e.details?.template ?? { gone: true }); qc.invalidateQueries({ queryKey: overviewKey(pid) }) }
       else { const x = describeError(e); setError({ message: [x.title, x.description].filter(Boolean).join(' ') }) }
     } finally { setSaving(false) }
   }

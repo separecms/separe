@@ -72,15 +72,14 @@ test('applies to: private types locked off; switching a public type off removes 
     await expect(page.getByTestId('seo-sitemap-settings').getByTestId('seo-sitemap-topic')).toHaveCount(0)
     await expect(page.getByRole('tab', { name: 'Content types' })).toHaveCount(0)
 
-    // Share images: the same list under Types and templates; private types disabled with the lock. Switch topics off.
+    // Share images: the same rules in Where cards are made; private types are only counted. Switch topics off.
     await page.goto(studio('/plugins/seo/share-images'))
-    const ogTopic = page.getByTestId('og-type-topic')
-    if (!(await page.getByTestId('og-type-jobApplication').isVisible())) await page.getByTestId('og-types').getByRole('button', { name: /Other types/ }).click() // TES-826: forms are not in Content
-    await expect(page.getByTestId('og-type-jobApplication').getByTestId('private-badge')).toBeVisible()
-    await expect(page.getByTestId('og-type-jobApplication').getByRole('switch')).toBeDisabled()
-    await ogTopic.getByRole('switch').click()
-    await page.getByTestId('og-save-bar').getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Share image settings saved')).toBeVisible()
+    await expect(page.getByTestId('og-where')).toContainText(/private types? never gets? cards/)
+    await expect(page.getByTestId('og-type-jobApplication')).toHaveCount(0)
+    await page.getByRole('switch', { name: 'Cards for Topic', exact: true }).click()
+    await page.getByTestId('og-save-bar').getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByTestId('og-type-topic')).toContainText('Turned off')
+    await expect(page.getByTestId('og-save-bar').getByRole('button', { name: 'Save' })).toBeDisabled()
 
     // The topic's editor has neither tab now.
     await openDoc(page, 'topic', topic._id)

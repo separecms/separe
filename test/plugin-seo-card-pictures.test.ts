@@ -32,7 +32,7 @@ test('the renderer has one version everywhere: package.json, the Dockerfile, the
   const read = (f: string) => readFileSync(join(import.meta.dirname, '..', f), 'utf8')
   assert.equal(JSON.parse(read('plugins/seo/package.json')).dependencies.satori, SATORI_VERSION)
   assert.match(read('Dockerfile'), new RegExp(`^ARG SATORI_VERSION=${SATORI_VERSION.replaceAll('.', '\\.')}$`, 'm'))
-  for (const f of ['plugins/seo/README.md', 'plugins/seo/studio/cards/index.js', 'plugins/seo/skills/seo/references/share-images.md', 'docs/guides/share-images.md', 'docs/reference/share-images.md', 'docs/self-hosting/deployment.md']) {
+  for (const f of ['plugins/seo/README.md', 'plugins/seo/studio/cards/shared.js', 'plugins/seo/skills/seo/references/share-images.md', 'docs/guides/share-images.md', 'docs/reference/share-images.md', 'docs/self-hosting/deployment.md']) {
     const named = read(f).match(/npm install satori\S*?(?=[\s'`])/g) ?? []
     assert.ok(named.length && named.every((x) => x === `npm install satori@${SATORI_VERSION}`), `${f}: ${named}`)
   }

@@ -18,6 +18,10 @@ export function PagePicker({ value, onChange, types, pages = [], typeTitle, labe
   const special = pages.map((p) => ({ page: p.page, title: pageTitle(p), detail: 'List or app page' })).filter((p) => !searching || p.title.toLowerCase().includes(q.toLowerCase()))
   const rows = [...special, ...docs.map((d) => ({ id: d.id, type: d.type, title: d.title, detail: typeTitle(d.type) }))]
   const pick = (r) => { onChange(r); setOpen(false); setText('') }
+  // Enter takes the first page of what is typed, not of what was on the list a moment ago.
+  const [entered, setEntered] = useState(false)
+  const settled = text.trim() === q && !(searching ? found.isLoading : latest.isLoading)
+  useEffect(() => { if (entered && settled) { setEntered(false); if (rows[0]) pick(rows[0]) } }, [entered, settled]) // eslint-disable-line react-hooks/exhaustive-deps
   const move = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     const items = [...(list.current?.querySelectorAll('[role=option]') ?? [])], i = items.indexOf(document.activeElement)
@@ -30,7 +34,7 @@ export function PagePicker({ value, onChange, types, pages = [], typeTitle, labe
     h(PopoverTrigger, { asChild: true }, h(Button, { type: 'button', variant: 'outline', role: 'combobox', 'aria-expanded': open, 'aria-label': `${label}: ${value?.title ?? 'none'}`, title: value?.title, className: cn('h-9 w-full min-w-0 justify-between font-normal', className), 'data-testid': 'og-preview-doc' },
       h('span', { className: 'min-w-0 truncate' }, value?.title ?? 'Choose a page', value?.type ? h('span', { className: 'text-muted-foreground' }, ` ${typeTitle(value.type)}`) : null), h(icons.ChevronDown, { className: 'size-4 shrink-0 text-muted-foreground', 'aria-hidden': true }))),
     h(PopoverContent, { align: 'start', className: 'w-(--radix-popover-trigger-width) min-w-80 p-0', onKeyDown: move },
-      h('div', { className: 'border-b p-2' }, h(Input, { value: text, autoFocus: true, placeholder: 'Search pages', 'aria-label': 'Search pages', className: 'h-8', onChange: (e) => setText(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && rows[0]) { e.preventDefault(); pick(rows[0]) } } })),
+      h('div', { className: 'border-b p-2' }, h(Input, { value: text, autoFocus: true, placeholder: 'Search pages', 'aria-label': 'Search pages', className: 'h-8', onChange: (e) => { setText(e.target.value); setEntered(false) }, onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); setEntered(true) } } })),
       h('div', { ref: list, role: 'listbox', 'aria-label': 'Pages', className: 'max-h-72 overflow-y-auto p-1' },
         (searching ? found.isLoading : latest.isLoading) ? h('div', { className: 'space-y-1 p-1' }, [0, 1, 2].map((i) => h(Skeleton, { key: i, className: 'h-8' })))
           : (searching && found.error) ? h('p', { className: 'px-2 py-4 text-center text-sm text-muted-foreground', role: 'alert' }, 'The search did not answer. Try again.')
