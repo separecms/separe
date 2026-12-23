@@ -21,8 +21,8 @@ import { jsx } from '../sdk/og-jsx-runtime.js'
 
 const { BUILTIN_TEMPLATES } = await import('../plugins/seo/cards/templates.js' as string)
 const { typeConfig, resolveTheme, mappingOf, checkTypeOption } = await import('../plugins/seo/cards/config.js' as string)
-const { appliesTo, appliesRows, withTypes } = await import('../plugins/seo/studio/cards/applies.js' as string)
-const { textOf } = await import('../plugins/seo/cards/service.js' as string)
+const { cardApplies: { appliesTo, appliesRows, withTypes } } = await import('../plugins/seo/studio/lib/applies.js' as string)
+const { textOf } = await import('../plugins/seo/cards/text.js' as string)
 
 // ---------------------------------------------------------------- separe/og: templates as data
 
@@ -721,7 +721,7 @@ test('google fonts: install into the media library, use on cards, errors with hi
 // ---------------------------------------------------------------- 0.55 review
 
 test('card URLs carry the site and the language of the card they were planned for', async () => {
-  const { limiter } = await import('../plugins/seo/cards/service.js' as string)
+  const { limiter } = await import('../plugins/seo/cards/queue.js' as string)
   assert.equal((await call('PUT', `/v1/projects/${pid}/sites`, { body: {
     sites: [{ id: 'main', name: 'Coffee Co', url: 'https://coffee.test' }, { id: 'shop', name: 'Bean Shop', url: 'https://shop.test' }],
   } })).status, 200)
@@ -778,7 +778,7 @@ test('card URLs carry the site and the language of the card they were planned fo
 test('TES-471: a card drawn while its image is unreadable is not cached; it is drawn again once the image is readable', async () => {
   const { blobLocalPath } = await import('../src/media/media.ts')
   const { renameSync } = await import('node:fs')
-  const { resetIncompleteCards } = await import('../plugins/seo/cards/service.js' as string)
+  const { resetIncompleteCards } = await import('../plugins/seo/cards/draw.js' as string)
   const png = await sharp({ create: { width: 640, height: 400, channels: 3, background: '#2a4a7a' } }).png().toBuffer()
   const up = await call('POST', `/p/${pid}/v1/assets/images/production?filename=late.png`, { raw: new Uint8Array(png) as unknown as BodyInit, headers: { 'content-type': 'image/png' } })
   assert.equal(up.status, 201, JSON.stringify(up.json))

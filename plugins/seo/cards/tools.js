@@ -2,7 +2,10 @@
 // unsaved theme changes), regenerate cached cards, switch types and install fonts. Writes are dry-runnable; the other
 // options are the settings pages (update_plugin_settings).
 import { SeoError } from '../server/error.js'
-import { cardInfo, cardPlan, overview, previewCard, regenerate, themeOverride } from './service.js'
+import { previewCard } from './draw.js'
+import { overview } from './overview.js'
+import { cardInfo, cardPlan, themeOverride } from './plan.js'
+import { regenerate } from './redraw.js'
 import { noPrivate, planView } from './routes.js'
 import { configure, installFont } from './settings.js'
 import { CSS_HOST, FILE_HOST } from './fonts.js'

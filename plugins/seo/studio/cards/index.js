@@ -2,7 +2,7 @@
 // real document) and a "Share image" document view (the document's card, its values and where they come from).
 // Plain browser ES module: React and the Studio API come from the Studio's import map, so there is no build step.
 // Values the code owns (options.og on a type, a template's theme) show as locked; agents do the same through og_* tools.
-// The "Share image" tab only on the types that get cards (./applies.js); private types never.
+// The "Share image" tab only on the types that get cards (../lib/applies.js); private types never.
 import { createElement as h, Fragment, useEffect, useMemo, useState } from 'react'
 import {
   Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, CodeBlock, CopyButton,
@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SettingsChoices, SettingsFontPicker, Tooltip, TooltipContent, TooltipTrigger, TypeTreeList, api, cn, describeError, icons, toast, usePluginApi, useProject, useQuery, useQueryClient,
 } from '@separecms/studio'
-import { REASONS, appliesRows, appliesTo, withTypes } from './applies.js'
+import { cardApplies } from '../lib/applies.js'
 
 /** Pick a font file, upload it as a file asset of the dataset and hand its document id to `onUploaded`. */
 function uploadFont({ pid, ds, qc, onUploaded }) {
@@ -49,7 +49,7 @@ const FONTS = ['headingFont', 'bodyFont']
 const IMAGES = ['logo', 'fallbackImage']
 const THEME_KEYS = [...COLORS, 'fallbackBackground', ...FONTS]
 const SOURCE = { type: 'the type in the schema (options.og)', template: 'the template', settings: 'these settings', default: 'the default', request: 'this preview', builtin: 'built in', code: 'the schema' }
-const REASON = REASONS
+const { REASONS: REASON, appliesRows, appliesTo, withTypes } = cardApplies
 /** `types` of the Share image view: only the types that get cards (private types never). */
 const ogTypes = (typeDef, { options, project }) => appliesTo(typeDef, { options, settings: project?.settings ?? {} }).on
 /** Where the theme shows on each built-in template (the preview's legend). */
@@ -551,7 +551,7 @@ function ShareImagesTool() {
     setTheme(k, family)
     if (result) toast.success(`${family} downloaded`, { description: [result.note, 'Save to use it on your cards.'].filter(Boolean).join('. ') })
   }
-  /** Whether a type gets cards with the unsaved settings: the same applies-to rules the server runs (./applies.js). */
+  /** Whether a type gets cards with the unsaved settings: the same applies-to rules the server runs (../lib/applies.js). */
   const typeDefOf = (type) => (schema?.types ?? []).find((x) => x.name === type)
   const coveredNow = (t) => (t.source === 'private' || t.source === 'code' ? t.covered : appliesTo(typeDefOf(t.type), { options: cur, settings: project.settings ?? {} }).on)
   const setTypeTemplate = (type, template) => {

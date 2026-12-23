@@ -12,8 +12,7 @@
 // folders; the Next.js helpers are ./next.js. Docs: README.md, docs/guides/{seo,geo,share-images}.md.
 import { readFileSync } from 'node:fs'
 import { checkOptions, structuredDataIssues } from './studio/lib/settings.js'
-import { appliesToIssues, checkSeoTypeOption } from './studio/lib/applies.js'
-import { appliesToIssues as cardTypeIssues } from './studio/cards/applies.js'
+import { appliesToIssues, cardApplies, checkSeoTypeOption } from './studio/lib/applies.js'
 import { schemaTypes } from './server/schema.js'
 import { validators } from './server/validators.js'
 import { routes as searchRoutes } from './server/routes.js'
@@ -28,7 +27,7 @@ import { dashboardWidgets as aiWidgets } from './ai/widgets.js'
 import { checkTypeOption } from './cards/config.js'
 import { routes as cardRoutes } from './cards/routes.js'
 import { mcpTools as cardTools } from './cards/tools.js'
-import { warm } from './cards/service.js'
+import { warm } from './cards/redraw.js'
 
 export const manifest = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'))
 
@@ -43,7 +42,7 @@ export default {
   typeOptions: { seo: checkSeoTypeOption, og: checkTypeOption },
   /** 0.121: types newly listed in appliesTo and cardTypes are checked on every write path (unknown, private, decided by
    *  the schema). TES-558: so are the paywalled-section class and the news types (never a private type). */
-  checkOptions: (e) => [...appliesToIssues(e), ...cardTypeIssues(e), ...structuredDataIssues(e)],
+  checkOptions: (e) => [...appliesToIssues(e), ...cardApplies.appliesToIssues(e), ...structuredDataIssues(e)],
   parts: {
     search: { schemaTypes, validators, routes: searchRoutes, mcpTools: searchTools, dashboardWidgets: searchWidgets },
     ai: { schemaTypes: answerTypes, validators: answerValidators, routes: aiRoutes, mcpTools: aiTools, dashboardWidgets: aiWidgets },

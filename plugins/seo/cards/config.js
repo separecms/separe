@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { OG_SIZE, OG_THEME_KEYS, checkOgTypeOptions } from '../../../sdk/og.js'
 import { BUILTIN_TEMPLATES } from './templates.js'
-import { appliesTo, isPrivateType } from '../studio/cards/applies.js'
+import { cardApplies, isPrivateType } from '../studio/lib/applies.js'
 
 /** Bump when the renderer's output changes for the same template and data: every cached card renders again. */
 export const RENDER_VERSION = '1'
@@ -86,12 +86,12 @@ export const templateVersion = (def) => hash({ r: RENDER_VERSION, def }, 12)
 const stringOpt = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '')
 
 /**
- * The card configuration of a document type: whether it gets cards (and why: the applies-to list, ../studio/applies.js),
+ * The card configuration of a document type: whether it gets cards (and why: the applies-to list, ../studio/lib/applies.js),
  * the template, the expressions that fill it and `prefer`. `typeDef` is the expanded type (ctx.schema.type), `types`
  * every type.
  */
 export function typeConfig({ typeDef, types, options = {}, settings = {} }) {
-  const a = appliesTo(typeDef, { options, settings })
+  const a = cardApplies.appliesTo(typeDef, { options, settings })
   if (!typeDef) return { type: null, covered: false, reason: a.reason, source: a.source, locked: true }
   const name = typeDef.name
   const og = ogOf(typeDef)

@@ -1,7 +1,7 @@
 // Data access for the SEO plugin. Content reads go through ctx.content and the route index through ctx.routes (plugin
 // API 2), both with the caller's permissions (private types excluded, custom-role read scopes applied).
 import { pageJsonLdFor } from '../ai/engine.js'
-import { cardInfo, cardPlan } from '../cards/service.js'
+import { cardInfo, cardPlan } from '../cards/plan.js'
 import { isLocaleMap } from '../studio/lib/text.js'
 
 /**
