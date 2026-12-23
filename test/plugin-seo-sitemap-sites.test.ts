@@ -261,3 +261,34 @@ test('the settings page and the settings file round-trip a site\'s sitemap value
   assert.equal(blog.find((e: any) => e.url === 'https://blog.test/blog/post-1').changeFrequency, 'daily')
   assert.equal(blog.find((e: any) => e.url === 'https://blog.test/blog/post-1').images, undefined)
 })
+
+// TES-982: a private file of the media library is in no sitemap, page metadata or structured data, whoever asked before.
+test('a private image: not in the sitemap, the metadata or the JSON-LD, for visitors and website tokens', async () => {
+  const deployed = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { force: true, schema: { types: [
+    { name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'seo', type: 'seo' }, { name: 'mainImage', type: 'image' }] },
+    { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }, { name: 'seo', type: 'seo' }] },
+    { name: 'landing', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }] },
+  ] } } })
+  assert.equal(deployed.status, 200, deployed.text)
+  const upload = async (color: string, query = '') => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630"><rect width="1200" height="630" fill="${color}"/></svg>`
+    const res = await http.request(`http://cms.test/p/${pid}/v1/assets/images/production?filename=x.svg${query}`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, 'content-type': 'image/svg+xml' }, body: svg })
+    assert.equal(res.status, 201)
+    return ((await res.json()) as { document: { _id: string } }).document._id
+  }
+  const open = await upload('#123456'), secret = await upload('#654321', '&visibility=private')
+  const image = (id: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: id } })
+  const r = await act([...create('post', 'with-open', { title: 'Open', slug: { current: 'with-open' }, mainImage: image(open) }), ...create('post', 'with-secret', { title: 'Secret', slug: { current: 'with-secret' }, mainImage: image(secret) })])
+  assert.equal(r.status, 200, r.text)
+  const hash = (id: string) => /[a-f0-9]{40}/.exec(id)![0]
+  for (const token of [undefined, null, readToken]) { // the owner first: their answer must not be kept for the visitor
+    const xml = [1, 2, 3].map((p) => call('GET', `/p/${pid}/v1/routes/production/sitemap.xml?site=main&page=${p}`, { token }))
+    const text = (await Promise.all(xml)).map((x) => x.text).join('') + (await call('GET', `/p/${pid}/v1/routes/production/sitemap?site=main`, { token })).text
+    if (token !== undefined) assert.ok(!text.includes(hash(secret)), 'the private image is not in the sitemap')
+    assert.ok(text.includes(hash(open)), 'the public image is')
+    const meta = await call('GET', `/plugins/seo/${pid}/meta?path=/blog/with-secret&site=main`, { token })
+    assert.equal(meta.status, 200, meta.text)
+    if (token !== undefined) assert.ok(!meta.text.includes(hash(secret)), 'nor in the metadata and the JSON-LD')
+    assert.ok((await call('GET', `/plugins/seo/${pid}/meta?path=/blog/with-open&site=main`, { token })).text.includes(hash(open)))
+  }
+})

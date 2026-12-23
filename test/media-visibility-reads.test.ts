@@ -1,6 +1,7 @@
 // TES-982: the read paths of a private library file that are neither a query nor the library (those are in
 // test/media-visibility.test.ts): webhooks, live updates, preview links, private-url, exports, history, plugins, AI,
-// automations and the activity log, and the operations that carry the state (promote, snapshot, import). Each is asked
+// thumbnails and the activity log (automations: test/automations-engine.test.ts, sitemap and metadata:
+// test/plugin-seo-sitemap-sites.test.ts), and the operations that carry the state (promote, snapshot, import). Each is asked
 // by a caller without the right to the file and by one with it.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -212,4 +213,17 @@ test('promote, snapshot and import carry the state, and never leave a file more 
   const there = async (id: string) => (await call('GET', `${P}/assets/fresh/${id}`)).json.asset?.visibility
   assert.deepEqual([await there(own._id), await there(inside._id), await there(both._id)], ['private', 'private', 'public'])
   assert.equal((await h.http.request(String(inside.url).replace('/staging/', '/fresh/').split('?')[0])).status, 403)
+})
+
+test('preview pictures (/thumbs) follow the file', async () => {
+  const f = await up()
+  const sha = hash(f._id)
+  await app.blobs.put(app.blobKey(pid, `thumbs/production/${sha}.webp`), new Uint8Array(await sharp(await png()).webp().toBuffer()))
+  const url = `/thumbs/${pid}/production/${sha}.webp`
+  assert.equal((await call('GET', url, { anonymous: true })).status, 200)
+  await visibility(f._id, 'private')
+  assert.equal((await call('GET', url, { anonymous: true })).status, 403)
+  assert.equal((await call('GET', url, { token: plainToken })).status, 403)
+  assert.equal((await call('GET', url, { token: grant })).status, 200)
+  assert.equal((await call('GET', url, { cookie: member.cookie })).status, 200)
 })
