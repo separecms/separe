@@ -14,7 +14,7 @@ import { Check, ChevronsUpDown, Loader2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { typeLabel } from '@/lib/schema'
 import { useDebounced } from '@/lib/hooks'
-import { titleSelectExpr } from '@/lib/preview'
+import { display, titleSelectExpr } from '@/lib/preview'
 import { paletteFormQuery, paletteIdQuery } from '@/lib/palette'
 import { isSearchIndexed } from '@/lib/search'
 import type { TypeDef } from '@/lib/types'
@@ -31,7 +31,8 @@ type Project = ReturnType<typeof useProject>
 
 const LIMIT = 30
 const baseId = (id: string) => id.replace(/^drafts\./, '')
-const toPicked = (d: Row): PickedDocument => ({ id: baseId(d._id), type: d._type, title: typeof d.title === 'string' && d.title ? d.title : 'Untitled' })
+// A type's preview can name a localized field as it is, so a title can come as { en, de }: `display` picks the language.
+const toPicked = (d: Row, lang: string): PickedDocument => ({ id: baseId(d._id), type: d._type, title: display(d.title, lang) || 'Untitled' })
 
 /** The documents of these types that match the text (ranked), or the most recently updated ones without text. */
 export async function findDocuments(p: Project, dataset: string, types: TypeDef[], text: string, lang: string): Promise<PickedDocument[]> {
@@ -55,7 +56,7 @@ export async function findDocuments(p: Project, dataset: string, types: TypeDef[
     rows = [...exact, ...found, ...submissions]
   }
   const seen = new Set<string>()
-  return rows.map(toPicked).filter((d) => !seen.has(d.id) && !!seen.add(d.id)).slice(0, LIMIT)
+  return rows.map((d) => toPicked(d, lang)).filter((d) => !seen.has(d.id) && !!seen.add(d.id)).slice(0, LIMIT)
 }
 
 /** TES-827: each document's status from one query of the raw ids (a draft, the published document or both). */
@@ -116,7 +117,7 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
     queryFn: () => p.papi.query<Row[]>(ds, `*[_type in $types && _id == $id][0...1]{_id, _type, "title": ${titleSelectExpr(defs)}}`, { types: defs.map((t) => t.name), id: value, lang: language }, 'drafts', 'studio.document-picker'),
     enabled: !inline && !!value && value !== special?.value && defs.length > 0, staleTime: 60_000, retry: false,
   })
-  const current = special && value === special.value ? special.label : picked.data?.[0] ? toPicked(picked.data[0]).title : value
+  const current = special && value === special.value ? special.label : picked.data?.[0] ? toPicked(picked.data[0], language).title : value
   const rows = found.data?.docs ?? []
   const searching = found.isFetching && (found.isPlaceholderData || found.isLoading) || text.trim() !== q
   const pick = (id: string, doc: PickedDocument | null) => {

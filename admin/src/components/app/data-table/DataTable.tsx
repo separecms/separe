@@ -245,7 +245,7 @@ export function DataTable<T>(input: DataTableProps<T>) {
                   return (
                     <th key={c.id} scope="col" title={c.sortable ? undefined : c.title} style={c.width ? { width: c.width } : undefined}
                       aria-sort={sorted ? (state!.order === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className={cn('sticky top-0 z-10 h-9 border-b bg-muted/60 px-3 font-medium whitespace-nowrap backdrop-blur supports-[backdrop-filter]:bg-muted/50', colCls(c), HEAD_TEXT, c.headerClassName)}>
+                      className={cn('sticky top-0 z-10 h-9 border-b bg-muted/60 px-3 font-medium whitespace-nowrap backdrop-blur supports-[backdrop-filter]:bg-muted/50', colCls(c), 'align-middle', HEAD_TEXT, c.headerClassName)}>
                       {c.sortable && state ? (
                         <button type="button" title={c.title} onClick={() => state.toggleSort(key, c.firstOrder)}
                           className={cn('-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', sorted && 'text-foreground', c.align === 'right' && 'flex-row-reverse')}>
