@@ -10,6 +10,13 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const draftPreviewUrl = (origin: string): string => `${origin}/api/draft-mode/enable?redirect={path}`
 
 /**
+ * `settings.preview` for a website origin. TES-980: a project has one preview secret for all its websites, so a stored
+ * one is kept (a new one would stop the draft previews of a website that already uses it); `make` runs only without one.
+ */
+export const connectedPreview = (origin: string, stored: string | null | undefined, make: () => string): { url: string; secret: string } =>
+  ({ url: draftPreviewUrl(origin), secret: stored || make() })
+
+/**
  * SEPARE_URL for the website's env file. The browser's address, except when it is the server's public URL under
  * another loopback name (127.0.0.1 for localhost, same scheme and port): then the public URL. It is the address the
  * server issues in links and sign-ins, and a site on localhost that talks to the Studio on localhost stays same-site,

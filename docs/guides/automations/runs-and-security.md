@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Automations: testing, runs and security
@@ -335,6 +335,7 @@ Separe checks every minute, before each run, and when a form trigger or a wait m
 
 - is no longer a member of the project, or their account is disabled (`run_as_owner_removed`);
 - lost a permission the steps need, for example after a change from admin to viewer (`run_as_owner_demoted`).
+- got a role that reaches fewer datasets or document types than the automation's own credential (`run_as_owner_demoted`).
 
 It also pauses an automation whose chosen `runAs.credential` lost a permission the steps need in the trigger's dataset (`run_as_credential_lacks_permission`). Separe never changes a token it did not create: grant the permission to the token, or let Separe create the run-as credential by removing `runAs.credential`, then enable the automation again.
 

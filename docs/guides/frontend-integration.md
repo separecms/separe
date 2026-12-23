@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 # Connect any frontend
@@ -169,7 +169,7 @@ Every framework guide uses the same variables and the same steps in Separe. Only
 **The quick way:** on the project's dashboard, **Getting started › Connect your website** does most of it in one dialog:
 
 1. Enter the site's address and pick the framework.
-2. The dialog allows the origin (CORS), sets the draft preview URL (`…/api/draft-mode/enable?redirect={path}`) and generates the preview secret.
+2. The dialog allows the origin (CORS), sets the draft preview URL (`…/api/draft-mode/enable?redirect={path}`) and makes the preview secret when the project has none.
 3. **Create a read token** adds `SEPARE_READ_TOKEN`.
 4. Copy the env file it prints: `SEPARE_URL`, `SEPARE_PROJECT_ID`, `SEPARE_DATASET`, `SEPARE_READ_TOKEN` and `SEPARE_PREVIEW_SECRET`.
 
