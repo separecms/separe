@@ -213,6 +213,8 @@ npx separe demo website
 - **`--dry-run`** (with `--refresh`): print what the refresh would change. Nothing is changed.
 - **`--json`**: print the result as JSON ([below](#demo-json)). No progress lines and no summary.
 
+**Run it again** on the same data directory and it keeps the demo projects that are there, as they are, and creates the missing ones, such as a use case you deleted. The output names what it kept and how to start over. A project of your own that has the name of a demo project is never taken for one.
+
 On a terminal, each long step shows a spinner and then its result (`✓ Seeded the Demo site`, `✓ Made 196 WebP image sizes`). Then the summary, in four sections: **Sign in**, **Demo content**, **Website** and **Tokens**.
 
 ```text
@@ -255,7 +257,6 @@ Tokens
 - The Demo agent writes drafts only. For schema changes, as in the [AI coding agents quickstart](../../getting-started/ai-coding-agents.md), create a developer token with the printed **Schema agent** command ([Change the schema with an agent](../../getting-started/demo.md#change-the-schema-with-an-agent)).
 - The password `demo` is for local demos only. Change it before the server is reachable from the internet.
 - On an instance where nobody chose the modules yet, the demo turns on every optional module.
-- Running `demo` again creates another Demo site, and says so with the ids of the earlier ones.
 - The **Website** line is the command that sets up and starts the demo's website, which Preview shows ([demo website](#demo-website)).
 
 To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-reseed).
@@ -273,15 +274,18 @@ To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-rese
   "tokens": { "agent": "tsk_…", "read": "tsk_…", "browser": "tsk_…", "forms": "tsk_…", "export": "tsk_…" },
   "urls": { "studio": "http://localhost:4400/admin/", "api": "http://localhost:4400/p/7cr5wa0e/v1" },
   "images": { "webp": 196, "avifPending": 34, "seconds": 1.6 },
-  "earlier": []
+  "earlier": [],
+  "kept": []
 }
 ```
 
 - **`admin`**: the login when this run created the instance admin, else `null`.
 - **`organization`**: `{ "name" }` with `--organization`, else `null`.
-- **`tokens`**: `null` with `--organization`, which creates none.
-- **`useCases`**: the use-case projects, in the order the organization lists them. `private` is true for the team wiki and the agent knowledge base.
-- **`earlier`**: the ids of the Demo sites this data directory had before.
+- **`project`**: the Demo site, made by this run or kept.
+- **`tokens`**: `null` with `--organization`, which creates none, and when the Demo site was there already: a token is shown only when it is made.
+- **`useCases`**: the use-case projects this run made, in the order the organization lists them. `private` is true for the team wiki and the agent knowledge base.
+- **`earlier`**: when this run made a Demo site, the ids of other projects with that name. They are left as they are.
+- **`kept`**: the demo projects that were there and stay as they are, as `{ key, projectId, name }`. `key` is `demo-site` or the key of a use case.
 - With `--refresh`, `--json` prints the refresh report: what each dataset added, reset and kept.
 
 ### demo website
