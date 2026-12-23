@@ -25,7 +25,7 @@ import { stmt, tx } from '../store/sqlite/db.ts'
 import { moduleEnabled, requireModule } from '../modules.ts'
 import { privateTypes } from '../content/visibility.ts'
 import { originOf } from '../agent/origin.ts'
-import { normalizePolicy } from '../mcp/policy.ts'
+import { normalizePolicy, PUBLIC_MEDIA, PUBLIC_MEDIA_RUNS } from '../mcp/policy.ts'
 import { credentialFromRef } from '../mcp/credential.ts'
 import { assertKnownToolsets } from '../mcp/toolsets.ts' // TES-713
 import { AUTONOMY_LEVELS, TRUST_LEVELS, trustOverride, type Autonomy, type TrustLevel } from './autonomy.ts'
@@ -339,7 +339,8 @@ export function validate(app: App, access: Access, b: Record<string, unknown>, p
     if (o) {
       throw new SepareError(409, 'ai_trust_overridden', `trust.${o.entry} (${o.level}) never decides: "Ask a person first" lists ${o.by === o.entry ? 'the same entry' : `${o.by}, which covers it`}, and that list wins`, {
         details: { field: `trust.${o.entry}`, entry: o.entry, level: o.level, requireApproval: o.by },
-        hint: o.by === o.entry ? `Keep one of the two: remove ${o.entry} from requireApproval, or remove trust.${o.entry}` : `Remove ${o.by} from requireApproval (then ${o.entry} follows its trust entry), or remove trust.${o.entry}` })
+        hint: o.by === PUBLIC_MEDIA && !requireApproval.includes(PUBLIC_MEDIA) ? `Every agent asks before it makes media public: add "${PUBLIC_MEDIA_RUNS}" to requireApproval to let it act, or remove trust.${o.entry}`
+          : o.by === o.entry ? `Keep one of the two: remove ${o.entry} from requireApproval, or remove trust.${o.entry}` : `Remove ${o.by} from requireApproval (then ${o.entry} follows its trust entry), or remove trust.${o.entry}` })
     }
   }
   let quietHours: QuietHours | null = prev?.quietHours ?? null

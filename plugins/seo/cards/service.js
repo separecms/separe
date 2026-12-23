@@ -38,8 +38,15 @@ export function imageRefOf(v) {
   return id.startsWith('image-') ? id : ''
 }
 
-/** An asset id a public card may draw: private files (`private-image-…`) never are. */
-const publicImage = (id) => (typeof id === 'string' && id && !id.startsWith('private-') ? id : '')
+/**
+ * An asset id a public card may draw: files in private storage (`private-image-…`) and private files of the media
+ * library never are, whoever asks (an anonymous caller does not find the file, a signed-in one sees its visibility).
+ */
+const publicImage = (ctx, id) => {
+  if (typeof id !== 'string' || !id || id.startsWith('private-')) return ''
+  const asset = ctx.assets.get(id)
+  return asset && asset.visibility !== 'private' ? id : ''
+}
 
 const hostOf = (u) => { try { return new URL(u).host } catch { return '' } }
 
@@ -121,7 +128,7 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   const resolved = resolveTheme({ siteOptions: so, template, typeOverrides: cfg.themeOverrides ?? {}, override })
   // TES-532: a private file (`private-image-…`: a form upload, a file of a private document) is never drawn on a card,
   // which is public: the card is drawn as if the document (or the setting) had no image. /info and the card agree.
-  const imageRef = publicImage(imageRefOf(read.image))
+  const imageRef = publicImage(ctx, imageRefOf(read.image))
   const values = {
     title,
     subtitle: textOf(read.subtitle, docLang, ctx.project.defaultLocale),
@@ -134,7 +141,7 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   }
   const size = sizeOf(template)
   const format = formatOf(template)
-  const logo = publicImage(resolved.theme.logo), fallbackImage = publicImage(resolved.theme.fallbackImage)
+  const logo = publicImage(ctx, resolved.theme.logo), fallbackImage = publicImage(ctx, resolved.theme.fallbackImage)
   const images = { image: imageRef || fallbackImage, logo, fallbackImage }
   // Installed Google fonts are named by family in the theme; their files are part of the hash (a reinstall is a new card).
   const fonts = Object.fromEntries([resolved.theme.headingFont, resolved.theme.bodyFont].map((f) => [f, googleFiles(ctx, f)]).filter(([, files]) => files).map(([f, files]) => [f, files.map((x) => x.asset)]))

@@ -357,7 +357,8 @@ class AssetFolders {
    * Delete a folder. Only an empty one (no assets, no subfolders), unless `moveTo` names where its contents go (a
    * folder or "root"): its assets move there and its subfolders become subfolders there, with their contents.
    */
-  async delete(ctx: Ctx, ref: string, opts: { moveTo?: unknown; dryRun?: boolean } = {}) {
+  async delete(ctx: Ctx, ref: string, opts: { moveTo?: unknown; dryRun?: boolean } = {}) { return this.deletion(ctx, ref, opts) }
+  deletion(ctx: Ctx, ref: string, opts: { moveTo?: unknown; dryRun?: boolean } = {}) {
     this.#guard(ctx)
     const tree = this.tree(ctx)
     const id = this.resolve(tree, ref)

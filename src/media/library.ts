@@ -29,7 +29,7 @@ import { readPaging, pageInfo, refuseOffsetPaging, type Paging } from '../lib/pa
 import { assetFolders, type Tree } from './folders.ts' // TES-546
 import { isPrivateLibraryFile, ownVisibility } from '../content/visibility.ts'
 import { assertMayOpen, fileVisibility, followFile, parseVisibility, privateFolders, seesPrivate, stampAsset, withOwnVisibility } from './visibility.ts' // TES-982
-import { visibilityEffect } from './visibility-plan.ts'
+import { visibilityEffect, type VisibilityEffect } from './visibility-plan.ts'
 import { publicCopies } from './private.ts'
 import type { Visibility } from '../forms/types.ts'
 import { zipNames, zipStream, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, type ZipEntry } from './zip.ts'
@@ -905,6 +905,12 @@ class MediaLibrary {
       // An id that came in as an earlier version of another id of the call is deleted with it, not on its own.
       return { action: 'delete', deleted: deleted.filter((x) => !deletedVersions.includes(x)), deletedVersions, blocked, dryRun }
     })
+  }
+
+  /** TES-982: what moving the files or setting their visibility does to who may open them, without doing it. */
+  effect(ctx: Ctx, input: { ids: unknown; folder?: unknown; visibility?: unknown }): VisibilityEffect | null {
+    const assets = [...new Set(list(input.ids) ?? [])].slice(0, 500).map((id) => this.get(ctx, id))
+    return this.#bulkUpdate(ctx, assets, { ...(input.folder === undefined ? {} : { folder: input.folder }), ...(input.visibility === undefined ? {} : { visibility: input.visibility }) }, true).effect ?? null
   }
 
   /**

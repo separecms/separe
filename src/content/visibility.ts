@@ -7,7 +7,7 @@ import { SchemaIndex, ASSET_TYPES } from '../schema/builtins.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { inverseDecls } from '../schema/inverse.ts' // TES-482
 import { computedFields, computedReads } from '../schema/computed.ts' // TES-482 (N2)
-import { can, scopeReads, isSystemType, type Access } from '../auth/permissions.ts'
+import { can, scopeReads, isMediaType, isSystemType, type Access } from '../auth/permissions.ts'
 import { DEFAULT_STATUSES, type FormStatus, type Visibility } from '../forms/types.ts'
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { NOTE_TYPES } from '../notes/model.ts' // TES-586
@@ -195,7 +195,7 @@ export const hidesForms = (a: Access, p: Privacy, dataset?: string): boolean => 
  * `dataset`, content:read anywhere in the project counts. TES-865: form types also need content:private-fields.
  */
 export function canReadTypeIn(a: Access, p: Privacy, type: string, dataset?: string, content: 'any' | 'private' = 'any'): boolean {
-  if (isSystemType(type) && content === 'any') return true
+  if (isSystemType(type) && (content === 'any' || !isMediaType(type))) return true
   const privateOnly = content === 'private' || p.types.has(type) || unknownType(p, type) // TES-914
   if (!(dataset !== undefined ? canReadPrivate(a, dataset) : a.perms.has('content:read'))) return !privateOnly
   return scopeReadsIn(a, p, type, privateOnly, dataset)

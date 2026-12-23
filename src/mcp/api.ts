@@ -18,6 +18,7 @@ import { changesPublished } from './policy.ts'
 import { can, type Principal } from '../auth/permissions.ts'
 import { PUBLISHING_BULK } from '../content/bulk.ts' // TES-533
 import { searchDocs } from '../server/routes/docs.ts' // TOOL-3: the docs section of a route
+import { mediaChangeOf, opensGroups } from '../media/opens.ts' // TES-982
 
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
@@ -598,7 +599,13 @@ export function callApiTool(tc: ToolContext): Tool {
       dryRun: { type: 'boolean', description: 'Check the write without saving (routes that support it; see describe_api)' },
       confirm: { type: 'boolean', description: 'Must be true for DELETE and destructive writes (run them with dryRun first where supported)' },
     }, ['path']),
-    policyFor: (a) => { const p = parseCall(a, { canPublish }); return { group: p.group, readOnly: p.readOnly && (!!limit || !callApiEffects(a).egress), also: p.also, destructive: needsConfirm(p) } },
+    policyFor: (a) => {
+      const p = parseCall(a, { canPublish })
+      // TES-982: a call that makes private files public counts as publishing and asks on its own, like the media tools.
+      const media = p.readOnly || p.projectId !== tc.project.id ? null : mediaChangeOf(p.method, p.rest, a.query, a.body)
+      const opened = media ? opensGroups(tc.app, () => ({ project: tc.project, ds: tc.app.dataset(tc.project, media.dataset), access: tc.access }), media.change) : []
+      return { group: p.group, readOnly: p.readOnly && (!!limit || !callApiEffects(a).egress), also: opened.length ? [...new Set([...(p.also ?? []), ...opened])] : p.also, destructive: needsConfirm(p) }
+    },
     confirmFor: (a) => { try { return needsConfirm(parseCall(a)) } catch { return false } },
     check: (a: Record<string, unknown>) => { refuse(a) },
     // TES-712: a held call that acts at the instance or in the organization waits there (decided by the people of that

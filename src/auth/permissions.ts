@@ -394,6 +394,8 @@ const withPrivateMedia = (s: TypeScope): TypeScope => (s.read && !s.read.include
 
 /** System document types (assets) are governed by assets:write; type scopes say only whether private files are read (PRIVATE_MEDIA). */
 export const isSystemType = (type: string) => type.startsWith('separe.')
+/** The files of the media library, by their type or by the read-list entry of the private ones. */
+export const isMediaType = (type: string) => type === PRIVATE_MEDIA || type === 'separe.imageAsset' || type === 'separe.fileAsset'
 
 /**
  * C15: the type scope alone (no permission, dataset or schema): does it let the principal read documents of `type`?
@@ -402,7 +404,7 @@ export const isSystemType = (type: string) => type.startsWith('separe.')
  * add the permission, the dataset, the document's own visibility and private assets.
  */
 export function scopeReads(a: Pick<Access, 'types' | 'userTypes'>, type: string, privateContent = false): boolean {
-  if (isSystemType(type)) return !privateContent || scopesOf(a).every((s) => s.read === null || s.read.includes(PRIVATE_MEDIA))
+  if (isSystemType(type)) return !privateContent || !isMediaType(type) || scopesOf(a).every((s) => s.read === null || s.read.includes(PRIVATE_MEDIA))
   return scopesOf(a).every((s) => s.read === null || s.read.includes(type) || (!privateContent && s.read.includes(ANY_TYPE)))
 }
 

@@ -362,17 +362,17 @@ test('coverage: types without a card answer covered: false and 404 on the card; 
   assert.equal(priv.status, 401, priv.text)
 })
 
-// TES-532: a public document whose image is private gets a card without the image, drawn like a
+// TES-532, TES-982: a public document whose image is private gets a card without the image, drawn like a
 // document without an image; /info and the card agree, and nobody gets 403 plugin_private_asset.
-test('a private image: the card is drawn without it, like a document without an image', async () => {
-  const png = await sharp({ create: { width: 640, height: 400, channels: 3, background: '#2a7a4a' } }).png().toBuffer()
-  const up = await call('POST', `/p/${pid}/v1/assets/images/production?private=1&filename=secret.png`, { raw: new Uint8Array(png) as unknown as BodyInit, headers: { 'content-type': 'image/png' } })
+for (const [kind, query, color, x] of [['in private storage', 'private=1', '#2a7a4a', ''], ['of the media library', 'visibility=private', '#7a2a4a', '-lib']]) test(`a private image ${kind}: the card is drawn without it, like a document without an image`, async () => {
+  const png = await sharp({ create: { width: 640, height: 400, channels: 3, background: color } }).png().toBuffer()
+  const up = await call('POST', `/p/${pid}/v1/assets/images/production?${query}&filename=secret.png`, { raw: new Uint8Array(png) as unknown as BodyInit, headers: { 'content-type': 'image/png' } })
   assert.equal(up.status, 201, JSON.stringify(up.json))
   const secret = up.json.document._id
   const img = (ref: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: ref } })
   const r = await act([
-    create('secret-img', 'post', { title: 'A post with a private image', slug: { current: 'secret-img' }, featuredImage: img(secret) }), publish('secret-img'),
-    create('no-img', 'post', { title: 'A post with a private image', slug: { current: 'no-img' } }), publish('no-img'),
+    create(`secret-img${x}`, 'post', { title: 'A post with a private image', slug: { current: `secret-img${x}` }, featuredImage: img(secret) }), publish(`secret-img${x}`),
+    create(`no-img${x}`, 'post', { title: 'A post with a private image', slug: { current: `no-img${x}` } }), publish(`no-img${x}`),
   ])
   assert.equal(r.status, 200, JSON.stringify(r.json))
   // A private logo and fallback image in the settings are left out the same way.
@@ -380,7 +380,7 @@ test('a private image: the card is drawn without it, like a document without an 
   const put = await putOptions('seo', { logo: img(secret), fallbackImage: img(secret) })
   assert.equal(put.status, 200, put.text)
   for (const token of [null, readToken, undefined]) {
-    const info = await call('GET', `/plugins/seo/${pid}/cards/info?id=secret-img`, { token })
+    const info = await call('GET', `/plugins/seo/${pid}/cards/info?id=secret-img${x}`, { token })
     assert.equal(info.status, 200, info.text)
     assert.equal(info.json.covered, true)
     const card = await call('GET', info.json.url.replace('http://cms.test', ''), { token })
@@ -390,11 +390,11 @@ test('a private image: the card is drawn without it, like a document without an 
   }
   // The same card as a document without an image (same values apart from the id: the same drawing).
   const prev = (id: string) => call('GET', `/plugins/seo/${pid}/cards/preview?id=${id}&perspective=published&json=1`)
-  const [a, b] = [await prev('secret-img'), await prev('no-img')]
+  const [a, b] = [await prev(`secret-img${x}`), await prev(`no-img${x}`)]
   assert.equal(a.status, 200, a.text)
   assert.deepEqual([a.json.plan.image, b.json.plan.image], [b.json.plan.image, b.json.plan.image])
   const draw = async (id: string) => (await call('GET', `/plugins/seo/${pid}/cards/preview?id=${id}&perspective=published`)).bytes
-  assert.deepEqual(await draw('secret-img'), await draw('no-img'))
+  assert.deepEqual(await draw(`secret-img${x}`), await draw(`no-img${x}`))
   assert.equal(a.json.plan.image, null, 'no image at all: the private fallback image is left out too')
   assert.equal((await putOptions('seo', { logo: before.logo ?? null, fallbackImage: before.fallbackImage ?? null })).status, 200)
   // Publishing warms cards in the background: let that finish, so the next tests see a quiet disk cache.

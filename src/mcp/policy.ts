@@ -15,6 +15,7 @@ export const TOOL_GROUPS: { name: string; title: string; description: string }[]
   { name: 'content.write', title: 'Write drafts', description: 'Create, edit and discard drafts, translations, terms, page moves (move_page, sync_page_structure), AI actions, comments (add_comment, edit_comment, resolve_comment, delete_comment). Drafts wait in the Inbox for a person.' },
   { name: 'content.publish', title: 'Publish and delete', description: 'Publish, unpublish and delete documents, merge terms. For callers that may publish also page moves (move_page, sync_page_structure), term writes (upsert_terms) and plugin tools that may write, and for everyone asset metadata (update_assets), because these change live content at once.' },
   { name: 'media', title: 'Media', description: 'Upload (URL or data URL), edit and delete assets. Edits and deletes (update_assets, delete_assets) and replace_asset with scope all also count as content.publish: they change live content at once.' },
+  { name: 'media.public', title: 'Make media public', description: 'Any change that makes a private file of the media library public: update_assets and update_asset_folder with visibility "public", a move out of a private folder, deleting one. Asks a person even when a policy does not list it; "!media.public" in requireApproval turns that off.' }, // TES-982
   { name: 'media.files', title: 'Other files', description: 'Files outside the media library (comment attachments, form uploads, files of private documents, plugin sources): list_other_files, copy_file_to_library and clean_up_orphaned_files (its scan and dry run; deleting the files is Studio only). Needs files:manage. Covered by "media".' }, // TES-587
   { name: 'forms', title: 'Form submissions', description: 'Read form submissions, change their status, delete them.' },
   { name: 'schema', title: 'Schema', description: 'Create, change and delete content types, rename fields, schema versions.' },
@@ -57,6 +58,13 @@ const GROUP_NAMES = new Set(TOOL_GROUPS.map((g) => g.name))
 /** `writes`: every tool that changes something (not annotated read-only). */
 export const WRITES = 'writes'
 
+/**
+ * TES-982: the one group that asks by default: a policy that says nothing about it (none at all, or one stored before the
+ * group existed) waits for a person. An admin lets an agent do it with the entry `!media.public`.
+ */
+export const PUBLIC_MEDIA = 'media.public'
+export const PUBLIC_MEDIA_RUNS = `!${PUBLIC_MEDIA}`
+
 export const EMPTY_POLICY: AgentPolicy = { requireApproval: [] }
 
 /** Ready-made policies for the Studio and docs. */
@@ -85,12 +93,25 @@ export function covers(entry: string, t: PolicyTool): boolean {
   return entry === '*' || entry === t.name || inGroup(t.group) || (!t.readOnly && !!t.also?.some(inGroup))
 }
 
+/**
+ * The entry of an ask-first list that makes this call wait for a person, or undefined: the one reading of such a list
+ * (agent policies, custom agents, automation of trust), so the default of `media.public` holds everywhere.
+ */
+export function askedBy(list: readonly string[] | null | undefined, t: PolicyTool): string | undefined {
+  const by = list?.find((e) => covers(e, t))
+  if (by !== undefined || t.readOnly) return by
+  return (t.group === PUBLIC_MEDIA || t.also?.includes(PUBLIC_MEDIA)) && !list?.includes(PUBLIC_MEDIA_RUNS) ? PUBLIC_MEDIA : undefined
+}
+
+/** Several ask-first lists as one: whatever one of them asks for is asked, and `!media.public` holds only when each has it. */
+export const unionAsks = (...lists: (readonly string[])[]): string[] =>
+  [...new Set(lists.flat())].filter((e) => e !== PUBLIC_MEDIA_RUNS || lists.every((l) => l.includes(e)))
+
 type PolicyDecision = { ok: true; approval: boolean }
 
 /** Must this tool wait for a person? Orientation tools (group "context") never do. */
 export function decide(policy: AgentPolicy | null | undefined, t: PolicyTool): PolicyDecision {
-  if (!policy || t.group === 'context') return { ok: true, approval: false }
-  return { ok: true, approval: policy.requireApproval.some((e) => covers(e, t)) }
+  return { ok: true, approval: t.group !== 'context' && askedBy(policy?.requireApproval, t) !== undefined }
 }
 
 const PUBLISHING_ACTION = /^(sanity\.action\.document\.(publish|unpublish|delete)|sanity\.action\.release\.[a-z]+|separe\.action\.release\.revert|separe\.action\.document\.visibility)$/
@@ -123,21 +144,25 @@ export function changesPublished(payload: { mutations?: unknown; actions?: unkno
   return actions === undefined && mutations === undefined
 }
 
-/** True when nothing waits for approval (no need to store the policy). */
+/** True when the policy says nothing (no need to store it). */
 export const isEmptyPolicy = (p: AgentPolicy | null | undefined): boolean => !p || !p.requireApproval.length
+
+/** Does the policy make calls wait beyond what every agent asks for (`!media.public` alone does not)? */
+export const addsApprovals = (p: AgentPolicy | null | undefined): boolean => !!p?.requireApproval.some((e) => e !== PUBLIC_MEDIA_RUNS)
 
 const ENTRY = /^(\*|(writes:)?[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_]{0,63})*)$/
 function entries(v: unknown): string[] {
   if (v === undefined || v === null) return []
   if (!Array.isArray(v)) throw new SepareError(400, 'bad_request', 'policy.requireApproval must be an array of tool or group names', { hint: 'e.g. { "requireApproval": ["content.publish"] }, or ["writes"] for every change' })
   for (const e of v) {
+    if (e === PUBLIC_MEDIA_RUNS) continue
     if (typeof e !== 'string' || !ENTRY.test(e)) throw new SepareError(400, 'bad_request', `policy.requireApproval: "${String(e)}" is not a tool or group name`, { details: { groups: [...GROUP_NAMES] } })
     const group = e.startsWith(WRITES_OF) ? e.slice(WRITES_OF.length) : e
     // "writes:<group>" names a group, never a tool: a tool is read-only or it is not.
     if (group !== e && !GROUP_NAMES.has(group) && ![...GROUP_NAMES].some((g) => g.startsWith(`${group}.`))) throw new SepareError(400, 'bad_request', `policy.requireApproval: "${e}" must name a tool group after "writes:"`, { hint: 'e.g. "writes:admin": the admin tools that change something wait, its read-only tools do not', details: { groups: [...GROUP_NAMES] } })
     if (group.includes('.') && !GROUP_NAMES.has(group)) throw new SepareError(400, 'bad_request', `policy.requireApproval: unknown tool group "${e}"`, { details: { groups: [...GROUP_NAMES] } })
   }
-  return [...new Set(v as string[])]
+  return [...new Set(v as string[])].filter((e) => e !== PUBLIC_MEDIA_RUNS || !v.includes(PUBLIC_MEDIA)) // both: it asks
 }
 
 /** Validate a policy from JSON (HTTP body, MCP arguments): `{ requireApproval: [...] }`. */
@@ -168,8 +193,7 @@ export function storedPolicy(raw: unknown): AgentPolicy {
  * People (no creator policy) set the policy as requested.
  */
 export function withCreator(requested: AgentPolicy, creator: AgentPolicy | null | undefined): AgentPolicy {
-  if (isEmptyPolicy(creator)) return requested
-  return { requireApproval: [...new Set([...requested.requireApproval, ...creator!.requireApproval])] }
+  return creator ? { requireApproval: unionAsks(requested.requireApproval, creator.requireApproval) } : requested
 }
 
 /**
@@ -184,6 +208,7 @@ const POLICY_WORDS: Record<string, { noun: string; act: string }> = {
   organizations: { noun: 'organizations', act: 'organization administration' },
   'content.write': { noun: 'drafts', act: 'writing drafts' },
   'content.publish': { noun: 'published content', act: 'publishing' },
+  [PUBLIC_MEDIA]: { noun: 'private media', act: 'making media public' },
   schema: { noun: 'the content model', act: 'changing the content model' },
   'ops.copy': { noun: 'copies to another server', act: 'copying to another server' },
   'ops.backups': { noun: 'backups', act: 'backups and restores' },
@@ -194,15 +219,17 @@ const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0,
 
 /** Short human-readable summary of a policy (Studio lists, audit details), in plain words, never group keys. */
 export function describePolicy(p: AgentPolicy | null | undefined): string {
-  if (isEmptyPolicy(p)) return 'Runs every tool its role allows'
+  const free = p?.requireApproval.includes(PUBLIC_MEDIA_RUNS) ? ', and makes private media public' : ''
+  if (!addsApprovals(p)) return `Runs every tool its role allows${free}`
   const parts: string[] = []
   const changes: string[] = []
   for (const e of p!.requireApproval) {
     if (e === WRITES) parts.push('every change')
+    else if (e === PUBLIC_MEDIA_RUNS) continue
     else if (e === '*') parts.push('every tool')
     else if (e.startsWith(WRITES_OF)) changes.push(groupWords(e.slice(WRITES_OF.length)).noun)
     else parts.push(groupWords(e).act)
   }
   if (changes.length) parts.push(`changes to ${listText([...new Set(changes)])}`)
-  return `Asks a person before ${listText([...new Set(parts)])}`
+  return `Asks a person before ${listText([...new Set(parts)])}${free && !p!.requireApproval.some((e) => covers(e, { name: '', group: PUBLIC_MEDIA, readOnly: false })) ? free : ''}`
 }

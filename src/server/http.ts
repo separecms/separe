@@ -115,7 +115,7 @@ import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts
 import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials.ts' // WS-O3 (O3-02)
 import { personalTokenFor } from '../mcp/credential.ts' // TES-344
 import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
-import { isEmptyPolicy } from '../mcp/policy.ts' // TES-344
+import { addsApprovals } from '../mcp/policy.ts' // TES-344
 import { settingsSections } from '../mcp/tools/settings.ts' // TES-894
 import { hasSettingsTier, isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
 import { holdApiCall } from '../mcp/server.ts' // TES-856: an agent's HTTP call of an approval-tier route is held as call_api
@@ -148,7 +148,7 @@ function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
   const p = agents(app).resolveMcpSecret(secret)
   if (!p) return { kind: 'anonymous' }
   const policy = p.kind === 'token' ? p.token.agentPolicy : p.kind === 'personal' ? p.credential.policy : null
-  if (!isEmptyPolicy(policy)) throw new SepareError(403, 'agent_policy_requires_mcp', 'This login has an agent policy (approvals), which only applies on MCP; the HTTP API refuses it', { hint: 'Remove the policy from the grant under Account › Connections, or use the MCP server for these changes' })
+  if (addsApprovals(policy)) throw new SepareError(403, 'agent_policy_requires_mcp', 'This login has an agent policy (approvals), which only applies on MCP; the HTTP API refuses it', { hint: 'Remove the policy from the grant under Account › Connections, or use the MCP server for these changes' })
   const m = PROJECT_PATH.exec(path)
   const pid = m ? safeDecode(m[1]) : null
   // TES-446: the project's organization may have turned off personal agent access, or revoked this connection there.
@@ -179,7 +179,7 @@ export function policyWriteGuard(p: Principal, method: string, path: string): vo
   // TES-551 (M3, security review): a token linked to a custom agent carries the agent's approvals and tool list, which
   // apply on MCP only: it writes over MCP too, whatever its own policy says.
   const linked = p.kind === 'token' && !!p.token.actsAsAgentId
-  if ((p.kind !== 'token' && p.kind !== 'organization') || (isEmptyPolicy(p.token.agentPolicy) && !linked)) return
+  if ((p.kind !== 'token' && p.kind !== 'organization') || (!addsApprovals(p.token.agentPolicy) && !linked)) return
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || (method === 'POST' && READ_POST_PATH.test(path))) return
   if (linked) {
     throw new SepareError(403, 'agent_policy_requires_mcp', 'This token acts as an AI agent, whose approvals and tools apply only on MCP; the HTTP API refuses its writes', {

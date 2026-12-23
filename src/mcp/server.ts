@@ -955,7 +955,7 @@ function assertMayHold(app: App, cred: McpCredential, project: Project | null, a
 
 /** The permission a person needs to do what a policy group's writes do. */
 function PERM_OF_GROUP(group: string): string {
-  const exact: Record<string, string> = { 'content.read': 'content:read', 'content.write': 'content:write', 'content.publish': 'content:publish', media: 'assets:write', 'media.files': 'files:manage', schema: 'schema:write',
+  const exact: Record<string, string> = { 'content.read': 'content:read', 'content.write': 'content:write', 'content.publish': 'content:publish', media: 'assets:write', 'media.public': 'content:publish', 'media.files': 'files:manage', schema: 'schema:write',
     forms: 'content:publish', 'email.read': 'email:read', 'email.manage': 'email:manage', analytics: 'admin', 'admin.firewall': 'firewall:write', 'automations.read': 'automations:read',
     'automations.write': 'automations:write', 'automations.manage': 'automations:write', 'automations.run': 'automations:run' }
   return exact[group] ?? 'admin'
