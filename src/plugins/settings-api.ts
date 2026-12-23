@@ -23,11 +23,12 @@ import { SITES_OPTION, optionDefaults } from './options.ts'
 import { SECRET_MASK, configKeys, instanceOnlyOf, instanceOptionsView, putInstanceOptions, readPluginStore } from './instance.ts'
 import { aboutOf, mergeSiteEntries, pageFields, pagePerSite, pageSchema, pageSiteEntries, type ResolvedSettingsPage, type SettingsEmpty, type SettingsPreview, type SettingsScope } from './settings.ts'
 import { fromPluginError, isPluginError, type LoadedPlugin } from './runtime.ts'
+import { anyPartOn } from './parts.ts'
 import type { Access } from '../auth/permissions.ts'
 
 const siteIdsOf = (project: Project): string[] => (Array.isArray(project.settings.sites) ? project.settings.sites : []).map((x) => (x as { id?: unknown }).id).filter((x): x is string => typeof x === 'string' && !!x)
 
-export interface PageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview: SettingsPreview | null; empty: SettingsEmpty | null; tool: string | null; part: string | null }
+export interface PageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview: SettingsPreview | null; empty: SettingsEmpty | null; tool: string | null; part: string | string[] | null }
 const summary = (p: ResolvedSettingsPage): PageSummary => ({ id: p.id, title: p.title, description: p.description ?? null, icon: p.icon ?? null, component: p.component ?? null, preview: p.preview ?? null, empty: p.empty ?? null, tool: p.tool ?? null, part: p.part ?? null })
 
 export const pagesOf = (lp: LoadedPlugin, scope: SettingsScope) => lp.settings.filter((p) => p.scope === scope)
@@ -36,12 +37,12 @@ const projectPages = (app: App, project: Project, lp: LoadedPlugin) => pagesOf(l
 /** 409 while the plugin, or the part the page belongs to, is off in the project. */
 function assertActive(app: App, project: Project, lp: LoadedPlugin, page: ResolvedSettingsPage) {
   if (!app.plugins.isEnabled(project, lp.name)) throw notActive(lp, 'project')
-  if (!app.plugins.partOn(project, lp, page.part)) throw notActive(lp, 'project', page.part)
+  if (!app.plugins.partOn(project, lp, page.part)) throw notActive(lp, 'project', [page.part ?? []].flat()[0])
 }
 
 const pluginRef = (lp: LoadedPlugin) => ({ name: lp.name, title: (lp.def.title ?? lp.manifest?.title ?? lp.name) as string, version: lp.version, icon: lp.icon.icon, iconUrl: lp.icon.iconUrl })
 /** 2026-11-17 (owner): what a settings screen says first: what the plugin does, where its results show, what is set where, the guide. */
-const aboutRef = (lp: LoadedPlugin, part?: string) => {
+const aboutRef = (lp: LoadedPlugin, part?: string | string[]) => {
   const about = aboutOf(lp.def as { about?: unknown }, lp.manifest)
   const guide = lp.parts.find((p) => p.name === part)?.guide // a page of a part links to the part's guide (TES-892)
   return {
@@ -216,7 +217,7 @@ export function projectPageView(app: App, project: Project, lp: LoadedPlugin, pa
  * page with per-site fields gets the `sites` entries. TES-892: a part that is off (`on`) has no page to write to.
  */
 export function pageWrites(lp: LoadedPlugin, options: Obj, on: (part: string) => boolean = () => true): { page: string; values: Obj }[] {
-  return pagesOf(lp, 'project').filter((p) => !p.part || on(p.part)).map((page) => {
+  return pagesOf(lp, 'project').filter((p) => anyPartOn(p.part, on)).map((page) => {
     const values: Obj = Object.fromEntries(pageFields(page).filter((k) => !lp.secrets.includes(k)).map((k) => [k, options[k] === undefined ? null : clone(options[k])]))
     if (pagePerSite(page, lp.optionFields).length) values[SITES_OPTION] = Array.isArray(options[SITES_OPTION]) ? clone(options[SITES_OPTION]) : []
     return { page: page.id, values }

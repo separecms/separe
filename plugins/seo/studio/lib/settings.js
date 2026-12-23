@@ -38,14 +38,15 @@ export const paywallSelectorsOf = (v) => (typeof v === 'string' ? v.split(',').m
 /** Options removed in 0.31 (TES-354): their values belong in `seoSite` on the site settings singleton. */
 export const REMOVED_OPTIONS = { siteName: 'siteName', titleTemplate: 'titleTemplate', defaultDescription: 'description', defaultOgImage: 'image', twitterSite: 'xHandle' }
 /**
- * Options removed in 0.54: the type lists of each feature became one "Applies to" list
- * (`appliesTo: { on, off }`, ./applies.js) that every SEO feature reads; a type's sitemap listing is `sitemap.types[].exclude`.
+ * Removed options: the type lists of each feature became one "Applies to" list (`appliesTo: { on, off }`, ./applies.js)
+ * that every SEO feature reads; which types the sitemap lists is `permalinks.<type>.sitemap.include` in the project's `i18n`.
  */
 export const REMOVED_TYPE_LISTS = {
   types: 'appliesTo.on lists the types without a URL that get SEO; types with a URL get it by default',
   excludeTypes: 'appliesTo.off lists the types that get no SEO (the panel, the audit and the sitemap alike)',
   'sitemap.includeTypes': 'the sitemap lists the types SEO applies to (appliesTo)',
-  'sitemap.excludeTypes': 'appliesTo.off (no SEO at all) or sitemap.types: [{ type, exclude: true }] (SEO, but not in the sitemap)',
+  'sitemap.excludeTypes': 'appliesTo.off (no SEO at all) or the project setting i18n.permalinks.<type>.sitemap.include: false (SEO, but not in the sitemap)',
+  panelTypes: 'the AI readiness panel shows on the types SEO applies to (appliesTo)', // TES-958
 }
 /** Search engine verification codes (admin-only, per site): option key → meta tag name. */
 export const VERIFICATION = { google: 'google-site-verification', bing: 'msvalidate.01', yandex: 'yandex-verification', pinterest: 'p:domain_verify', facebook: 'facebook-domain-verification' }
@@ -161,7 +162,7 @@ export function checkOptions(options = {}) {
   const sm = isObj(o.sitemap) ? o.sitemap : {}
   for (const [k, to] of Object.entries(REMOVED_TYPE_LISTS)) {
     const v = k.startsWith('sitemap.') ? sm[k.slice(8)] : o[k]
-    if (list(v).length) add(k, `"${k}" was removed in 0.54: ${to}`, 'removed_option')
+    if (list(v).length) add(k, `"${k}" is not read any more: ${to}`, 'removed_option')
   }
   const a = appliesOption(o)
   const both = a.on.filter((t) => a.off.includes(t))

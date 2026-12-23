@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # AI visibility (GEO)
@@ -691,7 +691,7 @@ Answer engines quote pages that state the answer early, say who wrote them and w
 
 Where to see the checks:
 
-- **In the editor**: the **AI readiness** panel. Open it from the editor header's ✨ **AI assist** menu, under **AI panels**. It shows the checks for the document you are editing and updates as you type. It shows for types with a permalink, or the types in the option `panelTypes`. When the summary is missing, it offers a first draft from the opening sentences.
+- **In the editor**: the **AI readiness** panel. Open it from the editor header's ✨ **AI assist** menu, under **AI panels**. It shows the checks for the document you are editing and updates as you type. It shows on the types that get SEO ([Which types get SEO](seo.md#which-types-get-seo)). When the summary is missing, it offers a first draft from the opening sentences.
 - **As a validator**: add the rule below to a field, usually the summary. Its warnings appear with the other validation messages and never block publishing.
 
   ```ts
@@ -786,8 +786,11 @@ The same procedure is the topic `ai-visibility` of the plugin's agent skill `seo
 
 Each setting has one place, in each project:
 
-- **SEO › AI visibility**, the **llms.txt** and **llms-full.txt** tabs: the content of both files, with a live preview ([Manage the site llms.txt](#manage-the-site-llmstxt), [llms-full.txt](#llms-fulltxt)). **Settings › Modules & plugins › SEO › Configure** lists both and links there.
-- **Settings › Modules & plugins › SEO › Configure**: **Markdown pages**, **AI readiness** and **AI crawlers**, as forms. A field you leave alone uses the default, or the server's when its `separe.config.*` sets one.
+- **SEO › AI visibility**, the **llms.txt** and **llms-full.txt** tabs: the content of both files, with a live preview ([Manage the site llms.txt](#manage-the-site-llmstxt), [llms-full.txt](#llms-fulltxt)). **Settings › Modules & plugins › SEO › Configure** links to both.
+- **Settings › Modules & plugins › SEO › Configure › AI crawlers**: the crawler rules, the Markdown pages and the freshness check.
+- **Settings › Modules & plugins › SEO › Configure › Content types**: the types the checks run on and the fields they read.
+
+  A field you leave alone uses the default, or the server's when its `separe.config.*` sets one.
 
 AI visibility has no server-wide settings in Server admin. To give every project the same crawler policy, set it in the plugin's entry of the server's `separe.config.*`:
 
@@ -800,28 +803,26 @@ export default {
 }
 ```
 
-### Project: Markdown pages
-
-- **Markdown pages**: serve a Markdown version of every page at the same address plus `.md`.
-- **Markdown fields per type**: the fields of a page. Empty means the title, the summary and every rich text, FAQ, how-to and section field.
-
-More: [Markdown pages](#markdown-pages).
-
-### Project: AI readiness
-
-- **AI readiness panel types**: the document types that show the panel in the editor. Empty means every type with a URL.
-- **Pages count as stale after**: the freshness check.
-- **Fields the checks read**: the **Summary field**, **Author field**, **Author document types** and **Publication date field** of your schema. The defaults match the demo schema. Change them when your field names differ.
-
-More: [Citation readiness](#citation-readiness).
-
 ### Project: AI crawlers
 
 - **AI training crawlers**: **Allow** (the default) or **Block**. Blocking has no effect on AI search.
 - **AI search crawlers**: keep **Allow**. **Block** removes your site from AI answers and citations.
 - **Count AI crawler hits**: counts visits your website reports. They show in AI visibility.
+- **Markdown pages**: serve a Markdown version of every page at the same address plus `.md` ([Markdown pages](#markdown-pages)).
+- Under **Advanced**:
+  - **Markdown fields per type**: the fields of a page. Empty means the title, the summary and every rich text, FAQ, how-to and section field.
+  - **Pages count as stale after**: the freshness check ([Citation readiness](#citation-readiness)).
 
-With several sites, each site can decide for itself. What each choice writes to robots.txt: [AI crawlers and robots.txt](#ai-crawlers-and-robotstxt).
+These rules are written to robots.txt, which asks crawlers to stay away. To stop the ones that ignore it, use the [firewall](#the-firewall-and-ai-crawlers).
+
+With several sites, each site can decide on crawlers for itself. What each choice writes to robots.txt: [AI crawlers and robots.txt](#ai-crawlers-and-robotstxt).
+
+### Project: Content types
+
+The page is shared with the Search part.
+
+- **Applies to**: the document types that show the AI readiness panel. The list is the same for every SEO feature ([Which types get SEO](seo.md#which-types-get-seo)).
+- Under **Advanced**, the fields the checks read: the **Summary field**, **Author field**, **Author document types** and **Publication date field** of your schema. The defaults match the demo schema. Change them when your field names differ.
 
 ## Common questions
 
@@ -843,7 +844,7 @@ Set the options in one of three ways:
 
 - **Studio:** see [Settings](#settings).
 - **Server config:** the `options` of the plugin's `separe.config.*` entry are the defaults of every project.
-- **API:** one settings page at a time, as below, or MCP `update_plugin_settings`. The pages are `llms`, `full`, `markdown`, `readiness` and `crawlers`.
+- **API:** one settings page at a time, as below, or MCP `update_plugin_settings`. The pages are `llms`, `full`, `crawlers` (crawler rules, Markdown pages, freshness) and `content` (the types and the fields the checks read).
 
   ```http
   PUT /v1/projects/:pid/plugins/seo/settings/crawlers
@@ -881,7 +882,6 @@ Every path validates against the options schema and answers `422 invalid_options
 | `summary`, `notes` | | The llms.txt summary and notes (per site) |
 | `sites` | | Per-site values: `[{ site, … }]` |
 | `hitsTracking` | `true` | Count AI crawler hits |
-| `panelTypes` | routed types | Types that show the AI readiness panel |
 
 Shapes and notes:
 

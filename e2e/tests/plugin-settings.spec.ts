@@ -53,6 +53,11 @@ test('Project: several pages are tabs; the server\'s separe.config gives default
   await expect(score.getByTestId('setting-inherited')).toContainText('Server default, set in code')
   await expect(score.getByRole('spinbutton')).toHaveValue('40')
   await expect(score.getByRole('spinbutton')).not.toHaveAttribute('readonly', '')
+  // TES-958: six pages; the ones edited in the SEO tool are links straight to it.
+  await expect(screen.getByTestId('settings-tabs').getByRole('link')).toHaveText(['Content types', 'Analysis', 'Sitemap and robots.txt', 'Structured data', 'Site verification', 'AI crawlers'])
+  const tools = screen.getByTestId('settings-tool-links')
+  await expect(tools.getByRole('link', { name: 'llms.txt', exact: true })).toHaveAttribute('href', /\/plugins\/seo\/ai#llms$/)
+  await expect(tools.getByRole('link', { name: 'Templates and Brand' })).toHaveAttribute('href', /\/plugins\/seo\/share-images$/)
   await screen.getByTestId('settings-tab-crawling').click()
   await expect(page).toHaveURL(/\/settings\/plugin-settings\/seo\/crawling$/)
   await expect(page.getByTestId('seo-sitemap-field').first()).toBeVisible() // the project's field, then one per website
@@ -156,6 +161,8 @@ test('Project: SEO explains itself, and its limits explain why they matter and w
   await expect(intro.getByTestId('settings-orientation-summary')).toContainText('sitemap.xml')
   await expect(intro.getByTestId('settings-guide')).toHaveAttribute('href', /\/help\/guides\/seo$/)
   const row = page.locator('[data-setting="titleWidthPx"]')
+  await expect(row).toBeHidden() // TES-958: the measured limits are under Advanced
+  await page.getByTestId('settings-advanced').getByRole('button', { name: /^Advanced/ }).click()
   await expect(row).toContainText('Longest search title')
   await expect(row.getByTestId('setting-recommended')).toContainText('580 px')
   await row.getByRole('button', { name: /Why it matters/ }).click()

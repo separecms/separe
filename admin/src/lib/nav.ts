@@ -17,13 +17,13 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
   nodes: [
     { id: 'general', label: 'General', icon: Settings2, group: 'Project', use: 'schema:write', hint: 'Name, project ID, default dataset, archive and delete' },
     { id: 'websites', label: 'Websites', icon: MonitorSmartphone, group: 'Project', use: 'schema:write', hint: 'Connect a website: its address, draft previews and sites' },
-    { id: 'languages', label: 'Languages & URLs', icon: Languages, group: 'Project', hint: 'Languages, fallbacks, URL structure and redirects',
+    { id: 'languages', label: 'Languages & URLs', icon: Languages, group: 'Project', hint: 'Languages, fallbacks, URL structure, trailing slash, which types the sitemap lists and redirects',
       pages: [{ id: 'languages', label: 'Languages & URLs', use: 'schema:write' }, { id: 'redirects', label: 'Redirects', use: 'content:publish' }] },
     { id: 'structure', label: 'Structure', icon: PanelsTopLeft, group: 'Project', use: 'schema:write', hint: 'The navigation editors see in Content' },
     { id: 'media', label: 'Media', icon: Image, group: 'Content and AI', use: 'admin', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
-    // TES-891: everything the feeds module publishes, in one place: the website's feeds, the custom ones and how both are delivered.
+    // TES-891: everything the feeds module publishes, in one place: the website's feeds, and the custom ones.
     { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds of the website, custom XML, JSON and CSV feeds, where they are served and WebSub',
-      pages: [{ id: 'website', label: 'Website feeds' }, { id: 'custom', label: 'Custom feeds' }, { id: 'delivery', label: 'Delivery' }] },
+      pages: [{ id: 'website', label: 'Website feeds' }, { id: 'custom', label: 'Custom feeds' }] },
     // 0.37 (TES-374): AI governance of the project. Instructions opens the prompt preview (project admins); Agents has
     // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
     // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or

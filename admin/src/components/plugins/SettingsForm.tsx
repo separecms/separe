@@ -156,7 +156,7 @@ export function PluginSettingsForm({ view, onSave, context, aside }: {
     return (
       <>
         {basic.length > 0 && <div className="divide-y">{basic.map(fieldRow)}</div>}
-        {advanced.length > 0 && <AdvancedGroup first={!basic.length} open={advanced.some((n) => view.overridden.includes(n) || changedKeys.includes(n) || issues.has(n))} count={advanced.length}>{advanced.map(fieldRow)}</AdvancedGroup>}
+        {advanced.length > 0 && <AdvancedGroup first={!basic.length} open={advanced.some((n) => view.overridden.includes(n) || changedKeys.includes(n) || !!view.locked[n] || view.inheritedFrom[n] === 'config')} force={advanced.some((n) => issuesUnder(issues, n).length > 0)} count={advanced.length}>{advanced.map(fieldRow)}</AdvancedGroup>}
       </>
     )
   }
@@ -311,9 +311,10 @@ function SettingRow({ field: f, plugin, value, fallback, readOnly, project, lock
   )
 }
 
-/** The fields marked `advanced`, folded away until someone needs them (open when one is set or has a problem). */
-function AdvancedGroup({ open: initiallyOpen, count, children, first }: { open: boolean; count: number; children: ReactNode; first?: boolean }) {
-  const [open, setOpen] = useState(initiallyOpen)
+/** The fields marked `advanced`, folded away until someone needs them (open when one is set, here or on the server, or has a problem). */
+function AdvancedGroup({ open: initiallyOpen, force, count, children, first }: { open: boolean; force: boolean; count: number; children: ReactNode; first?: boolean }) {
+  const [wanted, setOpen] = useState(initiallyOpen)
+  const open = wanted || force
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={cn(!first && 'mt-5 border-t pt-4')} data-testid="settings-advanced">
       <CollapsibleTrigger asChild>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # SEO: sitemaps and robots.txt
@@ -46,7 +46,8 @@ What the core lists, with or without the SEO plugin:
 The SEO plugin applies the **SEO › Sitemap** settings to all three, through the plugin `sitemap` hook ([plugins guide](../../reference/plugin-api/routes-and-tools.md#sitemap)):
 
 - **Types**: only the types SEO applies to ([Which types get SEO](../seo.md#which-types-get-seo)). The pages and archive of any other type are left out.
-- **Per type**: `sitemap.types: [{ type, priority, changefreq, exclude }]`, the table on the tool page's **Sitemap** tab. `exclude` keeps a type's pages out of the sitemap while it keeps SEO. The type's `options.seo.sitemap` in the schema wins, and the table shows it locked.
+- **Types left out**: the switch **In the sitemap** of a type in **Settings › Languages & URLs** (`permalinks.<type>.sitemap.include: false` of the project's `i18n`). The type keeps its URLs and its SEO.
+- **Per type**: `sitemap.types: [{ type, priority, changefreq }]`, the table on the tool page's **Sitemap** tab. A stored `exclude: true` leaves the type out too: **Settings › Languages & URLs** then says **left out by the SEO settings**, and **Move here** turns the rule into its own switch. The type's `options.seo.sitemap` in the schema wins, and the table shows it locked.
 - **Documents left out**: `seo.noIndex` (also adds robots `noindex`), `seo.excludeFromSitemap`, or a `seo.canonical` that points to another URL.
 - **App routes added**: each plain path of `pages[]` that no document, archive, root or `pathnames` route owns (`/search`), in every language of the site under its language root (`/search`, `/de/search`), with `hreflang` alternates. A route with parameters (`/shop/{id}`) cannot be listed. `pathnames` routes are in the core sitemap already.
 - **App routes left out**: `pages[].noIndex` in the site defaults ([App routes](../seo.md#app-routes)).
@@ -192,7 +193,7 @@ The merge rule:
 3. Per-type rules merge by type, also key by key. A site that sets only a type's priority keeps the project's change frequency for it.
 4. The schema's `options.seo.sitemap` wins over both, and shows locked (**Set in code**).
 
-Which types get SEO at all is one list for the project ([Which types get SEO](../seo.md#which-types-get-seo)). A site cannot list a type that has no SEO.
+Which types get SEO at all is one list for the project ([Which types get SEO](../seo.md#which-types-get-seo)). A site cannot list a type that has no SEO, or one that **Settings › Languages & URLs** leaves out. It can leave out more types: the switch per type in the site's scope does that for this site only.
 
 **In the Studio:** open **SEO › Audit › Sitemap** and pick a scope under **Settings for**:
 

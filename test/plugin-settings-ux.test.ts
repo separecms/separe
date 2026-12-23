@@ -54,6 +54,10 @@ test('page previews, empty states, field hints and about are validated', () => {
   assert.match(errs([{ id: 'a', title: 'A', scope: 'project', fields: ['speed'], empty: { fields: ['label'], title: 'Nothing' } }]), /empty.fields must be options on this page/)
   assert.match(errs([{ id: 'a', title: 'A', scope: 'project', fields: ['speed'], empty: { title: 'Nothing' } }]), /empty must be/)
   assert.equal(errs([{ id: 'a', title: 'A', scope: 'project', fields: ['speed'], preview: { title: 'Card', aspect: '1200/630' }, empty: { fields: ['speed'], title: 'Nothing yet' } }]), '')
+  // TES-958: a page of one part, or of several; every name is a part of the plugin.
+  const part = (p: unknown) => checkSettings([{ id: 'a', title: 'A', scope: 'project', fields: ['speed'], part: p }], OPTIONS, ['apiKey', 'limit'], ['x', 'y']).errors.join(' | ')
+  for (const ok of ['x', ['x', 'y']]) assert.equal(part(ok), '')
+  for (const bad of ['z', ['x', 'z'], [], 3]) assert.match(part(bad), /part must be one of the plugin's parts, or a list of them/)
   const hints = checkFieldHints([
     { name: 'a', type: 'string', options: { unit: 3, advanced: 'yes', widget: 'colour', layout: 'tiles' } },
     { name: 'b', type: 'string', options: { slider: true, suggestions: [{ value: 'x', preview: '../../secret.png' }, { value: 'y', preview: 'javascript:alert(1)' }] } },
