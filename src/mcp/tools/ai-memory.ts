@@ -33,7 +33,7 @@ export const registerAiMemoryTools = () => registerToolProvider((tc: ToolContext
         level: { type: 'string', enum: ['user', 'project', 'dataset', 'agent'], description: 'user: for the person you act for; project (default), dataset, agent: for the project' },
         title: { type: 'string', maxLength: 80, description: 'A short name, e.g. "Answer in Slovak"' }, body: { type: 'string', maxLength: 2000, description: 'The instruction (Markdown), one or two sentences' },
         reason: { type: 'string', maxLength: 300, description: 'Why: what the person said or what you noticed' },
-        dataset: str('level dataset: the dataset'), agent: str('level agent: the agent (custom agents propose for themselves only)'),
+        dataset: str('level dataset: the dataset'), agent: str('level agent: the agent (custom agents propose for themselves only; the assistant takes none)'),
         activation: { type: 'string', enum: [...ACTIVATIONS], description: 'always (default), auto (with appliesTo types, fields or locales), on_request (with description); user preferences are always on' },
         description: { type: 'string', maxLength: 500, description: 'on_request: when the instruction helps' },
         appliesTo: { type: 'object', description: 'surfaces, and for auto: types, fields, locales', properties: { surfaces: { type: 'array', items: { type: 'string', enum: [...SURFACES] } }, types: { type: 'array', items: { type: 'string' } }, fields: { type: 'array', items: { type: 'string' } }, locales: { type: 'array', items: { type: 'string' } } }, additionalProperties: false },

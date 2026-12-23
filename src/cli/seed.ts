@@ -1324,7 +1324,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedChat(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
-  seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
+  seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay (src/cli/seed/agent-work.ts)
   if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
   if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name, reviewType: PROJECT_TYPE.name })
@@ -1679,7 +1679,7 @@ export function seedProposal(app: App, projectId: string, token: ApiToken) {
 
 /**
  * TES-551: the demo's layered instructions: an instance default (it reaches every project of the demo server), the
- * project's voice, a rule for the staging dataset, the assistant's persona, an auto instruction for blog posts and an
+ * project's voice, a rule for the staging dataset, one for the assistant only, an auto instruction for blog posts and an
  * on-request one (a skill the assistant and MCP agents read when they write a press release). TES-777: the persona
  * SEO writer with an instruction limited to it. Existing ones (a seed run on a server that has them) are left as they are.
  */
@@ -1706,7 +1706,8 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
   // TES-782: "persona-<id>" is the persona's own instruction (How it answers, in the persona editor).
   add({ level: 'project', projectId }, { slug: 'persona-seo-writer', title: 'How SEO writer answers', appliesTo: { personas: ['seo-writer'] },
     body: 'Start from a brief: the reader, the focus keyword and the one thing to remember. Use the focus keyword in the title, the first paragraph and the SEO description. Fill the SEO title (at most 60 characters) and the SEO description (120 to 158 characters).' })
-  add({ level: 'agent', projectId, agentId: builtinAgent(app, projectId, 'assistant').id }, { slug: 'persona', title: 'Persona',
+  // TES-966: the assistant takes no instructions of its own; one of the project limited to it says what holds in every persona.
+  add({ level: 'project', projectId }, { slug: 'assistant-answers', title: 'How the assistant answers', appliesTo: { surfaces: ['assistant'] },
     body: 'You help the editors of the Demo site (its blog posts, pages and media). Answer briefly and in plain English. Follow the editorial handbook (search the knowledge base) for style, SEO fields and publishing rules, and cite its pages. Suggest changes as drafts; never invent facts, prices or dates.' })
 }
 

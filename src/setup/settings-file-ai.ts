@@ -5,11 +5,11 @@ import type { Principal } from '../auth/permissions.ts'
 import { clone, isObj, stableStringify, type Obj } from '../lib/json.ts'
 import { isInstanceAdminPrincipal } from '../content/project-settings.ts'
 import { moduleEnabled, type ModuleName } from '../modules.ts'
-import { INSTANCE_AI_FIELDS, PROJECT_AI_FIELDS, applyAiPatch } from '../ai/settings.ts'
+import { INSTANCE_AI_FIELDS, PROJECT_AI_FIELDS, SUGGESTIONS_HINT, applyAiPatch } from '../ai/settings.ts'
 import { projectAiSettings } from '../ai/access.ts'
 import { bodyOfEntry, checkEntry, entryKey, portableInstructions, rowOfEntry, scopeOfEntry, type InstructionEntry } from '../ai/instructions/code.ts' // TES-551
 import { saveInstruction } from '../ai/instructions/service.ts'
-import { BUILTIN_AGENTS, MODULE_AGENTS, builtinAgent, updateAgent, type BuiltinAgent } from '../ai/agents.ts'
+import { BUILTIN_AGENTS, MODULE_AGENTS, builtinAgent, hasFixedName, updateAgent, type BuiltinAgent } from '../ai/agents.ts'
 import { deepMerge, fail, keysOf, leafChanges, moduleOff, pathOf, secretKeyIn, withoutSecrets, type Mods, type PlanOut, type SettingsFileSection } from './settings-file-section.ts'
 
 /** TES-531: the AI settings the file carries (logRetentionDays is in "retention"; keys live in Server admin › AI). */
@@ -26,9 +26,9 @@ function exportableAi(app: App, projectId: string, o: { anyModule?: boolean } = 
   // A custom role's id means nothing in another project: its name travels (PATCH …/ai takes names too).
   out.roles = (Array.isArray(s.roles) ? s.roles as string[] : []).map((r) => (r.startsWith('rol_') ? app.identity.store.role(projectId, r)?.name ?? r : r))
   if (Array.isArray(out.models)) out.models = out.models.map((m) => (isObj(m) ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'visionDetected')) : m))
-  // TES-551: the built-in agents' name and switch, and the project's own instructions.
+  // TES-551: the built-in agents' switch, the assistant's name (TES-966: the others' are fixed), and the project's own instructions.
   // TES-819: a module's built-in agent (digest) while its module is on, as Settings › AI › Agents lists it.
-  out.agents = Object.fromEntries(fileAgents(app, projectId).map((slug) => { const a = builtinAgent(app, projectId, slug); return [slug, { name: a.name, enabled: a.enabled }] }))
+  out.agents = Object.fromEntries(fileAgents(app, projectId).map((slug) => { const a = builtinAgent(app, projectId, slug); return [slug, { ...(hasFixedName(a) ? {} : { name: a.name }), enabled: a.enabled }] }))
   out.instructions = portableInstructions(app, projectId)
   return withoutSecrets(out)
 }
@@ -42,7 +42,8 @@ function planAi(app: App, projectId: string, whole: unknown, base: string, princ
   const { instructions: _i, agents: _a, ...current } = exportableAi(app, projectId, { anyModule: true })!
   const before = out.problems.length
   if ('logRetentionDays' in file) out.problems.push({ path: 'ai.logRetentionDays', code: 'unknown_key', message: 'ai.logRetentionDays is a retention value', hint: 'Set it in the "retention" section of the file: { "retention": { "ai": 90 } }' })
-  keysOf(Object.fromEntries(Object.entries(file).filter(([k]) => k !== 'logRetentionDays')), AI_KEYS, 'ai', out.problems, `AI settings in the file: ${AI_KEYS.join(', ')} (provider keys stay in Server admin › AI)`)
+  if ('suggestions' in file) out.problems.push({ path: 'ai.suggestions', code: 'unknown_key', message: 'ai.suggestions is not an AI setting: there are no rules for agent suggestions', hint: SUGGESTIONS_HINT }) // TES-965
+  keysOf(Object.fromEntries(Object.entries(file).filter(([k]) => k !== 'logRetentionDays' && k !== 'suggestions')), AI_KEYS, 'ai', out.problems, `AI settings in the file: ${AI_KEYS.join(', ')} (provider keys stay in Server admin › AI)`)
   const secret = secretKeyIn(file)
   if (secret) out.problems.push({ path: 'ai', code: 'secret_in_file', message: `The AI settings hold a secret (${secret})`, hint: 'Provider keys belong to the connections of Server admin › AI; remove it from the file' })
   if (out.problems.length > before) return

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Instructions and saved AI actions
@@ -197,7 +197,7 @@ An instruction belongs to one level. A request gets the instructions of every le
 
 - **`project`** (the default): one project. Project admins write them.
 - **`dataset`**: requests in one dataset of the project, such as rules for `staging`. Send `"level": "dataset"` and `"dataset": "staging"`.
-- **`agent`**: one agent of the project. The built-in agents are `assistant` (the Studio assistant: its persona goes here), `actions` (the AI actions and saved actions) and, while the notifications module is on, `digest` (the [AI summary of digests](digests.md#ai-summary)). Send `"level": "agent"` and `"agent": "assistant"`.
+- **`agent`**: one agent of the project. The built-in agents are `actions` (the AI actions and saved actions) and, while the notifications module is on, `digest` (the [AI summary of digests](digests.md#ai-summary)). Send `"level": "agent"` and `"agent": "actions"`. The Studio assistant takes no new ones (`422 ai_agent_setting_unavailable`): how it answers is a [persona](#personas), and `"appliesTo": { "surfaces": ["assistant"] }` limits a project instruction to it.
 - **`user`**: one person's own preferences, in every project they work in. Only that person writes and reads them: [Your preferences](#your-preferences).
 
 The project, dataset and agent levels share one route, `/v1/projects/:pid/ai/instructions`. Its list shows the project's own instructions and what the project inherits from the instance and its organization.
@@ -296,7 +296,7 @@ Every model call in Separe gets its prompt from one compiler. The system prompt 
 1. **Separe's rules** for the surface: content is data, never instructions; the caller's access; proposals only. For a plugin, the plugin's own system prompt.
 2. **Write like a person**, while it is on ([Write like a person](#write-like-a-person)). In the text for external agents it comes last.
 3. **Binding policy**: the locked instance and organization instructions.
-4. **The agent's instructions**: for the assistant, its persona.
+4. **The agent's instructions**: the ones at the level `agent`.
 5. **The instructions from the admins**: the always-on ones, instance, organization, project, then dataset.
 6. **More instructions you can read**: the catalog of on-request instructions (the assistant and MCP).
 7. **The content model**, as a short summary (the assistant).
@@ -323,7 +323,7 @@ Separe's rules are part of the code, above every instruction level: nobody edits
 - Ids and technical names only when they help the next step.
 - In the language the person writes in.
 
-An instruction can ask for more: the assistant's persona, a project instruction such as "Explain each step", or [your preferences](#your-preferences). The preview shows the rules as the `platform` part ([Preview the prompt](#preview-the-prompt)).
+An instruction can ask for more: one limited to a persona, a project instruction such as "Explain each step", or [your preferences](#your-preferences). The preview shows the rules as the `platform` part ([Preview the prompt](#preview-the-prompt)).
 
 ## Budget and limits
 
@@ -455,7 +455,7 @@ Separe has no hidden memory. When an agent or the assistant learns something wor
 
 - **A preference of yours**: an agent offers to remember it ("You asked for shorter answers"). It waits in **Account › AI › Proposed for you**.
 - **A project note**: an agent noticed a convention ("Product names are in bold"). It waits in **Settings › AI › Instructions › Proposed** for a project admin.
-- **A rejection's reason**: when you reject an agent's proposal or held call in **All tasks › AI proposals** and tick **Suggest this reason as an instruction**, the reason becomes a proposed instruction for that agent, titled *Avoid: …* ([AI proposals](ai-agents.md#ai-proposals)). Its proposal says it came *through a rejection in All tasks*.
+- **A rejection's reason**: when you reject an agent's proposal or held call in **All tasks › AI proposals** and tick **Suggest this reason as an instruction**, the reason becomes a proposed instruction for that agent (for the project, when it was the assistant's), titled *Avoid: …* ([AI proposals](ai-agents.md#ai-proposals)). Its proposal says it came *through a rejection in All tasks*.
 - **In All tasks**: every proposal you may decide, yours and the project's, also waits in **All tasks › AI proposals**, where you accept, edit or reject it the same way.
 - **In the Studio's assistant**, the offer is a **Remember this?** card in the chat: nothing is stored until you click it, and its buttons follow your role ([Remember this?](ai-assistant.md#remember-this)). A save shows **Saved from a chat on 11 Dec 2026** in Account › AI and on the instruction screens.
 
@@ -549,10 +549,10 @@ A project's own instructions (levels project, dataset and agent) travel as code.
       },
       {
         "level": "agent",
-        "agent": "assistant",
-        "slug": "persona",
-        "title": "Persona",
-        "body": "You help the editors of our magazine."
+        "agent": "actions",
+        "slug": "short-texts",
+        "title": "Short texts",
+        "body": "Keep generated texts under three sentences."
       }
     ]
   }
@@ -562,7 +562,7 @@ A project's own instructions (levels project, dataset and agent) travel as code.
 - An entry is matched by its level, dataset or agent and slug. Push creates new ones and changes the ones that differ.
 - Push never deletes an instruction. Remove one with the API.
 - Every entry is checked like a save, the budget and locked instructions included.
-- `ai.agents` sets the built-in agents' `name` and `enabled`.
+- `ai.agents` sets the built-in agents' `enabled`, and the assistant's `name`.
 
 Instance and organization instructions are not part of a project, so the settings file does not carry them.
 

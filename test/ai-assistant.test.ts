@@ -6,6 +6,7 @@
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
+import { storedAssistantInstruction } from './ai-prompt-fixtures.ts'
 import { agents } from '../src/agent/index.ts'
 import type { ChatEvent, ChatRequest, ChatToolCall, LlmProvider } from '../src/ai/provider.ts'
 import { listAiCalls, getAiCallBody } from '../src/ai/log.ts'
@@ -81,7 +82,7 @@ let scoped: Awaited<ReturnType<typeof h.member>>
 let scopedRole = ''
 before(async () => {
   assert.equal((await call('POST', `/v1/projects/${pid}/ai/instructions`, { body: { slug: 'house-rules', title: 'House rules', body: 'HOUSE: Use British English.' } })).status, 201)
-  assert.equal((await call('POST', `/v1/projects/${pid}/ai/instructions`, { body: { level: 'agent', agent: 'assistant', slug: 'persona', title: 'Persona', body: 'PERSONA: You are Ada, warm and precise.' } })).status, 201)
+  storedAssistantInstruction(app, pid, { slug: 'persona', title: 'Persona', body: 'PERSONA: You are Ada, warm and precise.' })
   const schema = { types: [
     { name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'slug', type: 'slug' }, { name: 'description', type: 'text' }, { name: 'body', type: 'array', of: [{ type: 'block' }] }] },
     { name: 'page', type: 'document', title: 'Page', fields: [{ name: 'title', type: 'string' }, { name: 'parent', type: 'reference', to: [{ type: 'page' }] }, { name: 'body', type: 'array', of: [{ type: 'block' }] }] },

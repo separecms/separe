@@ -1,6 +1,6 @@
 // The AI connections of the server (Server admin › AI › Connections) and of an organization (TES-864: Organization settings ›
 // AI › Connections, `org`): the same settings on two levels, so one screen for both.
-//  - the status of the models in use, with Test;
+//  - the status of the models in use;
 //  - Providers, Models (the main one, then fallbacks) and Use for (a chain per purpose), saved together. Keys are write-only.
 // API: GET|PATCH|DELETE /v1/instance/ai or /v1/organizations/:oid/ai, with POST …/test and …/models (lib/ai.ts llmApi).
 import { useState, type ReactNode } from 'react'
@@ -37,7 +37,7 @@ export function LlmConnections({ org, canWrite = true, footer }: { org?: LlmOrg;
   if (!v) return <div className="space-y-4" aria-busy="true"><Skeleton className="h-36 rounded-xl" /><Skeleton className="h-96 rounded-xl" /></div>
   return (
     <div className="space-y-6">
-      <StatusCard view={v} org={org} canWrite={canWrite} />
+      <StatusCard view={v} org={org} />
       {canWrite ? <SettingsForm view={v} org={org} key={`${v.updatedAt ?? 'default'}-${v.source}`} /> : org && v.source === 'stored' && <SpendingCap view={v} />}
       {typeof footer === 'function' ? footer(v) : footer}
     </div>
@@ -48,18 +48,10 @@ export function LlmConnections({ org, canWrite = true, footer }: { org?: LlmOrg;
 const sourceText = (v: InstanceAiView) => v.source === 'stored' ? 'Saved' : 'Not configured'
 const imagesText = (x: boolean | null) => x === true ? 'Yes' : x === false ? 'No model accepts images' : 'Unknown'
 
-function StatusCard({ view: v, org, canWrite }: { view: InstanceAiView; org?: LlmOrg; canWrite: boolean }) {
-  const qc = useQueryClient()
-  const [testing, setTesting] = useState(false)
-  const [result, setResult] = useState<LlmTestResult | { error: unknown } | null>(null)
-  const test = async () => {
-    setTesting(true); setResult(null)
-    try { setResult(await llmApi(org?.oid).test()) } catch (e) { setResult({ error: e }) } finally { setTesting(false); void qc.invalidateQueries({ queryKey: llmKey(org?.oid) }) }
-  }
+function StatusCard({ view: v, org }: { view: InstanceAiView; org?: LlmOrg }) {
   const chain = v.effective.chain
   return (
-    <Section title={<span className="flex items-center gap-2"><Bot className="size-4 text-muted-foreground" />Model in use</span>}
-      actions={v.effective.available && canWrite && <Button variant="outline" size="sm" onClick={test} disabled={testing} data-testid="instance-ai-test-current">{testing ? <Loader2 className="animate-spin" /> : <PlugZap />}Test</Button>}>
+    <Section title={<span className="flex items-center gap-2"><Bot className="size-4 text-muted-foreground" />Model in use</span>}>
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid="instance-ai-status">
         <dt className="text-muted-foreground">Status</dt>
         <dd className="flex flex-wrap items-center gap-2">
@@ -98,7 +90,6 @@ function StatusCard({ view: v, org, canWrite }: { view: InstanceAiView; org?: Ll
         {v.updatedAt && v.source === 'stored' && <><dt className="text-muted-foreground">Changed</dt><dd>{fullDate(v.updatedAt)}</dd></>}
       </dl>
       {v.problem && <Alert variant="destructive" className="mt-4"><CircleX /><AlertTitle>The saved model cannot be used</AlertTitle><AlertDescription><p>{v.problem.message}</p><p className="text-muted-foreground">{v.problem.hint}</p></AlertDescription></Alert>}
-      {result && <div className="mt-4"><TestResult r={result} /></div>}
     </Section>
   )
 }
@@ -114,7 +105,7 @@ const newId = (kind: LlmKind, taken: string[]) => {
   for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`
   return id
 }
-const emptyConn = (id: string, kind: LlmKind): LlmConnection => ({ id, kind, label: null, baseUrl: null, effort: null, referer: null, title: null, headers: [] })
+const emptyConn = (id: string, kind: LlmKind): LlmConnection => ({ id, kind, label: null, baseUrl: null, effort: null, headers: [] })
 const emptyModel = (provider: string): LlmModelEntry => ({ provider, model: null, vision: null, priceInput: null, priceOutput: null })
 const baseOf = (c: LlmConnection, v: InstanceAiView) => (c.baseUrl ?? v.providers.find((p) => p.id === c.kind)?.defaultBaseUrl ?? '').replace(/\/$/, '')
 const plainModel = ({ provider, model, vision, priceInput, priceOutput }: LlmModelEntry) => ({ provider, model, vision, priceInput, priceOutput })
@@ -325,10 +316,10 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
       )}
 
       {!empty && (
-        <Advanced card testId="instance-ai-use-for" title="Use for" hint="Other models for the assistant, translation or transcription" inUse={Object.keys(view.settings.purposes ?? {}).length > 0}>
-          <p className="text-sm text-muted-foreground">Everything uses the models above. Here one purpose can have models of its own. A project with its own models uses those for everything.</p>
+        <Advanced card testId="instance-ai-use-for" title="Use for" hint="Another model for the assistant, translation or transcription" inUse={Object.keys(view.settings.purposes ?? {}).length > 0}>
+          <p className="text-sm text-muted-foreground">Everything uses the models above. Here one purpose can have a model of its own; when that one fails, the models above do not step in. A project with its own models uses those for everything.</p>
           {!draft.models.length ? (
-            <p className="py-2 text-center text-sm text-muted-foreground" data-testid="instance-ai-purposes-empty">Add the main model first. Then you can choose other models for single purposes.</p>
+            <p className="py-2 text-center text-sm text-muted-foreground" data-testid="instance-ai-purposes-empty">Add the main model first. Then you can choose another model for single purposes.</p>
           ) : (
             <div className="divide-y" data-testid="instance-ai-purposes">
               {view.purposes.map((p) => {
@@ -345,15 +336,13 @@ function SettingsForm({ view, org }: { view: InstanceAiView; org?: LlmOrg }) {
                         <SelectTrigger className="w-full" aria-label={`Models for ${p.label}`} data-testid={`instance-ai-purpose-select-${p.id}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="default">Default model</SelectItem>
-                          <SelectItem value="own">Its own models</SelectItem>
+                          <SelectItem value="own">Its own model</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     {own ? (
-                      <>
-                        <ModelChain models={own} onChange={(list) => setPurpose(p.id, list)} label={`Models for ${p.label} in order`} providers={draft.providers} view={view} lists={lists} onLoadList={(c) => void loadList(c)} />
-                        <Button type="button" variant="outline" size="sm" onClick={() => setPurpose(p.id, [...own, emptyModel(own.at(-1)?.provider ?? main.provider)])} disabled={own.length >= view.limits.models} data-testid={`instance-ai-purpose-add-${p.id}`}><Plus />Add fallback</Button>
-                      </>
+                      // TES-967: one model per purpose; a longer list stored before (or over the API) keeps its rows.
+                      <ModelChain models={own} onChange={(list) => setPurpose(p.id, list)} label={`Models for ${p.label} in order`} providers={draft.providers} view={view} lists={lists} onLoadList={(c) => void loadList(c)} />
                     ) : (
                       <p className="text-xs text-muted-foreground">Uses the main model{main.model ? <> (<span className="font-mono break-all">{main.model}</span>)</> : ''}{draft.models.length > 1 ? ' and its fallbacks' : ''}.</p>
                     )}
