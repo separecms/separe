@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Install and configure
@@ -659,7 +659,7 @@ Each check belongs to one area of the server: `configuration`, `security`, `data
 ### Data
 
 - **`database`**: SQLite or Postgres is reachable, with the round-trip time. *Fix:* start Postgres, or check `SEPARE_DATABASE_URL`.
-- **`migrations`**: every migration of this version is applied, and the database records none that this version does not have. It says what is applied as `database status` does, such as "Up to date: the baseline of 0.140.0". `details` lists the applied, pending and unknown ones. [`separe-server database status`](../reference/cli/data.md#schema-migrations) prints the whole list.
+- **`migrations`**: every migration of this version is applied, and the database records none that this version does not have. It says what is applied as `database status` does, such as "Up to date: the baseline of 0.251.0". `details` lists the applied, pending and unknown ones. [`separe-server database status`](../reference/cli/data.md#schema-migrations) prints the whole list.
   - **A warning:** "Restart the server to apply N migration(s)", with their names. The server applies them when it starts, so this only means it has not restarted since an upgrade. The same in the CLI and in Server admin › Health. *Fix:* restart the server.
   - **A failure:** the server would refuse the database (`database_schema_unknown`). It records migrations this version does not have (made by a newer Separe or by a build that is not a release), or its schema does not match the baseline or the squash record. *Fix:* upgrade Separe to the release that made the database, never downgrade a database; for an unknown schema, restore a backup made by a release.
   - **A migration that fails at start** stops the server with `migration_failed` in the log ([Database migrations](deployment.md#database-migrations)).

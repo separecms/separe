@@ -435,7 +435,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
           add('migrations', 'warn', `Restart the server to ${what}${n ? stamp : ''}`, { hint: 'Migrations run automatically when the server starts, each in its own transaction: restart it after an upgrade (for example sudo systemctl restart separe). `separe-server database status` lists them', details })
         }
         else {
-          // TES-745: the words of `separe-server database status` ("Up to date: the baseline of 0.140.0").
+          // TES-745: the words of `separe-server database status` ("Up to date: the baseline of 0.251.0").
           add('migrations', 'ok', `Up to date: ${describeApplied(s.applied.map((a) => a.name))}`, { details })
         }
       } catch {

@@ -6,7 +6,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -53,7 +53,7 @@ const targets: Target[] = [
 ]
 
 /**
- * The frozen baseline of 0.84.0 (BASELINE_SCHEMA): the baseline file of the first squash record, or the real one in a
+ * The frozen baseline of 0.140.0 (BASELINE_SCHEMA): the baseline file of the first squash record, or the real one in a
  * checkout that was never squashed. The runner tests build on it, so a squash of the real files does not change them.
  */
 const frozenBaseline = (engine: MigrationEngine) => join(loadSquashes(migrationsDir(engine))[0]?.dir ?? migrationsDir(engine), '000_baseline.sql')
@@ -198,9 +198,9 @@ for (const t of targets) {
     db.close()
   })
 
-  test(`${t.engine}: 0.83 → 0.84 with a sample migration → a squash → start: stamped, data intact, schema of a fresh install`, { skip: t.skip }, async () => {
+  test(`${t.engine}: the baseline → a sample migration → a squash → start: stamped, data intact, schema of a fresh install`, { skip: t.skip }, async () => {
     const open = t.create()
-    let db = open() // 0.83: the baseline
+    let db = open() // the baseline
     db.prepare("INSERT INTO users (id, email, name, status, created_at, updated_at) VALUES ('usr_m', 'm@example.com', 'M', 'active', ?, ?)").run(now, now)
     db.close()
     const dir = directory(t.engine, { '001_sample.sql': SAMPLE }) // 0.84 with its first migration
@@ -275,6 +275,36 @@ for (const t of targets) {
     assert.equal(describeApplied(['000_baseline.sql', '001_a.sql', '002_b.sql']), '3 migrations (latest 002_b.sql)', 'a database never squashed')
   })
 
+  test(`${t.engine}: a later squash whose record starts from an earlier squashed baseline replaces its stamp, without its record`, { skip: t.skip }, async () => {
+    const first = directory(t.engine, { '001_sample.sql': SAMPLE })
+    await squash(t, first) // a release with the squash 0.90.0, and a migration after it
+    writeFileSync(join(first, '002_after.sql'), 'CREATE TABLE sample_after (id TEXT PRIMARY KEY);')
+    const behind = t.create(), current = t.create()
+    const early = copyDir(t.engine, first)
+    cpSync(join(first, 'squashed'), join(early, 'squashed'), { recursive: true })
+    rmSync(join(early, '002_after.sql'))
+    for (const [open, dir] of [[behind, early], [current, first]] as const) {
+      const db = open(dir)
+      db.prepare("INSERT INTO users (id, email, name, status, created_at, updated_at) VALUES ('usr_l', 'l@example.com', 'L', 'active', ?, ?)").run(now, now)
+      db.close()
+    }
+    const second = copyDir(t.engine, first) // the next squash, without the record of the first
+    await squashMigrations({ allowed: true, version: '0.95.0', date: '2026-11-22', dirs: { [t.engine]: second }, scratch: { [t.engine]: t.scratch } })
+    for (const [open, run] of [[behind, ['002_after.sql']], [current, []]] as const) {
+      const raw = open.raw()
+      const status = migrationStatus(applied(raw).map((name) => ({ name })), second, t.engine)
+      raw.close()
+      assert.deepEqual([status.state, status.unknown, status.squashes.map((s) => s.run)], ['pending', [], [run]])
+      for (let start = 0; start < 2; start++) { // the second start has nothing to do
+        const db = open(second)
+        assert.deepEqual(applied(db), ['000_baseline.sql', 'squash:0.95.0'])
+        assert.equal((db.prepare("SELECT name FROM users WHERE id = 'usr_l'").get() as { name: string }).name, 'L')
+        db.prepare('SELECT COUNT(*) FROM sample_after').get()
+        db.close()
+      }
+    }
+  })
+
   test(`${t.engine}: a database whose schema matches no step of the squash is refused and left unchanged`, { skip: t.skip }, async () => {
     const open = t.create()
     let db = open()
@@ -333,13 +363,13 @@ test('doctor: pending migrations are a warning ("Restart the server to apply N m
   const dir = mkdtempSync(join(tmpdir(), 'separe-doctor-migrations-'))
   const env = { SEPARE_DATA_DIR: dir, SEPARE_DATABASE_URL: '', SEPARE_DATABASE_SCHEMA: '', SEPARE_SECRET_KEY: 'test-secret-key-for-doctor-migrations-0123456789' }
   const check = async (where: 'cli' | 'server') => (await runDoctor({ env, where, offline: true, only: ['migrations'] })).checks.find((c) => c.id === 'migrations')!
-  // The database of an older release (0.84.0): the frozen baseline alone. Every later file of this version is pending:
+  // The database of an older release (0.140.0): the frozen baseline alone. Every later file of this version is pending:
   // the files after the baseline, and the squashed ones the database runs before it is stamped.
   const db = openDatabase(join(dir, 'separe.db'), { migrationsDir: baselineOnly('sqlite') })
   const pending = realFiles('sqlite').slice(1)
   const squashes = loadSquashes(migrationsDir('sqlite'))
   const stamp = squashes.map((s) => s.version).join(', ')
-  assert.ok(pending.length || squashes.length, 'this version has something the 0.84.0 database lacks')
+  assert.ok(pending.length || squashes.length, 'this version has something the 0.140.0 database lacks')
   for (const where of ['cli', 'server'] as const) {
     const c = await check(where)
     assert.equal(c.status, 'warn', `${where}: ${JSON.stringify(c)}`)
@@ -406,14 +436,14 @@ for (const t of targets) {
     const status = migrationStatus(rows, baselineOnly(t.engine), t.engine, () => schemaChecksum(dump(db)))
     assert.equal(status.baseline, 'differs')
     assert.equal(status.state, 'unknown')
-    // On the real files (a squashed baseline since 0.140.0) it matches no step of the squash record: refused too.
+    // On the real files (a squashed baseline) it matches no step of the squash record: refused too.
     assert.equal(migrationStatus(rows, migrationsDir(t.engine), t.engine, () => schemaChecksum(dump(db))).state, 'unknown')
     db.close()
     assert.throws(() => open(), (e: unknown) => {
       assert.ok(e instanceof SepareError)
       assert.equal(e.code, 'database_schema_unknown')
-      assert.match(e.message, /records only 000_baseline\.sql, but its schema is not that baseline's: it was made by Separe 0\.82 or older/)
-      assert.match(String(e.hint), /0\.83\.0 or later/)
+      assert.match(e.message, /records only 000_baseline\.sql, but its schema is not that baseline's: it was made by a release older than 0\.140\.0/)
+      assert.match(String(e.hint), /start Separe 0\.250\.0 on it once, then this version/)
       return true
     })
     db = open.raw()
