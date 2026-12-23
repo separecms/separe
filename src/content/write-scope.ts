@@ -136,6 +136,18 @@ export function assertInWriteScope(ctx: Ctx, id: string, stored: (Doc | undefine
   }
 }
 
+/**
+ * May the caller change documents where this one is (every filter matches its stored versions)? `null` asks about every
+ * document: false as soon as a filter leaves some out. For plugins (ctx.can with an id), whose own records about a
+ * document are no content write.
+ */
+export function documentsInScope(ctx: Ctx, stored: readonly (Doc | undefined)[] | null): boolean {
+  const filters = ctx.access.writeScopes.filter((s) => s.filter !== null)
+  if (!filters.length || !stored) return !filters.length
+  const docs = stored.filter((d): d is Doc => !!d)
+  return docs.length > 0 && docs.every((d) => outsideWriteScopes(d._type) || filters.every((s) => matchesWriteFilter(s, d)))
+}
+
 /** A change to a document as a whole (lock, submission status, unpublish at a time …): refused for a caller limited to some fields. */
 export function assertWholeDocument(ctx: Ctx, id: string, type: string, action: string): void {
   if (outsideWriteScopes(type)) return

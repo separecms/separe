@@ -11,6 +11,7 @@ Summary:
 - `GET /v1/projects/:projectId` and MCP `get_project_context` return the limits as `scope.writeScopes` and the types to create as `scope.create`. A document's info has `writeScope`: what the caller may do with it.
 - A person with a limit cannot approve an agent's waiting call, because it runs with the agent's access. Drafts and proposals inside the limit are theirs to decide.
 - Error codes `document_out_of_scope`, `field_not_writable`, `publish_out_of_scope`, `invalid_write_filter` and `write_scope_not_available`.
+- Share images keep to the limit: a page's own picture needs its SEO field, and **Redraw** needs a page inside the limit. Plugins ask with `ctx.can(permission, { id })`.
 - The demo has a *Journal editor*, a *Search editor* and, in the Real estate project, a *Broker*.
 
 ### Changed

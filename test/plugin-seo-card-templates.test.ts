@@ -281,3 +281,27 @@ test('MCP: seo_card_template needs an admin and, without a dry run, a person; se
   assert.equal(seen.structuredContent.plan.values['field.price'], '420,000 €')
   assert.ok((await mcp(reader, 'seo_card_preview', { id: 'villa', layout: { middle: [{ block: 'photo' }] } })).result.isError)
 })
+
+test('redraw keeps to a limit on changes: pages inside it, never a type, a website, a page without a document or everything', async () => {
+  await act(live('barn', 'home', { title: 'Barn', price: 1 }))
+  const limited = (label: string, writeScope: { filter: string | null; fields: string[] | null }) => app.admin.createToken({ projectId: pid, label, permissions: ['content:read', 'content:write', 'content:publish'], writeScope }).secret
+  const barns = limited('barns', { filter: 'title == "Barn"', fields: null })
+  const before = await address('villa')
+  for (const dryRun of [true, false]) {
+    for (const body of [{ ids: ['villa'] }, { ids: ['barn', 'villa'] }, { type: 'home' }, { site: 'main' }, { all: true }, { page: 'archive:home', site: 'main' }]) {
+      const r = await redraw({ ...body, dryRun }, barns)
+      assert.deepEqual([r.status, code(r)], [403, 'seo_document_out_of_scope'], `${JSON.stringify(body)}: ${r.text}`)
+    }
+  }
+  const viaMcp = (await call('POST', `/mcp?project=${pid}`, { token: barns, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'seo_card_regenerate', arguments: { ids: ['villa'] } } } })).json
+  assert.equal(viaMcp.result.structuredContent.error.code, 'seo_document_out_of_scope', JSON.stringify(viaMcp))
+  assert.equal(await address('villa'), before, 'the address of a page outside the limit stays')
+  const own = await redraw({ ids: ['barn'] }, barns)
+  assert.deepEqual([own.status, own.json?.pages], [200, 1], own.text)
+  // A draft that left the limit counts as outside, like for a write.
+  await act([{ actionType: 'sanity.action.document.edit', draftId: 'drafts.barn', publishedId: 'barn', patch: { set: { title: 'Not a barn' } } }])
+  assert.equal(code(await redraw({ ids: ['barn'] }, barns)), 'seo_document_out_of_scope')
+  // A limit on fields alone covers every document; no limit is as before.
+  assert.equal((await redraw({ type: 'home', dryRun: true }, limited('texts', { filter: null, fields: ['title'] }))).status, 200)
+  assert.equal((await redraw({ all: true, dryRun: true }, editor)).status, 200)
+})

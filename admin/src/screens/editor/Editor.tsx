@@ -348,6 +348,11 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
   // TES-583: what concerns the document as a whole (unpublish, delete, visibility) is not for somebody limited to some fields.
   const canPublishWhole = canPublish && !limit?.fieldsOnly
   const canWriteField = (name: string) => canWrite && !(limit?.readOnlyFields ?? []).includes(name)
+  // What inputs and plugin views set outside their own field stops at the limit too, like the field in the form.
+  const setField = (name: string, v: unknown) => {
+    if (canWriteField(name)) onField(name, v)
+    else toast.error(`${fieldLabel(name)} was not changed`, { description: 'Your role limits which fields you can change.' })
+  }
   const othersChanges = versionMode ? null : foreignChanges(limit, fieldLabel)
   const dirty = autosave.state === 'dirty' || autosave.state === 'saving' || autosave.state === 'offline'
   const typeLocked = p.typeLocked(typeDef.name) // TES-684
@@ -655,7 +660,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
   const integrity = useDocumentIntegrity(id, doc, info?.draft?._rev ?? info?.published?._rev, !versionMode)
   const formCtx = useMemo<FormContextValue | null>(() => doc && ({
     pid: p.pid, ds: p.ds, papi: p.papi, schema: p.schema, typeDef, locale: effLocale, locales: p.locales, defaultLocale: p.defaultLocale,
-    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, limit: limit?.canEdit ? limit : undefined, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published, savedAt: autosave.savedAt,
+    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, limit: limit?.canEdit ? limit : undefined, doc, to: p.to, oneLanguage: docI18n, setField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published, savedAt: autosave.savedAt,
     ...(syncFields.length && typeof doc._translationOf === 'string'
       ? { sync: { fields: syncFields, unlinked: Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked : [], toggle: toggleSync } } : {}),
   }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, limit, doc, syncFields, docI18n, integrity, autosave.savedAt])
@@ -977,7 +982,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
           )}
           {accessOpen && !writing && <DocumentAccessView id={baseId(id)} typeDef={typeDef} info={infoQ.data ?? info} release={versionMode ? persp : null} releases={docRelQ.data?.releases ?? []} />}
           {jsonOpen && !writing && <JsonView id={baseId(id)} typeDef={typeDef} info={infoQ.data ?? info} release={versionMode ? persp : null} releases={docRelQ.data?.releases ?? []} flush={autosave.flush} />}
-          {view && !builtinOpen && !writing && <PluginDocumentView view={view} id={id} typeDef={typeDef} document={doc} locale={effLocale} setField={!canWrite || versionLocked ? undefined : onField} />}
+          {view && !builtinOpen && !writing && <PluginDocumentView view={view} id={id} typeDef={typeDef} document={doc} locale={effLocale} setField={!canWrite || versionLocked ? undefined : setField} />}
           {!writing && !view && !builtinOpen && pageMode && group === 'all' && <DocumentPage typeDef={typeDef} doc={doc} onField={onField} canWrite={canWrite && !versionLocked} />}
           {formBusy && canvasOpen && <ArticleCanvas title={lt.layout.title} lead={lt.layout.lead} body={lt.layout.body} doc={doc} onField={onField}
             below={<>

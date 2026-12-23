@@ -808,8 +808,9 @@ export interface PluginContext<O = Record<string, unknown>> {
   /**
    * v2: does the caller hold a permission (in this dataset)? `scope` asks about another dataset or one document type,
    * for callers limited to some datasets or types (0.55): `ctx.can('content:read', { dataset: 'staging', type: 'post' })`.
+   * `id` asks whether the caller's limit on changes covers one document, or every document with `'*'`.
    */
-  can(permission: Permission, scope?: { dataset?: string | null; type?: string | null }): boolean
+  can(permission: Permission, scope?: { dataset?: string | null; type?: string | null; id?: string | null }): boolean
   /** v2: other plugins in this project. */
   plugins: {
     enabled(name: string): boolean

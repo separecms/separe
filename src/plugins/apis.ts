@@ -34,6 +34,7 @@ import { privateBlobKey } from '../forms/signed.ts'
 import { agents } from '../agent/index.ts'
 import { AGENT_ACTIONS, type AgentActionRequest } from '../agent/actions.ts'
 import type { LlmProvider } from '../ai/provider.ts'
+import { documentsInScope, hasWriteScope, versionsOf } from '../content/write-scope.ts' // TES-583
 import { canReadPrivate, isPrivateDoc, isPrivateLibraryFile, privacyOf, publicSchema } from '../content/visibility.ts'
 import { conditionFields, evaluateCondition } from '../schema/fields/shared/conditions.ts'
 import { safeRegexTest } from '../lib/safe-regex.ts'
@@ -88,8 +89,14 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
   // ---------------------------------------------------------------- ctx.can
   // `scope` asks about another dataset or one document type (a token or role limited to some datasets or types): a
   // plugin that keeps records about documents (a deploy history) shows each caller only what its scope covers.
-  const canDo = (perm: Permission | string, scope?: { dataset?: string | null; type?: string | null }) =>
-    !!access && can(access, perm as Permission, (isObj(scope) && typeof scope.dataset === 'string' && scope.dataset) || ds?.name, isObj(scope) && typeof scope.type === 'string' && scope.type ? scope.type : undefined)
+  // `id` asks about one document, or every document with '*': a role or token can be limited to some (write scopes).
+  const reaches = (id: string, dataset: string | null) => {
+    if (!access || !hasWriteScope(access)) return true
+    if (!ctx || (dataset && dataset !== ctx.ds.name)) return false
+    return documentsInScope(ctx, id === '*' ? null : Object.values(versionsOf(app.content.store.load(ctx.ds), id)))
+  }
+  const canDo = (perm: Permission | string, scope?: { dataset?: string | null; type?: string | null; id?: string | null }) =>
+    !!access && (!isObj(scope) || typeof scope.id !== 'string' || !scope.id || reaches(scope.id, typeof scope.dataset === 'string' ? scope.dataset : null)) && can(access, perm as Permission, (isObj(scope) && typeof scope.dataset === 'string' && scope.dataset) || ds?.name, isObj(scope) && typeof scope.type === 'string' && scope.type ? scope.type : undefined)
 
   // ---------------------------------------------------------------- ctx.routes
   const routes = ctx ? (() => {

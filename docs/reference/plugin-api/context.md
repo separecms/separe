@@ -35,6 +35,7 @@ Identity and settings:
   - `label` names the actor for records a plugin keeps: the user's name (or email), the token's label, `System` or `Anonymous`.
 - **`can(permission, scope?)`**: does the caller hold `permission` in this dataset?
   - `scope` asks about another dataset or one document type: `ctx.can('content:read', { dataset: 'staging', type: 'post' })`.
+  - `id` asks about one document, for a caller with a [limit on changes](../permissions.md#write-scope): `ctx.can('content:publish', { type: 'post', id })`. With `id: '*'` it asks about every document: `false` when the limit leaves some out. Content writes check the limit themselves. Ask when your plugin changes something about a document outside its content.
   - Use it when the plugin keeps records about documents in `ctx.store`, such as a history. The store is per project, but a token or role can be limited to some datasets or types. Show each caller only the documents its scope covers.
 
 Storage and logging:

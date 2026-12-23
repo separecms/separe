@@ -301,6 +301,7 @@ The tools are in the toolset `seo`, while Share images is on:
   - `ids`: up to 500 documents. `site`: every page of a website. `all: true`: every page of the project.
   - The answer has `pages`, the number of live pages that change. `dryRun` only counts.
   - It needs the publishing right for every type it touches (`403 forbidden` names the others).
+  - A caller whose [write scope](permissions.md#write-scope) has a filter names `ids` inside it. Other targets answer `403 seo_document_out_of_scope`.
 - **`seo_card_types`** (`admin`, idempotent): `{ types, dryRun? }`. `types` is `{ "<type>": true | false | null }`: cards on, off, or back to the default. The answer has the saved `cardTypes` and every type's `covered`, `source` and `reason`. The other options are the settings pages `templates` and `brand` (`update_plugin_settings`).
 - **`seo_card_font`** (`admin`, idempotent, open world): `{ family, use?, dryRun? }`. Downloads a [Google font](#google-fonts). `use: "heading" | "body" | "both"` also saves it as that font for every site. `dryRun` lists the files without downloading.
 
@@ -310,6 +311,7 @@ The tools are in the toolset `seo`, while Share images is on:
 - **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori@0.67.1`.
 - **`seo_card_busy`** (503): too many cards are being rendered at once. Two render at a time; up to 64 wait, nobody longer than 8 seconds. Try again after `Retry-After` seconds (`details.retryAfter`); a card that was rendered once is served from the cache.
 - **`seo_no_card`** (404, on a redraw 422): the document's type gets no card, or `cardPages` does not list the page.
+- **`seo_document_out_of_scope`** (403): a redraw names pages outside the caller's [write scope](permissions.md#write-scope), or a whole type, website or project while the scope covers only some documents. Name pages inside it in `ids`.
 - **`seo_private_type`** (422): a private type's document has no card, not even a preview; or `seo_card_types` tried to turn a private type on.
 - **`seo_type_locked`** (409): `seo_card_types` tried to switch a type whose schema sets `options.og`.
 - **`seo_unknown_type`** (404): `seo_card_types` named a type the schema does not have.

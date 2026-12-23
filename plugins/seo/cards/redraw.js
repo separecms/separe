@@ -23,10 +23,16 @@ function pagesOf(ctx, types, site) {
   return { count: ctx.content.query(`count(*[${where}])`, args, 'published') ?? 0, latest: (ctx.content.query(`*[${where}] | order(_updatedAt desc)[0...${AHEAD}]._id`, args, 'published') ?? []).filter(isPublished) }
 }
 
-/** Publishing rights decide, type by type: a new address changes what a live page says. */
-function needPublish(ctx, types) {
+/**
+ * Publishing rights decide, type by type: a new address changes what a live page says. A limit on changes counts too:
+ * `ids` are the documents, null means every page of the types (or a page that is no document).
+ */
+function needPublish(ctx, types, ids = null) {
   const no = types.filter((t) => !ctx.can('content:publish', { type: t }))
   if (no.length) throw new SeoError(403, 'forbidden', `You may not publish ${no.slice(0, 5).join(', ')}, so you cannot give those pages a new share image address`, 'Ask somebody who may publish these types')
+  if (!ids && !ctx.can('content:publish', { id: '*' })) throw new SeoError(403, 'seo_document_out_of_scope', 'You may change only some documents, so you cannot give all these pages a new share image address', 'Redraw single pages you may change (ids), or ask a project admin')
+  const out = (ids ?? []).filter((id) => !ctx.can('content:publish', { id }))
+  if (out.length) throw new SeoError(403, 'seo_document_out_of_scope', `${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more are` : out.length > 1 ? ' are' : ' is'} outside the documents you may change, so you cannot give ${out.length > 1 ? 'them' : 'it'} a new share image address`, 'Leave them out, or ask a project admin')
 }
 
 /** Which one kind of target the call names. */
@@ -60,7 +66,7 @@ export async function regenerate(ctx, { ids, type, site, page, all = false, dryR
         if (p.covered) plans.push([id, p]); else skipped.push({ id, reason: p.reason })
       } catch (e) { skipped.push({ id, reason: e.code ?? 'error', message: e.message }) }
     }
-    needPublish(ctx, [...new Set(plans.map(([, p]) => p.type).filter(Boolean))])
+    needPublish(ctx, [...new Set(plans.map(([, p]) => p.type).filter(Boolean))], kind === 'ids' ? plans.map(([id]) => id) : null)
     if (dryRun) return { dryRun: true, pages: plans.length, render: plans.map(([id, p]) => ({ id, template: p.template.name, url: cardUrl(ctx, p) })), skipped }
     const fresh = plans.map(([id, p]) => {
       renew(ctx, kind === 'page' ? { page: id, site: p.site } : { id })

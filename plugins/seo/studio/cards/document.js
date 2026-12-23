@@ -28,13 +28,17 @@ function Texts({ plan }) {
 }
 
 /** The drawn card or one's own picture. An own picture stays until the person takes it out, whichever side they look at. */
-function PictureCard({ document, setField, isLive, picture, typeDef, typeRow, templateTitle }) {
+function PictureCard({ document, setField: setFieldOf, isLive, picture, typeDef, typeRow, templateTitle }) {
   const { can, to } = useProject()
   const seo = usePluginOptions(NAME).seoField || 'seo'
   const own = refOf(document?.[seo]?.ogImage)
   const [side, setSide] = useState(null)
   const shown = side ?? (own ? 'own' : 'card')
-  const hasPlace = (typeDef?.fields ?? []).some((f) => f.name === seo)
+  const place = (typeDef?.fields ?? []).find((f) => f.name === seo)
+  const hasPlace = !!place
+  // The field can be read-only for this person (a limit on changes) or for everybody (the schema), like in the form.
+  const locked = !setFieldOf || place?.readOnly === true
+  const setField = locked ? undefined : setFieldOf
   const change = (id) => {
     const { ogImage: _old, ...rest } = isObj(document?.[seo]) ? document[seo] : {}
     setField(seo, { ...rest, ...(id ? { ogImage: { _type: 'image', asset: { _type: 'reference', _ref: id } } } : {}) })
@@ -49,7 +53,7 @@ function PictureCard({ document, setField, isLive, picture, typeDef, typeRow, te
   const mine = () => (!hasPlace ? h('p', { className: 'text-sm text-muted-foreground' }, `This type has no field for a picture of its own. A developer adds the field “${seo}” (type seo) to the schema.`)
     : h(Fragment, null,
       h(ImagePicker, { id: 'og-own-picture', label: 'share picture', publicOnly: true, value: own, disabled: !setField, empty: 'No picture chosen', onChange: (id) => (id ? change(id) : remove()) }),
-      h('p', { className: 'text-xs text-muted-foreground' }, own ? `1200 × 630 pixels fits every network.${isLive ? '' : ' Publish to use it.'}` : 'Choose or upload one. 1200 × 630 pixels fits every network.')))
+      h('p', { className: 'text-xs text-muted-foreground' }, setFieldOf && locked ? `You cannot change the field “${place.title ?? seo}” of this document, and the picture is part of it.` : own ? `1200 × 630 pixels fits every network.${isLive ? '' : ' Publish to use it.'}` : 'Choose or upload one. 1200 × 630 pixels fits every network.')))
   return h(Card, { role: 'region', 'aria-labelledby': 'og-picture-title', 'data-testid': 'og-picture' },
     h(CardHeader, null, h(CardTitle, { id: 'og-picture-title', className: 'text-sm' }, 'Picture')),
     h(CardContent, { className: 'gap-3' },
@@ -105,7 +109,7 @@ export function ShareImageView({ id, document, typeDef, locale, setField }) {
           h('ul', { className: 'space-y-1.5' }, DEBUGGERS.map(([name, address]) => h('li', { key: name }, h('a', { href: p.url ? address + encodeURIComponent(p.url) : address.replace(/(\?q=|inspect\/)$/, ''), target: '_blank', rel: 'noopener noreferrer', className: 'inline-flex items-center gap-1 rounded-sm text-sm font-medium underline-offset-2 hover:underline' }, name, h(icons.ExternalLink, { className: 'size-3.5 text-muted-foreground', 'aria-hidden': true }))))),
           drawn && live.data ? h('div', { className: 'flex items-center gap-2 border-t pt-3' },
             h('p', { className: 'min-w-0 flex-1 text-xs text-muted-foreground' }, 'Still the old one? Redraw gives the picture a new address.'),
-            can('content:publish') ? h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: busy, onClick: () => redraw({ ids: [base] }) }, h(icons.RefreshCw, { className: busy ? 'animate-spin' : undefined, 'aria-hidden': true }), 'Redraw') : null,
+            can('content:publish') && !readOnly ? h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: busy, onClick: () => redraw({ ids: [base] }) }, h(icons.RefreshCw, { className: busy ? 'animate-spin' : undefined, 'aria-hidden': true }), 'Redraw') : null,
             live.data.image?.url ? h(DropdownMenu, null, h(DropdownMenuTrigger, { asChild: true }, h(Button, { type: 'button', size: 'icon-sm', variant: 'ghost', 'aria-label': 'More for this picture' }, h(icons.MoreHorizontal))),
               h(DropdownMenuContent, { align: 'end' },
                 h(DropdownMenuItem, { onSelect: () => navigator.clipboard?.writeText(live.data.image.url).then(() => toast.success('Address copied'), () => toast.error('The address could not be copied')) }, h(icons.Copy, { 'aria-hidden': true }), 'Copy address'),

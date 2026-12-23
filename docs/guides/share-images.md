@@ -168,7 +168,7 @@ An editor can give one page its own picture:
 
 The preview shows the picture right away. **Use the drawn card** takes it back. It is the same field as **Social image** on the **SEO** tab (`seo.ogImage`).
 
-A type without the `seo` field has nowhere to keep it, so the tab offers only the drawn card.
+A type without the `seo` field has nowhere to keep it, so the tab offers only the drawn card. Somebody who may not change that field sees the picture and cannot change it.
 
 ## Redraw
 
@@ -177,7 +177,7 @@ Networks keep a picture by its address. **Redraw** gives a card an address it ne
 - **One page:** its **Share image** tab › **Redraw**.
 - **A type, a website or everything:** **SEO › Share images › Redraw…**. The dialog says how many published pages change before you click.
 
-Who may: everybody who may publish the pages. For a website, that is every type with cards.
+Who may: everybody who may publish the pages. For a website, that is every type with cards. Somebody with a [limit on changes](access-control/members.md#limit-a-role-to-some-documents-or-fields) to some documents redraws only those, page by page.
 
 Good to know:
 
