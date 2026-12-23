@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Webhooks
@@ -312,7 +312,8 @@ The body lists the files, one entry each:
 - **One delivery per change.** A bulk edit of 40 files, or a bulk delete, is one delivery that lists them. A replace is one `asset.replaced`, not an upload plus edits. A replace that deletes the old file also sends `asset.deleted` for it.
 - **The filter applies to each file**, with `before()`, `after()` and `delta::*`: `"press" in tags && delta::changedAny(tags)` sends only files that just got the `press` tag. Files the filter leaves out are not listed; with none left, nothing is sent.
 - **The projection does not apply.** The body is always the one above.
-- **Private files** (form uploads, files of private documents) reach only webhooks with private data. Documents of private types in `documents` are named only to them too.
+- **Private files** ([private files of the library](images-and-media/private-files.md), form uploads, files of private documents) reach only webhooks with private data, marked `private: true`. Other webhooks hear `asset.deleted` when a file of the library becomes private, and `asset.created` when it becomes public.
+- **Documents of private types** in `documents` are named only to them too.
 - **Signing, retries and waiting** work as for document events. `separe-document-id` is the first file's id.
 
 In the Studio they are under **Media events** in the webhook dialog. [Automations](automations/flows.md#triggers) have their own trigger for new files, `asset.uploaded`.

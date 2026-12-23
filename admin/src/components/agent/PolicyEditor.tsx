@@ -1,7 +1,7 @@
 // WS-O (TES-203), simplified in 0.17 (WS-C): an agent policy only says which MCP tools wait for a person's approval.
 // What the credential may do at all is its role. Used by Settings → Agents (project tokens) and Account → Connections.
 import { useQuery } from '@tanstack/react-query'
-import { agentAccessApi, accessKeys, EMPTY_POLICY, type AgentPolicy, type ToolGroup } from '@/lib/agent'
+import { agentAccessApi, accessKeys, EMPTY_POLICY, PUBLIC_MEDIA, PUBLIC_MEDIA_RUNS, type AgentPolicy, type ToolGroup } from '@/lib/agent'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,7 +19,8 @@ export function PolicyEditor({ value, onChange, idPrefix = 'pol' }: { value: Age
   const groups: ToolGroup[] = q.data.groups.filter((g) => g.name !== 'context')
   const all = policy.requireApproval.includes(WRITES)
   const set = (entries: string[]) => onChange({ requireApproval: [...new Set(entries)] })
-  const toggle = (name: string, on: boolean) => set(on ? [...policy.requireApproval, name] : policy.requireApproval.filter((e) => e !== name))
+  // TES-982: making media public asks unless it is turned off, so its switch works the other way round.
+  const toggle = (name: string, on: boolean) => name === PUBLIC_MEDIA ? set([...policy.requireApproval.filter((e) => e !== PUBLIC_MEDIA && e !== PUBLIC_MEDIA_RUNS), ...(on ? [] : [PUBLIC_MEDIA_RUNS])]) : set(on ? [...policy.requireApproval, name] : policy.requireApproval.filter((e) => e !== name))
   // TES-694: a group also waits when a parent entry ("admin" for admin.members) or its changes-only form ("writes:admin") is listed.
   const covering = (name: string) => policy.requireApproval.find((e) => { const g = e.startsWith('writes:') ? e.slice(7) : e; return e !== name && (g === name || name.startsWith(`${g}.`)) })
   const presetActive = (p: AgentPolicy) => [...p.requireApproval].sort().join() === [...policy.requireApproval].sort().join()
@@ -28,7 +29,7 @@ export function PolicyEditor({ value, onChange, idPrefix = 'pol' }: { value: Age
       <div className="space-y-2">
         <Label className="text-sm">Start from a preset</Label>
         <div className="grid gap-2 sm:grid-cols-2">
-          {[['none', { title: 'Never ask', description: 'Runs every tool its role allows.', policy: EMPTY_POLICY }] as const, ...Object.entries(q.data.presets)].map(([key, pr]) => (
+          {[['none', { title: 'Never ask', description: 'Runs every tool its role allows. Only making private media public still waits, unless you turn that off below.', policy: EMPTY_POLICY }] as const, ...Object.entries(q.data.presets)].map(([key, pr]) => (
             <button key={key} type="button" onClick={() => onChange(pr.policy)} aria-pressed={presetActive(pr.policy)}
               className={cn('rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', presetActive(pr.policy) && 'border-foreground/40 bg-muted/50')}>
               <span className="block text-sm font-medium">{pr.title}</span>
@@ -52,7 +53,7 @@ export function PolicyEditor({ value, onChange, idPrefix = 'pol' }: { value: Age
                   <span className="font-normal text-xs text-muted-foreground">{g.description}</span>
                   {covering(g.name) && <span className="font-normal text-xs text-foreground">{covering(g.name)!.startsWith('writes:') ? 'Changes wait, reading does not' : 'Waits'} (<code className="font-mono text-[11px]">{covering(g.name)}</code>). Choose another preset to change it.</span>}
                 </Label>
-                <Switch id={`${idPrefix}-${g.name}`} checked={policy.requireApproval.includes(g.name) || !!covering(g.name)} disabled={!!covering(g.name) && !policy.requireApproval.includes(g.name)} onCheckedChange={(v) => toggle(g.name, v)} className="mt-0.5 shrink-0" />
+                <Switch id={`${idPrefix}-${g.name}`} checked={policy.requireApproval.includes(g.name) || !!covering(g.name) || (g.name === PUBLIC_MEDIA && !policy.requireApproval.includes(PUBLIC_MEDIA_RUNS))} disabled={!!covering(g.name) && !policy.requireApproval.includes(g.name)} onCheckedChange={(v) => toggle(g.name, v)} className="mt-0.5 shrink-0" />
               </li>
             ))}
           </ul>

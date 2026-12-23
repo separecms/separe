@@ -54,6 +54,8 @@ import { recordCallWrites } from '../activity/content.ts'
 import { currentRequest } from '../identity/request.ts'
 import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts' // 0.18 (WS-O1)
 import { organizationsOf, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1); TES-873
+import { routePathOf } from '../lib/route-path.ts'
+import { FOLDER_ID } from '../media/fields.ts'
 
 /**
  * TES-551: the project's compiled instructions for MCP clients (surface mcp, at most 12,000 characters; the rest is in
@@ -633,17 +635,29 @@ function activityArgs(group: string | undefined, args: Record<string, any>): Rec
   if (!(g.startsWith('content') || g === 'media' || g === 'forms' || g === 'api')) return args
   const shape = (v: unknown): unknown => typeof v === 'string' ? `[${v.length} characters]` : Array.isArray(v) ? `[${v.length} items]` : v && typeof v === 'object' ? (v as { redacted?: boolean }).redacted ? v : { keys: Object.keys(v).slice(0, 50) } : v
   const out: Record<string, any> = {}
-  for (const [k, v] of Object.entries(args ?? {})) out[k] = ARG_IDS.has(k) ? v : g === 'api' && k !== 'body' ? v : shape(v)
+  const media = mediaCall(group, args)
+  for (const [k, v] of Object.entries(args ?? {})) {
+    if (media && k === 'path' && g === 'api') out[k] = routePathOf(v).replace(FOLDER_REF, (all, before: string, ref: string) => (FOLDER_ID.test(ref) ? all : `${before}[folder]`))
+    else if (media && k === 'query' && g === 'api') out[k] = v && typeof v === 'object' ? activityArgs('media', v) : shape(v)
+    else out[k] = ARG_IDS.has(k) ? v : g === 'api' && k !== 'body' ? v : shape(v)
+  }
   return out
 }
+/**
+ * TES-982: a call of the media library names folders by id or by path ("Legal/Merger"), and its errors quote them. The
+ * activity log is read by people who may not see private folders, so it keeps ids and never a name.
+ */
+const mediaCall = (group: string | undefined, args: Record<string, any>): boolean => group === 'media' || (group === 'api' && /^\/p\/[^/]+\/v1\/assets(\/|$)/.test(routePathOf(args?.path)))
+const FOLDER_REF = /^(\/p\/[^/]+\/v1\/assets\/[^/]+\/folders\/)([^/]+)/
 
 /**
  * 0.121 (H): what the activity event keeps of a failed or denied call, so a person can tell why: the message and the
  * hint the agent got (secret-looking values redacted, each cut at 300 characters; the recorder redacts again) and the
  * HTTP status. Never the arguments' values or a response body.
  */
-function activityFailure(err: { message?: string; hint?: string }, e: unknown): Record<string, unknown> {
-  const cut = (t: unknown) => (typeof t === 'string' && t.trim() ? redactText(t.trim()).slice(0, 300) : undefined)
+function activityFailure(err: { message?: string; hint?: string }, e: unknown, media = false): Record<string, unknown> {
+  const quoted = (t: string) => (media ? t.replace(/"[^"]*"/g, '"…"') : t) // TES-982: a folder's name
+  const cut = (t: unknown) => (typeof t === 'string' && t.trim() ? redactText(quoted(t.trim())).slice(0, 300) : undefined)
   const out: Record<string, unknown> = {}
   const message = cut(err.message), hint = cut(err.hint)
   if (message) out.message = message
@@ -809,7 +823,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
     const pause = isSqliteBusy(e) ? writePause(app) : null
     const err = (pause?.database === 'main' ? maintenanceInProgress(pause).toJSON().error : clientError(providerErrorFor(e, access), `MCP tool ${tool.name}`)) as ToolOutcome['error'] // WS-Y (Y-08): no SQL or paths in tool results
     errorCode = err!.code
-    failure = activityFailure(err!, e)
+    failure = activityFailure(err!, e, mediaCall(tool.group, args))
     outcome = e instanceof SepareError && (e.status === 403 || e.status === 401) ? 'denied' : 'error'
     return { error: err }
   } finally {
@@ -955,7 +969,7 @@ function assertMayHold(app: App, cred: McpCredential, project: Project | null, a
 
 /** The permission a person needs to do what a policy group's writes do. */
 function PERM_OF_GROUP(group: string): string {
-  const exact: Record<string, string> = { 'content.read': 'content:read', 'content.write': 'content:write', 'content.publish': 'content:publish', media: 'assets:write', 'media.files': 'files:manage', schema: 'schema:write',
+  const exact: Record<string, string> = { 'content.read': 'content:read', 'content.write': 'content:write', 'content.publish': 'content:publish', media: 'assets:write', 'media.public': 'content:publish', 'media.files': 'files:manage', schema: 'schema:write',
     forms: 'content:publish', 'email.read': 'email:read', 'email.manage': 'email:manage', analytics: 'admin', 'admin.firewall': 'firewall:write', 'automations.read': 'automations:read',
     'automations.write': 'automations:write', 'automations.manage': 'automations:write', 'automations.run': 'automations:run' }
   return exact[group] ?? 'admin'

@@ -583,8 +583,8 @@ export interface PluginAssetsApi {
   get(id: string): Doc | null
   /** Patch editable metadata (title, altText, altTextI18n, description, tags, creditLine, source, license, hotspot, crop). */
   update(id: string, set: Record<string, unknown>): Doc | null
-  /** The original file. Private assets only for plugins with includePrivate. */
-  read(id: string, opts?: { maxBytes?: number }): Promise<{ bytes: Uint8Array; mimeType: string; document: Doc }>
+  /** The original file. Private assets only for plugins with includePrivate; a private file of the media library (`visibility: 'private'` on the asset) also with `allowPrivate`. */
+  read(id: string, opts?: { maxBytes?: number; allowPrivate?: boolean }): Promise<{ bytes: Uint8Array; mimeType: string; document: Doc }>
   /**
    * Save bytes as the next version of a library file (the media library's replace): a new asset that inherits the
    * metadata, every reference repointed, the old file kept as an earlier version. scope "all" (default) also rewrites

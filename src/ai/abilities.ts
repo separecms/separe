@@ -15,7 +15,7 @@ import type { App } from '../server/context.ts'
 import { can, type Access } from '../auth/permissions.ts'
 import type { Tool } from '../mcp/registry.ts'
 import { agentToolList, callPermissions, callRefusal } from '../mcp/server.ts'
-import { covers, TOOL_GROUPS } from '../mcp/policy.ts'
+import { askedBy, covers, TOOL_GROUPS } from '../mcp/policy.ts'
 import { privacyOf } from '../content/visibility.ts'
 import { isNoteType } from '../notes/model.ts'
 import type { AgentProfile } from './agents.ts'
@@ -75,7 +75,7 @@ export function agentAbilities(app: App, access: Access, a: Spec): AgentAbilitie
     // Published, so that no usual call counts as discarding a document nobody published.
     const v = judgeCall(app, t, args, { ...rules, taint }, () => true)
     const facts = { name: t.name, group: v.facts.group, readOnly: v.facts.readOnly, also: v.facts.also }
-    const ask = a.requireApproval.find((e) => covers(e, facts))
+    const ask = askedBy(a.requireApproval, facts)
     const via = (e: string | undefined | null) => (e && e !== facts.group && e !== t.name ? { via: e } : {})
     if (v.denied) return { outcome: 'cannot', by: 'never_allow', ...via(v.denied) }
     const d = runDecision(t, args, v)

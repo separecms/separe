@@ -29,6 +29,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DocumentPeekCard } from './DocumentPeek'
 import { ActionButtons } from './ActionItems'
+import { usePrivateFilesCheck } from '@/components/media/visibility' // TES-982
 
 /** A list marks its rows with these (one import for a list: the attributes and the button). */
 export { peekAttrs } from '@/lib/peek'
@@ -150,9 +151,11 @@ function PeekCard({ t }: { t: PeekTarget }) {
   const mayPublish = p.can('content:publish') && p.canWriteType(t.type)
   const errors = info.data?.validation.errors.length ?? 0
   const title = t.title ?? id
+  const privateFilesOk = usePrivateFilesCheck()
   const publish = async () => {
     setBusy('document.publish')
     try {
+      if (!(await privateFilesOk(info.data?.validation.warnings ?? []))) return // TES-982: as in the editor
       const r = await bulkApi(p.pid, p.ds).run({ ids: [id], action: 'publish' })
       const one = r.results[0]
       if (!one || one.status !== 'ok') {

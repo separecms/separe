@@ -416,7 +416,7 @@ export class AgentActions {
 
   async #imageOf(ctx: Ctx, assetId: string): Promise<LlmImage> {
     const asset = this.app.store.load(ctx.ds).get(assetId)
-    if (!asset || asset._type !== 'separe.imageAsset') throw notFound(`Image asset ${assetId}`)
+    if (!asset || asset._type !== 'separe.imageAsset' || !this.app.content.canRead(ctx, asset)) throw notFound(`Image asset ${assetId}`)
     assertMediaMaySend(this.app, ctx.project.id, ctx.ds, asset) // TES-549: private datasets only with settings.ai.privateMedia
     const file = this.app.blobs.path(this.app.blobKey(ctx.project.id, String(asset.path)))
     const buf = await sharp(file, { limitInputPixels: 100e6 }).rotate().resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()
@@ -460,7 +460,8 @@ export class AgentActions {
     const wanted = req.paths?.length ? req.paths : ['title', 'description']
     const unknown = wanted.filter((p) => !(DESCRIBE_IMAGE_FIELDS as readonly string[]).includes(p))
     if (unknown.length) throw new SepareError(400, 'bad_request', `describeImage fills ${DESCRIBE_IMAGE_FIELDS.join(', ')}, not ${unknown.join(', ')}`, { hint: 'Leave paths out for the title and the description, or send for example ["tags"]' })
-    const file = this.app.store.load(ctx.ds).get(req.assetId)
+    const stored = this.app.store.load(ctx.ds).get(req.assetId)
+    const file = stored && this.app.content.canRead(ctx, stored) ? stored : undefined
     if (file && file._type !== 'separe.imageAsset') throw new SepareError(422, 'not_an_image', `${req.assetId} is not an image: describeImage reads images only`, { hint: 'Give the file its title and description with update_assets' })
     const image = await this.#imageOf(ctx, req.assetId)
     const lang = ctx.project.settings.i18n.languages.find((l) => l.id === locale)?.title ?? locale

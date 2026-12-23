@@ -19,6 +19,8 @@ import { ASSET_KINDS, kindOf, type AssetKind } from './kinds.ts'
 import { mediaLibrary, missingAlt } from './library.ts'
 import { transformCache } from './media.ts'
 import { storageBytes } from '../organizations/usage.ts'
+import { isPrivateLibraryFile } from '../content/visibility.ts' // TES-982
+import { seesPrivate } from './visibility.ts'
 
 export interface Bucket { count: number; bytes: number }
 interface GrowthMonth { month: string; count: number; bytes: number; totalCount: number; totalBytes: number }
@@ -144,7 +146,7 @@ function projectStats(app: App, ctx: Ctx) {
     let docs: Iterable<Doc>
     try { docs = app.store.load(ds).values() } catch { continue }
     for (const d of docs) {
-      if (!isLibraryAsset(d)) continue
+      if (!isLibraryAsset(d) || (isPrivateLibraryFile(d) && !seesPrivate(ctx))) continue // TES-982
       const bytes = sizeOf(d)
       add(row, bytes)
       const key = String(d.assetId ?? d._id)

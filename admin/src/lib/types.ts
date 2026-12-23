@@ -116,6 +116,8 @@ export interface SimilarAsset { _id: string; title: string | null; filename: str
 export interface MediaSettings {
   metadata?: 'strip' | 'keepCredit' | 'keep'; creditFromMetadata?: boolean; maxImageMb?: number | null; maxFileMb?: number | null
   altText?: 'optional' | 'warn' | 'required'; inlinePdf?: boolean
+  /** TES-982: what new files of the library are (default public). */
+  newFiles?: 'public' | 'private'
   delivery?: { optimize?: boolean; maxDimension?: number; quality?: number }; upload?: { resize?: boolean; maxDimension?: number }
   /** TES-543: named transforms (name → image parameters) and which parameters public requests may use. */
   presets?: Record<string, string>; transforms?: { mode?: 'any' | 'presets'; widths?: number[] }

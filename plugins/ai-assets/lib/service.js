@@ -229,7 +229,11 @@ const fileOf = (prompt, ext = 'png') => `ai-${String(prompt).toLowerCase().norma
 async function saveImage(pctx, core, img, meta) {
   const s = settings(pctx.options)
   const ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType === 'image/webp' ? 'webp' : 'png'
-  const up = await uploadImage(core, img.bytes, { filename: fileOf(meta.title || meta.prompt, ext), title: meta.title, altText: meta.altText })
+  const up = await uploadImage(core, img.bytes, {
+    filename: fileOf(meta.title || meta.prompt, ext), title: meta.title, altText: meta.altText,
+    // An edit shows what its source shows: private when the source was private at the edit, or is when it is saved.
+    ...(meta.sourceAssetId ? { derivedFrom: meta.sourceAssetId } : {}), ...(meta.sourcePrivate ? { visibility: 'private' } : {}),
+  })
   const doc = up.document
   // Identical bytes deduplicate to the existing asset: only label it when it is ours (never relabel a human upload).
   if (!up.deduplicated || doc.source?.name === 'ai') {
@@ -248,7 +252,7 @@ async function saveImage(pctx, core, img, meta) {
 
 const summary = (d) => ({
   _id: d._id, _type: d._type, url: d.url ?? null, title: d.title ?? '', altText: d.altText ?? '', altTextI18n: d.altTextI18n ?? {}, creditLine: d.creditLine ?? '',
-  source: d.source ?? null, hotspot: d.hotspot ?? null, mimeType: d.mimeType, width: d.metadata?.dimensions?.width, height: d.metadata?.dimensions?.height,
+  ...(d.visibility === 'private' ? { visibility: 'private' } : {}), source: d.source ?? null, hotspot: d.hotspot ?? null, mimeType: d.mimeType, width: d.metadata?.dimensions?.width, height: d.metadata?.dimensions?.height,
 })
 
 /**
@@ -374,7 +378,7 @@ export async function edit(pctx, input = {}) {
   const label = { variation: 'variation', 'remove-background': 'background removed', extend: `extended to ${input.aspectRatio}` }[op]
   const title = `${asset.title || asset.originalFilename || 'Image'} (${label})`.slice(0, 300)
   // sourceAssetId: a candidate of an edit can be saved as the next version of that image (saveCandidate replace: true).
-  const meta = { prompt: prompt || `${op} of ${asset._id}`, model: result.model, providerTitle: p.title, title, altText: asset.altText ?? '', sourceAssetId: asset._id, operation: op }
+  const meta = { prompt: prompt || `${op} of ${asset._id}`, model: result.model, providerTitle: p.title, title, altText: asset.altText ?? '', sourceAssetId: asset._id, sourcePrivate: asset.visibility === 'private' || asset.private === true, operation: op }
   return deliver(pctx, core, images, meta, input.save, { ...base, model: result.model, costUsd, usage: usageToday(pctx) }, `${p.id}:${op}:${asset._id}`)
 }
 

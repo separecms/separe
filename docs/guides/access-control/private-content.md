@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Access control: private types, datasets, documents and fields
@@ -441,6 +441,8 @@ Readers with `content:read` (users, and tokens granted the type) see everything 
 - **URLs**: private documents have none. The route resolver answers 404, and sitemaps, `separe::url()` and `llms.txt` leave them out.
 - **MCP**: write-only tokens get no tools, resources or prompts. Readers see private documents, and private types are marked in tool descriptions.
 
+Files and folders of the media library that you make private yourself follow the same rules, with a grant of their own: [Private files and folders](../images-and-media/private-files.md).
+
 How it works: every read goes through one in-memory view of the dataset. Principals without `content:read` get the published view with private documents removed. Query features cannot reach around the filter, because the documents are simply not there. The test suite (`test/private-forms.test.ts`) tries each path in the list.
 
 ### Tokens and private data
@@ -456,9 +458,10 @@ Who reads private types:
 
 To grant private reads:
 
+- **Private media files:** the entry `separe.privateMedia` in `types.read`, or the checkbox **Private media files** in the same place as the types ([Who opens a private file](../images-and-media/private-files.md#who-opens-a-private-file)).
 - **When you create a token:** **Settings › API › Tokens › Advanced › Document types** (tick the type), or `"types": { "read": ["*", "lead"] }` in `POST /v1/projects/:id/tokens`.
 - **Later:** **Settings › API › Connections › Agent permissions**, or `PATCH /v1/projects/:id/tokens/:tokenId` with `types` in a Studio session.
 
-Only document types of the schema can be named, and you can only grant what you can read yourself. Give the grant to tokens that process submissions, such as a triage agent or a CRM sync. Never give it to a website's read token. Tokens that work with Submissions or `list_submissions` need the form type in `types.read` and the permission `content:private-fields`. Admin tokens do not.
+Only document types of the schema and `separe.privateMedia` can be named, and you can only grant what you can read yourself. Give the grant to tokens that process submissions, such as a triage agent or a CRM sync. Never give it to a website's read token. Tokens that work with Submissions or `list_submissions` need the form type in `types.read` and the permission `content:private-fields`. Admin tokens do not.
 
 **Roles.** Custom roles with a read list (**Settings › Members › Roles**) apply to private types everywhere, including published reads of a public dataset. A "Blog editor" role that cannot read `lead` sees no leads in queries, Submissions, signed URLs or MCP. Private files follow the documents that use them.

@@ -331,11 +331,13 @@ test('release.published, asset.uploaded, schema.changed', async () => {
   releases(app).putVersion(cctx(), r.id, 'p1', { patch: { set: { title: 'Spring title' } } })
   releases(app).publish(cctx(), r.id)
   await app.uploadAsset(cctx(), new TextEncoder().encode('hello automation'), { kind: 'file', filename: 'a.txt' })
+  await app.uploadAsset(cctx(), new TextEncoder().encode('for the team only'), { kind: 'file', filename: 'b.txt', visibility: 'private' }) // TES-982: starts no run
   const cur = app.schemas.get(project.id).def
   app.schemas.save(project.id, { ...cur, types: [...cur.types, { name: 'extra', type: 'document', fields: [{ name: 'x', type: 'string' }] }] } as never, { via: 'code', author: owner.id })
   await new Promise((r) => setImmediate(r))
   await svc.engine.drain()
   assert.deepEqual(fullRun(runsOf(rel.id)[0].id).steps[0].output, { r: r.id, n: 1 })
+  assert.equal(runsOf(asset.id).length, 1, 'the private file started none')
   assert.match(String((fullRun(runsOf(asset.id)[0].id).steps[0].output as any).id), /^file-/)
   assert.equal(runsOf(schema.id).length, 1)
   for (const a of [rel, asset, schema]) svc.disable(actx(ownerA), a.id)

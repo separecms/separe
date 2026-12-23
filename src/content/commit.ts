@@ -24,6 +24,7 @@ import { SepareError } from '../lib/errors.ts'
 import { newTxId, nowIso } from '../lib/ids.ts'
 import { expand, UNRESTRICTED } from '../auth/permissions.ts'
 import { privacyOf, isPrivateDoc } from './visibility.ts' // WS-I; TES-455
+import { privateFolders, stampAssets } from '../media/visibility.ts' // TES-982
 import { staleInheritedIn } from '../tree/visibility.ts' // TES-477
 import { commitWithOutbox, type CommitEvent } from './outbox.ts' // TES-147
 import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
@@ -49,7 +50,8 @@ export interface CommitListener {
   /**
    * TES-432: also hear quiet writes (`CommitOptions.quiet`: imports, restores and promotions without notify, retention
    * erasures in read-only projects). For data derived from the content inside the server (the search index), never
-   * for anything that leaves it. Only with `drafts: true`.
+   * for anything that leaves it, except the CDN purge of a file that turned private (TES-982): it names tags of the
+   * project's own CDN and tells nobody about content. Only with `drafts: true`.
    */
   quiet?: boolean
   /** `events`: the published-document changes of the write (empty when it only touched drafts or assets). */
@@ -70,6 +72,10 @@ export interface CommitOptions {
    * promotion without `notify`. The caller passes no `events` either, so nothing leaves the server.
    */
   quiet?: boolean
+  /** TES-982: the private folders as the write leaves them, when it changes folders too (its rows are written in `inTransaction`). */
+  privateFolders?: ReadonlySet<string>
+  /** TES-982: the documents come from somewhere else (an import, a promotion, a restore): no file ends up more visible than it was. */
+  carried?: boolean
 }
 
 /** Where a listener runs: in the transaction, after the commit for every write, after the commit for published changes. */
@@ -95,6 +101,9 @@ export class ContentCommits extends ContentValidation {
 
   /** Commit a prepared write and tell the listeners (the order is described at the top of this file). */
   commit(ctx: Ctx, write: PreparedWrite, opts: CommitOptions = {}): void {
+    // TES-982: every asset is stored with what its folder says, whichever path writes it.
+    const raw = () => this.store.load(ctx.ds)
+    stampAssets(write.upserts, () => opts.privateFolders ?? privateFolders(this.admin.db, ctx.ds.id), (id) => raw().get(id), opts.carried)
     // TES-586: notes are no website content: their writes publish nothing (no webhook, CDN purge, route or publish event).
     const events = (opts.events ?? []).filter((e) => !isNoteDoc(e.doc))
     const hears = this.#listeners.filter((l) => (l.drafts ? !opts.quiet || l.quiet === true : events.length > 0))
@@ -163,7 +172,9 @@ export class ContentCommits extends ContentValidation {
   }
 }
 
-interface SystemWrite { upserts?: Doc[]; deletes?: string[]; kind?: string; /** 0.40 (TES-387): false = deleted assets skip the Trash */ trash?: boolean }
+interface SystemWrite { upserts?: Doc[]; deletes?: string[]; kind?: string; /** 0.40 (TES-387): false = deleted assets skip the Trash */ trash?: boolean
+  /** TES-982: see CommitOptions. */
+  privateFolders?: ReadonlySet<string>; carried?: boolean; inTransaction?: () => void }
 
 /**
  * Server-managed writes (asset documents) that bypass client restrictions but keep history + caches consistent. They
@@ -188,6 +199,6 @@ export function systemCommit(svc: ContentCommits, ctx: Ctx, w: SystemWrite): str
       exists: (x) => !gone.has(x) && (upserts.some((d) => d._id === x) || raw.has(x)) })
     if (trash.length) write.trash = trash
   }
-  svc.commit(ctx, write, { publicChange: true })
+  svc.commit(ctx, write, { publicChange: true, privateFolders: w.privateFolders, carried: w.carried, inTransaction: w.inTransaction })
   return txId
 }

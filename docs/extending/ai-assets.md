@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # AI Assets
@@ -409,7 +409,8 @@ Every image the provider makes is a row of the project's [AI log](../guides/ai/p
   - Results must be PNG, JPEG or WebP by their magic bytes, and their declared content type must agree. SVG and anything else is refused.
   - The upload pipeline then decodes the image, strips its metadata and stores it.
 - **Private assets** (form uploads) are never sent to a provider: `422 ai_assets_private_asset`.
-- **Private datasets.** An edit sends an image of a private dataset only with `settings.ai.privateMedia` (`403 ai_private_media`).
+- **Private datasets and private files.** An edit sends an image of a private dataset, or a [private file](../guides/images-and-media/private-files.md) of the library, only with `settings.ai.privateMedia` (`403 ai_private_media`).
+- **The result of an edit is as private as its source.** An image made from a private file is private, also when you save the candidate later.
 - **Prompts in logs.** The plugin logs and audits only a short preview and a hash of a prompt. The asset keeps the full prompt in `source.prompt` unless `storePrompt` is off. Its MCP tools mark `prompt` and `negativePrompt` as [sensitive arguments](../reference/plugin-api/routes-and-tools.md#mcp-tools), so the core `mcp.tool` audit entry stores only their length and a hash.
 - **Permissions.** Writes need `assets:write` in the dataset. A token without it sees only `ai_assets_status`. A candidate can be saved only by the principal that generated it. Edits need `ai:use` when the server has an LLM. Saving an edit as a new version with scope `all` publishes through the caller's `content:publish`; the manifest lists both.
 

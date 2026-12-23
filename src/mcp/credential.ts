@@ -10,7 +10,7 @@ import { datasetScope, orphanedInstanceScope, type CredentialScope, type Persona
 import { activePart, credentialReach, partDenial, partUnavailable, personalAgentAccessAllowed, type OrganizationReach } from '../agent/reach.ts' // TES-446
 import type { SepareError } from '../lib/errors.ts'
 import { agents } from '../agent/index.ts'
-import { EMPTY_POLICY, storedPolicy } from './policy.ts'
+import { EMPTY_POLICY, storedPolicy, unionAsks } from './policy.ts'
 import { projectsForPrincipal, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import type { OrganizationToken } from '../organizations/store.ts'
 import { instanceTokenReaches, instanceTokenStatus, type InstanceToken } from '../identity/instance-tokens.ts' // TES-475
@@ -94,7 +94,7 @@ export function fromToken(app: App, token: ApiToken): McpCredential {
   const policy = storedPolicy(token.agentPolicy ?? null)
   return {
     kind: 'token', id: token.id, label: token.label, user, client, multi: false,
-    policy: agent ? { ...policy, requireApproval: [...new Set([...policy.requireApproval, ...agent.requireApproval])] } : policy,
+    policy: agent ? { ...policy, requireApproval: token.agentPolicy ? unionAsks(policy.requireApproval, agent.requireApproval) : [...agent.requireApproval] } : policy,
     ...(agent ? { agent: { id: agent.id, slug: agent.slug, name: agent.name, tools: agent.tools } } : {}),
     projects: () => [app.project(token.projectId)],
     access: (pid) => {

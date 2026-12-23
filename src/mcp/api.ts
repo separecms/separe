@@ -14,10 +14,12 @@ import { ANN, toolHelpers, registerGlobalToolProvider } from './registry.ts'
 import { noteUntrusted } from '../lib/read-tracker.ts'
 import { callApi, routeFor, routeTable, type ApiCall } from './dispatch.ts'
 import { SepareError } from '../lib/errors.ts'
+import { routePath } from '../lib/route-path.ts'
 import { changesPublished } from './policy.ts'
 import { can, type Principal } from '../auth/permissions.ts'
 import { PUBLISHING_BULK } from '../content/bulk.ts' // TES-533
 import { searchDocs } from '../server/routes/docs.ts' // TOOL-3: the docs section of a route
+import { mediaChangeOf, opensGroups } from '../media/opens.ts' // TES-982
 
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
@@ -157,10 +159,7 @@ const MOVES_PUBLISHED = /^\/(taxonomies\/[^/]+\/[^/]+\/(import|move)|tree\/[^/]+
 export function parseCall(a: { method?: unknown; path?: unknown; body?: unknown; query?: unknown }, o: { canPublish?: (dataset: string) => boolean } = {}): ParsedCall {
   const method = String(a.method ?? 'GET').toUpperCase() as Method
   if (!METHODS.includes(method)) throw new SepareError(400, 'bad_request', `method must be one of ${METHODS.join(', ')}`)
-  const raw = String(a.path ?? '')
-  if (!raw.startsWith('/') || /[?#\\]|%2[ef]|%5c|\/\.\.?(\/|$)|\/\//i.test(raw)) {
-    throw new SepareError(400, 'invalid_path', `Invalid path "${raw.slice(0, 200)}"`, { hint: 'An absolute route path without query string, e.g. /v1/projects/<project>/members or /p/<project>/v1/data/query/production; pass query parameters in "query"' })
-  }
+  const raw = routePath(a.path) // the one spelling: what is judged here is what the router matches
   // TES-645: the person's own email notifications (they have no tools of their own).
   if (ACCOUNT_PATHS.test(raw)) return { method, path: raw, projectId: '', rest: '/auth/notifications', group: 'settings', readOnly: method === 'GET', account: true }
   const im = INSTANCE_PATHS.exec(raw)
@@ -598,7 +597,13 @@ export function callApiTool(tc: ToolContext): Tool {
       dryRun: { type: 'boolean', description: 'Check the write without saving (routes that support it; see describe_api)' },
       confirm: { type: 'boolean', description: 'Must be true for DELETE and destructive writes (run them with dryRun first where supported)' },
     }, ['path']),
-    policyFor: (a) => { const p = parseCall(a, { canPublish }); return { group: p.group, readOnly: p.readOnly && (!!limit || !callApiEffects(a).egress), also: p.also, destructive: needsConfirm(p) } },
+    policyFor: (a) => {
+      const p = parseCall(a, { canPublish })
+      // TES-982: a call that makes private files public counts as publishing and asks on its own, like the media tools.
+      const media = p.readOnly || p.projectId !== tc.project.id ? null : mediaChangeOf(p.method, p.rest, a.query, a.body)
+      const opened = media ? opensGroups(tc.app, () => ({ project: tc.project, ds: tc.app.dataset(tc.project, media.dataset), access: tc.access }), media.change) : []
+      return { group: p.group, readOnly: p.readOnly && (!!limit || !callApiEffects(a).egress), also: opened.length ? [...new Set([...(p.also ?? []), ...opened])] : p.also, destructive: needsConfirm(p) }
+    },
     confirmFor: (a) => { try { return needsConfirm(parseCall(a)) } catch { return false } },
     check: (a: Record<string, unknown>) => { refuse(a) },
     // TES-712: a held call that acts at the instance or in the organization waits there (decided by the people of that

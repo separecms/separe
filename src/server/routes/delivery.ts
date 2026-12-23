@@ -171,9 +171,20 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
   }
   http.get('/images/:pid/:dataset/:file', async (c) => {
     const file = c.req.param('file')
-    const pid = c.req.param('pid')
-    const path = await blobPath(pid, 'images', file)
+    const path = await blobPath(c.req.param('pid'), 'images', file)
     const priv = gate(c, 'images', file)
+    const res = await serveImage(c, path, priv)
+    if (priv) return res
+    // TES-982: a size can take seconds to make. A file that turned private meanwhile does not leave with public caching:
+    // the CDN was purged at the change, so it would keep this copy for a year.
+    let now: Record<string, string> | null
+    try { now = gate(c, 'images', file) } catch (e) { await res.body?.cancel(); throw e }
+    if (now) { for (const k of ['cache-tag', 'surrogate-key']) res.headers.delete(k); for (const [k, v] of Object.entries(now)) res.headers.set(k, v) }
+    return res
+  })
+  const serveImage = async (c: Context<Env>, path: string, priv: Record<string, string> | null): Promise<Response> => {
+    const file = c.req.param('file')!
+    const pid = c.req.param('pid')!
     const tags = priv ?? assetTags(pid, file)
     const ext = extname(file).slice(1)
     const url = new URL(c.req.url)
@@ -246,7 +257,7 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     if (out instanceof Response) return out
     if (c.req.header('if-none-match') === `"${out.etag}"`) return c.body(null, 304, priv ?? {})
     return serveFile(c, out.path, out.contentType, { etag: `"${out.etag}"`, ...tags, ...(query.get('auto') === 'format' ? { vary: 'Accept' } : {}) })
-  })
+  }
   http.get('/files/:pid/:dataset/:file', async (c) => {
     const file = c.req.param('file')
     const path = await blobPath(c.req.param('pid'), 'files', file)
@@ -276,8 +287,8 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     // WS-S (S-42): thumbnails are stored per dataset.
     const pid = c.req.param('pid'), dataset = c.req.param('dataset')
     if (!app.admin.project(pid) || !DATASET_NAME.test(dataset)) throw notFound('Thumbnail')
-    const priv = gate(c, 'thumbs', file)
     const path = await blobLocalPath(app.blobs, app.blobKey(pid, `thumbs/${dataset}/${file}`))
+    const priv = gate(c, 'thumbs', file) // after the wait for the storage: the file as it is now
     if (!path) throw notFound('Thumbnail')
     return serveFile(c, path, 'image/webp', priv ?? { 'cache-control': 'public, max-age=86400', ...assetTags(pid, file) })
   })

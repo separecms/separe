@@ -78,6 +78,7 @@ import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, l
 import { PROCESS_ID, RunStore, isPaused, startOrigin, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
 import { AGENT_INSTRUCTIONS_SLUG } from '../agent-template-lock.ts' // TES-772: a replay's instructions
 import { quietUntil } from './quiet.ts' // TES-773
+import { unionAsks } from '../../mcp/policy.ts' // TES-773, TES-982
 import { ESCALATE_TOOL, ESCALATIONS_PER_RUN, escalationsOf, readEscalateArgs, recordEscalation, type EscalateArgs } from './escalate.ts' // TES-773
 import { ancestorsOf, capToAbove, childReport, DELEGATE_TOOL, DELEGATION, lowerAutonomy, PARENT_ENDED, readDelegateArgs, recheckAt, startChild } from './delegate.ts' // TES-551 (M6)
 import type { Autonomy } from '../autonomy.ts'
@@ -578,13 +579,13 @@ export class AgentRunner {
     // A delegated run works at the lower of its agent's autonomy and its parent's (fixed when it started), and its
     // ask-first list adds every agent's above it. TES-773: a run started at a lower autonomy (a goal's fixes) keeps it.
     const autonomy: Autonomy = lowerAutonomy(agent.autonomy, run.autonomy)
-    const inherited = above.flatMap((p) => (p.agentId ? agentOfProject(app, pid, p.agentId)?.requireApproval ?? [] : []))
+    const inherited = above.map((p) => (p.agentId ? agentOfProject(app, pid, p.agentId)?.requireApproval ?? [] : [])) // one list per agent above
     // TES-773: trust per action raises a run above its autonomy only when nothing started it lower (a delegated run, a
     // replay as proposals, a goal's fixes as proposals keep only the trust entries that lower: propose).
     const from = startOrigin(run.origin)
     const lowered = autonomy !== agent.autonomy || !!run.parentRunId || (from?.kind === 'replay' && from.mode === 'proposals') || (from?.kind === 'goal' && from.mode === 'propose')
     const trust = lowered ? Object.fromEntries(Object.entries(agent.trust ?? {}).filter(([, v]) => v === 'propose')) : agent.trust
-    const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, trust, requireApproval: [...new Set([...agent.requireApproval, ...inherited])] } : autonomy !== agent.autonomy || lowered ? { ...agent, autonomy, trust } : agent
+    const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, trust, requireApproval: unionAsks(agent.requireApproval, ...inherited) } : autonomy !== agent.autonomy || lowered ? { ...agent, autonomy, trust } : agent
     let r: 'continue' | 'stop' | 'wait'
     if (state.pending.length) r = await this.#toolStep(run, eff, ctx, tools, state, starterAcc)
     else if (state.final) {
@@ -839,7 +840,7 @@ export class AgentRunner {
       // Decided in code from the agent's settings and the tool's registry facts, never from the model or the content.
       // TES-551 (M3): one rule on every surface (src/ai/runtime/taint.ts): egress or open-world tools and calls that
       // send data out or publish wait for a person once the run is tainted. TES-935: judgeCall is that one function.
-      const verdict = judgeCall(app, tool, args, { projectId: run.projectId, autonomy: agent.autonomy, requireApproval: [...new Set([...agent.requireApproval, ...policyOf(starterAcc)])], trust: agent.trust, deny: agent.tools.deny,
+      const verdict = judgeCall(app, tool, args, { projectId: run.projectId, autonomy: agent.autonomy, requireApproval: unionAsks(agent.requireApproval, ...policyOf(starterAcc)), trust: agent.trust, deny: agent.tools.deny,
         taint: stricter(run.taint, this.runs.get(run.id)?.taint) }, (id) => app.store.load(dsOfCall).has(id))
       const { facts, egress } = verdict
       readOnly = facts.readOnly
@@ -1097,10 +1098,10 @@ export class AgentRunner {
 
 // ------------------------------------------------------------------------------------------------ helpers
 
-/** The requireApproval of the starting credential's agent policy (a union only adds checkpoints). */
-function policyOf(a: Access): string[] {
+/** The requireApproval of the starting credential's agent policy, when it has one (a union only adds checkpoints). */
+function policyOf(a: Access): string[][] {
   const p = a.principal
-  return p.kind === 'token' && p.token.agentPolicy ? p.token.agentPolicy.requireApproval ?? [] : []
+  return p.kind === 'token' && p.token.agentPolicy ? [p.token.agentPolicy.requireApproval ?? []] : []
 }
 function decider(app: App, key: string): string | null {
   const ref = parseRef(key) ?? (key.startsWith('usr_') ? { kind: 'user' as const, id: key } : null)

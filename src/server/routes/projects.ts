@@ -39,7 +39,7 @@ import { prepareSettingsPatch, deepMergeSettingsPatch } from '../../content/proj
 import { REMOVED_LANGUAGE_KEYS } from '../../i18n/settings.ts'
 import { isPrivateType, privateTypes } from '../../content/visibility.ts'
 import { agents } from '../../agent/index.ts' // WS-O
-import { normalizePolicy, withCreator, describePolicy, storedPolicy } from '../../mcp/policy.ts' // WS-O
+import { EMPTY_POLICY, normalizePolicy, withCreator, describePolicy, storedPolicy } from '../../mcp/policy.ts' // WS-O
 import { originOf } from '../../agent/origin.ts' // WS-G (TES-208)
 import { canReadFirewall } from './firewall.ts' // WS-W
 import { firewall } from '../../firewall/index.ts' // WS-W
@@ -312,10 +312,10 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     assertKnownTypes(types, typeNames)
     assertTypesWithin(types, a, typeNames, privateTypes(app.schemas.get(a.projectId)))
     // WS-O: an agent policy for the new token; tokens created by an agent stay inside the agent's own policy.
-    const creatorPolicy = a.principal.kind === 'token' ? a.principal.token.agentPolicy ?? null : null
+    const creatorPolicy = a.principal.kind === 'token' ? a.principal.token.agentPolicy ?? EMPTY_POLICY : null
     // WS-G (TES-208): the token remembers who created it; 0.17: it waits for approval at least where its creator does.
     const origin = originOf(app, a.principal)
-    const policy = b.policy !== undefined || creatorPolicy ? withCreator(normalizePolicy(b.policy ?? null), creatorPolicy) : null
+    const policy = b.policy !== undefined || creatorPolicy?.requireApproval.length ? withCreator(normalizePolicy(b.policy ?? null), creatorPolicy) : null
     const label = String(b.label || 'API token').slice(0, 200)
     // TES-551 (M3): a new token can act as a custom agent from the start (checked before it is created).
     if (b.agentId !== undefined && b.agentId !== null && (typeof b.agentId !== 'string' || !b.agentId)) throw badRequest('agentId must be a custom agent\'s id or slug')

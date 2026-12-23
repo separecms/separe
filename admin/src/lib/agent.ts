@@ -88,6 +88,9 @@ export interface GovernedToken extends Token { rateLimit: number | null; effecti
 /** Mirrors src/mcp/policy.ts (0.17): the tools that wait for a person. Entries: tool names, group names or "writes". */
 export interface AgentPolicy { requireApproval: string[] }
 export const EMPTY_POLICY: AgentPolicy = { requireApproval: [] }
+/** TES-982: the one group that asks unless this entry turns it off (src/mcp/policy.ts). */
+export const PUBLIC_MEDIA = 'media.public'
+export const PUBLIC_MEDIA_RUNS = '!media.public'
 export interface ToolGroup { name: string; title: string; description: string }
 export interface PolicyPreset { title: string; description: string; policy: AgentPolicy }
 /** TES-713 (mirrors src/mcp/toolsets.ts toolsetCatalog): a toolset, the one name that selects tools in ?toolsets= and an agent's toolsets. */
@@ -244,6 +247,7 @@ const POLICY_WORDS: Record<string, { noun: string; act: string }> = {
   organizations: { noun: 'organizations', act: 'organization administration' },
   'content.write': { noun: 'drafts', act: 'writing drafts' },
   'content.publish': { noun: 'published content', act: 'publishing' },
+  [PUBLIC_MEDIA]: { noun: 'private media', act: 'making media public' },
   schema: { noun: 'the content model', act: 'changing the content model' },
   'ops.copy': { noun: 'copies to another server', act: 'copying to another server' },
   'ops.backups': { noun: 'backups', act: 'backups and restores' },
@@ -253,18 +257,22 @@ const POLICY_WORDS: Record<string, { noun: string; act: string }> = {
  * never group keys. `groups` (GET /v1/agent/tool-groups) gives the titles of the groups without words of their own.
  */
 export function describePolicy(p?: AgentPolicy | null, groups?: { name: string; title: string }[]): string {
-  if (!p?.requireApproval?.length) return 'Runs every tool its role allows'
+  const list = p?.requireApproval ?? []
+  const free = list.includes(PUBLIC_MEDIA_RUNS) ? ', and makes private media public' : ''
+  if (!list.some((e) => e !== PUBLIC_MEDIA_RUNS)) return `Runs every tool its role allows${free}`
   const words = (g: string) => POLICY_WORDS[g] ?? (() => { const t = groups?.find((x) => x.name === g)?.title ?? sentenceCase(g.replace(/\./g, ' ')); const n = t.charAt(0).toLowerCase() + t.slice(1); return { noun: n, act: `using ${n}` } })()
   const parts: string[] = []
   const changes: string[] = []
-  for (const e of p.requireApproval) {
+  for (const e of list) {
+    if (e === PUBLIC_MEDIA_RUNS) continue
     if (e === 'writes') parts.push('every change')
     else if (e === '*') parts.push('every tool')
     else if (e.startsWith('writes:')) changes.push(words(e.slice('writes:'.length)).noun)
     else parts.push(words(e).act)
   }
   if (changes.length) parts.push(`changes to ${andList([...new Set(changes)])}`)
-  return `Asks a person before ${andList([...new Set(parts)])}`
+  const covered = list.some((e) => ['writes', '*', 'media', 'writes:media', PUBLIC_MEDIA].includes(e))
+  return `Asks a person before ${andList([...new Set(parts)])}${covered ? '' : free}`
 }
 export interface ConsentInfo {
   client: { id: string; name: string; clientUri: string | null; logoUri: string | null; source: 'dcr' | 'metadata'; verifiedHost: string | null; redirectHost: string; redirectUri: string; registeredAt: string }

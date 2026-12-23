@@ -14,6 +14,7 @@ import { formatBytes, parseDate, uploadHint } from './fields/shared/values.ts'
 import { resolveImageAlt, assetAlt } from '../query/image-alt.ts' // OO + QQ: the one alt text resolver
 import { primaryIssues } from './primary.ts' // 0.44 (TES-424)
 import { extraPropertyIssues } from '../editor/properties.ts' // 0.54 (TES-449)
+import { isPrivateField } from './private-fields.ts'
 import type { AltTextPolicy } from '../media/settings.ts' // QQ
 import { safeRegexTest, REGEX_TIMEOUT_HINT } from '../lib/safe-regex.ts' // TES-463
 
@@ -21,7 +22,7 @@ export interface ValidationContext extends Omit<I18nValidationContext, 'locales'
   locales: string[]
   defaultLocale: string
   /** Resolve a referenced id (published or draft) to its type and mime type. */
-  lookup(id: string): { _type: string; mimeType?: string; size?: number; /** audio-field: file assets */ duration?: number; /** OO: image assets */ altText?: string; altTextI18n?: Record<string, string> } | undefined
+  lookup(id: string): { _type: string; mimeType?: string; size?: number; /** audio-field: file assets */ duration?: number; /** OO: image assets */ altText?: string; altTextI18n?: Record<string, string>; /** TES-982: a private file of the media library */ privateFile?: boolean } | undefined
   /** True when no other document of `type` has `value` at `path` (`self` lets the store scope by _lang/_sites). */
   isUnique(type: string, path: string, value: unknown, selfBaseId: string, self?: Obj): boolean
   /** Publishing: stricter reference checks. */
@@ -84,6 +85,7 @@ const MESSAGES: Record<string, string> = {
   reference_draft_id: 'References must point at published ids, never "drafts." ids',
   asset_missing: 'Asset does not exist',
   asset_type: 'Asset has a disallowed file type',
+  asset_private: 'This file is private: the website does not show it',
   unknown_member_type: 'Array item has a type that is not allowed here',
   duplicate_key: 'Duplicate _key in array',
   unknown_locale: 'Unknown locale',
@@ -221,9 +223,12 @@ function validateOne(doc: Obj, schema: SchemaIndex, ctx: ValidationContext): Val
   validateSystemFields(doc, type, ctx, (i) => c.add(i)) // WS-C
   // QQ: settings.media.altText. Not for a private document (a handbook page, a task, a note): no website shows its
   // images, so the project's rule for websites does not apply. A required `alt` field of the schema still does.
-  if (!(doc._visibility === 'private' || (type.visibility === 'private' && doc._visibility !== 'public'))) v.altPolicy(doc)
+  if (onWebsite(type, doc)) v.altPolicy(doc)
   return result(c)
 }
+
+/** A website can show the document: it is not a private one. */
+const onWebsite = (type: TypeDef | undefined, doc: Obj): boolean => !(doc._visibility === 'private' || doc._inheritedVisibility === 'private' || (type?.visibility === 'private' && doc._visibility !== 'public'))
 
 /**
  * 0.29: a draft may leave the type's published date field (options.dates.published) empty even when it is required,
@@ -578,6 +583,13 @@ class Validator {
     return true
   }
 
+  /** Is the path inside a private field of the document (TES-858)? The website gets nothing of it, its files included. */
+  inPrivateField(at: Path): boolean {
+    const type = this.schema.get(this.docType), top = at.p.split(/[.[]/, 1)[0]
+    const field = type?.fields?.find((f) => f.name === top)
+    return !!type && !!field && isPrivateField(type, field)
+  }
+
   /** Asset reference checks: the asset exists, is of the right kind, matches `accept` and fits `maxSize` (bytes). */
   asset(kind: 'image' | 'file', ref: unknown, accept: string | undefined, ap: Path, maxSize?: number) {
     const target = typeof ref === 'string' ? this.ctx.lookup(ref) : undefined
@@ -586,6 +598,12 @@ class Validator {
       this.c.add({ path: ap.p, keyedPath: ap.k, code: 'asset_missing', level: 'error', received: ref,
         hint: uploadHint(kind, `then reference its _id: { "_type": "reference", "_ref": "<asset id>" } (upload_asset returns the whole value as ${kind === 'image' ? 'imageValue' : 'fileValue'})`) })
       return
+    }
+    // TES-982: a private file on a page of the website: the page works, its readers get no file. Never an error: the
+    // file can be made public, or be private on purpose until a launch.
+    if (target.privateFile && onWebsite(this.schema.get(this.docType), this.doc) && !this.inPrivateField(ap)) {
+      this.c.add({ path: ap.p, keyedPath: ap.k, code: 'asset_private', level: 'warning', received: ref,
+        hint: `Make it public in the media library (agents: update_assets { ids: [${JSON.stringify(ref)}], visibility: "public" }; a file in a private folder has to be moved out of it), or use another file` })
     }
     accept ??= kind === 'image' ? 'image/*' : undefined
     if (accept && target.mimeType && !mimeMatches(target.mimeType, accept)) {

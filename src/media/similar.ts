@@ -20,6 +20,8 @@ import type { Obj } from '../lib/json.ts'
 import { blobLocalPath, withTransformSlot } from './media.ts'
 import { can } from '../auth/permissions.ts'
 import { versionIds } from './versions.ts' // TES-545
+import { isPrivateLibraryFile } from '../content/visibility.ts' // TES-982
+import { seesPrivate } from './visibility.ts'
 
 /** Bits of the hash. */
 export const HASH_BITS = 128
@@ -280,7 +282,8 @@ export function canSeeLibrary(ctx: Ctx): boolean {
 export function libraryImages(app: App, ctx: Ctx): Doc[] {
   const raw = app.store.load(ctx.ds)
   const out: Doc[] = []
-  for (const d of raw.values()) if (isHashable(d)) out.push(d)
+  const all = seesPrivate(ctx) // TES-982
+  for (const d of raw.values()) if (isHashable(d) && (all || !isPrivateLibraryFile(d))) out.push(d)
   const earlier = versionIds(out, (id) => raw.get(id)) // TES-545: an earlier version looks like its file, by design
   return earlier.size ? out.filter((d) => !earlier.has(d._id)) : out
 }

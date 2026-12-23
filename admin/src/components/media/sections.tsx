@@ -5,7 +5,7 @@
 // the page as tabs under the preview and cards beside it, the quick look as one tab of the side cards plus the tabs.
 import type { ComponentType, ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { Accessibility, Copy, Crop, FileText, FileUp, Gauge, History, Info, Link2, Scale, Tag, Trash2, Waypoints } from 'lucide-react'
+import { Accessibility, Copy, Crop, Eye, FileText, FileUp, Gauge, History, Info, Link2, Scale, Tag, Trash2, Waypoints } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
@@ -17,6 +17,7 @@ import { AssetUrlsTab } from './AssetUrlsTab'
 import { AssetOptimization, hasOptimization } from './AssetOptimization'
 import { SimilarAssets } from './SimilarAssets'
 import { AssetVersions } from './AssetVersions'
+import { FileVisibility } from './visibility'
 import { UsageList } from './dialogs'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
@@ -65,6 +66,8 @@ const versionsOf = (c: AssetSectionContext) => c.detail.versions?.length ?? 0
 
 /** The core sections. Orders leave room between them for plugins. */
 export const CORE_ASSET_SECTIONS: AssetSection[] = [
+  // TES-982: who may open the file; it changes at once, with its own confirmation.
+  { id: 'visibility', title: 'Visibility', icon: Eye, placement: 'side', order: 5, render: (c) => <FileVisibility detail={c.detail} canWrite={c.canWrite} onNavigate={c.navigate} /> },
   // ---- side: what a person edits (one form, one Save)
   { id: 'alt-text', title: 'Alt text', icon: Accessibility, placement: 'side', order: 10, kinds: ['image', 'vector'], render: () => <AltTextFields /> },
   { id: 'details', title: 'Title, description and tags', icon: Tag, placement: 'side', order: 20, render: () => <IdentityFields /> },

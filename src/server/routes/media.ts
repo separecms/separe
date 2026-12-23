@@ -54,13 +54,13 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
   m.get('/assets/:dataset/folders', (c) => { noStore(c); return c.json(folders.list(pctx(c))) })
   m.post('/assets/:dataset/folders', { dryRun: true }, async (c) => {
     const b = await body(c)
-    const r = folders.create(pctx(c), { name: b.name, parent: b.parent, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) })
+    const r = folders.create(pctx(c), { name: b.name, parent: b.parent, visibility: b.visibility, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) })
     return c.json(r, r.dryRun ? 200 : 201)
   })
   m.get('/assets/:dataset/folders/:folderId', (c) => { noStore(c); return c.json({ folder: folders.get(pctx(c), c.req.param('folderId')) }) })
   m.patch('/assets/:dataset/folders/:folderId', { dryRun: true }, async (c) => {
     const b = await body(c)
-    return c.json(folders.update(pctx(c), c.req.param('folderId'), { name: b.name, parent: b.parent, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) }))
+    return c.json(folders.update(pctx(c), c.req.param('folderId'), { name: b.name, parent: b.parent, visibility: b.visibility, dryRun: b.dryRun === true || bool(c.req.query('dryRun')) }))
   })
   m.delete('/assets/:dataset/folders/:folderId', { dryRun: true }, async (c) => {
     const q = c.req.query()

@@ -15,7 +15,7 @@ import type { SessionRow } from '../store/sqlite/admin-store.ts'
 import { assertCan, instancePermissions, type Access, type Principal } from '../auth/permissions.ts'
 import type { Permission } from '../store/types.ts'
 import { randomSecret } from '../lib/ids.ts'
-import { hasPrivateDataset, signMediaUrlsIn } from '../media/private.ts' // TES-022
+import { signMediaUrlsIn, signsMedia } from '../media/private.ts' // TES-022
 import { env, mediaOnlyHosts, mediaUrlProblem, baseDomainProblem } from '../config.ts' // H (0.15): media host
 import { getPath as urlPath } from 'hono/utils/url'
 import { PROJECT_HOST_MEDIA, PROJECT_HOST_PATH, projectHostLabel } from '../setup/project-hosts.ts' // TES-417
@@ -115,7 +115,7 @@ import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts
 import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials.ts' // WS-O3 (O3-02)
 import { personalTokenFor } from '../mcp/credential.ts' // TES-344
 import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
-import { isEmptyPolicy } from '../mcp/policy.ts' // TES-344
+import { addsApprovals } from '../mcp/policy.ts' // TES-344
 import { settingsSections } from '../mcp/tools/settings.ts' // TES-894
 import { hasSettingsTier, isAgentCaller, personApproved, routeIds, routeRule, studioOnly, studioUrl, areaOf } from '../auth/agent-boundaries.ts' // TES-856
 import { holdApiCall } from '../mcp/server.ts' // TES-856: an agent's HTTP call of an approval-tier route is held as call_api
@@ -148,7 +148,7 @@ function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
   const p = agents(app).resolveMcpSecret(secret)
   if (!p) return { kind: 'anonymous' }
   const policy = p.kind === 'token' ? p.token.agentPolicy : p.kind === 'personal' ? p.credential.policy : null
-  if (!isEmptyPolicy(policy)) throw new SepareError(403, 'agent_policy_requires_mcp', 'This login has an agent policy (approvals), which only applies on MCP; the HTTP API refuses it', { hint: 'Remove the policy from the grant under Account › Connections, or use the MCP server for these changes' })
+  if (addsApprovals(policy)) throw new SepareError(403, 'agent_policy_requires_mcp', 'This login has an agent policy (approvals), which only applies on MCP; the HTTP API refuses it', { hint: 'Remove the policy from the grant under Account › Connections, or use the MCP server for these changes' })
   const m = PROJECT_PATH.exec(path)
   const pid = m ? safeDecode(m[1]) : null
   // TES-446: the project's organization may have turned off personal agent access, or revoked this connection there.
@@ -179,7 +179,7 @@ export function policyWriteGuard(p: Principal, method: string, path: string): vo
   // TES-551 (M3, security review): a token linked to a custom agent carries the agent's approvals and tool list, which
   // apply on MCP only: it writes over MCP too, whatever its own policy says.
   const linked = p.kind === 'token' && !!p.token.actsAsAgentId
-  if ((p.kind !== 'token' && p.kind !== 'organization') || (isEmptyPolicy(p.token.agentPolicy) && !linked)) return
+  if ((p.kind !== 'token' && p.kind !== 'organization') || (!addsApprovals(p.token.agentPolicy) && !linked)) return
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || (method === 'POST' && READ_POST_PATH.test(path))) return
   if (linked) {
     throw new SepareError(403, 'agent_policy_requires_mcp', 'This token acts as an AI agent, whose approvals and tools apply only on MCP; the HTTP API refuses its writes', {
@@ -669,8 +669,8 @@ export function createHttpApp(app: App) {
   // WS-W: firewall, second pass for requests with a session or token (principal known; instance admins exempt).
   http.use('*', fw.post())
 
-  // TES-022: asset URLs of private datasets in JSON responses (queries, documents, the media library, MCP results) are
-  // signed for the caller when it can read the dataset. Anonymous callers and projects without a private dataset skip
+  // TES-022, TES-982: asset URLs of private datasets and private files in JSON responses (queries, documents, the media
+  // library, MCP results) are signed for a caller who may open them. Anonymous callers and projects without either skip
   // this before the body is read. The ETag gets the expiry, so a client never revalidates into expired URLs.
   http.use('*', async (c, next) => {
     await next()
@@ -678,7 +678,7 @@ export function createHttpApp(app: App) {
     if (!principal || principal.kind === 'anonymous' || c.res.status >= 300) return
     if (!(c.res.headers.get('content-type') ?? '').startsWith('application/json')) return
     const pm = PROJECT_PATH.exec(c.req.path)
-    if (pm ? !hasPrivateDataset(app, safeDecode(pm[1])) : c.req.path !== '/mcp') return
+    if (pm ? !signsMedia(app, safeDecode(pm[1])) : c.req.path !== '/mcp') return
     const text = await c.res.clone().text()
     const signed = signMediaUrlsIn(app, principal, text)
     if (!signed) return

@@ -23,6 +23,7 @@ import { assertNotEmbargoed } from './embargo.ts' // TES-559
 import { isObj, clone, deeperThan, stableStringify, type Obj } from '../lib/json.ts'
 import { termResolver } from '../taxonomy/resolve.ts'
 import { isNoteType, NOTE_TYPE } from '../notes/model.ts' // TES-586
+import { assertMayOpen, isLibraryFile, opensFile, privateFolders, stampAssets, withOwnVisibility } from '../media/visibility.ts' // TES-982
 import { can, scopeWrites, canCreateOnly, isWriteOnly, reportedTypes, assertCan } from '../auth/permissions.ts'
 import { privacyOf, isPrivateDoc, isPrivateType, defaultSubmission, hasDocumentVisibility, ownVisibility, inheritedVisibility, readsSubmissions, formSubmissionsForbidden } from './visibility.ts' // WS-I; TES-455; TES-477; TES-865
 import { staleInheritedBelow } from '../tree/visibility.ts' // TES-477, TES-509
@@ -94,6 +95,8 @@ interface WriteRun {
   /** TES-477: documents whose effective visibility this write changes (the published version decides, else the draft). */
   visChanges: VisibilityChange[]
   validation: Map<string, ValidationResult>
+  /** TES-982: what the caller is told instead, for documents that use files it may not see. */
+  answers: Map<string, ValidationResult>
   /** TES-560: the person who approved this AI change (stored on the revisions' agent tag as approvedBy). */
   approvedBy?: string
   /** TES-560: documents a patch by query changed (a person's query patch is not a review). */
@@ -127,6 +130,7 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
   dropUnchangedEdits(w)
   syncTranslated(svc, w)
   inheritVisibility(svc, w)
+  followFolders(svc, w)
   checkSharing(svc, w)
   checkEmbargo(w)
   stampProvenance(w)
@@ -210,7 +214,7 @@ function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
     for (const d of ws.values()) if (d && d._type === t) yield d
   }
   return { ctx, opts, raw, schema, txId, now, ws, get, results, touched, record, checkPerm, writeOnly, privSet, hidden, rawView, all, ofTypeAll, ofType,
-    warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), queryPatched: new Set(),
+    warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), answers: new Map(), queryPatched: new Set(),
     refuseUnknown: refusesUnknownFields(opts), markdownNotes: new Map(), copiedFrom: new Map() }
 }
 
@@ -357,7 +361,7 @@ function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existi
       for (const k of patched ? ASSET_CLEARABLE : IMAGE_ASSET_ONLY) if (!(k in doc)) delete kept[k]
       const out: Obj = { ...kept, ...normalizeAssetFields(doc) } // WS-P: typed, trimmed, bounded
       if ('folder' in doc && (doc.folder == null || doc.folder === '')) delete out.folder
-      return out as Doc
+      return opts.media ? withOwnVisibility(out as Doc, input._visibility === 'private' ? 'private' : 'public') : out as Doc // TES-982
     }
     const sibling = get(isDraftId(id) ? baseOf(id) : draftOf(id))
     // TES-826: submissions arrive through their form (the public intake and test submissions commit on their own, a
@@ -694,6 +698,29 @@ function inheritVisibility(svc: ContentService, w: WriteRun) {
   }
 }
 
+// ------------------------------------------------------------------ TES-982: files follow their folders
+/**
+ * The assets of this write with what their folder says (the commit stamps them again), so dry runs show it. Making a
+ * private file public needs content:publish; a write that did not come from the media library is refused outright.
+ */
+function followFolders(svc: ContentService, w: WriteRun) {
+  if (!w.upserts.some((d) => isLibraryFile(d))) return
+  stampAssets(w.upserts, () => privateFolders(svc.admin.db, w.ctx.ds.id), (id) => w.raw.get(id))
+  const opened: string[] = []
+  for (const d of w.upserts) {
+    if (!isLibraryFile(d)) continue
+    w.ws.set(d._id, d)
+    if (opensFile(w.raw.get(d._id), d)) opened.push(d._id)
+  }
+  assertMayOpen(w.ctx, opened)
+  if (opened.length && !w.opts.media) {
+    throw new SepareError(409, 'media_visibility_api_only', `This change would make ${opened.length === 1 ? 'a private file' : `${opened.length} private files`} public`, {
+      details: { files: opened.slice(0, 20), count: opened.length },
+      hint: 'Move files out of a private folder in the media library: POST /assets/<dataset>/bulk { "action": "update", "ids": [...], "folder": "root" }, or the MCP tool update_assets. A dry run says what becomes public',
+    })
+  }
+}
+
 // ------------------------------------------------------------------ embargo
 /**
  * TES-559: no published version this write stores may hold an embargo time in the future (options.embargo, 409
@@ -816,10 +843,14 @@ function validate(svc: ContentService, w: WriteRun) {
     const forPublish = !isDraftId(d._id)
     const vctx = forPublish ? vctxs.pub : vctxs.draft
     // TES-482 (N1): a template is validated with its placeholders ("@today", "@me", "$parent") as sample values.
-    const r = validateDocument(d, schema, vctx) // TES-482: a template's placeholders count as filled in (validateDocument), whoever writes it
+    let r = validateDocument(d, schema, vctx) // TES-482: a template's placeholders count as filled in (validateDocument), whoever writes it
     const flattened = w.markdownNotes.get(d._id) // TES-744
     if (flattened) r.warnings.push(...flattened)
     validation.set(d._id, r)
+    // TES-982: a private file the caller may not see counts as missing for it, in the answer and for what blocks the
+    // write; the stored result says how the document is.
+    const unseen = svc.unseenFiles(ctx, d)?.missing
+    if (unseen?.size) w.answers.set(d._id, (r = validateDocument(d, schema, { ...vctx, lookup: (id) => (unseen.has(id) ? undefined : vctx.lookup(id)) })))
     if (w.refuseUnknown && !w.syncIds.has(d._id)) { // TES-709: a translation that follows its source is not the caller's write
       const own = refuseUnknownFields(w, d, r, vctx)
       if (opts.strict || forPublish) refused.push(...own)
@@ -980,7 +1011,7 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
     transactionId: txId,
     dryRun: !!opts.dryRun,
     results: [...results].map(([id, operation]) => ({ id, operation })),
-    validation: [...validation].map(([id, r]) => ({ id, valid: r.valid, errors: issues(id, r.errors), warnings: issues(id, r.warnings) })),
+    validation: [...validation].map(([id, stored]) => [id, w.answers.get(id) ?? stored] as const).map(([id, r]) => ({ id, valid: r.valid, errors: issues(id, r.errors), warnings: issues(id, r.warnings) })),
     // WS-I: write-only never gets bodies back. TES-450: documents the write changed on its own (translations that
     // follow their source, pages that inherit visibility) come back only when the caller may read them.
     documents: (opts.returnDocuments || opts.dryRun) && !writeOnly ? upserts.filter((d) => !(syncIds.has(d._id) || derivedIds.has(d._id)) || !hidden(d)).map(redact) : undefined,

@@ -77,7 +77,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
     io.observe(el)
     return () => io.disconnect()
   }, [list.hasNextPage, list.isFetchingNextPage, list.fetchNextPage, assets.length])
-  const filtered = !!(filters.q || filters.kind.length || filters.tags.length || filters.date || filters.usage || filters.mime.length || filters.uploader.length || filters.duplicates || filters.similarTo)
+  const filtered = !!(filters.q || filters.kind.length || filters.tags.length || filters.date || filters.usage || filters.visibility || filters.mime.length || filters.uploader.length || filters.duplicates || filters.similarTo)
   // 0.30 (TES-327): plugin asset sources are tabs next to the library (Sanity's asset sources).
   const sources = usePluginAssetSources(kind)
   const invalidate = useInvalidateMedia()

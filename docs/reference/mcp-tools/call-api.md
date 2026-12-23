@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: call_api and describe_api
@@ -57,7 +57,13 @@ Arguments:
 - A Studio-only route (members, invitations, roles, tokens, the brand, the chat app and notification channels, the firewall, deleting a dataset, restoring a snapshot, …) answers `403 studio_only` with the Studio link in `details.url`. Give the person the link.
 - An approval-tier route (modules, plugins, webhooks, CORS, promoting, settings files, copying to another server) waits for a person in All tasks, whatever the agent policy.
 
-A malformed path (relative, or with `?`, `#`, `..`, `//` or encoded slashes) fails with `400 invalid_path`.
+The path is read in one form for the policy, the boundaries and the call: every part is decoded once, so `/data/mutat%65/production` is `/data/mutate/production`. Encode an id or a name once with `encodeURIComponent` (`/folders/Annual%20reports`).
+
+A malformed or ambiguous path fails with `400 invalid_path`:
+
+- a relative path, or one with `?`, `#`, `..`, `//` or a backslash;
+- an encoded slash, backslash or dot (`%2F`, `%5C`, `%2E`);
+- an escape of an escape (`%256B`), a broken escape (`%zz`) or a control character.
 
 Live streams (Server-Sent Events) are not callable: `call_api` answers at once with `400 stream_not_supported`, and the hint names what to read instead ([Live streams](#live-streams)).
 

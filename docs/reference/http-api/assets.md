@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: assets
@@ -30,11 +30,11 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - **POST `/p/:projectId/v1/assets/import/:dataset`**: the body is below. The download is SSRF-protected.
 
   ```text
-  { url, filename?, title?, altText?, kind?: "image" | "file", folder? }
+  { url, filename?, title?, altText?, kind?: "image" | "file", folder?, visibility? }
   ```
 
 - **POST `/p/:projectId/v1/assets/images/:dataset`**: a raw body with `Content-Type`, or `multipart/form-data` with a `file` field.
-  - Query: `filename`, `title`, `altText`, `accept`, `maxSize` and `folder`.
+  - Query: `filename`, `title`, `altText`, `accept`, `maxSize`, `folder` and `visibility` (`public` or `private`, see [Visibility](#visibility-of-files-and-folders)).
   - `folder` is a [folder](#media-folders) to put the new file in (`404 asset_folder_not_found` before anything is stored).
 
 Request:
@@ -275,6 +275,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 | `tag` | `press,team` | Any of these tags (case-insensitive) |
 | `uploader` | `usr_…,tok_…` | Uploader ids (from `facets.uploaders`) |
 | `usage` | `used` | `used`, `unused` or `all` |
+| `visibility` | `private` | `public` or `private` files, by what holds for the file: its own state or a private folder |
 | `alt` | `missing` | Images (raster and SVG) `missing` or `present` alt text in the project's default language (the asset's `altText`, see [Alt text](../../guides/images-and-media/images.md#alt-text)), or `all`. Other kinds never match `missing` or `present`. |
 | `from`, `to` | `2026-11-01`, `2026-11-06T12:00:00Z` | Upload time, inclusive. A date alone is the whole UTC day; the Studio sends local-time ISO bounds. |
 | `q` | `annual report` | Words matched in file name, title, alt text, description, tags, credit, MIME type and id |
@@ -289,7 +290,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 | `subfolders` | `true` | With `folder`: also the files of the folders below it |
 | `page`, `pageSize` | `2`, `60` | The [page](../http-api.md#paged-lists); `pageSize` defaults to 20, at most 200 |
 
-`facets` count every asset that matches the other filters: `kinds`, `mimeTypes`, `tags`, `uploaders`, `usage`, `altText` (`{ missing, present }`, images only), `suggestedTags` (images with AI tags waiting, only while there are some) and `nearDuplicates` (a number, only in answers to `duplicates=1`).
+`facets` count every asset that matches the other filters: `kinds`, `mimeTypes`, `tags`, `uploaders`, `usage`, `visibility`, `altText` (`{ missing, present }`, images only), `suggestedTags` (images with AI tags waiting, only while there are some) and `nearDuplicates` (a number, only in answers to `duplicates=1`).
 
 The unused PDFs and documents uploaded since October, largest first:
 
@@ -389,10 +390,11 @@ A folder looks like this:
   ```
 
   `root.assetCount` counts the files in no folder, `root.totalCount` every file.
-- **POST `…/assets/:dataset/folders`**: `{ name, parent? }` → `201 { folder }`.
-- **PATCH `…/assets/:dataset/folders/:folderId`**: `{ name?, parent? }` → `{ folder, previous: { name, parent, path }, changed }`. Its files and subfolders stay inside.
+- **POST `…/assets/:dataset/folders`**: `{ name, parent?, visibility? }` → `201 { folder }`.
+- **PATCH `…/assets/:dataset/folders/:folderId`**: `{ name?, parent?, visibility? }` → `{ folder, previous: { name, parent, path }, changed, effect }`. Its files and subfolders stay inside. `effect` is what happens to the [visibility](#visibility-of-files-and-folders) of its files.
 - **DELETE `…/assets/:dataset/folders/:folderId?moveTo=&dryRun=`**: deletes an empty folder. Files are never deleted.
   - A folder with files or subfolders is `409 asset_folder_not_empty` (`details: { id, assets, folders }`) unless `moveTo` names where they go.
+  - `hidden: true` in the details or the answer: private files or folders are inside that the token may not see. They move too; the numbers and lists leave them out.
   - With `moveTo`, its files move there and its subfolders become subfolders there.
 
   ```text
@@ -414,14 +416,54 @@ Dataset copies, promotes, exports and imports, snapshots and restores carry the 
 Errors:
 
 - `400 invalid_folder_name`: empty, too long, or with `/`;
-- `404 asset_folder_not_found`: no such folder in this dataset;
-- `409 asset_folder_exists`: the parent already has a folder of that name (`details: { id, parent }`);
+- `404 asset_folder_not_found`: no such folder in this dataset, or a private one for a token without the grant;
+- `409 asset_folder_exists`: the parent already has a folder of that name (`details: { id, parent }`; without `id` when the token may not see that folder);
 - `409 asset_folder_not_empty`: see DELETE;
 - `413 too_many_folders`: the dataset has 2000 folders;
 - `422 asset_folder_too_deep`: past 8 levels (`details: { maxDepth, depth }`);
 - `422 asset_folder_cycle`: a folder moved into itself or below itself, or `moveTo` inside the deleted folder.
 
 MCP: `list_asset_folders`, `update_asset_folder`, and `folder` on `update_assets` (moves files), `list_assets` and `upload_asset`.
+
+### Visibility of files and folders
+
+A file of the library is `public` or `private`. It is private when it is private itself or when any folder above it is. See [Private files and folders](../../guides/images-and-media/private-files.md).
+
+What the library's answers say of a file or a folder:
+
+```json
+{
+  "visibility": "private",
+  "ownVisibility": "public",
+  "privateBecauseOf": { "id": "fld_3k9x…", "name": "Contracts" },
+  "publicCopies": ["staging"]
+}
+```
+
+- `visibility` is what holds, `ownVisibility` what is set on the file itself, and `privateBecauseOf` the folder that makes it private.
+- `publicCopies` names the public datasets that hold the same bytes as a public file. The address stays open while there is one.
+- Callers without the right to a private file get `404 not_found` for it, and lists, counts and facets leave it out. A folder that is private is not in their tree, and naming one in a write is `404 asset_folder_not_found`. Making image sizes ahead skips a private file as `not_found`.
+
+To change it, send `visibility` with an upload, an import, the bulk `update`, or a folder's `POST` or `PATCH`. Making files private needs `assets:write`; whatever makes a private file public also needs `content:publish`, and a token the grant `separe.privateMedia` in `types.read`.
+
+Every such change, a move and a folder's delete included, answers with `effect`, in a dry run too:
+
+- `toPrivate`, `toPublic`: the ids of the files that change (a folder: their numbers).
+- `already`: files that are what was asked for.
+- `stayPrivate`: `byFolder` (a folder above keeps them private) and `own` (private themselves).
+- `documents`, `documentCount`: published documents that lose a file. The list has at most 50.
+- `publicCopies`: `[{ id, datasets }]` of files that become private and have a public copy.
+- `required`, `allowed`: `content:publish` when files become public, and whether you may do it.
+
+An upload answers with `visibility`. When a private upload finds the same bytes as a public file, the file keeps its state and `visibilityHint` says so.
+
+Errors:
+
+- `400 invalid_visibility`: another value than `public` or `private`;
+- `403 media_publish_required`: files would become public, and you may not publish (`details.count`, and `details.files` when you may see them);
+- `403 media_private_hidden`: a token without the grant would open files it cannot see;
+- `409 media_visibility_api_only`: a plain mutation of the asset document would open a file. Use the routes above;
+- `409 private_asset_exists`: an upload of a token without the grant has the bytes of a private file.
 
 ### Other files
 
@@ -560,6 +602,8 @@ Otherwise the answer is `403 invalid_signature`, `410 url_expired` after the exp
 - Such responses are `Cache-Control: private` (`max-age` until expiry, or `no-store`) and `Referrer-Policy: no-referrer`, without `Cache-Tag` or `Surrogate-Key`.
 - JSON responses of every route, and MCP results, carry signed URLs for callers that can read the dataset. The ETag of such a response ends in `.s<expiry>`.
 
+**Private files of the library** are served by the same rules, in a public dataset too. A bearer token needs the grant for [private files](#visibility-of-files-and-folders), not only `content:read`.
+
 See [Images and media: Private datasets](../../guides/images-and-media/other-files-and-privacy.md#private-datasets).
 
 Responses for public assets are `Cache-Control: public, max-age=31536000, immutable`; transformed images also carry a strong `ETag` and, with `auto=format`, `Vary: Accept`. SVGs are served unchanged with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`.
@@ -572,4 +616,4 @@ Responses for public assets are `Cache-Control: public, max-age=31536000, immuta
 - The CMS address keeps serving the same paths, so URLs stored before the switch keep working.
 
 > [!WARNING]
-> Asset URLs of public datasets are public: unguessable (they contain the SHA-1 of the file) but not protected. Assets of private datasets need a signed URL or a reader's credentials (see above). Files uploaded through a form into a private type are served only through short-lived signed URLs on the CMS address (`/files/private/…`, see [Forms and submissions](forms.md#forms-and-submissions)).
+> Asset URLs of public datasets are public, and public queries list them. To protect a file, make it [private](#visibility-of-files-and-folders). Assets of private datasets need a signed URL or a reader's credentials (see above). Files uploaded through a form into a private type are served only through short-lived signed URLs on the CMS address (`/files/private/…`, see [Forms and submissions](forms.md#forms-and-submissions)).

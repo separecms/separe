@@ -72,9 +72,9 @@ class AiTags {
       const before = w.previous?.get(d._id)
       if (before && JSON.stringify(before.tags) !== JSON.stringify(d.tags)) this.dismiss(ctx.ds.id, d._id, lower(d.tags))
     }
-    if (aiTagSettings(ctx.project.settings.media).onUpload === 'off' || !moduleEnabled(this.#app, 'ai', ctx.project.id) || !mediaMaySend(this.#app, ctx.project.id, ctx.ds)) return
+    if (aiTagSettings(ctx.project.settings.media).onUpload === 'off' || !moduleEnabled(this.#app, 'ai', ctx.project.id)) return
     // New library images; not the ones AI made, which say what they show in their prompt.
-    const fresh = images.filter((d) => !w.previous?.get(d._id) && d.private !== true && d.mimeType !== 'image/svg+xml' && (d.source as { name?: unknown } | null | undefined)?.name !== 'ai')
+    const fresh = images.filter((d) => !w.previous?.get(d._id) && d.private !== true && mediaMaySend(this.#app, ctx.project.id, ctx.ds, d) && d.mimeType !== 'image/svg+xml' && (d.source as { name?: unknown } | null | undefined)?.name !== 'ai')
     if (!fresh.length) return
     let runAs: RunAs
     try { runAs = runAsOf(this.#app, ctx.access, { permission: 'assets:write', dataset: ctx.ds.name }) } catch { return } // a credential that cannot act later

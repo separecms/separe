@@ -22,6 +22,11 @@ import { changedValues } from '@/lib/changed-values'
 /** Defaults (keep in sync with src/media/settings.ts). */
 const DEFAULTS = { deliveryMax: 2560, quality: 80, uploadMax: 4096, warmMax: 3840, aiTagMax: 8, aiTagsPerDay: 200 }
 
+/** TES-982: the state a new file starts with. A private folder keeps its files private with either. */
+const NEW_FILES = {
+  public: { label: 'Public', note: 'Everyone with the address opens them, and public queries list them. An upload can still be private.' },
+  private: { label: 'Private', note: 'Only members and tokens with the grant open them, until someone who may publish makes them public.' },
+} as const
 const METADATA = {
   strip: { label: 'Remove all', note: 'GPS location, camera serial numbers, names and editing history are removed. Orientation and colour profiles stay.' },
   keepCredit: { label: 'Keep credit and copyright', note: 'The creator and copyright tags stay in the file; location, serial numbers and the rest are removed.' },
@@ -44,6 +49,7 @@ function formOf(m: Media | undefined) {
     resize: m?.upload?.resize !== false, uploadMax: String(m?.upload?.maxDimension ?? DEFAULTS.uploadMax),
     warm: m?.warm?.enabled !== false, warmMax: String(m?.warm?.maxWidth ?? DEFAULTS.warmMax), // TES-707
     warmQualities: (m?.warm?.qualities ?? []).join(', '), warmShapes: (m?.warm?.aspectRatios ?? []).join(', '),
+    newFiles: (m?.newFiles ?? 'public') as keyof typeof NEW_FILES,
     metadata: (m?.metadata ?? 'strip') as keyof typeof METADATA, creditFromMetadata: m?.creditFromMetadata !== false,
     maxImageMb: m?.maxImageMb ? String(m.maxImageMb) : '', maxFileMb: m?.maxFileMb ? String(m.maxFileMb) : '',
     altText: (m?.altText ?? 'warn') as keyof typeof ALT, inlinePdf: !!m?.inlinePdf,
@@ -62,7 +68,7 @@ function toSettings(f: Form): Record<string, unknown> {
     upload: { resize: f.resize, maxDimension: int(f.uploadMax, DEFAULTS.uploadMax) },
     warm: { enabled: f.warm, maxWidth: int(f.warmMax, DEFAULTS.warmMax), // Empty lists clear the setting (null), so the stored value stays the plain default.
       qualities: list(f.warmQualities).length ? list(f.warmQualities).map(Number) : null, aspectRatios: list(f.warmShapes).length ? list(f.warmShapes) : null },
-    metadata: f.metadata, creditFromMetadata: f.creditFromMetadata, altText: f.altText, inlinePdf: f.inlinePdf,
+    newFiles: f.newFiles, metadata: f.metadata, creditFromMetadata: f.creditFromMetadata, altText: f.altText, inlinePdf: f.inlinePdf,
     aiTags: { onUpload: f.aiTags, max: int(f.aiTagMax, DEFAULTS.aiTagMax), perDay: int(f.aiTagsPerDay, DEFAULTS.aiTagsPerDay) },
     // An empty limit clears the project's own limit (the server limit applies).
     maxImageMb: f.maxImageMb.trim() ? int(f.maxImageMb, 0) : null, maxFileMb: f.maxFileMb.trim() ? int(f.maxFileMb, 0) : null,
@@ -129,8 +135,17 @@ export function MediaSettingsPage() {
       <section aria-labelledby="media-metadata" className="space-y-1">
         <h2 id="media-metadata" className="text-base font-medium">Uploads</h2>
         <fieldset disabled={ro} className="divide-y">
+          <SettingRow label="New files are" htmlFor="m-new-files" description="What an upload starts as. Files already in the library keep their state.">
+            <div className="space-y-2">
+              <Select value={f.newFiles} onValueChange={(v) => set('newFiles', v as Form['newFiles'])} disabled={ro}>
+                <SelectTrigger id="m-new-files" className="w-full sm:w-72" aria-label="New files are"><SelectValue /></SelectTrigger>
+                <SelectContent>{(Object.keys(NEW_FILES) as Form['newFiles'][]).map((k) => <SelectItem key={k} value={k}>{NEW_FILES[k].label}</SelectItem>)}</SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{NEW_FILES[f.newFiles].note}</p>
+            </div>
+          </SettingRow>
           <SettingRow label="Photo metadata" htmlFor="m-metadata"
-            description="Uploaded files are public, so metadata such as the GPS location of a photo would be public too.">
+            description="Whoever opens a file gets its metadata, so with a public file the GPS location of a photo would be public too.">
             <div className="space-y-2">
               <Select value={f.metadata} onValueChange={(v) => set('metadata', v as Form['metadata'])} disabled={ro}>
                 <SelectTrigger id="m-metadata" className="w-full sm:w-72" aria-label="Photo metadata"><SelectValue /></SelectTrigger>

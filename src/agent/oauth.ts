@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { App } from '../server/context.ts'
 import type { AgentPolicy, ApiToken, Permission, User } from '../store/types.ts'
 import type { Principal } from '../auth/permissions.ts'
-import { normalizePolicy, isEmptyPolicy, storedPolicy, POLICY_PRESETS } from '../mcp/policy.ts'
+import { normalizePolicy, isEmptyPolicy, addsApprovals, storedPolicy, POLICY_PRESETS } from '../mcp/policy.ts'
 import { AGENT_DEFAULT_PERMISSIONS, expand, intersectScope, tokenRolePermissions, typesFromJson, TOKEN_TYPES } from '../auth/permissions.ts'
 import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
 import { fetchUrl } from '../media/media.ts'
@@ -509,7 +509,7 @@ export class OAuthServer {
     if (g.project_id) {
       const ds = g.token_datasets ? JSON.parse(g.token_datasets) as string[] : null
       return { ...base, reach: { all: false, organizations: g.project_organization ? [{ id: g.project_organization, projects: [g.project_id] }] : [] },
-        datasets: null, projectDatasets: ds ? { [g.project_id]: ds } : null, requireApproval: !isEmptyPolicy(storedPolicy(g.token_policy)) }
+        datasets: null, projectDatasets: ds ? { [g.project_id]: ds } : null, requireApproval: addsApprovals(storedPolicy(g.token_policy)) }
     }
     const c = agentsCredentials(this.app).personal(g.personal_token_id)
     if (!c) return null
@@ -524,7 +524,7 @@ export class OAuthServer {
               const part = parts.find((p) => p.organizationId === o.id)
               return part?.revokedAt ? [] : [{ id: o.id, projects: part?.projects ?? null }]
             }) }
-    return { ...base, reach, datasets: c.datasets, projectDatasets: c.projectDatasets, requireApproval: !isEmptyPolicy(c.policy) }
+    return { ...base, reach, datasets: c.datasets, projectDatasets: c.projectDatasets, requireApproval: addsApprovals(c.policy) }
   }
 
   /**

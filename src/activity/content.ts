@@ -13,7 +13,7 @@ import type { Doc } from '../query/index.ts'
 import type { PreparedWrite } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { isNoteType } from '../notes/model.ts' // TES-586
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
+import { privacyOf, isPrivateDoc, isPrivateLibraryFile } from '../content/visibility.ts'
 import { documentTitle } from '../schema/title.ts'
 import { diffDocuments } from '../releases/diff.ts'
 import { automations } from '../automations/service.ts'
@@ -80,7 +80,9 @@ export function documentsOf(app: App, ctx: Ctx, w: PreparedWrite): Entry[] {
     const t = schema.get(type)
     // TES-455: private documents keep no title (before or after the write: a title must not outlive its privacy).
     const hidden = isPrivateDoc(ref, privacy) || [newPub, newDraft, prevPub, prevDraft].some((d) => d && isPrivateDoc(d, privacy))
-    const label = asset ? (typeof ref.originalFilename === 'string' ? ref.originalFilename : null) : hidden ? null : documentTitle(t, ref, ctx.project.settings.i18n.defaultLanguage) || null
+    // TES-982: nor does a private file of the media library keep its name.
+    const closed = asset && [newPub, prevPub].some((d) => d && isPrivateLibraryFile(d))
+    const label = asset ? (!closed && typeof ref.originalFilename === 'string' ? ref.originalFilename : null) : hidden ? null : documentTitle(t, ref, ctx.project.settings.i18n.defaultLanguage) || null
     const untitled = !asset && !hidden && !label ? (t?.title || type) : undefined
     out.push({ id: base, type, label, action: verb, revision: s.up.size ? w.transactionId : null, ...(changes ? { changes } : {}), category: asset ? 'media' : 'content', ...(untitled ? { untitled } : {}) })
   }

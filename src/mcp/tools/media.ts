@@ -1,7 +1,7 @@
 // WS-P (TES-227): media library tools for agents. Same service as the Studio (src/media/library.ts): list and detail,
 // metadata (update_assets: one asset or many, 0.121 FAM-2), the next version of a file (replace_asset: a new file, an
 // earlier version or an image edit, 0.121 FAM-1), deletes, warming, near-duplicates, storage and folders (FAM-3).
-import { registerToolProvider, toolHelpers, ANN } from '../registry.ts'
+import { registerToolProvider, toolHelpers, ANN, type ToolExplain } from '../registry.ts'
 import { allowPrivateNetwork } from '../../lib/outbound.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -10,6 +10,8 @@ import { fetchUrl } from '../../media/media.ts'
 import { ASSET_KINDS } from '../../media/kinds.ts'
 import { mediaLibrary, parseListQuery, SORTS, LIST_PAGE, type LibraryAsset } from '../../media/library.ts'
 import { assetFolders, MAX_FOLDER_DEPTH } from '../../media/folders.ts' // TES-546
+import { opens, opensGroups, type MediaChange } from '../../media/opens.ts' // TES-982
+import type { VisibilityEffect } from '../../media/visibility-plan.ts'
 import { pagingProps } from './_api.ts' // TES-539
 import { mediaStats, parseStatsQuery, type LargestFile } from '../../media/stats.ts' // RR
 import { signedAssetUrl } from '../../media/private.ts' // TES-452
@@ -35,6 +37,8 @@ export function summary(a: LibraryAsset): Obj {
   if (a.hotspot) out.hotspot = a.hotspot
   if (a.crop) out.crop = a.crop
   if (a.folder) out.folder = a.folder // TES-546: a folder id (list_asset_folders names it)
+  // TES-982: only what differs from the usual public file.
+  if (a.visibility === 'private') { out.visibility = 'private'; if (a.privateBecauseOf) out.privateBecauseOf = a.privateBecauseOf; if (a.publicCopies) out.publicCopies = a.publicCopies }
   return out
 }
 
@@ -43,7 +47,17 @@ registerToolProvider((tc) => {
   const lib = mediaLibrary(app)
   const folders = assetFolders(app)
   const folderArg = (what: string) => ({ type: 'string', description: `${what}: a folder id (fld_…), a path of names from the top level such as "Brand/Campaign" (case-insensitive), or "root" for the top level` })
-  const writePolicy = (a: Obj) => ({ group: 'media', readOnly: a.dryRun === true })
+  // TES-982: a change that makes private files public also counts as publishing and as "Make media public".
+  const at = (a: Obj) => (): Ctx => ({ project: tc.project, ds: app.dataset(tc.project, typeof a.dataset === 'string' ? a.dataset : undefined), access: tc.access })
+  const folderChange = (a: Obj): MediaChange | null => (a.action === 'delete' ? { kind: 'delete-folder', folder: String(a.folder), moveTo: a.moveTo }
+    : a.action === 'create' || !a.folder ? null : { kind: 'folder', folder: String(a.folder), parent: a.action === 'move' ? a.parent : undefined, visibility: a.visibility })
+  const filesChange = (a: Obj): MediaChange => ({ kind: 'files', ids: a.ids, folder: a.folder, visibility: a.visibility })
+  const folderPolicy = (a: Obj) => { const c = folderChange(a); return { group: 'media', readOnly: a.dryRun === true, also: c ? opensGroups(app, at(a), c) : [] } }
+  /** For the person who decides it: how many files the call opens, whatever its arguments say. */
+  const opening = (a: Obj, c: MediaChange | null): ToolExplain | undefined => {
+    const n = c ? opens(app, at(a), c) : 0
+    return n ? { headline: `Make ${n === 1 ? '1 private file' : `${n} private files`} public`, consequence: 'Anyone with the address can open them, and public queries list them. Copies that browsers and other sites keep cannot be taken back.' } : undefined
+  }
   const fields = {
     title: { type: 'string' }, altText: { type: 'string', description: 'Alt text in the default locale' },
     altTextI18n: { type: 'object', additionalProperties: { type: 'string' }, description: 'Alt text in other locales, e.g. { "de": "…" }' },
@@ -71,7 +85,7 @@ registerToolProvider((tc) => {
     const dryRun = a.dryRun === true
     const changes = new Map<string, Set<string>>()
     const note = (id: string, fields: string[]) => { if (fields.length) { const c = changes.get(id) ?? new Set<string>(); for (const f of fields) c.add(f); changes.set(id, c) } }
-    let transactionId: string | null = null, asset: LibraryAsset | null = null, versions: string[] | undefined
+    let transactionId: string | null = null, asset: LibraryAsset | null = null, versions: string[] | undefined, effect: VisibilityEffect | undefined
     // One file's own fields (and the shared ones and tag changes sent with them) are one write of that file.
     let tagsDone = false
     if (own.length) {
@@ -89,17 +103,20 @@ registerToolProvider((tc) => {
       asset = r.asset
     }
     const shared: Obj = own.length ? {} : { ...set }
-    for (const k of ['addTags', 'removeTags', 'folder'] as const) if (a[k] !== undefined && !(tagsDone && k !== 'folder')) shared[k] = a[k]
+    for (const k of ['addTags', 'removeTags', 'folder', 'visibility'] as const) if (a[k] !== undefined && !(tagsDone && (k === 'addTags' || k === 'removeTags'))) shared[k] = a[k]
     if (!own.length || Object.keys(shared).length) {
-      const r = await lib.bulk(ctx, { action: 'update', ids, dryRun, ...shared }) as { changes: { id: string; fields: string[] }[]; versions?: string[]; transactionId: string | null }
+      const r = await lib.bulk(ctx, { action: 'update', ids, dryRun, ...shared }) as { changes: { id: string; fields: string[] }[]; versions?: string[]; effect?: VisibilityEffect; transactionId: string | null }
       for (const c of r.changes) note(c.id, c.fields)
       transactionId = r.transactionId ?? transactionId
       versions = r.versions
+      effect = r.effect
     }
     if (ids.length === 1 && !(dryRun && asset)) asset = lib.decorate(ctx, [lib.get(ctx, ids[0])])[0]
     return {
       updated: ids.filter((id) => changes.has(id)), unchanged: ids.filter((id) => !changes.has(id)),
       changes: [...changes].map(([id, f]) => ({ id, fields: [...f].sort() })), ...(versions?.length ? { versions } : {}),
+      // TES-982: who may open the files after a move or a change of visibility.
+      ...(effect && (a.visibility !== undefined || effect.toPrivate.length || effect.toPublic.length) ? { effect: { ...effect, toPrivate: effect.toPrivate.length, toPublic: effect.toPublic.length } } : {}),
       ...(asset ? { asset: summary(asset) } : {}), transactionId: dryRun ? null : transactionId, dryRun,
     }
   }
@@ -118,6 +135,7 @@ registerToolProvider((tc) => {
         from: { type: 'string', description: 'Uploaded on or after (YYYY-MM-DD or ISO timestamp)' }, to: { type: 'string', description: 'Uploaded on or before (YYYY-MM-DD or ISO timestamp)' },
         q: { type: 'string', description: 'Words matched against file name, title, alt text, description, tags and id' },
         accept: { type: 'string', description: 'A field accept list, e.g. "image/*,.pdf"' },
+        visibility: { type: 'string', enum: ['public', 'private'] },
         folder: { type: 'string', description: 'Folder id, path or "root"' }, subfolders: { type: 'boolean', description: 'Also subfolders' },
         versions: { type: 'string', enum: ['current', 'all'], description: 'all: also earlier versions of replaced files (default current)' },
         ...pagingProps(SORTS, LIST_PAGE.defaultPageSize, LIST_PAGE.maxPageSize), dataset,
@@ -156,17 +174,20 @@ registerToolProvider((tc) => {
       // Asset metadata has no draft: edits are live at once (audit S-35), so "Ask before publishing" holds it (TES-528).
       name: 'update_assets', toolset: 'media', title: 'Update asset metadata', perm: 'assets:write', group: 'media',
       covers: ['PATCH /p/:pid/:ver/assets/:dataset/:assetId', 'POST /p/:pid/:ver/assets/:dataset/bulk'],
-      also: ['content.publish'], policyFor: (a: Obj) => ({ group: 'media', also: ['content.publish'], readOnly: a.dryRun === true }),
+      also: ['content.publish'], policyFor: (a: Obj) => ({ group: 'media', also: ['content.publish', ...opensGroups(app, at(a), filesChange(a))], readOnly: a.dryRun === true }),
+      explain: (a: Obj) => opening(a, filesChange(a)),
       annotations: { title: 'Update asset metadata', ...ANN.destructive },
       description: 'Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). '
         + 'set: the fields to change (null or "" clears one); title, altText, altTextI18n, description, tags (replaces the list), hotspot and crop describe one file and need exactly one id. '
         + 'addTags and removeTags change each tag list; creditLine, license and source in set apply to every id; folder moves the files (list_asset_folders). '
+        + 'visibility "private" closes files (403 for the public). Opening them, also by a move out of a private folder, needs content:publish and by default a person\'s approval. dryRun: effect counts the changes and names published documents that lose a file. '
         + 'Returns { updated, unchanged, changes: [{ id, fields }], transactionId, dryRun }, and asset for one id. Write alt text that describes the image for screen readers.',
       inputSchema: obj({
         ids: strs('Asset ids (image-… or file-…), at most 500; find them with list_assets'),
         set: { type: 'object', properties: fields, additionalProperties: false, description: 'Fields to set; null or "" clears one' },
         addTags: strs('Tags to add to every asset'), removeTags: strs('Tags to remove from every asset'),
         folder: folderArg('Move every asset into this folder (the earlier versions of a file in use come along)'),
+        visibility: { type: 'string', enum: ['public', 'private'] },
         dryRun, dataset,
       }, ['ids']),
       run: (a: Obj, ctx) => updateAssets(ctx, a),
@@ -290,26 +311,28 @@ registerToolProvider((tc) => {
     },
     {
       // 0.121 (FAM-3): one write tool for media folders, with an action (create, rename, move and delete were four tools).
-      name: 'update_asset_folder', toolset: 'media', title: 'Change media folders', perm: 'assets:write', group: 'media', confirmFor: (a: Obj) => a.action === 'delete', policyFor: writePolicy,
+      name: 'update_asset_folder', toolset: 'media', title: 'Change media folders', perm: 'assets:write', group: 'media', confirmFor: (a: Obj) => a.action === 'delete', policyFor: folderPolicy, explain: (a: Obj) => opening(a, folderChange(a)),
       covers: ['POST /p/:pid/:ver/assets/:dataset/folders', 'PATCH /p/:pid/:ver/assets/:dataset/folders/:folderId', 'DELETE /p/:pid/:ver/assets/:dataset/folders/:folderId'],
       annotations: { title: 'Change media folders', ...ANN.destructive },
-      description: `Create, rename, move or delete a media folder. action "create": name and parent (default the top level); "rename": folder and name; "move": folder and parent ("root" is the top level); `
+      description: `Create, rename, move, open, close or delete a media folder. action "create": name, parent (default the top level) and visibility; "rename": folder and name; "move": folder and parent ("root" is the top level); "visibility": folder and visibility. `
+        + 'Files in or below a private folder are private; whatever opens them needs approval as in update_assets. '
         + '"delete": folder, and moveTo for the files and subfolders of a folder that is not empty (files are never deleted; needs confirm: true). '
         + `Folders are virtual (no file id or URL changes), names are unique among siblings (409 asset_folder_exists) and folders nest at most ${MAX_FOLDER_DEPTH} levels. Run with dryRun: true first.`,
       inputSchema: obj({
-        action: { type: 'string', enum: ['create', 'rename', 'move', 'delete'] },
-        folder: folderArg('The folder to rename, move or delete'), name: { type: 'string', description: 'create, rename: the folder name, e.g. "Campaigns"' },
-        parent: folderArg('create, move: the parent'), moveTo: folderArg('delete: where its files and subfolders go'), dryRun, dataset,
+        action: { type: 'string', enum: ['create', 'rename', 'move', 'visibility', 'delete'] },
+        folder: folderArg('The folder to change'), name: { type: 'string', description: 'create, rename: the folder name, e.g. "Campaigns"' },
+        parent: folderArg('create, move: the parent'), moveTo: folderArg('delete: where its files and subfolders go'), visibility: { type: 'string', enum: ['public', 'private'] }, dryRun, dataset,
       }, ['action']),
       run: (a: Obj, ctx) => {
         const need = (k: string) => { if (a[k] === undefined || a[k] === null || a[k] === '') throw new SepareError(400, 'bad_request', `action "${a.action}" needs ${k}`, { details: { field: k }, hint: 'create: name, parent?; rename: folder, name; move: folder, parent; delete: folder, moveTo?' }) }
         const dry = a.dryRun === true
-        if (a.action === 'create') { need('name'); return folders.create(ctx, { name: a.name, parent: a.parent, dryRun: dry }) }
+        if (a.action === 'create') { need('name'); return folders.create(ctx, { name: a.name, parent: a.parent, visibility: a.visibility, dryRun: dry }) }
         need('folder')
+        if (a.action === 'visibility') { need('visibility'); return folders.update(ctx, String(a.folder), { visibility: a.visibility, dryRun: dry }) }
         if (a.action === 'rename') { need('name'); return folders.update(ctx, String(a.folder), { name: a.name, dryRun: dry }) }
         if (a.action === 'move') { need('parent'); return folders.update(ctx, String(a.folder), { parent: a.parent, dryRun: dry }) }
         if (a.action === 'delete') return folders.delete(ctx, String(a.folder), { moveTo: a.moveTo, dryRun: dry })
-        throw new SepareError(400, 'bad_request', 'action must be create, rename, move or delete', { hint: 'list_asset_folders lists the folders' })
+        throw new SepareError(400, 'bad_request', 'action must be create, rename, move, visibility or delete', { hint: 'list_asset_folders lists the folders' })
       },
     },
     // H (0.15): stored asset URLs after the media host (SEPARE_MEDIA_URL) or the public URL changed.

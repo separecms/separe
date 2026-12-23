@@ -3,6 +3,7 @@
 // are the facts both sides use: the server refuses the call, the card in the chat offers "Apply and publish".
 import type { DatabaseSync } from 'node:sqlite'
 import { SepareError } from '../lib/errors.ts'
+import { routePathOf } from '../lib/route-path.ts'
 import { isObj } from '../lib/json.ts'
 import { proposalStore, schemaProposal, type StoredProposal } from './proposals.ts'
 
@@ -30,7 +31,7 @@ export function publishTargets(tool: string, args: Record<string, unknown>): Pub
   if (tool !== 'call_api' || String(args.method ?? 'GET').toUpperCase() !== 'POST') return []
   const b = isObj(args.body) ? args.body : {}
   if (b.dryRun === true) return []
-  const m = /\/(data\/actions|data\/bulk|schedules|tasks)\/([^/?]+)/.exec(String(args.path ?? ''))
+  const m = /\/(data\/actions|data\/bulk|schedules|tasks)\/([^/?]+)/.exec(routePathOf(args.path))
   if (m?.[1] === 'data/actions') return actionTargets(b.actions, m[2])
   if (m?.[1] === 'data/bulk') return b.action === 'publish' ? targets(b.ids, m[2]) : []
   if (m?.[1] === 'schedules') return b.action === 'unpublish' ? [] : targets(b.documentId, m[2])

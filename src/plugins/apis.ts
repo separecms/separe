@@ -34,7 +34,8 @@ import { privateBlobKey } from '../forms/signed.ts'
 import { agents } from '../agent/index.ts'
 import { AGENT_ACTIONS, type AgentActionRequest } from '../agent/actions.ts'
 import type { LlmProvider } from '../ai/provider.ts'
-import { canReadPrivate, publicSchema } from '../content/visibility.ts'
+import { canReadPrivate, isPrivateLibraryFile, publicSchema } from '../content/visibility.ts'
+import { parseVisibility } from '../media/visibility.ts' // TES-982
 import { moduleStates } from '../modules.ts'
 import { allowedHosts, hostAllowed, type PluginManifest } from './manifest.ts'
 import type { PluginCache, CacheSetOptions } from './cache.ts'
@@ -129,17 +130,22 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
 
   // ---------------------------------------------------------------- ctx.assets
   const makeAssets = (ctx: Ctx) => { const assetsApi = {
-    async upload(input: Uint8Array | ArrayBuffer | string | { url: string }, opts: { kind?: 'image' | 'file'; filename?: string; title?: string; altText?: string } = {}) {
+    async upload(input: Uint8Array | ArrayBuffer | string | { url: string }, opts: { kind?: 'image' | 'file'; filename?: string; title?: string; altText?: string; /** TES-982: a private file */ visibility?: 'private'; /** TES-982: the file these bytes were made from: the new one is private when that one is */ derivedFrom?: string } = {}) {
       const url = typeof input === 'string' ? input : isObj(input) && typeof (input as { url?: unknown }).url === 'string' ? (input as { url: string }).url : null
+      // Read from the stored document, not with the caller's rules: a source the caller lost sight of is private.
+      const from = typeof opts.derivedFrom === 'string' ? app.store.load(ctx.ds).get(opts.derivedFrom) : undefined
+      const closed = parseVisibility(opts.visibility) === 'private' || (!!from && ASSET_TYPES.has(from._type) && (from.private === true || isPrivateLibraryFile(from)))
+      const visibility = closed ? { visibility: 'private' as const } : {}
       // The upload is the plugin's write: the activity log names the plugin, and its own hooks are not run for it.
-      if (url) return host.asPlugin(name, () => app.importAsset(ctx, url, opts), { guard: false })
+      if (url) return host.asPlugin(name, () => app.importAsset(ctx, url, { kind: opts.kind, filename: opts.filename, title: opts.title, altText: opts.altText, ...visibility }), { guard: false })
       const bytes = input instanceof Uint8Array ? input : input instanceof ArrayBuffer ? new Uint8Array(input) : null
       if (!bytes) throw new SepareError(400, 'bad_request', 'ctx.assets.upload takes bytes (Uint8Array, Buffer, ArrayBuffer) or a URL')
-      return host.asPlugin(name, () => app.uploadAsset(ctx, bytes, { kind: opts.kind ?? 'image', filename: opts.filename, title: opts.title, altText: opts.altText }), { guard: false })
+      return host.asPlugin(name, () => app.uploadAsset(ctx, bytes, { kind: opts.kind ?? 'image', filename: opts.filename, title: opts.title, altText: opts.altText, ...visibility }), { guard: false })
     },
     get(id: string) {
       const d = app.content.documentsFor(ctx, [id])[0] ?? null
-      return d && ASSET_TYPES.has(d._type) ? d : null
+      if (!d || !ASSET_TYPES.has(d._type)) return null
+      return isPrivateLibraryFile(d) ? { ...d, visibility: 'private' as const } : d // TES-982: so a plugin that sends files somewhere can tell
     },
     update(id: string, set: Obj) {
       if (!isObj(set)) throw new SepareError(400, 'bad_request', 'ctx.assets.update(id, set) needs an object of fields')
@@ -164,9 +170,12 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
       if (!bytes) throw new SepareError(400, 'bad_request', 'ctx.assets.replace takes bytes (Uint8Array, Buffer, ArrayBuffer), or null with dryRun: true')
       return host.asPlugin(name, () => mediaLibrary(app).replace(ctx, String(id), bytes, { scope: opts.scope ?? 'all', dryRun: opts.dryRun === true, filename: opts.filename }), { guard: false })
     },
-    async read(id: string, opts: { maxBytes?: number } = {}) {
+    async read(id: string, opts: { maxBytes?: number; /** TES-982: the plugin has checked that a private library file may be used for this */ allowPrivate?: boolean } = {}) {
       const doc = assetsApi.get(id)
       if (!doc) throw new SepareError(404, 'not_found', `Asset ${id} not found`)
+      if (isPrivateLibraryFile(doc) && !lp.includePrivate && opts.allowPrivate !== true) {
+        throw new SepareError(403, 'plugin_private_asset', 'This file is private in the media library', { hint: 'Check asset.visibility before you use a file; ctx.assets.read(id, { allowPrivate: true }) reads a private one with the rights of the caller, when the plugin does not make it public' })
+      }
       if (doc.private === true && !lp.includePrivate) throw new SepareError(403, 'plugin_private_asset', 'Private assets are not available to this plugin', { hint: 'An operator can grant it with includePrivate: true in the plugin\'s config entry' })
       const path = String(doc.path ?? '')
       const local = doc.private === true

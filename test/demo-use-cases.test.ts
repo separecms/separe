@@ -10,6 +10,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { USE_CASES } from '../src/cli/seed/use-cases/index.ts'
+import { signedAssetUrl } from '../src/media/private.ts'
+import { mediaLibrary, parseListQuery } from '../src/media/library.ts'
 import { MODULES, moduleEnabled, onlyModules } from '../src/modules.ts'
 import { structureService } from '../src/structure/service.ts'
 import { ViewService } from '../src/views/service.ts'
@@ -106,6 +108,24 @@ test('the private projects show nothing to anonymous visitors, read tokens or ot
   const open = await query(company.projectId)
   assert.equal(open.status, 200)
   assert.ok(open.result!.length >= 10)
+})
+
+test('TES-982: Real estate keeps the signed mandates private next to the public listings', async () => {
+  const pid = seeded.useCases.find((u) => u.key === 'real-estate')!.projectId
+  const ctx = ctxOf(pid)
+  const http = createHttpApp(app)
+  const listing = app.store.load(ctx.ds).get('listing-riverside-loft') as { mandateFile?: { asset: { _ref: string } } }
+  const file = mediaLibrary(app).list(ctx, parseListQuery({ q: 'lv-2041-mandate' })).assets[0] as unknown as { _id: string; url: string; visibility: string; privateBecauseOf: { name: string } | null }
+  assert.equal(listing.mandateFile?.asset._ref, file._id)
+  assert.deepEqual([file.visibility, file.privateBecauseOf?.name], ['private', 'Mandates'])
+  // The team opens it with its signed address; the listing's page has neither the field nor the file.
+  const open = async (url: string) => (await http.request(new URL(url, 'http://localhost:4400').href)).status
+  assert.equal(await open(signedAssetUrl(app, ctx, file._id).url), 200)
+  assert.equal(await open(file.url.split('?')[0]), 403)
+  const res = await http.request(`http://localhost:4400/p/${pid}/v1/data/query/production?query=${encodeURIComponent(`{ "listing": *[_id == "listing-riverside-loft"][0], "file": *[_id == "${file._id}"] }`)}`)
+  const { result } = (await res.json()) as { result: { listing: Record<string, unknown>; file: unknown[] } }
+  assert.ok(result.listing.title && !('mandateFile' in result.listing), 'the listing without its mandate')
+  assert.deepEqual(result.file, [])
 })
 
 /** The types each project writes in the article editor, with its sidebar panels. */

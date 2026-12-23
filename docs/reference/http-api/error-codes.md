@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: error codes
@@ -44,7 +44,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Activity](error-codes/operations.md#activity-error-codes): `logging_limit_exceeded`, `invalid_logging_limits`, `invalid_client_details`, `activity_export_disabled`, `too_many_saved_filters`, `invalid_activity_settings`, `archive_not_found`, `archive_missing`, `archive_verification_failed`
 - [Security log and blocking](error-codes/operations.md#security-log-error-codes): `invalid_security_settings`, `invalid_client_address`, `invalid_block_target`, `invalid_block`, `project_not_found`, `block_not_found`, `security_event_not_found`, `rdap_not_found`, `rdap_unavailable`
 - [Transcripts](error-codes/media-and-forms.md#transcripts): 
-- [Media](error-codes/media-and-forms.md#media-error-codes): `invalid_image_param`, `invalid_crop_mode`, `invalid_focal_point`, `unknown_image_preset`, `image_presets_only`, `overloaded`, `private_asset`, `private_file_exists`, `transcription_unavailable`, `transcription_too_large`, `transcription_unsupported_asset`, `transcription_unsupported_field`, `transcription_no_file`, `transcript_not_found`, `media_url_invalid`, `invalid_folder_name`, `asset_folder_not_found`, `asset_folder_exists`, `asset_folder_not_empty`, `too_many_folders`, `asset_folder_too_deep`, `asset_folder_cycle`
+- [Media](error-codes/media-and-forms.md#media-error-codes): `invalid_image_param`, `invalid_crop_mode`, `invalid_focal_point`, `unknown_image_preset`, `image_presets_only`, `overloaded`, `private_asset`, `private_file_exists`, `media_publish_required`, `media_private_hidden`, `media_visibility_api_only`, `private_asset_exists`, `transcription_unavailable`, `transcription_too_large`, `transcription_unsupported_asset`, `transcription_unsupported_field`, `transcription_no_file`, `transcript_not_found`, `media_url_invalid`, `invalid_folder_name`, `asset_folder_not_found`, `asset_folder_exists`, `asset_folder_not_empty`, `too_many_folders`, `asset_folder_too_deep`, `asset_folder_cycle`
 - [Other files](error-codes/media-and-forms.md#other-files-error-codes): 
 - [See as another user](error-codes/accounts.md#see-as-another-user-error-codes): 
 - [Publishing calendar](error-codes/content-features.md#publishing-calendar-error-codes): 

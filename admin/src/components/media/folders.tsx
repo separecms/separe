@@ -2,8 +2,10 @@
 // create / rename / delete dialogs, "Move to…" (one file or a selection) and the folder menu of asset pickers. Files
 // are moved by dragging them onto a folder (ASSET_DRAG) or with "Move to…"; both call the bulk update with `folder`.
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Inbox, Library, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Inbox, Library, Loader2, Lock, LockOpen, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useQuery } from '@tanstack/react-query'
+import { qk } from '@/lib/queries'
 import { useProject } from '@/lib/project'
 import { useStoredState } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
@@ -19,7 +21,9 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
-import { ROOT_FOLDER, mediaApi, useFolders, useInvalidateMedia, type AssetFolder, type FolderList } from './api'
+import { Checkbox } from '@/components/ui/checkbox'
+import { EffectSummary, NEEDS_PUBLISH, PrivateLock, changesAccess, files, useVisibility } from './visibility' // TES-982
+import { ROOT_FOLDER, mediaApi, useFolders, useInvalidateMedia, type AssetFolder, type FolderList, type Visibility } from './api'
 
 // ---------------------------------------------------------------- drag and drop
 /** The drag type of library files (the ids as JSON); file uploads use `Files`. */
@@ -63,9 +67,12 @@ const MOVE_BATCH = 500
 export function useMoveAssets() {
   const p = useProject()
   const invalidate = useInvalidateMedia()
+  const access = useVisibility()
   return async (ids: string[], folder: string, index: FolderIndex) => {
     if (!ids.length) return false
     const where = folder === ROOT_FOLDER ? 'the top level' : `“${index.byId.get(folder)?.name ?? 'the folder'}”`
+    // TES-982: a move in or out of a private folder changes who may open the files, so it says so first.
+    try { if (!(await access.confirmChange(await access.planMove(ids, folder), `Move ${files(ids.length)} to ${where}?`, 'Move'))) return false } catch (e) { toastError(e); return false }
     // The server moves at most MOVE_BATCH files per call: larger selections go in batches, with progress.
     const batches = Math.ceil(ids.length / MOVE_BATCH)
     const progress = batches > 1 ? toast.loading(`Moving ${ids.length} files to ${where}…`) : undefined
@@ -197,7 +204,9 @@ export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, cl
                   </button>
                 ) : <span className="w-1 shrink-0" />}
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{r.label}</span>
+                <span className="min-w-0 truncate">{r.label}</span>
+                {r.folder && <PrivateLock of={r.folder} what="folder" />}
+                <span className="flex-1" />
                 {r.count !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.count}</span>}
                 {r.folder && canWrite && (<HoverActions>
                   <FolderMenu folder={r.folder} actions={actions} index={index} open={menuFor === r.value} onOpenChange={(o) => setMenuFor(o ? r.value : null)} returnFocus={() => focusRow(i)}
@@ -231,9 +240,24 @@ function FolderMenu({ folder, actions, index, trigger, align = 'end', open, onOp
         <DropdownMenuItem onSelect={() => actions.rename(folder)}><Pencil />Rename</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.relocate(folder)}><FolderInput />Move to…</DropdownMenuItem>
         <DropdownMenuSeparator />
+        <VisibilityItem folder={folder} actions={actions} />
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(folder)}><Trash2 />Delete</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** TES-982: Make private or Make public, by the folder's own state (a folder above can keep it private all the same). */
+function VisibilityItem({ folder, actions }: { folder: AssetFolder; actions: FolderActions }) {
+  const p = useProject()
+  if (folder.ownVisibility !== 'private') return <DropdownMenuItem onSelect={() => actions.setVisibility(folder, 'private')} data-testid="folder-make-private"><Lock />Make private</DropdownMenuItem>
+  if (p.can('content:publish')) return <DropdownMenuItem onSelect={() => actions.setVisibility(folder, 'public')} data-testid="folder-make-public"><LockOpen />Make public</DropdownMenuItem>
+  return (
+    <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
+      <span className="flex items-center gap-2"><LockOpen />Make public</span>
+      <span className="pl-6 text-xs text-muted-foreground">Needs the permission to publish.</span>
+    </DropdownMenuItem>
   )
 }
 
@@ -253,8 +277,8 @@ export function FolderBreadcrumb({ value, onSelect, canWrite, actions }: { value
           {chain.map((f, i) => (
             <BreadcrumbItem key={f.id} className={cn('min-w-0', i < chain.length - 1 && 'hidden sm:inline-flex')}>
               <BreadcrumbSeparator className={cn(i < chain.length - 1 ? 'hidden sm:block' : '')} />
-              {i === chain.length - 1 ? <BreadcrumbPage className="truncate">{f.name}</BreadcrumbPage>
-                : <BreadcrumbLink asChild><button type="button" className="max-w-40 truncate" onClick={() => onSelect(f.id)}>{f.name}</button></BreadcrumbLink>}
+              {i === chain.length - 1 ? <BreadcrumbPage className="flex min-w-0 items-center gap-1.5"><span className="truncate">{f.name}</span><PrivateLock of={f} what="folder" /></BreadcrumbPage>
+                : <BreadcrumbLink asChild><button type="button" className="flex max-w-40 items-center gap-1.5" onClick={() => onSelect(f.id)}><span className="truncate">{f.name}</span><PrivateLock of={f} what="folder" /></button></BreadcrumbLink>}
             </BreadcrumbItem>
           ))}
         </BreadcrumbList>
@@ -285,7 +309,7 @@ export function SubfolderTiles({ value, onSelect, canWrite }: { value: string; o
             className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-card px-3 py-2.5 text-left text-sm shadow-xs outline-none hover:border-foreground/25 focus-visible:ring-3 focus-visible:ring-ring/50',
               over === f.id && 'border-primary/60 bg-primary/5 ring-2 ring-primary/30')}>
             <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5"><span className="truncate font-medium">{f.name}</span><PrivateLock of={f} what="folder" /></span>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-label={`${f.totalCount} files`}>{f.totalCount}</span>
           </button>
         </li>
@@ -300,16 +324,19 @@ export interface FolderActions {
   rename: (folder: AssetFolder) => void
   relocate: (folder: AssetFolder) => void
   remove: (folder: AssetFolder) => void
+  setVisibility: (folder: AssetFolder, to: Visibility) => void
 }
 type Dialogs = { kind: 'create'; parent: string | null } | { kind: 'rename'; folder: AssetFolder } | { kind: 'relocate'; folder: AssetFolder } | { kind: 'delete'; folder: AssetFolder } | null
 
 /** The folder dialogs and the actions that open them. `onDeleted` gets the deleted folder (to leave it when it is open). */
 export function useFolderActions(opts: { onCreated?: (f: AssetFolder) => void; onDeleted?: (f: AssetFolder) => void } = {}) {
   const [d, setD] = useState<Dialogs>(null)
+  const access = useVisibility()
   const actions: FolderActions = useMemo(() => ({
     create: (parent) => setD({ kind: 'create', parent }), rename: (folder) => setD({ kind: 'rename', folder }),
     relocate: (folder) => setD({ kind: 'relocate', folder }), remove: (folder) => setD({ kind: 'delete', folder }),
-  }), [])
+    setVisibility: (folder, to) => void access.setFolder(folder, to),
+  }), [access])
   const close = (o: boolean) => { if (!o) setD(null) }
   const dialogs = <>
     <NameDialog open={d?.kind === 'create' || d?.kind === 'rename'} onOpenChange={close} parent={d?.kind === 'create' ? d.parent : null} folder={d?.kind === 'rename' ? d.folder : null} onCreated={opts.onCreated} />
@@ -324,15 +351,17 @@ function NameDialog({ open, onOpenChange, parent, folder, onCreated }: { open: b
   const invalidate = useInvalidateMedia()
   const { index } = useFolderIndex(open)
   const [name, setName] = useState('')
+  const [closed, setClosed] = useState(false) // TES-982
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) setName(folder?.name ?? '') }, [open, folder])
-  const where = parent ? index.byId.get(parent)?.path : null
+  useEffect(() => { if (open) { setName(folder?.name ?? ''); setClosed(false) } }, [open, folder])
+  const above = parent ? index.byId.get(parent) : undefined
+  const where = above?.path ?? null
   const submit = async () => {
     setBusy(true)
     try {
       const m = mediaApi(p.papi.base, p.ds)
       if (folder) { await m.updateFolder(folder.id, { name }); toast.success(`Renamed to “${name.trim()}”`) }
-      else { const r = await m.createFolder(name, parent); toast.success(`Created “${r.folder.name}”`); onCreated?.(r.folder) }
+      else { const r = await m.createFolder(name, parent, closed ? 'private' : undefined); toast.success(`Created “${r.folder.name}”`); onCreated?.(r.folder) }
       invalidate(); onOpenChange(false)
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
@@ -349,6 +378,12 @@ function NameDialog({ open, onOpenChange, parent, folder, onCreated }: { open: b
             <Input id="folder-name" autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Campaigns" data-testid="folder-name" />
             <p className="text-xs text-muted-foreground">Up to 120 characters, without “/”.</p>
           </div>
+          {!folder && (above?.visibility === 'private'
+            ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Lock className="size-4 shrink-0" aria-hidden />Private because of “{above.privateBecauseOf?.name ?? above.name}”.</p>
+            : <Label className="flex items-start gap-2.5 font-normal">
+                <Checkbox checked={closed} onCheckedChange={(v) => setClosed(v === true)} className="mt-0.5" data-testid="folder-private" />
+                <span className="text-sm">Private folder<span className="block text-xs text-muted-foreground">Only members and granted tokens open the files in it and in the folders below it.</span></span>
+              </Label>)}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button disabled={busy || !name.trim() || name.trim() === folder?.name} data-testid="folder-save">{busy && <Loader2 className="animate-spin" />}{folder ? 'Rename' : 'Create'}</Button>
@@ -368,6 +403,10 @@ function DeleteFolderDialog({ open, onOpenChange, folder, onDeleted }: { open: b
   const [dest, setDest] = useState<string>(ROOT_FOLDER)
   useEffect(() => { if (open) setDest(folder?.parent ?? ROOT_FOLDER) }, [open, folder])
   const empty = !!folder && folder.assetCount === 0 && folder.folderCount === 0
+  // TES-982: where the files go decides who may open them: the dialog says it before the delete.
+  const plan = useQuery({ queryKey: [...qk.assets(p.pid, p.ds), 'folder-delete', folder?.id, dest], enabled: open && !!folder && !empty, staleTime: 0, gcTime: 0,
+    queryFn: async () => (await mediaApi(p.papi.base, p.ds).deleteFolder(folder!.id, { moveTo: dest, dryRun: true })).effect })
+  const blocked = !!plan.data && !plan.data.allowed
   const run = async () => {
     if (!folder) return
     setBusy(true)
@@ -391,9 +430,11 @@ function DeleteFolderDialog({ open, onOpenChange, folder, onDeleted }: { open: b
             <Label className="flex items-center gap-3 rounded-lg border p-3 font-normal has-[[data-state=checked]]:border-primary/60"><RadioGroupItem value={ROOT_FOLDER} />Move them to the top level</Label>
           </RadioGroup>
         )}
+        {!empty && changesAccess(plan.data) && <EffectSummary effect={plan.data} project={p} />}
+        {blocked && <p className="text-sm text-destructive" role="alert">{NEEDS_PUBLISH} Choose another folder.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={run} disabled={busy} data-testid="folder-delete-confirm">{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete folder</Button>
+          <Button variant="destructive" onClick={run} disabled={busy || blocked || (!empty && plan.isPending)} data-testid="folder-delete-confirm">{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete folder</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -422,7 +463,7 @@ export function FolderCommand({ index, value, onPick, exclude, includeAll, place
           <CommandItem value={includeAll ? 'Not in a folder' : 'Top level'} onSelect={() => onPick(ROOT_FOLDER)} data-checked={value === ROOT_FOLDER}><Inbox />{includeAll ? 'Not in a folder' : 'Top level (no folder)'}</CommandItem>
           {ordered.filter((f) => !exclude?.has(f.id)).map((f) => (
             <CommandItem key={f.id} value={`${f.path} ${f.id}`} onSelect={() => onPick(f.id)} data-checked={value === f.id} style={{ paddingLeft: `${0.5 + (f.depth - 1) * 0.875}rem` }}>
-              <Folder /><span className="min-w-0 flex-1 truncate" title={f.path}>{f.name}</span><span className="text-xs text-muted-foreground tabular-nums">{f.totalCount}</span>
+              <Folder /><span className="min-w-0 truncate" title={f.path}>{f.name}</span><PrivateLock of={f} what="folder" /><span className="flex-1" /><span className="text-xs text-muted-foreground tabular-nums">{f.totalCount}</span>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -436,6 +477,7 @@ export function MoveToDialog({ open, onOpenChange, ids, folder, onMoved }: { ope
   const p = useProject()
   const { index, isLoading } = useFolderIndex(open)
   const move = useMoveAssets()
+  const access = useVisibility()
   const invalidate = useInvalidateMedia()
   const [busy, setBusy] = useState(false)
   // A folder cannot move into itself or below itself.
@@ -450,8 +492,11 @@ export function MoveToDialog({ open, onOpenChange, ids, folder, onMoved }: { ope
     setBusy(true)
     try {
       if (folder) {
-        await mediaApi(p.papi.base, p.ds).updateFolder(folder.id, { parent: to })
-        toast.success(`Moved “${folder.name}” to ${to === ROOT_FOLDER ? 'the top level' : `“${index.byId.get(to)?.name}”`}`)
+        const where = to === ROOT_FOLDER ? 'the top level' : `“${index.byId.get(to)?.name}”`
+        const m = mediaApi(p.papi.base, p.ds)
+        if (!(await access.confirmChange((await m.updateFolder(folder.id, { parent: to, dryRun: true })).effect, `Move “${folder.name}” to ${where}?`, 'Move'))) return
+        await m.updateFolder(folder.id, { parent: to })
+        toast.success(`Moved “${folder.name}” to ${where}`)
         invalidate(); onOpenChange(false); onMoved?.()
       } else if (await move(ids ?? [], to, index)) { onOpenChange(false); onMoved?.() }
     } catch (e) { toastError(e) } finally { setBusy(false) }
@@ -462,7 +507,7 @@ export function MoveToDialog({ open, onOpenChange, ids, folder, onMoved }: { ope
       <DialogContent className="gap-3 p-0 sm:max-w-md" data-testid="move-to-dialog">
         <DialogHeader className="px-5 pt-5">
           <DialogTitle>Move {what} to…</DialogTitle>
-          <DialogDescription>{folder ? 'Its files and folders come along.' : 'Only the folder changes: URLs and the documents that use the files stay the same.'}</DialogDescription>
+          <DialogDescription>{folder ? 'Its files and folders come along.' : 'URLs and the documents that use the files stay the same. Files in a private folder are private.'}</DialogDescription>
         </DialogHeader>
         <div className={cn('border-t', busy && 'pointer-events-none opacity-60')}>
           {isLoading ? <div className="space-y-2 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-7" />)}</div> : <FolderCommand index={index} onPick={pick} exclude={exclude} />}

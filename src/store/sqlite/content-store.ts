@@ -145,6 +145,8 @@ export class SqliteContentStore implements ContentStore {
     return g
   }
 
+  isLoaded(ds: Dataset): boolean { return this.#cache.has(ds.id) }
+
   load(ds: Dataset): Map<string, Doc> {
     const m = this.#load(ds)
     this.hooks.afterLoad.run(ds, m)

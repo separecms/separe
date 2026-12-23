@@ -226,7 +226,8 @@ test('a crash halfway is finished later: after the copy, and after the documents
   assert.deepEqual(refsOf('crash2'), [`private-${two._id}`])
   assert.equal(jobs().length, 1)
   assert.match(String(jobs()[0].moved), new RegExp(two._id))
-  assert.equal((await get(publicFile(two._id))).status, 200, 'the old blob is still there')
+  assert.ok(h.app.blobs.exists(h.app.blobKey(h.pid, String(two.path))), 'the old blob is still there')
+  assert.equal((await get(publicFile(two._id))).status, 404, 'and no longer served: no asset names it')
   follow.onStep = undefined
   await follow.resume()
   assert.equal(jobs().length, 0)

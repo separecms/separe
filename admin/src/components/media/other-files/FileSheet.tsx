@@ -42,6 +42,8 @@ export function FileSheet({ id, onOpenChange, sources, onCopy, onDelete }: {
               <Fact label="Uploaded">{f.createdAt ? fullDate(f.createdAt) : '—'}</Fact>
               <Fact label="Uploaded by">{f.uploadedBy?.name ?? '—'}</Fact>
               <Fact label="State">{STATE_HINTS[f.state]}</Fact>
+              {/* TES-982: the files of private documents are private in the same sense as a private file of the library. */}
+              {f.private && <Fact label="Visibility">Private{f.usedIn[0]?.kind === 'document' ? `, follows the document “${f.usedIn[0].label ?? f.usedIn[0].documentId}”` : ''}</Fact>}
               <Fact label="Dataset"><span className="font-mono text-xs">{f.dataset}</span></Fact>
               <Fact label="Used in">
                 {f.usedIn.length ? (

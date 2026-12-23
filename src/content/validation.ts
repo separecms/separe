@@ -12,11 +12,11 @@ import { validateDocument, type ValidationContext } from '../schema/validate.ts'
 import type { TypeDef, ValidationResult } from '../schema/types.ts'
 import { normalizeDocument, type NormalizeCtx } from './normalize.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
-import { canReadPrivate } from './visibility.ts' // WS-I
-import { can, type Access } from '../auth/permissions.ts' // TES-482 (N3)
+import { canReadPrivate, isPrivateLibraryFile } from './visibility.ts' // WS-I; TES-982
+import { can, PRIVATE_MEDIA, scopeReads, type Access } from '../auth/permissions.ts' // TES-482 (N3); TES-982
 import { sameUniquenessScope } from '../schema/i18n.ts' // WS-C
 import { siteIds, siteLocales } from './i18n.ts'
-import { ContentViews } from './views.ts'
+import { ContentViews, collectRefs } from './views.ts'
 import { SavedViewStore, datasetScope } from '../views/store.ts' // TES-522: linked views name a saved view
 import { baseOf, draftOf, isDraftId, type Ctx, type WriteHooks } from './types.ts'
 
@@ -44,6 +44,13 @@ const STRAY_WARNING_CODES: ReadonlySet<string> = new Set(['unknown_field', 'unkn
 export function sameUniqueScope(def: TypeDef | undefined, a: Obj, b: Obj, defaultLocale: string): boolean {
   return isTemplate(a) === isTemplate(b) && sameUniquenessScope(def, a, b, defaultLocale)
 }
+
+/** What the validator reads of a referenced document (ValidationContext.lookup). */
+const targetOf = (d: Doc): NonNullable<ReturnType<ValidationContext['lookup']>> => ({
+  _type: d._type, mimeType: d.mimeType as string | undefined, size: typeof d.size === 'number' ? d.size : undefined, ...(isPrivateLibraryFile(d) ? { privateFile: true } : {}),
+  ...(d._type === 'separe.imageAsset' ? { altText: d.altText as string | undefined, altTextI18n: d.altTextI18n as Record<string, string> | undefined } : {}), // OO: alt inheritance
+  ...(d._type === 'separe.fileAsset' && typeof (d.metadata as { duration?: unknown } | undefined)?.duration === 'number' ? { duration: (d.metadata as { duration: number }).duration } : {}), // audio-field: maxDuration
+})
 
 export class ContentValidation extends ContentViews {
   /** WS-A plugins (set by the plugin runtime). */
@@ -190,9 +197,7 @@ export class ContentValidation extends ContentViews {
       },
       lookup: (id) => {
         const d = state(id) ?? (forPublish ? undefined : state(draftOf(id)))
-        return d ? { _type: d._type, mimeType: d.mimeType as string | undefined, size: typeof d.size === 'number' ? d.size : undefined,
-          ...(d._type === 'separe.imageAsset' ? { altText: d.altText as string | undefined, altTextI18n: d.altTextI18n as Record<string, string> | undefined } : {}), // OO: alt inheritance
-          ...(d._type === 'separe.fileAsset' && typeof (d.metadata as { duration?: unknown } | undefined)?.duration === 'number' ? { duration: (d.metadata as { duration: number }).duration } : {}) } : undefined // audio-field: maxDuration
+        return d ? targetOf(d) : undefined
       },
       isUnique: (type, path, value, selfBase, self) => {
         if (this.routes?.uniqueExempt(project, type, path)) return true // WS-K: routed types are unique by resolved URL instead
@@ -245,6 +250,21 @@ export class ContentValidation extends ContentViews {
     }
   }
 
+  /**
+   * TES-982: the private library files a document uses that the caller may not see (a token without the grant), or null
+   * when there are none. `held`: the published version uses them already, so the caller's change does not put them there;
+   * the others count as missing for this caller, whether they exist or not.
+   */
+  unseenFiles(ctx: Ctx, d: Doc): { held: Set<string>; missing: Set<string> } | null {
+    if (scopeReads(ctx.access, PRIVATE_MEDIA, true) || !this.mediaFiles(ctx.ds).closed.size) return null
+    const raw = this.store.load(ctx.ds)
+    const used = collectRefs(d).map((r) => r.id).filter((id) => { const f = raw.get(id); return !!f && isPrivateLibraryFile(f) })
+    if (!used.length) return null
+    const live = typeof d._id === 'string' ? raw.get(baseOf(d._id)) : undefined
+    const before = new Set(live && this.canRead(ctx, live) ? collectRefs(live).map((r) => r.id) : [])
+    return { held: new Set(used.filter((id) => before.has(id))), missing: new Set(used.filter((id) => !before.has(id))) }
+  }
+
   validateDocs(ctx: Ctx, docs: Obj[], opts: { forPublish?: boolean; schema?: SchemaIndex } = {}): (ValidationResult & { id: string })[] {
     const schema = opts.schema ?? this.schemas.get(ctx.project.id)
     const raw = this.store.load(ctx.ds)
@@ -258,13 +278,14 @@ export class ContentValidation extends ContentViews {
       ? this.validationContext(ctx.project, schema, (id) => { const d = raw.get(id); return vis(d) ? d : undefined }, function* () { for (const d of raw.values()) if (vis(d)) yield d }, !!opts.forPublish, (t) => rawView.byType(t).filter(vis))
       : this.validationContext(ctx.project, schema, (id) => raw.get(id), () => raw.values(), !!opts.forPublish, (t) => rawView.byType(t), undefined, ctx.ds)
     return docs.map((d) => {
+      const files = this.unseenFiles(ctx, d as Doc)
       if (scoped && typeof d._type === 'string' && schema.get(d._type) && !ASSET_TYPES.has(d._type) && !this.canRead(ctx, d as Doc)) {
         return { id: String(d._id ?? ''), valid: false, warnings: [], errors: [{ path: '_type', keyedPath: '_type', code: 'type_not_readable', level: 'error' as const,
           message: `Documents of type "${d._type}" are outside your read scope and are not validated`, hint: 'Validate only types your role or token can read (get_schema lists them)' }] }
       }
       const copy = clone(d)
       normalizeDocument(copy, this.normalizeCtx(ctx.project))
-      const r = validateDocument(copy, schema, vctx)
+      const r = validateDocument(copy, schema, files?.held.size ? { ...vctx, lookup: (id) => (files.held.has(id) ? targetOf(raw.get(id)!) : vctx.lookup(id)) } : vctx)
       // WS-K: URL conflicts / broken parent chains of routed types (drafts are checked by lookup; publish gets a 409).
       const extra = this.routes && typeof copy._type === 'string' ? this.routes.issues(ctx, copy as Doc) : []
       // TES-858: an issue on a private field carries no `received` value for readers without content:private-fields.

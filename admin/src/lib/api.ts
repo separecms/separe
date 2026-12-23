@@ -137,7 +137,7 @@ export function projectApi(pid: string) {
         query: { filename: file.name, private: opts.private ? 1 : undefined, accept: opts.accept || undefined, maxSize: opts.maxSize || undefined } })
     },
     /** The server fetches the URL (through its guard against private addresses). TES-723: `kind`, `private`, `altText` for pasted images. */
-    importUrl: (ds: string, url: string, opts: { kind?: 'image' | 'file'; private?: boolean; altText?: string } = {}) => api<{ document: AssetDoc }>(`${base}/assets/import/${ds}`, { body: { url, ...opts } }),
+    importUrl: (ds: string, url: string, opts: { kind?: 'image' | 'file'; private?: boolean; visibility?: 'public' | 'private'; altText?: string } = {}) => api<{ document: AssetDoc }>(`${base}/assets/import/${ds}`, { body: { url, ...opts } }),
     deleteAsset: (ds: string, id: string) => api(`${base}/assets/${ds}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     project: () => api<ProjectInfo>(inst),
     patchProject: (patch: unknown) => api(inst, { method: 'PATCH', body: patch }),

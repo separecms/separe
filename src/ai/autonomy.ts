@@ -13,7 +13,7 @@
 // private content of the project's members (src/ai/runtime/taint.ts). M1 uses
 // suggest (the assistant) and approve; `auto` exists so the floor is tested at every level (an admin can set it on a
 // custom agent in M2, only when the agent's role may publish).
-import { covers } from '../mcp/policy.ts'
+import { askedBy, covers } from '../mcp/policy.ts'
 import type { ToolAnnotations } from '../mcp/registry.ts'
 
 // TES-773: trust per action. An agent's `trust` maps a tool name or a policy entry (a group such as content.write or
@@ -50,7 +50,7 @@ export function trustOverride(autonomy: Autonomy, requireApproval: readonly stri
     if (autonomy === 'suggest' && level === 'propose') continue
     const t = toolOf(entry)
     const facts = { name: entry, group: t?.group ?? entry, readOnly: false, also: t?.also }
-    const by = requireApproval.find((e) => covers(e, facts))
+    const by = askedBy(requireApproval, facts)
     if (by) return { entry, level, by }
   }
   return null
@@ -164,14 +164,14 @@ export function decideCall(autonomy: Autonomy, t: RuntimeToolFacts, run: RunFact
   if (readOnly(t)) {
     // TES-551 (M3, security review): a read that reaches outside Separe (an embed, a geocoder, a preview fetch) is held
     // by the ask-first list like a write ("writes", its group or its name), as MCP agent policies hold it.
-    if (t.egress && requireApproval.some((e) => covers(e, { name: t.name, group: t.group, readOnly: false, also: t.also }))) return { kind: 'approval', floor: null }
+    if (t.egress && askedBy(requireApproval, { name: t.name, group: t.group, readOnly: false, also: t.also })) return { kind: 'approval', floor: null }
     return { kind: 'run' }
   }
   const facts = { name: t.name, group: t.group, readOnly: false, also: t.also }
   const level = trustOf(o.trust, facts)
   if (autonomy === 'suggest' && !(level && level !== 'propose' && o.raise !== false)) return { kind: 'propose' }
   // TES-551 review: approve and auto alike: the ask-first list holds (the starter's policy is part of it).
-  if (requireApproval.some((e) => covers(e, facts))) return { kind: 'approval', floor: null }
+  if (askedBy(requireApproval, facts)) return { kind: 'approval', floor: null }
   if (level === 'propose') return { kind: 'propose' }
   return level === 'notify' ? { kind: 'run', notify: true } : { kind: 'run' }
 }

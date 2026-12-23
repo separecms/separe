@@ -6,6 +6,7 @@ import { SchemaIndex } from '../schema/builtins.ts'
 import { checkSchema } from '../schema/meta.ts'
 import { validateDocument } from '../schema/validate.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
+import { isPrivateLibraryFile } from '../content/visibility.ts' // TES-982
 
 const OPTIONS_TYPE = 'pluginOptions'
 const DISALLOWED = new Set(['reference', 'file', 'slug', 'block'])
@@ -109,7 +110,7 @@ export function resolveImageOptions(fields: FieldDef[], value: Obj, find: AssetF
   const image = (v: unknown) => {
     const ref = isObj(v) && isObj(v.asset) && typeof v.asset._ref === 'string' ? v.asset._ref : null
     const a = ref ? find(ref) : null
-    if (!isObj(v) || !a || a.private === true || typeof a.url !== 'string') return v
+    if (!isObj(v) || !a || a.private === true || isPrivateLibraryFile(a as never) || typeof a.url !== 'string') return v
     const dims = isObj(a.metadata) && isObj(a.metadata.dimensions) ? a.metadata.dimensions : {}
     return { ...v, url: a.url, ...(typeof dims.width === 'number' ? { width: dims.width } : {}), ...(typeof dims.height === 'number' ? { height: dims.height } : {}), alt: typeof v.alt === 'string' && v.alt ? v.alt : typeof a.altText === 'string' ? a.altText : '' }
   }

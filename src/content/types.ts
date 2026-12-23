@@ -79,6 +79,12 @@ export interface WriteOptions { dryRun?: boolean; strict?: boolean; transactionI
   notes?: boolean
   /** TES-560: a change made to many documents at once (bulk actions): a person's write here is not a review of AI content. */
   notReview?: boolean
+  /**
+   * TES-982: set by the media library alone (src/media/library.ts): the write may set `_visibility` of assets and make a
+   * private file public by moving it. Any other write of an asset keeps its visibility, and is refused when a changed
+   * `folder` would open the file: that is decided, with its permission and its approval, in the library.
+   */
+  media?: boolean
   /** TES-622: set by the archive import alone (src/dataops/import.ts): one transaction of up to this many mutations (default 1000). */
   maxMutations?: number
   /**

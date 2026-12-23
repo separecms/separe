@@ -34,6 +34,7 @@ export TOKEN=<token>
 - [Media library: images](images-and-media/images.md): images in documents (the media chooser, galleries), alt text, transform parameters, named presets, hotspot and crop, the image URL builder, placeholders and colours.
 - [Media library: image delivery](images-and-media/delivery.md): the media host, the width ladder, Next.js images, sizes before the first visitor, image optimization, running without a CDN and a CDN in front of images.
 - [Media library: files, video and audio](images-and-media/video-and-audio.md): files and PDFs, video and audio fields with their players, and transcripts.
+- [Media library: private files and folders](images-and-media/private-files.md): who opens a private file, private folders, permissions, and what agents may do
 - [Media library: other files and privacy](images-and-media/other-files-and-privacy.md): Other files (comment attachments, form uploads, private files), photo metadata, private datasets and private files.
 
 ## Media for agents
@@ -55,6 +56,7 @@ Every argument is in the [MCP tools reference](../reference/mcp-tools/media.md).
   - `{ version }`: an earlier version, current again ([Versions](images-and-media/library.md#versions));
   - `{ edit }`: rotate, flip, crop or scale down ([Editing an image](images-and-media/library.md#editing-an-image)).
 - **Folders:** `list_asset_folders` returns the tree with file counts. `update_asset_folder` changes it (`action`: `create`, `rename`, `move` or `delete`; `delete` with `moveTo`, `dryRun` and `confirm: true`). `update_assets { ids, folder }` moves files. See [Folders](images-and-media/library.md#folders).
+- **Visibility:** `upload_asset`, `update_assets` and `update_asset_folder` make files and folders [private or public](images-and-media/private-files.md#for-agents). Making media public waits for a person.
 - **Storage:** `get_media_stats` returns the [storage overview](images-and-media/library.md#storage-overview) of a dataset, with `usageCount` and `optimizable` on the largest files.
 - **Look-alikes:** `list_similar_assets` returns the library images that look like one image, nearest first, with `distance` and `similarity` ([Near-duplicates](images-and-media/library.md#near-duplicates)).
 - **Sizes ahead:** `call_api` `POST /p/<project>/v1/assets/<dataset>/warm`, with `dryRun: true` first ([Warm on demand](images-and-media/delivery.md#warm-on-demand)).
@@ -128,6 +130,7 @@ Invalid values are refused with `400 invalid_media_settings`. Its `hint` lists e
   - `optional`: not flagged;
   - `warn`: a validation warning, publishing works;
   - `required`: publishing fails.
+- **`newFiles`** (default `"public"`, **New files are** in the Studio): `private` makes files uploaded from now on [private](images-and-media/private-files.md#new-files-are-private).
 - **`inlinePdf`** (default `false`): show PDFs inline when linked from other sites ([Files, PDFs and video](images-and-media/video-and-audio.md#files-pdfs-and-video)).
 - **`presets`** (default none): [named presets](images-and-media/images.md#named-presets), `{ "<name>": "<parameters>" }`.
 - **`transforms.mode`** (default `"any"`): `"presets"` serves public images through [presets only](images-and-media/images.md#presets-only).

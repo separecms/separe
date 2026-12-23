@@ -16,6 +16,7 @@
 //              write egresses unless its route is known to stay inside Separe, a read when it reaches outside; its body
 //              on the document actions and mutations routes destroys what the same actions and mutations would
 import { isObj } from '../../lib/json.ts'
+import { routePathOf } from '../../lib/route-path.ts'
 import { callApiEffects } from '../../mcp/api.ts'
 
 /** Document and release actions that destroy data. */
@@ -34,7 +35,7 @@ export function callEffects(published: (id: string) => boolean, tool: string, ar
   if (tool === 'call_api') {
     const e = callApiEffects(args)
     // TES-935: the document actions and mutations routes delete by their body, as run_document_actions and mutate do.
-    const route = /\/data\/(actions|mutate)\/[^/?]+(\?|$)/.exec(typeof args.path === 'string' ? args.path : '')?.[1]
+    const route = /\/data\/(actions|mutate)\/[^/?]+(\?|$)/.exec(routePathOf(args.path))?.[1]
     const inner = route && isObj(args.body) ? callEffects(published, route === 'actions' ? 'run_document_actions' : 'mutate', args.body) : null
     return { egress: e.egress, destroys: e.destroys || !!inner?.destroys, exposes: false, launches: false }
   }

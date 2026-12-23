@@ -7,7 +7,7 @@ import { SchemaIndex, ASSET_TYPES } from '../schema/builtins.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { inverseDecls } from '../schema/inverse.ts' // TES-482
 import { computedFields, computedReads } from '../schema/computed.ts' // TES-482 (N2)
-import { can, scopeReads, isSystemType, type Access } from '../auth/permissions.ts'
+import { can, scopeReads, isMediaType, isSystemType, type Access } from '../auth/permissions.ts'
 import { DEFAULT_STATUSES, type FormStatus, type Visibility } from '../forms/types.ts'
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { NOTE_TYPES } from '../notes/model.ts' // TES-586
@@ -89,6 +89,16 @@ export const inheritsVisibility = (t: TypeDef | undefined): boolean => hasDocume
 /** Private asset documents carry `private: true` (server-managed; clients cannot set it). */
 export const isPrivateAsset = (d: { _type: string; private?: unknown }): boolean => ASSET_TYPES.has(d._type) && d.private === true
 
+/**
+ * TES-982: a file of the media library that is private: itself (`_visibility`) or through a folder above it
+ * (`_inheritedVisibility`, kept current by every commit: src/media/visibility.ts). Private wins: a private folder has no
+ * public exceptions, and a file in a public folder keeps its own state. The one rule for files; isPrivateDoc asks it, so
+ * every read path does. Not to be confused with isPrivateAsset (files kept in private storage: form uploads, files of
+ * private documents), which are not part of the library.
+ */
+export const isPrivateLibraryFile = (d: object): boolean =>
+  ASSET_TYPES.has((d as { _type?: string })._type ?? '') && (d as { private?: unknown }).private !== true && (ownVisibility(d) === 'private' || inheritedVisibility(d) === 'private')
+
 /** TES-455: a document's own `_visibility` when it is valid, else undefined (the type default applies). */
 export function ownVisibility(d: object): Visibility | undefined {
   const v = (d as { _visibility?: unknown })._visibility
@@ -120,7 +130,7 @@ export function isPrivateDoc(d: Doc | { _type: string; private?: unknown; _visib
   const def = p.perDocument.get(d._type)
   // TES-477: its own choice, else what it inherits down the page tree, else the type default.
   if (def) return (ownVisibility(d) ?? (p.inheriting.has(d._type) ? inheritedVisibility(d) : undefined) ?? def) === 'private'
-  return isPrivateAsset(d)
+  return isPrivateAsset(d) || isPrivateLibraryFile(d)
 }
 
 /** TES-455: the effective visibility of a document of type `t` (the API and the Studio show it). */
@@ -185,7 +195,7 @@ export const hidesForms = (a: Access, p: Privacy, dataset?: string): boolean => 
  * `dataset`, content:read anywhere in the project counts. TES-865: form types also need content:private-fields.
  */
 export function canReadTypeIn(a: Access, p: Privacy, type: string, dataset?: string, content: 'any' | 'private' = 'any'): boolean {
-  if (isSystemType(type)) return true
+  if (isSystemType(type) && (content === 'any' || !isMediaType(type))) return true
   const privateOnly = content === 'private' || p.types.has(type) || unknownType(p, type) // TES-914
   if (!(dataset !== undefined ? canReadPrivate(a, dataset) : a.perms.has('content:read'))) return !privateOnly
   return scopeReadsIn(a, p, type, privateOnly, dataset)

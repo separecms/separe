@@ -187,6 +187,19 @@ test('checks before effects: no assets:write means nothing is saved, not even th
   assert.ok(!(await h.call('GET', `/v1/projects/${h.pid}/schema`)).text.includes('reviewPages'), 'the type was not created')
 })
 
+test('TES-982: the files of an import are private where the project makes new files private', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const set = async (newFiles: string) => assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}`, { body: { settings: { media: { newFiles } } } })).status, 200)
+  await set('private')
+  try {
+    const r = await imp(writeZip([{ path: `Map ${ID(61)}.md`, data: `# Map\n\n![x](Map%20${ID(61)}/a.png)` }, { path: `Map ${ID(61)}/a.png`, data: png }]))
+    assert.equal(r.json.assets?.uploaded, 1, r.text)
+    const files = (await h.call('GET', `${P}/assets/production?visibility=private`)).json.assets as { url: string }[]
+    assert.equal(files.length, 1)
+    assert.equal((await h.call('GET', new URL(files[0].url).pathname, { anonymous: true })).status, 403)
+  } finally { await set('public') }
+})
+
 test('MCP: import_notion is annotated destructive (a re-import replaces drafts)', async () => {
   const token = await h.token(['content:read', 'content:write'])
   const r = await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })

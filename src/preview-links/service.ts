@@ -35,7 +35,7 @@ import { can, personOf } from '../auth/permissions.ts'
 import { baseOf, draftOf } from '../content/types.ts'
 import { documentTitle } from '../schema/title.ts'
 import { encryptSecret, decryptSecret, isEncrypted, secretKeyMaterial } from '../lib/secrets.ts'
-import { isPrivateDoc, isPrivateType, privacyOf } from '../content/visibility.ts'
+import { isPrivateDoc, isPrivateLibraryFile, isPrivateType, privacyOf } from '../content/visibility.ts'
 import { releases } from '../releases/service.ts'
 import { previewLinkSettings } from './settings.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
@@ -147,7 +147,7 @@ export class PreviewLinks {
    */
   linkReads(ctx: Ctx, doc: Doc | undefined, as: 'target' | 'reference' | 'asset'): doc is Doc {
     if (!doc || !this.app.content.canRead(ctx, doc)) return false
-    if (as === 'asset') return true
+    if (as === 'asset') return !isPrivateLibraryFile(doc) // TES-982: a link is open to anyone who has it
     // TES-556 (security review S3): a restricted document shows on a link (as its target, in a release, by its title as
     // a reference) only while the link's maker has full access to it: a link shares it with anyone who has the URL.
     if (hidesReads(this.app.sharing.listsOf(ctx.ds, doc)) && this.app.sharing.levelOn(ctx, doc) !== 'full') return false // TES-852: a lock hides nothing

@@ -17,6 +17,7 @@ import type { Principal } from '../../auth/permissions.ts'
 import { isSuperadmin } from '../../auth/permissions.ts'
 import type { GlobalTool, Tool } from '../../mcp/registry.ts'
 import { SepareError } from '../../lib/errors.ts'
+import { routePathOf } from '../../lib/route-path.ts'
 import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { agents } from '../../agent/index.ts'
 import { providerForPurpose } from '../instance.ts'
@@ -125,7 +126,7 @@ function asInstanceTool(g: GlobalTool, role: InstanceRole): Tool {
     }
     if (g.name === 'call_api') {
       const method = String(a?.method ?? 'GET').toUpperCase()
-      const path = String(a?.path ?? '')
+      const path = routePathOf(a?.path)
       if (method === 'DELETE' || IRREVERSIBLE_PATH.test(path) || g.confirmFor?.(a)) {
         throw new SepareError(403, 'assistant_irreversible', 'The assistant does not make deletions or other changes that cannot be undone', { details: { method, path }, hint: 'Tell the person where to do it in the Studio (Server admin, the organization\'s settings)' })
       }

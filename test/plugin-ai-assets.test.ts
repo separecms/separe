@@ -445,6 +445,48 @@ test('TES-547: an AI edit saved as the next version through replace; ai:use, sco
   app.admin.updateProject(pid, { settings })
 })
 
+test('TES-982: an AI edit of a private image is private: saved at once, as a candidate later, and when only its folder is private', async () => {
+  await configure({ provider: 'mock', maxImagesPerDay: 0 })
+  const settings = app.admin.project(pid)!.settings as any
+  app.admin.updateProject(pid, { settings: { ...settings, ai: { ...(settings.ai ?? {}), privateMedia: true } } })
+  const A = `/p/${pid}/v1/assets/production`
+  const make = async (prompt: string) => (await call('POST', plug('/generate'), { prompt, save: true })).json.assets[0].asset._id as string
+  const update = async (ids: string[], change: Record<string, unknown>) => assert.equal((await call('POST', `${A}/bulk`, { action: 'update', ids, ...change })).status, 200)
+  const state = async (id: string) => (await call('GET', `${A}/${id}`)).json.asset.visibility
+  const closed = async (id: string) => { assert.equal(await state(id), 'private'); assert.equal((await anon('GET', new URL((await getAsset(id)).url).pathname)).status, 403) }
+  const edit = async (assetId: string, body: Record<string, unknown> = {}) => { const r = await call('POST', plug('/edit'), { assetId, operation: 'variation', ...body }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json }
+  try {
+    const own = await make('A secret prototype'), inside = await make('A secret drawing')
+    await update([own], { visibility: 'private' })
+    const folder = (await call('POST', `${A}/folders`, { name: 'Prototypes', visibility: 'private' })).json.folder.id
+    await update([inside], { folder })
+    for (const id of [own, inside]) {
+      for (const [operation, extra] of [['variation', {}], ['remove-background', {}], ['extend', { aspectRatio: '16:9' }]] as const) {
+        const saved = (await edit(id, { operation, ...extra, save: true })).assets[0].asset
+        assert.equal(saved.visibility, 'private', operation)
+        await closed(saved._id)
+      }
+    }
+    // A candidate remembers that its source was private, also when the source is public by the time it is saved.
+    for (const change of [{}, { visibility: 'public' }]) {
+      const id = await make(`A draft poster ${Object.keys(change).length}`)
+      await update([id], { visibility: 'private' })
+      const gen = (await edit(id)).generationId
+      if ('visibility' in change) await update([id], change)
+      const later = await call('POST', plug('/save'), { generationId: gen, index: 0 })
+      assert.equal(later.status, 200, JSON.stringify(later.json))
+      await closed(later.json.asset._id)
+    }
+    // The other way round: public at the edit, private when the candidate is saved.
+    const turned = await make('A picture that turns private'), gen = (await edit(turned)).generationId
+    await update([turned], { visibility: 'private' })
+    await closed((await call('POST', plug('/save'), { generationId: gen, index: 0 })).json.asset._id)
+    // A public source makes a public file.
+    const open = await make('A public poster')
+    assert.equal(await state((await edit(open, { save: true })).assets[0].asset._id), 'public')
+  } finally { app.admin.updateProject(pid, { settings }) }
+})
+
 // ------------------------------------------------------------------------------------------------ SSRF and size guards
 
 test('SSRF guards: provider URLs only from the adapter hosts, https only, private addresses refused', async () => {

@@ -43,6 +43,8 @@ Restore the version from before, then publish it. See [See what changed and rest
 
 ## Common questions
 
+**The Studio says that a file is private.** The page uses a file that only your team sees. **Make public and publish** opens it for everybody. **Publish anyway** publishes the page without it. See [Keep a file private](upload-files.md#keep-a-file-private).
+
 **The Publish button is grey.** Point at it to read why. Often a field is missing or nothing changed.
 
 **The button says "Schedule" or "Request review".** The date of the post is in the future, or your project asks for a review first. See [Schedule a post](schedule.md) and [Ask for a review and approve](review.md).

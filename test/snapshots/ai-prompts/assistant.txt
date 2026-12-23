@@ -592,6 +592,13 @@ Document types:
      "type": "string",
      "description": "A field accept list, e.g. \"image/*,.pdf\""
     },
+    "visibility": {
+     "type": "string",
+     "enum": [
+      "public",
+      "private"
+     ]
+    },
     "folder": {
      "type": "string",
      "description": "Folder id, path or \"root\""
@@ -1470,7 +1477,7 @@ Document types:
  },
  {
   "name": "update_assets",
-  "description": "Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). set: the fields to change (null or \"\" clears one); title, altText, altTextI18n, description, tags (replaces the list), hotspot and crop describe one file and need exactly one id. addTags and removeTags change each tag list; creditLine, license and source in set apply to every id; folder moves the files (list_asset_folders). Returns { updated, unchanged, changes: [{ id, fields }], transactionId, dryRun }, and asset for one id. Write alt text that describes the image for screen readers.",
+  "description": "Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). set: the fields to change (null or \"\" clears one); title, altText, altTextI18n, description, tags (replaces the list), hotspot and crop describe one file and need exactly one id. addTags and removeTags change each tag list; creditLine, license and source in set apply to every id; folder moves the files (list_asset_folders). visibility \"private\" closes files (403 for the public). Opening them, also by a move out of a private folder, needs content:publish and by default a person's approval. dryRun: effect counts the changes and names published documents that lose a file. Returns { updated, unchanged, changes: [{ id, fields }], transactionId, dryRun }, and asset for one id. Write alt text that describes the image for screen readers.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1601,6 +1608,13 @@ Document types:
     "folder": {
      "type": "string",
      "description": "Move every asset into this folder (the earlier versions of a file in use come along): a folder id (fld_…), a path of names from the top level such as \"Brand/Campaign\" (case-insensitive), or \"root\" for the top level"
+    },
+    "visibility": {
+     "type": "string",
+     "enum": [
+      "public",
+      "private"
+     ]
     },
     "dryRun": {
      "type": "boolean",
@@ -1748,7 +1762,15 @@ Document types:
     },
     "private": {
      "type": "boolean",
-     "description": "A private file, for a note or a private document"
+     "description": "A file outside the library, for a note or a private document"
+    },
+    "visibility": {
+     "type": "string",
+     "description": "private: only members and granted tokens open it",
+     "enum": [
+      "public",
+      "private"
+     ]
     },
     "dataset": {
      "type": "string",

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Validation codes
@@ -201,7 +201,7 @@ A value the document already holds stays editable:
 - **`integrity_move_refused`** (422): a [data clean-up](../guides/data-integrity.md) was asked to move an unknown value to a field that does not accept it. The stored version is skipped with this reason. Move the value to a field of a matching type (`moveTargets` of the check lists them), or remove it.
 - **`type_not_readable`**: raised by `POST /data/validate` and MCP `validate_documents`. The type is outside the principal's read scope: a type scope (`types.read`) that does not name it, such as a custom role's read list or a token without the private type. The document is not validated, so uniqueness and reference checks cannot reveal hidden documents.
 - **`not_found`**: MCP `validate_documents` with an id that matches no document the caller can read. The id is in the result with `valid: false`. A plain id validates the document's draft when it has one, else the published version; `drafts.<id>` validates only the draft.
-- **`asset_missing`**: also raised when an `image` field points at an asset that is not an image.
+- **`asset_missing`**: also raised when an `image` field points at an asset that is not an image, and for a private file of the media library when the token may not see it ([Who opens a private file](../guides/images-and-media/private-files.md#who-opens-a-private-file)). A page whose published version already uses the file stays valid.
 - **`asset_too_large`**: `options.maxSize` is in bytes. `received` is the size.
 - **`alt_text_missing`**: an image counts as having alt text when it has its own `alt`, or the asset has alt text in the document's language. The language falls back as usual, then to the asset's default `altText`. This is the resolver of `separe::imageAlt`. One issue per image:
   - when the schema declares the `alt` sub-field `required`, the issue is an error at `alt`, and the rule's `message` is kept;
@@ -219,6 +219,7 @@ A value the document already holds stays editable:
 | `localization_shape` | A localized value is plain, or a plain value is a locale map. |
 | `deprecated_field` | A field marked `deprecated` has a value. |
 | `reference_missing` | As above, for drafts and weak references. |
+| `asset_private` | A document that reaches the website uses a private file of the media library. |
 | `table_uneven_rows` | A `table` has rows with different numbers of cells. |
 | `code_line_out_of_range` | A `code` value highlights a line past the end of its code. |
 | `markdown_flattened` | Markdown sent to a Portable Text field had something the field has no block for, so it was stored as text. |
@@ -228,6 +229,7 @@ A value the document already holds stays editable:
 - **`missing_translation`**: only for non-default locales, and only for the locales the document's sites serve (`_sites`; a site without its own language list serves all).
 - **`localization_shape`**: a localized field holds a plain value, or a non-localized field holds a locale map. Reads are lenient, and the next write normalizes the value.
 - **`deprecated_field`**: the message carries the deprecation reason.
+- **`asset_private`**: publishing works, and readers do not get the file. `received` is the asset id. Not raised in private documents and private datasets ([On a published page](../guides/images-and-media/private-files.md#on-a-published-page)).
 - **`table_uneven_rows`**: reported at the first row that differs from the widest. The `hint` says to give every row the same number of cells (`""` for an empty cell).
 - **`code_line_out_of_range`**: the line numbers are kept. The `hint` names the valid range.
 - **`markdown_flattened`**: one warning per block and construct, at the block's `path`. `received` names the construct: `code block`, `table`, `image`, `horizontal rule`, `html`, `footnote`, `link reference` or `shortcode`. The `hint` says what to send instead, or which member to add to the field. Dry runs report it too ([Markdown: what the server converts](../guides/migrating/markdown.md#what-the-server-converts)).

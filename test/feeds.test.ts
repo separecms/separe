@@ -488,3 +488,17 @@ test('an author without a page of their own links to the first url field of thei
   const atom = (await anon(`${F()}/feed.atom?site=main&type=post`)).text
   assert.match(atom, /<author><name>Guest Writer<\/name><uri>https:\/\/guest\.example\/me<\/uri><\/author>/)
 })
+
+test('TES-982: a feed does not carry an image that is private in the media library', async () => {
+  const name = assetId.split('-')[1]
+  const xml = async () => (await anon(`${F()}/feed.xml?site=main`)).text
+  const before = await xml()
+  const set = async (visibility: string) => { const r = await call('POST', `/p/${pid}/v1/assets/production/bulk`, { body: { action: 'update', ids: [assetId], visibility } }); assert.equal(r.status, 200, r.text) }
+  assert.ok(before.includes(name), before.slice(0, 400))
+  await set('private')
+  const hidden = await xml()
+  assert.ok(items(hidden).length > 0)
+  assert.equal(hidden.includes(name), false)
+  await set('public')
+  assert.ok((await xml()).includes(name))
+})

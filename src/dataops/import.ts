@@ -30,6 +30,8 @@ import { convertSanity, type ArchiveContents } from './archive.ts'
 import { documentTitle } from '../schema/title.ts'
 import { withI18n } from '../i18n/settings.ts'
 import { applyRoles, blobPath, commitBlob, prepareIncomingSettings, rewriteSchemaAssets, schemaAssetFiles } from './core.ts'
+import { privateFolders } from '../media/visibility.ts' // TES-982
+import { isPrivateLibraryFile, ownVisibility } from '../content/visibility.ts'
 import { mergeDatasetFolders, portableFolders, datasetFolders } from '../media/folders.ts' // TES-546
 import { comments as commentService, CommentService } from '../comments/service.ts' // feat/comment-attachments
 import { baseOf, isDraftId } from '../lib/names.ts'
@@ -245,6 +247,7 @@ async function importOnce(app: App, ctx: Ctx, archive: ArchiveContents, opts: Im
   const folders = file.assets.length ? portableFolders(m?.datasets.find((d) => d.name === file.dataset)?.folders) : []
   const knownFolders = new Set([...datasetFolders(app, ctx.ds.id), ...folders].map((f) => f.id))
   if (!dryRun && folders.length) mergeDatasetFolders(app, ctx.ds.id, folders, ctx.access.author)
+  const closedFolders = privateFolders(app.admin.db, ctx.ds.id) // TES-982
   const assetMap = new Map<string, string>()
   const work: AssetWork[] = []
   const here = app.store.load(ctx.ds)
@@ -280,7 +283,11 @@ async function importOnce(app: App, ctx: Ctx, archive: ArchiveContents, opts: Im
     for (const w of work) {
       if (w.plan.status === 'error' || w.present || app.store.load(ctx.ds).has(w.plan.targetId)) continue
       try {
-        const r = await app.uploadAsset(ctx, w.bytes!, { kind: w.kind, filename: w.filename, private: w.private })
+        // TES-982: a private file arrives private, in its folder from its first commit; its own state stands in for a folder that is not private here.
+        const folder = typeof w.src.folder === 'string' && knownFolders.has(w.src.folder) ? w.src.folder : null
+        const asset = w.src as unknown as Doc
+        const own = isPrivateLibraryFile(asset) && (ownVisibility(asset) === 'private' || !folder || !closedFolders.has(folder))
+        const r = await app.uploadAsset(ctx, w.bytes!, { kind: w.kind, filename: w.filename, private: w.private, folder, ...(own ? { visibility: 'private' as const } : {}) })
         w.plan.targetId = String(r.document._id)
         assetMap.set(w.plan.id, w.plan.targetId)
         w.plan.existing = r.deduplicated

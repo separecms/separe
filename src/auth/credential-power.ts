@@ -80,7 +80,9 @@ export const adminCapableProjectToken = (perms: readonly string[]) => perms.incl
 /** Does a policy change take approvals away (an agent waits for a person less often)? */
 export function fewerApprovals(before: { requireApproval?: readonly string[] } | null | undefined, after: { requireApproval?: readonly string[] } | null | undefined): boolean {
   const next = after?.requireApproval ?? []
-  return (before?.requireApproval ?? []).some((x) => !next.includes(x))
+  // TES-982: `!media.public` works the other way: it takes an approval away.
+  const runs = (x: string) => x.startsWith('!')
+  return (before?.requireApproval ?? []).some((x) => !runs(x) && !next.includes(x)) || next.some((x) => runs(x) && !before?.requireApproval?.includes(x))
 }
 
 /** People only, confirmed: 403 human_required for agents, API tokens and in-process calls, then the step-up. */

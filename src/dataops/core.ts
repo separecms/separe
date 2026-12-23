@@ -26,9 +26,10 @@ import { privateBlobKey } from '../forms/signed.ts' // WS-I
 import { prepareSettingsPatch } from '../content/project-settings.ts' // WS-S (TES-240)
 import { DOC_ID, DATASET_NAME, DOTTED_NAME, isDraftId as isDraft } from '../lib/names.ts'
 import { reinherit } from '../tree/visibility.ts' // TES-477
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // TES-509
+import { privacyOf, isPrivateDoc, isPrivateLibraryFile, ownVisibility } from '../content/visibility.ts' // TES-509
 import { comments } from '../comments/service.ts' // TES-521
 
+import { privateFolders, stampAssets } from '../media/visibility.ts' // TES-982
 import { datasetFolders, type PortableFolder } from '../media/folders.ts' // TES-546
 import type { RedirectRow } from '../i18n/redirects.ts' // TES-750
 export { isDraftId as isDraft, baseOf as baseId } from '../lib/names.ts' // the draft-id helpers under data-ops' names
@@ -369,7 +370,7 @@ export function diffDocs(before: Iterable<Doc>, after: Iterable<Doc>, limit = 50
 
 // ------------------------------------------------------------------ atomic dataset replacement
 
-export interface ReplaceResult { dataset: string; upserted: number; deleted: number; unchanged: number }
+export interface ReplaceResult { dataset: string; upserted: number; deleted: number; unchanged: number; /** TES-982: files that arrived public and stay private, as they are here */ keptPrivate?: number }
 
 function normalizeIncoming(d: Doc, txId: string, now: string): Doc {
   if (!DOC_ID.test(d._id)) throw new SepareError(422, 'invalid_id', `Invalid document id ${JSON.stringify(d._id)}`, { hint: 'Ids: letters, digits, "_" and "-", optional "drafts." prefix' })
@@ -424,6 +425,12 @@ export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs
     else delete d.author
   }
   reinherit(app.schemas.get(project.id), next) // TES-477: imports, restores and promotions do not pass through the write pipeline
+  // TES-982: files with what the folders say here; none ends up more visible than it arrives or than it is now.
+  const files = [...next.values()].filter(isAssetDoc)
+  const arrived = new Set(files.filter((d) => !isPrivateLibraryFile(d)).map((d) => d._id))
+  stampAssets(files, () => privateFolders(app.admin.db, ds.id), (id) => current.get(id), true)
+  for (const d of files) next.set(d._id, d)
+  const keptPrivate = files.filter((d) => arrived.has(d._id) && ownVisibility(d) === 'private').length
   const upserts: Doc[] = []
   const deletes: string[] = []
   let unchanged = 0
@@ -478,12 +485,12 @@ export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs
     const visibility = visibilityChanges(app, project, current, next, upserts, deletes)
     // TES-147: with notify, webhook deliveries are enqueued in the same transaction; without, no listener is told.
     const ctx = systemCtx(app, project, ds, opts.author)
-    app.content.commit(ctx, w, { ...(opts.notify ? { events: events(upserts, deletes, (id) => next.has(`drafts.${id}`)) } : { quiet: true }), visibility })
+    app.content.commit(ctx, w, { carried: true, ...(opts.notify ? { events: events(upserts, deletes, (id) => next.has(`drafts.${id}`)) } : { quiet: true }), visibility })
     reviewed?.afterCommit?.()
     if (upserts.some((d) => !isDraft(d._id)) || deletes.some((id) => !isDraft(id))) app.admin.bumpContentVersion(ds.id)
     if (deletes.length) comments(app).forgetMissing(ds) // TES-521: comments go with documents a replace removes for good
   }
-  return { dataset: ds.name, upserted: upserts.length, deleted: deletes.length, unchanged }
+  return { dataset: ds.name, upserted: upserts.length, deleted: deletes.length, unchanged, ...(keptPrivate ? { keptPrivate } : {}) }
 }
 
 /** TES-509: the documents (base ids) that the replace makes private or public; new and removed ones do not count. */

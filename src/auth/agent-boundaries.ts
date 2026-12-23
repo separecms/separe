@@ -20,6 +20,7 @@
 import type { App } from '../server/context.ts'
 import type { Principal } from './permissions.ts'
 import { SepareError } from '../lib/errors.ts'
+import { routePathOf } from '../lib/route-path.ts'
 import { callScope } from '../activity/scope.ts'
 import { aiCall } from '../ai/runtime/scope.ts'
 import { DigestStore } from '../digest/store.ts'
@@ -391,7 +392,7 @@ const BY_CALL: Record<string, (args: Obj, app?: App) => Boundary> = {
   update_plugin_settings: (a, app) => pluginSettingsBoundary(app, typeof a.plugin === 'string' ? a.plugin : undefined, a.values),
   set_ai_agents_paused: (a) => pauseBoundary(a),
   call_api: (a, app) => {
-    const path = typeof a.path === 'string' ? a.path : ''
+    const path = routePathOf(a.path)
     const method = typeof a.method === 'string' ? a.method.toUpperCase() : 'GET'
     // call_api's own dryRun reaches the route in the body too (src/mcp/api.ts dispatch), as a declared dry run.
     const body = a.dryRun === true && (a.body === undefined || isObj(a.body)) ? { ...(isObj(a.body) ? a.body : {}), dryRun: true } : a.body
@@ -536,7 +537,7 @@ export function routeIds(path: string, params: Record<string, string>): Paramete
 /** The ids of a tool call for studioUrl: call_api's route, or the scope the call acts at (update_settings and the like). */
 export function toolIds(name: string, args: Obj, projectId: string | null, organizationId: string | null): Parameters<typeof studioUrl>[2] {
   if (name === 'call_api' && typeof args.path === 'string') {
-    const path = args.path.split('?')[0]
+    const path = routePathOf(args.path.split('?')[0])
     return routeIds(path, routeRule(typeof args.method === 'string' ? args.method : 'GET', path)?.params ?? {})
   }
   if (args.scope === 'instance') return { instance: true }
