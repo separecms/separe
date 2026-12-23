@@ -252,11 +252,11 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     const types: Row[] = publicTypes.map((t) => ({ value: `type:${t.name}`, label: t.title ?? t.name, icon: typeIcon(t) as Icon, kind: 'Type', keywords: `${t.name} type`, run: () => go(typeLink(p.to, t, p.site)) }))
     const make = (t: TypeDef, template: string | null) => run(async () => {
       try {
-        const id = template ? (await templatesApi(p).use(template)).id : await createDocument(p, t.name, await newDocumentPlace(p, t))
+        const id = template ? (await templatesApi(p).use(template, { attributes: p.startValues(t.name) })).id : await createDocument(p, t.name, await newDocumentPlace(p, t))
         qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds] }); navigate(p.to('content', t.name, id))
       } catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) }
     })
-    const writable = p.can('content:write') ? [...publicTypes, ...privateTypes.filter(isPageType)].filter((t) => !t.singleton && p.canWriteType(t.name)) : []
+    const writable = p.can('content:write') ? [...publicTypes, ...privateTypes.filter(isPageType)].filter((t) => !t.singleton && p.canCreateType(t.name)) : []
     const create: Row[] = [
       ...writable.map((t): Row => {
         const def = tpl?.defaults[t.name] ? tpl.templates.find((x) => x.id === tpl.defaults[t.name]) : undefined

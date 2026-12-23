@@ -51,6 +51,9 @@ export const SKIP_REASONS: Record<string, string> = {
   revision_mismatch: 'Changed meanwhile',
   review_required: 'Needs a review first',
   stopped: 'Not run (stopped)',
+  document_out_of_scope: 'Outside what you can change', // TES-583
+  field_not_writable: 'A field you cannot change',
+  publish_out_of_scope: 'Has changes you cannot publish',
 }
 export const reasonLabel = (code: string | undefined) => (code && SKIP_REASONS[code]) || (code ? code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Skipped')
 

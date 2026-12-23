@@ -22,6 +22,7 @@ import { DOC_ID } from '../lib/names.ts'
 import { invalidVisibility, writeOnlyId } from './write.ts'
 import type { ContentService } from './service.ts'
 import { mayDeleteOwnDraft } from './own-draft.ts' // TES-956
+import { startValues } from './write-scope.ts' // TES-583
 import { stampOf, isPerson, REVIEW_HINT, type AiStamp } from '../ai/provenance.ts' // TES-560
 import { correctionsField, correctionsNotEnabled, newCorrection } from '../schema/corrections.ts' // TES-567
 import { REVISION_HINT, baseOf, draftOf, type Action, type CopyMutation, type Ctx, type Mutation, type WriteWarning } from './types.ts'
@@ -432,7 +433,8 @@ function duplicate(p: Planner, a: ActionOf<'duplicate'>, id: string | undefined)
   const newId = a.newId ? baseOf(String(a.newId)) : randomUUID()
   if (a.newId && !DOC_ID.test(newId)) throw new SepareError(400, 'bad_request', `Invalid id "${a.newId}"`, { hint: 'Ids use letters, digits, "_" and "-" (at most 128 characters)' })
   if (exists(newId) || exists(draftOf(newId))) throw new SepareError(409, 'document_exists', `Document ${newId} already exists`, { hint: 'Omit newId to get a generated one' })
-  const doc: Obj = { ...duplicateAttributes(source), ...(a.attributes ?? {}), _id: draftOf(newId), _type: source._type }
+  // TES-583: a copy made under a write scope starts inside it, like a new document (another brand's post becomes a post of theirs).
+  const doc: Obj = { ...duplicateAttributes(source), ...(startValues(ctx.access.writeScopes, type.name) ?? {}), ...(a.attributes ?? {}), _id: draftOf(newId), _type: source._type }
   applyDefaults(doc, svc.normalizeCtx(ctx.project), { initialValues: true })
   const others = function* (): Generator<Obj> {
     for (const d of raw.values()) if (!pending.has(d._id) && svc.canRead(ctx, d)) yield d // only what the caller can see

@@ -274,14 +274,15 @@ export class SharingService {
     const shown = own ?? lists.find((l) => l.general === 'none') ?? lists[0] ?? null
     const usable = this.#usable(ctx, doc)
     const privacy = this.#privateCapable(ctx, doc)
+    const inScope = this.#inWriteScope(ctx, base, doc) // TES-583
     const showEmails = ctx.access.principal.kind !== 'token' || can(ctx.access, 'admin')
     const people = shown ? [...shown.people].map(([userId, lv]) => this.#person(userId, lv, showEmails)).sort((a, b) => ACCESS_LEVELS.indexOf(b.level) - ACCESS_LEVELS.indexOf(a.level) || a.name.localeCompare(b.name)) : []
-    const mayList = can(ctx.access, 'content:publish', ctx.ds.name, doc._type) && (lists.length === 0 || level === 'full') && (!!personOf(ctx.access) || seesAllRestricted(ctx.access))
+    const mayList = inScope && can(ctx.access, 'content:publish', ctx.ds.name, doc._type) && (lists.length === 0 || level === 'full') && (!!personOf(ctx.access) || seesAllRestricted(ctx.access))
     return {
       id: base, type: doc._type, restricted: hidesReads(lists), locked: isLock(lists), generalAccess: lists.length ? nameOf(generalOf(lists)) : null,
       own: !!own, inheritedFrom: !own && shown ? shown.id : null,
       people, level, canEdit: atLeast(level, 'edit'), admins: 'Project admins always have full access',
-      canManage: level === 'full' && usable.ok,
+      canManage: level === 'full' && usable.ok && inScope,
       canRestrict: !own && usable.ok && privacy.ok && mayList,
       canLock: !own && usable.ok && !hidesReads(lists) && mayList,
       ...(usable.ok ? {} : { unavailable: usable.reason }),
@@ -428,6 +429,9 @@ export class SharingService {
    * TES-583: who may open or change a document is a change to it, and to the pages below it (they follow its list). For
    * a caller limited to some fields it is a change to the whole document.
    */
+  #inWriteScope(ctx: Ctx, base: string, doc: Doc): boolean {
+    try { this.#assertWriteScope(ctx, base, doc); return true } catch (e) { if (e instanceof SepareError && e.status === 403) return false; throw e }
+  }
   #assertWriteScope(ctx: Ctx, base: string, doc: Doc) {
     if (!hasWriteScope(ctx.access)) return
     const raw = this.app.store.load(ctx.ds)

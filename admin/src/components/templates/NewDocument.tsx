@@ -20,7 +20,7 @@ import type { ViewTemplateControl } from './TemplatesDialog'
 export function useCreatableTypes(types: TypeDef[]): TypeDef[] {
   const p = useProject()
   // TES-684: no new documents of a locked type; TES-826: a form's only when it allows it, for admins.
-  return p.can('content:write') ? types.filter((t) => !t.singleton && p.canWriteType(t.name) && !p.typeLocked(t.name) && canAddInStudio(t, p.can)) : []
+  return p.can('content:write') ? types.filter((t) => !t.singleton && p.canCreateType(t.name) && !p.typeLocked(t.name) && canAddInStudio(t, p.can)) : []
 }
 
 export function NewDocument({ types, create, onCreated, hrefFor, busy, label = 'New', labelClassName, hint = '', view, notes, describe, testId = 'doc-list-new' }: {

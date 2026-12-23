@@ -11,6 +11,7 @@ import { PolicyEditor } from './PolicyEditor' // WS-O
 import { OriginLine } from './OriginLine' // WS-G (TES-208)
 import { PermissionBadges } from './AccessChooser' // TES-791
 import { TypeScopeEditor, allTypes, describeTypes } from '@/components/access/TypeScopeEditor' // C15 (WS-S, TES-217 R-01)
+import { WriteScopeEditor, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
 import type { TypeScope } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -99,7 +100,7 @@ export function TokenLimits() {
         columns={[
           { id: 'token', header: 'Token', cell: (t) => <><div className="font-medium">{t.label}</div><div className="text-xs text-muted-foreground">{t.oauth ? `OAuth · ${t.oauth.user}` : <span className="font-mono">{t.prefix}…</span>}</div>{t.origin?.kind !== 'user' && <OriginLine origin={t.origin} className="max-w-56" />}{t.actsAsAgentId && <Badge variant="outline" className="mt-1 max-w-full truncate font-normal" data-testid="limits-token-agent">acts as {agentName(t.actsAsAgentId)}</Badge>}</> },
           { id: 'rate', header: 'Rate limit', className: 'tabular-nums', cell: (t) => (t.effectiveRateLimit ? <>{t.effectiveRateLimit}/min{t.rateLimit == null && <span className="text-muted-foreground"> (default)</span>}</> : <span className="text-muted-foreground">Unlimited</span>) },
-          { id: 'types', header: 'Document types', showFrom: 'md', className: 'max-w-64 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : describeTypes(t.types)) },
+          { id: 'types', header: 'Document types', showFrom: 'md', className: 'max-w-64 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : <>{describeTypes(t.types)}{t.writeLimit && <span className="block [overflow-wrap:anywhere]" data-testid="token-limit">Changes only {t.writeLimit.replace(/^only /, '')}</span>}</>) },
           { id: 'policy', header: 'Agent policy', showFrom: 'lg', className: 'max-w-64', cell: (t) => <span className={cn('line-clamp-2 text-xs', !t.agentPolicy && 'text-muted-foreground')}>{t.policySummary ?? describePolicy(t.agentPolicy)}</span> },
           { id: 'actions', header: <span className="sr-only">Actions</span>, width: '6rem', align: 'right', cell: (t) => <Button variant="ghost" size="sm" onClick={() => setEdit(t)} aria-label={`Edit the limits of ${t.label}`}><Gauge />Edit</Button> },
         ] satisfies Column<GovernedToken>[]} />
@@ -114,11 +115,13 @@ function LimitsDialog({ token, onClose }: { token: GovernedToken; onClose: () =>
   const qc = useQueryClient()
   const rate = useRateLimit(token.rateLimit ?? null)
   const [types, setTypes] = useState<TypeScope>(token.types ?? allTypes(true)) // C15: one read and write choice per type
+  const [limit, setLimit] = useState<WriteLimit>(limitOf(token.writeScope)) // TES-583: not for a person's own connection
   const [agentId, setAgentId] = useState<string | null>(token.actsAsAgentId ?? null) // TES-551
   const isAdmin = token.permissions.includes('admin')
   const writes = token.permissions.some((x) => x === 'content:write' || x === 'content:publish')
+  const limitable = writes && !isAdmin && !token.oauth
   const save = async (confirm: StepUpRun) => {
-    await agentApi(p.papi).setGovernance(token.id, { rateLimit: rate.value, ...(isAdmin ? {} : { types }) })
+    await agentApi(p.papi).setGovernance(token.id, { rateLimit: rate.value, ...(isAdmin ? {} : { types }), ...(limitable ? { writeScope: limit.scope } : {}) })
     // TES-551: the agent link. Unlinking a token that can administer gives it admin power again: a person confirms it.
     if (agentId !== (token.actsAsAgentId ?? null)) {
       const r = await confirm({ action: 'admin-token', title: 'Unlink this admin token from its agent?', confirmLabel: 'Unlink', description: 'Without the agent it can administer again until it is revoked, so a person confirms it. The administrators get an email notice.' }, async (proof) => { await agentApi(p.papi).setAgent(token.id, agentId, proof); return true })
@@ -133,11 +136,12 @@ function LimitsDialog({ token, onClose }: { token: GovernedToken; onClose: () =>
     return true
   }
   return (
-    <TokenDialog title={<>Agent permissions for “{token.label}”</>} action="Save" stickyFooter valid={rate.valid} submit={save} onClose={onClose}
+    <TokenDialog title={<>Agent permissions for “{token.label}”</>} action="Save" stickyFooter valid={rate.valid && !(limitable && limitProblem(limit, token.permissions))} submit={save} onClose={onClose}
       description="Limits apply to REST and MCP requests; the agent policy decides which MCP tools wait for a person. What the token may do at all is its role.">
       <AgentLinkField id={`lim-agent-${token.id}`} value={agentId} onChange={setAgentId} />
       <RateLimitField state={rate} id="lim-rate-on" hint="Requests per minute; excess requests get HTTP 429." />
       <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={isAdmin} idPrefix={`lim-types-${token.id}`} />
+      {limitable && <WriteScopeEditor value={limit} onChange={setLimit} permissions={token.permissions} types={types} subject="token" idPrefix={`lim-limit-${token.id}`} />}
       <div className="space-y-3 border-t pt-5">
         <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in All tasks until a person approves them.</p></div>
         <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`pol-${token.id}`} />

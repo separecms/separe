@@ -9,13 +9,13 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { AlertCircle, AlertTriangle, ChevronRight, CopyPlus, Globe, Link2, Link2Off, Lock } from 'lucide-react'
 import { kindOf, fieldTitle, isRequired, localeMap, isEmpty, clone, nestedLocales, validationRules } from '@/lib/schema'
 import { WIDTH_CLASS, WIDTH_CLASS_COMPACT, widthOf, type FieldWidth } from '@/lib/fieldtypes'
-import type { FieldDef, Fieldset, ValidationIssue } from '@/lib/types'
+import type { DocumentWriteInfo, FieldDef, Fieldset, ValidationIssue } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { useForm, focusWithin, issuesUnder, type WidgetProps } from './context'
+import { FormCtx, useForm, focusWithin, issuesUnder, type WidgetProps } from './context'
 import { conditionOn, type Scope } from './conditions'
 import { fieldEntry } from './registry'
 import { JsonInput } from './primitives'
@@ -93,6 +93,10 @@ export function IssueList({ issues, className }: { issues: ValidationIssue[]; cl
 /** Objects from the document down to the one whose fields are being rendered (arrays skipped). */
 const ScopeCtx = createContext<Record<string, any>[] | null>(null)
 
+/** TES-583: why a field is not this person's to change, in one sentence. */
+const limitReason = (l: DocumentWriteInfo, name: string) => (l.frozenFields.includes(name)
+  ? 'This field decides which documents you can change, so a project admin changes it.' : `You can change ${l.limit}. Ask a project admin to change this one.`)
+
 export function Field({ field, value, onChange, path, top, level = 0, scope, tableCell, variant, autoFocus, cellOnly }: {
   field: FieldDef; value: any; onChange: (v: any) => void; path: string; top?: boolean; level?: number; scope?: Scope
   /** TES-231: a cell of an object table; the label moves to the table header from this container width up. */
@@ -141,6 +145,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   // TES-247: a linked (synced) field of a translation shows the source's value and is edited on the source.
   const synced = !!top && !!f.sync?.fields.includes(field.name)
   const syncLinked = synced && !f.sync!.unlinked.includes(field.name) as boolean
+  const limited = !!top && !!f.limit?.readOnlyFields.includes(field.name) // TES-583
   const readOnly = f.readOnly || field.readOnly === true || lockedIf || syncLinked
   // TES-748: the marker says what blocks publishing, as the server decides it. The type's published date field
   // (options.dates.published) is filled by the first publish, so a draft may leave it empty (not a release's version).
@@ -157,7 +162,9 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   // languages have content.
   const perLocale = top && !localized && !synced && !f.oneLanguage && f.locales.length > 1 && isGroup
     ? nestedLocales(field, value, f.schema, f.locales.map((l) => l.id), f.defaultLocale) : null
-  const input = hiddenValue ? <HiddenValue /> : <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} />
+  const ownInput = hiddenValue ? <HiddenValue /> : <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} />
+  // What is inside a read-only field is read-only too: the fields of an object, an image's alt text, the items of an array.
+  const input = <FormCtx.Provider value={readOnly && !f.readOnly ? { ...f, readOnly: true } : f}>{ownInput}</FormCtx.Provider>
   // TES-514: a stored value that does not fit this field (of the shown language, or the whole localized value). The
   // country input shows an unknown stored code itself ("Unknown code QQ", replaceable in place), so it keeps its input;
   // the editor's "Invalid values" panel still lists the value.
@@ -214,7 +221,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
         )}
         {/* TES-825: only localized fields are marked (the language badge); a field without one has one value for every language. */}
         {field.deprecated && <ToneBadge tone="warn" className="h-5 px-1.5 text-[10px]">deprecated</ToneBadge>}
-        {readOnly && !f.readOnly && !syncLinked && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Lock className="size-3 text-muted-foreground" aria-label="read-only" /></TooltipTrigger><TooltipContent>{lockedIf ? 'Read-only because of another field' : 'Read-only'}</TooltipContent></Tooltip>}
+        {readOnly && !f.readOnly && !syncLinked && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Lock className="size-3 text-muted-foreground" aria-label="read-only" /></TooltipTrigger><TooltipContent className="max-w-72">{limited ? limitReason(f.limit!, field.name) : lockedIf ? 'Read-only because of another field' : 'Read-only'}</TooltipContent></Tooltip>}
         {!readOnly && <AgentFieldButton field={field} path={path} kind={kind} locale={localized ? f.locale : undefined} />}
         {top && !tableCell && <FieldCommentButton path={path} title={fieldTitle(field)} />}{/* TES-521 */}
       </div>

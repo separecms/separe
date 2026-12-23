@@ -12,9 +12,9 @@ export async function newDocumentPlace(p: Pick<ProjectCtxValue, 'papi' | 'ds' | 
   return newPageAttributes(t, [{ order: last ?? 0 } as PageNode], null, '', p.defaultLocale, undefined, p.site)
 }
 
-/** Create a draft via the `create` action; returns the new base id. */
-export async function createDocument(p: Pick<ProjectCtxValue, 'papi' | 'ds'>, type: string, attributes?: Record<string, unknown>): Promise<string> {
-  const r = await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.create', attributes: { _type: type, ...attributes } }])
+/** Create a draft via the `create` action; returns the new base id. TES-583: a person with a write limit gets the values that keep it theirs. */
+export async function createDocument(p: Pick<ProjectCtxValue, 'papi' | 'ds' | 'startValues'>, type: string, attributes?: Record<string, unknown>): Promise<string> {
+  const r = await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.create', attributes: { _type: type, ...attributes, ...p.startValues(type) } }])
   const id = baseId(r.results.find((x) => x.operation === 'create')?.id ?? r.results[0].id)
   markNew(id) // TES-884: its editor starts in the title
   return id

@@ -41,16 +41,18 @@ export function RoleSourceBadge({ source, className }: { source: RoleSource | 'b
 /** TES-824: one cell of the permission matrix: a check (amber with "scoped" when the role is limited to some types) or a dash. */
 export function PermissionMark({ on, scoped }: { on: boolean; scoped?: boolean }) {
   if (!on) return <Minus className="mx-auto size-4 text-muted-foreground/40" aria-label="No" />
-  return <span className="inline-flex items-center gap-1" aria-label={scoped ? 'Yes, limited to some types' : 'Yes'}><Check className={cn('size-4', scoped ? 'text-amber-600' : 'text-emerald-600')} />{scoped && <span className="text-[10px] text-amber-700 dark:text-amber-400">scoped</span>}</span>
+  return <span className="inline-flex items-center gap-1" aria-label={scoped ? 'Yes, limited' : 'Yes'}><Check className={cn('size-4', scoped ? 'text-amber-600' : 'text-emerald-600')} />{scoped && <span className="text-[10px] text-amber-700 dark:text-amber-400">scoped</span>}</span>
 }
 
 /**
  * TES-824: the one role row of the roles tables (a project's Roles, the organization's Roles): the name with its source
  * and use, the description, then the dataset and type scopes. `datasets` is left out where roles have none.
  */
-export function RoleCell({ name, source, builtin, used, description, datasets, types }: {
+export function RoleCell({ name, source, builtin, used, description, datasets, types, limit }: {
   name: string; source?: RoleSource | null; builtin?: boolean; used?: string; description?: string
   datasets?: string[] | null; types?: { read: string[] | null; write: string[] | null }
+  /** TES-583: the write limit in words. */
+  limit?: string
 }) {
   if (builtin) return <div className="flex items-center gap-2 font-medium capitalize">{name}<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal normal-case">built-in</Badge></div>
   return (
@@ -62,6 +64,7 @@ export function RoleCell({ name, source, builtin, used, description, datasets, t
           {datasets !== undefined && <ScopeChips label="Datasets" values={datasets} />}
           <ScopeChips label="Reads" values={types.read} empty="All types" none="No types" />
           <ScopeChips label="Writes" values={types.write} empty="All types" none="No types" />
+          {limit && <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid="role-limit">Changes: <span className="text-foreground">{limit}</span></span>}
         </div>
       )}
     </>
@@ -86,11 +89,11 @@ export function RoleActions({ name, onEdit, onDelete }: { name: string; onEdit: 
 const TYPE_SCOPED = ['content:write', 'content:publish']
 
 /** TES-824: the permission columns of a roles table, one per permission; `mark` draws a cell (PermissionMark by default). */
-export function permissionColumns<R extends { permissions: string[]; types?: { write: string[] | null } }>(opts: { only?: string[]; mark?: (r: R, perm: string) => ReactNode } = {}): Column<R>[] {
+export function permissionColumns<R extends { permissions: string[]; types?: { write: string[] | null }; writeScope?: unknown }>(opts: { only?: string[]; mark?: (r: R, perm: string) => ReactNode } = {}): Column<R>[] {
   const has = (r: R, id: string) => r.permissions.includes(id) || r.permissions.includes('admin')
   return PERMISSION_INFO.filter((x) => !opts.only || opts.only.includes(x.id)).map((x) => ({
     id: `perm:${x.id}`, header: <span title={x.desc}>{x.label}</span>, align: 'center' as const, className: 'align-top', headerClassName: 'text-xs',
-    cell: (r: R) => <span data-perm={x.id}>{opts.mark?.(r, x.id) ?? <PermissionMark on={has(r, x.id)} scoped={!!r.types?.write && TYPE_SCOPED.includes(x.id)} />}</span>,
+    cell: (r: R) => <span data-perm={x.id}>{opts.mark?.(r, x.id) ?? <PermissionMark on={has(r, x.id)} scoped={(!!r.types?.write || !!r.writeScope) && TYPE_SCOPED.includes(x.id)} />}</span>,
   }))
 }
 

@@ -4,7 +4,7 @@ import { tasksApi, type Task } from './tasks' // 0.17 (WS-C)
 import { api, type ProjectApi } from './api'
 import { sentenceCase } from './labels'
 import { andList } from './format'
-import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
+import type { CredentialOrigin, Token, TypeScope, ValidationIssue, WriteScope } from './types'
 import type { DiffRefs } from '@/components/app/FieldDiff'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
@@ -317,7 +317,7 @@ export function agentApi(papi: ProjectApi) {
     grants: () => papi.get<{ grants: OAuthGrant[] }>('/oauth/grants').then((r) => r.grants),
     revokeGrant: (id: string) => papi.send(`/oauth/grants/${id}`, { method: 'DELETE' }),
     tokens: () => papi.get<{ tokens: GovernedToken[]; defaults: { tokenRateLimit: number | null; oauthRateLimit: number | null; actionsPerMinute: number } }>('/tokens'),
-    setGovernance: (tokenId: string, patch: { rateLimit?: number | null; types?: Partial<TypeScope> }) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: patch }),
+    setGovernance: (tokenId: string, patch: { rateLimit?: number | null; types?: Partial<TypeScope>; writeScope?: WriteScope | null }) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: patch }),
     setPolicy: (tokenId: string, policy: AgentPolicy | null, proof: { currentPassword?: string; code?: string } = {}) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: { policy, ...proof } }), // TES-596: proof = the step-up
     /** TES-551: link the token to a custom agent (it acts as the agent), or null to remove the link (an admin token: a step-up). */
     setAgent: (tokenId: string, agentId: string | null, proof: { currentPassword?: string; code?: string } = {}) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: { agentId, ...proof } }),

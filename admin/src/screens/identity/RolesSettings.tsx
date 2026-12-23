@@ -6,6 +6,7 @@ import { Check, Minus, Pencil, Plus, ShieldPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { TypeScopeEditor, allTypes } from '@/components/access/TypeScopeEditor' // C15
+import { WriteScopeEditor, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
 import type { TypeScope } from '@/lib/types'
 import { type BuiltinRole, type CustomRole } from '@/lib/identity'
 import { orgSettingsPath } from '@/lib/organizations'
@@ -28,11 +29,11 @@ import { useProjectRoles } from '@/lib/queries'
 type RoleRow = (BuiltinRole & { builtin: true }) | (CustomRole & { builtin: false })
 const isOrgRole = (r: RoleRow) => !r.builtin && r.source === 'organization'
 
-interface Draft { name: string; description: string; permissions: string[]; datasets: string[] | null; types: TypeScope }
+interface Draft { name: string; description: string; permissions: string[]; datasets: string[] | null; types: TypeScope; limit: WriteLimit }
 
 const fromRole = (r?: CustomRole): Draft => r
-  ? { name: r.name, description: r.description, permissions: r.permissions, datasets: r.datasets, types: { read: r.types.read, write: r.types.write } }
-  : { name: '', description: '', permissions: ['content:read', 'content:write'], datasets: null, types: allTypes(false) }
+  ? { name: r.name, description: r.description, permissions: r.permissions, datasets: r.datasets, types: { read: r.types.read, write: r.types.write }, limit: limitOf(r.writeScope) }
+  : { name: '', description: '', permissions: ['content:read', 'content:write'], datasets: null, types: allTypes(false), limit: limitOf(null) }
 
 export function RolesSettings() {
   const p = useProject()
@@ -54,7 +55,7 @@ export function RolesSettings() {
   const aiCell = (r: { id: string; permissions: string[] }) => <AiMark on={aiRoles.includes(r.id) || (r.permissions.includes('ai:use'))} active={aiOn} loading={ai.isLoading} />
   return (
     <div className="space-y-6">
-      <SettingsHeader title="Roles" description="What each role may do. Custom roles can be limited to datasets and document types, e.g. a “Blog editor” who can only write and publish posts. Roles of the organization are offered in all its projects; they are changed in the organization's settings."
+      <SettingsHeader title="Roles" description="What each role may do. Custom roles can be limited to datasets and document types, and to the documents and fields they change: a “Blog editor” who writes only posts, or a broker who edits only their own listings. Roles of the organization are offered in all its projects; they are changed in the organization's settings."
         actions={!ro && <Button onClick={() => setEditing('new')}><Plus />New role</Button>} />
       <ReadOnlyNotice />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !q.data ? <Skeleton className="h-64 rounded-xl" /> : (
@@ -64,7 +65,7 @@ export function RolesSettings() {
             rows={[...q.data.builtin.map((r) => ({ ...r, builtin: true as const })), ...q.data.roles.map((r) => ({ ...r, source: 'project' as const, builtin: false as const })), ...orgRoles.map((r) => ({ ...r, builtin: false as const }))]}
             columns={[
               { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => r.builtin ? <RoleCell name={r.name} builtin />
-                : <RoleCell name={r.name} source={r.source} used={r.members ? `${r.members} member${r.members === 1 ? '' : 's'}` : ''} description={r.description} datasets={r.datasets} types={r.types} /> },
+                : <RoleCell name={r.name} source={r.source} used={r.members ? `${r.members} member${r.members === 1 ? '' : 's'}` : ''} description={r.description} datasets={r.datasets} types={r.types} limit={r.writeLimit} /> },
               ...permissionColumns<RoleRow>({ mark: (r, id) => id === 'ai:use' ? aiCell(r) : undefined }),
               { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => isOrgRole(r) ? (oid ? <Button variant="ghost" size="icon-sm" asChild title="Change it in the organization's settings"><Link to={orgSettingsPath(oid, 'roles')} aria-label={`${r.name}: open the organization's roles`}><Pencil /></Link></Button> : null) : !r.builtin && !ro && (
                 <RoleActions name={r.name} onEdit={() => setEditing(r)} onDelete={() => remove(r)} />
@@ -76,7 +77,7 @@ export function RolesSettings() {
             </EmptyState>
           )}
           <p className="text-xs text-muted-foreground" data-testid="roles-ai-note"><span className="font-medium text-foreground">Use AI</span> comes from <Link to={p.to('settings', 'ai')} className="underline underline-offset-4 hover:text-foreground">Settings › AI</Link>: the roles ticked there may use AI actions, the assistant and AI translation{aiOn ? '' : ' once an instance admin allows this project to use the server\'s models (not yet)'}. Instance admins always may; API tokens need <code className="font-mono">ai:use</code>.</p>
-          <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Scoped</span> roles never see documents of types outside their read scope in drafts, raw queries or private datasets. Published content of public datasets stays public. Schema changes are always project-wide.</p>
+          <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Scoped</span> roles never see documents of types outside their read scope in drafts, raw queries or private datasets. Published content of public datasets stays public. Schema changes are always project-wide. A limit on changes hides nothing, and admins are never limited.</p>
         </>
       )}
       <RoleDialog role={editing} onClose={() => setEditing(null)} onSaved={reload} />
@@ -137,7 +138,10 @@ function RoleDialog({ role, onClose, onSaved }: { role: CustomRole | 'new' | nul
       name: d.name.trim(), description: d.description.trim(), permissions: d.permissions,
       datasets: d.datasets?.length ? d.datasets : null,
       types: d.types, // C15: the server keeps write within read
+      writeScope: writes ? d.limit.scope : null, // TES-583
     }
+    const problem = writes ? limitProblem(d.limit, d.permissions) : null
+    if (problem) { toast.error(problem); return }
     if (d.types.read !== null && !d.types.read.length) { toast.error('Pick at least one type the role can read'); return }
     setBusy(true)
     try {
@@ -155,6 +159,7 @@ function RoleDialog({ role, onClose, onSaved }: { role: CustomRole | 'new' | nul
         <PickList options={datasets} value={d.datasets ?? []} onChange={(v) => set({ datasets: v })} empty="No datasets" />
       </ScopeField>
       <TypeScopeEditor value={d.types} onChange={(types) => set({ types })} credential={false} canWrite={writes} idPrefix="role-types" />
+      {writes && <WriteScopeEditor key={k ?? ''} value={d.limit} onChange={(limit) => set({ limit })} permissions={d.permissions} types={d.types} subject="role" idPrefix="role-limit" />}
     </RoleEditorDialog>
   )
 }

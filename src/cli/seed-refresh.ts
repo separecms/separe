@@ -43,7 +43,7 @@ import type { Doc } from '../query/index.ts'
 import type { DemoMediaManifest } from './demo-media.ts'
 import type { OrganizationRole } from '../organizations/store.ts'
 import { DEMO_FORM_TYPES } from './seed/forms.ts'
-import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_TEAM, demoPasswordHash, demoPeopleWithoutLogin, seedNameParts } from './seed/people.ts'
+import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_LIMITED, DEMO_TEAM, limitedOf, limitedRole, demoPasswordHash, demoPeopleWithoutLogin, seedNameParts } from './seed/people.ts'
 import { organizationSlug, seed } from './seed.ts'
 import { seedDemoBrand, type DemoBrandResult } from './seed/brand.ts'
 import { USE_CASES, seedUseCases } from './seed/use-cases/index.ts'
@@ -128,9 +128,10 @@ type DatasetReport = DemoRefreshResult['datasets'][number]
 const DASHBOARD_WORDS: Record<DashboardRefresh, string> = { updated: 'deployed from the seed', unchanged: 'current', kept: 'arranged here, stays as it is' }
 
 /** The Demo site's people by email: their role in the project and the organization, as the first run gives them. */
-const PEOPLE = new Map<string, { name: string; role: Role | 'translator' | 'client editor'; orgRole?: OrganizationRole; disabled?: boolean; names?: (typeof DEMO_TEAM)[number]['names'] }>([
+const PEOPLE = new Map<string, { name: string; role: Role | 'translator' | 'client editor' | 'Journal editor' | 'Search editor'; orgRole?: OrganizationRole; disabled?: boolean; names?: (typeof DEMO_TEAM)[number]['names'] }>([
   ...DEMO_TEAM.map((p) => [p.email, { name: p.name, role: p.role, orgRole: p.orgRole, disabled: p.disabled, names: p.names }] as const),
   [DEMO_CLIENT_EDITOR.email, { name: DEMO_CLIENT_EDITOR.name, role: 'client editor' as const }],
+  ...DEMO_LIMITED.map((p) => [p.email, { name: p.name, role: p.role.name }] as const), // TES-583
 ])
 
 const FORM_TYPES = new Set(DEMO_FORM_TYPES.map((t) => t.name))
@@ -413,8 +414,9 @@ function createAccounts(app: App, emails: string[], at: { organizationId: string
     if (p.role === 'client editor') {
       const role = store.orgRoleByName(at.organizationId, CLIENT_EDITOR_ROLE.name) ?? store.createOrgRole(at.organizationId, CLIENT_EDITOR_ROLE)
       store.setMember(at.projectId, user.id, 'viewer', null, role.id)
-    } else if (p.role === 'translator') store.setMember(at.projectId, user.id, 'viewer', store.roleByName(at.projectId, 'Translator')?.id ?? null)
-    else store.setMember(at.projectId, user.id, p.role, null)
+    } else if (limitedOf(email)) store.setMember(at.projectId, user.id, 'viewer', limitedRole(app, at.projectId, limitedOf(email)!).id)
+    else if (p.role === 'translator') store.setMember(at.projectId, user.id, 'viewer', store.roleByName(at.projectId, 'Translator')?.id ?? null)
+    else store.setMember(at.projectId, user.id, p.role as Role, null)
     if (p.orgRole) app.identity.orgs.setMember(at.organizationId, user.id, p.orgRole)
     return user
   })

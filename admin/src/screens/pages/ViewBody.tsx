@@ -141,7 +141,7 @@ function ViewBodyInner({ s, b, list, shown, hrefFor, label, Icon, empty, desk, s
   const typeOf = desk?.typeOf ?? (() => typeDef)
   const iconOf = desk?.iconOf ?? (() => Icon)
   if (shown === 'board') {
-    return <Suspense fallback={<ListSkeleton />}><BoardView typeDef={typeDef} view={view} draft={draft} groups={first?.groups} groupField={draft.groupBy ? fieldById(fields, draft.groupBy) : undefined} columns={columns} canEdit={canSave} lang={p.defaultLocale} hrefFor={hrefFor}
+    return <Suspense fallback={<ListSkeleton />}><BoardView typeDef={typeDef} view={view} draft={draft} groups={first?.groups} groupField={draft.groupBy ? fieldById(fields, draft.groupBy) : undefined} columns={columns} canEdit={canSave && (!draft.groupBy || p.canWriteField(draft.groupBy.split('.')[0]))} lang={p.defaultLocale} hrefFor={hrefFor}
       onCreate={canSave ? async (t, g) => { await s.createPage(t, { value: g }) } : undefined} list={list} onOrder={(groupOrder) => s.change({ groupOrder })} /></Suspense>
   }
   // TES-522: the later layouts get the view's state and rows; each shows its own empty, loading and error states.

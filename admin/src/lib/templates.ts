@@ -47,10 +47,10 @@ export function templatesApi(p: P) {
   }
 }
 
-/** May this person use templates of the type (content:write on it)? Types that cannot have templates answer false. */
-export function templatesFor(p: Pick<ProjectCtxValue, 'can' | 'canWriteType'>, t: TypeDef | undefined): boolean {
+/** May this person use templates of the type (make new documents of it)? Types that cannot have templates answer false. */
+export function templatesFor(p: Pick<ProjectCtxValue, 'can' | 'canCreateType'>, t: TypeDef | undefined): boolean {
   if (!t || t.type !== 'document' || t.singleton || (t as { form?: { enabled?: boolean } }).form?.enabled || (t as { taxonomy?: unknown }).taxonomy || t.name.startsWith('separe.')) return false
-  return p.can('content:write') && p.canWriteType(t.name)
+  return p.can('content:write') && p.canCreateType(t.name)
 }
 
 /** The templates of a type (and its default), for the New menus. */

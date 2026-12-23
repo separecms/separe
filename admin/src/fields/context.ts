@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { ProjectApi } from '@/lib/api'
-import type { Locale, SchemaDef, TypeDef, ValidationIssue } from '@/lib/types'
+import type { DocumentWriteInfo, Locale, SchemaDef, TypeDef, ValidationIssue } from '@/lib/types'
 import type { IntegrityIssue } from '@/lib/integrity'
 
 export interface FormContextValue {
@@ -15,6 +15,8 @@ export interface FormContextValue {
   issueMap: Map<string, ValidationIssue[]>
   focus: { path: string; n: number } | null
   readOnly: boolean
+  /** TES-583: the write limit of the person's role on this document (its fields are read-only in `typeDef`). */
+  limit?: DocumentWriteInfo
   doc: Record<string, any>
   /** Build an in-app link. */
   to: (...segs: (string | undefined)[]) => string

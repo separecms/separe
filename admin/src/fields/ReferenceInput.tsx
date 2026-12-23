@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronsUpDown, ExternalLink, Loader2, Plus, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { namedType, thumb, isDraftId, baseId } from '@/lib/schema'
+import { useOptionalProject } from '@/lib/project'
 import { useRefUrl } from '@/lib/forms'
 import { titleSelectExpr, mediaSelectExpr, display, mediaRef, previewExprs } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
@@ -86,9 +87,11 @@ function FormReferenceInput({ field, value, onChange, id, readOnly, autoOpen, on
   onCancel?: () => void
 }) {
   const f = useForm()
+  const project = useOptionalProject()
   const taken = useContext(RefListCtx) // TES-423: documents already in this list
   const qc = useQueryClient()
   const types = (field.to ?? []).map((t: { type: string }) => namedType(f.schema, t.type)).filter(Boolean) as TypeDef[]
+  const creatable = types.filter((t) => !t.singleton && project?.canCreateType(t.name) !== false)
   const ref: string | undefined = value?._ref
   const proj = `{_id, _originalId, _type, _updatedAt, "title": ${titleSelectExpr(types)}, "media": ${mediaSelectExpr(types)}}`
   const selQ = useQuery({ queryKey: ['ref', f.pid, f.ds, ref, f.locale], enabled: !!ref, queryFn: () => f.papi.query<any>(f.ds, `*[_id == $id][0]${proj}`, { id: ref, lang: f.locale }, 'drafts', 'studio.editor.reference') })
@@ -136,10 +139,10 @@ function FormReferenceInput({ field, value, onChange, id, readOnly, autoOpen, on
                   )
                 })}
               </CommandGroup>
-              {types.length > 0 && !types.every((t) => t.singleton) && <>
+              {creatable.length > 0 && <>
                 <CommandSeparator />
                 <CommandGroup>
-                  <CommandItem value="__create__ create new" onSelect={() => { setCreating(true); setOpenState(false) }}><Plus />Create new {types.length === 1 ? types[0].title ?? types[0].name : 'document'}…</CommandItem>
+                  <CommandItem value="__create__ create new" onSelect={() => { setCreating(true); setOpenState(false) }}><Plus />Create new {creatable.length === 1 ? creatable[0].title ?? creatable[0].name : 'document'}…</CommandItem>
                 </CommandGroup>
               </>}
             </CommandList>
@@ -148,7 +151,7 @@ function FormReferenceInput({ field, value, onChange, id, readOnly, autoOpen, on
       </Popover>
       {sel && <Button type="button" variant="ghost" size="icon" asChild aria-label="Open referenced document"><Link to={f.to('content', sel._type, sel._id)}><ExternalLink /></Link></Button>}
       {ref && !readOnly && <Button type="button" variant="ghost" size="icon" aria-label="Clear reference" onClick={clear}><X /></Button>}
-      <CreateReferencedDialog open={creating} onOpenChange={(o) => { setCreating(o); if (!o && !ref) onCancel?.() }} types={types.filter((t) => !t.singleton)}
+      <CreateReferencedDialog open={creating} onOpenChange={(o) => { setCreating(o); if (!o && !ref) onCancel?.() }} types={creatable}
         onCreated={(newId) => { choose(newId); qc.invalidateQueries({ queryKey: ['docs', f.pid, f.ds] }) }} />
     </div>
   )
@@ -156,6 +159,7 @@ function FormReferenceInput({ field, value, onChange, id, readOnly, autoOpen, on
 
 function CreateReferencedDialog({ open, onOpenChange, types, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; types: TypeDef[]; onCreated: (id: string) => void }) {
   const f = useForm()
+  const project = useOptionalProject()
   const [typeName, setTypeName] = useState(types[0]?.name ?? '')
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -167,7 +171,7 @@ function CreateReferencedDialog({ open, onOpenChange, types, onCreated }: { open
     setBusy(true)
     try {
       const attributes = fieldDef && title ? { [fieldDef.name]: fieldDef.localized ? { [f.defaultLocale]: title } : title } : undefined
-      const newId = await createDocument({ papi: f.papi, ds: f.ds }, t.name, attributes)
+      const newId = await createDocument({ papi: f.papi, ds: f.ds, startValues: project?.startValues ?? (() => ({})) }, t.name, attributes)
       toast.success(`${t.title ?? t.name} created as a draft`, { description: 'Publish it before publishing this document.' })
       onCreated(newId)
       onOpenChange(false); setTitle('')

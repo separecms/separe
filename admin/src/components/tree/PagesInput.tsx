@@ -147,7 +147,7 @@ export function PagesInput({ field, value, onChange, id, readOnly, path }: Widge
 
   // Create a page in place: a draft in this document's language (and site), placed last among its new siblings.
   const titleField = typeDef ? titleFieldOf(typeDef) : null
-  const canCreate = !readOnly && !!typeDef && !!titleField && !!project?.can('content:write') && project.canWriteType(type)
+  const canCreate = !readOnly && !!typeDef && !!titleField && !!project?.can('content:write') && project.canCreateType(type)
   const maxDepth = typeDef?.tree?.maxDepth ?? null
   // The highlighted item (cmdk reports it only when controlled) and the last highlighted page while browsing.
   const [active, setActive] = useState('')
@@ -167,7 +167,7 @@ export function PagesInput({ field, value, onChange, id, readOnly, path }: Widge
     setCreating(true)
     try {
       const attrs = newPageAttributes(typeDef, idx.children.get(parent?.id ?? null) ?? [], parent?.id ?? null, title, lang ?? f.locale, lang, site)
-      const newId = await createDocument({ papi: f.papi, ds: f.ds }, type, attrs)
+      const newId = await createDocument(project!, type, attrs)
       await invalidatePageTree(qc, f.pid, f.ds, type)
       invalidateDesk(qc, f.pid, f.ds)
       if (multiple) { emit([...refs, ref(newId, newKey())]); setSearch('') }

@@ -156,8 +156,10 @@ test('by document: new documents are inside the filter, and the error says how',
   assert.equal(e.details.when, 'after'); assert.deepEqual(e.details.initial, { office: { _type: 'reference', _ref: 'office-north' } })
   ok(await mutate(p, [{ create: { _id: 'new1', _type: 'listing', title: 'x', ...e.details.initial } }]))
   refused(await actions(p, [{ actionType: 'create', type: 'listing', id: 'new2', attributes: { title: 'x', office: office('office-south') } }]), 'document_out_of_scope')
-  // A duplicate copies the document it is made from.
-  refused(await actions(p, [{ actionType: 'duplicate', id: 's1' }]), 'document_out_of_scope')
+  // A copy starts with the values a new document would have; other values are refused as in a create.
+  const copy = ok(await actions(p, [{ actionType: 'duplicate', id: 's1' }])).results[0].id
+  assert.equal((raw(copy) as any).office._ref, 'office-north'); assert.equal((raw('s1') as any).office._ref, 'office-south')
+  refused(await actions(p, [{ actionType: 'duplicate', id: 's1', attributes: { office: office('office-south') } }]), 'document_out_of_scope')
   ok(await actions(p, [{ actionType: 'duplicate', id: 'n1' }]))
 })
 

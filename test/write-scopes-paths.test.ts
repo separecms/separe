@@ -241,7 +241,10 @@ test('sharing: locking or restricting a page is a change to it and to the pages 
   refused(await lock(p, 'foreign', { generalAccess: 'view', dryRun: true }), 'document_out_of_scope', 'a dry run says it')
   refused(await lock(p, 'parent'), 'document_out_of_scope', 'the page below follows the lock')
   refused(await lock(f, 'mine'), 'field_not_writable')
+  const may = async (a: Auth, id: string) => { const r = ok(await send(a, 'GET', `${A}/access/production/${id}`)); return [r.canLock, r.canRestrict || r.canManage] }
+  assert.deepEqual(await may(p, 'foreign'), [false, false]); assert.deepEqual(await may(p, 'parent'), [false, false]); assert.equal((await may(p, 'mine'))[0], true)
   ok(await lock(p, 'mine'))
+  assert.deepEqual(await may(p, 'mine'), [false, true])
 })
 
 test('form submissions: triage is a change, a visitor is not limited', async () => {

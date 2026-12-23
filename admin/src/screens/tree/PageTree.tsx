@@ -327,7 +327,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
           : treeQ.isLoading ? <div className="space-y-1 p-2" aria-busy="true">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex h-8 items-center gap-2 px-2" style={{ paddingLeft: 8 + (i % 3) * indent }}><Skeleton className="size-4" /><Skeleton className="h-3.5" style={{ width: `${40 + ((i * 17) % 40)}%` }} /></div>)}</div>
           : nodes.length === 0 && !adding ? (
             <EmptyState icon={Network} title={`No ${listTitle.toLowerCase()} yet`}
-              action={<div className="flex flex-col items-center gap-3">{canWrite && <Button size="sm" onClick={() => startAdd(null)}><Plus />Create the first page</Button>}<TypeElsewhere type={typeDef.name} /></div>}>
+              action={<div className="flex flex-col items-center gap-3">{canWrite && p.canCreateType(type) && <Button size="sm" onClick={() => startAdd(null)}><Plus />Create the first page</Button>}<TypeElsewhere type={typeDef.name} /></div>}>
               {typeDef.description ?? 'Pages nest like a notebook: add child pages, drag them to reorder or nest, or use Move to… from the keyboard.'}
             </EmptyState>
           ) : q && visible.length === 0 ? (treeQ.searching || (partial && q !== debounced.trim().toLowerCase())
@@ -344,7 +344,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
                   notion={notion ? { icon: <PageIcon typeDef={typeDef} id={n.id} title={n.title} icon={pageIcons.get(n.id)} canWrite={canWrite} />, renaming: renaming?.id === n.id ? renaming.value : undefined, canRename: titled,
                     onRenameStart: () => setRenaming({ id: n.id, value: n.title }), onRenameChange: (value) => setRenamingState({ id: n.id, value }), onRename: (v) => (v === null ? setRenaming(null) : rename(n, v)), onDuplicate: () => duplicate(n) } : undefined}
                   locales={i18n ? p.locales.map((l) => l.id) : undefined} canWrite={canWrite} canPublish={canPublish} orderable={orderable}
-                  canAddChild={!maxDepth || n.depth + 1 < maxDepth} onOpen={() => open(n.id)} onAddChild={() => startAdd(n.id)} onMoveTo={() => setMoving(n)} onDelete={() => remove(n)} />
+                  canAddChild={p.canCreateType(type) && (!maxDepth || n.depth + 1 < maxDepth)} onOpen={() => open(n.id)} onAddChild={() => startAdd(n.id)} onMoveTo={() => setMoving(n)} onDelete={() => remove(n)} />
               )} />
           )}
       </div>

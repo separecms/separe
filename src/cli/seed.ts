@@ -52,7 +52,7 @@ import type { ApiToken, Permission, User } from '../store/types.ts'
 import { DEMO_PREVIEW_SECRET, EXAMPLE_ORIGIN, exampleCommand, websiteTokens } from '../../sdk/cli/demo-website.ts' // TES-780: the demo's website (separe demo website)
 import { seedShowcase } from './seed/showcase.ts' // TES-431: the Demo site as the showcase
 import { seedCorrections, demoCorrections } from './seed/corrections.ts' // TES-567
-import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, seedAcmePeople, seedDemoOrganizationRoles, seedClientEditor, demoPasswordHash, demoPeopleWithoutLogin } from './seed/people.ts' // TES-492; feat/org-roles: the Client editor
+import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, DEMO_LIMITED, seedLimitedPeople, seedAcmePeople, seedDemoOrganizationRoles, seedClientEditor, demoPasswordHash, demoPeopleWithoutLogin } from './seed/people.ts' // TES-492; feat/org-roles: the Client editor
 import { seedComments } from './seed/comments.ts' // feat/comment-attachments
 import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
@@ -1404,6 +1404,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
   if (demoOrg && showcase) seedOrganizationSignIns(app, demoOrg.id, { ownerId: owner.id, team: DEMO_TEAM.flatMap((p) => app.admin.userByEmail(p.email)?.id ?? []), attacked: ownOrg ? null : app.admin.userByEmail('sam@example.com')?.id ?? null })
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
+  if (showcase) await seedLimitedPeople(app, project.id) // TES-583: the roles "Journal editor" and "Search editor"
   // TES-694: an agent's call that waits outside projects. The owner's connection "Ops assistant" asks before admin
   // changes; it asked to create the project "Spring campaign", which waits in Needs you of the administrators.
   if (demoOrg && showcase && !ownOrg) {
@@ -1453,9 +1454,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     { heading: 'Sign in', rows: [
       ['Studio:', `${pub}/admin/`],
       ...(password ? [['Admin:', `${owner.email} / ${password}`] as [string, string]] : []),
-      ...(showcase && ownOrg ? [['Team:', `${DEMO_TEAM.length} demo people and ${DEMO_CLIENT_EDITOR.email}, with a random password (they cannot sign in)`] as [string, string]] : []),
+      ...(showcase && ownOrg ? [['Team:', `${DEMO_TEAM.length} demo people, ${DEMO_LIMITED.map((p) => p.email).join(', ')} and ${DEMO_CLIENT_EDITOR.email}, with a random password (they cannot sign in)`] as [string, string]] : []),
       ...(showcase && !ownOrg ? [
-        ['Team:', `password "demo": ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)`],
+        ['Team:', `password "demo": ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_LIMITED.map((p) => `${p.email} (${p.role.name})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)`],
         ['Invited:', `${DEMO_INVITES.map((i) => `${i.email} (${i.role})`).join(', ')}, not accepted yet`],
       ] as [string, string][] : []),
       ...acmeRows,

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Eye, CloudOff, LayoutTemplate, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, UserCheck, X } from 'lucide-react'
+import { AlertCircle, Eye, CloudOff, LayoutTemplate, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, Lock, RefreshCw, Upload, UserCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
@@ -25,7 +25,7 @@ import { rememberRecent } from '@/lib/recent' // TES-341
 import { takeNew } from '@/lib/new-documents' // TES-884
 import { typeIcon } from '@/lib/icons'
 import { ago, fullDate } from '@/lib/time'
-import type { Doc, DocInfo, TypeDef, ValidationIssue } from '@/lib/types'
+import type { Doc, DocInfo, DocumentWriteInfo, TypeDef, ValidationIssue } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -155,12 +155,21 @@ const toastError = (e: unknown, prefix = '') => { const d = describeError(e); to
  * `focusRequest` (TES-009, the Presentation tool): open this field, e.g. `body[_key=="a1"].children[_key=="s1"].text`;
  * a new `n` focuses again.
  */
-export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: string; focusRequest?: { path: string; n: number } | null }) {
+export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: TypeDef; id: string; focusRequest?: { path: string; n: number } | null }) {
   const p = useProject()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const nav = useDeskNav(typeDef)
   const infoQ = useDocInfo(p.papi, p.pid, p.ds, id)
+  // TES-583: a person whose role limits what they may change. The fields that stay as they are read as read-only fields
+  // of the type, so the form, the AI writing help and the panels treat them like any other read-only field.
+  const limit = infoQ.data?.writeScope
+  const lockedNames = limit?.canEdit ? limit.readOnlyFields.join(' ') : ''
+  const typeDef = useMemo<TypeDef>(() => {
+    if (!lockedNames) return schemaType
+    const names = new Set(lockedNames.split(' '))
+    return { ...schemaType, fields: schemaType.fields.map((f) => (names.has(f.name) ? { ...f, readOnly: true } : f)) }
+  }, [schemaType, lockedNames])
+  const nav = useDeskNav(schemaType)
   // TES-010: the perspective (the draft, or this document's version in a release). In a release that holds the
   // document, the form shows and autosaves the version; the draft and the published document stay untouched.
   const [persp, setPersp] = usePerspective(p.pid, p.ds)
@@ -333,8 +342,13 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const translation = useMemo(() => allWarnings.filter(isTranslationIssue), [info?.validation])
   // TES-852: a locked (or view-only shared) document the person may not change is read-only, whatever the role allows.
   const levelBlocks = !!access && !access.canEdit
-  const canWrite = p.can('content:write') && p.canWriteType(typeDef.name) && !levelBlocks // WS-B type scope
-  const canPublish = p.can('content:publish') && p.canWriteType(typeDef.name) && !levelBlocks
+  const roleWrites = p.can('content:write') && p.canWriteType(typeDef.name) // WS-B type scope
+  const canWrite = roleWrites && !levelBlocks && limit?.canEdit !== false
+  const canPublish = p.can('content:publish') && p.canWriteType(typeDef.name) && !levelBlocks && limit?.canEdit !== false
+  // TES-583: what concerns the document as a whole (unpublish, delete, visibility) is not for somebody limited to some fields.
+  const canPublishWhole = canPublish && !limit?.fieldsOnly
+  const canWriteField = (name: string) => canWrite && !(limit?.readOnlyFields ?? []).includes(name)
+  const othersChanges = versionMode ? null : foreignChanges(limit, fieldLabel)
   const dirty = autosave.state === 'dirty' || autosave.state === 'saving' || autosave.state === 'offline'
   const typeLocked = p.typeLocked(typeDef.name) // TES-684
   // TES-820: a person who may not change this document (a viewer, a type outside their scope, a locked type) gets a
@@ -382,6 +396,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const reviewBlock = !reviewNeeded ? null : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canWrite ? 'You need permission to edit this document to request its review.'
     : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before requesting the review.` : reviewWaits ? `Waits for ${reviewersInWords(review!)}.` : ''
   const publishBlock = reviewBlock !== null ? reviewBlock : versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'Your role can write drafts but not publish. Ask an editor to publish it.')
+    : othersChanges ? othersChanges
     : embargoBlock ? embargoBlock
     : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before ${formDoc ? 'applying the changes' : 'publishing'}.`
     : scheduledSame ? `Scheduled: it publishes ${formatInZone(scheduleAt!)}. Change the published date to reschedule it; cancel it on the chip.`
@@ -395,7 +410,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   }
   const [minorChange, setMinorChange] = useState(false)
   // TES-567: a type with a corrections log asks "What changed?" when a published document is published again.
-  const logField = correctionsFieldOf(typeDef)
+  // Not of someone who may not write the log (a limit on fields): they publish without a note.
+  const logName = correctionsFieldOf(typeDef)
+  const logField = logName && canWriteField(logName) ? logName : null
   const whatChanged = useWhatChanged()
   // TES-584: the note for readers is part of what is reviewed, so it is asked for before the review, not when publishing.
   const noteBeforeReview = async (r: DocInfo): Promise<boolean> => {
@@ -638,10 +655,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const integrity = useDocumentIntegrity(id, doc, info?.draft?._rev ?? info?.published?._rev, !versionMode)
   const formCtx = useMemo<FormContextValue | null>(() => doc && ({
     pid: p.pid, ds: p.ds, papi: p.papi, schema: p.schema, typeDef, locale: effLocale, locales: p.locales, defaultLocale: p.defaultLocale,
-    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published,
+    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, limit: limit?.canEdit ? limit : undefined, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published,
     ...(syncFields.length && typeof doc._translationOf === 'string'
       ? { sync: { fields: syncFields, unlinked: Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked : [], toggle: toggleSync } } : {}),
-  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, doc, syncFields, docI18n, integrity])
+  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, limit, doc, syncFields, docI18n, integrity])
 
   // ---------------------------------------------------------------- 0.28 W1: writing mode (`?write=<fieldPath>`)
   const [, setSp] = useSearchParams()
@@ -752,15 +769,15 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const publishingActions: ScreenAction[] = versionMode ? [] : [
     { id: 'document.publish', label: reviewNeeded ? 'Request review' : scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel, icon: scheduleAt ? CalendarClock : formDoc ? Check : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: () => publish() },
     ...(reviewNeeded && review!.exception ? [{ id: 'document.publishException', disabled: !!errorCount || typeLocked || !!busy, testId: 'publish-exception', run: () => setExceptionOpen(true) } satisfies ScreenAction] : []), // TES-584
-    ...(formDoc ? [] : [{ id: 'document.unpublish', label: waitsForReview('unpublish') ? 'Unpublish after a review…' : undefined, disabled: !info?.published || !canPublish || !!busy, run: unpublish } satisfies ScreenAction]),
-    ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish || !!busy, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
+    ...(formDoc ? [] : [{ id: 'document.unpublish', label: waitsForReview('unpublish') ? 'Unpublish after a review…' : undefined, disabled: !info?.published || !canPublishWhole || !!busy, run: unpublish } satisfies ScreenAction]),
+    ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish || othersChanges || !!busy, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
     { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite || !!busy, run: discard },
   ]
   // TES-779: pin the document to the sidebar (not a version in a release).
   const pinAction = usePinAction(p, 'document.pin', !versionMode && info ? pinTarget.doc(typeDef.name, id) : null, menuTitle)
   const documentActions: ScreenAction[] = [
     ...(pinAction ? [pinAction] : []),
-    ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
+    ...(!versionMode && !typeDef.singleton && canAddInStudio(typeDef, p.can) ? [{ id: 'document.duplicate', disabled: !roleWrites || !p.canCreateType(typeDef.name), run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
     ...(canShare || canSharePreview ? [{ id: 'document.share', paletteOnly: true, run: openShare } satisfies ScreenAction] : []),
     ...lockActions,
@@ -770,10 +787,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(comments.on && !versionMode ? [{ id: 'document.comments', label: comments.open ? 'Close comments' : undefined, paletteOnly: true, run: () => comments.setOpen(!comments.open) } satisfies ScreenAction] : []),
   ]
   const visibilityActions: ScreenAction[] = !versionMode && hasDocumentVisibility(typeDef) ? [
-    privateDoc ? { id: 'document.makePublic', disabled: !canPublish, testId: 'make-public', run: () => changeVisibility('public') } : { id: 'document.makePrivate', disabled: !canPublish, testId: 'make-private', run: () => changeVisibility('private') },
-    ...(inheritsVisibility(typeDef) && info?.visibilitySource === 'explicit' ? [{ id: 'document.resetVisibility', disabled: !canPublish, testId: 'reset-visibility', run: () => changeVisibility(null) } satisfies ScreenAction] : []),
+    privateDoc ? { id: 'document.makePublic', disabled: !canPublishWhole, testId: 'make-public', run: () => changeVisibility('public') } : { id: 'document.makePrivate', disabled: !canPublishWhole, testId: 'make-private', run: () => changeVisibility('private') },
+    ...(inheritsVisibility(typeDef) && info?.visibilitySource === 'explicit' ? [{ id: 'document.resetVisibility', disabled: !canPublishWhole, testId: 'reset-visibility', run: () => changeVisibility(null) } satisfies ScreenAction] : []),
   ] : []
-  const deleteActions: ScreenAction[] = versionMode ? [] : [{ id: 'document.delete', label: waitsForReview('delete') ? 'Delete after a review…' : undefined, disabled: !canPublish && !info?.mayDelete, run: remove }]
+  const deleteActions: ScreenAction[] = versionMode ? [] : [{ id: 'document.delete', label: waitsForReview('delete') ? 'Delete after a review…' : undefined, disabled: !canPublishWhole && !(info?.mayDelete && canWrite), run: remove }]
   useScreenActions('editor', info && doc ? { kind: 'document', key: baseId(id), title: menuTitle || 'Untitled', actions: [...publishingActions, ...viewActions, inspect, ...(sitesAction ? [sitesAction] : []), ...documentActions, ...visibilityActions, ...deleteActions] } : null)
 
   // ---------------------------------------------------------------- states
@@ -788,7 +805,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const notFound = (infoQ.error as any)?.status === 404
     if (notFound && typeDef.singleton) return (
       <EmptyState className="h-full" icon={TypeIcon} title={`${typeDef.title ?? typeDef.name} hasn’t been created in “${p.ds}” yet`}
-        action={canWrite && <Button onClick={createSingleton} disabled={!!busy}>{busy ? <Loader2 className="animate-spin" /> : <FilePlus2 />}Create {typeDef.title ?? typeDef.name}</Button>}>{typeDef.description}</EmptyState>
+        action={canWrite && p.canCreateType(typeDef.name) && <Button onClick={createSingleton} disabled={!!busy}>{busy ? <Loader2 className="animate-spin" /> : <FilePlus2 />}Create {typeDef.title ?? typeDef.name}</Button>}>{typeDef.description}</EmptyState>
     )
     if (notFound) return <StatePanel framed={false} className="h-full justify-center" data-state="not_found" icon={TypeIcon} title="Document not found" description="It may have been deleted, or the link is outdated." actions={<Button variant="outline" size="sm" asChild><Link to={nav.listHref}>Back to {nav.crumbs?.at(-1)?.title ?? typeDef.title ?? typeDef.name}</Link></Button>} />
     return <div className="p-6"><ErrorState error={infoQ.error} onRetry={() => infoQ.refetch()} /></div>
@@ -865,7 +882,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             page={typeDef.singleton ? undefined : title || <span className="text-muted-foreground italic">Untitled</span>}
             after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}{canShare && restricted && <RestrictedBadge />}{lockedDoc && access && <LockBadge info={access} />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
-            <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="lang" />
+            <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWriteField('_lang')} onField={onField} parts="lang" />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
             {!readOnlyView && <AgentDocMenu typeDef={typeDef} openPanel={pluginPanel} onTogglePanel={setPluginPanel} />}{/* TES-335: AI panels live in this menu */}
             {/* The assistant opens from the top bar's Ask on every screen (the open document goes along); no second sparkle here. */}
@@ -878,7 +895,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               {!inHeader('release') && releasePicker}
               {!inHeader('validation') && issuesPopover}
               <ReferencedBy id={baseId(id)} ids={info.referencedBy} title={title} open={refsOpen} onOpenChange={setRefsOpen} />
-              <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />
+              <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWriteField('_sites')} onField={onField} parts="sites" sites={{ open: sitesOpen, onOpenChange: setSitesOpen }} />
             </span>
             <PresenceAvatars others={presenceQ.others} label={fieldLabel} compact={phone} />{/* TES-434 */}
             {(canShare || canSharePreview) && <ShareButton id={baseId(id)} people={canShare} open={shareOpen} onOpenChange={(o) => (o ? openShare() : setShareOpen(false))} />}{/* TES-556, TES-888 */}
@@ -911,7 +928,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         {readOnlyView && !typeLocked && <ReadOnlyLine reason={levelBlocks && access && p.can('content:write') && p.canWriteType(typeDef.name)
           ? (access.locked ? lockedLine(editorsPhrase(access.people, me?.user.id))
             : `It is shared with you at ${LEVEL_LABEL[access.level ?? 'view']}. Ask someone with full access to give you Can edit.`)
+          : roleWrites && limit ? limitLine(limit)
           : p.can('content:write') ? 'Your role cannot change documents of this type.' : 'Your role can read documents, not change them.'} />}
+        {canWrite && !typeLocked && limit?.fieldsOnly && <Notice bar="top" size="sm" tone="muted" icon={Lock} data-testid="editor-write-limit"><span className="font-medium">You can change {limit.limit}.</span> <span className="text-muted-foreground">Ask a project admin when you need another field.</span></Notice>}{/* TES-583 */}
         {persp && <VersionBanner release={relEntry?.release ?? selectedRelease} inRelease={versionMode} action={relEntry?.action} canWrite={canWrite}
           onDraft={() => switchPerspective(null)}
           onAdd={() => run('add', async () => { await autosave.flush(); await releasesApi(p.pid, p.ds).putVersion(persp, id, { type: typeDef.name, from: 'draft' }); requestReplace(); invalidateReleases(qc, p.pid, p.ds) })} />}
@@ -1010,7 +1029,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           <ScheduleChip id={id} canPublish={canPublish} />
           <div className="flex-1" />
           <PreviewButton typeDef={typeDef} id={id} doc={doc} locale={effLocale} onInspect={() => setViewOpen(JSON_VIEW)} />
-          {!versionMode && dates.published && <PublishDateControl field={dates.published} value={doc?.[dates.published.name]} disabled={!canWrite || !!busy} onChange={(v) => onField(dates.published!.name, v)} />}
+          {!versionMode && dates.published && <PublishDateControl field={dates.published} value={doc?.[dates.published.name]} disabled={!canWriteField(dates.published.name) || !!busy} onChange={(v) => onField(dates.published!.name, v)} />}
           <div className="ml-auto flex items-center">{/* stays at the right edge when a narrow footer wraps it to a second row */}
             <AssistantDockButton />
             {versionMode ? <Button size="sm" variant="outline" asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : readOnlyView ? null : (
@@ -1084,6 +1103,18 @@ function lockedLine(phrase: string): string {
 }
 
 /** TES-820: the one line a read-only editor shows, above the fields. */
+/** TES-583: why a document outside a person's write limit is read-only, and who can help. */
+const limitLine = (l: DocumentWriteInfo) => (l.limit.startsWith('nothing') ? 'The limit of your role cannot be read, so nothing can be changed. Ask a project admin to set it again.'
+  : `You can change ${l.limit}. Ask a project admin if you need this one.`)
+/** TES-583: the draft holds changes this person may not put live. */
+function foreignChanges(l: DocumentWriteInfo | undefined, label: (f: string) => string): string | null {
+  const b = l?.publishBlockedBy
+  if (!b) return null
+  const names = [...b.fields.map(label), ...(b.hiddenFields ? [`${b.hiddenFields} private field${b.hiddenFields === 1 ? '' : 's'}`] : [])]
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  return `This draft also changes ${list}, which your role cannot publish. Ask someone who can publish the whole document.`
+}
+
 function ReadOnlyLine({ reason }: { reason: string }) {
   return (
     <Notice bar="top" size="sm" tone="muted" icon={Eye} data-testid="editor-read-only"><span className="font-medium">Read only.</span> <span className="text-muted-foreground">{reason}</span></Notice>

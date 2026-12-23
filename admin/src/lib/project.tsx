@@ -35,6 +35,14 @@ export interface ProjectCtxValue {
   customRole?: { id: string; name: string }
   canReadType: (type: string) => boolean
   canWriteType: (type: string) => boolean
+  /** TES-583: may this person make new documents of the type? As canWriteType, less what their write limit rules out. */
+  canCreateType: (type: string) => boolean
+  /** TES-583: may this person change the field? False when their limit lists other fields. */
+  canWriteField: (name: string) => boolean
+  /** TES-583: a limit on fields leaves actions on a whole document (unpublish, Trash) to others. */
+  fieldsOnly: boolean
+  /** TES-583: what a new document of the type starts with, so that it is inside the person's write limit. */
+  startValues: (type: string) => Record<string, unknown>
   /** TES-684: the type's lock (null: no lock or override). */
   typeLock: (type: string) => import('./type-locks').TypeLockView | null
   /** TES-684: documents of the type are read-only now (locked, and not in a temporary unlock). */

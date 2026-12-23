@@ -59,7 +59,7 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
   // TES-482: an inverse relation is computed (the document holds no value for it), so its row always shows; so do (N2)
   // rollups and formulas.
   const shownProps = layout.properties.filter((p) => p.type === 'inverse' || p.type === 'rollup' || p.type === 'formula' || revealed.has(p.name) || !isEmptyValue(doc[p.name]) || issuesUnder(f.issueMap, p.name).length > 0)
-  const emptyProps = layout.properties.filter((p) => !shownProps.includes(p))
+  const emptyProps = layout.properties.filter((p) => !shownProps.includes(p) && p.readOnly !== true)
   const reveal = (name: string) => { setRevealed((s) => new Set(s).add(name)); setFocusName(name) }
   // TES-724: a property takes the focus when it is added, not again: once it has a value, a row mounted anew (the save
   // coming back) does not pull the focus from where the person is typing now.
@@ -72,7 +72,8 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
   // ---------------------------------------------------------------- a note's own properties
   const extras: ExtraProperty[] = Array.isArray(doc.extraProperties) ? doc.extraProperties : []
   const [renameKey, setRenameKey] = useState<string | null>(null)
-  const canExtra = layout.extra && canWrite && !readOnly
+  const fixed = (name: string) => readOnly || typeDef.fields.some((x) => x.name === name && x.readOnly === true) // TES-583: a field outside the person's write limit
+  const canExtra = layout.extra && canWrite && !fixed('extraProperties')
   const addExtra = (kind: ExtraPropertyKind, name?: string, to?: string[]) => {
     if (extras.length >= EXTRA_MAX) return
     const title = EXTRA_KINDS.find((k) => k.kind === kind)?.title ?? 'Property'
@@ -107,16 +108,16 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
 
   return (
     <div ref={rootRef} className="relative pb-6" data-testid="document-page">
-      {hasCover && <PageCover field={coverField} value={cover!} onChange={(v) => onField('cover', v)} readOnly={readOnly} />}
+      {hasCover && <PageCover field={coverField} value={cover!} onChange={(v) => onField('cover', v)} readOnly={fixed('cover')} />}
       <div className={cn('mx-auto flex w-full max-w-[77rem] gap-8 px-4 sm:px-10', wide && outlineOpen ? 'justify-between' : 'justify-center')}>
         <div className="w-full max-w-[56rem] min-w-0">
           {/* head: icon, add icon / add cover, title */}
           <div className={cn('group/head', !hasCover && 'pt-8 sm:pt-12')}>
-            {layout.icon && icon && <PageIcon value={icon} onChange={(v) => onField('icon', v)} readOnly={readOnly} overCover={hasCover} />}
-            {!readOnly && ((layout.icon && !icon) || (layout.cover && !hasCover)) && (
+            {layout.icon && icon && <PageIcon value={icon} onChange={(v) => onField('icon', v)} readOnly={fixed('icon')} overCover={hasCover} />}
+            {((layout.icon && !icon && !fixed('icon')) || (layout.cover && !hasCover && !fixed('cover'))) && (
               <div className={cn('flex h-8 items-center gap-1', icon ? 'mt-1' : hasCover ? 'mt-3' : '', HOVER_REVEAL)} data-testid="page-head-actions">
-                {layout.icon && !icon && <AddIconButton onChange={(v) => onField('icon', v)} />}
-                {layout.cover && !hasCover && <AddCoverButton field={coverField} onChange={(v) => onField('cover', v)} />}
+                {layout.icon && !icon && !fixed('icon') && <AddIconButton onChange={(v) => onField('icon', v)} />}
+                {layout.cover && !hasCover && !fixed('cover') && <AddCoverButton field={coverField} onChange={(v) => onField('cover', v)} />}
               </div>
             )}
             {titleField && (
@@ -135,7 +136,7 @@ export function DocumentPage({ typeDef, doc, onField, canWrite, noNewProperties 
             {shownProps.length > 0 && <FieldGrid fields={shownProps} value={doc} path="" top fieldsets={typeDef.fieldsets} onFieldChange={onProperty} variant="property" autoFocus={focusName} />}
             {layout.extra && extras.length > 0 && (
               <div className="@container/props space-y-px" data-testid="extra-properties">
-                <ExtraProperties items={extras} readOnly={readOnly || !canWrite} renameKey={renameKey} onRenamed={() => setRenameKey(null)} issuesFor={extraIssues}
+                <ExtraProperties items={extras} readOnly={fixed('extraProperties') || !canWrite} renameKey={renameKey} onRenamed={() => setRenameKey(null)} issuesFor={extraIssues}
                   onChange={(next) => onField('extraProperties', next)} />
               </div>
             )}

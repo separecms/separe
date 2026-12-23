@@ -163,7 +163,7 @@ export function TableView(props: TableProps) {
     if (el) el.focus()
     else requestAnimationFrame(() => cell()?.focus())
   }
-  const editable = (c: ViewField) => canEdit && c.editable
+  const editable = (c: ViewField) => canEdit && c.editable && (!c.field || p.canWriteField(c.field.name)) // TES-583
   const startEdit = (r: ViewRow, c: ViewField) => { if (editable(c) && !isToggle(c)) setEditing(`${r._id}:${c.id}`) }
   const onKey = (e: KeyboardEvent<HTMLElement>, ri: number, ci: number) => {
     // Keys from the cell's editor (a portal, so React bubbles them here) are not grid keys.

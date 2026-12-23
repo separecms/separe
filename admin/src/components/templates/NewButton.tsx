@@ -39,7 +39,7 @@ export function useTemplateActions(typeDef: TypeDef) {
   return {
     /** A new draft from a template; returns its id. */
     use: async (template: string, opts: { parent?: string | null; attributes?: Record<string, unknown> } = {}) => {
-      const r = await templatesApi(p).use(template, opts)
+      const r = await templatesApi(p).use(template, { ...opts, attributes: { ...opts.attributes, ...p.startValues(typeDef.name) } }) // TES-583
       await refresh()
       return r.id
     },
@@ -106,6 +106,8 @@ export function NewButton({ typeDef, onBlank, onCreated, parent, preferred: pref
   const primary = () => (def ? fromTemplate(def) : onBlank())
   const spinning = busy || working
   const tip = def ? `New ${unit} from “${def.title}”` : `New blank ${unit}`
+
+  if (!p.canCreateType(typeDef.name)) return null // TES-583
 
   const items = (
     <>

@@ -183,7 +183,7 @@ export interface SessionView {
   serverTime: string
 }
 /** scope (WS-B): custom roles may be limited to datasets and document types (null = unrestricted). */
-export interface ProjectInfo { project: Project; role: Role; permissions: string[]; datasets: Dataset[]; customRole?: { id: string; name: string }; scope?: { datasets: string[] | null; types: TypeScope }
+export interface ProjectInfo { project: Project; role: Role; permissions: string[]; datasets: Dataset[]; customRole?: { id: string; name: string }; scope?: { datasets: string[] | null; types: TypeScope; /** TES-583 */ writeScopes?: WriteScope[]; /** TES-583: with a write limit, the types of new documents and what they start with */ create?: Record<string, Record<string, unknown>> }
   /** 0.17 (WS-C): optional modules and whether each is on for this project. */
   modules?: ModuleState[]
   /** 0.18: the project's organization, when the server sends it beside the project. */
@@ -233,6 +233,8 @@ export interface DocInfo {
   mayDelete?: boolean
   /** TES-584: where an approval rule asks for a review, or the caller may ask for one, or somebody did. */
   review?: import('./reviews').DocReview
+  /** TES-583: only for a person with a write limit: what they may do with this document, as the server decides it. */
+  writeScope?: DocumentWriteInfo
 }
 export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null; version?: 'draft' | 'published'
   /** TES-950: the revision that holds what the document was before this one; null when none is kept. */
@@ -278,8 +280,23 @@ export interface SchemaOwnerResult { from: 'code' | 'live'; owner: 'code' | 'liv
  * included; "*" in read = every other type without its private content; write null = every type.
  */
 export interface TypeScope { read: string[] | null; write: string[] | null }
+/** TES-583: which documents (a filter) and which top-level fields a role or a token may change; null = every one. */
+export interface WriteScope { filter: string | null; fields: string[] | null; /** The stored limit cannot be read: nothing may be changed until it is set again. */ unreadable?: boolean }
+/** TES-583: src/content/write-scope.ts DocumentWriteInfo. */
+export interface DocumentWriteInfo {
+  canEdit: boolean; canPublish: boolean; readOnlyFields: string[]; frozenFields: string[]; fieldsOnly: boolean
+  publishBlockedBy?: { fields: string[]; hiddenFields?: number }
+  /** In words: "documents where Office is North, only the fields Title and Body". */
+  limit: string
+}
+/** TES-583: POST /v1/projects/:pid/roles/check. */
+export interface WriteScopeCheck {
+  writeScope: WriteScope | null; limit: string; warnings: string[]
+  matches: { dataset: string; total: number; of: number; byType: { type: string; title: string; matches: number; of: number }[]; examples: { id: string; type: string; title: string }[] }
+  create: Record<string, Record<string, unknown>> | null
+}
 export const ANY_TYPE = '*'
-export interface Token { id: string; projectId: string; label: string; prefix: string; /** 0.17 (WS-C): null = custom permission list */ role?: TokenRole | null; permissions: string[]; datasets: string[] | null; createdBy: string | null; createdAt: string; lastUsedAt: string | null; /** C15: the type scope (default { read: ["*"], write: null }) */ types?: TypeScope; /** WS-G (TES-208): who created it; null = unknown */ origin?: CredentialOrigin | null; /** TES-551 (M3): the custom agent it acts as */ actsAsAgentId?: string | null
+export interface Token { id: string; projectId: string; label: string; prefix: string; /** 0.17 (WS-C): null = custom permission list */ role?: TokenRole | null; permissions: string[]; datasets: string[] | null; createdBy: string | null; createdAt: string; lastUsedAt: string | null; /** C15: the type scope (default { read: ["*"], write: null }) */ types?: TypeScope; /** TES-583 */ writeScope?: WriteScope | null; /** TES-583: writeScope in words */ writeLimit?: string; /** WS-G (TES-208): who created it; null = unknown */ origin?: CredentialOrigin | null; /** TES-551 (M3): the custom agent it acts as */ actsAsAgentId?: string | null
   /** TES-700: the client of the last use (client details) */ lastUsedClient?: import('@/components/client-details/ClientSummary').ClientDetails | null }
 export interface TokenCreated { token: Token; secret: string; mcp: { url: string; claudeCode: string; json: unknown } }
 export interface Member extends User { role: Role; roleId?: string | null; roleName?: string | null; twoFactor?: boolean; joinedAt?: string }

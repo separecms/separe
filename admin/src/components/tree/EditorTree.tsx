@@ -49,7 +49,7 @@ export function ChildPages({ typeDef, id, lang, hrefFor, canWrite, template = fa
   const [busy, setBusy] = useState(false)
   if (!typeDef.tree) return null
   const maxDepth = typeDef.tree.maxDepth ?? null
-  const canAdd = canWrite && !!node && (!maxDepth || node.depth + 1 < maxDepth)
+  const canAdd = canWrite && p.canCreateType(typeDef.name) && !!node && (!maxDepth || node.depth + 1 < maxDepth)
   const add = async () => {
     setBusy(true)
     try {

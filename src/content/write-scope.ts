@@ -11,7 +11,7 @@
 // all end in the same comparison. It happens before the server's own changes (defaults, slugs, plugins).
 import type { Doc } from '../query/index.ts'
 import { accessScope, can, personOf, scopeWrites, type Access } from '../auth/permissions.ts'
-import { filterParts, filterReads, filterStart, matchesWriteFilter, reportedWriteScopesOf, writableFields, writeScopeNotes, type BoundWriteScope, type FieldPath, type FilterValue, type WriteScope } from '../auth/write-scope.ts'
+import { bindWriteScope, filterParts, filterReads, filterStart, matchesWriteFilter, reportedWriteScopesOf, writableFields, writeScopeNotes, type BoundWriteScope, type FieldPath, type FilterValue, type WriteScope } from '../auth/write-scope.ts'
 import { SepareError } from '../lib/errors.ts'
 import { clone, isObj, stableStringify, type Obj } from '../lib/json.ts'
 import { ASSET_TYPES, fieldTitle, type SchemaIndex } from '../schema/builtins.ts'
@@ -76,6 +76,7 @@ function changedFields(ctx: NormalizeCtx, before: Obj, after: Obj, ask: (field: 
 }
 
 // ---------------------------------------------------------------- errors
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1) // in a sentence; the role keeps its name
 const holder = (a: Access) => (a.customRole ? `Your role “${a.customRole.name}”` : a.principal.kind === 'token' ? 'This token' : 'Your access')
 const ASK = 'ask a project admin to do it or to extend the limit'
 
@@ -91,9 +92,9 @@ const listed = (n: { fields: string[]; hiddenFields?: number }) =>
 const outOfScope = (ctx: Ctx, id: string, type: string, scope: BoundWriteScope, when: 'before' | 'after', isNew: boolean): SepareError => {
   const start = (isNew && startValues([scope], type)) || {}
   const names = Object.keys(start)
-  return new SepareError(403, 'document_out_of_scope', scope.unreadable ? `The write limit of ${holder(ctx.access).toLowerCase()} cannot be read, so nothing can be changed`
+  return new SepareError(403, 'document_out_of_scope', scope.unreadable ? `The write limit of ${lower(holder(ctx.access))} cannot be read, so nothing can be changed`
     : isNew ? `${holder(ctx.access)} cannot create this document: ${id} would be outside the documents it may change`
-    : when === 'after' ? `The change would take ${id} out of the documents ${holder(ctx.access).toLowerCase()} may change`
+    : when === 'after' ? `The change would take ${id} out of the documents ${lower(holder(ctx.access))} may change`
     : `${holder(ctx.access)} may not change ${id}`, {
     details: { id, type, when, writeScope: reportedWriteScopesOf([scope])[0], ...(names.length ? { initial: start } : {}) },
     hint: scope.unreadable ? 'A project admin sets the limit again (Settings › Members › Roles, or Settings › API › Connections)'
@@ -105,11 +106,11 @@ const fieldsRefused = (ctx: Ctx, schema: SchemaIndex, id: string, type: string, 
   const n = named(ctx, schema, type, fields)
   const details = { id, type, ...n, ...(o.frozen ? { frozen: true } : {}), writeScope: reportedWriteScopesOf([scope])[0] }
   if (o.publish) {
-    return new SepareError(403, 'publish_out_of_scope', `Publishing ${id} would also publish changes to ${listed(n)}, which ${holder(ctx.access).toLowerCase()} may not change`, {
+    return new SepareError(403, 'publish_out_of_scope', `Publishing ${id} would also publish changes to ${listed(n)}, which ${lower(holder(ctx.access))} may not change`, {
       details, hint: 'Ask someone who may publish these fields to publish the document, or to discard those changes first',
     })
   }
-  return new SepareError(403, 'field_not_writable', o.frozen ? `${listed(n)} of ${id} decide${fields.length > 1 ? '' : 's'} who may change the document, so ${holder(ctx.access).toLowerCase()} may not change ${fields.length > 1 ? 'them' : 'it'}`
+  return new SepareError(403, 'field_not_writable', o.frozen ? `${listed(n)} of ${id} decide${fields.length > 1 ? '' : 's'} who may change the document, so ${lower(holder(ctx.access))} may not change ${fields.length > 1 ? 'them' : 'it'}`
     : `${holder(ctx.access)} may not change ${listed(n)} of ${id}`, { details, hint: `Leave these fields as they are (a replace must send them unchanged), or ${ASK}` })
 }
 
@@ -308,8 +309,12 @@ export interface DocumentWriteInfo {
   canEdit: boolean
   /** The caller may publish, and publishing now would publish nothing outside the limits. */
   canPublish: boolean
-  /** The top-level fields that stay as they are. */
+  /** The top-level fields that stay as they are (`_sites` and `_lang` included, where the type has them). */
   readOnlyFields: string[]
+  /** Those of them the limit itself reads: whoever changed them would move the document over the limit. */
+  frozenFields: string[]
+  /** The limit names the fields: the document as a whole (unpublish, delete, duplicate, sharing) is not the caller's to change. */
+  fieldsOnly: boolean
   /** Fields with changes of others that keep the caller from publishing. */
   publishBlockedBy?: { fields: string[]; hiddenFields?: number }
   /** The limits in words. */
@@ -326,10 +331,12 @@ export function documentWriteInfo(svc: ContentService, ctx: Ctx, id: string, v: 
   const canEdit = !attempt(() => assertInWriteScope(ctx, id, each(v))) && allowed?.length !== 0
   const def = svc.schemas.get(ctx.project.id).get(type)
   const frozen = new Set(scopes.flatMap((s) => filterReads(s)))
-  const readOnlyFields = (def?.fields ?? []).map((f) => f.name).filter((f) => !canEdit || frozen.has(f) || (allowed && !allowed.includes(f)))
+  const names = [...(def?.fields ?? []).map((f) => f.name), ...(def && isSiteScoped(def) ? ['_sites'] : []), ...(def && isDocI18n(def) ? ['_lang'] : [])]
+  const readOnlyFields = names.filter((f) => !canEdit || frozen.has(f) || (allowed && !allowed.includes(f)))
   const refused = canEdit ? attempt(() => assertPublishInScope(svc, ctx, id)) : null
   const d = refused?.code === 'publish_out_of_scope' ? refused.details as { fields: string[]; hiddenFields?: number } : null
-  return { canEdit: canEdit && can(ctx.access, 'content:write', ctx.ds.name, type), canPublish: canEdit && !refused && can(ctx.access, 'content:publish', ctx.ds.name, type), readOnlyFields, ...(d ? { publishBlockedBy: { fields: d.fields, ...(d.hiddenFields ? { hiddenFields: d.hiddenFields } : {}) } } : {}),
+  return { canEdit: canEdit && can(ctx.access, 'content:write', ctx.ds.name, type), canPublish: canEdit && !refused && can(ctx.access, 'content:publish', ctx.ds.name, type), readOnlyFields,
+    frozenFields: names.filter((f) => frozen.has(f)), fieldsOnly: allowed !== null, ...(d ? { publishBlockedBy: { fields: d.fields, ...(d.hiddenFields ? { hiddenFields: d.hiddenFields } : {}) } } : {}),
     limit: describeWriteScopes(svc, ctx, scopes, { you: personOf(ctx.access) }) }
 }
 
@@ -380,6 +387,10 @@ export function describeWriteScopes(svc: ContentService, ctx: Ctx, scopes: reado
 const SYSTEM_TITLES: Record<string, string> = { _type: 'the type', _sites: 'Website', _lang: 'Language', _id: 'the document ID', _translationOf: 'the source document', _template: 'Template', _visibility: 'Visibility', _createdAt: 'the creation date' }
 
 // ---------------------------------------------------------------- for the people who set a limit
+/** `writeLimit`, the limit of a role or a token in words, next to it in a list; `identity()` is "the person". */
+export const writeLimitOf = (svc: ContentService, ctx: Ctx, scope: WriteScope | null | undefined): { writeLimit?: string } =>
+  (scope ? { writeLimit: describeWriteScopes(svc, ctx, bindWriteScope(scope, null)) } : {})
+
 /** Advice on a limit in one project: what its filter may not mean, and fields no document type has. Never a refusal. */
 export function writeScopeWarnings(schema: SchemaIndex, scope: WriteScope | null): string[] {
   if (!scope) return []
@@ -390,7 +401,7 @@ export function writeScopeWarnings(schema: SchemaIndex, scope: WriteScope | null
 
 export interface WriteScopeCheck {
   writeScope: WriteScope | null
-  /** The limit in words, as its holder reads it. */
+  /** The limit in words; `identity()` is "the person". */
   limit: string
   warnings: string[]
   /** Documents of the dataset the holder could change, of those the types allow; `identity()` is the caller. */
@@ -425,7 +436,7 @@ export function checkWriteScope(svc: ContentService, ctx: Ctx, scope: WriteScope
     if (of) byType.push({ type: t.name, title: t.title ?? t.name, matches, of })
   }
   const sum = (k: 'matches' | 'of') => byType.reduce((n, x) => n + x[k], 0)
-  return { writeScope: scope, limit: scope ? describeWriteScopes(svc, ctx, bound) : '', warnings: writeScopeWarnings(schema, scope),
+  return { writeScope: scope, limit: writeLimitOf(svc, ctx, scope).writeLimit ?? '', warnings: writeScopeWarnings(schema, scope),
     matches: { dataset: ctx.ds.name, total: sum('matches'), of: sum('of'), byType, examples },
     create: creatableTypes(schema, { writeScopes: bound }, (n) => !types || types.includes(n)) }
 }

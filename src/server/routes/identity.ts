@@ -37,7 +37,7 @@ import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TE
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
 import { isSuperadmin, parseTypeScope, UNRESTRICTED, type TypeScope } from '../../auth/permissions.ts'
 import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
-import { checkWriteScope, writeScopeWarnings } from '../../content/write-scope.ts'
+import { checkWriteScope, writeLimitOf, writeScopeWarnings } from '../../content/write-scope.ts'
 import { memberForNonAdmin, seesEmailOf, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
 import { agentAccessHeld, createdTokensNotice, recoverAccess, recoveryAnswer, recoveryDetails, recoverySentence, type Recovery } from '../../auth/credential-recovery.ts' // TES-597
 import { bulkProjectInvite } from './members-bulk.ts' // feat/org-roles
@@ -776,8 +776,10 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const oid = id.orgs.ofProject(a.projectId)
     const inProject = new Map<string, number>()
     for (const m of store.members(a.projectId)) if (m.roleSource === 'organization' && m.roleId) inProject.set(m.roleId, (inProject.get(m.roleId) ?? 0) + 1)
-    return c.json({ builtin: id.builtinRoles(), roles: store.roles(a.projectId),
-      organizationRoles: oid ? store.orgRoles(oid).map(({ members: _m, projects: _p, invitations: _i, ...r }) => ({ ...r, members: inProject.get(r.id) ?? 0 })) : [] })
+    const project = app.project(a.projectId)
+    const limit = (r: { writeScope: Parameters<typeof writeLimitOf>[2] }) => writeLimitOf(app.content, { project, ds: app.dataset(project, project.settings.defaultDataset), access: a }, r.writeScope) // TES-583
+    return c.json({ builtin: id.builtinRoles(), roles: store.roles(a.projectId).map((r) => ({ ...r, ...limit(r) })),
+      organizationRoles: oid ? store.orgRoles(oid).map(({ members: _m, projects: _p, invitations: _i, ...r }) => ({ ...r, ...limit(r), members: inProject.get(r.id) ?? 0 })) : [] })
   })
   http.post('/v1/projects/:pid/roles', async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')

@@ -94,6 +94,38 @@ export async function seedClientEditor(app: App, organizationId: string, project
   return { roleId: role.id, user }
 }
 
+/**
+ * TES-583: two project roles of the Demo site with a limit on what they may change, and the person of each. The Journal
+ * editor changes the documents of the Journal alone (one on both websites stays read-only); the search editor changes
+ * two fields of any post, and publishes when nothing else changed.
+ */
+export const DEMO_LIMITED = [
+  { key: 'felix', email: 'felix@example.com', name: 'Felix Brandt', does: 'Journal editor: changes and publishes what is on the Journal only', role: {
+    name: 'Journal editor', description: 'Writes and publishes for the Journal. What is on the main website too stays read-only.',
+    permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'discussions:read', 'discussions:write'] as Permission[], types: { read: null, write: ['post', 'page'] },
+    writeScope: { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null },
+  } },
+  { key: 'greta', email: 'greta@example.com', name: 'Greta Olsen', does: 'Search editor: changes and publishes the excerpt and the SEO fields of posts', role: {
+    name: 'Search editor', description: 'Improves how posts look in search results: the excerpt and the SEO fields, nothing else.',
+    permissions: ['content:read', 'content:write', 'content:publish'] as Permission[], types: { read: null, write: ['post'] },
+    writeScope: { filter: null, fields: ['excerpt', 'seo'] },
+  } },
+] as const
+export const limitedOf = (email: string) => DEMO_LIMITED.find((p) => p.email === email)
+/** The role of a limited person in a project, made when it is not there. */
+export function limitedRole(app: App, projectId: string, p: (typeof DEMO_LIMITED)[number]): CustomRole {
+  const r = p.role
+  return app.identity.store.roleByName(projectId, r.name) ?? app.identity.store.createRole(projectId, { ...r, types: { read: r.types.read, write: [...r.types.write] },
+    writeScope: { filter: r.writeScope.filter, fields: r.writeScope.fields && [...r.writeScope.fields] } })
+}
+export async function seedLimitedPeople(app: App, projectId: string): Promise<void> {
+  const hash = await demoPasswordHash()
+  for (const p of DEMO_LIMITED) {
+    const user = app.admin.userByEmail(p.email) ?? seedNameParts(app, app.admin.createUser({ email: p.email, name: p.name, passwordHash: hash }), p.name)
+    app.identity.store.setMember(projectId, user.id, 'viewer', limitedRole(app, projectId, p).id)
+  }
+}
+
 /** Acme Agency's people besides its administrator (acme@example.com, src/cli/seed.ts); password `demo`. */
 export const DEMO_ACME_PEOPLE: readonly { key: string; email: string; name: string; orgRole: OrganizationRole; projectRole?: Role }[] = [
   { key: 'daniel', email: 'daniel@example.com', name: 'Daniel Okonkwo', orgRole: 'administrator' },

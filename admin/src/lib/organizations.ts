@@ -10,6 +10,7 @@ import { storage } from './hooks'
 import type { NavEnv, NavNode, NavTree } from './nav-tree'
 import { create } from '@/components/app/store'
 import type { AgentPolicy } from './agent'
+import type { WriteScope } from './types'
 import type { ActivityEvent } from './activity'
 import type { BuiltinRole, BulkInviteResult, MemberPlan, OrgRoleDef } from './identity'
 import type { TypeScope } from './types'
@@ -136,7 +137,7 @@ export const orgApi = {
   roles: (oid: string) => api<{ roles: OrgRoleDef[]; builtin: BuiltinRole[]; permissions: string[] }>(`${base(oid)}/roles`),
   /** One role; `assignments` (where it is used) for administrators. */
   role: (oid: string, id: string) => api<{ role?: OrgRoleDef; assignments?: { projectId: string; projectName: string; userId: string; email: string; name: string }[] }>(`${base(oid)}/roles/${enc(id)}`),
-  saveRole: (oid: string, id: string | null, body: { name: string; description: string; permissions: string[]; types: TypeScope }) =>
+  saveRole: (oid: string, id: string | null, body: { name: string; description: string; permissions: string[]; types: TypeScope; writeScope: WriteScope | null }) =>
     api<{ role: OrgRoleDef }>(id ? `${base(oid)}/roles/${enc(id)}` : `${base(oid)}/roles`, { method: id ? 'PATCH' : 'POST', body }),
   deleteRole: (oid: string, id: string, reassign?: string) => api<{ ok: true; moved: number; invitations: number }>(`${base(oid)}/roles/${enc(id)}`, { method: 'DELETE', query: reassign ? { reassign } : undefined }),
   /** Set one role (or remove) for people in some or all of the organization's projects; per-project results. */

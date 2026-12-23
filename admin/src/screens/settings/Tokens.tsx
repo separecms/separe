@@ -21,6 +21,7 @@ import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { OriginLine } from '@/components/agent/OriginLine' // WS-G (TES-208)
 import { WriteOnlyTypes } from '@/components/forms/WriteOnlyTokenFields' // WS-I
 import { TypeScopeEditor, allTypes, describeTypes } from '@/components/access/TypeScopeEditor' // C15
+import { WriteScopeEditor, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
 import type { TypeScope } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { OptionCard, TokenCreatedView, TokenDialog, TokenName, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
@@ -97,7 +98,7 @@ function tokenColumns(revoke: (t: Token) => void, agentNames: Map<string, string
   return [
     { id: 'label', header: 'Token', sortable: true, firstOrder: 'asc', cell: (t) => <TokenName label={t.label} prefix={t.prefix}><OriginLine origin={t.origin ?? null} className="max-w-56" /></TokenName> },
     { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (t) => <div className="flex max-w-xs flex-wrap gap-1">{t.role ? <Badge variant={t.role === 'admin' || t.role === 'developer' ? 'outline' : 'secondary'} className={t.role === 'admin' || t.role === 'developer' ? 'border-amber-500/40 text-amber-700 dark:text-amber-400' : ''}>{TOKEN_ROLES.find((r) => r.role === t.role)?.title ?? t.role}</Badge> : null}{t.actsAsAgentId ? <Badge variant="outline" className="font-normal" title="It works as this custom agent: the agent's role, tools, approvals and switch apply (PATCH …/tokens/<id> { agentId })" data-testid="token-agent">acts as {agentNames.get(t.actsAsAgentId) ?? (agentNames.size ? 'a deleted agent' : 'an agent')}</Badge> : null}{t.permissions.includes('content:create') && t.types?.write?.length ? <Badge variant="outline" className="h-auto max-w-full rounded-md text-[11px] font-normal break-words whitespace-normal">Creates: {t.types.write.map(typeLabel).join(', ')}</Badge> : null}{!t.role && t.permissions.map((x) => <Badge key={x} variant={POWERFUL.has(x) ? 'outline' : 'secondary'} title={permissionDescription(x) ?? x} className={POWERFUL.has(x) ? 'border-amber-500/40 text-[11px] font-normal text-amber-700 dark:text-amber-400' : 'text-[11px] font-normal'}>{permissionLabel(x)}</Badge>)}</div> },
-    { id: 'types', header: 'Document types', showFrom: 'lg', className: 'max-w-56 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : t.permissions.includes('content:create') ? 'Creates only' : describeTypes(t.types, true, typeLabel)) },
+    { id: 'types', header: 'Document types', showFrom: 'lg', className: 'max-w-56 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : t.permissions.includes('content:create') ? 'Creates only' : <>{describeTypes(t.types, true, typeLabel)}{t.writeLimit && <span className="block [overflow-wrap:anywhere]" data-testid="token-limit">Changes only {t.writeLimit.replace(/^only /, '')}</span>}</>) },
     { id: 'datasets', header: 'Datasets', showFrom: 'md', cell: (t) => (t.datasets?.length ? t.datasets.join(', ') : <span className="text-muted-foreground">All</span>) },
     // TES-700: the client of the last use (client details), under the time.
     { id: 'lastUsed', header: 'Last used', sortable: true, showFrom: 'sm', className: 'text-muted-foreground', cell: (t) => <div className="min-w-0 space-y-0.5"><TimeAgo date={t.lastUsedAt} fallback="Never" />{t.lastUsedAt ? <ClientLine client={t.lastUsedClient} className="flex max-w-56" /> : null}</div> },
@@ -140,6 +141,7 @@ function NewTokenDialog({ onClose, onCreated, startKind }: { onClose: () => void
   const [restrict, setRestrict] = useState(false)
   const [datasets, setDatasets] = useState<string[]>([])
   const [types, setTypes] = useState<TypeScope>(allTypes(true)) // C15: every type, no private content (WS-S, TES-217 R-01)
+  const [limit, setLimit] = useState<WriteLimit>(limitOf(null)) // TES-583
   const [agentId, setAgentId] = useState<string | null>(null) // TES-551: the custom agent it acts as
   const toggle = (list: string[], v: string, on: boolean) => (on ? [...new Set([...list, v])] : list.filter((x) => x !== v))
   const pickRole = (r: TokenRole) => { setRole(r); setPerms(TOKEN_ROLES.find((x) => x.role === r)?.permissions ?? []) }
@@ -149,10 +151,11 @@ function NewTokenDialog({ onClose, onCreated, startKind }: { onClose: () => void
   const tokenPerms = kind === 'agent' ? TOKEN_ROLES.find((r) => r.role === 'contributor')?.permissions ?? [] : custom ? perms : roleInfo?.permissions ?? []
   const adminToken = custom ? perms.includes('admin') : isAdmin
   const writes = tokenPerms.some((x) => x === 'content:write' || x === 'content:publish' || x === 'admin')
+  const limited = (kind === 'api' || kind === 'agent') && writes && !adminToken
   const submit = async (confirm: StepUpRun) => {
     const write = kind === 'forms' ? { permissions: ['content:create'], types: { write: createTypes } }
       : kind === 'strings' ? { permissions: ['dictionary:register'] }
-      : { ...(kind === 'agent' ? { role: 'contributor' } : custom ? { permissions: perms } : { role }), ...(adminToken ? {} : { types }) }
+      : { ...(kind === 'agent' ? { role: 'contributor' } : custom ? { permissions: perms } : { role }), ...(adminToken ? {} : { types }), ...(limited ? { writeScope: limit.scope } : {}) }
     const fallback = kind === 'forms' ? 'Website forms (write-only)' : kind === 'strings' ? 'Register UI strings (development)' : kind === 'agent' ? 'AI agent' : `${roleInfo?.title ?? 'API'} token`
     const body = { label: label.trim() || fallback, ...write, ...(restrict && datasets.length && !isAdmin ? { datasets } : {}), ...(agentId && (kind === 'api' || kind === 'agent') ? { agentId } : {}) }
     const r = await confirm({ action: 'admin-token', title: 'Create an API token with admin?', confirmLabel: 'Create token', description: 'It can administer until it is revoked, so a person confirms it. The administrators get an email notice.' }, (proof) => p.papi.send<TokenCreated>('/tokens', { body: { ...body, ...proof } }))
@@ -164,7 +167,7 @@ function NewTokenDialog({ onClose, onCreated, startKind }: { onClose: () => void
   }
   return (
     <TokenDialog title="New API token" description="Pick what it is for. A token can never do more than you can." className="sm:max-w-lg"
-      valid={kind === 'forms' ? !!createTypes.length : !custom || !!perms.length} submit={submit} onClose={onClose}
+      valid={kind === 'forms' ? !!createTypes.length : (!custom || !!perms.length) && !(limited && limitProblem(limit, tokenPerms))} submit={submit} onClose={onClose}
       created={(r) => <ProjectTokenCreated created={r} agent={kind === 'agent'} onDone={onClose} />}>
       <div className="space-y-2"><Label htmlFor="tok-label">Name</Label><Input id="tok-label" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder={kind === 'agent' ? 'Claude Code in CI' : kind === 'forms' ? 'Website forms' : kind === 'strings' ? 'UI strings (development)' : 'Next.js site (read)'} /></div>
       <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Used by</legend>
@@ -212,6 +215,7 @@ function NewTokenDialog({ onClose, onCreated, startKind }: { onClose: () => void
               )}
             </div>}
             <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={adminToken} idPrefix="tok-types" />
+            {limited && <WriteScopeEditor value={limit} onChange={setLimit} permissions={tokenPerms} types={types} subject="token" idPrefix="tok-limit" />}
             {!isAdmin && (
               <div className="space-y-3">
                 <label className="flex items-center justify-between gap-4 text-sm"><span><span className="font-medium">Restrict to datasets</span><span className="block text-muted-foreground">Otherwise the token works on every dataset.</span></span><Switch checked={restrict} onCheckedChange={setRestrict} aria-label="Restrict to datasets" /></label>

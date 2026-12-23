@@ -16,7 +16,7 @@ import type { App } from '../context.ts'
 import type { SchemaIndex } from '../../schema/builtins.ts'
 import { SepareError, forbidden, notFound, badRequest } from '../../lib/errors.ts'
 import { assertWriteScopeAvailable, parseWriteScope } from '../../auth/write-scope.ts' // TES-583
-import { reportedScope, writeScopeWarnings } from '../../content/write-scope.ts'
+import { reportedScope, writeLimitOf, writeScopeWarnings } from '../../content/write-scope.ts'
 import { assertKnownTypes, assertTypesWithin, can, inDatasetScope, parseTypeScope, TOKEN_TYPES, inOrganizationScope, reachesProject } from '../../auth/permissions.ts'
 import type { Project, Webhook } from '../../store/types.ts'
 import { announceProjectToken, assertAdminProjectWide, checkProjectToken } from '../../auth/project-tokens.ts' // TES-673
@@ -279,12 +279,14 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const list = app.admin.tokens(a.projectId).filter((t) => !t.agentId)
     // TES-700: the client of each token's last use, while client details keeps it (the address left out for agents).
     const used = clientDetailsOf(app, 'token', list.map((t) => `api:${t.id}`), { withIp: !c.get('internal') })
+    const project = app.project(a.projectId)
+    const words = { project, ds: app.dataset(project, project.settings.defaultDataset), access: a } // TES-583: titles as this admin reads them
     return c.json({
       defaults: { tokenRateLimit: null, oauthRateLimit: OAUTH_RATE_LIMIT, actionsPerMinute: svc.actionLimit },
       // TES-551 (M2): AI agents' credentials are listed with their agents (Settings › AI › Agents), not here.
       ...tokenPage(c.req.query(), list.map((t) => {
         const g = grants.get(t.id)
-        return { ...t, effectiveRateLimit: svc.tokenLimit(t) || null, policySummary: describePolicy(storedPolicy(t.agentPolicy ?? null)), oauth: g ? { grantId: g.id, client: g.client.name, user: g.user.email } : null,
+        return { ...t, ...writeLimitOf(app.content, words, t.writeScope), effectiveRateLimit: svc.tokenLimit(t) || null, policySummary: describePolicy(storedPolicy(t.agentPolicy ?? null)), oauth: g ? { grantId: g.id, client: g.client.name, user: g.user.email } : null,
           lastUsedClient: used.get(`api:${t.id}`) ?? null }
       })),
     })

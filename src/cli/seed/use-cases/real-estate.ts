@@ -7,6 +7,7 @@
 // screenshot script (scripts/use-case-shots/real-estate.mjs).
 import { defineForm } from '../../../../sdk/forms.js'
 import type { FieldDef, SchemaDefinition, TypeDef } from '../../../schema/types.ts'
+import type { Permission } from '../../../store/types.ts'
 import { automations } from '../../../automations/service.ts'
 import type { Doc, ImageValue, PersonKey, Picture, UseCase, UseCaseKit } from './kit.ts'
 
@@ -142,6 +143,8 @@ const LISTING = {
     { name: 'gallery', type: 'array', group: 'photos', options: { layout: 'grid' },
       of: [{ type: 'image', options: { hotspot: true }, fields: [{ name: 'alt', type: 'string' }, { name: 'caption', type: 'string' }] }] },
     { name: 'agent', type: 'reference', group: 'mandate', to: [{ type: 'agent' }], inverse: { name: 'listings', title: 'Listings' } },
+    // TES-583: the role Broker may change the listings that name its person here.
+    { name: 'owner', type: 'user', title: 'Broker', group: 'mandate', description: 'The person who keeps this listing up to date. Brokers change only the listings that name them here.' },
     { name: 'listedUntil', type: 'date', group: 'mandate', description: 'The end of the mandate. The listing goes offline that day.' },
     { name: 'mandateFile', type: 'file', title: 'Signed mandate', group: 'mandate', visibility: 'private', options: { accept: 'application/pdf' }, description: 'For the agency only: the website never gets this field, and the file is in the private folder Mandates.' }, // TES-982
     { name: 'soldAt', type: 'date', group: 'mandate', readOnly: true, description: 'Set when the status becomes Sold or Let.' },
@@ -521,6 +524,15 @@ const REQUESTS = [
     fields: { listing: 'listing-warehouse-office-floor', name: 'Ivana Kováčová', email: 'ivana@example.com', message: 'We are a design studio of 12. Can we see the second floor this week?' } },
 ]
 
+const ownerOf = (k: UseCaseKit, l: Listing) => { const who = AGENTS.find((a) => a.id === l.agent)?.user; return who ? { owner: { _type: 'userRef', id: k.user(who).id } } : {} }
+
+/** TES-583: brokers write their own listings: the ones whose Broker is them. A new listing starts with their name in it. */
+const BROKER = {
+  name: 'Broker', description: 'Writes and publishes their own listings, and reads everything else.',
+  permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'content:private-fields', 'discussions:read', 'discussions:write'] as Permission[],
+  types: { read: null, write: ['listing'] }, writeScope: { filter: 'owner.id == identity()', fields: null },
+}
+
 function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, certificate: unknown, mandateFile?: unknown): Doc {
   const validUntil = k.day(365 * 7 + (l.reference.charCodeAt(5) % 7) * 41)
   const energy = l.energy === null ? {} : l.energy === 'exempt' ? { energy: { _type: 'energyCertificate', exempt: true } }
@@ -534,7 +546,7 @@ function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, c
     amenities: l.amenities, transport: l.transport, location: point(l.lat, l.lng), district: ref(l.district), ...energy,
     featuredImage: { ...pic[l.photos[0]], hotspot: { x: 0.5, y: 0.45, width: 0.5, height: 0.5 }, crop: { top: 0, bottom: 0, left: 0, right: 0 } },
     gallery: l.photos.map((p, i) => ({ ...pic[p], _key: `g${i}`, caption: PHOTOS[p].title, ...(i === 0 ? { hotspot: { x: 0.5, y: 0.45, width: 0.5, height: 0.5 }, crop: { top: 0, bottom: 0, left: 0, right: 0 } } : {}) })),
-    agent: ref(l.agent), listedUntil: k.day(l.listedUntil), ...(mandateFile ? { mandateFile } : {}), ...(l.soldAt !== undefined ? { soldAt: k.day(l.soldAt) } : {}),
+    agent: ref(l.agent), ...ownerOf(k, l), listedUntil: k.day(l.listedUntil), ...(mandateFile ? { mandateFile } : {}), ...(l.soldAt !== undefined ? { soldAt: k.day(l.soldAt) } : {}),
   }
 }
 
@@ -627,6 +639,11 @@ export const realEstate: UseCase = {
       const moved = { _id: 'listing-quay-street-loggia-flat', _type: 'listing', title: 'Three-room flat with loggia on Quay Street', location: point(48.1325, 17.1275), district: ref('district-old-town') }
       await auto.dryRun(k.ctx, 'listing-district', { sample: { documentId: moved._id, document: moved, before: { ...moved, location: point(48.1440, 17.1090) }, after: moved, operation: 'update', at: k.at(0) } })
     }
+
+    // TES-583: Amara is a broker here (in the Demo site she is an editor).
+    const store = k.app.identity.store
+    const broker = store.roleByName(k.project.id, BROKER.name) ?? store.createRole(k.project.id, BROKER)
+    if (k.user('amara').id !== k.user('admin').id) store.setMember(k.project.id, k.user('amara').id, 'viewer', broker.id)
 
     k.structure({ title: 'Content', items: [
       { kind: 'type', type: 'listing', title: 'Listings', icon: 'house' },

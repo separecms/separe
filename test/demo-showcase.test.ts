@@ -145,7 +145,7 @@ test('people: two to four per built-in role and the Translator, two invitations,
   const count: Record<string, number> = {}
   for (const m of members) count[roleOf(m)] = (count[roleOf(m)] ?? 0) + 1
   // TES-861: Freya of Acme is the fourth contributor (a person in both organizations).
-  assert.deepEqual(count, { owner: 2, admin: 2, developer: 2, editor: 3, contributor: 4, viewer: 2, translator: 2, 'Client editor': 1 })
+  assert.deepEqual(count, { owner: 2, admin: 2, developer: 2, editor: 3, contributor: 4, viewer: 2, translator: 2, 'Client editor': 1, 'Journal editor': 1, 'Search editor': 1 })
   const pending = app.identity.store.invitations(pid, 'pending')
   assert.deepEqual(pending.map((i) => [i.email, i.roleId === translator.id ? 'translator' : i.role]).sort(), DEMO_INVITES.map((i) => [i.email, i.role]).sort())
   for (const i of DEMO_INVITES) assert.equal(app.admin.userByEmail(i.email), undefined, `${i.email} has not joined yet`)

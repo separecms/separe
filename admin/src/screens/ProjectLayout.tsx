@@ -106,6 +106,8 @@ export function ProjectLayout() {
     // TES-865: form submissions are visitors' personal data: their types need content:private-fields (viewers lack it).
     const readsSubmissions = perms.has('content:private-fields') || perms.has('admin')
     const forms = new Set(readsSubmissions ? [] : schema.types.filter((t) => t.type === 'document' && t.visibility === 'private' && t.perDocumentVisibility !== true && !!t.form).map((t) => t.name))
+    // TES-684: a locked type is read-only for everyone, so every screen that writes treats it as not writable.
+    const canWriteType = (t: string) => { const s = info.scope?.types; return !suspended && !forms.has(t) && !lockedNow(locks.get(t)) && (!s?.write || s.write.includes(t)) && (!s?.read || s.read.includes(t) || s.read.includes('*')) }
     return {
       pid, ds: dsParam, papi, project: info.project, role: info.role, perms, can: (p) => perms.has(p) || perms.has('admin'),
       organization: orgRef, suspended, canTakeAway: (p) => info.permissions.includes(p) || info.permissions.includes('admin'), brand: info.brand,
@@ -115,8 +117,11 @@ export function ProjectLayout() {
       customRole: info.customRole,
       // C15: the type scope (the server applies private content; "*" reads every other type).
       canReadType: (t) => { const r = info.scope?.types.read; return !forms.has(t) && (!r || r.includes(t) || r.includes('*')) },
-      // TES-684: a locked type is read-only for everyone, so every screen that writes treats it as not writable.
-      canWriteType: (t) => { const s = info.scope?.types; return !suspended && !forms.has(t) && !lockedNow(locks.get(t)) && (!s?.write || s.write.includes(t)) && (!s?.read || s.read.includes(t) || s.read.includes('*')) },
+      canWriteType, // TES-583: canCreateType, startValues
+      canCreateType: (t) => canWriteType(t) && (!info.scope?.create || t in info.scope.create),
+      canWriteField: (n) => (info.scope?.writeScopes ?? []).every((s) => !s.fields || s.fields.includes(n)),
+      fieldsOnly: !!info.scope?.writeScopes?.some((s) => s.fields),
+      startValues: (t) => info.scope?.create?.[t] ?? {},
       typeLock: (t) => locks.get(t) ?? null,
       typeLocked: (t) => lockedNow(locks.get(t)),
       sites, site, setSite,

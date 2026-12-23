@@ -175,14 +175,14 @@ export async function searchLinkDocs(p: P, targets: LinkTargets, keyword: string
  * The type a "Create page" row makes: a target that is a page tree or a Notion-style type the person may write; the
  * open page's own type (`prefer`) when it is one of them, else the first.
  */
-export function creatableType(p: Pick<ProjectCtxValue, 'schema' | 'canReadType' | 'canWriteType' | 'can'>, targets: LinkTargets, prefer?: string): TypeDef | null {
+export function creatableType(p: Pick<ProjectCtxValue, 'schema' | 'canReadType' | 'canCreateType' | 'can'>, targets: LinkTargets, prefer?: string): TypeDef | null {
   if (!p.can('content:write')) return null
-  const ok = targetTypes(p, targets).filter((t) => !t.singleton && !t.plugin && (!!t.tree || t.editor?.mode === 'document') && p.canWriteType(t.name) && !!titleFieldOf(t))
+  const ok = targetTypes(p, targets).filter((t) => !t.singleton && !t.plugin && (!!t.tree || t.editor?.mode === 'document') && p.canCreateType(t.name) && !!titleFieldOf(t))
   return ok.find((t) => t.name === prefer) ?? ok[0] ?? null
 }
 
 /** Create a draft page with that title (as the tree picker does); returns its id. */
-export async function createLinkedPage(p: Pick<ProjectCtxValue, 'papi' | 'ds' | 'defaultLocale'>, t: TypeDef, title: string): Promise<string> {
+export async function createLinkedPage(p: Pick<ProjectCtxValue, 'papi' | 'ds' | 'defaultLocale' | 'startValues'>, t: TypeDef, title: string): Promise<string> {
   const tf = titleFieldOf(t)
   return createDocument(p, t.name, tf && title.trim() ? { [tf.name]: tf.localized ? { [p.defaultLocale]: title.trim() } : title.trim() } : undefined)
 }

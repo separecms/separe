@@ -25,10 +25,12 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 
-interface Draft { name: string; description: string; permissions: string[]; types: TypeScope }
+import { WriteScopeEditor, plainLimit, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
+
+interface Draft { name: string; description: string; permissions: string[]; types: TypeScope; limit: WriteLimit }
 const fromRole = (r?: OrgRoleDef): Draft => r
-  ? { name: r.name, description: r.description, permissions: r.permissions, types: { read: r.types.read, write: r.types.write } }
-  : { name: '', description: '', permissions: ['content:read', 'content:write'], types: allTypes(false) }
+  ? { name: r.name, description: r.description, permissions: r.permissions, types: { read: r.types.read, write: r.types.write }, limit: limitOf(r.writeScope) }
+  : { name: '', description: '', permissions: ['content:read', 'content:write'], types: allTypes(false), limit: limitOf(null) }
 const used = (r: OrgRoleDef) => [r.members && `${r.members} member${r.members === 1 ? '' : 's'}`, r.projects && `${r.projects} project${r.projects === 1 ? '' : 's'}`, r.invitations && `${r.invitations} invitation${r.invitations === 1 ? '' : 's'}`].filter(Boolean).join(' · ') || 'Not assigned'
 
 export function OrgRoles() {
@@ -40,7 +42,7 @@ export function OrgRoles() {
   const reload = () => qc.invalidateQueries({ queryKey: orgKeys.roles(oid) })
   const roles = q.data?.roles ?? []
   const columns: Column<OrgRoleDef>[] = [
-    { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => <RoleCell name={r.name} used={used(r)} description={r.description} types={r.types} /> },
+    { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => <RoleCell name={r.name} used={used(r)} description={r.description} types={r.types} limit={plainLimit(r.writeScope)} /> },
     ...permissionColumns<OrgRoleDef>({ only: q.data?.permissions }),
     { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => canManage && <RoleActions name={r.name} onEdit={() => setEditing(r)} onDelete={() => setDeleting(r)} /> },
   ]
@@ -78,9 +80,11 @@ function RoleDialog({ oid, role, allowed, onClose, onSaved }: { oid: string; rol
   const names = [...new Set([...(d.types.read ?? []), ...(d.types.write ?? []), ...extra].filter((t) => t !== ANY_TYPE))]
   const submit = async () => {
     if (d.types.read !== null && !d.types.read.filter((t) => t !== ANY_TYPE).length) { toast.error('Pick at least one type the role can read'); return }
+    const problem = writes ? limitProblem(d.limit, d.permissions) : null
+    if (problem) { toast.error(problem); return }
     setBusy(true)
     try {
-      await orgApi.saveRole(oid, existing?.id ?? null, { name: d.name.trim(), description: d.description.trim(), permissions: d.permissions, types: d.types })
+      await orgApi.saveRole(oid, existing?.id ?? null, { name: d.name.trim(), description: d.description.trim(), permissions: d.permissions, types: d.types, writeScope: writes ? d.limit.scope : null })
       toast.success(existing ? 'Role saved' : `Role “${d.name.trim()}” created`, { description: existing ? 'The change applies in every project of the organization.' : 'Project admins can give it to their members now.' })
       onSaved(); onClose()
     } catch (e) { toastError(e) } finally { setBusy(false) }
@@ -94,6 +98,7 @@ function RoleDialog({ oid, role, allowed, onClose, onSaved }: { oid: string; rol
         types={names.map((name) => ({ name }))} onAddType={(t) => { setExtra((x) => [...x, t]); if (d.types.read !== null) set({ types: { read: [...(d.types.read ?? []), t], write: d.types.write } }) }}
         emptyText="Add the document types the role may read, by name (for example page or post)." />
       <p className="-mt-3 text-xs text-muted-foreground">Projects have their own schemas, so types are named here. A project without one of them simply has nothing of it.</p>
+      {writes && <WriteScopeEditor key={k ?? ''} organization value={d.limit} onChange={(limit) => set({ limit })} permissions={d.permissions} types={d.types} subject="role" idPrefix="org-role-limit" />}
     </RoleEditorDialog>
   )
 }

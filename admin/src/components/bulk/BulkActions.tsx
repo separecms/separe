@@ -84,7 +84,7 @@ export function BulkBar({ picked, loaded, onSelectAll, onStop, types, hrefFor, o
   const canWrite = p.can('content:write') && types.every((t) => p.canWriteType(t.name))
   const actionsOff = ai.data?.actionsAgent?.enabled === false // TES-551 (W-G2): the actions agent is off
   const aiOn = p.moduleOn('ai') && !!ai.data?.enabled && !actionsOff && canWrite && types.length === 1
-  const allowed: Record<BulkAction, boolean> = { publish: canPublish, unpublish: canPublish, trash: canPublish, addToRelease: canWrite, setField: canWrite && commonSettable(types).length > 0, runAction: aiOn }
+  const allowed: Record<BulkAction, boolean> = { publish: canPublish, unpublish: canPublish && !p.fieldsOnly, trash: canPublish && !p.fieldsOnly, addToRelease: canWrite, setField: canWrite && settable(p, types).length > 0, runAction: aiOn }
   const act = (a: BulkAction): ScreenAction => ({ id: ACTIONS[a].id, disabled: !n || !allowed[a], testId: `bulk-${a}`, run: () => setAction(a) })
   const exportAction: ScreenAction[] = onExport ? [{ id: 'selection.export', disabled: !n, testId: 'doc-selection-export', run: onExport }] : []
   const aiShown = p.moduleOn('ai')
@@ -144,7 +144,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
   const active = (releasesQ.data ?? []).filter((r) => r.state === 'active')
   const [release, setRelease] = useState('')
   const [newTitle, setNewTitle] = useState('')
-  const fields = useMemo(() => commonSettable(types), [types])
+  const fields = useMemo(() => settable(p, types), [p, types])
   const [fieldName, setFieldName] = useState('')
   const field = fields.find((f) => f.name === fieldName)
   const [value, setValue] = useState<unknown>(undefined)
@@ -316,7 +316,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
           {phase === 'checking' && <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status" data-testid="bulk-checking"><Loader2 className="size-4 animate-spin" />Checking {plural(ids.length, 'document')}…</p>}
 
           {phase === 'review' && check && (
-            <div className="grid gap-3" data-testid="bulk-review">
+            <div className="grid grid-cols-1 gap-3" data-testid="bulk-review">
               {check.ok > 0
                 ? <p className="text-sm"><strong className="tabular-nums" data-testid="bulk-ok-count">{plural(check.ok, 'document')}</strong> {A.will}.</p>
                 : <Alert><AlertTitle>Nothing to do</AlertTitle><AlertDescription>None of the selected documents can be changed this way. The reasons are below.</AlertDescription></Alert>}
@@ -389,6 +389,9 @@ function RequestReviews({ ids, takedown }: { ids: string[]; takedown?: Takedown 
   )
 }
 
+/** The fields this person may set in every selected type (TES-583: less what their limit leaves out). */
+const settable = (p: { canWriteField: (name: string) => boolean }, types: TypeDef[]) => commonSettable(types).filter((f) => p.canWriteField(f.name))
+
 function Skipped({ items, hrefFor, title, takedown }: { /** what the action does to published documents */ takedown?: Takedown; items: BulkOutcome[]; hrefFor: (id: string) => string; title: ReactNode }) {
   const groups = useMemo(() => {
     const m = new Map<string, BulkOutcome[]>()
@@ -396,7 +399,7 @@ function Skipped({ items, hrefFor, title, takedown }: { /** what the action does
     return [...m.entries()].sort((a, b) => b[1].length - a[1].length)
   }, [items])
   return (
-    <section className="grid gap-2" aria-label="Skipped documents" data-testid="bulk-skipped">
+    <section className="grid grid-cols-1 gap-2" aria-label="Skipped documents" data-testid="bulk-skipped">
       <h3 className="text-sm font-medium">{title}</h3>
       {groups.map(([code, list]) => (
         <div key={code} className="rounded-md border" data-testid="bulk-skip-group" data-code={code}>
@@ -407,7 +410,7 @@ function Skipped({ items, hrefFor, title, takedown }: { /** what the action does
               <li key={x.id} className="px-3 py-1.5 text-sm">
                 {x.type ? <Link to={hrefFor(x.id)} className="font-medium underline-offset-2 hover:underline" data-testid="bulk-skip-link">{x.title || <span className="italic text-muted-foreground">Untitled</span>}</Link>
                   : <span className="font-mono text-xs">{x.id}</span>}
-                {x.message && code !== 'review_required' && <span className="block truncate text-xs text-muted-foreground" title={x.message}>{x.message}</span>}
+                {x.message && code !== 'review_required' && <span className="line-clamp-3 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={x.message}>{x.message}</span>}
               </li>
             ))}
             {list.length > 100 && <li className="px-3 py-1.5 text-xs text-muted-foreground">and {(list.length - 100).toLocaleString()} more</li>}

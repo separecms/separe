@@ -3,7 +3,7 @@ import { sentenceCase } from './labels'
 import { api } from './api'
 import type { HandedOver, HandOverInput } from './handover'
 import { saveBlob } from './download'
-import type { Role, TypeScope, User } from './types'
+import type { Role, TypeScope, WriteScope, User } from './types'
 
 export const PERMISSION_INFO: { id: string; label: string; desc: string }[] = [
   { id: 'content:read', label: 'Read', desc: 'Read drafts, history and validation issues' },
@@ -34,7 +34,7 @@ export const permissionDescription = (id: string): string | undefined => PERMISS
 
 export interface CustomRole {
   id: string; projectId: string | null; name: string; description: string; permissions: string[]
-  datasets: string[] | null; /** C15 */ types: TypeScope
+  datasets: string[] | null; /** C15 */ types: TypeScope; /** TES-583 */ writeScope?: WriteScope | null; /** TES-583: writeScope in words */ writeLimit?: string
   createdAt: string; updatedAt: string; members?: number
   /** feat/org-roles: who defines the role: the project, or its organization (offered in all its projects; organizationId set). */
   source?: RoleSource; organizationId?: string | null
