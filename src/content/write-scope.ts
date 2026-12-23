@@ -1,0 +1,360 @@
+// TES-583: write scopes applied to documents (the model is in src/auth/write-scope.ts). One question, asked by the write
+// pipeline and by every path that changes documents outside it: may this access turn these stored versions into those?
+//
+//  - The filter must match every stored version, and every version as the write leaves it.
+//  - The fields a filter reads are frozen on an existing document: whoever is limited by them cannot change what puts
+//    the document inside the limit, not even to a value that matches as well.
+//  - With a field list, only those top-level fields may differ. What changes a document as a whole (create, delete,
+//    unpublish, …) is refused.
+//
+// Values are compared, not patches: a nested path, a replace that leaves a field out, a restored revision and a publish
+// all end in the same comparison. It happens before the server's own changes (defaults, slugs, plugins).
+import type { Doc } from '../query/index.ts'
+import { accessScope, can, personOf, scopeWrites, type Access } from '../auth/permissions.ts'
+import { filterParts, filterReads, filterStart, matchesWriteFilter, reportedWriteScopesOf, writableFields, writeScopeNotes, type BoundWriteScope, type FieldPath, type FilterValue, type WriteScope } from '../auth/write-scope.ts'
+import { SepareError } from '../lib/errors.ts'
+import { clone, isObj, stableStringify, type Obj } from '../lib/json.ts'
+import { ASSET_TYPES, fieldTitle, type SchemaIndex } from '../schema/builtins.ts'
+import { isDocI18n, isSiteScoped } from '../schema/i18n.ts'
+import { documentTitle } from '../schema/title.ts'
+import { isNoteType } from '../notes/model.ts'
+import { normalizeDocument, type NormalizeCtx } from './normalize.ts'
+import { privateFieldsOf, readsPrivateFields } from './private-fields.ts'
+import type { Project } from '../store/types.ts'
+import type { ContentService } from './service.ts'
+import { baseOf, draftOf, type Ctx } from './types.ts'
+
+/** The two stored versions of a document. */
+export interface Versions { published?: Doc; draft?: Doc }
+/** One document a write changes: as it is stored, and as the write leaves it (undefined: the version is not there). */
+export interface DocumentChange { id: string; before: Versions; after: Versions; /** It is published: the fields refused are other people's unfinished changes. */ publish?: boolean }
+
+export const hasWriteScope = (a: Pick<Access, 'writeScopes'>): boolean => a.writeScopes.length > 0
+/** Files of the media library follow assets:write, notes have their own rules: a write scope says nothing about either. */
+export const outsideWriteScopes = (type: unknown): boolean => ASSET_TYPES.has(String(type)) || isNoteType(type)
+
+// ---------------------------------------------------------------- comparing two versions
+/** Set by the server, or not content. */
+const NOT_COMPARED = new Set(['_id', '_type', '_rev', '_createdAt', '_updatedAt', '_originalId', '_ai', '_inheritedVisibility'])
+const KEYLESS = '\u0000'
+/** Array items without a usable `_key` get a stand-in, so the normalization makes no random one and the comparison knows. */
+function markKeys(v: unknown): void {
+  if (Array.isArray(v)) {
+    const seen = new Set<string>()
+    v.forEach((x, i) => {
+      if (isObj(x)) {
+        if (typeof x._key !== 'string' || !x._key || seen.has(x._key)) x._key = KEYLESS + i
+        seen.add(x._key as string)
+      }
+      markKeys(x)
+    })
+  } else if (isObj(v)) for (const k in v) markKeys(v[k])
+}
+const normalized = (d: Obj, ctx: NormalizeCtx): Obj => { const c = clone(d); markKeys(c); return normalizeDocument(c, ctx) }
+
+/** The same value; a `_key` that an item without one received is no difference. */
+function sameValue(before: unknown, after: unknown): boolean {
+  if (before === after) return true
+  if (Array.isArray(before)) return Array.isArray(after) && before.length === after.length && before.every((x, i) => sameValue(x, after[i]))
+  if (!isObj(before) || !isObj(after)) return false
+  const keyless = typeof before._key === 'string' && before._key.startsWith(KEYLESS)
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (k === '_key' && keyless) continue
+    if (!sameValue(before[k], after[k])) return false
+  }
+  return true
+}
+
+/** The top-level fields (system fields included) that differ, of those `ask` names. */
+function changedFields(ctx: NormalizeCtx, before: Obj, after: Obj, ask: (field: string) => boolean): string[] {
+  const maybe = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !NOT_COMPARED.has(k) && ask(k) && before[k] !== after[k] && stableStringify(before[k]) !== stableStringify(after[k]))
+  if (!maybe.length) return []
+  // Loose input (a plain value of a localized field, Markdown, a date without a zone) is stored in another shape.
+  const type = after._type ?? before._type
+  const a = normalized({ ...before, _type: type }, ctx), b = normalized({ ...after, _type: type }, ctx)
+  return maybe.filter((k) => !sameValue(a[k], b[k]))
+}
+
+// ---------------------------------------------------------------- errors
+const holder = (a: Access) => (a.customRole ? `Your role “${a.customRole.name}”` : a.principal.kind === 'token' ? 'This token' : 'Your access')
+const ASK = 'ask a project admin to do it or to extend the limit'
+
+/** `fields` without the names of private fields the caller may not read; those are only counted. */
+function named(ctx: Ctx, schema: SchemaIndex, type: string, fields: string[]): { fields: string[]; hiddenFields?: number } {
+  const hidden = readsPrivateFields(ctx.access, ctx.ds.name) ? undefined : privateFieldsOf(schema).get(type)
+  const shown = hidden ? fields.filter((f) => !hidden.has(f)) : fields
+  return { fields: shown, ...(shown.length < fields.length ? { hiddenFields: fields.length - shown.length } : {}) }
+}
+const listed = (n: { fields: string[]; hiddenFields?: number }) =>
+  [...n.fields.map((f) => `"${f}"`), ...(n.hiddenFields ? [`${n.hiddenFields} private field${n.hiddenFields > 1 ? 's' : ''}`] : [])].join(', ')
+
+const outOfScope = (ctx: Ctx, id: string, type: string, scope: BoundWriteScope, when: 'before' | 'after', isNew: boolean): SepareError => {
+  const start = (isNew && startValues([scope], type)) || {}
+  const names = Object.keys(start)
+  return new SepareError(403, 'document_out_of_scope', scope.unreadable ? `The write limit of ${holder(ctx.access).toLowerCase()} cannot be read, so nothing can be changed`
+    : isNew ? `${holder(ctx.access)} cannot create this document: ${id} would be outside the documents it may change`
+    : when === 'after' ? `The change would take ${id} out of the documents ${holder(ctx.access).toLowerCase()} may change`
+    : `${holder(ctx.access)} may not change ${id}`, {
+    details: { id, type, when, writeScope: reportedWriteScopesOf([scope])[0], ...(names.length ? { initial: start } : {}) },
+    hint: scope.unreadable ? 'A project admin sets the limit again (Settings › Members › Roles, or Settings › API › Connections)'
+      : names.length ? `Start the document with ${JSON.stringify(start)}` : `Only documents that match ${scope.filter} can be changed. Leave this one out, or ${ASK}`,
+  })
+}
+
+const fieldsRefused = (ctx: Ctx, schema: SchemaIndex, id: string, type: string, scope: BoundWriteScope, fields: string[], o: { publish?: boolean; frozen?: boolean }): SepareError => {
+  const n = named(ctx, schema, type, fields)
+  const details = { id, type, ...n, ...(o.frozen ? { frozen: true } : {}), writeScope: reportedWriteScopesOf([scope])[0] }
+  if (o.publish) {
+    return new SepareError(403, 'publish_out_of_scope', `Publishing ${id} would also publish changes to ${listed(n)}, which ${holder(ctx.access).toLowerCase()} may not change`, {
+      details, hint: 'Ask someone who may publish these fields to publish the document, or to discard those changes first',
+    })
+  }
+  return new SepareError(403, 'field_not_writable', o.frozen ? `${listed(n)} of ${id} decide${fields.length > 1 ? '' : 's'} who may change the document, so ${holder(ctx.access).toLowerCase()} may not change ${fields.length > 1 ? 'them' : 'it'}`
+    : `${holder(ctx.access)} may not change ${listed(n)} of ${id}`, { details, hint: `Leave these fields as they are (a replace must send them unchanged), or ${ASK}` })
+}
+
+/** The refusal of a change to a document as a whole for a caller limited to some fields. */
+const wholeRefused = (ctx: Ctx, id: string, type: string, scope: BoundWriteScope, action: string): SepareError =>
+  new SepareError(403, 'field_not_writable', `${holder(ctx.access)} may change only some fields, so it cannot ${action} ${id}`, {
+    details: { id, type, fields: [], action, writeScope: reportedWriteScopesOf([scope])[0] },
+    hint: scope.fields?.length ? `Change ${scope.fields.join(', ')} of an existing document, or ${ASK}` : `Ask a project admin to do it or to extend the limit`,
+  })
+
+// ---------------------------------------------------------------- the checks
+const each = (v: Versions): Doc[] => [v.published, v.draft].filter((d): d is Doc => !!d)
+
+/** Every stored version of the document must be inside every filter (403 `document_out_of_scope`). */
+export function assertInWriteScope(ctx: Ctx, id: string, stored: (Doc | undefined)[], o: { when?: 'before' | 'after'; isNew?: boolean } = {}): void {
+  for (const s of ctx.access.writeScopes) {
+    if (s.filter === null) continue
+    for (const d of stored) if (d && !outsideWriteScopes(d._type) && !matchesWriteFilter(s, d)) throw outOfScope(ctx, id, d._type, s, o.when ?? 'before', !!o.isNew)
+  }
+}
+
+/** A change to a document as a whole (lock, submission status, unpublish at a time …): refused for a caller limited to some fields. */
+export function assertWholeDocument(ctx: Ctx, id: string, type: string, action: string): void {
+  if (outsideWriteScopes(type)) return
+  const s = ctx.access.writeScopes.find((x) => x.fields)
+  if (s) throw s.unreadable ? outOfScope(ctx, id, type, s, 'before', false) : wholeRefused(ctx, id, type, s, action)
+}
+
+/**
+ * The rule for one document, before the server's own changes: the stored versions are inside every filter, frozen fields
+ * stay, and with a field list only those fields differ. Whether the result matches the filter is asked after the
+ * server's changes (assertInWriteScope, `when: 'after'`), because defaults and plugins can still change it.
+ */
+export function assertChangeInScope(svc: ContentService, ctx: Ctx, change: DocumentChange): void {
+  const { before, after, id } = change
+  const type = (each(before)[0] ?? each(after)[0])?._type
+  if (!type || outsideWriteScopes(type)) return
+  const isNew = !before.published && !before.draft
+  const gone = !after.published && !after.draft
+  if (isNew && gone) return
+  assertInWriteScope(ctx, id, each(before))
+  const nctx = svc.normalizeCtx(ctx.project)
+  // What each version changes, against what: a new draft starts from the published version. `frozen`: what the fields a
+  // filter reads are compared with; a discarded draft changes none of them on what stays.
+  const pairs: { from: Obj; frozen?: Obj; to: Doc }[] = []
+  if (after.published && after.published !== before.published) pairs.push({ from: before.published ?? {}, frozen: before.published ?? before.draft, to: after.published })
+  if (after.draft && after.draft !== before.draft) { const from = before.draft ?? before.published; pairs.push({ from: from ?? {}, frozen: from, to: after.draft }) }
+  if (before.draft && !after.draft && after.published) pairs.push({ from: before.draft, to: after.published })
+  for (const s of ctx.access.writeScopes) {
+    if (s.fields) {
+      if (isNew) throw s.unreadable ? outOfScope(ctx, id, type, s, 'before', false) : wholeRefused(ctx, id, type, s, 'create')
+      if (gone) throw wholeRefused(ctx, id, type, s, 'delete')
+      if (before.published && !after.published) throw wholeRefused(ctx, id, type, s, 'unpublish')
+    }
+    const frozen = new Set(filterReads(s))
+    const allowed = s.fields ? new Set(s.fields) : null
+    for (const p of pairs) {
+      const moved = frozen.size && p.frozen ? changedFields(nctx, p.frozen, p.to, (f) => frozen.has(f)) : []
+      if (moved.length) throw fieldsRefused(ctx, nctx.schema, id, type, s, moved, { publish: change.publish, frozen: true })
+      const outside = allowed ? changedFields(nctx, p.from, p.to, (f) => !allowed.has(f)) : []
+      if (outside.length) throw fieldsRefused(ctx, nctx.schema, id, type, s, outside, { publish: change.publish })
+    }
+  }
+}
+
+/** The stored versions of a document. */
+export const versionsOf = (raw: { get(id: string): Doc | undefined }, id: string): Versions => {
+  const b = baseOf(id)
+  return { published: raw.get(b), draft: raw.get(draftOf(b)) }
+}
+
+/**
+ * May the caller publish the document as it is stored now (its draft becomes the published version)? For what publishes
+ * later or elsewhere: schedules, plans, releases. Throws the reason.
+ */
+export function assertPublishInScope(svc: ContentService, ctx: Ctx, id: string, version?: Doc): void {
+  if (!hasWriteScope(ctx.access)) return
+  const before = versionsOf(svc.store.load(ctx.ds), id)
+  const next = version ?? before.draft ?? before.published
+  if (!next) return
+  assertChangeInScope(svc, ctx, { id: baseOf(id), before, after: { published: next }, publish: true })
+  assertInWriteScope(ctx, baseOf(id), [next], { when: 'after', isNew: !before.published && !before.draft })
+}
+
+// ---------------------------------------------------------------- what an editor is told before writing
+/** The values a new document of `type` needs to be inside every filter; null when the limits leave no room for the type. */
+export function startValues(scopes: readonly BoundWriteScope[], type: string): Obj | null {
+  const out: Obj = {}
+  for (const s of scopes) {
+    const start = s.unreadable ? null : filterStart(s, type)
+    if (!start) return null
+    Object.assign(out, start)
+  }
+  return out
+}
+
+/**
+ * The document types the caller can create documents of, each with the values a new one starts with; null without a
+ * write scope. Nothing with a field list (a new document holds every field), and no type that lacks a field the start
+ * values need.
+ */
+export function creatableTypes(schema: SchemaIndex, access: Pick<Access, 'writeScopes'>, writes: (type: string) => boolean): Record<string, Obj> | null {
+  if (!access.writeScopes.length) return null
+  const out: Record<string, Obj> = {}
+  if (access.writeScopes.some((s) => s.fields)) return out
+  for (const t of schema.documentTypes()) {
+    if (!writes(t.name)) continue
+    const start = startValues(access.writeScopes, t.name)
+    if (start && Object.keys(start).every((k) => (k === '_sites' ? isSiteScoped(t) : k === '_lang' ? isDocI18n(t) : k.startsWith('_') || t.fields.some((f) => f.name === k)))) out[t.name] = start
+  }
+  return out
+}
+
+/**
+ * The scope of an access as GET /v1/projects/:pid and MCP get_project_context return it. With a write scope, `create`
+ * names the types it can create documents of, with their start values.
+ */
+export function reportedScope(svc: ContentService, project: Project, access: Access) {
+  const create = creatableTypes(svc.schemas.get(project.id), access, (t) => scopeWrites(access, t))
+  return { ...accessScope(access, (id) => svc.personName?.({ project, access } as Ctx, id)), ...(create ? { create } : {}) }
+}
+
+/** What a caller with a write scope may do with one document, for editors and agents: the server decides, they show it. */
+export interface DocumentWriteInfo {
+  canEdit: boolean
+  /** The caller may publish, and publishing now would publish nothing outside the limits. */
+  canPublish: boolean
+  /** The top-level fields that stay as they are. */
+  readOnlyFields: string[]
+  /** Fields with changes of others that keep the caller from publishing. */
+  publishBlockedBy?: { fields: string[]; hiddenFields?: number }
+  /** The limits in words. */
+  limit: string
+}
+
+/** Absent without a write scope. The caller reads both versions (checked before). */
+export function documentWriteInfo(svc: ContentService, ctx: Ctx, id: string, v: Versions): DocumentWriteInfo | undefined {
+  const type = (v.draft ?? v.published)?._type
+  if (!hasWriteScope(ctx.access) || !type || outsideWriteScopes(type)) return undefined
+  const attempt = (f: () => void): SepareError | null => { try { f(); return null } catch (e) { if (e instanceof SepareError) return e; throw e } }
+  const scopes = ctx.access.writeScopes
+  const allowed = writableFields(scopes)
+  const canEdit = !attempt(() => assertInWriteScope(ctx, id, each(v))) && allowed?.length !== 0
+  const def = svc.schemas.get(ctx.project.id).get(type)
+  const frozen = new Set(scopes.flatMap((s) => filterReads(s)))
+  const readOnlyFields = (def?.fields ?? []).map((f) => f.name).filter((f) => !canEdit || frozen.has(f) || (allowed && !allowed.includes(f)))
+  const refused = canEdit ? attempt(() => assertPublishInScope(svc, ctx, id)) : null
+  const d = refused?.code === 'publish_out_of_scope' ? refused.details as { fields: string[]; hiddenFields?: number } : null
+  return { canEdit: canEdit && can(ctx.access, 'content:write', ctx.ds.name, type), canPublish: canEdit && !refused && can(ctx.access, 'content:publish', ctx.ds.name, type), readOnlyFields, ...(d ? { publishBlockedBy: { fields: d.fields, ...(d.hiddenFields ? { hiddenFields: d.hiddenFields } : {}) } } : {}),
+    limit: describeWriteScopes(svc, ctx, scopes, { you: personOf(ctx.access) }) }
+}
+
+/**
+ * The limits in words, for a sentence that starts with "You can change": `documents where Office is North, only the
+ * fields Title and Body`. A filter that is more than plain conditions is shown as it is written.
+ */
+export function describeWriteScopes(svc: ContentService, ctx: Ctx, scopes: readonly BoundWriteScope[], o: { you?: string | null } = {}): string {
+  const schema = svc.schemas.get(ctx.project.id)
+  const types = schema.documentTypes()
+  const locale = ctx.project.settings.i18n?.defaultLanguage
+  const sites = new Map((ctx.project.settings.sites ?? []).map((x) => [x.id, x.name || x.id]))
+  const field = (name: string): string => SYSTEM_TITLES[name] ?? ((f) => (f ? fieldTitle(f) : name))(types.flatMap((t) => t.fields).find((f) => f.name === name))
+  const raw = svc.store.load(ctx.ds)
+  const word = (p: FieldPath, v: FilterValue, identity: string | null): string => {
+    if ('identity' in v) return identity && identity === o.you ? 'you' : identity ? svc.personName?.(ctx, identity) ?? 'the person' : 'the person'
+    if (typeof v.value === 'boolean') return v.value ? 'yes' : 'no'
+    const x = String(v.value ?? 'empty')
+    if (p[0] === '_type') return schema.get(x)?.title ?? x
+    if (p[0] === '_sites') return sites.get(x) ?? x
+    if (p.at(-1) === '_ref') { const d = raw.get(x) ?? raw.get(draftOf(x)); return d && svc.canRead(ctx, d) ? documentTitle(schema.get(d._type), d, locale) || x : x }
+    if (p.at(-1) === 'id') return svc.admin.userById(x) ? svc.personName?.(ctx, x) ?? x : x
+    return x
+  }
+  const or = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`)
+  const and = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`)
+  const filterText = (s: BoundWriteScope): string => {
+    const alts = filterParts(s.filter!)
+    if (!alts.length || alts.some((a) => a.some((p) => p.is === 'other'))) return s.filter!
+    return or(alts.map((parts) => and(parts.flatMap((p) => {
+      if (p.is === 'other') return []
+      const name = field(String(p.path[0]))
+      if (p.is === 'count') return p.n === 1 && parts.some((q) => q !== p && q.is !== 'other' && q.path[0] === p.path[0]) ? [] : [`${name} has ${p.n} ${p.n === 1 ? 'entry' : 'entries'}`]
+      const only = parts.some((q) => q.is === 'count' && q.n === 1 && q.path[0] === p.path[0]) ? 'only ' : ''
+      if (p.is === 'equal') return [`${name} is ${only}${word(p.path, p.to, s.identity)}`]
+      if (p.is === 'notEqual') return [`${name} is not ${word(p.path, p.to, s.identity)}`]
+      if (p.is === 'includes') return [`${name} includes ${word(p.path, p.to, s.identity)}`]
+      if (p.is === 'oneOf') return [`${name} is ${or(p.values.map((v) => word(p.path, v, s.identity)))}`]
+      return [`${name} is ${p.is === 'filled' ? 'filled in' : 'empty'}`]
+    }))))
+  }
+  if (scopes.some((s) => s.unreadable)) return 'nothing: the limit cannot be read'
+  const filters = [...new Set(scopes.filter((s) => s.filter !== null).map(filterText))]
+  const allowed = writableFields(scopes)
+  const fields = allowed && (allowed.length ? `only the field${allowed.length > 1 ? 's' : ''} ${and(allowed.map(field))}` : 'no field')
+  return [filters.length ? `documents where ${filters.join(', and ')}` : '', fields ?? ''].filter(Boolean).join(', ')
+}
+const SYSTEM_TITLES: Record<string, string> = { _type: 'the type', _sites: 'Website', _lang: 'Language', _id: 'the document ID', _translationOf: 'the source document', _template: 'Template', _visibility: 'Visibility', _createdAt: 'the creation date' }
+
+// ---------------------------------------------------------------- for the people who set a limit
+/** Advice on a limit in one project: what its filter may not mean, and fields no document type has. Never a refusal. */
+export function writeScopeWarnings(schema: SchemaIndex, scope: WriteScope | null): string[] {
+  if (!scope) return []
+  const known = new Set(schema.documentTypes().flatMap((t) => t.fields.map((f) => f.name)))
+  const unknown = [...new Set([...filterReads(scope).filter((f) => !f.startsWith('_')), ...(scope.fields ?? [])])].filter((f) => !known.has(f))
+  return [...writeScopeNotes(scope), ...(unknown.length ? [`No document type has the field${unknown.length > 1 ? 's' : ''} ${unknown.join(', ')}`] : [])]
+}
+
+export interface WriteScopeCheck {
+  writeScope: WriteScope | null
+  /** The limit in words, as its holder reads it. */
+  limit: string
+  warnings: string[]
+  /** Documents of the dataset the holder could change, of those the types allow; `identity()` is the caller. */
+  matches: { dataset: string; total: number; of: number; byType: { type: string; title: string; matches: number; of: number }[]; examples: { id: string; type: string; title: string }[] }
+  /** The types a new document can be created of, with its start values. null: no limit. */
+  create: Record<string, Obj> | null
+}
+
+/** What a limit would allow in a dataset, before it is saved. `types`: the types the role or token may write (null = every type). */
+export function checkWriteScope(svc: ContentService, ctx: Ctx, scope: WriteScope | null, types: string[] | null): WriteScopeCheck {
+  const schema = svc.schemas.get(ctx.project.id)
+  const you = personOf(ctx.access) ?? ctx.access.author
+  const bound: BoundWriteScope[] = scope ? [{ ...scope, identity: you }] : []
+  const raw = svc.store.load(ctx.ds)
+  const locale = ctx.project.settings.i18n?.defaultLanguage
+  const byType: WriteScopeCheck['matches']['byType'] = []
+  const examples: WriteScopeCheck['matches']['examples'] = []
+  const view = svc.view(ctx.ds, 'raw')
+  for (const t of schema.documentTypes()) {
+    if (types && !types.includes(t.name)) continue
+    let matches = 0, of = 0
+    for (const d of view.byType(t.name)) {
+      const base = baseOf(d._id)
+      if (d._id !== base && raw.has(base)) continue // counted with its published version
+      if (!svc.canRead(ctx, d)) continue
+      of++
+      const versions = each(versionsOf(raw, base))
+      if (!bound.every((s) => versions.every((v) => matchesWriteFilter(s, v)))) continue
+      matches++
+      if (examples.length < 5) examples.push({ id: base, type: t.name, title: documentTitle(t, versions.at(-1)!, locale) })
+    }
+    if (of) byType.push({ type: t.name, title: t.title ?? t.name, matches, of })
+  }
+  const sum = (k: 'matches' | 'of') => byType.reduce((n, x) => n + x[k], 0)
+  return { writeScope: scope, limit: scope ? describeWriteScopes(svc, ctx, bound) : '', warnings: writeScopeWarnings(schema, scope),
+    matches: { dataset: ctx.ds.name, total: sum('matches'), of: sum('of'), byType, examples },
+    create: creatableTypes(schema, { writeScopes: bound }, (n) => !types || types.includes(n)) }
+}

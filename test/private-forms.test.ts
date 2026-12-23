@@ -904,7 +904,7 @@ test('retention: submissions older than retentionDays are erased with their hist
   // Pretend the fresh one arrived just before the cutoff check runs "later" by aging only the old one.
   const doc = app.store.load(ds).get(r.json.id)!
   const { commitPrivate } = await import('../src/forms/retention.ts')
-  const ctx = { project: app.project(pid), ds, access: { principal: { kind: 'anonymous' as const }, projectId: pid, perms: new Set<any>(), datasets: null, types: { read: null, write: null }, author: 'test' } }
+  const ctx = { project: app.project(pid), ds, access: { principal: { kind: 'anonymous' as const }, projectId: pid, perms: new Set<any>(), datasets: null, types: { read: null, write: null }, writeScopes: [], author: 'test' } }
   commitPrivate(app, ctx, [{ ...doc, _submission: { ...(doc._submission as object), receivedAt: new Date(Date.now() - 40 * 864e5).toISOString() } }], 'test')
   const fresh = app.store.load(ds).get(keep.json.id)!
   commitPrivate(app, ctx, [{ ...fresh, _submission: { ...(fresh._submission as object), receivedAt: new Date(later - 864e5).toISOString() } }], 'test')
@@ -967,7 +967,7 @@ test('roles (WS-B): a read scope without `lead` hides leads everywhere, even in 
   const ds = app.dataset(project, 'production')
   const owner = app.admin.listUsers()[0]
   const scoped = (readTypes: string[], more: string[] = []) => ({ project, ds, access: { principal: { kind: 'user' as const, user: owner }, projectId: pid,
-    perms: new Set<any>(['content:read', 'content:write', 'content:publish', ...more]), datasets: null, author: owner.id, types: { read: readTypes, write: readTypes } } })
+    perms: new Set<any>(['content:read', 'content:write', 'content:publish', ...more]), datasets: null, author: owner.id, types: { read: readTypes, write: readTypes }, writeScopes: [] } })
   const blog = scoped(['post', 'author'])
   const leadId2 = (await submit('lead', contact({ email: 'scope@x.test' }))).json.id
   for (const perspective of ['published', 'drafts', 'raw'] as const) {

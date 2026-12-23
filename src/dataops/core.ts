@@ -16,6 +16,7 @@ import type { Doc } from '../query/index.ts'
 import type { Dataset, Project, PreparedWrite } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { expand, UNRESTRICTED, type Access } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import type { Ctx, VisibilityChange } from '../content/service.ts'
 import { takenDown, type PublishedVersion } from '../content/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -65,12 +66,15 @@ export function stripSecrets<T>(v: T): T {
 }
 
 // ------------------------------------------------------------------ WS-B custom roles + audit log
-export interface PortableRole { name: string; description: string; permissions: string[]; datasets: string[] | null; /** C15 */ types: { read: string[] | null; write: string[] | null } }
+export interface PortableRole { name: string; description: string; permissions: string[]; datasets: string[] | null; /** C15 */ types: { read: string[] | null; write: string[] | null }; /** TES-583 */ writeScope: { filter: string | null; fields: string[] | null } | null }
+
+const PORTABLE_ROLE_KEYS: ReadonlySet<string> = new Set(['name', 'description', 'permissions', 'datasets', 'types', 'writeScope'])
 
 /** Custom roles of a project without ids or memberships (memberships, invitations, sessions and 2FA never travel). */
 export function projectRoles(app: App, projectId: string): PortableRole[] {
   try {
-    return app.identity.store.roles(projectId).map((r) => ({ name: r.name, description: r.description ?? '', permissions: [...r.permissions], datasets: r.datasets ?? null, types: { read: r.types.read, write: r.types.write } }))
+    return app.identity.store.roles(projectId).map((r) => ({ name: r.name, description: r.description ?? '', permissions: [...r.permissions], datasets: r.datasets ?? null, types: { read: r.types.read, write: r.types.write },
+      writeScope: r.writeScope && { filter: r.writeScope.filter, fields: r.writeScope.fields } }))
   } catch { return [] }
 }
 
@@ -86,9 +90,12 @@ export function applyRoles(app: App, projectId: string, roles: unknown): { appli
   for (const [i, r] of (roles as PortableRole[]).entries()) {
     const label = r && typeof r.name === 'string' ? `role "${r.name}"` : `roles[${i}]`
     if (!r || typeof r !== 'object' || typeof r.name !== 'string') { out.warnings.push(`${label}: skipped (a role needs a name)`); continue }
+    // TES-583: a key this version does not know may be a limit: the role is not made without it.
+    const unknown = Object.keys(r).filter((k) => !PORTABLE_ROLE_KEYS.has(k))
+    if (unknown.length) { out.warnings.push(`${label}: skipped (this server does not know ${unknown.join(', ')} of a role; upgrade it first)`); continue }
     const cur = app.identity.store.roleByName(projectId, r.name)
     try {
-      const v = app.identity.validateRole(projectId, { name: r.name, description: r.description, permissions: r.permissions as never, datasets: r.datasets, types: r.types }, cur)
+      const v = app.identity.validateRole(projectId, { name: r.name, description: r.description, permissions: r.permissions as never, datasets: r.datasets, types: r.types, writeScope: r.writeScope }, cur)
       const { name: _n, ...input } = v
       if (cur) app.identity.store.updateRole(projectId, cur.id, input)
       else app.identity.store.createRole(projectId, v)
@@ -140,7 +147,7 @@ export function mergeSettingsKeepingSecrets(current: Obj, incoming: Obj): Obj {
 }
 
 export function systemAccess(projectId: string, author = 'system'): Access {
-  return { principal: { kind: 'anonymous' }, projectId, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, author }
+  return { principal: { kind: 'anonymous' }, projectId, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author }
 }
 export function systemCtx(app: App, project: Project, ds: Dataset, author = 'system'): Ctx {
   return { project, ds, access: systemAccess(project.id, author) }

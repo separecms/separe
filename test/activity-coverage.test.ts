@@ -305,6 +305,7 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/translation\/memory\/lookup$/, 'a read'],
   [/^POST \/v1\/instance\/backups\/settings\/preview$|^POST \/v1\/instance\/backups\/archives\/:id\/restore\/review$/, 'previews (no change)'],
   [/^POST \/p\/:pid\/:ver\/preview\/:dataset\/(token|check)$/, 'short-lived preview links and checks (analytics)'],
+  [/^POST \/v1\/projects\/:pid\/roles\/check$/, 'TES-583: a read: what a write limit would allow, before a role or a token gets it'],
   [/^POST \/v1\/projects\/:pid\/automations\/(validate|dry-run)$/, 'checks and dry runs (no change)'],
   [/^POST \/p\/:pid\/:ver\/automations\/:id\/hooks\/:key$/, 'an incoming webhook; the run is in the automation\'s history and its writes are events with via automation'],
   [/^POST \/v1\/(projects\/:pid\/|organizations\/:oid\/|instance\/)?email\/domain-check$/, 'a DNS check'],

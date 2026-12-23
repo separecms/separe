@@ -2,6 +2,7 @@
 // transaction payloads that contained them, and private files nobody else references.
 import type { App } from '../server/context.ts'
 import { UNRESTRICTED, type Access } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import type { Ctx } from '../content/service.ts'
 import { collectRefs } from '../content/service.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
@@ -101,7 +102,7 @@ export function runRetention(app: App, now = Date.now()): { project: string; dat
     const types = app.schemas.get(project.id).documentTypes().filter((t) => t.visibility === 'private' && t.form?.retentionDays)
     if (!types.length) return
     for (const ds of app.admin.datasets(project.id)) {
-      const ctx: Ctx = { project, ds, access: { principal: { kind: 'anonymous' }, projectId: project.id, perms: new Set(), datasets: null, types: UNRESTRICTED, author: 'system:retention' } }
+      const ctx: Ctx = { project, ds, access: { principal: { kind: 'anonymous' }, projectId: project.id, perms: new Set(), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: 'system:retention' } }
       for (const t of types) {
         const cutoff = new Date(now - t.form!.retentionDays! * 864e5).toISOString()
         const old = [...app.store.load(ds).values()].filter((d) => d._type === t.name && !d._id.startsWith('drafts.')

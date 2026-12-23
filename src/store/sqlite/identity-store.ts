@@ -6,6 +6,7 @@ import { newId, randomSecret, sha256, nowIso } from '../../lib/ids.ts'
 import { tx, stmt, runDeferred } from './db.ts'
 import type { Permission, Role, User } from '../types.ts'
 import type { OrganizationRole } from '../../organizations/store.ts'
+import { writeScopeFromJson, writeScopeJson, type WriteScope } from '../../auth/write-scope.ts' // TES-583
 import { typesFromJson, typesJson, UNRESTRICTED, type CustomRole, type Grant, type TypeScope } from '../../auth/permissions.ts'
 import { readCache } from '../read-cache.ts' // WS-X
 import { likeEscape, LIKE_ESCAPE } from '../like.ts'
@@ -81,15 +82,15 @@ const marks = (n: number) => Array.from({ length: n }, () => '?').join(',')
 
 const toRole = (r: Row): CustomRole => ({
   id: r.id, source: 'project', projectId: r.project_id, organizationId: null, name: r.name, description: r.description, permissions: JSON.parse(r.permissions),
-  datasets: json(r.datasets), types: typesFromJson(r.types, UNRESTRICTED), createdAt: r.created_at, updatedAt: r.updated_at,
+  datasets: json(r.datasets), types: typesFromJson(r.types, UNRESTRICTED), writeScope: writeScopeFromJson(r.write_scope), createdAt: r.created_at, updatedAt: r.updated_at,
 })
 /** feat/org-roles: an organization role; `p` is the column prefix when it comes from a join. */
 const toOrgRole = (r: Row, p = ''): CustomRole => ({
   id: r[`${p}id`], source: 'organization', projectId: null, organizationId: r[`${p}organization_id`], name: r[`${p}name`], description: r[`${p}description`],
-  permissions: JSON.parse(r[`${p}permissions`]), datasets: null, types: typesFromJson(r[`${p}types`], UNRESTRICTED), createdAt: r[`${p}created_at`], updatedAt: r[`${p}updated_at`],
+  permissions: JSON.parse(r[`${p}permissions`]), datasets: null, types: typesFromJson(r[`${p}types`], UNRESTRICTED), writeScope: writeScopeFromJson(r[`${p}write_scope`]), createdAt: r[`${p}created_at`], updatedAt: r[`${p}updated_at`],
 })
 /** The columns of an organization role joined as `o` (prefixed o_), for toOrgRole(r, 'o_'). */
-const ORG_ROLE_COLS = 'o.id AS o_id, o.organization_id AS o_organization_id, o.name AS o_name, o.description AS o_description, o.permissions AS o_permissions, o.types AS o_types, o.created_at AS o_created_at, o.updated_at AS o_updated_at'
+const ORG_ROLE_COLS = 'o.id AS o_id, o.organization_id AS o_organization_id, o.name AS o_name, o.description AS o_description, o.permissions AS o_permissions, o.types AS o_types, o.write_scope AS o_write_scope, o.created_at AS o_created_at, o.updated_at AS o_updated_at'
 /**
  * Joins of a membership `m` to its custom role: the project's own (`r`), or an organization role (`o`), which counts
  * only while the project is in that role's organization (a transferred project never keeps a role of its old one).
@@ -139,18 +140,18 @@ export class IdentityStore {
     const r = this.#get('SELECT * FROM roles WHERE project_id = ? AND name = ?', projectId, name)
     return r && toRole(r)
   }
-  createRole(projectId: string, input: { name: string; description?: string; permissions: Permission[]; datasets?: string[] | null; types?: TypeScope }): CustomRole {
+  createRole(projectId: string, input: { name: string; description?: string; permissions: Permission[]; datasets?: string[] | null; types?: TypeScope; writeScope?: WriteScope | null }): CustomRole {
     const id = newId('rol'); const now = nowIso()
-    this.#run('INSERT INTO roles (id,project_id,name,description,permissions,datasets,types,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      id, projectId, input.name, input.description ?? '', JSON.stringify([...new Set(input.permissions)]), list(input.datasets), typesJson(input.types ?? UNRESTRICTED), now, now)
+    this.#run('INSERT INTO roles (id,project_id,name,description,permissions,datasets,types,write_scope,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      id, projectId, input.name, input.description ?? '', JSON.stringify([...new Set(input.permissions)]), list(input.datasets), typesJson(input.types ?? UNRESTRICTED), writeScopeJson(input.writeScope), now, now)
     return this.role(projectId, id)!
   }
-  updateRole(projectId: string, id: string, patch: { name?: string; description?: string; permissions?: Permission[]; datasets?: string[] | null; types?: TypeScope }) {
+  updateRole(projectId: string, id: string, patch: { name?: string; description?: string; permissions?: Permission[]; datasets?: string[] | null; types?: TypeScope; writeScope?: WriteScope | null }) {
     const cur = this.role(projectId, id)
     if (!cur) return
     const m = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as CustomRole
-    this.#run('UPDATE roles SET name=?, description=?, permissions=?, datasets=?, types=?, updated_at=? WHERE project_id=? AND id=?',
-      m.name, m.description, JSON.stringify([...new Set(m.permissions)]), list(m.datasets), typesJson(m.types), nowIso(), projectId, id)
+    this.#run('UPDATE roles SET name=?, description=?, permissions=?, datasets=?, types=?, write_scope=?, updated_at=? WHERE project_id=? AND id=?',
+      m.name, m.description, JSON.stringify([...new Set(m.permissions)]), list(m.datasets), typesJson(m.types), writeScopeJson(m.writeScope), nowIso(), projectId, id)
   }
   /** Members on the role fall back to their base role ("viewer"); pending invitations too. */
   deleteRole(projectId: string, id: string, reassign?: { role: Role; roleId: string | null; orgRoleId?: string | null }) {
@@ -178,18 +179,18 @@ export class IdentityStore {
     const r = this.#get('SELECT * FROM organization_roles WHERE organization_id = ? AND name = ?', organizationId, name)
     return r && toOrgRole(r)
   }
-  createOrgRole(organizationId: string, input: { name: string; description?: string; permissions: Permission[]; types?: TypeScope }): CustomRole {
+  createOrgRole(organizationId: string, input: { name: string; description?: string; permissions: Permission[]; types?: TypeScope; writeScope?: WriteScope | null }): CustomRole {
     const id = newId('orl'); const now = nowIso()
-    this.#run('INSERT INTO organization_roles (id,organization_id,name,description,permissions,types,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
-      id, organizationId, input.name, input.description ?? '', JSON.stringify([...new Set(input.permissions)]), typesJson(input.types ?? UNRESTRICTED), now, now)
+    this.#run('INSERT INTO organization_roles (id,organization_id,name,description,permissions,types,write_scope,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      id, organizationId, input.name, input.description ?? '', JSON.stringify([...new Set(input.permissions)]), typesJson(input.types ?? UNRESTRICTED), writeScopeJson(input.writeScope), now, now)
     return this.orgRole(organizationId, id)!
   }
-  updateOrgRole(organizationId: string, id: string, patch: { name?: string; description?: string; permissions?: Permission[]; types?: TypeScope }) {
+  updateOrgRole(organizationId: string, id: string, patch: { name?: string; description?: string; permissions?: Permission[]; types?: TypeScope; writeScope?: WriteScope | null }) {
     const cur = this.orgRole(organizationId, id)
     if (!cur) return
     const m = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as CustomRole
-    this.#run('UPDATE organization_roles SET name=?, description=?, permissions=?, types=?, updated_at=? WHERE organization_id=? AND id=?',
-      m.name, m.description, JSON.stringify([...new Set(m.permissions)]), typesJson(m.types), nowIso(), organizationId, id)
+    this.#run('UPDATE organization_roles SET name=?, description=?, permissions=?, types=?, write_scope=?, updated_at=? WHERE organization_id=? AND id=?',
+      m.name, m.description, JSON.stringify([...new Set(m.permissions)]), typesJson(m.types), writeScopeJson(m.writeScope), nowIso(), organizationId, id)
   }
   /**
    * The memberships in the organization's projects that use the role (a delete without a replacement is refused while

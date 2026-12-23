@@ -11,7 +11,8 @@ import type { App } from '../../server/context.ts'
 import { moduleStates, moduleEnabled } from '../../modules.ts' // 0.17 (WS-C): the project view of the modules
 import { personasAt } from '../../ai/personas.ts' // TES-777
 import type { Access } from '../../auth/permissions.ts'
-import { accessScope, can, inDatasetScope, personOf, roleOf, scopeReads, scopeWrites } from '../../auth/permissions.ts'
+import { reportedScope } from '../../content/write-scope.ts' // TES-583
+import { can, inDatasetScope, personOf, roleOf, scopeReads, scopeWrites } from '../../auth/permissions.ts'
 import { inboxCounts } from '../../inbox/service.ts' // TES-879: the person's Needs you
 import { privateTypes, privacyOf, readsSubmissions } from '../../content/visibility.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -400,7 +401,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
           api: projectApi(app, project.id), // TES-417: the project API on the site address and on the project host (<projectId>.<base>)
           role: roleOf(access), customRole: access.customRole ?? null, permissions: [...access.perms],
           datasets: app.admin.datasets(project.id).filter((d) => inDatasetScope(access, d.name)).map((d) => ({ name: d.name, visibility: d.visibility })),
-          scope: accessScope(access), // 0.30 (TES-314 R11): { datasets, types: { read, write } } (C15), as GET /v1/projects/:pid
+          scope: reportedScope(app.content, project, access), // 0.30 (TES-314 R11): { datasets, types: { read, write } (C15), writeScopes, create? (TES-583) }, as GET /v1/projects/:pid
           ...privateTypeGrants(app, project, access), // TES-453: which private types (handbooks, form submissions) it reads
           documents, invalidDocuments: app.content.issues(ctx).documents.length,
           policySummary: describePolicy(cred?.policy),

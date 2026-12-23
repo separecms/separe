@@ -131,7 +131,7 @@ test('write outside read is normalized on save, never refused', async () => {
 })
 
 test('no escalation: a scope is granted only within the granter\'s, private content included', () => {
-  const s = (read: string[] | null, write: string[] | null = null) => ({ types: { read, write } })
+  const s = (read: string[] | null, write: string[] | null = null) => ({ types: { read, write }, writeScopes: [] })
   const names = ['page', 'memo', 'wiki']
   assert.ok(scopeWithin(s(['*']), s(null), names))
   assert.ok(!scopeWithin(s(['*', 'memo']), s(['*']), names), 'private content the granter cannot read')
@@ -142,7 +142,7 @@ test('no escalation: a scope is granted only within the granter\'s, private cont
   assert.ok(!scopeWithin(s(['wiki']), s(['*']), names, priv), 'naming a type with per-document visibility reads its private documents')
   assert.ok(!scopeWithin(s(['*'], null), s(['*'], ['page']), names), 'writes')
   // An agent credential acting for a type-limited person: both scopes apply.
-  const capped = { types: { read: ['*'], write: null }, userTypes: { read: ['page', 'wiki'], write: ['page', 'wiki'] } }
+  const capped = { types: { read: ['*'], write: null }, userTypes: { read: ['page', 'wiki'], write: ['page', 'wiki'] }, writeScopes: [] }
   assert.ok(scopeWithin(capped, s(['page', 'wiki']), names))
   assert.ok(!scopeWithin(capped, s(['page']), names))
 })

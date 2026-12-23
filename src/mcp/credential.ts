@@ -186,6 +186,7 @@ export function personalTokenFor(app: App, user: User, pat: PersonalToken, proje
     // C15: the credential's own type scope (private content only when granted; WS-S, TES-217 R-01: admin users'
     // credentials with admin keep all) and the user's, both apply.
     types: pat.types, userTypes: ua.types,
+    userWriteScopes: ua.writeScopes, // TES-583: the person's own limits, always (a personal credential has none of its own)
     agentPolicy: pat.policy, userId: user.id, credential: 'personal',
   }
 }

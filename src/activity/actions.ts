@@ -150,6 +150,7 @@ const SUMMARIES = {
   'token.created': (d, l) => `Created the API token ${quote(d.label ?? l)}`,
   'token.deleted': (d, l) => `Deleted the API token ${quote(d.label ?? l)}`,
   'token.policy_changed': (d, l) => `Changed what agents may do with the API token ${quote(named(d, l, 'label'))}`,
+  'token.write_scope_changed': (d, l) => `${d.writeScope ? 'Changed' : 'Removed'} the write limit of the API token ${quote(named(d, l, 'label'))}`,
   'token.types_changed': (d, l) => `Changed the document types of the API token ${quote(named(d, l, 'label'))}${fields(d.types)}`,
   ...family('oauth', {
     grant_revoked: (d, l) => `Revoked the OAuth access of ${quote(named(d, l, 'client')) || 'an app'}`,

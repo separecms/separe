@@ -8,6 +8,7 @@ import { registerGlobalToolProvider, toolHelpers, ANN, type GlobalTool } from '.
 import { SepareError } from '../../lib/errors.ts'
 import { describePolicy } from '../policy.ts'
 import { roleOf } from '../../auth/permissions.ts'
+import { reportedScope } from '../../content/write-scope.ts' // TES-583
 import { agents } from '../../agent/index.ts'
 import { organizationsOf } from '../../organizations/access.ts'
 import { searchDocs, resolveDocPath, headingsOf, docsIndex, readDocPage } from '../../server/routes/docs.ts'
@@ -91,6 +92,7 @@ registerGlobalToolProvider(({ app, credential: cred }): GlobalTool[] => [
           const a = cred.access(p.id)
           const ua = user ? app.identity.userAccess(p.id, user) : null
           return { id: p.id, name: p.name, organizationId: p.organizationId, role: ua?.customRole?.name ?? ua?.role ?? (a ? roleOf(a) : null), permissions: a ? [...a.perms] : [], datasets: a?.datasets ?? null,
+            ...(a?.writeScopes.length ? { writeScopes: reportedScope(app.content, p, a).writeScopes } : {}), // TES-583: the documents and fields it may change
             ...(p.id === defaultProject ? { default: true } : {}), ...(p.archivedAt ? { archived: true } : {}) }
         }),
         ...(projects.length > MAX_PROJECTS ? { moreProjects: projects.length - MAX_PROJECTS, hint: 'list_projects lists every project' } : {}),

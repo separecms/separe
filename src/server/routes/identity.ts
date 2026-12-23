@@ -35,7 +35,9 @@ import { passwordSignInEnabled, requirePasswordSignIn } from '../../auth/sign-in
 import { requirementFor, twoFactorChanged, twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
-import { isSuperadmin } from '../../auth/permissions.ts'
+import { isSuperadmin, parseTypeScope, UNRESTRICTED, type TypeScope } from '../../auth/permissions.ts'
+import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
+import { checkWriteScope, writeScopeWarnings } from '../../content/write-scope.ts'
 import { memberForNonAdmin, seesEmailOf, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
 import { agentAccessHeld, createdTokensNotice, recoverAccess, recoveryAnswer, recoveryDetails, recoverySentence, type Recovery } from '../../auth/credential-recovery.ts' // TES-597
 import { bulkProjectInvite } from './members-bulk.ts' // feat/org-roles
@@ -781,8 +783,19 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const v = id.validateRole(a.projectId, await body(c))
     const role = store.createRole(a.projectId, v)
-    app.activity.record({ action: 'role.created', projectId: a.projectId, actor: a, target: { type: 'role', id: role.id }, details: { name: role.name, permissions: role.permissions, datasets: role.datasets, types: role.types } })
-    return c.json({ role, warnings: unknownTypes(app, a.projectId, v.types.read, v.types.write) }, 201)
+    app.activity.record({ action: 'role.created', projectId: a.projectId, actor: a, target: { type: 'role', id: role.id }, details: { name: role.name, permissions: role.permissions, datasets: role.datasets, types: role.types, writeScope: role.writeScope } })
+    return c.json({ role, warnings: roleWarnings(app, a.projectId, v) }, 201)
+  })
+  // TES-583: what a write scope would allow, before a role or a token gets it: the documents it matches, in words, and advice.
+  http.post('/v1/projects/:pid/roles/check', async (c) => {
+    const a = access(c, c.req.param('pid')); need(a, 'admin')
+    const b = await body(c)
+    const project = app.project(a.projectId)
+    const ds = app.dataset(project, typeof b.dataset === 'string' && b.dataset ? b.dataset : project.settings.defaultDataset)
+    const scope = parseWriteScope(b.writeScope)
+    if (Array.isArray(b.permissions)) assertWriteScopeAvailable(scope, b.permissions)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(checkWriteScope(app.content, { project, ds, access: a }, scope, parseTypeScope(b.types, UNRESTRICTED).write))
   })
   http.patch('/v1/projects/:pid/roles/:id', async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
@@ -791,9 +804,9 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const v = id.validateRole(a.projectId, await body(c), cur)
     store.updateRole(a.projectId, cur.id, v)
     const role = store.role(a.projectId, cur.id)!
-    const changed = (['name', 'description', 'permissions', 'datasets', 'types'] as const).filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(role[k]))
+    const changed = (['name', 'description', 'permissions', 'datasets', 'types', 'writeScope'] as const).filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(role[k]))
     if (changed.length) app.activity.record({ action: 'role.updated', projectId: a.projectId, actor: a, target: { type: 'role', id: role.id }, details: { name: role.name, changed, ...Object.fromEntries(changed.map((k) => [k, role[k]])) } })
-    return c.json({ role, warnings: unknownTypes(app, a.projectId, v.types.read, v.types.write) })
+    return c.json({ role, warnings: roleWarnings(app, a.projectId, v) })
   })
   http.delete('/v1/projects/:pid/roles/:id', (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
@@ -862,6 +875,10 @@ function sessionsOut(app: App, userId: string, currentCookie: string | undefined
     return { ...s, ip: mask ? app.activity.maskIp(s.ip) : s.ip, device: deviceOf(s.userAgent), country, method: typeof d?.method === 'string' ? d.method : null }
   })
 }
+
+/** What is worth a look in a saved role; it is stored either way. */
+const roleWarnings = (app: App, pid: string, v: { types: TypeScope; writeScope: WriteScope | null }): string[] =>
+  [...unknownTypes(app, pid, v.types.read, v.types.write), ...writeScopeWarnings(app.schemas.get(pid), v.writeScope)]
 
 /** Type names in a role scope that the schema does not (yet) define: allowed, but reported. */
 function unknownTypes(app: App, pid: string, ...lists: (string[] | null)[]): string[] {

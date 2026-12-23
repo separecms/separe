@@ -20,6 +20,7 @@
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import { UNRESTRICTED } from '../auth/permissions.ts'
 import type { ApiToken } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -82,7 +83,7 @@ export const sectionsHash = (views: DigestSectionView[]) => createHash('sha256')
 function digestAccess(d: Pick<StoredDigest, 'id' | 'projectId' | 'createdAt'> & { definition: { name: string } }): Access {
   const pid = d.projectId ?? ''
   const token: ApiToken = { id: `digest_${d.id}`, projectId: pid, label: `Digest “${d.definition.name}”`, prefix: '', role: null, permissions: [], datasets: [], createdBy: null, createdAt: d.createdAt, lastUsedAt: null, credential: 'project' }
-  return { principal: { kind: 'token', token, via: 'digest' }, projectId: pid, perms: new Set(), datasets: [], types: UNRESTRICTED, author: token.id, agent: { kind: 'token', tokenId: token.id, label: token.label, via: 'digest' } }
+  return { principal: { kind: 'token', token, via: 'digest' }, projectId: pid, perms: new Set(), datasets: [], types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: token.id, agent: { kind: 'token', tokenId: token.id, label: token.label, via: 'digest' } }
 }
 
 /**

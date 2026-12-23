@@ -27,6 +27,7 @@ import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
 import type { Dataset, Project } from '../store/types.ts'
 import type { Access } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import type { Doc } from '../query/index.ts'
 import { SepareError, documentNotFound } from '../lib/errors.ts'
 import { newId, nowIso, randomSecret, sha256 } from '../lib/ids.ts'
@@ -138,7 +139,7 @@ export class PreviewLinks {
       if (!can(now, 'content:read', ds.name)) return null
       extra.push({ read: now.types.read, write: [] })
     }
-    return { principal: { kind: 'anonymous' }, projectId: project.id, perms: new Set(['content:read']), datasets: [ds.name], types: { read: lists[0], write: [] }, extraTypes: extra, author: `preview:${r.id}` }
+    return { principal: { kind: 'anonymous' }, projectId: project.id, perms: new Set(['content:read']), datasets: [ds.name], types: { read: lists[0], write: [] }, extraTypes: extra, writeScopes: NO_WRITE_SCOPES, author: `preview:${r.id}` }
   }
 
   /**

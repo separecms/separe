@@ -21,6 +21,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { App } from '../server/context.ts'
 import type { Access, TypeScope } from '../auth/permissions.ts'
+import { joinWriteScopes, NO_WRITE_SCOPES, type BoundWriteScope } from '../auth/write-scope.ts' // TES-583
 import { can, expand, intersectScope } from '../auth/permissions.ts'
 import { activeFreeze } from '../content/freeze.ts'
 import { assertWritable } from '../content/archive.ts'
@@ -91,7 +92,7 @@ export interface JobRunEvent {
 }
 
 /** What the scheduling context could do: a job never gets more (permissions, datasets, document types). */
-export interface JobScope { perms: string[]; datasets: string[] | null; types: TypeScope[] }
+export interface JobScope { perms: string[]; datasets: string[] | null; types: TypeScope[]; /** TES-583; absent on jobs of an older version, whose callers had none */ writeScopes?: readonly BoundWriteScope[] }
 export type RunAs = ({ kind: 'user' | 'token' | 'personal'; id: string } | { kind: 'system' } | { kind: 'intake' }) & { scope: JobScope }
 
 export interface JobView {
@@ -158,16 +159,18 @@ function backoffFor(retries: number, list: number[] | null): number[] {
 
 // ------------------------------------------------------------------------------------------------- run-as
 
-const scopeOf = (a: Access): JobScope => ({ perms: [...a.perms].sort(), datasets: a.datasets ? [...a.datasets] : null, types: [a.types, ...(a.userTypes ? [a.userTypes] : []), ...(a.extraTypes ?? [])] })
+const scopeOf = (a: Access): JobScope => ({ perms: [...a.perms].sort(), datasets: a.datasets ? [...a.datasets] : null, types: [a.types, ...(a.userTypes ? [a.userTypes] : []), ...(a.extraTypes ?? [])], ...(a.writeScopes.length ? { writeScopes: a.writeScopes } : {}) })
 
 /** The narrower of two scopes (a keyed reschedule keeps what both callers could do). */
 export function narrowScope(a: JobScope, b: JobScope): JobScope {
-  return { perms: a.perms.filter((p) => b.perms.includes(p)), datasets: intersectScope(a.datasets, b.datasets), types: [...a.types, ...b.types.filter((t) => !a.types.some((x) => JSON.stringify(x) === JSON.stringify(t)))] }
+  return { perms: a.perms.filter((p) => b.perms.includes(p)), datasets: intersectScope(a.datasets, b.datasets), types: [...a.types, ...b.types.filter((t) => !a.types.some((x) => JSON.stringify(x) === JSON.stringify(t)))],
+    ...(a.writeScopes?.length || b.writeScopes?.length ? { writeScopes: joinWriteScopes(a.writeScopes ?? NO_WRITE_SCOPES, b.writeScopes ?? NO_WRITE_SCOPES) } : {}) }
 }
 
 /** An access capped to a scope: the permissions both have, the datasets both reach, every type scope of both. */
 export function capAccess(a: Access, scope: JobScope): Access {
-  return { ...a, perms: new Set([...a.perms].filter((p) => scope.perms.includes(p))), datasets: intersectScope(a.datasets, scope.datasets), extraTypes: [...(a.extraTypes ?? []), ...scope.types] }
+  return { ...a, perms: new Set([...a.perms].filter((p) => scope.perms.includes(p))), datasets: intersectScope(a.datasets, scope.datasets), extraTypes: [...(a.extraTypes ?? []), ...scope.types],
+    writeScopes: joinWriteScopes(a.writeScopes, scope.writeScopes ?? NO_WRITE_SCOPES) }
 }
 
 /**

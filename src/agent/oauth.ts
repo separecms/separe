@@ -929,7 +929,7 @@ export class OAuthServer {
     const role = token.role && permissions.length === own.size ? token.role : null
     return { ...token, role, permissions, datasets: intersectScope(token.datasets, access.datasets),
       // C15: the token's own scope (its private-content grants) and the user's, both apply.
-      userTypes: access.types }
+      userTypes: access.types, userWriteScopes: access.writeScopes } // TES-583: the user's limits always apply
   }
 
   /**

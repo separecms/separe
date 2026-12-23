@@ -87,7 +87,7 @@ export function registerMembersBulk(http: Http, app: App, h: Helpers) {
     const oid = caller.organization.id
     const v = id.validateOrgRole(oid, await body(c))
     const role = store.createOrgRole(oid, v)
-    app.activity.record({ action: 'organization.role.created', organizationId: oid, actor: p, target: { type: 'organization_role', id: role.id }, details: { name: role.name, permissions: role.permissions, types: role.types } })
+    app.activity.record({ action: 'organization.role.created', organizationId: oid, actor: p, target: { type: 'organization_role', id: role.id }, details: { name: role.name, permissions: role.permissions, types: role.types, writeScope: role.writeScope } })
     return c.json({ role: roleOut(oid, role.id) }, 201)
   })
   http.patch('/v1/organizations/:oid/roles/:id', async (c) => {
@@ -98,7 +98,7 @@ export function registerMembersBulk(http: Http, app: App, h: Helpers) {
     const v = id.validateOrgRole(oid, await body(c), cur)
     store.updateOrgRole(oid, cur.id, v)
     const role = store.orgRole(oid, cur.id)!
-    const changed = (['name', 'description', 'permissions', 'types'] as const).filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(role[k]))
+    const changed = (['name', 'description', 'permissions', 'types', 'writeScope'] as const).filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(role[k]))
     if (changed.length) app.activity.record({ action: 'organization.role.updated', organizationId: oid, actor: p, target: { type: 'organization_role', id: role.id }, details: { name: role.name, changed, ...Object.fromEntries(changed.map((k) => [k, role[k]])) } })
     return c.json({ role: roleOut(oid, role.id) })
   })

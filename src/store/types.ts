@@ -6,6 +6,7 @@ import type { Doc } from '../query/index.ts'
 import type { ValidationResult } from '../schema/types.ts'
 import type { I18nSettings, SiteI18n } from '../i18n/permalinks.ts' // WS-K
 import type { StoreHooks } from './hooks.ts' // TES-878
+import type { BoundWriteScope } from '../auth/write-scope.ts' // TES-583
 
 /**
  * TES-010: `release:<id>[,<id>…][,drafts]` lays release versions (first id on top) over published, or over drafts over
@@ -202,6 +203,13 @@ export interface DatasetFreeze {
  */
 export interface TypeScope { read: string[] | null; write: string[] | null }
 
+/**
+ * TES-583: which documents and fields the holder of a role or a token may change, inside what `types.write` allows:
+ * `filter` is a condition on the document's own fields, `fields` a list of top-level fields; null = no limit of that
+ * kind. The rules are in src/auth/write-scope.ts.
+ */
+export interface WriteScope { filter: string | null; fields: string[] | null }
+
 export interface ApiToken {
   id: string
   projectId: string
@@ -225,6 +233,10 @@ export interface ApiToken {
   types?: TypeScope
   /** C15: the scope of the person an OAuth grant or a personal agent credential acts for (never stored). */
   userTypes?: TypeScope
+  /** TES-583: the documents and fields this token may change; null = no limit. */
+  writeScope?: WriteScope | null
+  /** TES-583: the write scopes of the person an OAuth grant or a personal agent credential acts for (never stored). */
+  userWriteScopes?: readonly BoundWriteScope[]
   /** WS-O: agent policy (tool allow/deny lists, read-only, approvals, limits); see src/mcp/policy.ts */
   agentPolicy?: AgentPolicy | null
   /** WS-O: the user a user-level credential (personal token, multi-project OAuth grant) acts for; never stored on api_tokens */

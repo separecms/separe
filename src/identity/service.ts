@@ -5,6 +5,7 @@ import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
 import { hashPassword, verifyPassword } from '../auth/password.ts'
 import { SeeAsStore } from './see-as.ts' // TES-493
 import { CUSTOM_ROLE_PERMISSIONS, ROLE_PERMISSIONS, UNRESTRICTED, parseTypeScope, resolveAccess, inOrganizationScope, inProjectScope, projectLimitIn, type Access, type AiAccessContext, type CustomRole, type Grant, type Principal, type TypeScope } from '../auth/permissions.ts'
+import { assertWriteScopeAvailable, NO_WRITE_SCOPES, parseWriteScope, type WriteScope } from '../auth/write-scope.ts' // TES-583
 import { OrganizationStore, type OrganizationRole } from '../organizations/store.ts' // 0.18 (WS-O1)
 import { orgTokenView, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1); quotaExceeded: WS-O3
 import { InstanceTokenStore, instanceTokenStatus, instanceTokenView } from './instance-tokens.ts' // TES-475
@@ -60,7 +61,7 @@ export interface RoleRef { role: Role; roleId: string | null; orgRoleId: string 
 /** The built-in owner role (only owners give or take it). */
 export const isOwnerRef = (r: Pick<RoleRef, 'role' | 'roleId' | 'orgRoleId'>) => r.role === 'owner' && !r.roleId && !r.orgRoleId
 
-interface RoleInput { name?: string; description?: string; permissions?: Permission[]; datasets?: string[] | null; types?: unknown }
+interface RoleInput { name?: string; description?: string; permissions?: Permission[]; datasets?: string[] | null; types?: unknown; /** TES-583 */ writeScope?: unknown }
 
 /** TES-537: the sign-in methods an invitation is accepted under (src/auth/sign-in-methods.ts decides them for the server). */
 export interface SignInChoice { password: boolean; magicLink: boolean }
@@ -173,7 +174,7 @@ export class Identity {
   access(principal: Principal, projectId: string): Access {
     const organizationId = this.orgs.ofProject(projectId)
     const ai = this.aiContext?.(projectId) ?? null // 0.37 (TES-372): ai:use per project
-    const none = (): Access => ({ principal, projectId, perms: new Set(), datasets: [], types: UNRESTRICTED, author: principal.kind === 'organization' || principal.kind === 'instance' ? principal.token.id : 'anonymous', organizationId })
+    const none = (): Access => ({ principal, projectId, perms: new Set(), datasets: [], types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.kind === 'organization' || principal.kind === 'instance' ? principal.token.id : 'anonymous', organizationId })
     // TES-475: an instance token reads a project as its per-project read view (scope read, inside its narrowing), else nothing.
     if (principal.kind === 'instance') {
       const view = instanceTokenStatus(principal.token) === 'active' ? instanceTokenView(principal.token, projectId, organizationId) : null
@@ -238,7 +239,7 @@ export class Identity {
     if (isOwnerRef(ref) && a.role !== 'owner') throw forbidden('owner')
   }
 
-  validateRole(projectId: string, input: RoleInput, existing?: CustomRole): { name: string; description: string; permissions: Permission[]; datasets: string[] | null; types: TypeScope } {
+  validateRole(projectId: string, input: RoleInput, existing?: CustomRole): { name: string; description: string; permissions: Permission[]; datasets: string[] | null; types: TypeScope; writeScope: WriteScope | null } {
     const name = String(input.name ?? existing?.name ?? '').trim()
     if (!name || name.length > 64) throw badRequest('name is required (max 64 characters)')
     if ((BUILTIN_ROLES as string[]).includes(name.toLowerCase())) throw badRequest(`"${name}" is a built-in role name`)
@@ -267,14 +268,15 @@ export class Identity {
     }
     // C15: one type scope (write within read); a key left out keeps the role's current list.
     const types = parseTypeScope(input.types, existing?.types ?? UNRESTRICTED)
-    return { name, description: String(input.description ?? existing?.description ?? '').slice(0, 500), permissions, datasets, types }
+    const writeScope = this.#writeScope(input, existing, permissions)
+    return { name, description: String(input.description ?? existing?.description ?? '').slice(0, 500), permissions, datasets, types, writeScope }
   }
 
   /**
    * feat/org-roles: an organization role's input, like validateRole but without datasets (they differ per project).
    * Type names are not checked against a schema: a project without the type simply has nothing of it.
    */
-  validateOrgRole(organizationId: string, input: RoleInput, existing?: CustomRole): { name: string; description: string; permissions: Permission[]; types: TypeScope } {
+  validateOrgRole(organizationId: string, input: RoleInput, existing?: CustomRole): { name: string; description: string; permissions: Permission[]; types: TypeScope; writeScope: WriteScope | null } {
     const name = String(input.name ?? existing?.name ?? '').trim()
     if (!name || name.length > 64) throw badRequest('name is required (max 64 characters)')
     const reserved = [...BUILTIN_ROLES, 'administrator', 'member']
@@ -291,7 +293,14 @@ export class Identity {
       if (!PERMISSIONS.includes(p)) throw badRequest(`Unknown permission ${p}`, { allowed: CUSTOM_ROLE_PERMISSIONS })
     }
     const types = parseTypeScope(input.types, existing?.types ?? UNRESTRICTED)
-    return { name, description: String(input.description ?? existing?.description ?? '').slice(0, 500), permissions, types }
+    return { name, description: String(input.description ?? existing?.description ?? '').slice(0, 500), permissions, types, writeScope: this.#writeScope(input, existing, permissions) }
+  }
+
+  /** TES-583: a role's write scope: left out, it stays; null removes it. Refused beside a permission that would get around it. */
+  #writeScope(input: RoleInput, existing: CustomRole | undefined, permissions: Permission[]): WriteScope | null {
+    const scope = input.writeScope === undefined ? existing?.writeScope ?? null : parseWriteScope(input.writeScope)
+    assertWriteScopeAvailable(scope, permissions)
+    return scope
   }
 
   /** Built-in roles in the same shape as custom ones (for the Studio's matrix). */

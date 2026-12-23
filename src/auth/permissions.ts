@@ -1,6 +1,7 @@
 import type { TypeScope } from '../store/types.ts'
 import type { AgentTag, ApiToken, Permission, Role, TokenRole, User } from '../store/types.ts'
 import { PERMISSIONS, TOKEN_ROLES } from '../store/types.ts'
+import { NO_WRITE_SCOPES, WRITE_SCOPE_EXCLUDES, bindWriteScope, joinWriteScopes, reportedWriteScopesOf, writeScopesWithin, type BoundWriteScope, type WriteScope } from './write-scope.ts'
 import { SepareError, forbidden, unauthorized } from '../lib/errors.ts'
 import type { PersonalToken } from '../agent/credentials.ts'
 import type { OrganizationRole, OrganizationToken } from '../organizations/store.ts'
@@ -148,6 +149,8 @@ export interface CustomRole {
   datasets: string[] | null
   /** C15: the document types the role reads and writes (`write` always within `read`; see TypeScope). */
   types: TypeScope
+  /** TES-583: the documents and fields the role may change (inside `types.write`); null = no limit. */
+  writeScope: WriteScope | null
   createdAt: string
   updatedAt: string
 }
@@ -199,6 +202,12 @@ export interface Access {
    * person's custom role limits types. Reads and writes stay within both scopes. Absent for everyone else.
    */
   userTypes?: TypeScope
+  /**
+   * TES-583: the write scopes this access is held to: the role's or the token's own, the person's an agent credential
+   * acts for, the agent's a token acts as. Every one must allow a write; empty = no limit. Required, so that whoever
+   * builds an access has to say it (src/content/write-scope.ts applies them).
+   */
+  writeScopes: readonly BoundWriteScope[]
   /** TES-534: more type scopes that also apply (a plugin job never reads or writes more than the context that scheduled it). */
   extraTypes?: TypeScope[]
   /**
@@ -246,9 +255,15 @@ function withAi(perms: Set<Permission>, ai: AiAccessContext | null | undefined, 
   return perms
 }
 
+/** TES-583: a write scope is refused together with these permissions when it is saved; one that got there anyway does not have them. */
+function withoutExcluded(perms: Set<Permission>, limited: unknown): Set<Permission> {
+  if (limited) for (const p of WRITE_SCOPE_EXCLUDES) perms.delete(p)
+  return perms
+}
+
 export function resolveAccess(principal: Principal, projectId: string, roleOf: (userId: string) => Role | Grant | undefined, ai?: AiAccessContext | null): Access {
   if (principal.kind === 'user') {
-    if (principal.user.isInstanceAdmin) return { principal, projectId, role: 'owner', perms: withAi(expand(PERMISSIONS), ai, { instanceAdmin: !principal.organizationScope }), datasets: null, types: UNRESTRICTED, author: principal.user.id }
+    if (principal.user.isInstanceAdmin) return { principal, projectId, role: 'owner', perms: withAi(expand(PERMISSIONS), ai, { instanceAdmin: !principal.organizationScope }), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.user.id }
     const g = roleOf(principal.user.id)
     const grant: Grant | undefined = typeof g === 'string' ? { role: g } : g
     if (grant?.custom) {
@@ -257,28 +272,30 @@ export function resolveAccess(principal: Principal, projectId: string, roleOf: (
       const r = grant.custom
       return {
         principal, projectId, role: grant.role, customRole: { id: r.id, name: r.name, source: r.source },
-        perms: withAi(expand(r.permissions.filter((p) => p !== 'admin')), ai, { explicit: r.permissions.includes('ai:use'), role: r.id }), datasets: r.datasets, types: withPrivateMedia(normalizeTypes(r.types)),
+        perms: withoutExcluded(withAi(expand(r.permissions.filter((p) => p !== 'admin')), ai, { explicit: r.permissions.includes('ai:use'), role: r.id }), r.writeScope), datasets: r.datasets, types: withPrivateMedia(normalizeTypes(r.types)),
+        writeScopes: bindWriteScope(r.writeScope, principal.user.id),
         author: principal.user.id,
       }
     }
     const role = grant?.role
-    return { principal, projectId, role, perms: withAi(expand(role ? ROLE_PERMISSIONS[role] : []), ai, { role: role ?? null }), datasets: null, types: UNRESTRICTED, author: principal.user.id }
+    return { principal, projectId, role, perms: withAi(expand(role ? ROLE_PERMISSIONS[role] : []), ai, { role: role ?? null }), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.user.id }
   }
   if (principal.kind === 'token') {
-    if (principal.token.projectId !== projectId) return { principal, projectId, perms: new Set(), datasets: [], types: UNRESTRICTED, author: principal.token.id }
+    if (principal.token.projectId !== projectId) return { principal, projectId, perms: new Set(), datasets: [], types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.token.id }
     const listed = tokenPermissions(principal.token)
-    const perms = withAi(expand(listed), ai, {
+    const writeScopes = joinWriteScopes(bindWriteScope(principal.token.writeScope, principal.token.userId ?? principal.token.id), principal.token.userWriteScopes ?? NO_WRITE_SCOPES)
+    const perms = withoutExcluded(withAi(expand(listed), ai, {
       explicit: listed.includes('ai:use'), role: principal.token.role ?? (listed.includes('admin') ? 'admin' : null), inherited: principal.token.credential === 'personal',
-    })
+    }), writeScopes.length)
     const own = normalizeTypes(principal.token.types ?? TOKEN_TYPES)
     const user = isUnrestricted(principal.token.userTypes) ? undefined : normalizeTypes(principal.token.userTypes!)
     return { principal, projectId, perms, datasets: principal.token.datasets, author: principal.token.id,
       // WS-S (TES-217 R-01): tokens read private content only of the types their scope names; admin tokens are
       // project-wide (they can download backups anyway), so their "*" reads private content too.
-      types: perms.has('admin') && own.read?.includes(ANY_TYPE) ? { read: null, write: own.write } : own, ...(user ? { userTypes: user } : {}),
+      types: perms.has('admin') && own.read?.includes(ANY_TYPE) ? { read: null, write: own.write } : own, ...(user ? { userTypes: user } : {}), writeScopes,
       agent: { kind: 'token', tokenId: principal.token.id, label: principal.token.label, via: principal.via ?? 'api', ...(principal.token.userId ? { userId: principal.token.userId } : {}) } }
   }
-  return { principal, projectId, perms: new Set(), datasets: null, types: UNRESTRICTED, author: 'anonymous' }
+  return { principal, projectId, perms: new Set(), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: 'anonymous' }
 }
 
 /** A stable in-memory key for the caller (rate limits, connection caps, proposals); null for anonymous callers. */
@@ -451,12 +468,13 @@ export function reportedTypes(a: Pick<Access, 'types' | 'userTypes'> & { extraTy
 }
 
 /**
- * C15: is everything `inner` reads or writes also read or written by `outer`? `types` are the schema's type names;
+ * C15: is everything `inner` reads or writes also read or written by `outer` (write scopes included, TES-583)? `types` are the schema's type names;
  * types nobody names (added later) follow "*" and null. `privateCapable`: the types that can hold private documents
  * (src/content/visibility.ts privacyOf(schema).any); without it every type is treated as one. For credentials a
  * principal picks or creates for itself.
  */
-export function scopeWithin(inner: Pick<Access, 'types' | 'userTypes'>, outer: Pick<Access, 'types' | 'userTypes'>, types: Iterable<string>, privateCapable?: Iterable<string>): boolean {
+export function scopeWithin(inner: Pick<Access, 'types' | 'userTypes' | 'writeScopes'>, outer: Pick<Access, 'types' | 'userTypes' | 'writeScopes'>, types: Iterable<string>, privateCapable?: Iterable<string>): boolean {
+  if (!writeScopesWithin(inner.writeScopes, outer.writeScopes)) return false // TES-583
   const later = '\u0000later' // stands for a type added to the schema later
   const priv = privateCapable ? new Set(privateCapable) : null
   for (const t of new Set([PRIVATE_MEDIA, ...types, ...namedTypes(inner), ...namedTypes(outer), later])) {
@@ -467,8 +485,9 @@ export function scopeWithin(inner: Pick<Access, 'types' | 'userTypes'>, outer: P
   return true
 }
 
-/** The dataset and type scope of an access, as GET /v1/projects/:pid and MCP get_project_context return it (`null` = unrestricted). */
-export const accessScope = (a: Pick<Access, 'datasets' | 'types' | 'userTypes'>) => ({ datasets: a.datasets, types: reportedTypes(a) })
+/** The dataset, type and write scope of an access, as GET /v1/projects/:pid and MCP get_project_context return it (`null` = unrestricted). */
+export const accessScope = (a: Pick<Access, 'datasets' | 'types' | 'userTypes' | 'writeScopes'>, nameOf?: (id: string) => string | null | undefined) =>
+  ({ datasets: a.datasets, types: reportedTypes(a), writeScopes: reportedWriteScopesOf(a.writeScopes, nameOf) })
 
 /**
  * True when the access is limited to some datasets or document types. A read list of "*" plus named private types
@@ -482,7 +501,8 @@ export function can(a: Access, perm: Permission, dataset?: string, type?: string
   if (!a.perms.has(perm)) return false
   // WS-S (TES-211): `admin` is project-wide (members, tokens, webhooks, datasets, settings). A credential limited to some
   // datasets or types never holds it, or it could mint an unscoped token or invite an unscoped admin for itself.
-  if ((perm === 'admin' || perm === 'firewall:write') && isScopedAccess(a)) return false // WS-W: the firewall is project-wide too
+  // TES-583: nor does one with a write scope.
+  if ((perm === 'admin' || perm === 'firewall:write') && (isScopedAccess(a) || a.writeScopes.length)) return false // WS-W: the firewall is project-wide too
   if (dataset && a.datasets && !a.datasets.includes(dataset)) return false
   // C15: the type scope. For content:read this is the type (any of its documents); private content and the document's
   // own visibility are ContentService.canRead's.
@@ -565,8 +585,8 @@ export function assertKnownTypes(scope: TypeScope, known: string[]): void {
  * C15: no escalation through credentials and roles: a principal grants (on a token, an agent credential, a custom role
  * or a run-as credential) only a scope within its own. `types`: the project's type names.
  */
-export function assertTypesWithin(scope: TypeScope, granter: Pick<Access, 'types' | 'userTypes'>, types: Iterable<string>, privateCapable?: Iterable<string>): void {
-  if (scopeWithin({ types: scope }, granter, types, privateCapable)) return
+export function assertTypesWithin(scope: TypeScope, granter: Pick<Access, 'types' | 'userTypes' | 'writeScopes'>, types: Iterable<string>, privateCapable?: Iterable<string>): void {
+  if (scopeWithin({ types: scope, writeScopes: NO_WRITE_SCOPES }, granter, types, privateCapable)) return
   throw new SepareError(403, 'type_not_allowed', 'You cannot grant document types, or private content, outside your own type scope', {
     details: { types: scope, yours: reportedTypes(granter) }, hint: 'Grant at most the types you read and write yourself (GET /v1/projects/<id> shows your scope), or ask a project admin',
   })
@@ -583,7 +603,7 @@ export const uploaderKey = (a: Pick<Access, 'principal' | 'author'>): string => 
 export function assertCan(a: Access, perm: Permission, dataset?: string, type?: string): void {
   if (can(a, perm, dataset, type)) return
   if (a.principal?.kind === 'anonymous') throw unauthorized()
-  if (perm === 'admin' && a.perms.has('admin') && isScopedAccess(a)) {
+  if (perm === 'admin' && a.perms.has('admin') && (isScopedAccess(a) || a.writeScopes.length)) {
     throw new SepareError(403, 'forbidden', 'Missing permission: admin', { details: { required: 'admin' }, hint: 'admin needs a credential that is not limited to datasets or document types' })
   }
   throw forbidden(perm)

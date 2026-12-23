@@ -1,5 +1,5 @@
 // Content service, the write pipeline: one transaction of mutations, in phases:
-//   begin → apply mutations → finalize (defaults, normalization, plugin beforeWrite) → translation sync →
+//   begin → apply mutations → type locks, write scopes → finalize (defaults, normalization, plugin beforeWrite) → translation sync →
 //   inherited visibility → validate → integrity (trees, references, translations, URLs) → commit.
 // Every content write goes through `write()`: mutations, actions, release publishes, Trash restores, clean-ups, asset swaps.
 import { randomUUID } from 'node:crypto'
@@ -42,6 +42,7 @@ import { readTracker } from '../lib/read-tracker.ts'
 import { trashEntries } from './trash-entries.ts' // 0.40 (TES-387)
 import { collectRefs, queryError } from './views.ts'
 import { guardPrivateFields, redactFor, redactIssues } from './private-fields.ts' // TES-858
+import { assertChangeInScope, assertInWriteScope, hasWriteScope, versionsOf } from './write-scope.ts' // TES-583
 import { isTemplate, templatesAllowed, noTemplates, MAX_TEMPLATE_DESCRIPTION } from './templates.ts' // TES-482 (N1)
 import type { ContentService } from './service.ts'
 import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, takenDown, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type PublishedVersion, type ReviewHook, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
@@ -126,10 +127,13 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
   const w = begin(svc, ctx, opts)
   applyMutations(svc, w, mutations)
   checkTypeLocks(svc, w)
+  checkWriteScopes(svc, w)
   finalize(svc, w)
   dropUnchangedEdits(w)
+  checkWriteScopeResults(w)
   syncTranslated(svc, w)
   inheritVisibility(svc, w)
+  checkInheritedScopes(w)
   followFolders(svc, w)
   checkSharing(svc, w)
   checkEmbargo(w)
@@ -244,6 +248,33 @@ function checkTypeLocks(svc: ContentService, w: WriteRun) {
     if (was) types.add(was)
   }
   assertTypesUnlocked(svc, w.ctx.project.id, types)
+}
+
+// ------------------------------------------------------------------ TES-583: write scopes
+/**
+ * What the caller's mutations change, before the server's own changes (defaults, slugs, plugins): every stored version
+ * of a document is inside the caller's write scopes, and only fields they allow differ (src/content/write-scope.ts).
+ */
+function checkWriteScopes(svc: ContentService, w: WriteRun) {
+  if (!hasWriteScope(w.ctx.access)) return
+  for (const id of new Set([...w.ws.keys()].map(baseOf))) {
+    assertChangeInScope(svc, w.ctx, { id, before: versionsOf(w.raw, id), after: { published: w.get(id), draft: w.get(draftOf(id)) }, publish: w.opts.kinds.get(id) === 'publish' })
+  }
+}
+
+/** What the write leaves of them, after the server's own changes: inside the filters too. Translations that follow come later and are not the caller's choice. */
+function checkWriteScopeResults(w: WriteRun) {
+  if (!hasWriteScope(w.ctx.access)) return
+  for (const d of w.upserts) {
+    const { published, draft } = versionsOf(w.raw, d._id)
+    assertInWriteScope(w.ctx, baseOf(d._id), [d], { when: 'after', isNew: !published && !draft })
+  }
+}
+
+/** Moving a page or changing who may read it does the same to the pages below: those are inside the filters as well. */
+function checkInheritedScopes(w: WriteRun) {
+  if (!hasWriteScope(w.ctx.access)) return
+  for (const id of w.derivedIds) assertInWriteScope(w.ctx, baseOf(id), Object.values(versionsOf(w.raw, id)))
 }
 
 // ------------------------------------------------------------------ apply mutations

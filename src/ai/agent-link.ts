@@ -15,6 +15,7 @@
 // (ON DELETE SET NULL). The agent's own credential (api_tokens.agent_id) is never linked; it has no usable secret.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
+import { joinWriteScopes } from '../auth/write-scope.ts' // TES-583
 import type { ApiToken } from '../store/types.ts'
 import { intersectScope } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -63,6 +64,7 @@ export function linkedAccess(app: App, access: Access): Access {
     perms: new Set([...access.perms].filter((x) => acc.perms.has(x))),
     datasets: intersectScope(access.datasets, acc.datasets),
     extraTypes: [...(access.extraTypes ?? []), acc.types, ...(acc.userTypes ? [acc.userTypes] : [])],
+    writeScopes: joinWriteScopes(access.writeScopes, acc.writeScopes), // TES-583
     ...(access.agent ? { agent: { ...access.agent, agentId: agent.id, agentName: agent.name } } : {}),
   }
 }

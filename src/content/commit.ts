@@ -23,6 +23,7 @@ import type { SchemaIndex } from '../schema/builtins.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newTxId, nowIso } from '../lib/ids.ts'
 import { expand, UNRESTRICTED } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import { privacyOf, isPrivateDoc } from './visibility.ts' // WS-I; TES-455
 import { privateFolders, stampAssets } from '../media/visibility.ts' // TES-982
 import { staleInheritedIn } from '../tree/visibility.ts' // TES-477
@@ -150,7 +151,7 @@ export class ContentCommits extends ContentValidation {
       const upserts = stale.map((d) => ({ ...d, _rev: txId }) as Doc)
       const write: PreparedWrite = { transactionId: txId, author: 'system', upserts, deletes: [], validation: new Map(), mutations: [{ system: 'visibility' }],
         kinds: new Map(upserts.map((d) => [d._id, 'visibility'] as const)), schemaVersion: schema.version, previous: new Map(upserts.map((d) => [d._id, raw.get(d._id) ?? null] as const)) }
-      const ctx: Ctx = { project, ds, access: { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, author: 'system' } }
+      const ctx: Ctx = { project, ds, access: { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: 'system' } }
       const events: CommitEvent[] = upserts.filter((d) => !isDraftId(d._id)).map((d) => ({ op: 'published' as const, doc: d, transactionId: txId, before: raw.get(d._id) ?? null }))
       // 0.63 review: files follow these changes like any other (a page that becomes private on the upgrade takes the
       // library files only private documents use). Decided before the commit: it changes `raw` in place.

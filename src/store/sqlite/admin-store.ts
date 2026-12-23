@@ -4,6 +4,7 @@ import { parseNameParts, type NameParts } from '../../identity/names.ts'
 import { DurableQueue, seconds } from '../../lib/queue.ts' // C16
 import type { DatabaseSync } from 'node:sqlite'
 import { env } from '../../config.ts'
+import { writeScopeFromJson, writeScopeJson, type WriteScope } from '../../auth/write-scope.ts' // TES-583
 import { tokenRolePermissions, roleForPermissions, typesFromJson, typesJson, TOKEN_TYPES } from '../../auth/permissions.ts' // 0.17 (WS-C); C15
 import { newId, newProjectId, randomSecret, sha256, nowIso } from '../../lib/ids.ts'
 import { tx, stmt, runDeferred } from './db.ts'
@@ -69,6 +70,7 @@ const toToken = (r: Row): ApiToken => ({
   id: r.id, projectId: r.project_id, label: r.label, prefix: r.token_prefix, role: r.role ?? null, permissions: JSON.parse(r.permissions), // 0.17: role
   datasets: r.datasets ? JSON.parse(r.datasets) : null, createdBy: r.created_by, createdAt: r.created_at, lastUsedAt: r.last_used_at,
   rateLimit: r.rate_limit ?? null, types: typesFromJson(r.types, TOKEN_TYPES), // WS-D governance; C15 type scope
+  writeScope: writeScopeFromJson(r.write_scope), // TES-583
   agentPolicy: r.agent_policy ? JSON.parse(r.agent_policy) : null, // WS-O
   origin: r.origin ? JSON.parse(r.origin) : null, // WS-G (TES-208)
   agentId: r.agent_id ?? null, // TES-551 (M2): a custom agent's credential
@@ -445,16 +447,16 @@ export class AdminStore {
   contentVersion(id: string): number { return this.cache.get(`contentVersion:${id}`, () => this.#get('SELECT content_version FROM datasets WHERE id = ?', id)?.content_version ?? 0) }
 
   // ---------- API tokens ----------
-  createToken(input: { projectId: string; label: string; permissions: Permission[]; role?: TokenRole | null; datasets?: string[] | null; createdBy?: string | null; secret?: string; types?: TypeScope | null; origin?: CredentialOrigin | null; /** TES-551 (M2) */ agentId?: string | null }): { token: ApiToken; secret: string } {
+  createToken(input: { projectId: string; label: string; permissions: Permission[]; role?: TokenRole | null; datasets?: string[] | null; createdBy?: string | null; secret?: string; types?: TypeScope | null; writeScope?: WriteScope | null; origin?: CredentialOrigin | null; /** TES-551 (M2) */ agentId?: string | null }): { token: ApiToken; secret: string } {
     const id = newId('tok'); const secret = input.secret ?? `tsk_${randomSecret(32)}`
     // 0.17 (WS-C): a permission list that equals a built-in role is stored as that role (the role's permissions apply).
     const role = input.role !== undefined ? input.role : roleForPermissions(input.permissions)
     // TES-469: one INSERT (it was an INSERT and up to four UPDATEs, so a failure part-way left a token without its
     // type limits). types: the C15 type scope (default: every type, no private content); origin: WS-G (TES-208).
-    this.#run('INSERT INTO api_tokens (id,project_id,label,token_hash,token_prefix,permissions,datasets,created_by,created_at,types,origin,role,agent_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    this.#run('INSERT INTO api_tokens (id,project_id,label,token_hash,token_prefix,permissions,datasets,created_by,created_at,types,origin,role,agent_id,write_scope) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       id, input.projectId, input.label, sha256(secret), secret.slice(0, 12), JSON.stringify(role ? tokenRolePermissions(role) : input.permissions),
       input.datasets?.length ? JSON.stringify(input.datasets) : null, input.createdBy ?? null, nowIso(), typesJson(input.types ?? TOKEN_TYPES),
-      input.origin ? JSON.stringify(input.origin) : null, role || null, input.agentId ?? null)
+      input.origin ? JSON.stringify(input.origin) : null, role || null, input.agentId ?? null, writeScopeJson(input.writeScope))
     return { token: toToken(this.#get('SELECT * FROM api_tokens WHERE id = ?', id)!), secret }
   }
   /**
@@ -480,6 +482,10 @@ export class AdminStore {
   /** C15: set the type scope of a token (WS-D write lists, WS-S private content). */
   setTokenTypes(projectId: string, id: string, types: TypeScope): boolean {
     return Number(this.#run('UPDATE api_tokens SET types = ? WHERE project_id = ? AND id = ?', typesJson(types), projectId, id).changes) > 0
+  }
+  /** TES-583: set or clear (null) the documents and fields a token may change. */
+  setTokenWriteScope(projectId: string, id: string, scope: WriteScope | null): boolean {
+    return Number(this.#run('UPDATE api_tokens SET write_scope = ? WHERE project_id = ? AND id = ?', writeScopeJson(scope), projectId, id).changes) > 0
   }
   /** TES-865: set a token's permissions (stored as a built-in role when the list equals one, as on create). */
   setTokenPermissions(projectId: string, id: string, permissions: Permission[]): boolean {

@@ -6,6 +6,7 @@ import { loggingLimits } from '../activity/limits.ts' // TES-485
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
@@ -433,7 +434,7 @@ function resolveTool(app: App, cred: McpCredential, name: string, args: Record<s
  * project would get count: a tool of a module or plugin that is off here stays unknown_tool. Only on the error path.
  */
 function withheldTool(app: App, project: Project, access: Access, name: string): ToolOutcome['error'] | null {
-  const full: Access = { principal: access.principal, projectId: project.id, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, author: access.author }
+  const full: Access = { principal: access.principal, projectId: project.id, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: access.author }
   const t = tools(app, project, full, undefined, new Set(['core'])).find((x) => x.name === name)
   if (!t) return null
   const toolset = toolsetOf(t).name
@@ -601,7 +602,7 @@ function fromAccess(app: App, a: Access): McpCredential {
     multi: false, projects: () => [app.project(a.projectId)], access: (pid) => (pid === a.projectId ? a : null), defaultProjectId: () => a.projectId, instancePrincipal: () => null,
     organizationPrincipal: () => null, organizationId: a.organizationId ?? null, ref: { kind: 'token', id: a.author } }
 }
-const emptyAccess = (): Access => ({ principal: { kind: 'anonymous' }, projectId: '', perms: new Set(), datasets: [], types: UNRESTRICTED, author: 'anonymous' })
+const emptyAccess = (): Access => ({ principal: { kind: 'anonymous' }, projectId: '', perms: new Set(), datasets: [], types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: 'anonymous' })
 
 /** 0.18 (TES-323): a tool's sensitive arguments (prompts, keys) as their length and a hash, for the audit log. */
 function maskSensitive(args: Record<string, any>, keys: string[] | undefined): Record<string, any> {

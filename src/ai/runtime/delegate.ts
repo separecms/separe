@@ -21,6 +21,7 @@
 //     ends, and its spend counts in the parent's tree (treeSpend) and in its own agent's usage.
 import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
+import { joinWriteScopes } from '../../auth/write-scope.ts' // TES-583
 import type { Tool, ToolContext } from '../../mcp/registry.ts'
 import { ANN, registerToolProvider } from '../../mcp/registry.ts'
 import { inDatasetScope, intersectScope } from '../../auth/permissions.ts'
@@ -89,7 +90,8 @@ export function capToAbove(app: App, pid: string, acc: Access, above: Pick<Run, 
     const outer = a ? agentAccess(app, a) : null
     if (!outer) return null
     out = { ...out, perms: new Set([...out.perms].filter((p) => outer.perms.has(p))), datasets: intersectScope(out.datasets, outer.datasets),
-      extraTypes: [...(out.extraTypes ?? []), outer.types, ...(outer.userTypes ? [outer.userTypes] : []), ...(outer.extraTypes ?? [])] }
+      extraTypes: [...(out.extraTypes ?? []), outer.types, ...(outer.userTypes ? [outer.userTypes] : []), ...(outer.extraTypes ?? [])],
+      writeScopes: joinWriteScopes(out.writeScopes, outer.writeScopes) } // TES-583
   }
   return out
 }

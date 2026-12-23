@@ -31,6 +31,7 @@ import { integrityImpact, type IntegrityImpact } from './integrity.ts' // TES-51
 import { ContentCommits } from './commit.ts'
 import { planActions } from './actions.ts'
 import { write } from './write.ts'
+import { documentWriteInfo } from './write-scope.ts' // TES-583
 import { stampOf, provenanceOf, nextStamp, isAiTag, isAiPrincipal, isPerson, approvalFor, writeTag, type AiStamp } from '../ai/provenance.ts' // TES-560
 import { nowIso } from '../lib/ids.ts'
 import { SYSTEM, baseOf, draftOf, type Action, type CopyMutation, type Ctx, type DocumentVisibility, type Mutation, type WriteOptions, type WriteResult } from './types.ts'
@@ -90,8 +91,10 @@ export class ContentService extends ContentCommits {
       ds: ctx.ds, id: base, draft, published, def: this.schemas.get(ctx.project.id).get(current._type) })
     const review = this.reviews?.info(ctx, base) // TES-584: only where a rule asks for one
     // TES-858: both versions without private fields for readers without content:private-fields.
+    const writeScope = documentWriteInfo(this, ctx, base, { published: published ?? undefined, draft: draft ?? undefined }) // TES-583
     return { id: base, status, published: published && this.redact(ctx, published), draft: draft && this.redact(ctx, draft), validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings }, referencedBy, ...(ai ? { ai } : {}),
       ...(review ? { review } : {}),
+      ...(writeScope ? { writeScope } : {}),
       ...(!published && !can(ctx.access, 'content:publish', ctx.ds.name, current._type) && mayDeleteOwnDraft(this, ctx, base) ? { mayDelete: true } : {}), // TES-956: their own draft
       ...(visibility ? { visibility: visibility.visibility, effectiveVisibility: visibility.effectiveVisibility, visibilitySource: visibility.visibilitySource,
         ...(visibility.inheritedFrom !== undefined ? { inheritedFrom: visibility.inheritedFrom } : {}) } : {}) }

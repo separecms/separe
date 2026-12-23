@@ -3,6 +3,8 @@
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { assertKnownTypes, assertTypesWithin, inDatasetScope, isScopedAccess, parseTypeScope, TOKEN_TYPES, type Access } from '../../auth/permissions.ts'
+import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
+import { writeScopeWarnings } from '../../content/write-scope.ts'
 import { SepareError, badRequest, notFound, unauthorized } from '../../lib/errors.ts'
 import { PERMISSIONS, type Permission, type TypeScope, type User } from '../../store/types.ts'
 import { agents } from '../../agent/index.ts'
@@ -65,7 +67,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     return c.json({ token: { ...token, effectiveRateLimit: svc.tokenLimit(token) || null }, origin: token.origin ?? null, originSummary: describeOrigin(token.origin), policy, summary: describePolicy(policy) })
   })
 
-  // PATCH /tokens/:id { rateLimit?, types?, policy? }: limits, the type scope (C15) and the agent policy
+  // PATCH /tokens/:id { rateLimit?, types?, writeScope?, policy? }: limits, the type scope (C15), the write scope (TES-583) and the agent policy
   // (which tools wait for a person) in one call. A credential never changes itself; an agent keeps at least its own approvals.
   http.patch('/v1/projects/:pid/tokens/:id', async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
@@ -76,7 +78,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     // TES-551 (M2): an AI agent's credential is managed with its agent (role, scope), never as a token.
     if (token.agentId) throw new SepareError(409, 'agent_credential', 'This token is the credential of an AI agent', { details: { agentId: token.agentId }, hint: 'Change the agent instead (its role and scope: PUT /v1/projects/<project>/ai/agents/<agent>), or delete the agent' })
     const b = await body(c)
-    const known = ['rateLimit', 'types', 'policy', 'agentId']
+    const known = ['rateLimit', 'types', 'writeScope', 'policy', 'agentId']
     const extra = Object.keys(b).filter((k) => !known.includes(k) && !STEP_UP_FIELDS.includes(k)) // TES-596: the step-up's own fields
     if (extra.length) throw badRequest(`Unknown token fields: ${extra.join(', ')}`, { allowed: known })
     // Validate everything first, then write (a bad field never leaves a half-applied change).
@@ -95,6 +97,13 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
       assertTypesWithin(types, a, names, privateTypes(app.schemas.get(a.projectId))) // WS-S (TES-217 R-01): only what the caller reads itself
       patch.types = types
     }
+    // TES-583: left out it stays, null removes it. A connected app acts within its person's limits and has none of its own.
+    let writeScope: WriteScope | null | undefined
+    if ('writeScope' in b) {
+      if (svc.oauth.grants(a.projectId).some((g) => g.tokenId === id)) throw badRequest('A connected app has no write limit of its own', undefined, 'It is held to the limits of the person who connected it: set the limit on that person\'s role')
+      writeScope = parseWriteScope(b.writeScope)
+      assertWriteScopeAvailable(writeScope, token.permissions)
+    }
     // 0.17: an agent setting the policy keeps at least its own approvals (no escalation).
     const policy = 'policy' in b ? withCreator(normalizePolicy(b.policy ?? null), callerPolicy(a)) : undefined
     // TES-596 (review): fewer approvals on an admin token is a wider credential: a person confirms it. Third review: so is
@@ -110,6 +119,10 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     }
     if (Object.keys(patch).length) { svc.store.setTokenGovernance(a.projectId, id, patch); svc.limiter.reset(`tok:${id}`) }
     if (patch.types) app.activity.record({ action: 'token.types_changed', projectId: a.projectId, actor: a, target: { type: 'token', id }, details: { label: token.label, types: patch.types } })
+    if (writeScope !== undefined) {
+      app.admin.setTokenWriteScope(a.projectId, id, writeScope)
+      app.activity.record({ action: 'token.write_scope_changed', projectId: a.projectId, actor: a, target: { type: 'token', id }, details: { label: token.label, writeScope, before: token.writeScope ?? null } })
+    }
     if (widens) noticeAdminCredential(app, a.principal.kind === 'user' ? a.principal.user : null, `${unlinks ? 'admin power again (unlinked from its agent) for' : 'fewer approvals for'} the admin API token "${token.label}" in ${app.project(a.projectId).name}`, { projects: [a.projectId] })
     if (policy) {
       store.setTokenPolicy(a.projectId, id, policy)
@@ -121,7 +134,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
       app.activity.record({ action: 'token.agent_linked', category: 'agents', projectId: a.projectId, actor: a, target: { type: 'token', id }, summary: agent ? `Linked token ${token.label} to the ${agent.name} agent` : `Removed the agent link of token ${token.label}`,
         details: { label: token.label, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, before: token.actsAsAgentId ?? null } })
     }
-    return c.json({ token: app.admin.tokens(a.projectId).find((t) => t.id === id) })
+    return c.json({ token: app.admin.tokens(a.projectId).find((t) => t.id === id), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), writeScope) } : {}) })
   })
 
   // ---------------------------------------------------------------- personal agent tokens (Account › Connections)

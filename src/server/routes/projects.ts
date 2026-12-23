@@ -15,7 +15,9 @@ import { analytics } from '../../analytics/index.ts' // WS-N
 import type { App } from '../context.ts'
 import type { SchemaIndex } from '../../schema/builtins.ts'
 import { SepareError, forbidden, notFound, badRequest } from '../../lib/errors.ts'
-import { accessScope, assertKnownTypes, assertTypesWithin, can, inDatasetScope, parseTypeScope, TOKEN_TYPES, inOrganizationScope, reachesProject } from '../../auth/permissions.ts'
+import { assertWriteScopeAvailable, parseWriteScope } from '../../auth/write-scope.ts' // TES-583
+import { reportedScope, writeScopeWarnings } from '../../content/write-scope.ts'
+import { assertKnownTypes, assertTypesWithin, can, inDatasetScope, parseTypeScope, TOKEN_TYPES, inOrganizationScope, reachesProject } from '../../auth/permissions.ts'
 import type { Project, Webhook } from '../../store/types.ts'
 import { announceProjectToken, assertAdminProjectWide, checkProjectToken } from '../../auth/project-tokens.ts' // TES-673
 import { AI_RUN_EVENTS, ASSET_EVENTS, OTHER_EVENTS, RELEASE_EVENTS } from '../../store/types.ts'
@@ -171,7 +173,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.json({ project: fwOn && canReadFirewall(a) ? withFirewall(shown, firewall(app).projectSettings(project.id)) : withoutFirewall(shown), role: a.role, customRole: a.customRole, permissions: [...a.perms], datasets,
       organization: organizationRef(app, project.organizationId), organizationRole: a.organizationRole ?? null, // 0.18 (WS-O1)
       brand: projectBrand(app, project), // TES-830: its own brand and the effective one (the organization's fills the gaps)
-      scope: accessScope(a), // the same object as MCP get_project_context
+      scope: reportedScope(app.content, project, a), // the same object as MCP get_project_context
       modules: moduleStates(app, project.id), // 0.17
       // QQ: the server's upload limits (SEPARE_MAX_IMAGE_MB, SEPARE_MAX_FILE_MB); settings.media.maxImageMb/maxFileMb cap below them.
       mediaLimits: { maxImageMb: Math.round(app.config.maxImageBytes / 1048576), maxFileMb: Math.round(app.config.maxFileBytes / 1048576) },
@@ -308,6 +310,8 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     // types.write. WS-O: never wider than the creator's own scope.
     const types = parseTypeScope(b.types, TOKEN_TYPES)
     if (perms.includes('content:create')) types.write = checkCreateTypes(app, a.projectId, types.write)
+    const writeScope = parseWriteScope(b.writeScope) // TES-583
+    assertWriteScopeAvailable(writeScope, perms)
     const typeNames = app.schemas.get(a.projectId).documentTypes().map((t) => t.name)
     assertKnownTypes(types, typeNames)
     assertTypesWithin(types, a, typeNames, privateTypes(app.schemas.get(a.projectId)))
@@ -325,7 +329,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const capable = adminCapableProjectToken(perms)
     if (capable) await confirmAdminCredential(c, app, h, b, 'An API token with admin')
     assertCallerLive(c, app) // TES-597 (review M1): no await from here to the insert
-    const { token, secret } = app.admin.createToken({ projectId: a.projectId, label, permissions: perms, ...(role ? { role } : {}), datasets, createdBy, types, origin })
+    const { token, secret } = app.admin.createToken({ projectId: a.projectId, label, permissions: perms, ...(role ? { role } : {}), datasets, createdBy, types, writeScope, origin })
     if (b.agentId) setTokenAgent(app, a.projectId, token.id, String(b.agentId))
     if (policy) agents(app).credentials.setTokenPolicy(a.projectId, token.id, policy)
     if (b.rateLimit !== undefined && b.rateLimit !== null) {
@@ -338,7 +342,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const told = noticeTokenCreator(c, app, `A project token "${saved.label}" was created in ${pname}`, `The API token "${saved.label}" (${saved.prefix}…) was created in ${pname} from your session${capable ? '. It has admin' : ''}.`,
       projectUrl(app, a.projectId, app.admin.datasets(a.projectId)[0]?.name ?? 'production', 'settings/api/tokens'))
     void announceProjectToken(app, { projectId: a.projectId, token: saved, actor: a.principal, by: a.principal.kind === 'user' ? a.principal.user : null, told })
-    return c.json({ token: saved, secret, mcp: app.mcpSnippet(secret) }, 201)
+    return c.json({ token: saved, secret, mcp: app.mcpSnippet(secret), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), writeScope) } : {}) }, 201)
   })
   http.delete('/v1/projects/:pid/tokens/:id', { whileReadOnly: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')

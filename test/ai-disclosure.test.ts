@@ -178,7 +178,7 @@ test('a held MCP call a person approves counts as their review', async () => {
 
 test('an approval covers only writes with the approved tag (not text an AI action generates inside the call)', () => {
   const tag: AgentTag = { kind: 'token', tokenId: 't1', via: 'mcp', label: 'x' }
-  const ctx = ctxOf({ principal: { kind: 'anonymous' }, projectId: h.pid, perms: new Set(['content:read', 'content:write', 'content:publish']) as never, datasets: null, types: { read: null, write: null }, author: 't1', agent: tag })
+  const ctx = ctxOf({ principal: { kind: 'anonymous' }, projectId: h.pid, perms: new Set(['content:read', 'content:write', 'content:publish']) as never, datasets: null, types: { read: null, write: null }, writeScopes: [], author: 't1', agent: tag })
   runApprovedBy({ userId: editor.user.id, tag, heldAt: new Date().toISOString() }, () => {
     h.app.content.actions(ctx, [{ actionType: 'create', type: 'article', id: 'ap1', attributes: { title: 'approved' } }])
     h.app.content.actions(ctx, [{ actionType: 'create', type: 'article', id: 'ap2', attributes: { title: 'generated inside' } }], { agent: { ...tag, kind: 'llm', action: 'generate' } })

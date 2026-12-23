@@ -51,7 +51,7 @@ export const SETTINGS_FILE_VERSION = 1
 const RETENTION: Record<string, string[]> = { analytics: ['retentionDays'], activity: ['retentionDays'], history: ['retention', 'days', 'keepLast'] }
 const topKeys = () => ['format', 'version', 'project', 'settings', 'plugins', 'roles', 'webhooks', ...fileSections().map((s) => s.key)]
 const PLUGIN_KEYS = ['enabled', 'parts', 'options']
-const ROLE_KEYS = ['name', 'description', 'permissions', 'datasets', 'types']
+const ROLE_KEYS = ['name', 'description', 'permissions', 'datasets', 'types', 'writeScope']
 const WEBHOOK_KEYS = ['name', 'dataset', 'url', 'host', 'events', 'filter', 'projection', 'includePrivate', 'debounceSeconds', 'enabled']
 /** TES-531: the values of Data retention, as PATCH /v1/projects/:pid/retention takes them. */
 const RETENTION_FILE_KEYS = ['activity', 'analytics', 'email', 'ai', 'history', 'historyKeepLast'] as const

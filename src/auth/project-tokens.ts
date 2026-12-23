@@ -49,6 +49,6 @@ export function assertAdminProjectWide(perms: Permission[], datasets: string[] |
  */
 export function announceProjectToken(app: App, o: { projectId: string; token: ApiToken; actor: ActivityInput['actor']; by: User | null; told?: string }): Promise<void> {
   const t = o.token
-  app.activity.record({ action: 'token.created', projectId: o.projectId, actor: o.actor, target: { type: 'token', id: t.id }, details: { label: t.label, prefix: t.prefix, permissions: t.permissions, datasets: t.datasets } })
+  app.activity.record({ action: 'token.created', projectId: o.projectId, actor: o.actor, target: { type: 'token', id: t.id }, details: { label: t.label, prefix: t.prefix, permissions: t.permissions, datasets: t.datasets, ...(t.writeScope ? { writeScope: t.writeScope } : {}) } })
   return !adminCapableProjectToken(t.permissions) ? Promise.resolve() : noticeAdminCredential(app, o.by, `the admin API token "${t.label}" in ${app.project(o.projectId).name}`, { projects: [o.projectId] }, o.told)
 }

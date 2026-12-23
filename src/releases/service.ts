@@ -22,6 +22,7 @@ import { SepareError, clientError, documentNotFound } from '../lib/errors.ts'
 import { newTxId, nowIso } from '../lib/ids.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { can, expand, limitsReads, reportedTypes, UNRESTRICTED, type Access, assertCan } from '../auth/permissions.ts'
+import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
 import { privacyOf, isPrivateDoc, readsSubmissions, formSubmissionsForbidden } from '../content/visibility.ts'
 import { ReleaseStore, type Planner, type WaitingCode, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
 import { RELEASE_ID } from './perspective.ts'
@@ -1075,7 +1076,7 @@ class ReleaseService {
    * scheduled them may still read them (mayPublish).
    */
   systemCtx(project: Project, ds: Dataset): Ctx {
-    const access: Access = { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['content:read', 'content:write', 'content:publish', 'assets:write', 'content:private-fields']), datasets: null, types: UNRESTRICTED, author: SCHEDULER }
+    const access: Access = { principal: { kind: 'anonymous' }, projectId: project.id, perms: expand(['content:read', 'content:write', 'content:publish', 'assets:write', 'content:private-fields']), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: SCHEDULER }
     return { project, ds, access }
   }
 
