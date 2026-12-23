@@ -4,7 +4,7 @@ Two kinds of email settings: the **project's** delivery (form notifications, aut
 
 ## Project email
 
-Reading needs `email:read`; changing settings, test emails, resending and suppressions need `email:manage`. The tools are in the toolset `email`. The transport, its credentials, the sender, the domain and the branding are [Studio only](../../../docs/reference/permissions.md#agent-boundaries) for every level: a person sets them in Settings › Email (the organization's Settings › Email, Server admin › Email). Agents read the settings and the log, test, resend, manage suppressions and change the sandbox, debug mode and rate limits.
+Reading needs `email:read`; changing settings, test emails, resending and suppressions need `email:manage`. The tools are in the toolset `email`. The transport, its credentials, the sender, the domain and the branding are [Studio only](../../../docs/reference/permissions.md#agent-boundaries) for every level: a person sets them in Settings › Email (the organization's Settings › Email, Server admin › Email). The name and logo of emails are the project's Brand (`get_settings { section: "brand" }`), not an email setting. Agents read the settings and the log, test, resend, manage suppressions and change the sandbox, debug mode and rate limits.
 
 Email is core: SMTP, the dev inbox, the log and the API providers (Resend, Postmark, SES, Mailgun, SendGrid, Brevo), with delivery events, suppressions and the domain check. There is no module to turn on; a provider is a transport choice.
 

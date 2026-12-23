@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Email
@@ -50,7 +50,7 @@ test email      ─┘                                                         �
   - Permanent errors (wrong credentials, a rejected address, HTTP 4xx) fail at once, with a hint.
   - A restart loses nothing. The worker picks queued messages up again.
 - **Idempotency.** A sender can give each message a key. Sending again with the same key returns the first message, instead of mailing twice. Automations do this for you, so a retried step never sends the same email again.
-- **Per project.** Each project has its own provider, sender, sandbox, debug mode, branding, retention and rate limit. A project that changes nothing inherits its [organization's transport](#organization-email) when the organization has one, else the [server's](#server-email).
+- **Per project.** Each project has its own provider, sender, sandbox, debug mode, look of emails, retention and rate limit. A project that changes nothing inherits its [organization's transport](#organization-email) when the organization has one, else the [server's](#server-email).
 - **People decide what they get.** Mail to a person about their work can be turned off per kind in Account › Notifications, from the [one-click unsubscribe link](../reference/emails.md#one-click-unsubscribe) at the bottom of each such email, or held for one [daily digest](../reference/emails.md#daily-digest).
 
 ## What every server has
@@ -60,7 +60,7 @@ Email is part of Separe's core. There is nothing to turn on, and no environment 
 - one transport for the server ([Server admin › Email](#server-email)), one per organization if it wants its own, and one per project;
 - the transports: SMTP, the dev inbox, the server log, and the API providers Resend, Postmark, Amazon SES, Mailgun, SendGrid and Brevo;
 - the [email log](#the-email-log), [delivery events](#delivery-events), [suppressions](#suppressions) and the [domain check](#sender-domain-spf-dkim-and-dmarc);
-- per-project sender, [sandbox](#sandbox), debug mode and branding.
+- per-project sender, [sandbox](#sandbox), debug mode and the look of emails.
 
 ## Server email
 
@@ -667,7 +667,7 @@ Mailbox providers trust mail whose domain says who may send for it. Gmail and Ya
 
 **The domain check.** **Settings › Email › Domain check** looks these up for the From domain. It says, in one sentence each, what passes, what is missing, and the record to add. Agents and scripts use `POST …/email/domain-check` (`separe api POST email/domain-check`).
 
-Set the DKIM selector your provider uses (for example `resend` or `s1`) when the automatic guess does not find it. A selector is a DNS label (letters, digits, `-`, `_` and dots); anything else answers `400 bad_request`.
+Set the DKIM selector your provider uses (for example `resend` or `s1`) under **Settings › Email › Advanced** when the automatic guess does not find it. A selector is a DNS label (letters, digits, `-`, `_` and dots); anything else answers `400 bad_request`.
 
 When a DNS lookup fails (a timeout, `SERVFAIL`), the check says the record **could not be checked** (`warn`) instead of reporting it missing. Try again in a moment.
 
@@ -684,7 +684,6 @@ curl -X PATCH "$SEPARE_URL/v1/projects/$SEPARE_PROJECT_ID/email" \
     "from": "Acme <hello@acme.com>",
     "resend": { "apiKey": "re_…" },
     "branding": {
-      "name": "Acme",
       "accentColor": "#2563eb",
       "footer": "Acme s.r.o., Main Street 1"
     }
@@ -724,6 +723,8 @@ Response (`verify`):
 In the Studio, **Settings › Email** has the same split as the server's and the organization's email:
 
 - The **Transport** card shows the transport in use: the project's own provider, or the one it inherits (its organization's, else the server's), with a link to where that is configured for who may change it. It has **Send test email** and, for an own provider, **Check connection**. Both act on the saved settings and save nothing.
+- **Log**, **Look of emails**, **Delivery events** (with a provider of the project's own) and **Domain check** follow.
+- **Advanced** holds the sandbox, debug mode, the hourly limit and the DKIM selector. It starts open when one of them is set. While the sandbox is on, a banner at the top of the page says where every email goes.
 - **Delivery** only edits. A project on **Inherit** shows no provider fields; it may set its own From and Reply-To. **Check and save** checks a changed provider before saving it, and shows the steps when the check fails.
 
 The settings:
@@ -749,9 +750,9 @@ The settings:
   `bodyDays` is 1–90. `retentionDays` changes only with `PATCH /v1/projects/:pid/retention { "email": 30 }` ([Data retention](../reference/http-api/documents.md#data-retention)). Here the value in effect is accepted and another one is `400` with that hint.
 
 - **`rateLimitPerHour`**: default `500` emails per hour (1–100000). More wait in the queue, and are never dropped. Test emails are not held back by it.
-- **`branding`**: `{ name, logoUrl (https), accentColor (#rrggbb), footer }` for the built-in layout. Without an accent colour, the button is Separe cobalt `#2B3FD8`.
-  - Without a name or logo here, the project's [brand](../guides/branding.md) fills them: its display name, and the PNG copy of its logo (else of its mark). A project without a brand of its own uses its organization's.
-  - Without either, the header says Separe.
+- **`branding`**: `{ accentColor (#rrggbb), footer }`, the look of emails in the built-in layout. Without an accent colour, the button is Separe cobalt `#2B3FD8`.
+  - The name and the logo are the project's [brand](../guides/branding.md): its display name, and the PNG copy of its logo (else of its mark). A project without a brand of its own uses its organization's. Without either, the header says Separe.
+  - `name` and `logoUrl` appear only when the project has them stored from an earlier version. Emails then use them instead of the brand. Remove one with **Remove** under **Look of emails**, or with `null`. Setting one answers `422 invalid_email_settings`.
 - **`domain.dkimSelector`**: the DKIM selector for the domain check.
 
 ## Delivery status
@@ -809,11 +810,11 @@ From the CLI:
 npx separe api POST email/test --data '{"to": "me@acme.com"}'
 ```
 
-**Debug mode** records the transcript of every email for 15 minutes, an hour or a day. Open an email in the log, and choose **Transcript**.
+**Debug mode** (**Settings › Email › Advanced**) records the transcript of every email for 15 minutes, an hour or a day. Open an email in the log, and choose **Transcript**.
 
 ## Sandbox
 
-With the sandbox on, every email of the project goes to the test addresses instead of its recipients.
+With the sandbox on, every email of the project goes to the test addresses instead of its recipients. Turn it on in **Settings › Email › Advanced**; a banner on that page then says where the emails go.
 
 - The subject starts with `[Sandbox]`.
 - A banner at the top names the intended recipients, and the header `X-Separe-Original-To` carries them.
@@ -914,7 +915,7 @@ Every email Separe writes uses one layout: invitations, password resets, email c
 - **Outlook, Gmail, Apple Mail.** Tables for the layout, inline styles, a button that keeps its colour in Outlook, and a width of at most 520 px that shrinks to 320 px phones. Long names and links wrap.
 - **Dark mode.** Apple Mail, iOS Mail, Outlook for Mac and phones, Outlook.com and Thunderbird get dark colours. Gmail darkens the email itself.
 - **Preview text.** The first line in the inbox is a short summary, not the heading again.
-- **No images needed.** The project logo (`branding.logoUrl`) is optional. When images are blocked, its alt text shows the project name. Outlook on Windows shows the name instead of the logo.
+- **No images needed.** The logo of the project's [brand](../guides/branding.md) is optional. When images are blocked, its alt text shows the project name. Outlook on Windows shows the name instead of the logo.
 - **Safe links.** Only `https://`, `http://` and `mailto:` links are links. Every value is escaped.
 - **Details.** Account and security emails end with a quieter **Details** block under the button: when (in the recipient's time zone and UTC), the account, who did it and through what, and, for the person's own requests, the device, IP address, location and user agent. Plain text gets aligned `Label: value` lines. What each email shows: [Emails reference](../reference/emails.md#details).
 - **Left to right, in English.** The built-in emails have no right-to-left variant.

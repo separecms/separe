@@ -41,7 +41,7 @@ Settings:
 - `template`: the default template.
 - `typeTemplates: [{ type, template }]`: a template for one type.
 - `cardTypes: { on, off }`: the types that differ from the default. Use `types` in `seo_card_types` rather than writing it by hand.
-- Theme: `background`, `text`, `muted`, `accent`, `fallbackBackground`, `headingFont`, `bodyFont`, `logo`, `fallbackImage`, `cardSiteName`.
+- Theme: `background`, `text`, `muted`, `accent`, `fallbackBackground`, `headingFont`, `bodyFont`, `logo`, `fallbackImage`, `cardSiteName`. An empty `logo` is the logo of the project's own Brand (source `brand`), which a person sets in Settings › General; do not set `logo` only to repeat it.
 - Per site: `sites: [{ site, …theme }]`.
 
 Fonts are `Inter`, `Funnel Display`, `Source Serif 4`, an installed Google font by its family name, or the id of a TTF, OTF or WOFF file in the media library (not WOFF2).

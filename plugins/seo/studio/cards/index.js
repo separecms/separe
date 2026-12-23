@@ -33,8 +33,8 @@ function uploadFont({ pid, ds, qc, onUploaded }) {
 const NAME = 'seo'
 /** What each setting changes on the card (built-in templates; a template from the schema decides for itself). */
 const TOKENS = {
-  cardSiteName: { label: 'Site name', help: 'Next to the logo, and part of the image\'s alt text. Empty: the website\'s name (Settings › Websites), else the project name.' },
-  logo: { label: 'Logo', help: 'Top left, next to the site name; on a chip in Banner. A PNG or SVG with a transparent background works best.' },
+  cardSiteName: { label: 'Site name', help: 'Next to the logo, and part of the image\'s alt text. Empty: the website\'s name (Settings › Websites), else the display name of the project\'s Brand.' },
+  logo: { label: 'Logo', help: 'Top left, next to the site name; on a chip in Banner. Empty: the logo of the project\'s Brand (Settings › General).' },
   background: { label: 'Background', help: 'Behind the text. In Split it is the text colour; in Banner, the logo chip.' },
   text: { label: 'Text', help: 'The title and the site name.' },
   muted: { label: 'Secondary text', help: 'The subtitle and the site address.' },
@@ -374,17 +374,18 @@ function FontControl({ k, label, current, disabled, bundled, google, uploads, on
     onUpload ? h(Button, { type: 'button', size: 'sm', variant: 'ghost', onClick: onUpload, 'aria-label': `Upload a font file for the ${label.toLowerCase()}` }, h(icons.Upload, { className: 'size-4' }), 'Upload') : null)
 }
 
-function ImageControl({ k, current, disabled, images, onChange }) {
+/** `fallback`: the image a card gets while none is chosen here (the logo of the project's Brand). */
+function ImageControl({ k, current, disabled, images, fallback, onChange }) {
   const id = `og-${k}`
   const img = (images ?? []).find((a) => a._id === current)
   const missing = current && !img
   return h(Fragment, null,
     h('div', { className: 'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted' },
-      img?.url ? h('img', { src: `${img.url}?w=72&h=72&fit=crop`, alt: '', className: 'size-full object-cover' }) : h(icons.Image, { className: 'size-4 text-muted-foreground', 'aria-hidden': true })),
+      img?.url ? h('img', { src: `${img.url}?w=72&h=72&fit=crop`, alt: '', className: 'size-full object-cover' }) : !current && fallback ? h('img', { src: fallback, alt: '', className: 'size-full object-contain p-0.5' }) : h(icons.Image, { className: 'size-4 text-muted-foreground', 'aria-hidden': true })),
     h(Select, { value: current || 'none', disabled, onValueChange: (v) => onChange(v === 'none' ? null : { _type: 'image', asset: { _type: 'reference', _ref: v } }) },
       h(SelectTrigger, { id, className: 'h-9 min-w-0 flex-1 sm:max-w-64', 'aria-describedby': `${id}-help` }, h(SelectValue, { className: 'min-w-0' })),
       h(SelectContent, { className: 'max-w-[min(24rem,calc(100vw-2rem))]' },
-        h(SelectItem, { value: 'none' }, 'None'),
+        h(SelectItem, { value: 'none' }, fallback ? 'The project\'s Brand' : 'None'),
         missing ? h(SelectItem, { value: current }, 'The current image') : null,
         (images ?? []).map((a) => h(SelectItem, { key: a._id, value: a._id, title: a.title }, h('span', { className: 'block min-w-0 truncate' }, a.title))))))
 }
@@ -627,7 +628,7 @@ function ShareImagesTool() {
   }
   const imageRow = (k) => {
     const lock = lockOf(k)
-    return h(Row, { key: k, ...rowProps(k) }, h(ImageControl, { k, current: refOf(lock ? typeRow?.theme?.[k] : themeValue(k)), disabled: disabled || !!lock, images: images.data, onChange: (v) => setTheme(k, v) }))
+    return h(Row, { key: k, ...rowProps(k) }, h(ImageControl, { k, current: refOf(lock ? typeRow?.theme?.[k] : themeValue(k)), disabled: disabled || !!lock, images: images.data, fallback: k === 'logo' && !lock ? (project.brand?.logo ?? project.brand?.mark)?.url : undefined, onChange: (v) => setTheme(k, v) }))
   }
 
   // ---- the preview
@@ -680,7 +681,7 @@ function ShareImagesTool() {
   const scopeNote = site ? h(Alert, null, h(icons.Globe, { className: 'size-4' }), h(AlertTitle, null, `Settings for ${siteName}`), h(AlertDescription, null, 'Empty values use the settings for all sites. Templates and types are the same for every site.')) : null
   const brand = h(Section, { id: 'og-brand', icon: icons.Sparkles, title: 'Brand', description: 'Who the card is from.', testid: 'og-section-brand' },
     h(Row, { key: 'cardSiteName', ...rowProps('cardSiteName') },
-      h(Input, { id: 'og-siteName', value: ownValue('cardSiteName') ?? '', placeholder: (site ? cur.cardSiteName : '') || sites.find((s) => s.id === site)?.name || sites[0]?.name || project.name || 'The website\'s name', disabled, 'aria-describedby': 'og-siteName-help', onChange: (e) => setTheme('siteName', e.target.value), className: 'h-9 min-w-0 flex-1 sm:max-w-72' })),
+      h(Input, { id: 'og-siteName', value: ownValue('cardSiteName') ?? '', placeholder: (site ? cur.cardSiteName : '') || sites.find((s) => s.id === site)?.name || sites[0]?.name || project.brand?.name || project.name || 'The website\'s name', disabled, 'aria-describedby': 'og-siteName-help', onChange: (e) => setTheme('cardSiteName', e.target.value), className: 'h-9 min-w-0 flex-1 sm:max-w-72' })),
     imageRow('logo'))
   const colours = h(Section, { id: 'og-colours', icon: icons.Palette, title: 'Colours', description: 'Any CSS colour: #2b3fd8, rgb(…), or a name. Empty uses the default shown in grey.', testid: 'og-section-colours' }, COLORS.map(colorRow))
   const typography = h(Section, { id: 'og-fonts', icon: icons.Type, title: 'Fonts', description: 'Inter, Funnel Display and Source Serif 4 are included. Add any Google font (downloaded once to the media library), or upload a TTF, OTF or WOFF file.', testid: 'og-section-fonts' }, FONTS.map(fontRow))

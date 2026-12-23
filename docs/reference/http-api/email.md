@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: email
@@ -71,7 +71,8 @@ Every message goes to at most 50 recipients. Sends with more (an automation, a p
   - Errors: `409 email_not_resendable` (not failed), `409 email_body_not_stored` (older than a day) and `404 not_found` (an unknown id, or a project email).
 - **PATCH `…/email`**: merges the fields you send and returns the settings view. Audited as `email.settings_updated`, with credential names only.
   - `provider`: `inherit`, `capture`, `log`, `smtp`, `resend`, `postmark`, `ses`, `mailgun`, `sendgrid` or `brevo`.
-  - Other fields: `from`, `replyTo`, `smtp`, `postmark`, `ses`, `mailgun`, `sendgrid`, `sandbox`, `debug: { minutes }` (0–1440), `log`, `rateLimitPerHour`, `branding` and `domain`.
+  - Other fields: `from`, `replyTo`, `smtp`, `postmark`, `ses`, `mailgun`, `sendgrid`, `sandbox`, `debug: { minutes }` (0–1440), `log`, `rateLimitPerHour`, `branding: { accentColor, footer }` and `domain`.
+  - The name and logo of emails are the project's [brand](projects.md#brand). `branding.name` and `branding.logoUrl` are in the answer only when an earlier version stored them. They can be sent back unchanged or removed with `null`; another value is `422 invalid_email_settings`.
   - Credentials go inline (`resend: { apiKey }`), or in `secrets: { "resend.apiKey": "…" | null }`. `env:` references are refused.
   - Control fields, as for the [server's email](#server-email):
     - `verify: true` checks the project's own transport that the change leads to, before saving: for SMTP, connect, `EHLO`, `STARTTLS`, `AUTH` and `QUIT`; for API providers, one authenticated `GET`. It never sends. A failed check saves nothing.

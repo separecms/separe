@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # Branding
@@ -16,6 +16,7 @@ Give an organization and each of its projects a logo, a mark and a short display
 - [Over HTTP](#over-http)
 - [Agents](#agents)
 - [Emails](#emails)
+- [Share cards](#share-cards)
 - [Activity, imports and deletion](#activity-imports-and-deletion)
 - [Errors](#errors)
 
@@ -48,7 +49,7 @@ The **logo** shows:
 - above the title of the project dashboard (the dark logo in dark mode);
 - above "Join …" on the invitation page.
 
-The display name and the logo also fill the header of the [emails](#emails) sent for a project.
+The display name and the logo are also the header of the [emails](#emails) sent for a project, and the project's own logo is on its [share cards](#share-cards).
 
 ## Set it in the Studio
 
@@ -126,12 +127,20 @@ The brand is Studio only. Agents read it:
 
 ## Emails
 
-Emails sent for a project use **Settings › Email › Branding**. Where its name or logo is empty, the brand fills it:
+Emails sent for a project carry its brand:
 
 - **Name:** the brand's display name (the project's, else the organization's).
 - **Logo:** the PNG copy of the logo, else of the mark.
 
-Every email of the project follows: comments and mentions, notifications, form emails, automations and digests. Details: [Email: settings](../self-hosting/email.md).
+Every email of the project follows: comments and mentions, notifications, form emails, automations and digests. The accent colour and the footer line are in **Settings › Email › Look of emails**. Details: [Email: settings](../self-hosting/email.md).
+
+## Share cards
+
+The [share images](share-images.md) of a project's pages use the logo of its brand. No second upload is needed.
+
+- **Which image:** the logo. On a dark card, the logo for dark backgrounds. Without a logo, the mark.
+- **Only the project's own brand.** Share cards are public, so an organization's logo never appears on them by itself.
+- **Another logo for the cards:** set it in **SEO › Share images › Brand**, for all websites or for one. It wins over the brand.
 
 ## Activity, imports and deletion
 

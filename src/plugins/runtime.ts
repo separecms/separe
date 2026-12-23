@@ -32,6 +32,7 @@ import type { PluginContext, PluginEntry, PluginTool, SeparePlugin } from '../..
 import { loadConfigFile, resolvePluginEntry, serverConfigPath, type ResolvedEntry } from './config.ts'
 import { PluginDataStore } from './store.ts'
 import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // TES-244; TES-455
+import { pluginBrand } from '../branding/brand.ts'
 import { checkOptionsSchema, checkSiteOptions, optionDefaults, resolveImageOptions, secretFields, siteOptions, validateOptions, withSiteOptions, type AssetFinder } from './options.ts'
 import { foldFormerEntries } from './former.ts' // TES-892
 import { BUILTIN_PREFIX, builtinEntries, builtinName, expandBuiltin } from './builtin.ts' // 0.18: built-in plugins
@@ -764,6 +765,7 @@ export class PluginRuntime implements PluginStepHost {
       options,
       get parts() { return app.plugins.partsOf(project, lp) }, // TES-892
       siteOptions: (site?: string | null) => siteOptions(lp.optionFields, options, site),
+      get brand() { return pluginBrand(app, project) }, // TES-959
       actor,
       store: {
         get: (key) => data.get(pid, name, key) as never,

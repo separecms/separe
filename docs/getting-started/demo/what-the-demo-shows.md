@@ -213,6 +213,7 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 - **Brand:** the Demo organization and the Demo site have their own logo, dark logo and mark ([Branding](../../guides/branding.md)):
   - The organization switcher and **All organizations** show the organization's mark; the projects menu, the project rows and the Demo site's sidebar show the site's.
   - The Demo site's dashboard shows its logo above the title, and the dark logo in dark mode. The use-case projects have no brand of their own, so their dashboards show the organization's logos the same way. While the Demo site is open, the browser tab shows its mark.
+  - The Demo site's emails and share cards carry the same logo.
   - The site has no display name of its own, so it takes the organization's, *Demo*: **Settings › General › Brand** says so under **Display name**. **Organization settings › General › Brand** has the organization's images and name.
 - **The team at work:** the history of each document names the person who changed it:
   - Amara wrote *A second pair of eyes: how we review every post*, Kenji edited it and Amara published it. **History** shows what Kenji changed: the excerpt, two sentences of the body and the SEO description.
@@ -368,7 +369,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Main menu* is the header of *Separe Demo*: *About* with *Team* and *Careers* below it, *Services* with *Book a consultation* and *Metrology*. Drag an item to another level, or move it with Alt and the arrow keys.
   - *Footer links* is the footer of *Separe Demo*: pages, *Field notebook* without a label of its own (it shows the page's title), and *Separe docs*, an external link that opens in a new tab.
   - *Journal footer* is the footer of *Separe Journal*. **Menus** in Content shows every site's locations and the menu each one shows.
-- **Share images:** generated cards for posts, pages and topics, with the demo logo ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
+- **Share images:** generated cards for posts, pages and topics, with the logo of the site's Brand ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
 - **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)).
 
 ## Operations

@@ -331,7 +331,7 @@
    "label": "Email",
    "icon": "Mail",
    "group": "Delivery and extensions",
-   "hint": "How this project sends email: provider, sender, branding and the domain check"
+   "hint": "How this project sends email: provider, sender, brand and look of emails, domain check and DKIM selector, sandbox, debug mode and the hourly limit"
   },
   {
    "id": "notifications",

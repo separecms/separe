@@ -46,6 +46,8 @@ const REWRITES: Record<string, string[]> = {
   '113_one_notifications_module.sql': ['meta', 'projects', 'organizations'],
   // TES-955: a Google Chat link names the connection it holds for; one without a connection goes, with its threads
   '133_google_chat_links.sql': ['chat_links', 'chat_threads'],
+  // TES-959: the name in emails moves to the project's brand
+  '143_one_brand.sql': ['projects', 'email_settings'],
 }
 
 const ROOT = join(import.meta.dirname, '..')

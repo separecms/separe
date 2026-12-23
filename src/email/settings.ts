@@ -35,8 +35,12 @@ export interface EmailSettings {
   debug: { until: string | null }
   log: { storeBodies: boolean; bodyDays: number; retentionDays: number; maskRecipients: boolean }
   rateLimitPerHour: number
-  /** Built-in templates: wordmark, logo, button colour, footer line. */
-  branding: { name: string | null; logoUrl: string | null; accentColor: string | null; footer: string | null }
+  /**
+   * The look of emails: the button colour and the footer line. The name and the logo are the project's Brand
+   * (src/branding/brand.ts). TES-959: `name` and `logoUrl` are values an older version stored here that could not move
+   * to the Brand. They are present only while stored, stay in force, and can only be removed.
+   */
+  branding: { accentColor: string | null; footer: string | null; name?: string; logoUrl?: string }
   domain: { dkimSelector: string | null }
 }
 
@@ -52,11 +56,13 @@ export const DEFAULT_EMAIL_SETTINGS: EmailSettings = {
   debug: { until: null },
   log: { storeBodies: false, bodyDays: 7, retentionDays: 30, maskRecipients: false },
   rateLimitPerHour: 500,
-  branding: { name: null, logoUrl: null, accentColor: null, footer: null },
+  branding: { accentColor: null, footer: null },
   domain: { dkimSelector: null },
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+/** TES-959: branding keys that can be kept or removed, never set (the project's Brand has them). */
+const STORED_BRANDING = ['name', 'logoUrl'] as const
 
 /** Stored JSON merged over the defaults (new fields appear with their defaults). */
 export function withDefaults(stored: unknown): EmailSettings {
@@ -66,6 +72,8 @@ export function withDefaults(stored: unknown): EmailSettings {
     if (!(k in d)) continue
     d[k] = isObj(d[k]) && isObj(v) ? { ...(d[k] as object), ...v } : v
   }
+  const branding = d.branding as Record<string, unknown>
+  for (const k of STORED_BRANDING) if (!branding[k]) delete branding[k]
   return d as unknown as EmailSettings
 }
 
@@ -218,11 +226,10 @@ export function applyPatch(current: EmailSettings, body: unknown, now = Date.now
     if (!isObj(body.branding)) throw invalid('branding', 'must be an object')
     only('branding', body.branding, ['name', 'logoUrl', 'accentColor', 'footer'])
     const b = body.branding
-    if (b.name !== undefined) s.branding.name = str('branding.name', b.name, 80)
-    if (b.logoUrl !== undefined) {
-      const u = str('branding.logoUrl', b.logoUrl, 1000)
-      if (u && !/^https:\/\/[^\s"'<>]+$/.test(u)) throw invalid('branding.logoUrl', 'must be an https:// URL', 'Mail clients block http images; host the logo on your site or the media library')
-      s.branding.logoUrl = u
+    for (const k of STORED_BRANDING) {
+      if (b[k] === undefined || b[k] === s.branding[k]) continue // a settings object sent back as it was read
+      if (b[k] !== null && b[k] !== '') throw invalid(`branding.${k}`, 'is not set here: emails use the name and logo of the project\'s Brand', 'Set the Brand in Settings › General (docs/guides/branding.md). null removes a value stored here')
+      delete s.branding[k]
     }
     if (b.accentColor !== undefined) {
       const c = str('branding.accentColor', b.accentColor, 7)

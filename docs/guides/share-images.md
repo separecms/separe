@@ -48,7 +48,7 @@ Share images is **off in every project** until a project admin turns it on. SEO 
    ```
 
 2. Open **SEO** in the project sidebar (**Insights** section) and choose the **Share images** tab. The page shows a preview of a real document's card.
-3. Upload the **Logo**, pick the **Accent** colour and choose **Save changes**.
+3. Check the **Logo**: it is the one of the project's [Brand](branding.md) until you choose another. Pick the **Accent** colour and choose **Save changes**.
 
 With nothing else set, every public document type with a URL (a permalink in **Settings › Languages & URLs**) gets cards from the `standard` template. The title, the description and the featured image fill it.
 
@@ -219,8 +219,8 @@ Open **SEO › Share images** in the project sidebar. Every setting of the look 
 The settings, by section:
 
 - **Brand**
-  - **Site name**: next to the logo, and part of the alt text. Empty: the website's name (**Settings › Websites**), else the project name.
-  - **Logo**: top left, next to the site name. A PNG or SVG with a transparent background works best.
+  - **Site name**: next to the logo, and part of the alt text. Empty: the website's name (**Settings › Websites**), else the display name of the project's [Brand](branding.md), else the project name.
+  - **Logo**: top left, next to the site name. Empty: the logo of the project's [Brand](branding.md#share-cards) (**Settings › General**), or its mark. Choose an image here only when the cards need another one; a PNG or SVG with a transparent background works best.
 - **Colours** (any CSS colour)
   - **Background**: behind the text. In Split it colours the text; in Banner, the logo chip.
   - **Text**: the title and the site name.

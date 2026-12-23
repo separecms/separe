@@ -728,6 +728,18 @@ export interface PluginCacheApi {
   wrap<T>(key: string, fn: () => T | Promise<T>, opts?: { ttl?: number; tags?: string[]; keepOnPublish?: boolean }): Promise<T>
 }
 
+export type PluginBrandImage = { /** The stored file (SVG or WebP). */ url: string; /** Its PNG copy, 96 px high. */ png: string; icon32?: string; icon180?: string }
+/** `ctx.brand`: the project's own display name and images; a part the project did not set is null. */
+export interface PluginBrand {
+  name: string | null
+  logo: PluginBrandImage | null
+  /** The logo for dark backgrounds. */
+  logoDark: PluginBrandImage | null
+  /** The square image. */
+  mark: PluginBrandImage | null
+  /** The bytes of an image's PNG copy; null when the slot is empty or its file is missing. */
+  read(slot: 'logo' | 'logoDark' | 'mark'): Promise<Uint8Array | null>
+}
 export interface PluginContext<O = Record<string, unknown>> {
   plugin: { name: string; version: string; apiVersion: number }
   project: {
@@ -746,6 +758,8 @@ export interface PluginContext<O = Record<string, unknown>> {
   options: O
   /** 0.30: the options of one site: its per-site values (fields with `perSite: true`) over the project-wide ones. */
   siteOptions(site?: string | null): O
+  /** The project's own Brand (Settings › General), without its organization's. The image URLs are public. */
+  readonly brand: PluginBrand
   /** `label` (0.32): the user's name (or email), the token's label, `System` or `Anonymous`. */
   actor: { kind: 'user' | 'token' | 'anonymous' | 'system'; id: string; label: string; via?: 'agent' }
   /** The plugin's parts that are on in the project, by name (empty: the plugin has no parts). */

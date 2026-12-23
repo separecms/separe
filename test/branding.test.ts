@@ -149,10 +149,14 @@ test('the organization brand: administrators set it; projects without their own 
   assert.ok(activityEvents(app, { projectId: pid, action: 'project.brand_updated' }).length >= 2)
 })
 
-test('emails sent for a project: the branding name and logo fall back to the brand (the PNG copy)', () => {
+test('emails sent for a project: the name and logo are the brand (the PNG copy), and values an older version stored win until they are removed', () => {
   const b = app.email.brand(pid)
   assert.equal(b.name, 'Acme')
   assert.match(b.logoUrl ?? '', /\/v1\/brand\/[A-Za-z0-9_-]+\.png$/)
+  app.email.store.saveSettings(pid, { branding: { name: 'Stored name', logoUrl: 'https://cdn.example.com/l.png' } }, {}, null)
+  assert.deepEqual([app.email.brand(pid).name, app.email.brand(pid).logoUrl], ['Stored name', 'https://cdn.example.com/l.png'])
+  app.email.store.saveSettings(pid, {}, {}, null)
+  assert.deepEqual(app.email.brand(pid), b)
 })
 
 test('DELETE clears a slot and removes its files; an import keeps the images and takes the name', async () => {

@@ -1044,10 +1044,10 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     return { _type: 'audio', asset: { _type: 'reference', _ref: chime.document._id }, mimeType: chime.document.mimeType, ...(m.duration ? { duration: m.duration } : {}), ...(m.codec ? { codec: m.codec } : {}), title, ...extra }
   }
   // The SEO plugin: TES-558 the Google News sitemap and the paywalled-section class; the sites' own values; TES-414 share
-  // cards are on for the demo (the schema sets the template, the Studio settings the logo).
+  // cards are on for the demo (the schema sets the template, the project's Brand gives the logo: src/cli/seed/brand.ts).
   if (app.plugins.plugins.has('seo')) {
     app.plugins.switchProject(project.id, { 'seo.images': true })
-    app.plugins.configure(project.id, 'seo', { options: { sites: DEMO_SEO_SITES, ...DEMO_NEWS_OPTIONS, logo: { _type: 'image', asset: { _type: 'reference', _ref: logo.document._id } } } })
+    app.plugins.configure(project.id, 'seo', { options: { sites: DEMO_SEO_SITES, ...DEMO_NEWS_OPTIONS } })
   }
   app.admin.updateProject(project.id, { settings: { feeds: DEMO_FEEDS } }) // 0.99 (TES-557)
   const img = (r: { document: { _id: string } }, alt?: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: r.document._id }, ...(alt ? { alt } : {}) })
@@ -1305,7 +1305,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     ...pictureKeys.map((k) => ({ id: picture[k].document._id, ...PICTURE_META[k] })),
     ...DEMO_FACES.map((k) => ({ id: faceDoc[k].document._id, title: `Portrait: ${k[0].toUpperCase()}${k.slice(1)}`, description: 'A drawn portrait for an author profile or a testimonial on the Demo site.', tags: ['illustration', 'portrait', 'people'] })),
     ...DEMO_LOGOS.map((l) => ({ id: logoDoc[l.key].document._id, title: `${l.name} logo`, description: `The logo of ${l.name}, a fictional client, in the home page's logo strip.`, tags: ['logo', 'svg', 'clients'] })),
-    { id: logo.document._id, title: 'Separe mark', description: 'The brand mark: a cobalt arch and table. Used as the logo in the site settings and on share cards.', tags: ['logo', 'brand', 'svg'] },
+    { id: logo.document._id, title: 'Separe mark', description: 'The brand mark: a cobalt arch and table. Used as the logo in the site settings.', tags: ['logo', 'brand', 'svg'] },
     { id: priceList.document._id, title: 'Price list 2026', description: 'A one-page PDF for the services pages.', tags: ['pdf', 'pricing'] },
     { id: programme.document._id, title: 'Content Summit 2026 programme', description: 'The one-page programme of the summit, linked from its page on the website.', tags: ['pdf', 'events'] },
     { id: hallCopy.document._id, title: 'The main hall (smaller copy)', description: 'A resized, recompressed copy of the main hall: the library flags it as a near-duplicate of the original.', tags: ['illustration', 'events', 'duplicate'] }, // TES-548
